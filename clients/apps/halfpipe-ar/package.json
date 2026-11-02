@@ -1,0 +1,23 @@
+{
+  "name": "halfpipe-ar",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3002",
+    "typecheck": "tsc --noEmit",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
+  },
+  "dependencies": {
+    "@polar-sh/polar": "workspace:*",
+    "next": "^16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@typescript/native": "catalog:",
+    "typescript": "catalog:"
+  }
+}

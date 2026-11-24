@@ -1,0 +1,20 @@
+server/scripts/linters/dry_run.py
+  s_64e509575846fb::t_54aaa858cb2453 4-6
+  s_64e509575846fb::t_ca42bafb336c5c 24-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c4020ded77ee8b646034c008618eaef49ece3be",
+  "prompts": {},
+  "sessions": {
+    "s_64e509575846fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aaf3cd48-bb95-404f-bb80-b3e1f993b5ed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

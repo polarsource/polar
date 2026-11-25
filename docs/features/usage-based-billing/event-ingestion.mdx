@@ -219,9 +219,14 @@ Once ingested, an event can't be changed or deleted. To correct usage, send a ne
 
 You can set `timestamp` to any point in the past, for example when you replay events from your own queue. It doesn't need to fall in the current billing cycle.
 
-Polar attributes events to billing periods by **when Polar received them**, not by `timestamp`. An event ingested today with a timestamp from a closed period is billed on the **current** cycle. Polar never reissues a closed invoice or credits it for late events.
+Polar attributes events to billing periods by their `timestamp`. An event that arrives after its period was invoiced is billed on the customer's **next** invoice. Polar never reissues a closed invoice or credits it for late events.
 
-The `timestamp` is still used to:
+The `timestamp` also decides how the event is billed:
+
+- If it falls in a period where usage isn't charged, such as a trial, the event isn't billed.
+- If the customer changed products after the `timestamp`, the event is billed at the price that applied at the `timestamp`.
+
+Beyond billing, the `timestamp` is used to:
 
 - Place the event on the time series in the dashboard and the Customer Portal.
 - Set the date range shown on the metered line item of the next invoice.

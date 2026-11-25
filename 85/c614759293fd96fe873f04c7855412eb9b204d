@@ -1,0 +1,23 @@
+.github/workflows/test_server.yaml
+  s_f296bf5be7e575::t_fb7ea5a6fdc022 544,583
+server/tests/worker/test_asyncio_watchdog.py
+  s_f296bf5be7e575::t_fb7ea5a6fdc022 68,72-76
+server/pyproject.toml
+  s_f296bf5be7e575::t_fb7ea5a6fdc022 115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85c614759293fd96fe873f04c7855412eb9b204d",
+  "prompts": {},
+  "sessions": {
+    "s_f296bf5be7e575": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2135e-2f80-7f02-8e43-603e20f86085",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

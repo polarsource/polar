@@ -1,0 +1,26 @@
+terraform/security/cloudtrail.tf
+  s_ac0b0923f3094d::t_a0cc3b82dbf991 2-5
+  s_ac0b0923f3094d::t_83dc120eae590e 1,6-122
+terraform/organization/main.tf
+  s_ac0b0923f3094d::t_a0cc3b82dbf991 14
+terraform/organization/cloudtrail.tf
+  s_ac0b0923f3094d::t_a0cc3b82dbf991 1-10
+terraform/organization/README.md
+  s_ac0b0923f3094d::t_f6bfd5319e6ffb 36-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1d5ae3beac40791254fcf24e1a2a91172e93574",
+  "prompts": {},
+  "sessions": {
+    "s_ac0b0923f3094d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "015aaf53-1aaa-4fcd-b782-8e709f40ccd3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

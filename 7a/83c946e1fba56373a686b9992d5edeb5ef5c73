@@ -1,0 +1,58 @@
+server/pyproject.toml
+  h_6aa6f5c50f181e 105
+server/tests/customer_portal/endpoints/test_downloadables.py
+  h_6aa6f5c50f181e 5,117
+server/tests/e2e/infra/scheduler_simulator.py
+  h_6aa6f5c50f181e 18,20
+server/tests/e2e/lifecycle/conftest.py
+  h_6aa6f5c50f181e 38
+server/tests/e2e/lifecycle/test_full_lifecycle.py
+  h_6aa6f5c50f181e 11,51,74,91,107-109,124
+server/tests/e2e/lifecycle/test_meter_cycle.py
+  h_6aa6f5c50f181e 14,32-33,82,118
+server/tests/e2e/lifecycle/test_reducer_billing.py
+  h_6aa6f5c50f181e 13,127,141,157,179,191
+server/tests/e2e/lifecycle/test_renewal.py
+  h_6aa6f5c50f181e 9,14,25-26,43,56-58,62,113,134
+server/tests/e2e/lifecycle/test_seat_lifecycle.py
+  h_6aa6f5c50f181e 18,56,79,104,120,146
+server/tests/e2e/lifecycle/test_trial_metered_cancel.py
+  h_6aa6f5c50f181e 34,184,231
+server/tests/integrations/stripe/test_payment.py
+  h_6aa6f5c50f181e 6,200
+server/tests/merchant_migration/test_cutover.py
+  h_6aa6f5c50f181e 8,628,704,773,815
+server/tests/merchant_migration/test_service.py
+  h_6aa6f5c50f181e 11,3193,3199
+server/tests/observability/invariants/rules/test_checkouts_stuck_after_payment.py
+  h_6aa6f5c50f181e 20
+server/tests/observability/invariants/rules/test_orders_stuck_after_payment.py
+  h_6aa6f5c50f181e 20
+server/tests/order/test_service.py
+  h_6aa6f5c50f181e 9,4382,4423,4522,4593,4612,4647,4665,4674,4677-4678,4685,4726,4765,4835,4890,4945,4998,5051,5101,5158,5235,5273,5337,5387,5641,5690,5732,5774,5824
+server/tests/subscription/test_service.py
+  h_6aa6f5c50f181e 10,289,1756,1864,1897,2068,2164,2363,2563,2871,3342,3385,3429,3439,3585,4044,4147,4179,4857,6625,6757,6939,6958,6982,7000,8726,9496,9524,9550,10751,10828
+server/tests/subscription/test_service_billing_intervals.py
+  h_6aa6f5c50f181e 6,96,120,149,166,188,213,263,268,285,377,383,409,419,441,445,452,475,485
+server/tests/subscription/test_service_change_preview.py
+  h_6aa6f5c50f181e 4,136,172,319,379,411,478
+server/tests/subscription/test_service_prorations.py
+  h_6aa6f5c50f181e 10,348,495,557,621,700,804,858-860,990,1136,1313,1493,1723,1793,1863,1928,1990-1992,2138,2192,2244,2358-2360,2470-2472
+server/tests/subscription/test_service_units.py
+  h_6aa6f5c50f181e 5,66-68,121-123,198-200
+server/tests/subscription/test_tasks.py
+  h_6aa6f5c50f181e 6,316,382,422,477,523,563,595,654,727
+server/uv.lock
+  h_6aa6f5c50f181e 2,15,17-19,3035,3132,4357-4396
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7a83c946e1fba56373a686b9992d5edeb5ef5c73",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

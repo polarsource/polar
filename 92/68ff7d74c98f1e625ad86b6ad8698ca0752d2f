@@ -1,0 +1,23 @@
+server/tests/e2e/conftest.py
+  s_f296bf5be7e575::t_a30e666bb8f821 28,60
+server/pyproject.toml
+  s_f296bf5be7e575::t_74bce92276d764 115
+.github/workflows/test_server.yaml
+  s_f296bf5be7e575::t_74bce92276d764 611,620
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9268ff7d74c98f1e625ad86b6ad8698ca0752d2f",
+  "prompts": {},
+  "sessions": {
+    "s_f296bf5be7e575": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2135e-2f80-7f02-8e43-603e20f86085",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

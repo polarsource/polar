@@ -1,0 +1,25 @@
+terraform/production/vercel.tf
+  s_0f900b8dde284a::t_caff4397b86b82 98
+terraform/modules/vercel/main.tf
+  s_0f900b8dde284a::t_caff4397b86b82 67-68
+terraform/sandbox/vercel.tf
+  s_0f900b8dde284a::t_86e609f0316f6a 60
+terraform/test/vercel.tf
+  s_0f900b8dde284a::t_86e609f0316f6a 57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "53f186f534b231cfe30891c6e627df143069d3a1",
+  "prompts": {},
+  "sessions": {
+    "s_0f900b8dde284a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ddad4fb-c80b-4117-96c9-dbc988fac49a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

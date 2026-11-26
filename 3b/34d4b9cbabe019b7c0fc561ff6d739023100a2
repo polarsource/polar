@@ -1,0 +1,19 @@
+.github/scripts/ci_timings.py
+  s_01caa4a8ec90dd::t_caf75939bc1d88 21-29,78,146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3b34d4b9cbabe019b7c0fc561ff6d739023100a2",
+  "prompts": {},
+  "sessions": {
+    "s_01caa4a8ec90dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ff5c68d-b8a4-4f68-8521-eb38412b2107",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -1,5 +1,7 @@
 .github/workflows/test_server.yaml
   h_6aa6f5c50f181e 600,609
+server/pyproject.toml
+  h_6aa6f5c50f181e 115
 ---
 {
   "schema_version": "authorship/3.0.0",

@@ -1,0 +1,18 @@
+server/scripts/tinybird_test_workspace.py
+  h_6aa6f5c50f181e 30-31,35,38,112-113,129
+server/tests/metrics/test_tinybird_metrics.py
+  h_6aa6f5c50f181e 45,1625-1626
+server/tests/metrics/test_service.py
+  h_6aa6f5c50f181e 44,2406-2407
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1351072867c676df73d71215b82a9f07fd59578",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

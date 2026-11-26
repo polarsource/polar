@@ -1,0 +1,14 @@
+server/pyproject.toml
+  h_6aa6f5c50f181e 115,123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "612b32b5191629a7e11086e414699093c1c2f771",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

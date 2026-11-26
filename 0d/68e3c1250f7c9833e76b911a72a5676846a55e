@@ -1,0 +1,52 @@
+server/polar/__init__.py
+  h_6aa6f5c50f181e 2,6-30
+server/polar/config.py
+  h_6aa6f5c50f181e 8,19-21,945-948
+server/polar/kit/email.py
+  h_6aa6f5c50f181e 2,5,16-27
+server/polar/models/checkout.py
+  h_6aa6f5c50f181e 48
+server/polar/models/external_event.py
+  h_6aa6f5c50f181e 3,20-22,65-67
+server/polar/models/order.py
+  h_6aa6f5c50f181e 36
+server/polar/models/processor_transaction.py
+  h_6aa6f5c50f181e 3,14-16,47
+server/polar/models/product.py
+  h_6aa6f5c50f181e 46
+server/polar/models/refund.py
+  h_6aa6f5c50f181e 23-24,268,309
+server/polar/models/wallet_transaction.py
+  h_6aa6f5c50f181e 14
+server/polar/observability/memory_profile.py
+  h_6aa6f5c50f181e 119-120
+server/polar/observability/task_logging.py
+  h_6aa6f5c50f181e 99-100
+server/polar/operational_errors.py
+  h_6aa6f5c50f181e 41-42,58-60,130-131
+server/polar/tax/calculation/__init__.py
+  h_6aa6f5c50f181e 1,4,39-52,54,57,59
+server/polar/worker/_broker.py
+  h_6aa6f5c50f181e 108-109
+server/polar/worker/_health.py
+  h_6aa6f5c50f181e 185-188
+server/polar/worker/_sqs.py
+  h_6aa6f5c50f181e 3,77-85,87-89,109-111,127-129,268-269
+server/tests/fixtures/file.py
+  h_6aa6f5c50f181e 7,20-32,75-79,96,98,110-113,131-133,140-142,163-165,180-185,211-213,217-218,271-275,281
+server/tests/fixtures/random_objects.py
+  h_6aa6f5c50f181e 153
+server/tests/fixtures/tinybird.py
+  h_6aa6f5c50f181e 7,14-17,25,28-32,58-65,100-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0d68e3c1250f7c9833e76b911a72a5676846a55e",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

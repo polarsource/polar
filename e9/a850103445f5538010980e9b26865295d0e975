@@ -1,0 +1,14 @@
+server/tests/fixtures/tinybird.py
+  h_6aa6f5c50f181e 3,8,20-29,35-63,144-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9a850103445f5538010980e9b26865295d0e975",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

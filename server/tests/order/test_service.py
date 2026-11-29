@@ -9047,19 +9047,28 @@ class TestFinalizeOrder:
 
 
 @pytest.mark.anyio
-class TestOnOrderPaidOffSessionPurchase:
+class TestOnOrderPaidOneTimeBenefits:
+    @pytest.mark.parametrize("from_checkout", [True, False])
     async def test_grants_benefits_and_notifies_merchant(
         self,
+        from_checkout: bool,
         enqueue_job_mock: MagicMock,
         save_fixture: SaveFixture,
         session: AsyncSession,
         product_one_time: Product,
         customer: Customer,
     ) -> None:
-        order = await create_order(
-            save_fixture, product=product_one_time, customer=customer
+        checkout = (
+            await create_checkout(save_fixture, products=[product_one_time])
+            if from_checkout
+            else None
         )
-        assert order.is_off_session_purchase
+        order = await create_order(
+            save_fixture,
+            product=product_one_time,
+            customer=customer,
+            checkout=checkout,
+        )
 
         await order_service._on_order_paid(session, order)
 
@@ -9082,7 +9091,7 @@ class TestOnOrderPaidOffSessionPurchase:
             == 1
         )
 
-    async def test_checkout_order(
+    async def test_seat_based_order(
         self,
         enqueue_job_mock: MagicMock,
         save_fixture: SaveFixture,
@@ -9090,13 +9099,11 @@ class TestOnOrderPaidOffSessionPurchase:
         product_one_time: Product,
         customer: Customer,
     ) -> None:
-        checkout = await create_checkout(save_fixture, products=[product_one_time])
         order = await create_order(
-            save_fixture,
-            product=product_one_time,
-            customer=customer,
-            checkout=checkout,
+            save_fixture, product=product_one_time, customer=customer
         )
+        order.seats = 3
+        await save_fixture(order)
 
         await order_service._on_order_paid(session, order)
 

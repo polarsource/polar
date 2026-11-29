@@ -869,27 +869,11 @@ class OrderService:
             session, checkout, OrderBillingReasonInternal.purchase, payment
         )
 
-        # Key the decision off the seats actually purchased on this order, not the
-        # product's price catalog: a product may compose a fixed price with a seat
-        # price, so only `order.seats` reflects whether seats were really bought.
-        if order.seats is None:
-            # Non-seat orders grant benefits immediately
-            enqueue_job(
-                "benefit.enqueue_benefits_grants",
-                task="grant",
-                customer_id=order.customer.id,
-                product_id=product.id,
-                order_id=order.id,
-            )
-        else:
-            # Seat-based orders grant benefits when seats are claimed; upgrade the
-            # buyer to a 'team' customer so they can manage and claim their seats
-            # (mirrors the subscription flow)
+        # Seat-based orders grant benefits when seats are claimed; upgrade the
+        # buyer to a 'team' customer so they can manage and claim their seats
+        # (mirrors the subscription flow)
+        if order.seats is not None:
             await customer_service.upgrade_to_team(session, order.customer)
-
-        # Trigger notifications
-        organization = checkout.organization
-        await self.send_admin_notification(session, organization, order)
 
         return order
 
@@ -1567,8 +1551,8 @@ class OrderService:
         order transitions to paid, gets an invoice number, and the order-paid
         hook (which grants benefits) fires before this method returns. On any
         failure the order is reverted to draft so the merchant can fix the
-        situation and retry against the same order ID. The invoice number is assigned only on success, so failed
-        attempts don't burn invoice numbers.
+        situation and retry against the same order ID. The invoice number is
+        assigned only on success, so failed attempts don't burn invoice numbers.
         """
         if order.status != OrderStatus.draft:
             raise OrderNotDraft(order)
@@ -3408,9 +3392,15 @@ class OrderService:
             )
             enqueue_job("order.subscription_renewal_notification", order.id)
 
-        if order.is_off_session_purchase:
-            # Draft orders reject seat-based and recurring products, so benefits
-            # are granted as soon as the order is paid, like a one-time checkout.
+        # Key the decision off the seats actually purchased on this order, not the
+        # product's price catalog: a product may compose a fixed price with a seat
+        # price, so only `order.seats` reflects whether seats were really bought.
+        # Seat-based orders grant benefits when seats are claimed.
+        if (
+            order.subscription_id is None
+            and order.product_id is not None
+            and order.seats is None
+        ):
             enqueue_job(
                 "benefit.enqueue_benefits_grants",
                 task="grant",

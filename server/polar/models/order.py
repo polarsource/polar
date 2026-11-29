@@ -319,16 +319,6 @@ class Order(
             return None
         return price.id
 
-    @property
-    def is_off_session_purchase(self) -> bool:
-        """A one-time order created through the draft order API, not a checkout."""
-        return (
-            self.billing_reason == OrderBillingReasonInternal.purchase
-            and self.checkout_id is None
-            and self.subscription_id is None
-            and self.product_id is not None
-        )
-
     @hybrid_property
     def paid(self) -> bool:
         return self.status in {

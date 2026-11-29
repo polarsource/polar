@@ -679,12 +679,16 @@ export const useCustomerReactivationOrder = (api: Client) =>
     mutationFn: async (subscriptionId: string) => {
       const orders = await unwrap(
         api.GET('/v1/customer-portal/orders/', {
-          params: { query: { subscription_id: subscriptionId, limit: 10 } },
+          params: {
+            query: {
+              subscription_id: subscriptionId,
+              status: ['draft', 'pending'],
+              limit: 1,
+            },
+          },
         }),
       )
-      const existing = orders.items.find(
-        (order) => order.status === 'draft' || order.status === 'pending',
-      )
+      const existing = orders.items.at(0)
       if (existing) {
         return existing
       }

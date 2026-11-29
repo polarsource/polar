@@ -77,3 +77,18 @@ export const getPortalSignInRedirect = (
   const { pathname } = new URL(returnTo, 'https://polar.sh')
   return pathname.startsWith(portalPath) ? returnTo : portalPath
 }
+
+/**
+ * The sign-in page for a portal page, with `return_to` set so the customer
+ * comes back to `path` after signing in.
+ */
+export const getPortalSignInURL = (
+  organizationSlug: string,
+  path: string,
+  searchParams: Record<string, string> = {},
+): string => {
+  const query = new URLSearchParams(searchParams)
+  const returnTo = `/${organizationSlug}/portal/${path}${query.size ? `?${query}` : ''}`
+  query.set('return_to', returnTo)
+  return `/${organizationSlug}/portal/request?${query}`
+}

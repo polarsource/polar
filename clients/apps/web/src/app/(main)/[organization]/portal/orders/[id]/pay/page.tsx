@@ -1,5 +1,8 @@
 import { getServerSideAPI } from '@/utils/client/serverside'
-import { getOrganizationOrNotFound } from '@/utils/customerPortal'
+import {
+  getOrganizationOrNotFound,
+  getPortalSignInURL,
+} from '@/utils/customerPortal'
 import { unwrap } from '@polar-sh/client'
 import { notFound, redirect } from 'next/navigation'
 import PayPage from './PayPage'
@@ -35,13 +38,13 @@ export default async function Page(props: {
     {
       404: notFound,
       422: notFound,
-      // Sign in, then come back to pay
       401: () =>
         redirect(
-          `/${organization.slug}/portal/request?${new URLSearchParams({
-            ...searchParams,
-            return_to: `/${organization.slug}/portal/orders/${params.id}/pay`,
-          })}`,
+          getPortalSignInURL(
+            organization.slug,
+            `orders/${params.id}/pay`,
+            searchParams,
+          ),
         ),
       403: () =>
         redirect(

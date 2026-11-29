@@ -104,14 +104,16 @@ export const OrderPaymentForm = ({
 
   const saveBillingDetails = async (data: CustomerPortalCustomerUpdate) => {
     latestTaxUpdate.current++
-    const { data: updated, error } = await updateOrder.mutateAsync({
-      id: order.id,
-      body: {
-        billing_name: data.billing_name,
-        billing_address: data.billing_address ?? undefined,
-        ...(isDraft ? { tax_id: data.tax_id } : {}),
-      },
-    })
+    const { data: updated, error } = await updateOrder
+      .mutateAsync({
+        id: order.id,
+        body: {
+          billing_name: data.billing_name,
+          billing_address: data.billing_address ?? undefined,
+          ...(isDraft ? { tax_id: data.tax_id } : {}),
+        },
+      })
+      .catch(() => ({ data: undefined, error: undefined }))
     if (!updated) {
       if (error && 'detail' in error && Array.isArray(error.detail)) {
         showValidationErrors(error.detail)
@@ -173,7 +175,11 @@ export const OrderPaymentForm = ({
     setNotice(null)
     reset()
 
-    if (isDirty || !hasCompleteBillingAddress(order.billing_address)) {
+    if (
+      isDirty ||
+      !hasCompleteBillingAddress(order.billing_address) ||
+      data.billing_name !== (order.billing_name ?? undefined)
+    ) {
       const updated = await saveBillingDetails(data)
       if (!updated) {
         return
@@ -224,6 +230,7 @@ export const OrderPaymentForm = ({
         <BillingDetailsCard
           order={order}
           customer={customer}
+          taxIdEditable={isDraft}
           editing={editingBilling}
           onEdit={canEditBilling ? () => setEditingBilling(true) : undefined}
           onCancel={

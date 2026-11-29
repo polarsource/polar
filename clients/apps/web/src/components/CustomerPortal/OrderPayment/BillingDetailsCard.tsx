@@ -1,7 +1,12 @@
 import { formatCountry } from '@/utils/formatters'
 import { type schemas } from '@polar-sh/client'
-import { Button } from '@polar-sh/orbit'
+import { Button, Input } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
+import {
+  FormControl,
+  FormItem,
+  FormLabel,
+} from '@polar-sh/ui/components/ui/form'
 import { FIXED_STATE_OPTIONS } from '@polar-sh/ui/lib/states'
 import { BillingDetailsFields } from '../BillingDetailsFields'
 import { PortalSection, PortalText } from '../PortalPrimitives'
@@ -37,6 +42,7 @@ const getBillingDetailsLines = (
 export const BillingDetailsCard = ({
   order,
   customer,
+  taxIdEditable,
   editing,
   onEdit,
   onCancel,
@@ -46,6 +52,7 @@ export const BillingDetailsCard = ({
 }: {
   order: schemas['CustomerOrder']
   customer: schemas['CustomerPortalCustomer']
+  taxIdEditable: boolean
   editing: boolean
   onEdit?: () => void
   onCancel?: () => void
@@ -82,7 +89,19 @@ export const BillingDetailsCard = ({
     >
       {editing ? (
         <Box flexDirection="column" rowGap="l">
-          <BillingDetailsFields customer={customer} />
+          <FormItem>
+            <FormLabel>Email</FormLabel>
+            <FormControl>
+              <Input
+                type="email"
+                value={customer.email ?? ''}
+                disabled
+                readOnly
+                className="bg-white shadow-xs"
+              />
+            </FormControl>
+          </FormItem>
+          <BillingDetailsFields taxIdEditable={taxIdEditable} />
           {onSave && (
             <Box justifyContent="end">
               <Button onClick={onSave} loading={saving} disabled={disabled}>

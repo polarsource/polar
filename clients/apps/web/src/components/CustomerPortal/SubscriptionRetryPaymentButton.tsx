@@ -17,12 +17,13 @@ export const SubscriptionRetryPaymentButton = ({
   const searchParams = useSearchParams()
   const { data: orders } = useCustomerOrders(api, {
     subscription_id: subscription.id,
-    limit: 10,
-    sorting: ['-created_at'],
+    status: ['pending'],
+    limit: 1,
+    // Overdue renewals are paid oldest first
+    sorting: ['created_at'],
   })
 
-  // Overdue renewals are paid oldest first
-  const retryableOrder = orders?.items.findLast(canRetryOrderPayment)
+  const retryableOrder = orders?.items.find(canRetryOrderPayment)
 
   if (!retryableOrder) {
     return null

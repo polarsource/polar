@@ -63,14 +63,13 @@ const isFixedStateCode = (state: string) =>
   )
 
 export const BillingDetailsFields = ({
-  customer,
+  taxIdEditable = true,
 }: {
-  customer: Pick<schemas['CustomerPortalCustomer'], 'billing_address'>
+  taxIdEditable?: boolean
 }) => {
   const { control, setValue, getValues, clearErrors } =
     useFormContext<CustomerPortalCustomerUpdate>()
-  const { errors } = useFormState({ control })
-
+  const { errors, defaultValues } = useFormState({ control })
   const country = useWatch({ control, name: 'billing_address.country' })
 
   useEffect(() => {
@@ -89,7 +88,7 @@ export const BillingDetailsFields = ({
     ])
   }, [country, getValues, setValue, clearErrors])
 
-  const savedState = customer.billing_address?.state
+  const savedState = defaultValues?.billing_address?.state
   const showState =
     hasFixedStateOptions(country) ||
     (!!savedState && !isFixedStateCode(savedState))
@@ -128,6 +127,7 @@ export const BillingDetailsFields = ({
                 autoComplete="off"
                 {...field}
                 value={field.value || ''}
+                disabled={!taxIdEditable}
                 className="bg-white shadow-xs"
               />
             </FormControl>

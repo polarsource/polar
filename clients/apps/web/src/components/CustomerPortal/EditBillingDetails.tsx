@@ -70,7 +70,7 @@ const EditBillingDetails = ({ onSuccess }: { onSuccess: () => void }) => {
             />
           </FormControl>
         </FormItem>
-        <BillingDetailsFields customer={customer} />
+        <BillingDetailsFields />
         <Button
           type="submit"
           loading={update.isPending}

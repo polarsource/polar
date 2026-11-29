@@ -40,7 +40,8 @@ export const OrderPayment = ({
   const [order, setOrder] = useState(initialOrder)
 
   const { data: customer } = useCustomerPortalCustomer()
-  const { data: paymentMethods } = useCustomerPaymentMethods(api)
+  const { data: paymentMethods, isPending: paymentMethodsPending } =
+    useCustomerPaymentMethods(api)
 
   const isReactivation = isReactivationOrder(initialOrder)
 
@@ -87,7 +88,7 @@ export const OrderPayment = ({
   return (
     <Box flexDirection="column" rowGap="xl">
       <OrderPaymentSummary order={order} />
-      {customer && paymentMethods && (
+      {customer && !paymentMethodsPending && (
         <Elements
           stripe={stripePromise}
           options={{

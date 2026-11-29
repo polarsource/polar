@@ -65,6 +65,31 @@ const getPayBody = async (
   }
 }
 
+const getConfirmedState = async (
+  api: Client,
+  orderId: string,
+  isDraft: boolean,
+): Promise<OrderPaymentState | null> => {
+  const { data: order } = await api.GET('/v1/customer-portal/orders/{id}', {
+    params: { path: { id: orderId } },
+  })
+  if (order?.status === 'paid') {
+    return { status: 'succeeded' }
+  }
+  if (!isDraft || order?.status !== 'draft') {
+    return null
+  }
+  const { data: payment } = await api.GET(
+    '/v1/customer-portal/orders/{id}/payment-status',
+    { params: { path: { id: orderId } } },
+  )
+  return {
+    status: 'failed',
+    error:
+      payment?.error || 'Your payment failed. Try again or use another card.',
+  }
+}
+
 export const useOrderPayment = ({
   api,
   orderId,
@@ -89,24 +114,13 @@ export const useOrderPayment = ({
     let attempts = 0
     const interval = setInterval(async () => {
       attempts++
-      const { data: order } = await api.GET('/v1/customer-portal/orders/{id}', {
-        params: { path: { id: orderId } },
-      })
-      if (order?.status === 'paid') {
+      // A failed request is retried on the next tick
+      const confirmed = await getConfirmedState(api, orderId, isDraft).catch(
+        () => null,
+      )
+      if (confirmed) {
         clearInterval(interval)
-        setState({ status: 'succeeded' })
-      } else if (isDraft && order?.status === 'draft') {
-        clearInterval(interval)
-        const { data: payment } = await api.GET(
-          '/v1/customer-portal/orders/{id}/payment-status',
-          { params: { path: { id: orderId } } },
-        )
-        setState({
-          status: 'failed',
-          error:
-            payment?.error ||
-            'Your payment failed. Try again or use another card.',
-        })
+        setState(confirmed)
       } else if (attempts >= MAX_POLL_ATTEMPTS) {
         clearInterval(interval)
         setState({

@@ -9108,9 +9108,14 @@ class TestOnOrderPaidOneTimeBenefits:
         await order_service._on_order_paid(session, order)
 
         assert all(
-            c.args[0]
-            not in ("benefit.enqueue_benefits_grants", "order.admin_notification")
+            c.args[0] != "benefit.enqueue_benefits_grants"
             for c in enqueue_job_mock.call_args_list
+        )
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call("order.admin_notification", order.id)
+            )
+            == 1
         )
 
     async def test_subscription_order(

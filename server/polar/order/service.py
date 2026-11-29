@@ -3392,22 +3392,19 @@ class OrderService:
             )
             enqueue_job("order.subscription_renewal_notification", order.id)
 
-        # Key the decision off the seats actually purchased on this order, not the
-        # product's price catalog: a product may compose a fixed price with a seat
-        # price, so only `order.seats` reflects whether seats were really bought.
-        # Seat-based orders grant benefits when seats are claimed.
-        if (
-            order.subscription_id is None
-            and order.product_id is not None
-            and order.seats is None
-        ):
-            enqueue_job(
-                "benefit.enqueue_benefits_grants",
-                task="grant",
-                customer_id=order.customer_id,
-                product_id=order.product_id,
-                order_id=order.id,
-            )
+        if order.subscription_id is None and order.product_id is not None:
+            # Key the decision off the seats actually purchased on this order, not
+            # the product's price catalog: a product may compose a fixed price with
+            # a seat price, so only `order.seats` reflects whether seats were really
+            # bought. Seat-based orders grant benefits when seats are claimed.
+            if order.seats is None:
+                enqueue_job(
+                    "benefit.enqueue_benefits_grants",
+                    task="grant",
+                    customer_id=order.customer_id,
+                    product_id=order.product_id,
+                    order_id=order.id,
+                )
             enqueue_job("order.admin_notification", order.id)
 
     async def _emit_balance_credit_order_event(

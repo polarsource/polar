@@ -1564,10 +1564,10 @@ class OrderService:
         """
         Finalize a draft order: resolve the payment method, atomically claim the
         draft, and synchronously attempt an off-session charge. On success the
-        order transitions to paid, gets an invoice number, and benefit grants
-        fire before this method returns. On any failure the order is reverted to
-        draft so the merchant can fix the situation and retry against the same
-        order ID. The invoice number is assigned only on success, so failed
+        order transitions to paid, gets an invoice number, and the order-paid
+        hook (which grants benefits) fires before this method returns. On any
+        failure the order is reverted to draft so the merchant can fix the
+        situation and retry against the same order ID. The invoice number is assigned only on success, so failed
         attempts don't burn invoice numbers.
         """
         if order.status != OrderStatus.draft:
@@ -1633,18 +1633,6 @@ class OrderService:
                 session, charge, organization, None, None, order
             )
             order = await self.handle_payment(session, order, payment)
-
-        if order.paid:
-            # Draft orders reject seat-based and recurring products, so benefits
-            # are granted as soon as the order is paid, like a one-time checkout.
-            enqueue_job(
-                "benefit.enqueue_benefits_grants",
-                task="grant",
-                customer_id=order.customer_id,
-                product_id=order.product_id,
-                order_id=order.id,
-            )
-            enqueue_job("order.admin_notification", order.id)
 
         return order
 
@@ -3419,6 +3407,18 @@ class OrderService:
                 subscription_id=order.subscription_id,
             )
             enqueue_job("order.subscription_renewal_notification", order.id)
+
+        if order.is_off_session_purchase:
+            # Draft orders reject seat-based and recurring products, so benefits
+            # are granted as soon as the order is paid, like a one-time checkout.
+            enqueue_job(
+                "benefit.enqueue_benefits_grants",
+                task="grant",
+                customer_id=order.customer_id,
+                product_id=order.product_id,
+                order_id=order.id,
+            )
+            enqueue_job("order.admin_notification", order.id)
 
     async def _emit_balance_credit_order_event(
         self,

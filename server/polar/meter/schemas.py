@@ -199,6 +199,22 @@ class MeterListParams(QuerySchema):
     is_archived: bool | None = Field(None, description="Filter on archived meters.")
 
 
+class MeterActivity(Schema):
+    meter_id: UUID4 = Field(description="The ID of the meter.")
+    last_event_id: UUID4 | None = Field(
+        description="The last matching event the meter received."
+    )
+    last_event_at: datetime | None = Field(
+        description="When the meter last received a matching event."
+    )
+
+
+class MeterActivityParams(QuerySchema):
+    id: MultipleQueryFilter[UUID4] = Field(
+        title="MeterID Filter", description="The meters to get the activity of."
+    )
+
+
 class MeterQuantitiesParams(QuerySchema):
     start_timestamp: AwareDatetime = Field(
         ...,

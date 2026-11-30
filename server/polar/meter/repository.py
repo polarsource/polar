@@ -1,7 +1,17 @@
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, case, exists, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    case,
+    exists,
+    func,
+    or_,
+    select,
+    true,
+)
 from sqlalchemy.orm import undefer, with_polymorphic
 
 from polar.authz.types import AccessibleOrganizationID
@@ -15,6 +25,7 @@ from polar.models import (
     CatalogMeter,
     CustomerSeat,
     Meter,
+    MeterEvent,
     ProductPrice,
     ProductPriceMeteredTiers,
     ProductPriceMeteredUnit,
@@ -98,6 +109,29 @@ class MeterRepository(
         self, org_ids: set[AccessibleOrganizationID]
     ) -> Select[Meter]:
         return self.get_base_statement().where(Meter.organization_id.in_(org_ids))
+
+    async def get_last_events(
+        self, ids: Sequence[UUID], org_ids: set[AccessibleOrganizationID]
+    ) -> dict[UUID, tuple[UUID | None, datetime | None]]:
+        """The last event each meter received, and when."""
+        last_event = (
+            select(MeterEvent.event_id, MeterEvent.ingested_at)
+            .where(MeterEvent.meter_id == Meter.id)
+            .order_by(MeterEvent.ingested_at.desc(), MeterEvent.event_id.desc())
+            .limit(1)
+            .correlate(Meter)
+            .lateral()
+        )
+        statement = (
+            self.get_statement_by_org_ids(org_ids)
+            .where(Meter.id.in_(ids))
+            .outerjoin(last_event, true())
+            .with_only_columns(
+                Meter.id, last_event.c.event_id, last_event.c.ingested_at
+            )
+        )
+        result = await self.session.execute(statement)
+        return {id: (event_id, ingested_at) for id, event_id, ingested_at in result}
 
     async def get_readable_by_id(
         self,

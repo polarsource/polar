@@ -340,6 +340,33 @@ class TestCreate:
         assert errors[0]["msg"] == "Product is not a recurring product."
 
     @pytest.mark.auth
+    async def test_product_not_current(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        product.is_current = False
+        await save_fixture(product)
+        subscription_create = SubscriptionCreateCustomer(
+            product_id=product.id,
+            customer_id=customer.id,
+        )
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await subscription_service.create(
+                session, subscription_create, auth_subject
+            )
+
+        errors = exc_info.value.errors()
+        assert len(errors) == 1
+        assert errors[0]["loc"] == ("body", "product_id")
+        assert errors[0]["msg"] == "Product is no longer sold. Use the current version."
+
+    @pytest.mark.auth
     @pytest.mark.parametrize(
         ("trial_interval", "trial_interval_count", "trial_payment_setup_required"),
         [(None, None, True), (None, None, False), (TrialInterval.day, 14, True)],

@@ -823,6 +823,15 @@ class SubscriptionService:
                     "input": product_input,
                 }
             )
+        elif not product.is_current:
+            errors.append(
+                {
+                    "type": "value_error",
+                    "loc": ("body", product_loc),
+                    "msg": "Product is no longer sold. Use the current version.",
+                    "input": product_input,
+                }
+            )
         elif not product.is_recurring:
             errors.append(
                 {

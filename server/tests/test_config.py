@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql.asyncpg import PGDialect_asyncpg
 from sqlalchemy.dialects.postgresql.psycopg import PGDialect_psycopg
 from sqlalchemy.engine import make_url
 
-from polar.config import settings
+from polar.config import Settings, settings
 
 
 def build_dsn(
@@ -86,6 +86,30 @@ class TestBuildPostgresDsn:
         connect_args = get_connect_args(build_dsn("asyncpg", fallback_port=None))
 
         assert connect_args["port"] == [6432, 6432]
+
+
+class TestPostgresSSLMode:
+    def test_url_sslmode_is_kept(self) -> None:
+        url_settings = Settings(
+            POSTGRES_URL_NON_POOLING="postgres://u:p@db.example.com/polar?sslmode=verify-full"
+        )
+
+        assert url_settings.postgres_sslmode == "verify-full"
+
+    def test_url_unknown_sslmode(self) -> None:
+        with pytest.raises(ValueError, match="unknown sslmode"):
+            Settings(
+                POSTGRES_URL_NON_POOLING="postgres://u:p@db.example.com/polar?sslmode=verify"
+            )
+
+    def test_ssl_flag_requires_tls(self) -> None:
+        assert Settings(POSTGRES_SSL=True).postgres_sslmode == "require"
+
+    def test_sslmode_wins_over_ssl_flag(self) -> None:
+        assert (
+            Settings(POSTGRES_SSL=True, POSTGRES_SSLMODE="verify-full").postgres_sslmode
+            == "verify-full"
+        )
 
 
 class TestGetPostgresMigrationDsn:

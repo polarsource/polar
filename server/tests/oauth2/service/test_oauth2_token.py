@@ -319,7 +319,7 @@ class TestDeleteExpired:
         deleted = await session.get(OAuth2Token, expired.id)
         assert deleted is None
 
-    async def test_deletes_expired_with_revoked_refresh_token(
+    async def test_retains_rotated_token_until_family_revoked(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -337,6 +337,23 @@ class TestDeleteExpired:
             expires_in=3600,
             refresh_token_revoked_at=int(time.time()) - 7200,
         )
+        active = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_active",
+            refresh_token="polar_rt_u_active",
+            scopes=["openid"],
+            user=user,
+        )
+        expired.refresh_token_family_id = active.refresh_token_family_id = expired.id
+        await save_fixture(expired)
+        await save_fixture(active)
+
+        await oauth2_token_service.delete_expired(session)
+        assert await session.get(OAuth2Token, expired.id) is not None
+
+        active.refresh_token_revoked_at = int(time.time())  # pyright: ignore
+        await save_fixture(active)
 
         await oauth2_token_service.delete_expired(session)
 

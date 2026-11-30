@@ -6,16 +6,16 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
-    UUID as SA_UUID,
-)
-from sqlalchemy import (
+    ARRAY,
     ColumnElement,
     ColumnExpressionArgument,
     NotNullable,
-    ScalarSelect,
     Select,
     String,
+    Uuid,
     and_,
+    any_,
+    bindparam,
     case,
     cast,
     delete,
@@ -29,11 +29,14 @@ from sqlalchemy import (
     union_all,
     update,
 )
+from sqlalchemy import (
+    UUID as SA_UUID,
+)
 from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 from sqlalchemy.orm import joinedload, with_polymorphic
 
 from polar.authz.types import AccessibleOrganizationID
-from polar.kit.db.postgres import json_serializer
+from polar.kit.db.postgres import custom_plans, json_serializer
 from polar.kit.repository import RepositoryBase, RepositoryIDMixin
 from polar.kit.repository.base import Options
 from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
@@ -528,19 +531,51 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             _is_meter_reset(customer.organization_id, customer.id, str(meter_id))
         )
 
-    def get_latest_meter_reset_timestamp_statement(
-        self,
-        organization_id: ColumnElement[UUID],
-        customer_id: ColumnElement[UUID],
-        meter_id: ColumnElement[UUID],
-    ) -> ScalarSelect[datetime]:
-        return (
-            select(func.max(Event.timestamp))
+    async def get_latest_meter_reset_timestamps_by_customer_meter(
+        self, customer_meters: Sequence[tuple[Customer, UUID]]
+    ) -> dict[tuple[UUID, str], datetime]:
+        """The timestamp of each customer's latest reset of each meter, by customer
+        id and meter id."""
+        if not customer_meters:
+            return {}
+        meter_id = Event.user_metadata["meter_id"].as_string()
+        statement = (
+            select(NotNullable(Event.customer_id), meter_id, func.max(Event.timestamp))
             .where(
-                _is_meter_reset(organization_id, customer_id, cast(meter_id, String))
+                Event.organization_id
+                == any_(
+                    bindparam(
+                        "organization_ids",
+                        list(
+                            {
+                                customer.organization_id
+                                for customer, _ in customer_meters
+                            }
+                        ),
+                        type_=ARRAY(Uuid),
+                    )
+                ),
+                Event.customer_id
+                == any_(
+                    bindparam(
+                        "customer_ids",
+                        list({customer.id for customer, _ in customer_meters}),
+                        type_=ARRAY(Uuid),
+                    )
+                ),
+                Event.source == EventSource.system,
+                Event.name == SystemEvent.meter_reset,
             )
-            .scalar_subquery()
+            .group_by(Event.customer_id, meter_id)
         )
+        # A generic plan scans every event of the customer instead of the reset
+        # events, which is slow for customers with millions of events.
+        async with custom_plans(self.session):
+            result = await self.session.execute(statement)
+        return {
+            (customer_id, reset_meter_id): timestamp
+            for customer_id, reset_meter_id, timestamp in result
+        }
 
     async def get_latest_meter_reset_timestamps(
         self,

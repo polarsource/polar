@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import (
     ARRAY,
     CTE,
+    TIMESTAMP,
     BigInteger,
     ColumnElement,
     ColumnExpressionArgument,
@@ -613,13 +614,11 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         and max of every generation starting from it: one row per identity of the
         customer's usage buckets before `usage_closed_before`, and one of its credit
         buckets."""
+        latest_resets = await EventRepository.from_session(
+            self.session
+        ).get_latest_meter_reset_timestamps_by_customer_meter(customer_meters)
         customer_meter = (
             func.unnest(
-                bindparam(
-                    "organization_ids",
-                    [customer.organization_id for customer, _ in customer_meters],
-                    type_=ARRAY(Uuid),
-                ),
                 bindparam(
                     "customer_ids",
                     [customer.id for customer, _ in customer_meters],
@@ -635,49 +634,37 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                     [meter_id for _, meter_id in customer_meters],
                     type_=ARRAY(Uuid),
                 ),
+                bindparam(
+                    "since",
+                    [
+                        latest_resets.get((customer.id, str(meter_id)))
+                        for customer, meter_id in customer_meters
+                    ],
+                    type_=ARRAY(TIMESTAMP(timezone=True)),
+                ),
             )
             .table_valued(
-                column("organization_id", Uuid),
                 column("customer_id", Uuid),
                 column("external_customer_id", String),
                 column("meter_id", Uuid),
+                column("since", TIMESTAMP(timezone=True)),
                 with_ordinality="ordinality",
             )
             .render_derived("customer_meter")
         )
-        resets = (
+        targets = (
             select(
                 (customer_meter.c.ordinality - 1).label("index"),
                 customer_meter.c.customer_id,
                 customer_meter.c.external_customer_id,
-                customer_meter.c.meter_id,
-                EventRepository.from_session(self.session)
-                .get_latest_meter_reset_timestamp_statement(
-                    customer_meter.c.organization_id,
-                    customer_meter.c.customer_id,
-                    customer_meter.c.meter_id,
-                )
-                .label("since"),
-            )
-            .select_from(customer_meter)
-            # Keep the reset lookup above the MeterReducer join so Postgres
-            # runs it once per (customer, meter) rather than once per reducer.
-            .offset(0)
-            .cte("resets")
-        )
-        targets = (
-            select(
-                resets.c.index,
-                resets.c.customer_id,
-                resets.c.external_customer_id,
-                resets.c.since,
+                customer_meter.c.since,
                 Reducer.id.label("reducer_id"),
                 Reducer.organization_id.label("reducer_organization_id"),
                 Reducer.kind,
                 Reducer.aggregation,
             )
-            .select_from(resets)
-            .join(MeterReducer, MeterReducer.meter_id == resets.c.meter_id)
+            .select_from(customer_meter)
+            .join(MeterReducer, MeterReducer.meter_id == customer_meter.c.meter_id)
             .join(Reducer, Reducer.id == MeterReducer.reducer_id)
             .cte("targets")
         )

@@ -4,13 +4,13 @@ from typing import Any
 
 import pytest
 from sqlalchemy import event as sqlalchemy_event
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from polar.event.repository import _INSERT_STAGED_EVENTS_COLUMNS, EventRepository
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
-from polar.models import Event, Organization, StagedEvent
+from polar.models import Customer, Event, Organization, StagedEvent
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
@@ -472,6 +472,76 @@ class TestGetLatestMeterReset:
 
         assert reset is not None
         assert reset.timestamp == now - timedelta(days=1)
+
+
+@pytest.mark.anyio
+class TestGetLatestMeterResetTimestampsByCustomerMeter:
+    async def test_latest_reset_of_each_customer_meter(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        customer_second = await create_customer(
+            save_fixture, organization=organization_second
+        )
+        customer_without_reset = await create_customer(
+            save_fixture, organization=organization, email="other@example.com"
+        )
+        meter_id, meter_second_id = uuid.uuid4(), uuid.uuid4()
+        now = utc_now()
+
+        for reset_customer, timestamp, reset_meter_id, name in [
+            (customer, now - timedelta(days=2), meter_id, SystemEvent.meter_reset),
+            (customer, now - timedelta(days=1), meter_id, SystemEvent.meter_reset),
+            (customer, now, meter_second_id, SystemEvent.meter_reset),
+            (customer, now, meter_id, SystemEvent.meter_credited),
+            (customer_second, now, meter_id, SystemEvent.meter_reset),
+        ]:
+            await _create_event(
+                save_fixture,
+                organization=reset_customer.organization,
+                ingested_at=timestamp,
+                source=EventSource.system,
+                name=name,
+                user_metadata={"meter_id": str(reset_meter_id)},
+                customer_id=reset_customer.id,
+            )
+
+        repository = EventRepository.from_session(session)
+        resets = await repository.get_latest_meter_reset_timestamps_by_customer_meter(
+            [
+                (customer, meter_id),
+                (customer, meter_second_id),
+                (customer_second, meter_id),
+                (customer_without_reset, meter_id),
+            ]
+        )
+
+        assert resets == {
+            (customer.id, str(meter_id)): now - timedelta(days=1),
+            (customer.id, str(meter_second_id)): now,
+            (customer_second.id, str(meter_id)): now,
+        }
+
+    async def test_restores_the_plan_cache_mode(
+        self, session: AsyncSession, customer: Customer
+    ) -> None:
+        await session.execute(
+            text("SELECT set_config('plan_cache_mode', 'force_generic_plan', true)")
+        )
+
+        repository = EventRepository.from_session(session)
+        await repository.get_latest_meter_reset_timestamps_by_customer_meter(
+            [(customer, uuid.uuid4())]
+        )
+
+        assert (
+            await session.scalar(text("SELECT current_setting('plan_cache_mode')"))
+            == "force_generic_plan"
+        )
 
 
 @pytest.mark.anyio

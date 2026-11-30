@@ -1,0 +1,19 @@
+terraform/production/aws.tf
+  s_f9c2d8d76c8074::t_a2985e076ee7da 316
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30a69f2c7c2b153364b7b94c38600f520b071d8a",
+  "prompts": {},
+  "sessions": {
+    "s_f9c2d8d76c8074": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fa11523e-1765-452c-a8ac-65f41082f3f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

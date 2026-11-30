@@ -12,7 +12,7 @@ from polar.customer.repository import CustomerRepository
 from polar.discount.service import DiscountNotRedeemableError
 from polar.discount.service import discount as discount_service
 from polar.enums import PaymentProcessor
-from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
+from polar.exceptions import PolarRequestValidationError, ValidationError
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams
@@ -40,16 +40,10 @@ from ..schemas.order import (
     CustomerOrderInvoice,
     CustomerOrderPay,
     CustomerOrderPayConfirmationToken,
-    CustomerOrderPaymentConfirmation,
     CustomerOrderPayWithoutCredentials,
     CustomerOrderReceipt,
     CustomerOrderUpdate,
 )
-
-
-class PaymentRetryValidationError(PolarError):
-    def __init__(self) -> None:
-        super().__init__("Payment method does not belong to customer", 422)
 
 
 class CustomerOrderSortProperty(StrEnum):
@@ -327,51 +321,6 @@ class CustomerOrderService:
             return None
         url, _ = result
         return CustomerOrderReceipt(url=url)
-
-    async def confirm_retry_payment(
-        self,
-        session: AsyncSession,
-        order: Order,
-        confirmation_token_id: str | None,
-        payment_processor: PaymentProcessor,
-        payment_method_id: uuid.UUID | None = None,
-    ) -> CustomerOrderPaymentConfirmation:
-        if order.subscription is None or order.subscription.ended_at is not None:
-            raise OrderNotEligibleForRetry(order, status_code=422)
-
-        try:
-            if confirmation_token_id is not None:
-                order = await order_service.handle_on_session_payment(
-                    session,
-                    order,
-                    confirmation_token_id=confirmation_token_id,
-                    payment_processor=payment_processor,
-                )
-            elif payment_method_id is not None:
-                order = await order_service.handle_on_session_payment(
-                    session, order, payment_method_id=payment_method_id
-                )
-        except OrderNotEligibleForRetry as e:
-            raise OrderNotEligibleForRetry(e.order, status_code=422) from e
-        except NotExistingPaymentMethod as e:
-            raise PaymentRetryValidationError() from e
-        except PaymentError as e:
-            return CustomerOrderPaymentConfirmation(
-                status="failed", error=e.error or "Payment failed. Please try again."
-            )
-
-        metadata = order.payment_processor_metadata
-        status = metadata.get("intent_status")
-        if status == "succeeded":
-            return CustomerOrderPaymentConfirmation(status="succeeded")
-        if status == "requires_action":
-            return CustomerOrderPaymentConfirmation(
-                status="requires_action",
-                client_secret=metadata.get("intent_client_secret"),
-            )
-        return CustomerOrderPaymentConfirmation(
-            status="failed", error=metadata.get("intent_error") or "Payment failed"
-        )
 
 
 customer_order = CustomerOrderService()

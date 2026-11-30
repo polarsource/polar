@@ -15,7 +15,7 @@ export const Delta = ({
 }) => {
   if (previous === 0) {
     return (
-      <Text variant="caption" color="muted">
+      <Text color="muted">
         {current === 0 ? 'No usage' : 'New'} vs {label}
       </Text>
     )
@@ -25,17 +25,15 @@ export const Delta = ({
   return (
     <Box alignItems="center" gap="xs">
       <span className={change >= 0 ? 'text-emerald-500' : 'text-red-500'}>
-        <Icon className="size-3.5" />
+        <Icon className="size-4" />
       </span>
-      <Text variant="caption" tabularNums>
+      <Text tabularNums>
         {Math.abs(change * 100).toFixed(
           change !== 0 && Math.abs(change) < 0.1 ? 1 : 0,
         )}
         %
       </Text>
-      <Text variant="caption" color="muted">
-        vs {label}
-      </Text>
+      <Text color="muted">vs {label}</Text>
     </Box>
   )
 }

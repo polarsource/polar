@@ -16,7 +16,7 @@ export const MeterSectionHeader = ({
 }) => (
   <Box alignItems="baseline" justifyContent="between" gap="m">
     {title ? (
-      <Text variant="title" as="h2">
+      <Text variant="body" as="h2">
         {title}
       </Text>
     ) : (

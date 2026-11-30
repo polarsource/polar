@@ -166,17 +166,16 @@ export const CustomerMeterCredits = ({
   return (
     <Box flexDirection="column" rowGap="m">
       <Box alignItems="center" justifyContent="between" gap="m">
-        <Text variant="title" as="h2">
+        <Text variant="body" as="h2">
           Activity
         </Text>
         {onAddCredits && (
           <Button
             variant="ghost"
-            size="sm"
             wrapperClassNames="gap-1.5"
             onClick={onAddCredits}
           >
-            <Plus className="size-3.5" />
+            <Plus className="size-4" />
             Add credits
           </Button>
         )}

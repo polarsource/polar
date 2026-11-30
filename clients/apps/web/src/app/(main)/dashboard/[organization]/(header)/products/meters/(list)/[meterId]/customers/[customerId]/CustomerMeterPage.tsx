@@ -37,11 +37,7 @@ const PeriodSummary = ({
             style={{ width: `${Math.min(100, (used / credited) * 100)}%` }}
           />
         </div>
-        <Text
-          variant="caption"
-          color={left < 0 ? 'danger' : 'muted'}
-          tabularNums
-        >
+        <Text color={left < 0 ? 'danger' : 'muted'} tabularNums>
           {left >= 0
             ? `${formatQuantity(left)} of ${formatQuantity(credited)} credits left`
             : `${formatQuantity(-left)} over ${formatQuantity(credited)} credits`}
@@ -51,7 +47,7 @@ const PeriodSummary = ({
   }
   if (unitPrice) {
     return (
-      <Text variant="caption" color="muted" tabularNums>
+      <Text color="muted" tabularNums>
         {formatCurrency('compact')(
           estimateMeteredCost(unitPrice, used),
           unitPrice.price_currency,
@@ -60,11 +56,7 @@ const PeriodSummary = ({
       </Text>
     )
   }
-  return (
-    <Text variant="caption" color="muted">
-      This period
-    </Text>
-  )
+  return <Text color="muted">This period</Text>
 }
 
 export default function CustomerMeterPage({

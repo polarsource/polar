@@ -64,6 +64,12 @@ Rules of thumb:
 
 - `run` never prints. In-flight status goes through `withProgress`/`note` from
   `@/utils/progress`, which stay silent under `--json`.
+- A boxed block of output is a `section(title, body)` from `@/utils/sections`,
+  or `progress.open(title)` for a box that fills in while the command works.
+  Sections number themselves in the order they are printed (`01 / Summary`),
+  so pass the title alone. Don't call `ui.box` or `ui.heading` directly; the
+  `polar-cli/section-helpers` lint rule rejects it. A heading without a box is
+  `heading(title)`.
 - Commands that never return (`listen`) use `streaming()` instead and emit
   through its `Emit`: human text, or one JSON object per line under `--json`.
 - Commands where JSON makes no sense (e.g. one that opens a browser) use

@@ -15,6 +15,7 @@ import { record } from '@/utils/billing-config/describe'
 import { planTally } from '@/utils/billing-config/entries'
 import { formatProblems, plural } from '@/utils/billing-config/problems'
 import { formatTree } from '@/utils/billing-config/tree'
+import { section, sectionOpen } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export const errors = (issues: ReadonlyArray<ConfigIssue>) =>
@@ -137,12 +138,6 @@ const ENVIRONMENT_COLORS: Record<PolarEnvironment, (text: string) => string> = {
   local: ui.dim,
 }
 
-export const section = (
-  title: string,
-  text: string,
-  tint?: (text: string) => string,
-) => [ui.blank, ui.heading(tint ? tint(title) : title), ui.box(text, tint)]
-
 export const conflictSection = (
   config: LoadedConfig,
   conflicts: ReadonlyArray<AppliedEntry>,
@@ -185,4 +180,4 @@ export const next = (text: string) => section('Next', text)
 export const conflictNext = (file: string) =>
   next(indented(conflictActions(file)))
 
-export const nextOpen = () => [ui.blank, ui.heading('Next'), ui.boxTop()]
+export const nextOpen = () => sectionOpen('Next')

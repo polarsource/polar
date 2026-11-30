@@ -36,6 +36,7 @@ import { Organizations } from '@/services/organizations'
 import { type Progress, withProgress } from '@/utils/progress'
 import { interactive, keypress } from '@/utils/prompt'
 import { draftUsage } from '@/utils/billing-config/usage'
+import { sectionClose, sectionRows } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 const confirmed = confirm.pipe(Flag.withAlias('aladåb'))
@@ -112,10 +113,10 @@ const approve = (
     return yield* Prompt.run(
       keypress(
         [
-          ...ui.boxRows(
+          ...sectionRows(
             `${ui.INDENT}${ui.green('y')} to save  ${ui.red('n')} to cancel`,
           ),
-          ui.boxBottom(),
+          sectionClose(),
         ].join('\n'),
       ),
     ).pipe(Effect.catch(() => say([ui.blank]).pipe(Effect.as(false))))

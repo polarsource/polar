@@ -17,7 +17,6 @@ import {
   errors,
   next,
   nextOpen,
-  section,
   target,
 } from '@/utils/billing-config/review'
 import { type Say, output } from '@/utils/command'
@@ -28,6 +27,7 @@ import { Output } from '@/utils/output'
 import { withProgress } from '@/utils/progress'
 import { interactive, keypress } from '@/utils/prompt'
 import { publishUsage } from '@/utils/billing-config/usage'
+import { section, sectionClose, sectionRows } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 const label = (catalog: Catalog | null, fallback: string) =>
@@ -93,8 +93,8 @@ const approve = (
                 ]),
             '',
             `${ui.INDENT}${ui.green('y')} to publish  ${ui.red('n')} to cancel`,
-          ].flatMap((line) => ui.boxRows(line)),
-          ui.boxBottom(),
+          ].flatMap((line) => sectionRows(line)),
+          sectionClose(),
         ].join('\n'),
       ),
     ).pipe(Effect.catch(() => say([ui.blank]).pipe(Effect.as(false))))

@@ -5,6 +5,7 @@ import type {
   SkillScope,
   SkillsStatus,
 } from '@/schemas/AgentSetup'
+import { section } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 const MCP_DOCS = 'https://polar.sh/docs/integrate/mcp'
@@ -77,9 +78,7 @@ export const statusReport = (result: AgentSetupResult) => {
         (!status.installed || status.update !== undefined),
     ) || result.skills.some((skills) => skills.state === 'outdated')
   return [
-    ui.blank,
-    ui.heading('Status'),
-    ui.box(ui.keyValue(rows)),
+    ...section('Status', ui.keyValue(rows)),
     ui.blank,
     ...(pending
       ? [
@@ -141,10 +140,5 @@ export const nextSteps = ({ steps }: AgentSetupResult) => {
       PROMPTS.map((prompt) => `${ui.dim('›')} ${ui.command(`"${prompt}"`)}`),
     ],
   ])
-  return [
-    ui.blank,
-    ui.heading(`${ui.dim('03 /')} Next`),
-    ui.box(lines.join('\n')),
-    ui.blank,
-  ]
+  return [...section('Next', lines.join('\n')), ui.blank]
 }

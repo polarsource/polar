@@ -1,6 +1,7 @@
 import { Cause, Console, Duration, Effect, Exit, Stdio } from 'effect'
 import yoctoSpinner from 'yocto-spinner'
 import { isJson } from '@/utils/output'
+import { sectionOpen } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export interface Progress {
@@ -93,7 +94,7 @@ const make = (interactive: boolean, layout: Layout) => {
       yield* close
       if (layout !== 'columns') return
       opened = true
-      yield* Console.log([ui.blank, ui.heading(title), ui.boxTop()].join('\n'))
+      yield* Console.log(sectionOpen(title).join('\n'))
     })
 
   const begin = (text: string) =>

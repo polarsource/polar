@@ -1,7 +1,11 @@
+import pytest
 from pytest_mock import MockerFixture
 from sqlalchemy import create_engine as sqlalchemy_create_engine
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
-from polar.kit.db.postgres import create_sync_engine
+from polar.kit.db.postgres import create_sync_engine, custom_plans
+from polar.postgres import AsyncSession
 
 
 class TestCreateSyncEngine:
@@ -27,3 +31,11 @@ class TestCreateSyncEngine:
             "sslmode": "require",
         }
         engine.dispose()
+
+
+@pytest.mark.anyio
+class TestCustomPlans:
+    async def test_raises_the_error_of_the_block(self, session: AsyncSession) -> None:
+        with pytest.raises(DBAPIError, match="division by zero"):
+            async with custom_plans(session):
+                await session.execute(text("SELECT 1 / 0"))

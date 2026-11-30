@@ -153,18 +153,18 @@ async def custom_plans(session: AsyncReadSession) -> AsyncIterator[None]:
     Plan the statements of the block for their parameter values.
 
     A generic plan doesn't see that a few values match far more rows than others.
+    The setting is transaction-local: if the block raises, the transaction may be
+    aborted, and its rollback discards the setting, so it's only restored on success.
     """
     previous = await session.scalar(text("SELECT current_setting('plan_cache_mode')"))
     await session.execute(
         text("SELECT set_config('plan_cache_mode', 'force_custom_plan', true)")
     )
-    try:
-        yield
-    finally:
-        await session.execute(
-            text("SELECT set_config('plan_cache_mode', :previous, true)"),
-            {"previous": previous},
-        )
+    yield
+    await session.execute(
+        text("SELECT set_config('plan_cache_mode', :previous, true)"),
+        {"previous": previous},
+    )
 
 
 __all__ = [

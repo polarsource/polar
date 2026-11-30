@@ -642,3 +642,10 @@ variable "payment_retry_alert_webhook_secret" {
   sensitive   = true
   default     = ""
 }
+
+variable "chargeback_stop_real_time_secret" {
+  description = "ChargebackStop real-time endpoint signing secret"
+  type        = string
+  sensitive   = true
+  default     = ""
+}

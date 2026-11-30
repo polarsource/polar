@@ -79,6 +79,7 @@ variable "backend_secrets" {
     app_review_email                   = optional(string, "")
     app_review_otp_code                = optional(string, "")
     chargeback_stop_webhook_secret     = optional(string, "")
+    chargeback_stop_real_time_secret   = optional(string, "")
     payment_retry_alert_api_key        = optional(string, "")
     payment_retry_alert_webhook_secret = optional(string, "")
     numeral_api_key                    = optional(string, "")

@@ -89,6 +89,7 @@ locals {
     app_review_email                   = var.backend_app_review_email
     app_review_otp_code                = var.backend_app_review_otp_code
     chargeback_stop_webhook_secret     = var.backend_chargebackstop_webhook_secret_production
+    chargeback_stop_real_time_secret   = var.chargeback_stop_real_time_secret
     numeral_api_key                    = var.numeral_api_key_production
     turnstile_secret                   = var.turnstile_secret
   }

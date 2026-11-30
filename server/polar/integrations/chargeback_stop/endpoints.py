@@ -5,9 +5,12 @@ import time
 from datetime import timedelta
 
 from fastapi import Depends, Header, HTTPException, Request
+from pydantic import ValidationError
 
 from polar.config import settings
 from polar.external_event.service import external_event as external_event_service
+from polar.integrations.chargeback_stop.schemas import AlertDecisionRequest
+from polar.integrations.chargeback_stop.thresholds import REFUND_THRESHOLD_PER_CURRENCY
 from polar.models.external_event import ExternalEventSource
 from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
@@ -44,7 +47,7 @@ def _verify_signature(raw_body: bytes, signature_header: str, secret: str) -> No
     if abs(now - ts) > timedelta(minutes=5).total_seconds():
         raise HTTPException(401)
 
-    payload = f"{t}.{raw_body.decode('utf-8')}".encode()
+    payload = t.encode() + b"." + raw_body
     expected = hmac.new(secret.encode(), payload, hashlib.sha512).hexdigest()
 
     if not hmac.compare_digest(expected, v1):
@@ -67,3 +70,23 @@ async def webhook(
         await external_event_service.enqueue(
             session, ExternalEventSource.chargeback_stop, task_name, event["id"], event
         )
+
+
+@router.post("/real-time", name="integrations.chargeback_stop.real_time")
+async def real_time(request: Request, x_signature: str = Header()) -> dict[str, str]:
+    raw_body = await request.body()
+    _verify_signature(raw_body, x_signature, settings.CHARGEBACK_STOP_REAL_TIME_SECRET)
+
+    try:
+        event = AlertDecisionRequest.model_validate_json(raw_body)
+    except ValidationError:
+        raise HTTPException(422, "Invalid alert decision request") from None
+
+    amount = event.data.transaction_amount_in_cents
+    currency = event.data.transaction_currency_code
+    threshold = (
+        REFUND_THRESHOLD_PER_CURRENCY.get(currency.lower()) if currency else None
+    )
+    if amount is not None and threshold is not None and amount < threshold:
+        return {"action": "REFUND"}
+    return {"action": "ACCEPT_DISPUTE"}

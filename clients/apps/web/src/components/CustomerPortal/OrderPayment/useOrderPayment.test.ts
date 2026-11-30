@@ -111,6 +111,46 @@ describe('useOrderPayment', () => {
     expect(getOrder).not.toHaveBeenCalled()
   })
 
+  it('fails without polling when the intent needs a new payment method', async () => {
+    mutateAsync.mockResolvedValue(
+      payResponse({ intent_status: 'requires_payment_method' }),
+    )
+    const { result } = renderPayment()
+
+    await act(() => result.current.pay(null, { paymentMethodId: 'pm_1' }))
+    await advancePolls(1)
+
+    expect(result.current.state.status).toBe('failed')
+    expect(getOrder).not.toHaveBeenCalled()
+  })
+
+  it('fails without polling when the charge is declined after authentication', async () => {
+    mutateAsync.mockResolvedValue(
+      payResponse({
+        intent_status: 'requires_action',
+        intent_client_secret: 'pi_secret',
+      }),
+    )
+    const stripe = {
+      handleNextAction: vi.fn().mockResolvedValue({
+        paymentIntent: {
+          status: 'requires_payment_method',
+          last_payment_error: { message: 'Your card was declined.' },
+        },
+      }),
+    } as unknown as Stripe
+    const { result } = renderPayment()
+
+    await act(() => result.current.pay(stripe, { paymentMethodId: 'pm_1' }))
+    await advancePolls(1)
+
+    expect(result.current.state).toEqual({
+      status: 'failed',
+      error: 'Your card was declined.',
+    })
+    expect(getOrder).not.toHaveBeenCalled()
+  })
+
   it('fails when the order reverts to draft', async () => {
     mutateAsync.mockResolvedValue(payResponse())
     getOrder.mockResolvedValue(orderWithStatus('draft'))

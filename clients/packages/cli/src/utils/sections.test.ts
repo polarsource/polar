@@ -29,11 +29,16 @@ describe('sections', () => {
     expect(plain(section('Summary', '  one'))).toContain('01 / Summary')
   })
 
-  test('tints the title and the border, not the number', () => {
-    const [, title, box] = section('Conflict', '  body', ui.yellow)
+  test('tints the title and the border, not the number or the body', () => {
+    const marked = (text: string) => `<${text}>`
+    const [, title, box] = section('Conflict', '  body', marked)
 
-    expect(stripAnsi(title ?? '')).toBe('  01 / Conflict')
-    expect(stripAnsi(box ?? '')).toMatch(/^ {2}╭─+╮\n/)
+    expect(title).toBe(ui.heading(`${ui.dim('01 /')} <Conflict>`))
+    expect(box?.split('\n')).toEqual([
+      expect.stringMatching(/^ {2}<╭─+╮>$/),
+      expect.stringMatching(/^ {2}<│> {2}body *<│>$/),
+      expect.stringMatching(/^ {2}<╰─+╯>$/),
+    ])
   })
 
   test('draws the rows and the end of an open section', () => {

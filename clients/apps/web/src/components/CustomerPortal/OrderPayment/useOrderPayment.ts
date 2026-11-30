@@ -168,5 +168,10 @@ export const useOrderPayment = ({
     }
   }
 
-  return { state, pay }
+  const clearError = () =>
+    setState((current) =>
+      current.status === 'failed' ? { status: 'idle' } : current,
+    )
+
+  return { state, pay, clearError }
 }

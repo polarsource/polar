@@ -35,7 +35,7 @@ export const OrderPaymentForm = ({
 }) => {
   const stripe = useStripe()
   const elements = useElements()
-  const { state, pay } = useOrderPayment({
+  const { state, pay, clearError } = useOrderPayment({
     api,
     orderId: order.id,
     onSucceeded,
@@ -95,8 +95,15 @@ export const OrderPaymentForm = ({
             savedCards={savedCards}
             selectedSavedCardId={savedCardId}
             useNewCard={useNewCard}
-            onUseNewCardChange={setUseNewCard}
-            onSelectSavedCard={setSavedCardId}
+            onUseNewCardChange={(value) => {
+              clearError()
+              setUseNewCard(value)
+            }}
+            onSelectSavedCard={(paymentMethodId) => {
+              clearError()
+              setSavedCardId(paymentMethodId)
+            }}
+            onNewCardChange={clearError}
             disabled={isBusy}
           />
         )}

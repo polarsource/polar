@@ -123,6 +123,18 @@ describe('useOrderPayment', () => {
     expect(onSucceeded).not.toHaveBeenCalled()
   })
 
+  it('clears a failure back to idle', async () => {
+    mutateAsync.mockResolvedValue(payResponse())
+    getOrder.mockResolvedValue(orderWithStatus('draft'))
+    const { result } = renderPayment()
+
+    await act(() => result.current.pay(null, { paymentMethodId: 'pm_1' }))
+    await advancePolls(1)
+    act(() => result.current.clearError())
+
+    expect(result.current.state.status).toBe('idle')
+  })
+
   it('fails after the polling cap while the order stays pending', async () => {
     mutateAsync.mockResolvedValue(payResponse())
     getOrder.mockResolvedValue(orderWithStatus('pending'))

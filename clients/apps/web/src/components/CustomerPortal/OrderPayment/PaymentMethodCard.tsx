@@ -15,6 +15,7 @@ export const PaymentMethodCard = ({
   useNewCard,
   onUseNewCardChange,
   onSelectSavedCard,
+  onNewCardChange,
   disabled,
 }: {
   savedCards: SavedCard[]
@@ -22,6 +23,7 @@ export const PaymentMethodCard = ({
   useNewCard: boolean
   onUseNewCardChange: (useNewCard: boolean) => void
   onSelectSavedCard: (paymentMethodId: string) => void
+  onNewCardChange: () => void
   disabled?: boolean
 }) => (
   <OrderPaymentCard>
@@ -51,6 +53,7 @@ export const PaymentMethodCard = ({
     >
       {useNewCard ? (
         <PaymentElement
+          onChange={onNewCardChange}
           options={{
             layout: 'tabs',
             fields: {

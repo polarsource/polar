@@ -23,18 +23,22 @@ def upgrade() -> None:
         if_not_exists=True,
     )
     with op.get_context().autocommit_block():
-        op.drop_index(
-            FAMILY_INDEX,
-            table_name="oauth2_tokens",
-            if_exists=True,
-            postgresql_concurrently=True,
-        )
-        op.create_index(
-            FAMILY_INDEX,
-            "oauth2_tokens",
-            ["refresh_token_family_id"],
-            postgresql_concurrently=True,
-        )
+        op.execute("SET lock_timeout = '5min'")
+        try:
+            op.drop_index(
+                FAMILY_INDEX,
+                table_name="oauth2_tokens",
+                if_exists=True,
+                postgresql_concurrently=True,
+            )
+            op.create_index(
+                FAMILY_INDEX,
+                "oauth2_tokens",
+                ["refresh_token_family_id"],
+                postgresql_concurrently=True,
+            )
+        finally:
+            op.execute("RESET lock_timeout")
 
 
 def downgrade() -> None:

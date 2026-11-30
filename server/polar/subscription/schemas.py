@@ -23,6 +23,7 @@ from polar.customer.schemas.customer import CustomerBase, CustomerID, ExternalCu
 from polar.discount.schemas import DiscountID, DiscountMinimal
 from polar.enums import (
     ProrationBehaviorSetting,
+    SubscriptionBillingPeriodProrationBehavior,
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
 )
@@ -563,6 +564,22 @@ class SubscriptionUpdateBillingPeriod(Schema):
             If the subscription is set to cancel at the end of the period, it'll end on this new date instead.
 
             It is not possible to update the current billing period on a subscription that's already revoked or not active.
+            """
+        ),
+    )
+    proration_behavior: Annotated[
+        SubscriptionBillingPeriodProrationBehavior, Version(starting_from=V2027_01)
+    ] = Field(
+        default="none",
+        description=inspect.cleandoc(
+            """
+            Determine how to bill the days removed from or added to the current period.
+
+            - `none`: the change isn't billed.
+            - `prorate`: removed days are credited and added days are charged on the next invoice.
+            - `invoice`: added days are invoiced immediately. Removed days are still credited on the next invoice.
+
+            Always `none` for a subscription that is trialing or set to cancel at the end of the period.
             """
         ),
     )

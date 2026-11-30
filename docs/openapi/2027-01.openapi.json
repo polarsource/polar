@@ -80404,6 +80404,17 @@
             "examples": [
               "2026-01-01T00:00:00.000000Z"
             ]
+          },
+          "proration_behavior": {
+            "type": "string",
+            "enum": [
+              "none",
+              "prorate",
+              "invoice"
+            ],
+            "title": "Proration Behavior",
+            "description": "Determine how to bill the days removed from or added to the current period.\n\n- `none`: the change isn't billed.\n- `prorate`: removed days are credited and added days are charged on the next invoice.\n- `invoice`: added days are invoiced immediately. Removed days are still credited on the next invoice.\n\nAlways `none` for a subscription that is trialing or set to cancel at the end of the period.",
+            "default": "none"
           }
         },
         "additionalProperties": false,

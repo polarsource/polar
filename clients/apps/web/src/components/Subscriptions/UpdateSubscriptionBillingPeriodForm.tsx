@@ -38,6 +38,7 @@ export const UpdateSubscriptionBillingPeriodForm = ({
   const form = useForm<schemas['SubscriptionUpdateBillingPeriod']>({
     defaultValues: {
       current_billing_period_end: subscription.current_period_end || undefined,
+      proration_behavior: 'none',
     },
   })
   const { control, handleSubmit, setError } = form

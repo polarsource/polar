@@ -1,5 +1,19 @@
 # @polar-sh/cli
 
+## 3.4.3
+
+### Patch Changes
+
+- 80633a5: `polar agent setup` now updates the Polar plugin for Claude Code when a newer version is out, and says which version it moved to. `polar agent setup --status` shows when an update is available. The skills check now says what it found. The command has a new look: the Polar logo, one row per agent with its status, and a prompt to give your agent next.
+- dcacf93: `polar agent setup` no longer fails when an agent is slow to list its plugins, which happened with Codex while it refreshed its plugin catalog. Setup carries on with the other agents and waits for the slow one only when you choose to set it up. When Codex is not signed in, setup says so and tells you to run `codex login`. A failed setup now also reports which step failed and why in the anonymous usage event.
+- 17126e2: Report failed API requests accurately. A server error now shows its status and the server's message instead of blaming the network, a timeout says it timed out and after how long, and only a real connection failure asks you to check your connection, naming the host it couldn't reach. `--json` errors include the HTTP `status`, and `--log-level debug` logs the failed response to stderr.
+- d40abd5: Fix the installed CLI failing to load a `polar.config.ts` that imports a package. Commands reading a TypeScript config failed with "It imports @polar-sh/config, which is not installed" even when the package was installed. Imports through the path aliases of the project's `tsconfig.json` now resolve too.
+- d40abd5: Make the hint for a `polar.config.ts` that fails to load accurate. It no longer tells you to install a path alias, names the project's package manager instead of always npm, says when an installed package does not export the imported subpath, names the dependency whose own import is missing, and says that Yarn Plug'n'Play is not supported.
+- 6171ab7: The boxed sections in `polar config` and `polar agent setup` output are now numbered in the order they appear, such as `01 / Preflight` and `02 / Summary`.
+- Updated dependencies [4a0f24f]
+- Updated dependencies [f6f684e]
+  - @polar-sh/config@0.0.3
+
 ## 3.4.2
 
 ### Patch Changes

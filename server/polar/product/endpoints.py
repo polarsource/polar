@@ -81,6 +81,7 @@ async def list(
         is_recurring=filters.is_recurring,
         visibility=filters.visibility,
         benefit_id=filters.benefit_id,
+        meter_id=filters.meter_id,
         metadata=metadata,
         pagination=pagination,
         sorting=sorting,

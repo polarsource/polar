@@ -1290,6 +1290,13 @@ class ProductListParams(QuerySchema):
     visibility: builtins.list[ProductVisibility] | None = Field(
         default=None, description="Filter by visibility."
     )
+    meter_id: Annotated[
+        MultipleQueryFilter[UUID4] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="MeterID Filter",
+        description="Filter products with a metered price on one of these meters.",
+    )
 
 
 def _flagged_at_to_utc(value: datetime) -> datetime:

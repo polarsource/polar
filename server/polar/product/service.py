@@ -122,6 +122,7 @@ class ProductService:
         is_recurring: bool | None = None,
         visibility: Sequence[ProductVisibility] | None = None,
         benefit_id: Sequence[uuid.UUID] | None = None,
+        meter_id: Sequence[uuid.UUID] | None = None,
         metadata: MetadataQuery | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[ProductSortProperty]] = (
@@ -183,6 +184,9 @@ class ProductService:
                 .where(ProductBenefit.benefit_id.in_(benefit_id))
                 .options(contains_eager(Product.product_benefits))
             )
+
+        if meter_id is not None:
+            statement = statement.where(repository.get_metered_by_clause(meter_id))
 
         if metadata is not None:
             statement = apply_metadata_clause(Product, statement, metadata)

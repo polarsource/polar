@@ -75,6 +75,7 @@ class TestCreateOrder:
         assert draft["due_amount"] == subscription.amount
         assert draft["is_payment_required"] is True
         assert draft["is_payment_setup_required"] is True
+        assert draft["tax_behavior"] is None
         assert draft["billing_name"] == customer.billing_name
         assert draft["billing_address"]["country"] == "FR"
         assert sum(item["amount"] for item in draft["items"]) == subscription.amount
@@ -504,6 +505,7 @@ class TestGetOrder:
         assert "is_payment_required" not in json
         assert "is_payment_setup_required" not in json
         assert "payment_processor_metadata" not in json
+        assert "tax_behavior" not in json
         benefit_ids = {benefit["id"] for benefit in json["product"]["benefits"]}
         assert str(public_benefit.id) in benefit_ids
         assert str(private_benefit.id) not in benefit_ids

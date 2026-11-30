@@ -124,9 +124,9 @@ describe('agent setup', () => {
     await cli.promise
 
     expect(cli.installed).toEqual(['codex', 'cursor'])
-    expect(cli.output()).toMatch(/Claude Code\s+✔ already set up/)
-    expect(cli.output()).toMatch(/Codex\s+✔ set up/)
-    expect(cli.output()).toMatch(/Cursor\s+✔ set up/)
+    expect(cli.output()).toMatch(/Claude Code\s+already set up/)
+    expect(cli.output()).toMatch(/Codex\s+set up/)
+    expect(cli.output()).toMatch(/Cursor\s+set up/)
     expect(cli.output()).toContain('1. Restart your agent so it loads Polar')
     expect(cli.output()).toContain('2. Ask it to get you started')
     expect(cli.output()).toContain('"Help me get started with Polar"')
@@ -227,7 +227,7 @@ describe('agent setup', () => {
     expect(cli.output()).toContain(
       'plugin install exited with code 1: network down',
     )
-    expect(cli.output()).toMatch(/Cursor\s+✔ set up/)
+    expect(cli.output()).toMatch(/Cursor\s+set up/)
     expect(cli.output()).toMatch(/Claude Code\s+✖ Update Claude Code\./)
   })
 

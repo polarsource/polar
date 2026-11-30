@@ -1,4 +1,4 @@
-import { Console, Effect, Stdio, Terminal } from 'effect'
+import { Console, Effect, Stdio } from 'effect'
 import { Prompt } from 'effect/cli'
 import * as ui from '@/utils/ui'
 
@@ -17,33 +17,106 @@ export const select = <A>(
     Effect.tap((value) => answered(options.message, label(value))),
   )
 
-const submittedRows = (message: string, answer: string) =>
-  Math.ceil(
-    Bun.stringWidth(`✔ ${message} …  ${answer}`) /
-      (process.stdout.columns || 80),
+const HINTS = '↑↓ move · space toggle · a all · enter confirm'
+
+interface Picking {
+  readonly cursor: number
+  readonly picked: ReadonlyArray<boolean>
+}
+
+const pickerFrame = <A>(options: SelectOptions<A>, state: Picking) => {
+  const width = Math.max(
+    ...options.choices.map(({ title }) => Bun.stringWidth(title)),
   )
+  const limit = (process.stdout.columns || 80) - 1
+  const rows = options.choices.map((choice, index) => {
+    const current = index === state.cursor
+    const label = `${state.picked[index] ? '◉' : '○'} ${ui.pad(choice.title, width)}`
+    const note = choice.description
+      ? `${ui.INDENT}${ui.dim(choice.description)}`
+      : ''
+    return ui.truncate(
+      `${ui.INDENT}${current ? theme.pointer : `${ui.INDENT} `} ${current ? ui.cyan(label) : label}${note}`,
+      limit,
+    )
+  })
+  return [
+    ui.blank,
+    `${theme.prefix} ${ui.bold(options.message)}`,
+    ...rows,
+    ui.blank,
+    `${ui.INDENT}${ui.INDENT}${ui.INDENT}${ui.dim(HINTS)}`,
+  ]
+}
+
+const pickerAction = <A>(
+  options: SelectOptions<A>,
+  state: Picking,
+  key: string,
+): Prompt.Action<Picking, Array<A>> => {
+  const count = options.choices.length
+  const next = (
+    change: Partial<Picking>,
+  ): Prompt.Action<Picking, Array<A>> => ({
+    _tag: 'NextFrame',
+    state: { ...state, ...change },
+  })
+  switch (key) {
+    case 'up':
+    case 'k':
+      return next({ cursor: (state.cursor - 1 + count) % count })
+    case 'down':
+    case 'j':
+      return next({ cursor: (state.cursor + 1) % count })
+    case 'space':
+    case ' ':
+      return next({
+        picked: state.picked.map((on, index) =>
+          index === state.cursor ? !on : on,
+        ),
+      })
+    case 'a':
+      return next({
+        picked: state.picked.map(() => !state.picked.every(Boolean)),
+      })
+    case 'return':
+    case 'enter':
+      return {
+        _tag: 'Submit',
+        value: options.choices
+          .filter((_, index) => state.picked[index])
+          .map((choice) => choice.value),
+      }
+    case 'escape':
+      return { _tag: 'Submit', value: [] }
+    default:
+      return { _tag: 'Beep' }
+  }
+}
 
 export const multiSelect = <A>(options: SelectOptions<A>) =>
-  Effect.gen(function* () {
-    const terminal = yield* Terminal.Terminal
-    yield* Effect.ignore(terminal.display('\n'))
-    const picked = yield* Prompt.run(
-      Prompt.MultiSelect({
-        ...options,
-        theme: { ...theme, checkboxOn: '◉', checkboxOff: '○' },
-      }),
-    )
-    const answer = options.choices
-      .filter((choice) => picked.includes(choice.value))
-      .map((choice) => choice.title)
-      .join(', ')
-    yield* Effect.ignore(
-      terminal.display(
-        ui.clearLines(submittedRows(options.message, answer) + 2),
-      ),
-    )
-    return picked
-  })
+  Prompt.run(
+    Prompt.Custom<Picking, Array<A>>(
+      {
+        cursor: 0,
+        picked: options.choices.map((choice) => choice.selected === true),
+      },
+      {
+        render: (_, action) => {
+          if (action._tag === 'Submit') return Effect.succeed(ui.showCursor)
+          return Effect.succeed(
+            action._tag === 'NextFrame'
+              ? `${ui.hideCursor}${pickerFrame(options, action.state).join('\n')}`
+              : '',
+          )
+        },
+        process: (input, state) =>
+          Effect.succeed(pickerAction(options, state, input.key.name)),
+        clear: (state) =>
+          Effect.succeed(ui.clearLines(pickerFrame(options, state).length)),
+      },
+    ),
+  )
 
 export const confirm = (message: string, initial = true) =>
   Prompt.run(Prompt.Confirm({ message, initial, theme })).pipe(

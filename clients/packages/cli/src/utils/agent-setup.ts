@@ -135,5 +135,10 @@ export const nextSteps = ({ steps }: AgentSetupResult) => {
       [`${ui.dim('›')} ${ui.command('"Help me get started with Polar"')}`],
     ],
   ])
-  return [ui.blank, ui.heading('Next'), ui.box(lines.join('\n')), ui.blank]
+  return [
+    ui.blank,
+    ui.heading(`${ui.dim('03 /')} Next`),
+    ui.box(lines.join('\n')),
+    ui.blank,
+  ]
 }

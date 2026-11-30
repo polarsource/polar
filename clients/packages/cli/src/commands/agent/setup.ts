@@ -1,4 +1,4 @@
-import { Effect, Fiber, Option } from 'effect'
+import { Duration, Effect, Fiber, Option } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import {
   AgentSetupError,
@@ -28,8 +28,8 @@ import {
 } from '@/utils/agent-setup'
 import { Output } from '@/utils/output'
 import { type Progress, note, withProgress } from '@/utils/progress'
-import { typeBanner } from '@/utils/logo'
 import { interactive, multiSelect } from '@/utils/prompt'
+import { intro } from '@/utils/splash'
 import * as ui from '@/utils/ui'
 
 const status = Flag.Boolean('status').pipe(
@@ -117,9 +117,8 @@ const padded = (names: ReadonlyArray<string>) => {
   return (name: string) => name.padEnd(width)
 }
 
-const done = (detail: string) => `${ui.green('✔')} ${detail}`
-
 const SKILLS = 'Skills'
+const ROW_PAUSE = Duration.millis(1500)
 
 const checkSkills = (progress: Progress, label: string) =>
   progress.start(label).pipe(
@@ -213,7 +212,7 @@ const setUpClient = (
     Effect.gen(function* () {
       yield* progress.start(label)
       if (target.installed && !target.update && !force) {
-        yield* progress.finish(done(ui.dim('already set up')))
+        yield* progress.finish(ui.dim('already set up'))
         return step(target.client, target.name, 'unchanged')
       }
       if (target.problem) {
@@ -222,7 +221,7 @@ const setUpClient = (
       const version = yield* (yield* AgentSetup).setUp(target)
       const change = versionChange(target.version, version)
       yield* progress.finish(
-        done(change ?? (target.installed ? 'updated' : 'set up')),
+        change ?? (target.installed ? 'updated' : 'set up'),
       )
       return step(
         target.client,
@@ -249,11 +248,11 @@ const setUpSkills = (
       yield* progress.start(label)
       const before = yield* setup.skills(scope)
       if (before.state === 'current' && !force) {
-        yield* progress.finish(done(ui.dim('already up to date')))
+        yield* progress.finish(ui.dim('already up to date'))
         return step('skills', name, 'unchanged', before.directory)
       }
       const after = yield* setup.installSkills(scope)
-      yield* progress.finish(done(skillsPath(scope)))
+      yield* progress.finish(skillsPath(scope))
       return step(
         'skills',
         name,
@@ -298,16 +297,17 @@ const execute = (progress: Progress, input: Input) =>
     }
     const { callingAgent } = setup
     const { json } = yield* Output
+    const greeted = !callingAgent && !json && (yield* interactive)
     const detecting = yield* Effect.forkChild(
       setup.detect(only ? [only] : clients),
     )
-    if (!callingAgent && !json && (yield* interactive)) {
-      yield* typeBanner([
+    if (greeted) {
+      yield* intro([
         ['Polar agent setup', ui.bold],
-        ['Connect your coding agents to Polar', ui.dim],
+        ['Let your coding agent do the billing work', ui.dim],
       ])
     }
-    yield* progress.open('Detected')
+    yield* progress.open(`${ui.dim('01 /')} Detected coding agents`)
     yield* progress.start('Agents')
     const statuses = yield* Fiber.join(detecting)
     const detected = statuses.filter((status) => status.detected)
@@ -319,7 +319,10 @@ const execute = (progress: Progress, input: Input) =>
       yield* Effect.forEach(detected, (status) =>
         progress
           .start(label(status.name))
-          .pipe(Effect.andThen(progress.finish(clientState(status)))),
+          .pipe(
+            Effect.andThen(Effect.sleep(greeted ? ROW_PAUSE : Duration.zero)),
+            Effect.andThen(progress.finish(clientState(status))),
+          ),
       )
     }
     if (only && detected.length === 0) {
@@ -343,7 +346,7 @@ const execute = (progress: Progress, input: Input) =>
     ]
     if (names.length === 0) return { clients: statuses, skills: [], steps: [] }
     const row = padded(names)
-    yield* progress.open('Setup')
+    yield* progress.open(`${ui.dim('02 /')} Setup`)
     const steps = [
       ...(yield* Effect.forEach(selection.targets, (target) =>
         setUpClient(progress, row(target.name), target, input.force),

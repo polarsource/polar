@@ -1,0 +1,35 @@
+server/polar/app.py
+  s_96832c26e6ccff::t_78c8a2ece5534b 240
+  s_96832c26e6ccff::t_bc3926c9021dbe 241-245
+server/polar/postgres.py
+  s_96832c26e6ccff::t_78c8a2ece5534b 23-26,40,62,79
+server/polar/config.py
+  s_96832c26e6ccff::t_78c8a2ece5534b 246
+  s_96832c26e6ccff::t_bc3926c9021dbe 12-18
+server/tests/test_operational_errors.py
+  s_96832c26e6ccff::t_bc3926c9021dbe 4-5,7-10,12,36-55,58,64,69-70
+  s_96832c26e6ccff::t_c9c167903a9200 56-57,59-63,65-68,71-73
+server/polar/kit/db/postgres.py
+  s_96832c26e6ccff::t_78c8a2ece5534b 53,96,112,130
+server/tests/test_rate_limit.py
+  s_96832c26e6ccff::t_bc3926c9021dbe 12,210-211
+server/polar/middlewares.py
+  s_96832c26e6ccff::t_bc3926c9021dbe 12
+  s_96832c26e6ccff::t_78c8a2ece5534b 10,17,300-307,309-321
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2e81b1ab61603b4e08fdbe6583f7fc92e531607",
+  "prompts": {},
+  "sessions": {
+    "s_96832c26e6ccff": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b72-8f78-7293-b4e3-936b2d4fb385",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+terraform/sandbox/render.tf
+  s_96832c26e6ccff::t_a7279c46aace4d 75
+terraform/sandbox/planetscale.tf
+  s_96832c26e6ccff::t_a7279c46aace4d 27,37,46-50
+terraform/production/render.tf
+  s_96832c26e6ccff::t_a7279c46aace4d 80
+terraform/modules/render_service/main.tf
+  s_96832c26e6ccff::t_a7279c46aace4d 163-187,209-212,218,232,256,306,313
+terraform/modules/render_service/variables.tf
+  s_96832c26e6ccff::t_a7279c46aace4d 34
+server/polar/kit/db/postgres.py
+  s_96832c26e6ccff::t_a7279c46aace4d 53,96,112,130
+server/polar/postgres.py
+  s_96832c26e6ccff::t_a7279c46aace4d 36,57-60,77
+terraform/production/planetscale.tf
+  s_96832c26e6ccff::t_a7279c46aace4d 32,42,51-55
+server/polar/config.py
+  s_96832c26e6ccff::t_a7279c46aace4d 241-244
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "127a14ab85f8eed5f6539dfac0c6693830751ea8",
+  "prompts": {},
+  "sessions": {
+    "s_96832c26e6ccff": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b72-8f78-7293-b4e3-936b2d4fb385",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

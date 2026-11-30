@@ -1,4 +1,4 @@
-import { Duration, Effect, Fiber, Option } from 'effect'
+import { Effect, Fiber, Option } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import {
   AgentSetupError,
@@ -118,7 +118,6 @@ const padded = (names: ReadonlyArray<string>) => {
 }
 
 const SKILLS = 'Skills'
-const ROW_PAUSE = Duration.millis(1500)
 
 const checkSkills = (progress: Progress, label: string) =>
   progress.start(label).pipe(
@@ -304,7 +303,7 @@ const execute = (progress: Progress, input: Input) =>
     if (greeted) {
       yield* intro([
         ['Polar agent setup', ui.bold],
-        ['Let your coding agent do the billing work', ui.dim],
+        ['Connect your coding agents to Polar', ui.dim],
       ])
     }
     yield* progress.open(`${ui.dim('01 /')} Detected coding agents`)
@@ -319,10 +318,7 @@ const execute = (progress: Progress, input: Input) =>
       yield* Effect.forEach(detected, (status) =>
         progress
           .start(label(status.name))
-          .pipe(
-            Effect.andThen(Effect.sleep(greeted ? ROW_PAUSE : Duration.zero)),
-            Effect.andThen(progress.finish(clientState(status))),
-          ),
+          .pipe(Effect.andThen(progress.finish(clientState(status)))),
       )
     }
     if (only && detected.length === 0) {

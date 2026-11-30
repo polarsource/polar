@@ -268,7 +268,7 @@ export const requiredScopes = (
 }
 
 export const importCatalogHint = (organization: ActiveOrganization) =>
-  `Move your config file aside and run polar config init to import ${organization.name}'s catalog into a new file, then bring your changes over.`
+  `Move your config file aside and run polar config init --org ${organization.id} to import ${organization.name}'s catalog into a new file, then bring your changes over.`
 
 export const unexpected = (
   response: HttpClientResponse.HttpClientResponse,
@@ -286,7 +286,7 @@ export const unexpected = (
     if (response.status === 403 && error === 'ConfigAsCodeNotEnabled') {
       return yield* new BillingConfigError({
         message: `Config is not enabled for ${organization.name}`,
-        hint: 'Run polar config init to turn it on. It keeps your config file.',
+        hint: `Run polar config init --org ${organization.id} to turn it on. If the organization already has a catalog, move your config file aside and run init again to import it.`,
       })
     }
     if (response.status === 403) {

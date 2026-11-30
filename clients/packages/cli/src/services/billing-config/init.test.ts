@@ -357,17 +357,19 @@ describe('init', () => {
     expect(await api.requests.at(-1)?.json()).toEqual(JSON.parse(PRO))
   })
 
-  test('keeps the given file without enabling an organization that already uses config', async () => {
+  test('refuses an existing config file when config is already on', async () => {
     await writeFile(join(directory, 'billing.json'), PRO)
     api.routes[`GET ${exportUrl}`] = () => exported(EMPTY, [], true)
 
-    const result = await run({ file: 'billing.json' })
+    const error = await failure(run({ file: 'billing.json' }))
 
-    expect(result).toMatchObject({
-      file: 'billing.json',
-      drafted: [{ id: 'pro' }],
-    })
-    expect(api.urls()).toEqual([exportUrl, draftUrl])
+    expect(error.message).toBe(
+      'billing.json already exists and config is already on for Acme',
+    )
+    expect(error.hint).toBe(
+      'Run polar config draft billing.json to save billing.json to the draft.',
+    )
+    expect(api.urls()).toEqual([exportUrl])
   })
 
   test('does not enable config when the kept file cannot be read', async () => {
@@ -423,7 +425,7 @@ describe('init', () => {
       'polar.json already exists and Acme already has 2 products, 1 meter',
     )
     expect(error.hint).toBe(
-      "Move your config file aside and run polar config init to import Acme's catalog into a new file, then bring your changes over.",
+      "Move your config file aside and run polar config init --org org-1 to import Acme's catalog into a new file, then bring your changes over.",
     )
     expect(await read('polar.json')).toBe('{}')
     expect(api.urls()).toEqual([exportUrl])

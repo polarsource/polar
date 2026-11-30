@@ -339,10 +339,14 @@ const keep = (
           : importCatalogHint(organization),
       })
     }
-    const config = yield* loader(fs)(path)
-    if (!exported.enabled) {
-      yield* enableConfig(clients, organization)
+    if (exported.enabled) {
+      return yield* new BillingConfigError({
+        message: `${target.file} already exists and config is already on for ${organization.name}`,
+        hint: `Run ${configCommand('draft', target)} to save ${target.file} to the draft.`,
+      })
     }
+    const config = yield* loader(fs)(path)
+    yield* enableConfig(clients, organization)
     const drafted = yield* apply(clients)(config, organization)
     if (drafted.status !== 'applied') {
       return yield* new BillingConfigError({
@@ -355,7 +359,7 @@ const keep = (
       file: target.file,
       format: language.format,
       skipped: exported.skipped.filter(({ reason }) => reason !== 'archived'),
-      already_enabled: exported.enabled,
+      already_enabled: false,
       drafted: drafted.entries,
       ...(yield* packageToInstall(fs, language, path)),
     } satisfies Prepared

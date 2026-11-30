@@ -1,5 +1,4 @@
 import {
-  type AppliedEntry,
   type InitKept,
   type InitOutput,
   type InitRequired,
@@ -7,6 +6,7 @@ import {
 } from '@/schemas/BillingConfig'
 import { SKIP_REASONS } from '@/utils/billing-config/catalog'
 import { configCommand } from '@/utils/billing-config/command'
+import { tally } from '@/utils/billing-config/entries'
 import { plural } from '@/utils/billing-config/problems'
 import { heading, section } from '@/utils/sections'
 import * as ui from '@/utils/ui'
@@ -77,16 +77,6 @@ export const nextSteps = (result: Outcome) => [
     ? manualSteps(result)
     : agentSteps(result, PLAIN)),
 ]
-
-const draftedCounts = (drafted: ReadonlyArray<AppliedEntry>) => {
-  const count = (section: string) =>
-    drafted.filter((entry) => entry.section === section).length
-  return {
-    meters: count('meters'),
-    benefits: count('benefits'),
-    products: count('products'),
-  }
-}
 
 const importedSummary = ({ imported }: Pick<InitWritten, 'imported'>) =>
   [
@@ -263,7 +253,7 @@ const renderWritten = (result: Finished) => [
       result.status === 'kept'
         ? [
             'Draft',
-            importedSummary({ imported: draftedCounts(result.drafted) }),
+            `${plural(result.drafted.length, 'entry', 'entries')} (${tally(result.drafted)})`,
           ]
         : ['Imported', importedSummary(result)],
       ...installLines(result.install),

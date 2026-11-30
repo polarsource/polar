@@ -518,7 +518,9 @@ describe('polar config init', () => {
     expect(output).toContain(
       'polar.config.ts is saved as the draft catalog. Nothing changes for customers until you publish it.',
     )
-    expect(output).toMatch(/Draft\s+1 meter, 0 benefits, 1 product/)
+    expect(output).toMatch(
+      /Draft\s+2 entries \(2 created, 0 updated, 0 unchanged\)/,
+    )
     expect(output).not.toContain('Imported')
     expect(output).not.toContain('Option 1')
     expect(output).toContain('polar config publish')

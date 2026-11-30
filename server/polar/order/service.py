@@ -304,8 +304,8 @@ class PaymentError(OrderError):
 class PaymentActionRequired(OrderError):
     """
     Off-session charge needs customer interaction (typically 3DS / SCA).
-    The merchant should redirect the customer to the portal to reauthenticate
-    the card.
+    The order goes back to draft, and the customer can pay it on-session in
+    the customer portal.
     """
 
     def __init__(self, order: Order, payment_intent_id: str) -> None:
@@ -2260,6 +2260,15 @@ class OrderService:
                     )
                     if payment_mode == PaymentMode.sync:
                         await self._mark_intent_as_failed_sync(e)
+                        # Stripe declines an off-session 3DS challenge with
+                        # `authentication_required` instead of returning a
+                        # `requires_action` intent.
+                        failed_intent = e.error.payment_intent if e.error else None
+                        if (
+                            e.code == "authentication_required"
+                            and failed_intent is not None
+                        ):
+                            raise PaymentActionRequired(order, failed_intent.id) from e
                     raise PaymentFailed(PaymentFailedReason.card_error) from e
                 except stripe_lib.InvalidRequestError as e:
                     error = e.error

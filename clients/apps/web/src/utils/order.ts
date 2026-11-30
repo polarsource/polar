@@ -26,6 +26,15 @@ const _getOrderById = async (
 // Tell React to memoize it for the duration of the request
 export const getOrderById = cache(_getOrderById)
 
+// Drafts aren't purchases yet, so they're left out of the customer's order lists.
+export const LISTABLE_CUSTOMER_ORDER_STATUSES: schemas['OrderStatus'][] = [
+  'pending',
+  'paid',
+  'refunded',
+  'partially_refunded',
+  'void',
+]
+
 /**
  * Determines if an order is eligible for payment retry
  */

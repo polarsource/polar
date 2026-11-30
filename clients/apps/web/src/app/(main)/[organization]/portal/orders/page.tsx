@@ -1,4 +1,5 @@
 import { getServerSideAPI } from '@/utils/client/serverside'
+import { LISTABLE_CUSTOMER_ORDER_STATUSES } from '@/utils/order'
 import {
   getOrganizationOrNotFound,
   getPortalSignInURL,
@@ -77,6 +78,7 @@ export default async function Page(props: {
     params: {
       query: {
         limit: 100,
+        status: LISTABLE_CUSTOMER_ORDER_STATUSES,
       },
     },
     cache: 'no-cache',

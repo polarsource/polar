@@ -150,7 +150,7 @@ const LandingPageTopbar = () => {
       <PolarLogotype
         className="mt-1 ml-2 md:hidden"
         logoVariant="logotype"
-        size={100}
+        size={111}
       />
       <SidebarTrigger className="md:hidden" />
     </div>

@@ -57,7 +57,7 @@ export const PolarLogotype = ({
           '-ml-2 text-black md:ml-0 dark:text-white',
           logoClassName,
         )}
-        width={size ?? 100}
+        width={size ?? 111}
       />
     ) : (
       <LogoIcon

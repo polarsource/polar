@@ -100,7 +100,7 @@ export default function CompanyPage() {
               className="object-cover"
               sizes="(min-width: 1280px) 80rem, 100vw"
             />
-            <LogoType className="relative h-auto w-[16%] text-white" />
+            <LogoType className="relative h-auto w-[17.75%] text-white" />
           </Box>
         </Box>
       </Chapter>

@@ -258,7 +258,7 @@ export const writeConfig = (
   path: string,
   content: string,
 ) =>
-  fs.makeDirectory(dirname(path), { recursive: true }).pipe(
+  fs.makeDirectory(dirname(resolve(path)), { recursive: true }).pipe(
     Effect.andThen(fs.writeFileString(path, content)),
     Effect.mapError(
       (error) =>

@@ -48,6 +48,9 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    "@polar-sh/checkout#test": {
+      "dependsOn": ["build"]
+    },
     "build": {
       "dependsOn": ["^build"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]

@@ -1365,7 +1365,7 @@ class DeclarativeConfigService:
                 await product_service.notify_created(session, product)
                 if change.existing is not None and not draft:
                     await product_service.notify_retired(session, change.existing)
-            if (change.existing is None or copy_on_write) and not product.is_archived:
+            if change.existing is None or copy_on_write:
                 new_products[config.external_id] = product
             results.append(
                 ConfigResult(

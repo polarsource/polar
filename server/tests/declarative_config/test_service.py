@@ -523,6 +523,43 @@ class TestInit:
         ]
         assert after.skipped == []
 
+    async def test_archived_product_declared_again_is_sold(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        archived = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            name="Old Pro",
+            external_id="pro",
+            is_archived=True,
+        )
+        await declarative_config_service.init(
+            session, auth_subject, ConfigInit.model_validate({"external_ids": []})
+        )
+
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate({"products": [MONTHLY_PRO]}),
+            publish=False,
+        )
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+
+        [product] = await ProductRepository.from_session(
+            session
+        ).get_all_by_external_ids(organization.id, ["pro"])
+        assert product.id != archived.id
+        assert (product.name, product.is_archived) == ("Pro", False)
+
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_allows_unsupported_resources_when_already_enabled(
         self,
@@ -4738,7 +4775,7 @@ class TestCatalogVersioning:
         assert result.catalog is not None
         assert result.catalog.after == ConfigCatalog(id=live.id, name="v3")
 
-    async def test_archived_product_stays_archived(
+    async def test_archived_product_is_unarchived(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -4765,12 +4802,12 @@ class TestCatalogVersioning:
         [new_product] = await ProductRepository.from_session(
             session
         ).get_all_by_external_ids(organization.id, ["pro"])
-        assert new_product.is_archived is True
+        assert new_product.is_archived is False
         assert isinstance(new_product.prices[0], ProductPriceFixed)
         assert new_product.prices[0].price_amount == 2500
         assert (
             await CatalogRepository.from_session(session).get_live(organization.id)
-            is None
+            is not None
         )
 
 

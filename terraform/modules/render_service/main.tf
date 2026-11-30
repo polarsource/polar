@@ -160,6 +160,31 @@ resource "render_env_group" "redis" {
 # Services
 
 
+locals {
+  api_max_instances = var.environment == "sandbox" ? 2 : 6
+  # Old and new instances can coexist during a rollout.
+  api_peak_processes = 2 * sum(concat([local.api_max_instances * tonumber(var.api_service_config.web_concurrency)], [
+    for service in values(var.additional_api_services) :
+    service.autoscaling.max * tonumber(coalesce(service.web_concurrency, var.api_service_config.web_concurrency))
+  ]))
+
+  # Reserve 25% for other clients and one primary connection per API process for OAuth.
+  api_client_caps = var.api_service_config.bouncer_client_limits == null ? null : {
+    for name, limit in var.api_service_config.bouncer_client_limits :
+    name => floor(limit * 0.75 / local.api_peak_processes) - (name == "app" ? 1 : 0)
+  }
+  api_pool_env = local.api_client_caps == null ? {
+    POLAR_DATABASE_POOL_SIZE = { value = var.api_service_config.database_pool_size }
+    } : {
+    POLAR_DATABASE_POOL_SIZE         = { value = tostring(ceil(local.api_client_caps.app / 2)) }
+    POLAR_DATABASE_MAX_OVERFLOW      = { value = tostring(floor(local.api_client_caps.app / 2)) }
+    POLAR_DATABASE_READ_POOL_SIZE    = { value = tostring(ceil(local.api_client_caps.read / 2)) }
+    POLAR_DATABASE_READ_MAX_OVERFLOW = { value = tostring(floor(local.api_client_caps.read / 2)) }
+    POLAR_DATABASE_SYNC_POOL_SIZE    = { value = "1" }
+    POLAR_DATABASE_SYNC_MAX_OVERFLOW = { value = "0" }
+  }
+}
+
 resource "render_web_service" "api" {
   environment_id     = var.render_environment_id
   name               = "api${local.env_suffix}"
@@ -181,12 +206,16 @@ resource "render_web_service" "api" {
 
   lifecycle {
     ignore_changes = [runtime_source.image]
+    precondition {
+      condition     = local.api_client_caps == null ? true : min(local.api_client_caps.app, local.api_client_caps.read) >= 1
+      error_message = "PgBouncer client limits must allow at least one connection per async API pool at peak process count."
+    }
   }
 
   autoscaling = contains(["production", "test"], var.environment) ? {
     enabled = true
     min     = 3
-    max     = 6
+    max     = local.api_max_instances
     criteria = {
       cpu = {
         enabled    = true
@@ -200,7 +229,7 @@ resource "render_web_service" "api" {
     } : var.environment == "sandbox" ? {
     enabled = true
     min     = 2
-    max     = 2
+    max     = local.api_max_instances
     criteria = {
       cpu = {
         enabled    = true
@@ -223,8 +252,8 @@ resource "render_web_service" "api" {
       POLAR_BACKOFFICE_ENABLED = { value = "false" }
       POLAR_ALLOWED_HOSTS      = { value = var.api_service_config.allowed_hosts }
       POLAR_CORS_ORIGINS       = { value = var.api_service_config.cors_origins }
-      POLAR_DATABASE_POOL_SIZE = { value = var.api_service_config.database_pool_size }
     },
+    local.api_pool_env,
     # The pre-deploy command runs migrations on the API service.
     var.postgres_config.migration_user == null ? {} : {
       POLAR_POSTGRES_MIGRATION_USER = { value = var.postgres_config.migration_user }
@@ -274,15 +303,14 @@ resource "render_web_service" "api_copy" {
 
   custom_domains = length(each.value.custom_domains) > 0 ? each.value.custom_domains : null
 
-  env_vars = {
+  env_vars = merge(local.api_pool_env, {
     SERVICE_NAME             = { value = each.key }
     WEB_CONCURRENCY          = { value = coalesce(each.value.web_concurrency, var.api_service_config.web_concurrency) }
     FORWARDED_ALLOW_IPS      = { value = var.api_service_config.forwarded_allow_ips }
     POLAR_BACKOFFICE_ENABLED = { value = "false" }
     POLAR_ALLOWED_HOSTS      = { value = var.api_service_config.allowed_hosts }
     POLAR_CORS_ORIGINS       = { value = var.api_service_config.cors_origins }
-    POLAR_DATABASE_POOL_SIZE = { value = var.api_service_config.database_pool_size }
-  }
+  })
 }
 
 resource "render_web_service" "worker" {

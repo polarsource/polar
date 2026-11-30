@@ -33,6 +33,7 @@ def create_async_engine(
         pool_logging_name=pool_logging_name or process_name,
         debug=settings.SQLALCHEMY_DEBUG,
         pool_size=settings.DATABASE_POOL_SIZE,
+        max_overflow=settings.DATABASE_MAX_OVERFLOW,
         pool_recycle=settings.DATABASE_POOL_RECYCLE_SECONDS,
         pool_pre_ping=pool_pre_ping,
         connect_timeout=settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
@@ -53,7 +54,10 @@ def create_async_read_engine(
         application_name=f"{settings.ENV.value}.{process_name}",
         pool_logging_name=f"{process_name}_read",
         debug=settings.SQLALCHEMY_DEBUG,
-        pool_size=settings.DATABASE_POOL_SIZE,
+        pool_size=settings.DATABASE_READ_POOL_SIZE
+        if settings.DATABASE_READ_POOL_SIZE is not None
+        else settings.DATABASE_POOL_SIZE,
+        max_overflow=settings.DATABASE_READ_MAX_OVERFLOW,
         pool_recycle=settings.DATABASE_POOL_RECYCLE_SECONDS,
         pool_pre_ping=pool_pre_ping,
         connect_timeout=settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
@@ -70,6 +74,7 @@ def create_sync_engine(process_name: ProcessName) -> Engine:
         pool_logging_name=f"{process_name}_sync",
         debug=settings.SQLALCHEMY_DEBUG,
         pool_size=settings.DATABASE_SYNC_POOL_SIZE,
+        max_overflow=settings.DATABASE_SYNC_MAX_OVERFLOW,
         pool_recycle=settings.DATABASE_POOL_RECYCLE_SECONDS,
         connect_timeout=settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
         sslmode="require" if settings.POSTGRES_SSL else None,

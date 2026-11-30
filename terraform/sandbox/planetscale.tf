@@ -24,7 +24,7 @@ module "planetscale" {
       parameters = {
         pgbouncer = {
           default_pool_size      = "12"
-          max_client_conn        = "200"
+          max_client_conn        = tostring(local.bouncer_client_limits.app)
           track_extra_parameters = "IntervalStyle,statement_timeout"
         }
       }
@@ -34,7 +34,7 @@ module "planetscale" {
       parameters = {
         pgbouncer = {
           default_pool_size      = "12"
-          max_client_conn        = "200"
+          max_client_conn        = tostring(local.bouncer_client_limits.read)
           track_extra_parameters = "IntervalStyle,statement_timeout"
         }
       }
@@ -43,6 +43,11 @@ module "planetscale" {
 }
 
 locals {
+  bouncer_client_limits = {
+    app  = 200
+    read = 200
+  }
+
   planetscale_postgres_config = {
     host               = module.planetscale.host
     port               = "6432"

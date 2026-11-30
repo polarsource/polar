@@ -31,6 +31,7 @@ variable "api_service_config" {
     web_concurrency        = optional(string, "2")
     forwarded_allow_ips    = optional(string, "*")
     database_pool_size     = optional(string, "10")
+    bouncer_client_limits  = optional(object({ app = number, read = number }))
     postgres_database      = optional(string, "polar_cpit")
     postgres_read_database = optional(string, "polar_cpit")
     pre_deploy_command     = optional(string, "uv run task pre_deploy")

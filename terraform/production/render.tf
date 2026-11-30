@@ -77,6 +77,7 @@ module "production" {
   registry_credential_id = render_registry_credential.ghcr.id
 
   api_service_config = {
+    bouncer_client_limits  = local.bouncer_client_limits
     postgres_database      = module.planetscale.database_name
     postgres_read_database = module.planetscale.database_name
     pre_deploy_command     = "env POLAR_POSTGRES_USER=${module.planetscale.app_role_username} POLAR_POSTGRES_PORT=5432 uv run task pre_deploy"

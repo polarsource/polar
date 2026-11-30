@@ -238,6 +238,10 @@ class Settings(BaseSettings):
     POSTGRES_MIGRATION_USER: str | None = None
     POSTGRES_MIGRATION_PWD: str | None = None
     DATABASE_POOL_SIZE: int = 5
+    DATABASE_MAX_OVERFLOW: int = 10
+    DATABASE_READ_POOL_SIZE: int | None = None
+    DATABASE_READ_MAX_OVERFLOW: int = 10
+    DATABASE_SYNC_MAX_OVERFLOW: int = 10
     DATABASE_SYNC_POOL_SIZE: int = 1  # Specific pool size for sync connection: since we only use it in OAuth2 router, don't waste resources.
     DATABASE_POOL_RECYCLE_SECONDS: int = 600  # 10 minutes
     DATABASE_COMMAND_TIMEOUT_SECONDS: float = 30.0

@@ -303,6 +303,46 @@ class TestList:
         assert results[0].id == products[0].id
         assert results[1].id == products[1].id
 
+    @pytest.mark.auth
+    async def test_filter_meter_id(
+        self,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        session: AsyncSession,
+        organization: Organization,
+        meter: Meter,
+        product: Product,
+        product_recurring_metered: Product,
+        product_recurring_fixed_and_metered: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        other_meter = await create_meter(
+            save_fixture, id=uuid.uuid4(), organization=organization
+        )
+        await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(other_meter, Decimal(100), None, "usd")],
+        )
+
+        session.expunge_all()
+
+        results, count = await product_service.list(
+            session,
+            auth_subject,
+            organization_id=[organization.id],
+            meter_id=[meter.id],
+            pagination=PaginationParams(1, 10),
+            sorting=[(ProductSortProperty.created_at, False)],
+        )
+
+        assert count == 2
+        assert {result.id for result in results} == {
+            product_recurring_metered.id,
+            product_recurring_fixed_and_metered.id,
+        }
+
 
 @pytest.mark.anyio
 class TestGet:

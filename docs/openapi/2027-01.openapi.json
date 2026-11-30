@@ -9232,6 +9232,32 @@
             "description": "Filter by visibility."
           },
           {
+            "name": "meter_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid4"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid4"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "MeterID Filter",
+              "description": "Filter products with a metered price on one of these meters."
+            },
+            "description": "Filter products with a metered price on one of these meters."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,

@@ -2,7 +2,17 @@ from collections.abc import Collection, Sequence
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import Select, Uuid, and_, case, func, or_, select, union
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Uuid,
+    and_,
+    case,
+    func,
+    or_,
+    select,
+    union,
+)
 from sqlalchemy.orm import (
     aliased,
     contains_eager,
@@ -116,6 +126,24 @@ class ProductRepository(
             .options(undefer(Product.external_id))
         )
         return await self.get_all(statement)
+
+    @staticmethod
+    def get_metered_by_clause(meter_ids: Sequence[UUID]) -> ColumnElement[bool]:
+        price = with_polymorphic(
+            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
+        )
+        return (
+            select(price.id)
+            .where(
+                price.product_id == Product.id,
+                price.is_metered,
+                ~price.is_archived,
+                ~price.is_deleted,
+                price.ProductPriceMeteredUnit.meter_id.in_(meter_ids),
+            )
+            .correlate(Product)
+            .exists()
+        )
 
     async def get_current_by_meters(
         self, organization_id: UUID, meter_ids: Sequence[UUID]

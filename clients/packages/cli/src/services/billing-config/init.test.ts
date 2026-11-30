@@ -167,11 +167,18 @@ describe('init', () => {
     await expect(read('polar.config.json')).rejects.toThrow()
   })
 
-  test('writes nothing when the organization has benefits or products config cannot manage', async () => {
-    const detail =
-      'Config can only manage feature flag and meter credit benefits, and products with fixed, metered, seat-based or unit-based prices. Unsupported: benefit Priority support, product Tip jar.'
+  test.each([
+    [
+      'ConfigUnsupportedResources',
+      'Config can only manage feature flag and meter credit benefits, and products with fixed, metered, seat-based or unit-based prices. Unsupported: benefit Priority support, product Tip jar.',
+    ],
+    [
+      'ConfigTooManyResources',
+      'This organization has 130 products. A config holds at most 100 products. Archive the ones you no longer use, then try again.',
+    ],
+  ])('writes nothing when the server refuses with %s', async (name, detail) => {
     api.routes[`GET ${exportUrl}`] = Response.json(
-      { error: 'ConfigUnsupportedResources', detail },
+      { error: name, detail },
       { status: 409 },
     )
 

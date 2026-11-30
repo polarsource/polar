@@ -19037,6 +19037,17 @@ export interface components {
       /** Tiers */
       tiers: components['schemas']['ConfigTierRead'][]
     }
+    /** ConfigTooManyResources */
+    ConfigTooManyResources: {
+      /**
+       * Error
+       * @example ConfigTooManyResources
+       * @constant
+       */
+      error: 'ConfigTooManyResources'
+      /** Detail */
+      detail: string
+    }
     /** ConfigUnsupportedResources */
     ConfigUnsupportedResources: {
       /**
@@ -67817,13 +67828,15 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description Config as code isn't enabled and config can't manage some of the organization's benefits or products. */
+      /** @description Config as code isn't enabled and config can't manage some of the organization's benefits or products, or a section has more resources than a config holds. */
       409: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['ConfigUnsupportedResources']
+          'application/json':
+            | components['schemas']['ConfigUnsupportedResources']
+            | components['schemas']['ConfigTooManyResources']
         }
       }
       /** @description Validation Error */
@@ -67866,7 +67879,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, a section has more resources than a config holds, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -67874,6 +67887,7 @@ export interface operations {
         content: {
           'application/json':
             | components['schemas']['ConfigUnsupportedResources']
+            | components['schemas']['ConfigTooManyResources']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
             | components['schemas']['ConfigProductConflict']

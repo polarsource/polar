@@ -53,6 +53,7 @@ from polar.declarative_config.service import (
     ConfigInvalid,
     ConfigMeterConflict,
     ConfigProductConflict,
+    ConfigTooManyResources,
     ConfigUnsupportedResources,
 )
 from polar.declarative_config.service import (
@@ -422,6 +423,52 @@ class TestInit:
             )
 
         assert raised.value.message.endswith("Unsupported: product Tip jar.")
+
+    async def test_refuses_sections_over_the_config_limit(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.declarative_config.service.MAXIMUM_PRODUCTS", 1)
+        for _ in range(2):
+            await create_product(
+                save_fixture, organization=organization, recurring_interval=None
+            )
+
+        with pytest.raises(ConfigTooManyResources, match="has 2 products"):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+
+        assert not organization.is_config_as_code_enabled
+
+    async def test_archived_products_do_not_count_toward_the_config_limit(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.declarative_config.service.MAXIMUM_PRODUCTS", 1)
+        await create_product(
+            save_fixture, organization=organization, recurring_interval=None
+        )
+        await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            is_archived=True,
+        )
+
+        await declarative_config_service.init(
+            session, auth_subject, ConfigInit.model_validate({})
+        )
+
+        assert organization.is_config_as_code_enabled
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_allows_unsupported_resources_when_already_enabled(

@@ -59,6 +59,10 @@ from .auth import SECTION_SCOPES
 from .export import EXPORTED_SECTIONS, export_config
 from .schemas import (
     CONFIG_BENEFIT_TYPES,
+    MAXIMUM_BENEFITS,
+    MAXIMUM_CUSTOM_FIELDS,
+    MAXIMUM_METERS,
+    MAXIMUM_PRODUCTS,
     Config,
     ConfigAction,
     ConfigApplyResult,
@@ -175,6 +179,17 @@ class ConfigUnsupportedResources(PolarError):
             "channel benefits, and products with fixed, metered, seat-based or "
             "unit-based prices. "
             f"Unsupported: {', '.join(unsupported)}.",
+            409,
+        )
+
+
+class ConfigTooManyResources(PolarError):
+    def __init__(self, over: Sequence[tuple[str, int, int]]) -> None:
+        counts = ", ".join(f"{count} {section}" for section, count, _ in over)
+        limits = ", ".join(f"{limit} {section}" for section, _, limit in over)
+        super().__init__(
+            f"This organization has {counts}. A config holds at most {limits}. "
+            "Archive the ones you no longer use, then try again.",
             409,
         )
 
@@ -372,6 +387,47 @@ class DeclarativeConfigService:
         ]
         if benefit_names or product_names:
             raise ConfigUnsupportedResources(benefit_names, product_names)
+
+        meter_repository = MeterRepository.from_session(session)
+        benefit_repository = BenefitRepository.from_session(session)
+        custom_field_repository = CustomFieldRepository.from_session(session)
+        counts = [
+            (
+                "meters",
+                await meter_repository.count(
+                    meter_repository.get_organization_statement(organization.id).where(
+                        Meter.archived_at.is_(None)
+                    )
+                ),
+                MAXIMUM_METERS,
+            ),
+            (
+                "benefits",
+                await benefit_repository.count(
+                    benefit_repository.get_organization_statement(organization.id)
+                ),
+                MAXIMUM_BENEFITS,
+            ),
+            (
+                "custom fields",
+                await custom_field_repository.count(
+                    custom_field_repository.get_current_statement(organization.id)
+                ),
+                MAXIMUM_CUSTOM_FIELDS,
+            ),
+            (
+                "products",
+                await product_repository.count(
+                    product_repository.get_organization_statement(
+                        organization.id
+                    ).where(Product.is_archived.is_(False))
+                ),
+                MAXIMUM_PRODUCTS,
+            ),
+        ]
+        over = [entry for entry in counts if entry[1] > entry[2]]
+        if over:
+            raise ConfigTooManyResources(over)
 
     async def apply(
         self,

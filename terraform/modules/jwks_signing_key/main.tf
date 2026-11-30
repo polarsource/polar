@@ -31,19 +31,16 @@ variable "role_name" {
 }
 
 variable "generations" {
-  description = "KMS key spec by generation. All generations are published."
-  type        = map(string)
+  description = "KMS key spec and signing permission by generation. All generations are published."
+  type = map(object({
+    key_spec = string
+    can_sign = bool
+  }))
 }
 
 variable "current_generation" {
-  description = "Generation that signs now. Must appear in generations."
+  description = "Generation that signs now. Must have signing permission."
   type        = string
-}
-
-variable "additional_signing_generations" {
-  description = "Other generations that the app may sign with during a rollout."
-  type        = set(string)
-  default     = []
 }
 
 # No prevent_destroy: retiring a generation has to destroy its key.
@@ -53,7 +50,7 @@ resource "aws_kms_key" "signing" {
 
   description              = "JWKS signing key ${each.key} for polar-${var.environment}"
   key_usage                = "SIGN_VERIFY"
-  customer_master_key_spec = each.value
+  customer_master_key_spec = each.value.key_spec
   deletion_window_in_days  = 30
 }
 
@@ -67,8 +64,7 @@ data "aws_iam_policy_document" "signing" {
     sid     = "Sign"
     actions = ["kms:Sign"]
     resources = [
-      for generation in setunion([var.current_generation], var.additional_signing_generations) :
-      aws_kms_key.signing[generation].arn
+      for generation, key in var.generations : aws_kms_key.signing[generation].arn if key.can_sign
     ]
   }
 
@@ -83,6 +79,13 @@ resource "aws_iam_role_policy" "signing" {
   name   = "polar-${var.environment}-jwks-signing"
   role   = var.role_name
   policy = data.aws_iam_policy_document.signing.json
+
+  lifecycle {
+    precondition {
+      condition     = var.generations[var.current_generation].can_sign
+      error_message = "The current signing generation must have can_sign enabled."
+    }
+  }
 }
 
 output "current_key_arn" {

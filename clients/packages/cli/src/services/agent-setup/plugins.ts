@@ -6,7 +6,7 @@ import {
   type Client,
   type ClientStatus,
 } from '@/schemas/AgentSetup'
-import type { Exec } from '@/services/updater'
+import type { Exec, ExecTimeoutError } from '@/services/updater'
 import { TOOLKIT_REPOSITORY, fileUrl } from '@/services/agent-setup/skills'
 
 const LIST_TIMEOUT = 5 * 60_000
@@ -46,6 +46,7 @@ export interface PluginClient {
   readonly plugin: string
   readonly marketplace?: string
   readonly manifest?: string
+  readonly login?: string
   readonly plugins: Schema.Codec<typeof Plugins.Type, unknown>
   readonly install: (installed: boolean) => 'install' | 'update' | 'add'
 }
@@ -66,6 +67,7 @@ export const codex: PluginClient = {
   name: 'Codex',
   binary: 'codex',
   plugin: 'polar@openai-curated-remote',
+  login: 'codex login',
   plugins: CodexPlugins,
   install: () => 'add',
 }
@@ -205,6 +207,21 @@ export const detectPlugin = (
   )
 }
 
+const SIGNED_OUT = /authentication required/i
+
+const signedOut = (
+  spec: PluginClient,
+  error: AgentSetupError | ExecTimeoutError,
+) =>
+  spec.login &&
+  error._tag === 'AgentSetupError' &&
+  SIGNED_OUT.test(error.hint ?? '')
+    ? new AgentSetupError({
+        message: `${spec.name} is not signed in`,
+        hint: `Run ${spec.login}, then run polar agent setup again.`,
+      })
+    : undefined
+
 export const installPlugin = (
   spec: PluginClient,
   exec: Exec,
@@ -227,7 +244,9 @@ export const installPlugin = (
       )
     }
     const install = pluginCommand(spec, spec.install(installed), spec.plugin)
-    yield* run(exec, install, INSTALL_TIMEOUT)
+    yield* run(exec, install, INSTALL_TIMEOUT).pipe(
+      Effect.mapError((error) => signedOut(spec, error) ?? error),
+    )
     const plugin = yield* installedPlugin(spec, exec).pipe(
       Effect.orElseSucceed(() => undefined),
     )

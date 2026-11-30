@@ -286,7 +286,7 @@ export const unexpected = (
     if (response.status === 403 && error === 'ConfigAsCodeNotEnabled') {
       return yield* new BillingConfigError({
         message: `Config is not enabled for ${organization.name}`,
-        hint: importCatalogHint(organization),
+        hint: 'Run polar config init to turn it on. It keeps your config file.',
       })
     }
     if (response.status === 403) {

@@ -246,7 +246,9 @@ describe('apply', () => {
     const error = await failure(run(await write(source)))
 
     expect(error.message).toBe('Config is not enabled for Acme')
-    expect(error.hint).toContain('run polar config init')
+    expect(error.hint).toBe(
+      'Run polar config init to turn it on. It keeps your config file.',
+    )
   })
 
   test('keeps the generic message for other 403s', async () => {

@@ -219,8 +219,9 @@ export const validate = Command.make('validate', { file, org, prComment }).pipe(
       }),
     render: ({ config, organization, result, catalogs }) =>
       render(config, organization, result, catalogs),
-    json: ({ config, result, catalogs }) => ({
+    json: ({ config, organization, result, catalogs }) => ({
       file: config.file,
+      organization,
       ...result,
       ...catalogs,
     }),

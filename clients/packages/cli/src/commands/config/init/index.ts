@@ -1,8 +1,8 @@
 import { Effect, FileSystem, Option } from 'effect'
 import { Argument, Command, Flag } from 'effect/cli'
 import {
+  chooseFormat,
   detectAgents,
-  detectFormat,
   projectDirectory,
 } from '@/commands/config/init/detect'
 import { installPackage } from '@/commands/config/init/install'
@@ -12,6 +12,7 @@ import {
   BillingConfigError,
   FORMATS,
   InitOutput,
+  type InitKept,
   type InitRequired,
   type InitWritten,
 } from '@/schemas/BillingConfig'
@@ -160,11 +161,19 @@ export const init = Command.make('init', {
             const path = Option.getOrUndefined(file)
             const directory =
               path === undefined ? yield* projectDirectory(fs) : process.cwd()
-            const chosen =
-              Option.getOrUndefined(format) ??
-              (path === undefined
-                ? yield* detectFormat(fs, directory, prompt, progress)
-                : undefined)
+            const chosen = yield* chooseFormat(
+              fs,
+              directory,
+              { file: path, format: Option.getOrUndefined(format) },
+              prompt,
+              progress,
+            )
+            const selected = yield* (yield* Organizations).selected.pipe(
+              Effect.orElseSucceed(() => undefined),
+            )
+            const active =
+              selected?.id === organization.id &&
+              selected.environment === organization.environment
             yield* progress.start('Reading your catalog')
             const outcome = yield* billing
               .init(
@@ -173,6 +182,7 @@ export const init = Command.make('init', {
                   directory,
                   file: path,
                   format: chosen,
+                  org: active ? undefined : organization.id,
                 },
                 nameResources({ prompt, confirm, given }, progress, say),
               )
@@ -201,23 +211,15 @@ export const init = Command.make('init', {
               progress,
               say,
             )
-            const selected = yield* (yield* Organizations).selected.pipe(
-              Effect.orElseSucceed(() => undefined),
-            )
-            const active =
-              selected?.id === organization.id &&
-              selected.environment === organization.environment
             yield* progress.start('Detecting who is running this')
             const agents =
               caller === undefined ? yield* detectAgents(setup) : undefined
             yield* progress.finish(
               caller === undefined ? 'A human' : `An agent, ${caller}`,
             )
-            const result = {
+            const shared = {
               file: prepared.file,
               format: prepared.format,
-              imported: prepared.imported,
-              keyed: prepared.keyed,
               skipped: prepared.skipped,
               already_enabled: prepared.already_enabled,
               ...(install ? { install } : {}),
@@ -226,11 +228,23 @@ export const init = Command.make('init', {
               ...(agents ? { agents } : {}),
               organization,
             }
+            const result =
+              prepared.status === 'kept'
+                ? {
+                    status: prepared.status,
+                    ...shared,
+                    drafted: prepared.drafted,
+                  }
+                : {
+                    status: prepared.status,
+                    ...shared,
+                    imported: prepared.imported,
+                    keyed: prepared.keyed,
+                  }
             return {
-              status: 'written',
               ...result,
               next: nextSteps(result),
-            } satisfies InitWritten
+            } satisfies InitWritten | InitKept
           }),
         )
       }),

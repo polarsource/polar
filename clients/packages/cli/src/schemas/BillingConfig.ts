@@ -204,6 +204,7 @@ export type PlanCatalogs = typeof PlanCatalogs.Type
 
 export const PlanOutput = Schema.Struct({
   file: Schema.String,
+  organization: ActiveOrganization,
   ...PlanResult.fields,
   live: Schema.optionalKey(PlanCatalogs.fields.live),
   draft: Schema.optionalKey(PlanCatalogs.fields.draft),
@@ -211,7 +212,11 @@ export const PlanOutput = Schema.Struct({
 
 export const ApplyOutput = Schema.Union(
   ApplyResult.members.map((member) =>
-    Schema.Struct({ file: Schema.String, ...member.fields }),
+    Schema.Struct({
+      file: Schema.String,
+      organization: ActiveOrganization,
+      ...member.fields,
+    }),
   ),
 )
 
@@ -222,6 +227,7 @@ export const Catalogs = Schema.Struct({
 export type Catalogs = typeof Catalogs.Type
 
 export const PublishOutput = Schema.Struct({
+  organization: ActiveOrganization,
   ...Catalogs.fields,
   published: Schema.Boolean,
   drift: Schema.NullOr(Schema.Array(AppliedEntry)),
@@ -267,15 +273,9 @@ export const ExternalIdAssignment = Schema.Struct({
 })
 export type ExternalIdAssignment = typeof ExternalIdAssignment.Type
 
-export const InitResult = Schema.Struct({
+const InitFile = {
   file: Schema.String,
   format: Format,
-  imported: Schema.Struct({
-    meters: Schema.Finite,
-    benefits: Schema.Finite,
-    products: Schema.Finite,
-  }),
-  keyed: Schema.Array(ExternalIdAssignment),
   skipped: Schema.Array(SkippedResource),
   already_enabled: Schema.Boolean,
   install: Schema.optionalKey(
@@ -284,12 +284,20 @@ export const InitResult = Schema.Struct({
       status: Schema.Literals(['installed', 'failed', 'skipped']),
     }),
   ),
+}
+
+export const InitResult = Schema.Struct({
+  ...InitFile,
+  imported: Schema.Struct({
+    meters: Schema.Finite,
+    benefits: Schema.Finite,
+    products: Schema.Finite,
+  }),
+  keyed: Schema.Array(ExternalIdAssignment),
 })
 export type InitResult = typeof InitResult.Type
 
-export const InitWritten = Schema.Struct({
-  status: Schema.Literal('written'),
-  ...InitResult.fields,
+const InitContext = {
   organization: ActiveOrganization,
   org: Schema.optionalKey(Schema.String),
   caller: Schema.optionalKey(Schema.String),
@@ -300,8 +308,22 @@ export const InitWritten = Schema.Struct({
     }),
   ),
   next: Schema.Array(Schema.String),
+}
+
+export const InitWritten = Schema.Struct({
+  status: Schema.Literal('written'),
+  ...InitResult.fields,
+  ...InitContext,
 })
 export type InitWritten = typeof InitWritten.Type
+
+export const InitKept = Schema.Struct({
+  status: Schema.Literal('kept'),
+  ...InitFile,
+  drafted: Schema.Array(AppliedEntry),
+  ...InitContext,
+})
+export type InitKept = typeof InitKept.Type
 
 export const InitRequired = Schema.Struct({
   status: Schema.Literal('external_ids_required'),
@@ -311,7 +333,7 @@ export const InitRequired = Schema.Struct({
 })
 export type InitRequired = typeof InitRequired.Type
 
-export const InitOutput = Schema.Union([InitWritten, InitRequired])
+export const InitOutput = Schema.Union([InitWritten, InitKept, InitRequired])
 export type InitOutput = typeof InitOutput.Type
 
 export interface LoadedConfig {

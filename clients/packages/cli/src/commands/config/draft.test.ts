@@ -433,6 +433,7 @@ describe('polar config draft', () => {
     expect(applied).toBe(0)
     expect(JSON.parse(output)).toEqual({
       file: 'polar.json',
+      organization: acme,
       status: 'conflict',
       conflicts: [
         {

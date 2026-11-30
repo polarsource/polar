@@ -104,12 +104,7 @@ type CamelKeys<T> = {
     : T[K]
 }
 
-export type GracePeriod =
-  | 'immediately'
-  | '2 days'
-  | '7 days'
-  | '14 days'
-  | '21 days'
+export type GracePeriod = 'immediately' | '1 day' | `${number} days`
 
 type SubscriptionsInput = Omit<
   NonNullable<CamelKeys<SettingsConfig>['subscriptions']>,

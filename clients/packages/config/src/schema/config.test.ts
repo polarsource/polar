@@ -32,6 +32,24 @@ test('a config without meters declares no meters', () => {
   expect(defineConfig({}).toJSON().meters).toEqual([])
 })
 
+test('defineConfig accepts any whole number of days as a period', () => {
+  const config = defineConfig({
+    settings: {
+      subscriptions: {
+        benefitRevocationGracePeriod: '30 days',
+        trialEndedReactivationPeriod: '1 day',
+      },
+    },
+    meters: ({ meter }) => ({ tokens: meter().count() }),
+  })
+  expect(config.toJSON().settings).toEqual({
+    subscriptions: {
+      benefit_revocation_grace_period: 30,
+      trial_ended_reactivation_period: 1,
+    },
+  })
+})
+
 test('defineConfig passes settings through', () => {
   const config = defineConfig({
     settings: {

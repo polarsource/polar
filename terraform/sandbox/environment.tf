@@ -138,6 +138,7 @@ module "backend_environment" {
     key_id                 = module.secrets_kms.key_arn
     jwks_key_id            = module.jwks_signing_key.current_key_arn
     jwks_published_key_ids = module.jwks_signing_key.published_key_arns
+    jwks_signing_key_ids   = module.jwks_signing_key.signing_key_arns
     role_arn               = module.secrets_kms.role_arn
   }
   hash_secret_arn = module.hash_secret.secret_arn

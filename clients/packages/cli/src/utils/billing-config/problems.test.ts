@@ -102,3 +102,27 @@ describe('formatProblems for a generated config', () => {
     )
   })
 })
+
+describe('formatProblems for a new version ID', () => {
+  test('heads with the entry and explains the consequence as help', () => {
+    const output = stripAnsi(
+      formatProblems(generated, [
+        {
+          severity: 'warning',
+          code: 'new_version_id',
+          path: 'products.pro',
+          message:
+            'Publishing gives products.pro a new ID. Code that uses its current ID (p-1) will stop working, for example a checkout fails with "Product is no longer sold". Refer to it by its external ID "pro" instead.',
+        },
+      ]),
+    )
+
+    expect(output).toBe(
+      [
+        '  Warning: products.pro gets a new ID when published',
+        '    at polar.config.ts › products.pro',
+        '  help: Code that uses its current ID (p-1) will stop working, for example a checkout fails with "Product is no longer sold". Refer to it by its external ID "pro" instead.',
+      ].join('\n'),
+    )
+  })
+})

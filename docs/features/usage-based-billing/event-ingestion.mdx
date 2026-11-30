@@ -1,6 +1,6 @@
 ---
 title: "Send events"
-description: "Send usage events from your application with the SDK or API, batch them, and see the limits each event must meet."
+description: "Send usage events from your application with the SDK or API, configure the SDK's event queue so no events are lost, and see the limits each event must meet."
 ---
 
 An **event** is a record of something a customer did in your application: an API call, 77 LLM tokens, a 3 MB upload. You send events to Polar, and [meters](/features/usage-based-billing/meters) add them up into usage per customer. Billing that usage, and checking whether a customer has credits left, happens on the meter: see [Read usage](/features/usage-based-billing/meters#read-usage). For how events, meters and prices fit together, see [Usage](/concepts/usage).
@@ -13,7 +13,7 @@ The examples on this page use the sandbox and API version `2026-10`.
 
 ## Send an event
 
-Each event has a `name`, the customer it belongs to, and `metadata` with the numbers and labels you want to measure. Call `events.ingest` with one or more events:
+Each event has a `name`, the customer it belongs to, and `metadata` with the numbers and labels you want to measure. With the SDK, call `track()`:
 
 <CodeGroup>
 ```typescript TypeScript
@@ -24,41 +24,40 @@ const polar = createPolar({
   environment: "sandbox",
 });
 
-await polar.events.ingest({
-  events: [
-    {
-      name: "ai_usage",
-      external_customer_id: "user_123",
-      external_id: "req_01",
-      metadata: {
-        model: "gpt-4.1-nano",
-        total_tokens: 77,
-      },
-    },
-  ],
+await polar.track({
+  name: "ai_usage",
+  external_customer_id: "user_123",
+  external_id: "req_01",
+  metadata: {
+    model: "gpt-4.1-nano",
+    total_tokens: 77,
+  },
 });
+
+await polar.flush();
 ```
 
 ```python Python
+import asyncio
 import os
 
-from polar.v2026_10 import Polar
+from polar.v2026_10 import PolarAsync
 
-polar = Polar(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox")
 
-polar.events.ingest(
-    events=[
-        {
-            "name": "ai_usage",
-            "external_customer_id": "user_123",
-            "external_id": "req_01",
-            "metadata": {
+async def main() -> None:
+    async with PolarAsync(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox") as polar:
+        await polar.track(
+            name="ai_usage",
+            external_customer_id="user_123",
+            external_id="req_01",
+            metadata={
                 "model": "gpt-4.1-nano",
                 "total_tokens": 77,
             },
-        }
-    ]
-)
+        )
+
+
+asyncio.run(main())
 ```
 
 ```bash cURL
@@ -79,13 +78,19 @@ curl -X POST https://sandbox-api.polar.sh/v1/events/ingest \
 ```
 </CodeGroup>
 
-The response counts what Polar stored: `{ "inserted": 1, "duplicates": 0 }`. To check it arrived, open **Analytics → Events** in the dashboard.
+`track()` doesn't wait for Polar. It adds the event to the SDK's queue and returns, and the queue sends events in the background. `flush()` waits until queued events are delivered. In Python, leaving the `async with` block does the same. See [Send queued events before shutdown](#send-queued-events-before-shutdown).
+
+To check it arrived, open **Analytics → Events** in the dashboard.
 
 Send one event per thing that happened, like the tokens used by one request, not running totals. Meters do the counting, so the same events can feed several of them: one that sums `total_tokens`, another that counts requests per `model`.
 
 <Warning>
   Send events from your server only. The access token must never reach the browser or a mobile app.
 </Warning>
+
+<Note>
+  In Python, `track()` is only on `PolarAsync`. With the synchronous `Polar` client, call `polar.events.ingest(events=[...])` instead.
+</Note>
 
 ### Identify the customer
 
@@ -101,50 +106,15 @@ Set `external_id` to an ID you control, like the request ID in your application.
 
 This makes retries safe: if a request times out, send the same events again. Set it on every event, because events are immutable. Once ingested, an event can't be changed or deleted, so a duplicate can only be offset by granting [credits](/features/usage-based-billing/credits).
 
+`track()` generates an `external_id` when you leave it out. That covers the SDK's own retries, but not your code tracking the same thing twice, so prefer an ID from your application.
+
 ## Send events in batches
 
-`events.ingest` takes a list, and each call is one HTTP request. In a busy request path, don't send one request per action. Collect events, for example in a queue or background job, and send them together:
+The SDK batches for you. By default, the queue collects events for 1 second after the first one arrives, then sends up to 100 in one request. You don't need your own queue or background job.
 
-<CodeGroup>
-```typescript TypeScript
-await polar.events.ingest({
-  events: [
-    {
-      name: "ai_usage",
-      external_customer_id: "user_123",
-      external_id: "req_01",
-      metadata: { model: "gpt-4.1-nano", total_tokens: 77 },
-    },
-    {
-      name: "ai_usage",
-      external_customer_id: "user_456",
-      external_id: "req_02",
-      metadata: { model: "gpt-4.1-nano", total_tokens: 120 },
-    },
-  ],
-});
-```
+Without the SDK, send a list to the [Ingest Events API](/api-reference/current/events/ingest-events). Each call is one HTTP request, so in a busy request path collect events and send them together:
 
-```python Python
-polar.events.ingest(
-    events=[
-        {
-            "name": "ai_usage",
-            "external_customer_id": "user_123",
-            "external_id": "req_01",
-            "metadata": {"model": "gpt-4.1-nano", "total_tokens": 77},
-        },
-        {
-            "name": "ai_usage",
-            "external_customer_id": "user_456",
-            "external_id": "req_02",
-            "metadata": {"model": "gpt-4.1-nano", "total_tokens": 120},
-        },
-    ]
-)
-```
-
-```bash cURL
+```bash
 curl -X POST https://sandbox-api.polar.sh/v1/events/ingest \
   -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
   -H "Polar-Version: 2026-10" \
@@ -156,11 +126,186 @@ curl -X POST https://sandbox-api.polar.sh/v1/events/ingest \
     ]
   }'
 ```
-</CodeGroup>
 
-If a request fails, retry it with the same events. Those Polar already stored are skipped thanks to their `external_id`.
+The response counts what Polar stored: `{ "inserted": 2, "duplicates": 0 }`. If a request fails, retry it with the same events. Those Polar already stored are skipped thanks to their `external_id`.
 
 If any event in a request is invalid, Polar rejects the whole request with a `422` and stores none of them. Validate events against the [event fields](#event-fields) before you send them, so one bad event doesn't hold back the rest.
+
+### Choose a queue
+
+Set the queue with `eventQueue` in TypeScript or `event_queue` in Python:
+
+| Queue | Where events wait | Use it when |
+| --- | --- | --- |
+| `MemoryEventQueue` (default) | In your process's memory | Most applications. Events still queued are lost if the process is killed. |
+| `RedisEventQueue` | In a Redis stream | Events must survive a crash or restart, or several workers share one queue. |
+| `null` / `None` | Nowhere | You only read meters. `track()` and `flush()` throw. |
+
+To change the memory queue's settings, pass your own instance:
+
+<CodeGroup>
+```typescript TypeScript
+import { MemoryEventQueue } from "@polar-sh/sdk/metering";
+
+const polar = createPolar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
+  eventQueue: new MemoryEventQueue({ batchSize: 50, batchIntervalMs: 500 }),
+});
+```
+
+```python Python
+from polar.metering.queue.memory import MemoryEventQueue
+
+polar = PolarAsync(
+    os.environ["POLAR_ACCESS_TOKEN"],
+    event_queue=MemoryEventQueue(batch_size=50, batch_interval=0.5),
+)
+```
+</CodeGroup>
+
+| TypeScript | Python | Default | Meaning |
+| --- | --- | --- | --- |
+| `batchSize` | `batch_size` | `100` | Maximum events per request. |
+| `batchIntervalMs` | `batch_interval` | 1 second | How long to collect a batch after its first event. Milliseconds in TypeScript, seconds in Python. |
+| `maxAttempts` | `max_attempts` | `3` | Attempts per batch, including the first. |
+| | `shutdown_timeout` | 30 seconds | Python only. How long leaving `async with` waits for queued events. |
+
+For the Redis queue, give it a Redis URL or an existing client, and a stream name. Use a different stream for each Polar environment and organization:
+
+<CodeGroup>
+```typescript TypeScript
+import { RedisEventQueue } from "@polar-sh/sdk/metering/queue/redis";
+
+const polar = createPolar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
+  eventQueue: new RedisEventQueue(process.env.REDIS_URL!, {
+    stream: "my-app:production:events",
+  }),
+});
+```
+
+```python Python
+from polar.metering.queue.redis import RedisEventQueue
+
+polar = PolarAsync(
+    os.environ["POLAR_ACCESS_TOKEN"],
+    event_queue=RedisEventQueue(os.environ["REDIS_URL"], stream="my-app:production:events"),
+)
+```
+</CodeGroup>
+
+In TypeScript, install `ioredis`. In Python, the `redis` package comes with the `outpost` extra: `uv add "polar-sdk[outpost]"`. If you pass your own Redis client, close it yourself after the Polar client.
+
+## Send queued events before shutdown
+
+Events wait in the queue until a batch goes out. Make sure they're sent before your process stops, or they're lost.
+
+### Long-running servers
+
+Create one client when your application starts and share it between requests. The queue sends batches on its own. On shutdown, close the client to send what's left:
+
+<CodeGroup>
+```typescript TypeScript
+const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! });
+
+process.on("SIGTERM", async () => {
+  await polar.close();
+  process.exit(0);
+});
+```
+
+```python Python
+import os
+
+from fastapi import FastAPI
+
+from polar.integrations.fastapi import PolarDependency, PolarMiddleware
+from polar.v2026_10 import PolarAsync
+
+app = FastAPI()
+app.add_middleware(
+    PolarMiddleware,
+    client_class=PolarAsync,
+    access_token=os.environ["POLAR_ACCESS_TOKEN"],
+)
+
+
+@app.post("/generate")
+async def generate(polar: PolarDependency[PolarAsync]) -> dict[str, bool]:
+    await polar.track(name="ai_usage", external_customer_id="user_123")
+    return {"ok": True}
+```
+</CodeGroup>
+
+In Python, keep one `async with PolarAsync(...)` open for the application's lifetime. With FastAPI, `PolarMiddleware` does this for you: it opens the client at startup and sends queued events at shutdown. Install it with `uv add "polar-sdk[fastapi]"`.
+
+### Serverless functions
+
+A serverless function can freeze as soon as it returns, with events still in the queue. Call `flush()` before returning:
+
+<CodeGroup>
+```typescript TypeScript
+export async function POST() {
+  await polar.track({ name: "ai_usage", external_customer_id: "user_123" });
+  await polar.flush();
+  return Response.json({ ok: true });
+}
+```
+
+```python Python
+async def handler() -> dict[str, bool]:
+    await polar.track(name="ai_usage", external_customer_id="user_123")
+    await polar.flush(timeout=30)
+    return {"ok": True}
+```
+</CodeGroup>
+
+- **Next.js:** return the response first and flush after it with `after(() => polar.flush())`. The flush still counts toward the route's maximum duration.
+- **FastAPI on Vercel:** install the `vercel` package and `PolarMiddleware` flushes after each request with `wait_until`. Without it, the middleware waits for the flush before returning.
+
+`flush()` waits up to 30 seconds by default. Change it with `flush({ timeoutMs })` in TypeScript or `flush(timeout=...)` in Python, and keep it within your function's time limit.
+
+Concurrent requests share one queue. A `flush()` waits for everything queued before it, from any request, so it doesn't confirm one request's events on their own.
+
+## Handle delivery failures
+
+The queue retries network errors, timeouts and server errors with exponential backoff, up to `maxAttempts`. On a `429`, it waits for `Retry-After`, up to five minutes per batch. When Polar rejects events as invalid with a `422`, the queue drops those events without retrying and sends the rest of the batch again.
+
+`flush()` and `close()` report what couldn't be delivered:
+
+- `MeteringDeliveryError`: `events` lists the events Polar didn't confirm, and `failures` gives the reason and original error for each group.
+- `MeteringTimeoutError`: the wait ran out. Delivery carries on in the background.
+
+<CodeGroup>
+```typescript TypeScript
+import { MeteringDeliveryError } from "@polar-sh/sdk/metering";
+
+try {
+  await polar.flush();
+} catch (error) {
+  if (error instanceof MeteringDeliveryError) {
+    console.error(`${error.events.length} events not delivered`, error.failures);
+  }
+}
+```
+
+```python Python
+from polar.metering.errors import MeteringDeliveryError
+
+try:
+    await polar.flush()
+except MeteringDeliveryError as error:
+    print(f"{len(error.events)} events not delivered", error.failures)
+```
+</CodeGroup>
+
+A timeout doesn't mean Polar never got the events. If you send them again, keep their `external_id` so Polar skips the ones it already has.
+
+To log every outcome instead, pass `onEventAck(events)` and `onEventRejected(events, reason)` to `createPolar`, or async `on_event_ack` and `on_event_rejected` callbacks to `PolarAsync`.
+
+On a long-running server, call `flush()` now and then. Failures are kept in memory until a flush reports them.
+
+For the full delivery behavior, see the SDK READMEs for [TypeScript](https://github.com/polarsource/polar/blob/main/sdk/typescript/README.md) and [Python](https://github.com/polarsource/polar/blob/main/sdk/python/README.md).
 
 ## Event fields
 
@@ -240,7 +385,7 @@ You send events from your application, but you can read them back:
 To list the events themselves, use the [List Events API](/api-reference/current/events/list-events).
 
 <Visibility for="agents">
-  There is no CLI command or MCP operation to ingest events. Send them from application code with `polar.events.ingest`, or over HTTP with `POST /v1/events/ingest`. Use the sandbox (`https://sandbox-api.polar.sh`) until the user says otherwise, and use the app's user ID as `external_customer_id`. Always set `external_id` so retries don't double-count. Never send events from client-side code: the access token must stay on the server.
+  There is no CLI command or MCP operation to ingest events. Send them from application code with `polar.track()` (TypeScript `createPolar`, Python `PolarAsync`), or over HTTP with `POST /v1/events/ingest`. With `track()`, make sure queued events are sent: `close()` on shutdown for servers, `await polar.flush()` before returning in serverless handlers. Use the sandbox (`https://sandbox-api.polar.sh`) until the user says otherwise, and use the app's user ID as `external_customer_id`. Always set `external_id` so retries don't double-count. Never send events from client-side code: the access token must stay on the server.
 </Visibility>
 
 ## Learn more

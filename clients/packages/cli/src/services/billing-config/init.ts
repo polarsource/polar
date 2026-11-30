@@ -55,7 +55,10 @@ const EXPORT_SCOPES = [
 ]
 
 const UnsupportedResources = Schema.Struct({
-  error: Schema.Literal('ConfigUnsupportedResources'),
+  error: Schema.Literals([
+    'ConfigUnsupportedResources',
+    'ConfigTooManyResources',
+  ]),
   detail: Schema.String,
 })
 

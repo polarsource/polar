@@ -34,6 +34,7 @@ from .service import (
     ConfigInvalid,
     ConfigMeterConflict,
     ConfigProductConflict,
+    ConfigTooManyResources,
     ConfigUnsupportedResources,
 )
 from .service import declarative_config as declarative_config_service
@@ -71,9 +72,11 @@ CatalogQuery = Annotated[
         409: {
             "description": (
                 "Config as code isn't enabled and config can't manage "
-                "some of the organization's benefits or products."
+                "some of the organization's benefits or products, or a section "
+                "has more resources than a config holds."
             ),
-            "model": ConfigUnsupportedResources.schema(),
+            "model": ConfigUnsupportedResources.schema()
+            | ConfigTooManyResources.schema(),
         },
     },
 )
@@ -117,9 +120,11 @@ async def export(
         409: {
             "description": (
                 "The organization has benefits or products config can't manage yet, "
+                "a section has more resources than a config holds, "
                 "or another request gave a resource the same external ID."
             ),
             "model": ConfigUnsupportedResources.schema()
+            | ConfigTooManyResources.schema()
             | ConfigMeterConflict.schema()
             | ConfigBenefitConflict.schema()
             | ConfigProductConflict.schema(),

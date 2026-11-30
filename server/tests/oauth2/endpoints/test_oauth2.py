@@ -100,7 +100,7 @@ async def oauth2_client(save_fixture: SaveFixture, user: User) -> OAuth2Client:
 
 @pytest.fixture
 async def public_oauth2_client(save_fixture: SaveFixture, user: User) -> OAuth2Client:
-    oauth2_client = OAuth2Client(client_id="polar_ci_123", user=user)
+    oauth2_client = OAuth2Client(client_id="polar_ci_public", user=user)
     await oauth2_client.set_client_secret("polar_cs_123")
     await oauth2_client.set_registration_access_token("polar_crt_123")
     oauth2_client.set_client_metadata(
@@ -1931,19 +1931,29 @@ class TestOAuth2Token:
         assert "access_token" not in json
         assert "refresh_token" not in json
 
-    async def test_refresh_token_sub_user(
+    async def test_refresh_token_reuse_revokes_only_its_family(
         self,
         save_fixture: SaveFixture,
+        sync_session: Session,
         client: AsyncClient,
         user: User,
         oauth2_client: OAuth2Client,
+        public_oauth2_client: OAuth2Client,
     ) -> None:
-        await create_oauth2_token(
+        parent = await create_oauth2_token(
             save_fixture,
             client=oauth2_client,
             access_token="ACCESS_TOKEN",
             refresh_token="REFRESH_TOKEN",
             scopes=["openid", "profile", "email"],
+            user=user,
+        )
+        independent = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="INDEPENDENT_ACCESS_TOKEN",
+            refresh_token="INDEPENDENT_REFRESH_TOKEN",
+            scopes=["openid"],
             user=user,
         )
 
@@ -1963,6 +1973,41 @@ class TestOAuth2Token:
         assert access_token.startswith("polar_at_u_")
         refresh_token = json["refresh_token"]
         assert refresh_token.startswith("polar_rt_u_")
+
+        response = await client.post(
+            "/v1/oauth2/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": "REFRESH_TOKEN",
+                "client_id": public_oauth2_client.client_id,
+            },
+        )
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_grant"
+
+        response = await client.post(
+            "/v1/oauth2/token", data={**data, "refresh_token": refresh_token}
+        )
+        assert response.status_code == 200
+        grandchild = (
+            sync_session.scalars(
+                select(OAuth2Token).where(
+                    OAuth2Token.access_token
+                    == get_token_hash(response.json()["access_token"])
+                )
+            )
+            .unique()
+            .one()
+        )
+        assert grandchild.refresh_token_family_id == parent.id
+
+        response = await client.post("/v1/oauth2/token", data=data)
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_grant"
+        sync_session.refresh(grandchild)
+        assert grandchild.access_token_revoked_at
+        assert grandchild.refresh_token_revoked_at
+        assert not sync_session.get_one(OAuth2Token, independent.id).is_revoked()
 
     async def test_refresh_token_preserves_organization_down_scope(
         self,

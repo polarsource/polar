@@ -69,6 +69,19 @@ jobs:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           POLAR_CHECKOUT_EMBED_SCRIPT_ALLOWED_ORIGINS: "https://polar.sh,https://sandbox.polar.sh"
 
+      - name: Request reviews on the release pull request
+        if: steps.changesets.outputs.pullRequestNumber != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PULL_REQUEST: ${{ steps.changesets.outputs.pullRequestNumber }}
+        run: |
+          gh api --method POST "repos/${{ github.repository }}/pulls/$PULL_REQUEST/requested_reviewers" \
+            -f "reviewers[]=sebastianekstrom" \
+            -f "reviewers[]=pieterbeulque" \
+            -f "reviewers[]=strandhvilliam" \
+            -f "reviewers[]=simonxabris" \
+            --silent
+
       - name: Release summary
         if: always() && steps.changesets.outcome != 'skipped'
         run: |

@@ -210,6 +210,27 @@ export const getBillingIntervalColumns = (
     },
   },
   {
+    id: 'status',
+    header: 'Status',
+    meta: STATUS_COLUMN,
+    cell: ({ row: { original } }) =>
+      original.group ? (
+        <UsageStatus {...getGroupStatus(original.group.generations)} />
+      ) : null,
+  },
+  {
+    id: 'order',
+    header: 'Order',
+    meta: ORDER_COLUMN,
+    cell: ({ row: { original } }) =>
+      original.group ? (
+        <UsageOrder
+          organization={organization}
+          orderId={getGroupStatus(original.group.generations).orderId}
+        />
+      ) : null,
+  },
+  {
     id: 'units',
     header: 'Usage',
     meta: USAGE_COLUMN,
@@ -238,27 +259,6 @@ export const getBillingIntervalColumns = (
             original.interval.product_price.price_currency,
           )}
         </Text>
-      ) : null,
-  },
-  {
-    id: 'status',
-    header: 'Status',
-    meta: STATUS_COLUMN,
-    cell: ({ row: { original } }) =>
-      original.group ? (
-        <UsageStatus {...getGroupStatus(original.group.generations)} />
-      ) : null,
-  },
-  {
-    id: 'order',
-    header: 'Order',
-    meta: ORDER_COLUMN,
-    cell: ({ row: { original } }) =>
-      original.group ? (
-        <UsageOrder
-          organization={organization}
-          orderId={getGroupStatus(original.group.generations).orderId}
-        />
       ) : null,
   },
 ]

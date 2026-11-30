@@ -43,6 +43,12 @@ export const BillingIntervalGenerationLine = ({
       <Text color="muted">{describeGeneration(generation.generation)}</Text>
     </CondensedTableCell>
     <CondensedTableCell column={PRICE_COLUMN} />
+    <CondensedTableCell column={STATUS_COLUMN}>
+      <UsageStatus status={generation.status} orderId={generation.order_id} />
+    </CondensedTableCell>
+    <CondensedTableCell column={ORDER_COLUMN}>
+      <UsageOrder organization={organization} orderId={generation.order_id} />
+    </CondensedTableCell>
     <CondensedTableCell column={USAGE_COLUMN}>
       <UsageUnits units={generation.units} />
     </CondensedTableCell>
@@ -50,12 +56,6 @@ export const BillingIntervalGenerationLine = ({
       <Text color="muted" tabularNums>
         {formatAmount(generation.amount, currency)}
       </Text>
-    </CondensedTableCell>
-    <CondensedTableCell column={STATUS_COLUMN}>
-      <UsageStatus status={generation.status} orderId={generation.order_id} />
-    </CondensedTableCell>
-    <CondensedTableCell column={ORDER_COLUMN}>
-      <UsageOrder organization={organization} orderId={generation.order_id} />
     </CondensedTableCell>
   </CondensedTableLine>
 )

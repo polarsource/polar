@@ -880,6 +880,30 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             return
         await self.session.execute(insert(ReducerBucket), buckets)
 
+    def _get_open_ids_for_update_statement(
+        self,
+        reducer: Reducer,
+        identities: Sequence[tuple[UUID | None, str | None]],
+        *,
+        until: datetime,
+        since: datetime | None,
+    ) -> Select[UUID]:
+        clauses = [ReducerBucket.bucket_end <= until]
+        if since is not None:
+            clauses.append(ReducerBucket.bucket_end > since)
+        return (
+            select(ReducerBucket.id)
+            .where(
+                ReducerBucket.organization_id == reducer.organization_id,
+                ReducerBucket.reducer_id == reducer.id,
+                _is_any_customer(identities),
+                ReducerBucket.sealed_at.is_(None),
+                *clauses,
+            )
+            .order_by(ReducerBucket.bucket_start)
+            .with_for_update()
+        )
+
     async def mark_as_sealed(
         self,
         reducer: Reducer,
@@ -891,20 +915,8 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
     ) -> int:
         """Seals the identities' unsealed buckets ending by `until`, after `since`
         if given, and returns how many."""
-        clauses = [ReducerBucket.bucket_end <= until]
-        if since is not None:
-            clauses.append(ReducerBucket.bucket_end > since)
-        open_ids = (
-            select(ReducerBucket.id)
-            .where(
-                ReducerBucket.organization_id == reducer.organization_id,
-                ReducerBucket.reducer_id == reducer.id,
-                _is_any_customer(identities),
-                ReducerBucket.sealed_at.is_(None),
-                *clauses,
-            )
-            .order_by(ReducerBucket.bucket_start)
-            .with_for_update()
+        open_ids = self._get_open_ids_for_update_statement(
+            reducer, identities, until=until, since=since
         )
         result = await self.session.execute(
             update(ReducerBucket)

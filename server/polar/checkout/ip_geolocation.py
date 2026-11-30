@@ -9,6 +9,7 @@ import ipinfo_db.reader
 from fastapi import Depends, Request
 
 from polar.config import settings
+from polar.kit.http import TLS13_CONTEXT
 
 DOWNLOAD_PATH = "https://ipinfo.io/data/free/country_asn.mmdb?token={token}"
 DATABASE_PATH = (
@@ -38,7 +39,7 @@ def _download_database(access_token: str) -> None:
         access_token: IPInfo access token.
     """
     with open(DATABASE_PATH, "wb") as db_file:
-        with httpx2.Client() as http_client:
+        with httpx2.Client(verify=TLS13_CONTEXT) as http_client:
             with http_client.stream(
                 "GET", DOWNLOAD_PATH.format(token=access_token), follow_redirects=True
             ) as response:

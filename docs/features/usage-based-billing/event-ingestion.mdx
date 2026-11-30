@@ -102,7 +102,7 @@ When the customer is a team, you can attribute the usage to one of its members w
 
 ## Avoid duplicates
 
-Set `external_id` to an ID you control, like the request ID in your application. If Polar already has an event with that `external_id`, it skips the new one and counts it in `duplicates`. An `external_id` is unique per organization.
+Set `external_id` to an idempotency key: an ID that stays the same every time you send the same usage, like the ID of the request or job that produced it. If Polar already has an event with that `external_id`, it skips the new one and counts it in `duplicates`. An `external_id` is unique per organization.
 
 This makes retries safe: if a request times out, send the same events again. Set it on every event, because events are immutable. Once ingested, an event can't be changed or deleted, so a duplicate can only be offset by granting [credits](/features/usage-based-billing/credits).
 
@@ -110,7 +110,7 @@ This makes retries safe: if a request times out, send the same events again. Set
 
 ## Send events in batches
 
-The SDK batches for you. By default, the queue collects events for 1 second after the first one arrives, then sends up to 100 in one request. You don't need your own queue or background job.
+Using `track()` from the Polar SDK, events are batched for you. By default, the queue collects events for 1 second after the first one arrives, then sends up to 100 in one request. You don't need your own queue or background job.
 
 Without the SDK, send a list to the [Ingest Events API](/api-reference/current/events/ingest-events). Each call is one HTTP request, so in a busy request path collect events and send them together:
 
@@ -167,10 +167,10 @@ polar = PolarAsync(
 | --- | --- | --- | --- |
 | `batchSize` | `batch_size` | `100` | Maximum events per request. |
 | `batchIntervalMs` | `batch_interval` | 1 second | How long to collect a batch after its first event. Milliseconds in TypeScript, seconds in Python. |
-| `maxAttempts` | `max_attempts` | `3` | Attempts per batch, including the first. |
+| `maxAttempts` | `max_attempts` | `3` | Attempts per batch. |
 | | `shutdown_timeout` | 30 seconds | Python only. How long leaving `async with` waits for queued events. |
 
-For the Redis queue, give it a Redis URL or an existing client, and a stream name. Use a different stream for each Polar environment and organization:
+For the Redis queue, give it a Redis URL or an existing client, and a unique stream name:
 
 <CodeGroup>
 ```typescript TypeScript
@@ -194,7 +194,7 @@ polar = PolarAsync(
 ```
 </CodeGroup>
 
-In TypeScript, install `ioredis`. In Python, the `redis` package comes with the `outpost` extra: `uv add "polar-sdk[outpost]"`. If you pass your own Redis client, close it yourself after the Polar client.
+In TypeScript, install `ioredis`. In Python, the `redis` package comes with the `outpost` extra: `uv add "polar-sdk[outpost]"`. If you pass your own Redis client, the SDK won't close it. Close it after the Polar client has shut down: after `polar.close()` in TypeScript, or after the `async with` block in Python.
 
 ## Send queued events before shutdown
 
@@ -260,8 +260,7 @@ async def handler() -> dict[str, bool]:
 ```
 </CodeGroup>
 
-- **Next.js:** return the response first and flush after it with `after(() => polar.flush())`. The flush still counts toward the route's maximum duration.
-- **FastAPI on Vercel:** install the `vercel` package and `PolarMiddleware` flushes after each request with `wait_until`. Without it, the middleware waits for the flush before returning.
+If your framework can run work after the response is sent, like Next.js `after()`, flush there so the response isn't delayed. The flush still counts toward the function's time limit.
 
 `flush()` waits up to 30 seconds by default. Change it with `flush({ timeoutMs })` in TypeScript or `flush(timeout=...)` in Python, and keep it within your function's time limit.
 

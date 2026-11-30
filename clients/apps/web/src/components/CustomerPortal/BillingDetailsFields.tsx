@@ -64,10 +64,10 @@ const isFixedStateCode = (state: string) =>
 
 export const BillingDetailsFields = ({
   customer,
-  taxIdEditable = true,
+  taxDetailsEditable = true,
 }: {
   customer: Pick<schemas['CustomerPortalCustomer'], 'billing_address'>
-  taxIdEditable?: boolean
+  taxDetailsEditable?: boolean
 }) => {
   const { control, setValue, getValues, clearErrors } =
     useFormContext<CustomerPortalCustomerUpdate>()
@@ -90,6 +90,12 @@ export const BillingDetailsFields = ({
       'billing_address.state',
     ])
   }, [country, getValues, setValue, clearErrors])
+
+  const lockedTaxFields =
+    taxDetailsEditable || !customer.billing_address
+      ? []
+      : getTaxAddressFields(customer.billing_address.country)
+  const isLocked = (field: TaxAddressField) => lockedTaxFields.includes(field)
 
   const savedState = customer.billing_address?.state
   const showState =
@@ -130,7 +136,7 @@ export const BillingDetailsFields = ({
                 autoComplete="off"
                 {...field}
                 value={field.value || ''}
-                disabled={!taxIdEditable}
+                disabled={!taxDetailsEditable}
                 className="bg-white shadow-xs"
               />
             </FormControl>
@@ -194,6 +200,7 @@ export const BillingDetailsFields = ({
                     className="bg-white shadow-xs"
                     {...field}
                     value={field.value || ''}
+                    disabled={isLocked('postal_code')}
                   />
                   <FormMessage />
                 </div>
@@ -214,6 +221,7 @@ export const BillingDetailsFields = ({
                     className="bg-white shadow-xs"
                     {...field}
                     value={field.value || ''}
+                    disabled={isLocked('city')}
                   />
                   <FormMessage />
                 </div>
@@ -235,6 +243,7 @@ export const BillingDetailsFields = ({
                     value={field.value || ''}
                     onChange={field.onChange}
                     placeholder={getStateLabel(country)}
+                    disabled={isLocked('state')}
                   />
                   <FormMessage />
                 </div>
@@ -256,6 +265,7 @@ export const BillingDetailsFields = ({
                   value={field.value || undefined}
                   onChange={field.onChange}
                   allowedCountries={enums.addressInputCountryValues}
+                  disabled={isLocked('country')}
                 />
                 <FormMessage />
               </div>

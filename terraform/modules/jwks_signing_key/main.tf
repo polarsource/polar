@@ -59,13 +59,17 @@ resource "aws_kms_alias" "signing" {
   target_key_id = aws_kms_key.signing[var.current_generation].key_id
 }
 
+locals {
+  signing_key_arns = [
+    for generation, key in var.generations : aws_kms_key.signing[generation].arn if key.can_sign
+  ]
+}
+
 data "aws_iam_policy_document" "signing" {
   statement {
-    sid     = "Sign"
-    actions = ["kms:Sign"]
-    resources = [
-      for generation, key in var.generations : aws_kms_key.signing[generation].arn if key.can_sign
-    ]
+    sid       = "Sign"
+    actions   = ["kms:Sign"]
+    resources = local.signing_key_arns
   }
 
   statement {
@@ -96,4 +100,9 @@ output "current_key_arn" {
 output "published_key_arns" {
   description = "ARNs of every generation, the current one included. Passed to the app as POLAR_AWS_JWKS_KMS_PUBLISHED_KEY_IDS."
   value       = [for key in aws_kms_key.signing : key.arn]
+}
+
+output "signing_key_arns" {
+  description = "ARNs of published generations that are allowed to sign."
+  value       = local.signing_key_arns
 }

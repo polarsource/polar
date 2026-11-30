@@ -28,7 +28,7 @@ from polar.kit.crypto import (
     get_token_hash,
     get_token_hash_candidates,
 )
-from polar.kit.signer import get_signer, sign_jws
+from polar.kit.signer import get_signers_by_algorithm, sign_jws
 from polar.models import (
     OAuth2AuthorizationCode,
     OAuth2AuthorizationCodeOrganization,
@@ -216,7 +216,10 @@ class IDTokenSigning(_OpenIDToken):
     def encode_id_token(
         self, token: dict[str, typing.Any], request: OAuth2Request
     ) -> str:
-        signer = get_signer()
+        algorithm = request.client.id_token_signed_response_alg
+        signer = get_signers_by_algorithm().get(algorithm)
+        if signer is None:
+            raise RuntimeError(f"No ID token signer configured for {algorithm}")
         claims = self.get_compatible_claims(request)
         if request.authorization_code:
             claims.update(

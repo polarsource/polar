@@ -153,8 +153,16 @@ def test_kms_rotation_preserves_rsa_tokens_after_switching_to_es256(
     ]
     assert keys[1]["crv"] == "P-256"
     assert "d" not in keys[1]
+    assert set(signer.load_signing_keys().signers_by_algorithm) == {"RS256"}
 
     monkeypatch.setattr(settings, "AWS_JWKS_KMS_KEY_ID", ec_id)
+    with pytest.raises(RuntimeError, match="An RS256 signing key is required"):
+        signer.load_signing_keys()
+
+    monkeypatch.setattr(settings, "AWS_JWKS_KMS_SIGNING_KEY_IDS", [rsa_id, ec_id])
+    signing_keys = signer.load_signing_keys()
+    assert signing_keys.signers_by_algorithm["RS256"].kid == rsa_id
+    assert signing_keys.signers_by_algorithm["ES256"].kid == ec_id
     ec_token = jwt.encode_sync(data={}, type="discord_oauth")
     assert pyjwt.get_unverified_header(ec_token) == {
         "typ": "JWT",

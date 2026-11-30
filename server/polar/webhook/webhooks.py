@@ -34,6 +34,7 @@ from polar.customer.schemas.customer import CustomerResponse as CustomerSchema
 from polar.customer.schemas.state import CustomerState as CustomerStateSchema
 from polar.customer_seat.schemas import CustomerSeat as CustomerSeatSchema
 from polar.discount.schemas import Discount as DiscountSchema
+from polar.dispute.schemas import Dispute as DisputeSchema
 from polar.exceptions import PolarError
 from polar.integrations.discord.webhook import (
     DiscordEmbedField,
@@ -57,6 +58,7 @@ from polar.models import (
     Customer,
     CustomerSeat,
     Discount,
+    Dispute,
     Member,
     Order,
     Organization,
@@ -104,6 +106,8 @@ WebhookTypeObject = (
     | tuple[Literal[WebhookEventType.subscription_migrated], Subscription]
     | tuple[Literal[WebhookEventType.refund_created], Refund]
     | tuple[Literal[WebhookEventType.refund_updated], Refund]
+    | tuple[Literal[WebhookEventType.dispute_created], Dispute]
+    | tuple[Literal[WebhookEventType.dispute_updated], Dispute]
     | tuple[Literal[WebhookEventType.product_created], Product]
     | tuple[Literal[WebhookEventType.product_updated], Product]
     | tuple[Literal[WebhookEventType.discount_created], Discount]
@@ -1604,6 +1608,28 @@ class WebhookRefundUpdatedPayload(WebhookRefundBase):
         return json.dumps(payload)
 
 
+class WebhookDisputeCreatedPayload(BaseWebhookPayload):
+    """
+    Sent when a dispute is opened on a payment.
+
+    **Discord & Slack support:** Basic
+    """
+
+    type: Literal[WebhookEventType.dispute_created]
+    data: DisputeSchema
+
+
+class WebhookDisputeUpdatedPayload(BaseWebhookPayload):
+    """
+    Sent when the status of a dispute changes.
+
+    **Discord & Slack support:** Basic
+    """
+
+    type: Literal[WebhookEventType.dispute_updated]
+    data: DisputeSchema
+
+
 class WebhookProductCreatedPayload(BaseWebhookPayload):
     """
     Sent when a new product is created.
@@ -1768,6 +1794,8 @@ WebhookPayload = Annotated[
     | WebhookSubscriptionMigratedPayload
     | WebhookRefundCreatedPayload
     | WebhookRefundUpdatedPayload
+    | WebhookDisputeCreatedPayload
+    | WebhookDisputeUpdatedPayload
     | WebhookProductCreatedPayload
     | WebhookProductUpdatedPayload
     | WebhookDiscountCreatedPayload

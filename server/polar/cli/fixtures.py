@@ -20,6 +20,7 @@ from polar.models import (
     CheckoutProduct,
     Customer,
     CustomerSeat,
+    Dispute,
     Member,
     Order,
     OrderItem,
@@ -35,6 +36,7 @@ from polar.models.benefit import BenefitType
 from polar.models.checkout import CheckoutStatus
 from polar.models.customer_seat import SeatStatus
 from polar.models.discount import DiscountDuration, DiscountPercentage, DiscountType
+from polar.models.dispute import DisputeStatus
 from polar.models.member import MemberRole
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.models.payment import PaymentStatus
@@ -222,6 +224,8 @@ class TriggerFixtures:
                 return self.subscription
             case WebhookEventType.refund_created | WebhookEventType.refund_updated:
                 return self.refund
+            case WebhookEventType.dispute_created | WebhookEventType.dispute_updated:
+                return self.dispute
             case WebhookEventType.product_created | WebhookEventType.product_updated:
                 return self.product
             case WebhookEventType.organization_updated:
@@ -481,6 +485,26 @@ class TriggerFixtures:
                 processor=PaymentProcessor.stripe,
                 processor_id=f"re_{self.random.getrandbits(96):024x}",
                 processor_reason="requested_by_customer",
+            )
+        )
+
+    @cached_property
+    def dispute(self) -> Dispute:
+        return with_column_defaults(
+            Dispute(
+                id=self._uuid(),
+                created_at=self.now,
+                status=DisputeStatus.needs_response,
+                amount=self.order.net_amount,
+                tax_amount=self.order.tax_amount,
+                currency="usd",
+                reason="fraudulent",
+                payment_processor=PaymentProcessor.stripe,
+                payment_processor_id=f"dp_{self.random.getrandbits(96):024x}",
+                order=self.order,
+                order_id=self.order.id,
+                payment=self.payment,
+                payment_id=self.payment.id,
             )
         )
 

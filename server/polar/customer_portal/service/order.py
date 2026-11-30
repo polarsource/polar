@@ -185,15 +185,9 @@ class CustomerOrderService:
     async def pay(
         self, session: AsyncSession, order: Order, order_pay: CustomerOrderPay
     ) -> Order:
+        if not order.is_payable_by_customer:
+            raise OrderNotEligibleForRetry(order)
         original_status = order.status
-        if original_status != OrderStatus.pending and (
-            original_status != OrderStatus.draft
-            or order.subscription is None
-            or order.subscription.status != SubscriptionStatus.trial_ended
-        ):
-            raise OrderNotEligibleForRetry(order)
-        if order.subscription is not None and order.subscription.ended_at is not None:
-            raise OrderNotEligibleForRetry(order)
 
         try:
             order = await order_service.update(

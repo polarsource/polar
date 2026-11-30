@@ -2,4 +2,4 @@
 '@polar-sh/cli': patch
 ---
 
-`polar config validate` and `polar config draft` now say when publishing would give an existing product, benefit or meter a new ID, which happens whenever one of its fields changes. The human output adds one dim note under the changes. Under `--json`, each entry gets an issue with severity `warning` and code `new_version_id`, with the current ID, the advice to use its external ID, the reason in `cause` and the location of the change.
+`polar config validate --json` and `polar config draft --json` now include a warning with code `new_version_id` for each existing product, benefit or meter that publishing would give a new ID, which happens whenever one of its fields changes. It gives the current ID, the change that causes the new ID (`cause` and `location`) and the advice to refer to the entry by its external ID instead. The human output is unchanged.

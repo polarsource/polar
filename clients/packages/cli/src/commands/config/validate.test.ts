@@ -325,14 +325,14 @@ describe('polar config validate', () => {
     )
   })
 
-  test('keeps new IDs to one note under the changes, not an issue', async () => {
-    const { output, failed } = await run({ entries: renamed, issues: [newId] })
-    expect(failed).toBe(false)
-    expect(output).toMatch(
-      /│ {6}name {2}"Calls" → "Tool calls" *│\n *│ *│\n *│ {2}Changed products, benefits and meters get new IDs; use external IDs\. *│\n {2}╰─+╯\n\n {2}03 \/ Summary/,
+  test('leaves new IDs out of the human output', async () => {
+    const withNewId = await run({ entries: renamed, issues: [newId] })
+    const without = await run({ entries: renamed, issues: [] })
+    expect(withNewId.failed).toBe(false)
+    expect(withNewId.output.replace(/\d+ms/, '')).toBe(
+      without.output.replace(/\d+ms/, ''),
     )
-    expect(output).not.toContain('Warning')
-    expect(output).toContain('Issues        none')
+    expect(withNewId.output).toContain('Issues        none')
   })
 
   test('keeps every new ID issue in --json', async () => {

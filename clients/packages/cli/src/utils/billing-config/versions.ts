@@ -44,15 +44,9 @@ export interface NewVersion {
 
 const newIdLead = (path: string) => `Publishing gives ${path} a new ID. `
 
-export const NEW_ID_NOTE =
-  'Changed products, benefits and meters get new IDs; use external IDs.'
-
-// Human output keeps these to one note; --json carries every issue
+// Human output leaves these out; --json carries every issue
 export const shownIssues = (issues: ReadonlyArray<ConfigIssue>) =>
   issues.filter(({ code }) => code !== NEW_VERSION_ID)
-
-export const getsNewIds = (issues: ReadonlyArray<ConfigIssue>) =>
-  issues.some(({ code }) => code === NEW_VERSION_ID)
 
 export const versionedEntries = (planned: ReadonlyArray<AppliedEntry>) =>
   planned.filter(

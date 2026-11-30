@@ -9,7 +9,7 @@ from polar.auth.middlewares import AuthSubjectMiddleware
 from polar.auth.models import AuthSubject, Subject
 from polar.config import Environment, settings
 from polar.enums import RateLimitGroup
-from polar.middlewares import TransactionalMiddleware
+from polar.middlewares import OperationalErrorMiddleware, TransactionalMiddleware
 from polar.rate_limit import (
     _authenticate,
     get_authentication_middleware,
@@ -207,7 +207,8 @@ class TestMiddleware:
                 app.user_middleware[middleware.index(factory)].kwargs["redis"] is redis
             )
         assert (
-            middleware.index(get_ip_middleware)
+            middleware.index(OperationalErrorMiddleware)
+            < middleware.index(get_ip_middleware)
             < middleware.index(get_authentication_middleware)
             < middleware.index(TransactionalMiddleware)
             < middleware.index(AuthSubjectMiddleware)

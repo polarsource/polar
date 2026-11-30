@@ -7,11 +7,14 @@ import dramatiq
 import logfire
 import sentry_sdk
 import structlog
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from polar.kit.db.postgres import AsyncSessionMaker
 from polar.logging import ClientContext, CorrelationID, Logger
+from polar.observability import OPERATIONAL_ERROR_TOTAL
 from polar.observability.http_telemetry import request_path_template
 from polar.operational_errors import handle_operational_error
 from polar.worker import JobQueueManager
@@ -294,8 +297,28 @@ class OperationalErrorMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        response_started = False
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
         try:
-            await self.app(scope, receive, send)
+            await self.app(scope, receive, send_wrapper)
+        except SQLAlchemyTimeoutError as exc:
+            if exc.code != "3o7r" or scope["type"] != "http":
+                raise
+            log.warning("Database connection pool checkout timed out")
+            OPERATIONAL_ERROR_TOTAL.labels(type="sql_pool_timeout").inc()
+            if response_started:
+                raise
+            response = JSONResponse(
+                {"error": "DatabasePoolTimeout", "detail": "Service temporarily busy."},
+                status_code=503,
+            )
+            await response(scope, receive, send)
         except Exception as exc:
             handle_operational_error(exc)
             raise

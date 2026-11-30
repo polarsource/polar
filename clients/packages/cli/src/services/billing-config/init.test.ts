@@ -174,7 +174,7 @@ describe('init', () => {
     ],
     [
       'ConfigTooManyResources',
-      'This organization has 130 products. A config holds at most 100 products. Archive the ones you no longer use, then try again.',
+      'This organization has 130 products. A config holds at most 100 products. Remove or archive the ones you no longer use, then try again.',
     ],
   ])('writes nothing when the server refuses with %s', async (name, detail) => {
     api.routes[`GET ${exportUrl}`] = Response.json(

@@ -189,7 +189,7 @@ class ConfigTooManyResources(PolarError):
         limits = ", ".join(f"{limit} {section}" for section, _, limit in over)
         super().__init__(
             f"This organization has {counts}. A config holds at most {limits}. "
-            "Archive the ones you no longer use, then try again.",
+            "Remove or archive the ones you no longer use, then try again.",
             409,
         )
 

@@ -43,12 +43,6 @@ variable "current_generation" {
   type        = string
 }
 
-variable "oidc_rsa_generation" {
-  description = "Preferred RSA generation for OIDC ID tokens."
-  type        = string
-  default     = null
-}
-
 # No prevent_destroy: retiring a generation has to destroy its key.
 # deletion_window_in_days is the guard — KMS schedules deletion 30 days out.
 resource "aws_kms_key" "signing" {
@@ -109,18 +103,6 @@ output "published_key_arns" {
 }
 
 output "signing_key_arns" {
-  description = "ARNs of published generations that are allowed to sign, in OIDC preference order."
-  value = distinct(concat(
-    var.oidc_rsa_generation == null ? [] : [aws_kms_key.signing[var.oidc_rsa_generation].arn],
-    [aws_kms_key.signing[var.current_generation].arn],
-    local.signing_key_arns,
-  ))
-
-  precondition {
-    condition = var.oidc_rsa_generation == null ? true : (
-      var.generations[var.oidc_rsa_generation].can_sign &&
-      startswith(var.generations[var.oidc_rsa_generation].key_spec, "RSA_")
-    )
-    error_message = "The preferred OIDC RSA generation must be an RSA key with can_sign enabled."
-  }
+  description = "ARNs of published generations that can sign, newest generation name first."
+  value       = reverse(local.signing_key_arns)
 }

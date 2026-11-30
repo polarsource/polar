@@ -100,7 +100,7 @@ You don't need to create the customer first. Polar stores an event for an `exter
 
 When the customer is a team, you can attribute the usage to one of its members with `external_member_id` (alongside `external_customer_id`) or `member_id` (alongside `customer_id`). The usage still counts toward the team's meters. See [Customers](/concepts/customers).
 
-## Avoid duplicates
+### Avoid duplicates
 
 Set `external_id` to an idempotency key: an ID that stays the same every time you send the same usage, like the ID of the request or job that produced it. If Polar already has an event with that `external_id`, it skips the new one and counts it in `duplicates`. An `external_id` is unique per organization.
 

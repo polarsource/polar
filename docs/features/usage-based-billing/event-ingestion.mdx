@@ -207,7 +207,7 @@ If any event in a request is invalid, Polar rejects the whole request with a `42
 - Values are a string (1 to 500 characters), a number or a boolean. Numbers must be within ±2^53−1.
 - No nested objects, except two keys Polar reads specially: `_cost` for what the event cost you, and `_llm` for LLM token usage. See [Cost insights](/features/cost-insights/introduction#cost-events).
 
-## Timestamps and billing periods
+### Timestamps and billing periods
 
 You can set `timestamp` to any point in the past, for example when you replay events from your own queue. It doesn't need to fall in the current billing cycle.
 
@@ -215,13 +215,13 @@ Polar attributes events to billing periods by **when Polar received them**, not 
 
 The `timestamp` places the event on the time series in the dashboard and the Customer Portal, and sets the date range shown on the metered line item of the next invoice.
 
-## Group events with a parent
+### Group events with a parent
 
 Set `parent_id` to the Polar ID or `external_id` of another event to make it a child, for example one event per LLM call under one event for the agent run. The parent can arrive in a later request. Until it does, the child is held back and isn't processed. See [Cost insights](/features/cost-insights/introduction#traces) for how traces roll up costs.
 
 ## View events
 
-**Analytics → Events** lists every event, with filters for time range, event name, **Source** (user for events you send, system for events Polar writes), cost and LLM events. On a customer's page, the **Events** tab shows that customer's events.
+**Analytics → Events** lists every event, with filters for time range, event name, source (`user` for events you send, `system` for events Polar writes), cost and LLM events. On a customer's page, the **Events** tab shows that customer's events.
 
 To give an event name a readable label in the dashboard, set it on its event type:
 
@@ -249,18 +249,6 @@ To give an event name a readable label in the dashboard, set it on its event typ
     Uses the `event_types_list` and `event_types_update` operations of the [Polar MCP server](/integrate/mcp).
   </Tab>
 </Tabs>
-
-## From the CLI or your agent
-
-You send events from your application, but you can read them back:
-
-| Task | CLI | MCP operation |
-| --- | --- | --- |
-| List the event names you've sent | `polar events list_names --source user` | `events_list_names` |
-| Get one event | `polar events get <id>` | `events_get` |
-| List event types with counts | `polar event_types list` | `event_types_list` |
-
-To list the events themselves, use the [List Events API](/api-reference/current/events/list-events).
 
 <Visibility for="agents">
   There is no CLI command or MCP operation to ingest events. Send them from application code with `polar.track()` (TypeScript `createPolar`, Python `PolarAsync`), or over HTTP with `POST /v1/events/ingest`. With `track()`, make sure queued events are sent: `close()` on shutdown for servers, `await polar.flush()` before returning in serverless handlers. Use the sandbox (`https://sandbox-api.polar.sh`) until the user says otherwise, and use the app's user ID as `external_customer_id`. Always set `external_id` so retries don't double-count. Never send events from client-side code: the access token must stay on the server.

@@ -17,10 +17,12 @@ module "jwks_signing_key" {
   environment = "production"
   role_name   = module.secrets_kms.role_name
   generations = {
-    "2026-09" = { key_spec = "RSA_2048", can_sign = true }
-    "2026-12" = { key_spec = "ECC_NIST_P256", can_sign = true }
+    "2026-09"     = { key_spec = "RSA_2048", can_sign = true }
+    "2026-12"     = { key_spec = "ECC_NIST_P256", can_sign = true }
+    "2026-12-rsa" = { key_spec = "RSA_3072", can_sign = true }
   }
-  current_generation = "2026-09"
+  current_generation  = "2026-09"
+  oidc_rsa_generation = "2026-12-rsa"
 }
 
 module "hash_secret" {

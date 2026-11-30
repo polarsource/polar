@@ -313,7 +313,7 @@ data "aws_iam_policy_document" "lambda_worker_deploy" {
 
   statement {
     sid       = "UpdatePlanetScaleAuditLogCode"
-    actions   = ["lambda:UpdateFunctionCode"]
+    actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunction"]
     resources = [module.planetscale_audit_log.function_arn]
   }
 

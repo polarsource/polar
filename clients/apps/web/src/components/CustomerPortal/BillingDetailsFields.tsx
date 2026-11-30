@@ -38,6 +38,12 @@ export const getBillingDetailsValues = (
   tax_id: details?.tax_id ? details.tax_id[0] : null,
 })
 
+export const hasCompleteBillingAddress = (
+  address: schemas['CustomerPortalCustomer']['billing_address'],
+) =>
+  !!address &&
+  getTaxAddressFields(address.country).every((field) => !!address[field])
+
 const requiredTaxField = (field: TaxAddressField) => ({
   validate: (
     value: string | null | undefined,

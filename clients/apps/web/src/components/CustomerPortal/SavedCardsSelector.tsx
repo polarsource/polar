@@ -20,6 +20,8 @@ interface SavedCardsSelectorProps {
   onSelectPaymentMethod: (paymentMethodId: string) => void
   onAddNewCard: () => void
   disabled?: boolean
+  showAddNewCard?: boolean
+  selectedPaymentMethodId?: string | null
 }
 
 export const SavedCardsSelector = ({
@@ -27,16 +29,24 @@ export const SavedCardsSelector = ({
   onSelectPaymentMethod,
   onAddNewCard,
   disabled = false,
+  showAddNewCard = true,
+  selectedPaymentMethodId,
 }: SavedCardsSelectorProps) => {
-  const [selectedMethodId, setSelectedMethodId] = useState<string | null>(null)
+  const [internalSelectedId, setInternalSelectedId] = useState<string | null>(
+    null,
+  )
+  const selectedMethodId =
+    selectedPaymentMethodId !== undefined
+      ? selectedPaymentMethodId
+      : internalSelectedId
 
   const handleCardSelect = (paymentMethodId: string) => {
-    setSelectedMethodId(paymentMethodId)
+    setInternalSelectedId(paymentMethodId)
     onSelectPaymentMethod(paymentMethodId)
   }
 
   const handleAddNewCard = () => {
-    setSelectedMethodId(null)
+    setInternalSelectedId(null)
     onAddNewCard()
   }
 
@@ -103,15 +113,17 @@ export const SavedCardsSelector = ({
           )
         })}
       </PortalCardList>
-      <Box justifyContent="end">
-        <Button
-          onClick={handleAddNewCard}
-          disabled={disabled}
-          variant="secondary"
-        >
-          Use a different card
-        </Button>
-      </Box>
+      {showAddNewCard && (
+        <Box justifyContent="end">
+          <Button
+            onClick={handleAddNewCard}
+            disabled={disabled}
+            variant="secondary"
+          >
+            Use a different card
+          </Button>
+        </Box>
+      )}
     </Box>
   )
 }

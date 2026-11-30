@@ -926,6 +926,30 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         )
         return len(result.all())
 
+    async def get_unsynced_for_seal(
+        self,
+        reducer: Reducer,
+        identities: Sequence[tuple[UUID | None, str | None]],
+        *,
+        until: datetime,
+        since: datetime | None = None,
+    ) -> Sequence[ReducerBucket]:
+        """Locks the buckets `mark_as_sealed` would seal, in the same order, and
+        returns those sync never recomputed, of the first generation: no earlier
+        seal bounds their events."""
+        open_ids = self._get_open_ids_for_update_statement(
+            reducer, identities, until=until, since=since
+        )
+        return await self.get_all(
+            self.get_base_statement()
+            .where(
+                ReducerBucket.id.in_(open_ids),
+                ReducerBucket.synced_at.is_(None),
+                ReducerBucket.generation == 1,
+            )
+            .order_by(ReducerBucket.bucket_start)
+        )
+
     async def get_unbilled_totals(
         self,
         reducer: Reducer,

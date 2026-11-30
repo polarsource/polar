@@ -1292,6 +1292,26 @@ class ReducerService:
                 customer_id=str(customer.id),
                 until=until,
             ) as span:
+                # Until sync reaches a bucket, it only holds the events ingested
+                # after it closed.
+                if reducer.kind == ReducerKind.usage:
+                    for bucket in await repository.get_unsynced_for_seal(
+                        reducer, identities, since=since, until=until
+                    ):
+                        statistics = (
+                            await repository.aggregate_events(
+                                reducer,
+                                bucket.bucket_start,
+                                bucket.bucket_end,
+                                bucket.customer_id,
+                                bucket.external_customer_id,
+                            )
+                        )._asdict()
+                        if statistics["count"]:
+                            await repository.update(
+                                bucket,
+                                update_dict={**statistics, "synced_at": utc_now()},
+                            )
                 sealed = await repository.mark_as_sealed(
                     reducer, identities, since=since, until=until, sealed_at=utc_now()
                 )

@@ -1479,8 +1479,9 @@ wheels = [
 ]
 
 [package.optional-dependencies]
-requests = [
-    { name = "requests" },
+urllib3 = [
+    { name = "packaging" },
+    { name = "urllib3" },
 ]
 
 [[package]]
@@ -2924,7 +2925,7 @@ dependencies = [
     { name = "fpdf2" },
     { name = "genai-prices" },
     { name = "githubkit" },
-    { name = "google-auth", extra = ["requests"] },
+    { name = "google-auth", extra = ["urllib3"] },
     { name = "greenlet" },
     { name = "httpx" },
     { name = "httpx-oauth" },
@@ -3021,7 +3022,7 @@ requires-dist = [
     { name = "fpdf2", specifier = ">=2.8.3" },
     { name = "genai-prices", specifier = ">=0.1.13" },
     { name = "githubkit", specifier = "==0.17.1" },
-    { name = "google-auth", extras = ["requests"], specifier = ">=2.38.0" },
+    { name = "google-auth", extras = ["urllib3"], specifier = ">=2.38.0" },
     { name = "greenlet", specifier = ">=3.5.5" },
     { name = "httpx", specifier = ">=0.23.0" },
     { name = "httpx-oauth", specifier = ">=0.17.0" },

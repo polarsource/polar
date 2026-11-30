@@ -1,12 +1,14 @@
 import asyncio
 import functools
 import json
+import ssl
 import time
 from pathlib import Path
 
 import httpx2
 import structlog
-from google.auth.transport.requests import Request as GoogleAuthRequest
+import urllib3
+from google.auth.transport.urllib3 import Request as GoogleAuthRequest
 from google.oauth2 import service_account
 
 from polar.config import settings
@@ -53,8 +55,9 @@ async def _get_access_token() -> str:
         credentials = service_account.Credentials.from_service_account_info(
             info, scopes=_SCOPES
         )
-        # google-auth refresh is sync (uses `requests`).
-        await asyncio.to_thread(credentials.refresh, GoogleAuthRequest())
+        # google-auth refresh is sync.
+        http = urllib3.PoolManager(ssl_minimum_version=ssl.TLSVersion.TLSv1_3)
+        await asyncio.to_thread(credentials.refresh, GoogleAuthRequest(http))
     except Exception:
         # `from None`: google-auth errors may carry key-adjacent detail.
         raise AUPPolicyError(

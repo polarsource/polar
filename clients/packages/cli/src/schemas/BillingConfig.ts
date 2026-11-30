@@ -205,6 +205,12 @@ export type PlanCatalogs = typeof PlanCatalogs.Type
 export const PlanOutput = Schema.Struct({
   file: Schema.String,
   ...PlanResult.fields,
+  entries: Schema.Array(
+    Schema.Struct({
+      ...AppliedEntry.fields,
+      summary: Schema.Array(Schema.String),
+    }),
+  ),
   live: Schema.optionalKey(PlanCatalogs.fields.live),
   draft: Schema.optionalKey(PlanCatalogs.fields.draft),
 })

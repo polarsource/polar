@@ -10,6 +10,7 @@ import {
   type Mark,
   fieldChanges,
   lineDiff,
+  planTallyText,
   updatedIds,
   valueLines,
 } from '@/utils/billing-config/entries'
@@ -173,16 +174,11 @@ const metadata = (
   organization: ActiveOrganization,
   { entries, catalog }: PlanResult,
 ) => {
-  const count = (action: AppliedEntry['action']) =>
-    entries.filter((entry) => entry.action === action).length
   const columns = [
     ['Organization', escape(organization.name)],
     ['Environment', organization.environment],
     ['Config', `\`${config.file}\``],
-    [
-      'Changes',
-      `${count('updated')} to change, ${count('created')} to add, ${count('removed') > 0 ? `${count('removed')} to remove, ` : ''}${count('unchanged')} unchanged`,
-    ],
+    ['Changes', planTallyText(entries)],
     ...(catalog
       ? [['Catalog', escape(catalogChange(catalog, (text) => text))]]
       : []),

@@ -212,11 +212,20 @@ export const formatRows = (
 
 type Labels = Record<Action, string>
 
-const DONE: Labels = {
+const DONE = {
   created: 'created',
   updated: 'updated',
   unchanged: 'unchanged',
   removed: 'removed',
+  deprecated: 'deprecated',
+}
+
+const PLANNED = {
+  created: 'to add',
+  updated: 'to change',
+  unchanged: 'unchanged',
+  removed: 'to remove',
+  deprecated: 'to deprecate',
 }
 
 const COLORS: Record<Action, Color> = {
@@ -229,20 +238,44 @@ const COLORS: Record<Action, Color> = {
 const count = (entries: ReadonlyArray<AppliedEntry>, action: Action) =>
   entries.filter((entry) => entry.action === action).length
 
-const counted = (
+type Part = readonly [total: number, label: string, color: Color]
+
+const parts = (
   entries: ReadonlyArray<AppliedEntry>,
-  action: Action,
-  label: string,
-) => {
-  const total = count(entries, action)
-  return (total === 0 ? ui.dim : COLORS[action])(`${total} ${label}`)
+  labels: Labels & { readonly deprecated: string },
+  first: ReadonlyArray<'created' | 'updated'>,
+): ReadonlyArray<Part> => {
+  const deprecated = entries.filter(
+    (entry) => entry.action === 'removed' && entry.reason === 'deprecated',
+  ).length
+  const removed = count(entries, 'removed') - deprecated
+  return [
+    ...first.map(
+      (action): Part => [
+        count(entries, action),
+        labels[action],
+        COLORS[action],
+      ],
+    ),
+    ...(deprecated > 0
+      ? [[deprecated, labels.deprecated, COLORS.removed] as const]
+      : []),
+    ...(removed > 0
+      ? [[removed, labels.removed, COLORS.removed] as const]
+      : []),
+    [count(entries, 'unchanged'), labels.unchanged, COLORS.unchanged],
+  ]
 }
 
-export const tally = (entries: ReadonlyArray<AppliedEntry>) =>
-  (['created', 'updated', 'removed', 'unchanged'] as const)
-    .filter((action) => action !== 'removed' || count(entries, action) > 0)
-    .map((action) => counted(entries, action, DONE[action]))
+const painted = (items: ReadonlyArray<Part>) =>
+  items
+    .map(([total, label, color]) =>
+      (total === 0 ? ui.dim : color)(`${total} ${label}`),
+    )
     .join(', ')
+
+export const tally = (entries: ReadonlyArray<AppliedEntry>) =>
+  painted(parts(entries, DONE, ['created', 'updated']))
 
 export const changeCount = (entries: ReadonlyArray<AppliedEntry>) =>
   count(entries, 'created') +
@@ -250,14 +283,12 @@ export const changeCount = (entries: ReadonlyArray<AppliedEntry>) =>
   count(entries, 'removed')
 
 export const planTally = (entries: ReadonlyArray<AppliedEntry>) =>
-  [
-    counted(entries, 'updated', 'to change'),
-    counted(entries, 'created', 'to add'),
-    ...(count(entries, 'removed') > 0
-      ? [counted(entries, 'removed', 'to remove')]
-      : []),
-    counted(entries, 'unchanged', 'unchanged'),
-  ].join(', ')
+  painted(parts(entries, PLANNED, ['updated', 'created']))
+
+export const planTallyText = (entries: ReadonlyArray<AppliedEntry>) =>
+  parts(entries, PLANNED, ['updated', 'created'])
+    .map(([total, label]) => `${total} ${label}`)
+    .join(', ')
 
 export const updatedIds = (
   entries: ReadonlyArray<AppliedEntry>,

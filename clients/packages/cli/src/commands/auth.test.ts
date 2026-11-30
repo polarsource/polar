@@ -399,7 +399,12 @@ describe('auth org', () => {
     expect(output()).toContain(
       'Organization selection requires an interactive terminal',
     )
-    expect(output()).toContain('polar auth org <id>')
+    expect(output()).toContain(
+      'polar auth org <slug or id> once to use one for every command',
+    )
+    expect(output()).toContain(
+      '--org <slug or id> on a command overrides it for that command only',
+    )
   })
 
   test('selects the given organization without a terminal', async () => {

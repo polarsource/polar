@@ -43,6 +43,11 @@ const entries = [
   { section: 'meters', id: 'tool-calls', action: 'created' as const, diff: [] },
 ]
 
+const summarized = entries.map((entry) => ({
+  ...entry,
+  summary: ['+ tool-calls', 'events  all events', 'aggregation  count'],
+}))
+
 const warning = {
   severity: 'warning' as const,
   code: 'unknown_event',
@@ -231,7 +236,7 @@ describe('polar config validate', () => {
     )
     expect(JSON.parse(output)).toEqual({
       file: 'polar.json',
-      entries,
+      entries: summarized,
       catalog: { before: null, name: 'v1' },
       issues: [],
       live: null,
@@ -250,6 +255,34 @@ describe('polar config validate', () => {
         conflicts: [],
       },
     })
+  })
+
+  test('adds the lines the terminal shows to each entry in the JSON', async () => {
+    const price = (amount: number) => [
+      { amount_type: 'fixed', price_currency: 'usd', price_amount: amount },
+    ]
+    const { output } = await run(
+      {
+        entries: [
+          {
+            section: 'products',
+            id: 'pro',
+            action: 'updated',
+            diff: [
+              { field: 'prices', before: price(900), after: price(1900) },
+              { field: 'name', before: 'Pro', after: 'Pro plan' },
+            ],
+          },
+        ],
+        issues: [],
+      },
+      ['--json'],
+    )
+    expect(JSON.parse(output).entries[0].summary).toEqual([
+      '~ pro',
+      'prices (USD)  $9 → $19',
+      'name  "Pro" → "Pro plan"',
+    ])
   })
 
   test('claims nothing about a draft it cannot compare', async () => {
@@ -286,7 +319,7 @@ describe('polar config validate', () => {
     expect(planned).toEqual([undefined])
     expect(JSON.parse(output)).toEqual({
       file: 'polar.json',
-      entries,
+      entries: summarized,
       issues: [],
     })
   })

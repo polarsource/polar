@@ -40,7 +40,11 @@ export const OrderPaymentForm = ({
     orderId: order.id,
     onSucceeded,
   })
-  const [savedCardId, setSavedCardId] = useState<string | null>(null)
+  const [savedCardId, setSavedCardId] = useState<string | null>(
+    () =>
+      savedCards.find((card) => card.id === customer.default_payment_method_id)
+        ?.id ?? null,
+  )
   const [useNewCard, setUseNewCard] = useState(savedCards.length === 0)
   const [editingBilling, setEditingBilling] = useState(
     () => !hasCompleteBillingAddress(order.billing_address),
@@ -89,6 +93,7 @@ export const OrderPaymentForm = ({
         {needsPaymentMethod && (
           <PaymentMethodCard
             savedCards={savedCards}
+            selectedSavedCardId={savedCardId}
             useNewCard={useNewCard}
             onUseNewCardChange={setUseNewCard}
             onSelectSavedCard={setSavedCardId}

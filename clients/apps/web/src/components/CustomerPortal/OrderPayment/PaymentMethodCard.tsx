@@ -11,15 +11,17 @@ export type SavedCard =
 
 export const PaymentMethodCard = ({
   savedCards,
+  selectedSavedCardId,
   useNewCard,
   onUseNewCardChange,
   onSelectSavedCard,
   disabled,
 }: {
   savedCards: SavedCard[]
+  selectedSavedCardId: string | null
   useNewCard: boolean
   onUseNewCardChange: (useNewCard: boolean) => void
-  onSelectSavedCard: (paymentMethodId: string | null) => void
+  onSelectSavedCard: (paymentMethodId: string) => void
   disabled?: boolean
 }) => (
   <OrderPaymentCard>
@@ -30,10 +32,7 @@ export const PaymentMethodCard = ({
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => {
-              onSelectSavedCard(null)
-              onUseNewCardChange(true)
-            }}
+            onClick={() => onUseNewCardChange(true)}
             disabled={disabled}
           >
             Use a different card
@@ -67,6 +66,7 @@ export const PaymentMethodCard = ({
       ) : (
         <SavedCardsSelector
           paymentMethods={savedCards}
+          selectedPaymentMethodId={selectedSavedCardId}
           onSelectPaymentMethod={onSelectSavedCard}
           onAddNewCard={() => onUseNewCardChange(true)}
           disabled={disabled}

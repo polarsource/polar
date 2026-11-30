@@ -55,12 +55,16 @@ const savedCard = {
   },
 } as unknown as SavedCard
 
-const renderForm = (order: schemas['CustomerOrder'], savedCards: SavedCard[]) =>
+const renderForm = (
+  order: schemas['CustomerOrder'],
+  savedCards: SavedCard[],
+  portalCustomer: schemas['CustomerPortalCustomer'] = customer,
+) =>
   render(
     <OrderPaymentForm
       api={{} as Client}
       order={order}
-      customer={customer}
+      customer={portalCustomer}
       savedCards={savedCards}
       onOrderUpdated={vi.fn()}
       onSucceeded={vi.fn()}
@@ -76,6 +80,15 @@ describe('OrderPaymentForm', () => {
     expect(payButton()).toBeDisabled()
 
     fireEvent.click(screen.getByText(/4242/))
+
+    expect(payButton()).toBeEnabled()
+  })
+
+  it("preselects the customer's default card", () => {
+    renderForm(buildOrder(completeAddress), [savedCard], {
+      ...customer,
+      default_payment_method_id: savedCard.id,
+    })
 
     expect(payButton()).toBeEnabled()
   })

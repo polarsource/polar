@@ -21,6 +21,7 @@ interface SavedCardsSelectorProps {
   onAddNewCard: () => void
   disabled?: boolean
   showAddNewCard?: boolean
+  selectedPaymentMethodId?: string | null
 }
 
 export const SavedCardsSelector = ({
@@ -29,16 +30,23 @@ export const SavedCardsSelector = ({
   onAddNewCard,
   disabled = false,
   showAddNewCard = true,
+  selectedPaymentMethodId,
 }: SavedCardsSelectorProps) => {
-  const [selectedMethodId, setSelectedMethodId] = useState<string | null>(null)
+  const [internalSelectedId, setInternalSelectedId] = useState<string | null>(
+    null,
+  )
+  const selectedMethodId =
+    selectedPaymentMethodId !== undefined
+      ? selectedPaymentMethodId
+      : internalSelectedId
 
   const handleCardSelect = (paymentMethodId: string) => {
-    setSelectedMethodId(paymentMethodId)
+    setInternalSelectedId(paymentMethodId)
     onSelectPaymentMethod(paymentMethodId)
   }
 
   const handleAddNewCard = () => {
-    setSelectedMethodId(null)
+    setInternalSelectedId(null)
     onAddNewCard()
   }
 

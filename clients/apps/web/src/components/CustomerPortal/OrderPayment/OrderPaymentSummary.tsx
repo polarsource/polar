@@ -58,7 +58,15 @@ export const OrderPaymentSummary = ({
             />
           )}
           {isTaxCalculated && (
-            <PortalRow label="Tax" value={format(order.tax_amount)} numeric />
+            <PortalRow
+              label={
+                order.tax_behavior === 'inclusive'
+                  ? 'Taxes (included)'
+                  : 'Taxes'
+              }
+              value={format(order.tax_amount)}
+              numeric
+            />
           )}
           {order.applied_balance_amount !== 0 && (
             <PortalRow

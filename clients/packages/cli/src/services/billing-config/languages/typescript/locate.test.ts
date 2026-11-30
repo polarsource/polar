@@ -299,4 +299,39 @@ describe('locateInScript with a settings section', () => {
       locateInScript(source, fields, ['custom_fields'], undefined),
     ).toEqual({ line: 5, column: 3, length: 12 })
   })
+
+  test('finds a custom field property at the builder call', () => {
+    const source = [
+      "import { defineConfig } from '@polar-sh/config'",
+      '',
+      'export default defineConfig({',
+      '  meters: () => ({}),',
+      '  customFields: ({ text, date }) => ({',
+      "    company: text('Company').minLength(10).maxLength(5),",
+      "    start: date('Start').placeholder('Today').max('2026-12-31'),",
+      '  }),',
+      '})',
+    ].join('\n')
+    const fields = {
+      meters: [],
+      custom_fields: [{ slug: 'company' }, { slug: 'start' }],
+    }
+
+    expect(
+      locateInScript(
+        source,
+        fields,
+        ['custom_fields', 0, 'properties', 'max_length'],
+        undefined,
+      ),
+    ).toEqual({ line: 6, column: 43, length: 11 })
+    expect(
+      locateInScript(
+        source,
+        fields,
+        ['custom_fields', 1, 'properties', 'le'],
+        undefined,
+      ),
+    ).toEqual({ line: 7, column: 46, length: 5 })
+  })
 })

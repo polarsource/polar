@@ -317,6 +317,87 @@ const cases: [string, PolarConfig][] = [
       .toJSON(),
   ],
   [
+    'exported custom fields of every type',
+    {
+      meters: [],
+      custom_fields: [
+        {
+          type: 'text',
+          slug: 'company',
+          name: 'Company',
+          properties: {
+            form_label: 'Company name',
+            form_help_text: 'Your legal name',
+            form_placeholder: 'Acme',
+            textarea: true,
+            min_length: 0,
+            max_length: 100,
+          },
+          metadata: { source: 'crm' },
+        },
+        {
+          type: 'number',
+          slug: 'employees',
+          name: 'Employees',
+          properties: { form_placeholder: '10', ge: -5, le: 2147483647 },
+        },
+        {
+          type: 'date',
+          slug: 'start',
+          name: 'Start',
+          properties: { ge: 1767261600, le: 1798761599 },
+        },
+        {
+          type: 'date',
+          slug: 'birthday',
+          name: 'Birthday',
+          properties: { ge: -86400, le: 0 },
+        },
+        {
+          type: 'checkbox',
+          slug: 'terms',
+          name: 'Terms',
+          properties: {
+            form_label: 'I accept the terms',
+            form_placeholder: 'Tick to accept',
+          },
+        },
+        {
+          type: 'select',
+          slug: 'size',
+          name: 'Size',
+          properties: {
+            form_placeholder: 'Pick one',
+            options: [
+              { value: 'small', label: '1-10' },
+              { value: 'large', label: '11+' },
+            ],
+          },
+        },
+      ],
+      products: [
+        {
+          external_id: 'pro',
+          name: 'Pro',
+          recurring_interval: 'month',
+          recurring_interval_count: 1,
+          prices: [
+            { amount_type: 'fixed', price_currency: 'usd', price_amount: 1000 },
+          ],
+          benefits: [],
+          custom_fields: [
+            { field: 'size', required: false },
+            { field: 'terms', required: true },
+            { field: 'company', required: true },
+            { field: 'employees', required: false },
+            { field: 'start', required: false },
+            { field: 'birthday', required: true },
+          ],
+        },
+      ],
+    },
+  ],
+  [
     'private resources',
     api
       .defineConfig({
@@ -756,7 +837,7 @@ test('renders the subscription settings an organization exports', async () => {
   expect(source).toContain("trialEndedReactivationPeriod: '14 days'")
 })
 
-test('renders date bounds as the UTC day they fall on', async () => {
+test('renders date bounds as a day at UTC midnight, else as the exact time', async () => {
   const source = await Effect.runPromise(
     generateConfig({
       meters: [],
@@ -765,11 +846,28 @@ test('renders date bounds as the UTC day they fall on', async () => {
           type: 'date',
           slug: 'start',
           name: 'Start',
-          properties: { ge: 1767261600, le: 1798761599 },
+          properties: { ge: 1767225600, le: 1798761599 },
         },
       ],
     }),
   )
   expect(source).toContain(".min('2026-01-01')")
-  expect(source).toContain(".max('2026-12-31')")
+  expect(source).toContain(".max('2026-12-31T23:59:59Z')")
+})
+
+test('renders a checkbox placeholder', async () => {
+  const source = await Effect.runPromise(
+    generateConfig({
+      meters: [],
+      custom_fields: [
+        {
+          type: 'checkbox',
+          slug: 'terms',
+          name: 'Terms',
+          properties: { form_placeholder: 'Tick to accept' },
+        },
+      ],
+    }),
+  )
+  expect(source).toContain(".placeholder('Tick to accept')")
 })

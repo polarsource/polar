@@ -269,7 +269,12 @@ const propertyValue = (property: string, value: unknown, type: unknown) => {
     )
   }
   if (type === 'date' && typeof value === 'number') {
-    return new Rendered(new Date(value * 1000).toISOString().slice(0, 10))
+    const iso = new Date(value * 1000).toISOString()
+    return new Rendered(
+      value % 86_400 === 0
+        ? iso.slice(0, 10)
+        : `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`,
+    )
   }
   if (typeof value === 'boolean') return new Rendered(value ? 'yes' : 'no')
   return value

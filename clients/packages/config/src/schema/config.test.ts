@@ -914,6 +914,33 @@ test('products ask for declared custom fields in order', () => {
       }),
     }),
   ).toThrow('Product "pro" references unknown custom field "vat".')
+
+  expect(() =>
+    defineConfig({
+      meters: () => ({}),
+      customFields: ({ text }) => ({ company: text() }),
+      products: ({ product, free }) => ({
+        pro: product()
+          .prices(free())
+          .once()
+          .customFields((optional) => ['company', optional('company')]),
+      }),
+    }),
+  ).toThrow('Product "pro" asks for custom field "company" more than once.')
+})
+
+test('a config holds at most 100 custom fields', () => {
+  const fields = (count: number) =>
+    defineConfig({
+      meters: () => ({}),
+      customFields: ({ checkbox }) =>
+        Array.from(
+          { length: count },
+          (_, index) => [`field-${index}` as string, checkbox()] as const,
+        ),
+    })
+  expect(fields(100).toJSON().custom_fields).toHaveLength(100)
+  expect(() => fields(101)).toThrow()
 })
 
 test('custom field helpers catch mistakes early', () => {
@@ -930,11 +957,9 @@ test('custom field helpers catch mistakes early', () => {
   void (() =>
     defineConfig({
       meters: () => ({}),
-      customFields: ({ checkbox, select }) => ({
+      customFields: ({ select }) => ({
         // @ts-expect-error a select needs its options
         size: select('Size'),
-        // @ts-expect-error a checkbox has no placeholder
-        terms: checkbox('Terms').placeholder('x'),
       }),
     }))
 
@@ -961,7 +986,14 @@ test('custom field helpers catch mistakes early', () => {
     }),
   ).toThrow('The max must not be before the min')
 
-  for (const invalid of ['soon', '2026-02-30', '2026-1-1']) {
+  for (const invalid of [
+    'soon',
+    '2026-02-30',
+    '2026-1-1',
+    '2026-01-01T24:00:00Z',
+    '2026-01-01T10:00:00.5Z',
+    '2026-01-01T10:00:00+02:00',
+  ]) {
     expect(() =>
       defineConfig({
         meters: () => ({}),
@@ -970,7 +1002,9 @@ test('custom field helpers catch mistakes early', () => {
           start: date().min(invalid),
         }),
       }),
-    ).toThrow(`Invalid date "${invalid}", use YYYY-MM-DD.`)
+    ).toThrow(
+      `Invalid date "${invalid}", use YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ.`,
+    )
   }
 
   void (() =>
@@ -990,4 +1024,81 @@ test('custom field helpers catch mistakes early', () => {
       }),
     }).toJSON().custom_fields?.[0]?.properties,
   ).toEqual({ ge: 1767225600, le: 1798675200 })
+
+  expect(
+    defineConfig({
+      meters: () => ({}),
+      customFields: ({ date }) => ({
+        start: date().min('2026-01-01T10:00:00Z').max('2026-12-31T23:59:59Z'),
+      }),
+    }).toJSON().custom_fields?.[0]?.properties,
+  ).toEqual({ ge: 1767261600, le: 1798761599 })
+})
+
+test('every custom field type serializes what the API accepts', () => {
+  const config = defineConfig({
+    meters: () => ({}),
+    customFields: ({ text, number, date, checkbox, select }) => ({
+      company: text('Company')
+        .label('Company name')
+        .help('Your legal name')
+        .placeholder('Acme')
+        .textarea()
+        .minLength(2)
+        .maxLength(100),
+      employees: number('Employees').placeholder('10').min(1).max(500),
+      start: date('Start').min('2026-01-01').max('2026-12-31T23:59:59Z'),
+      terms: checkbox('Terms').label('I accept').placeholder('Tick'),
+      size: select('Size', [
+        ['small', '1-10'],
+        ['large', '11+'],
+      ]).placeholder('Pick one'),
+    }),
+  }).toJSON()
+
+  expect(config.custom_fields).toEqual([
+    {
+      type: 'text',
+      slug: 'company',
+      name: 'Company',
+      properties: {
+        form_label: 'Company name',
+        form_help_text: 'Your legal name',
+        form_placeholder: 'Acme',
+        textarea: true,
+        min_length: 2,
+        max_length: 100,
+      },
+    },
+    {
+      type: 'number',
+      slug: 'employees',
+      name: 'Employees',
+      properties: { form_placeholder: '10', ge: 1, le: 500 },
+    },
+    {
+      type: 'date',
+      slug: 'start',
+      name: 'Start',
+      properties: { ge: 1767225600, le: 1798761599 },
+    },
+    {
+      type: 'checkbox',
+      slug: 'terms',
+      name: 'Terms',
+      properties: { form_label: 'I accept', form_placeholder: 'Tick' },
+    },
+    {
+      type: 'select',
+      slug: 'size',
+      name: 'Size',
+      properties: {
+        options: [
+          { value: 'small', label: '1-10' },
+          { value: 'large', label: '11+' },
+        ],
+        form_placeholder: 'Pick one',
+      },
+    },
+  ])
 })

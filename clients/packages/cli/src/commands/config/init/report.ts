@@ -72,6 +72,7 @@ export const nextSteps = (result: Outcome) => [
 const importedSummary = ({ imported }: Pick<InitWritten, 'imported'>) =>
   [
     plural(imported.meters, 'meter'),
+    plural(imported.custom_fields, 'custom field'),
     plural(imported.benefits, 'benefit'),
     plural(imported.products, 'product'),
   ].join(', ')

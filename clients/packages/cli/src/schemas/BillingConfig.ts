@@ -272,6 +272,7 @@ export const InitResult = Schema.Struct({
   format: Format,
   imported: Schema.Struct({
     meters: Schema.Finite,
+    custom_fields: Schema.Finite,
     benefits: Schema.Finite,
     products: Schema.Finite,
   }),

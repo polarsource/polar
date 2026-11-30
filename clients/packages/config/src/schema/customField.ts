@@ -122,18 +122,14 @@ class CustomFieldBuilder<Type extends CustomFieldType> extends withMetadata(
   help(text: string): this {
     return this.set({ form_help_text: text })
   }
-}
 
-class InputField<
-  Type extends 'text' | 'number' | 'date' | 'select',
-> extends CustomFieldBuilder<Type> {
-  /** The hint shown in the empty input. */
+  /** The hint shown in the empty input. Checkout doesn't show it on a checkbox. */
   placeholder(placeholder: string): this {
     return this.set({ form_placeholder: placeholder })
   }
 }
 
-class TextField extends InputField<'text'> {
+class TextField extends CustomFieldBuilder<'text'> {
   /** Uses a multi-line text area instead of a single-line input. */
   textarea(): this {
     return this.set({ textarea: true })
@@ -148,7 +144,7 @@ class TextField extends InputField<'text'> {
   }
 }
 
-class NumberField extends InputField<'number'> {
+class NumberField extends CustomFieldBuilder<'number'> {
   min(value: number): this {
     return this.set({ ge: value })
   }
@@ -161,26 +157,30 @@ class NumberField extends InputField<'number'> {
 /** A calendar day, like `'2026-01-31'`. */
 type CalendarDate = `${number}-${number}-${number}`
 
+/** An exact UTC time, like `'2026-01-31T23:59:59Z'`. */
+type UtcTime = `${CalendarDate}T${number}:${number}:${number}Z`
+
 // Checkout compares calendar days in UTC, so a day is stored as its UTC midnight.
-const timestamp = (date: CalendarDate): number => {
-  const time = Date.parse(`${date}T00:00:00Z`)
-  if (
-    Number.isNaN(time) ||
-    new Date(time).toISOString().slice(0, 10) !== date
-  ) {
-    throw new Error(`Invalid date "${date}", use YYYY-MM-DD.`)
+const timestamp = (date: CalendarDate | UtcTime): number => {
+  const day = !date.includes('T')
+  const time = Date.parse(day ? `${date}T00:00:00Z` : date)
+  const iso = Number.isNaN(time) ? '' : new Date(time).toISOString()
+  if ((day ? iso.slice(0, 10) : iso.replace('.000Z', 'Z')) !== date) {
+    throw new Error(
+      `Invalid date "${date}", use YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ.`,
+    )
   }
   return time / 1000
 }
 
-class DateField extends InputField<'date'> {
-  /** The earliest day accepted, like `'2026-01-31'`. */
-  min(date: CalendarDate): this {
+class DateField extends CustomFieldBuilder<'date'> {
+  /** The earliest day accepted, like `'2026-01-31'`, or an exact UTC time like `'2026-01-31T09:00:00Z'`. */
+  min(date: CalendarDate | UtcTime): this {
     return this.set({ ge: timestamp(date) })
   }
 
-  /** The latest day accepted, like `'2026-12-31'`. */
-  max(date: CalendarDate): this {
+  /** The latest day accepted, like `'2026-12-31'`, or an exact UTC time like `'2026-12-31T23:59:59Z'`. */
+  max(date: CalendarDate | UtcTime): this {
     return this.set({ le: timestamp(date) })
   }
 }
@@ -197,9 +197,9 @@ type SelectOptions =
  */
 export const select = (
   ...args: [options: SelectOptions] | [name: string, options: SelectOptions]
-): InputField<'select'> => {
+): CustomFieldBuilder<'select'> => {
   const [name, options] = args.length === 1 ? [undefined, args[0]] : args
-  return new InputField(name, 'select', {
+  return new CustomFieldBuilder(name, 'select', {
     options: (Array.isArray(options) ? options : Object.entries(options)).map(
       ([value, label]) => ({ value, label }),
     ),

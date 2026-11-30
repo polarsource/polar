@@ -274,3 +274,25 @@ export const pricingConfig = defineConfig({
       .recurring('yearly'),
   }),
 })
+
+// Products ask for custom fields in the order listed; wrap one in optional()
+// to let customers skip it.
+export const customFieldsConfig = defineConfig({
+  meters: () => ({}),
+  customFields: ({ text, number, date, checkbox, select }) => ({
+    company: text('Company').placeholder('Acme Inc.').maxLength(100),
+    seats: number('Seats').min(1).max(500),
+    start: date('Start date').min('2026-01-01'),
+    terms: checkbox('Terms').label('I accept the terms of service'),
+    size: select('Team size', [
+      ['small', '1-10'],
+      ['large', '11+'],
+    ]),
+  }),
+  products: ({ product, fixed }) => ({
+    team: product('Team')
+      .prices(fixed().amount(usd(50)))
+      .recurring('monthly')
+      .customFields((optional) => ['terms', 'company', optional('size')]),
+  }),
+})

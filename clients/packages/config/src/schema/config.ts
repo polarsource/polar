@@ -160,7 +160,9 @@ const settingsJSON = (settings: SettingsInput): object => {
 export const PolarConfig = Schema.Struct({
   settings: Schema.optionalKey(SettingsConfig),
   meters: Schema.Array(MeterConfig),
-  custom_fields: Schema.optionalKey(Schema.Array(CustomFieldConfig)),
+  custom_fields: Schema.optionalKey(
+    Schema.Array(CustomFieldConfig).check(Schema.isMaxLength(100)),
+  ),
   benefits: Schema.optionalKey(Schema.Array(BenefitConfig)),
   products: Schema.optionalKey(Schema.Array(ProductConfig)),
 })
@@ -532,7 +534,7 @@ export const defineConfig = <
       /** Your events and their properties, like `events.call.duration_ms`, for `.on()` and filters. */
       readonly events: EventReferences<DeclaredEvents<Events>>
     }) => Meters
-    /** Questions checkout asks, keyed by slug. Products choose which to ask. */
+    /** Questions checkout asks, keyed by slug. Products choose which to ask. Once given, it lists every custom field: one left out leaves the catalog, though its answers are kept, and `() => ({})` removes them all. Changing a field creates a new version of it and of every product asking for it. Leave out `customFields` to keep the current ones. */
     readonly customFields?: CustomFieldsInput<CustomFields>
     /** What customers get, keyed by ID. Products grant them. */
     readonly benefits?: BenefitsInput<Meters, Benefits>
@@ -689,12 +691,16 @@ export const defineConfig = <
         const deprecated = definition[deprecatedKey]
         assertKnown(owner, 'meter', meterIds, meterReferences)
         assertKnown(owner, 'benefit', benefitIds, definition.benefits)
-        assertKnown(
-          owner,
-          'custom field',
-          customFieldSlugs,
-          definition.fieldList.map(({ field }) => field),
+        const fieldReferences = definition.fieldList.map(({ field }) => field)
+        assertKnown(owner, 'custom field', customFieldSlugs, fieldReferences)
+        const repeated = fieldReferences.find(
+          (field, index) => fieldReferences.indexOf(field) !== index,
         )
+        if (repeated !== undefined) {
+          throw new Error(
+            `${owner} asks for custom field "${repeated}" more than once.`,
+          )
+        }
         if (!deprecated) {
           assertNotDeprecated(
             owner,

@@ -117,7 +117,12 @@ const run = async (
               return {
                 file: target.file ?? `polar.config.${format}`,
                 format,
-                imported: { meters: 0, benefits: 0, products: named.length },
+                imported: {
+                  meters: 0,
+                  custom_fields: 0,
+                  benefits: 0,
+                  products: named.length,
+                },
                 keyed: named,
                 skipped: [],
                 install: setup.install,
@@ -206,7 +211,9 @@ describe('polar config init', () => {
     )
     expect(output).toContain('✔ Reading your catalog\n    nothing in it yet')
     expect(output).toContain('✔ Writing config\n    polar.config.ts')
-    expect(output).toMatch(/Imported {6}0 meters, 0 benefits, 0 products/)
+    expect(output).toMatch(
+      /Imported {6}0 meters, 0 custom fields, 0 benefits, 0 products/,
+    )
     expect(output).toContain(
       '✔ Your billing config is ready\n    Nice work, your billing now lives in code',
     )
@@ -478,7 +485,7 @@ describe('polar config init', () => {
       status: 'written',
       file: 'polar.config.ts',
       format: 'ts',
-      imported: { meters: 0, benefits: 0, products: 0 },
+      imported: { meters: 0, custom_fields: 0, benefits: 0, products: 0 },
       keyed: [],
       skipped: [],
       already_enabled: false,
@@ -578,6 +585,7 @@ describe('polar config init', () => {
       enabled: false,
       config: {
         meters: [{ external_id: 'api-calls', name: 'API calls' }],
+        custom_fields: [{ slug: 'company', name: 'Company', type: 'text' }],
         products: [{ external_id: 'starter', name: 'Starter' }],
       },
       skipped: [
@@ -601,8 +609,11 @@ describe('polar config init', () => {
         { unkeyed, catalog },
       )
 
-      expect(output).toContain('1 meter, 0 benefits, 3 products')
+      expect(output).toContain(
+        '1 meter, 1 custom field, 0 benefits, 3 products',
+      )
       expect(output).toMatch(/ {3}api-calls\s+API calls/)
+      expect(output).toMatch(/ {3}company\s+Company/)
       expect(output).toMatch(/ {3}starter\s+Starter/)
       expect(output).toMatch(/\+ pro-plan\s+p · Pro Plan/)
       expect(output).toContain('Legacy (product p-9) cannot be expressed')

@@ -39,7 +39,10 @@ export interface InitTarget {
 export interface Prepared {
   readonly file: string
   readonly format: Format
-  readonly imported: Record<'meters' | 'benefits' | 'products', number>
+  readonly imported: Record<
+    'meters' | 'custom_fields' | 'benefits' | 'products',
+    number
+  >
   readonly keyed: ReadonlyArray<ExternalIdAssignment>
   readonly skipped: ConfigExport['skipped']
   readonly install: ReadonlyArray<string> | undefined
@@ -330,6 +333,7 @@ export const init =
         format: language.format,
         imported: {
           meters: count(exported.config, 'meters'),
+          custom_fields: count(exported.config, 'custom_fields'),
           benefits: count(exported.config, 'benefits'),
           products: count(exported.config, 'products'),
         },

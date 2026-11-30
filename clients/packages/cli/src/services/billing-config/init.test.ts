@@ -123,7 +123,7 @@ describe('init', () => {
     expect(result).toEqual({
       file: 'polar.config.ts',
       format: 'ts',
-      imported: { meters: 0, benefits: 0, products: 0 },
+      imported: { meters: 0, custom_fields: 0, benefits: 0, products: 0 },
       keyed: [],
       skipped: [],
       install: ['npm', 'install', '@polar-sh/config'],
@@ -200,7 +200,7 @@ describe('init', () => {
     expect(result).toEqual({
       file: 'polar.config.json',
       format: 'json',
-      imported: { meters: 0, benefits: 0, products: 0 },
+      imported: { meters: 0, custom_fields: 0, benefits: 0, products: 0 },
       keyed: [],
       skipped: [],
       install: undefined,
@@ -456,7 +456,12 @@ describe('init', () => {
           { resource: 'product', id: 'p-2', external_id: 'cafe_plan' },
         ],
       })
-      expect(result.imported).toEqual({ meters: 0, benefits: 0, products: 3 })
+      expect(result.imported).toEqual({
+        meters: 0,
+        custom_fields: 0,
+        benefits: 0,
+        products: 3,
+      })
       expect(result.keyed.map(({ external_id }) => external_id)).toEqual([
         'pro_2',
         'cafe_plan',

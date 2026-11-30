@@ -442,6 +442,7 @@ class ProductBuilder<
   /**
    * The custom fields checkout asks for, in this order. They're required
    * unless marked optional: `(optional) => ['terms', optional('company')]`.
+   * A product without `.customFields()` asks for none.
    */
   customFields<const Asked extends Field>(
     fields:

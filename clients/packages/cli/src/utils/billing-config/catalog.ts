@@ -1,8 +1,9 @@
 import type {
   ConfigExport,
+  ConfigResource,
   ExternalIdAssignment,
-  KeyedResource,
 } from '@/schemas/BillingConfig'
+import { entryKey } from '@/utils/billing-config/describe'
 import { displayName, slugify, type Unkeyed } from '@/utils/billing-config/keys'
 import { plural } from '@/utils/billing-config/problems'
 import * as ui from '@/utils/ui'
@@ -15,9 +16,12 @@ export const SKIP_REASONS: Record<string, string> = {
 
 const SECTIONS = [
   ['meter', 'meters', 'Meters'],
+  ['custom_field', 'custom_fields', 'Custom fields'],
   ['benefit', 'benefits', 'Benefits'],
   ['product', 'products', 'Products'],
-] as const satisfies ReadonlyArray<readonly [KeyedResource, string, string]>
+] as const satisfies ReadonlyArray<
+  readonly [typeof ConfigResource.Type, string, string]
+>
 
 const ID_WIDTH = 32
 
@@ -35,21 +39,19 @@ const label = (entry: Record<string, unknown>) => {
 
 const existing = (catalog: ConfigExport, section: string): Row[] => {
   const entries = catalog.config[section]
-  return (Array.isArray(entries) ? entries : []).flatMap((entry) =>
-    typeof entry === 'object' &&
-    entry !== null &&
-    'external_id' in entry &&
-    typeof entry.external_id === 'string'
-      ? [
+  return (Array.isArray(entries) ? entries : []).flatMap((entry) => {
+    const key = entryKey(entry)
+    return key === undefined
+      ? []
+      : [
           {
-            external_id: entry.external_id,
+            external_id: key,
             name: label(entry as Record<string, unknown>),
             added: false,
             renamed: false,
           },
         ]
-      : [],
-  )
+  })
 }
 
 export const renamed = (resource: Unkeyed, external_id: string) =>
@@ -59,7 +61,7 @@ export const renamed = (resource: Unkeyed, external_id: string) =>
 const added = (
   assignments: ReadonlyArray<ExternalIdAssignment>,
   resources: ReadonlyArray<Unkeyed>,
-  resource: KeyedResource,
+  resource: typeof ConfigResource.Type,
 ): Row[] =>
   assignments
     .filter((assignment) => assignment.resource === resource)
@@ -129,7 +131,9 @@ export const catalogPreview = (
     ID_WIDTH,
   )
   const counts = sections
-    .map(([resource, , rows]) => plural(rows.length, resource))
+    .map(([resource, , rows]) =>
+      plural(rows.length, resource.replace('_', ' ')),
+    )
     .join(', ')
   return [
     ui.blank,

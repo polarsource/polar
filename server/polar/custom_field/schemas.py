@@ -3,6 +3,7 @@ from typing import Annotated, Any, Literal
 from pydantic import (
     MISSING,
     UUID4,
+    AfterValidator,
     BeforeValidator,
     Discriminator,
     Field,
@@ -58,8 +59,24 @@ def _drop_unset_properties(value: Any) -> Any:
     return value
 
 
+def _validate_length_bounds(
+    value: CustomFieldTextProperties,
+) -> CustomFieldTextProperties:
+    min_length = value.get("min_length")
+    max_length = value.get("max_length")
+    if min_length is not None and max_length is not None and min_length > max_length:
+        raise ValueError(
+            "The maximum length must be greater than or equal to the minimum length."
+        )
+    return value
+
+
 StripUnsetProperties = BeforeValidator(_drop_unset_properties)
-TextPropertiesInput = Annotated[CustomFieldTextProperties, StripUnsetProperties]
+TextPropertiesInput = Annotated[
+    CustomFieldTextProperties,
+    StripUnsetProperties,
+    AfterValidator(_validate_length_bounds),
+]
 NumberPropertiesInput = Annotated[CustomFieldNumberProperties, StripUnsetProperties]
 DatePropertiesInput = Annotated[CustomFieldDateProperties, StripUnsetProperties]
 CheckboxPropertiesInput = Annotated[CustomFieldCheckboxProperties, StripUnsetProperties]

@@ -23,6 +23,10 @@ CustomFieldUpdateAdapter: TypeAdapter[CustomFieldUpdate] = TypeAdapter(
         pytest.param({"name": ""}, id="empty name"),
         pytest.param({"properties": {"min_length": -1}}, id="negative min length"),
         pytest.param({"properties": {"max_length": -1}}, id="negative max length"),
+        pytest.param(
+            {"properties": {"min_length": 10, "max_length": 5}},
+            id="max length below min length",
+        ),
         pytest.param({"type": "select", "properties": {}}, id="missing select options"),
         pytest.param(
             {"type": "select", "properties": {"options": [{"k": "a", "v": "b"}]}},

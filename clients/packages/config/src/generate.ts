@@ -177,10 +177,11 @@ const renderBenefit = (
   ].join('\n')
 }
 
-const dateText = (seconds: number | undefined): string | undefined =>
-  seconds === undefined
-    ? undefined
-    : new Date(seconds * 1000).toISOString().slice(0, 10)
+const dateText = (seconds: number | undefined): string | undefined => {
+  if (seconds === undefined) return undefined
+  const iso = new Date(seconds * 1000).toISOString()
+  return seconds % 86_400 === 0 ? iso.slice(0, 10) : iso.replace('.000Z', 'Z')
+}
 
 const call = (method: string, value: string | number | undefined): string[] =>
   value === undefined ? [] : [`.${method}(${literal(value)})`]
@@ -198,9 +199,7 @@ const renderCustomField = (
       : `${field.type}(${literal(field.name)})`,
     ...call('label', field.properties.form_label),
     ...call('help', field.properties.form_help_text),
-    ...(field.type === 'checkbox'
-      ? []
-      : call('placeholder', field.properties.form_placeholder)),
+    ...call('placeholder', field.properties.form_placeholder),
     ...(field.type === 'text'
       ? [
           ...call('minLength', field.properties.min_length),

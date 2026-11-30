@@ -835,7 +835,11 @@ describe('formatTree', () => {
             },
           ]),
           entry('custom_fields', 'start', 'updated', [
-            { field: 'properties', before: {}, after: { ge: 1767225600 } },
+            {
+              field: 'properties',
+              before: { le: 1798761599 },
+              after: { ge: 1767225600, le: 1798675200 },
+            },
           ]),
           {
             ...entry('custom_fields', 'vat', 'removed'),
@@ -884,6 +888,7 @@ describe('formatTree', () => {
         '        - large → 50+',
         '        + large → 100+',
         '  ~ start',
+        '      max  2026-12-31 23:59:59 UTC → 2026-12-31',
         '      min  unset → 2026-01-01',
         '  - vat  not in config',
         '',

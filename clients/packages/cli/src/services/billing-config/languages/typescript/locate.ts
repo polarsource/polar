@@ -27,6 +27,16 @@ const FIELD_PATTERNS: Record<string, RegExp> = {
   custom_multiplier: /\.unit\(|(?<![\w.])custom_multiplier(?=\s*:)/,
   meter_interval: /\.meterCycle\(|(?<![\w.])meter_interval(?=\s*:)/,
   meter_interval_count: /\.meterCycle\(|(?<![\w.])meter_interval_count(?=\s*:)/,
+  'properties.form_label': /\.label\(|(?<![\w.])form_label(?=\s*:)/,
+  'properties.form_help_text': /\.help\(|(?<![\w.])form_help_text(?=\s*:)/,
+  'properties.form_placeholder':
+    /\.placeholder\(|(?<![\w.])form_placeholder(?=\s*:)/,
+  'properties.textarea': /\.textarea\(|(?<![\w.])textarea(?=\s*:)/,
+  'properties.min_length': /\.minLength\(|(?<![\w.])min_length(?=\s*:)/,
+  'properties.max_length': /\.maxLength\(|(?<![\w.])max_length(?=\s*:)/,
+  'properties.ge': /\.min\(|(?<![\w.])ge(?=\s*:)/,
+  'properties.le': /\.max\(|(?<![\w.])le(?=\s*:)/,
+  'properties.options': /\bselect\(|(?<![\w.])options(?=\s*:)/,
 }
 
 export type Range = { start: number; end: number }
@@ -186,5 +196,13 @@ export const locateInScript = (
       : undefined
   }
   if (!Array.isArray(entries)) return undefined
-  return locateInArray(source, section, entries, { index, field: rest[0], got })
+  const [field, property] = rest
+  return locateInArray(source, section, entries, {
+    index,
+    field:
+      field === 'properties' && typeof property === 'string'
+        ? `properties.${property}`
+        : field,
+    got,
+  })
 }

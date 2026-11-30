@@ -84,6 +84,8 @@ interface GenericChartProps<T extends Record<string, unknown>> {
   showYAxis?: boolean
   showLegend?: boolean
   chartType?: 'line' | 'bar'
+  // The widest a bar gets, in pixels.
+  maxBarSize?: number
   onDataIndexHover?: (index: number | null) => void
   simple?: boolean
   ticks?: AxisTick[]
@@ -140,6 +142,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
   showYAxis = false,
   showLegend = false,
   chartType = 'line',
+  maxBarSize = 8,
   onDataIndexHover,
   simple = false,
   ticks: customTicks,
@@ -427,7 +430,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
                 key={s.key}
                 dataKey={s.key}
                 fill={`var(--color-${s.key})`}
-                maxBarSize={8}
+                maxBarSize={maxBarSize}
                 radius={0}
                 opacity={
                   activeSeries === null || activeSeries === s.key ? 1 : 0.3
@@ -521,6 +524,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
     )
   }, [
     chartType,
+    maxBarSize,
     data,
     isDark,
     ticks,

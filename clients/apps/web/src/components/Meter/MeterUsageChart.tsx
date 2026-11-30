@@ -167,6 +167,7 @@ export const MeterUsageChart = ({
             type: 'scalar',
           }}
           chartType={ADDITIVE.includes(meter.aggregation.func) ? 'bar' : 'line'}
+          maxBarSize={4}
         />
       )}
     </Box>

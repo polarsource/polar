@@ -5280,7 +5280,7 @@
             }
           },
           "403": {
-            "description": "Customer subscription is already canceled or will be at the end of the period, the user lacks billing permissions, pausing/resuming is not enabled for the organization, or the organization can't renew subscriptions.",
+            "description": "Customer subscription is already canceled or will be at the end of the period, the user lacks billing permissions, or pausing/resuming is not enabled for the organization.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5299,9 +5299,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/UpdateSubscriptionUnitsNotAllowed"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PaymentNotReady"
                     }
                   ],
                   "title": "Response 403 Customer Portal:Subscriptions:Update"
@@ -5320,7 +5317,7 @@
             }
           },
           "409": {
-            "description": "The subscription has no payment method to charge, is not scheduled to be canceled, or can't be reactivated: its trial hasn't ended without converting, or the customer has no payment method or complete billing address.",
+            "description": "The subscription has no payment method to charge, or is not scheduled to be canceled.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5330,12 +5327,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/SubscriptionNotScheduledToCancel"
-                    },
-                    {
-                      "$ref": "#/components/schemas/NotTrialEndedSubscription"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MissingBillingDetails"
                     }
                   ],
                   "title": "Response 409 Customer Portal:Subscriptions:Update"
@@ -11961,7 +11952,7 @@
           "public"
         ],
         "summary": "Finalize Order",
-        "description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nThe request fails with 412 if the order is not in `draft` status.\n\n**Scopes**: `orders:write`",
+        "description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (e.g. a 3DS challenge), send\nthe customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay` to\nauthenticate and pay it in the customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.\n\n**Scopes**: `orders:write`",
         "operationId": "orders:finalize",
         "security": [
           {
@@ -54527,22 +54518,6 @@
         ],
         "title": "CustomerSubscriptionProduct"
       },
-      "CustomerSubscriptionReactivate": {
-        "properties": {
-          "reactivate": {
-            "type": "boolean",
-            "const": true,
-            "title": "Reactivate",
-            "description": "Reactivate a subscription whose trial ended."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "reactivate"
-        ],
-        "title": "CustomerSubscriptionReactivate"
-      },
       "CustomerSubscriptionResume": {
         "properties": {
           "resume": {
@@ -54594,9 +54569,6 @@
           },
           {
             "$ref": "#/components/schemas/CustomerSubscriptionResume"
-          },
-          {
-            "$ref": "#/components/schemas/CustomerSubscriptionReactivate"
           },
           {
             "$ref": "#/components/schemas/CustomerSubscriptionUpdateClear"
@@ -65678,28 +65650,6 @@
         "type": "object",
         "title": "MetricsTotals"
       },
-      "MissingBillingDetails": {
-        "properties": {
-          "error": {
-            "type": "string",
-            "const": "MissingBillingDetails",
-            "title": "Error",
-            "examples": [
-              "MissingBillingDetails"
-            ]
-          },
-          "detail": {
-            "type": "string",
-            "title": "Detail"
-          }
-        },
-        "type": "object",
-        "required": [
-          "error",
-          "detail"
-        ],
-        "title": "MissingBillingDetails"
-      },
       "MissingInvoiceBillingDetails": {
         "properties": {
           "error": {
@@ -65765,28 +65715,6 @@
           "detail"
         ],
         "title": "NotPermitted"
-      },
-      "NotTrialEndedSubscription": {
-        "properties": {
-          "error": {
-            "type": "string",
-            "const": "NotTrialEndedSubscription",
-            "title": "Error",
-            "examples": [
-              "NotTrialEndedSubscription"
-            ]
-          },
-          "detail": {
-            "type": "string",
-            "title": "Detail"
-          }
-        },
-        "type": "object",
-        "required": [
-          "error",
-          "detail"
-        ],
-        "title": "NotTrialEndedSubscription"
       },
       "OAuth2ClientConfiguration": {
         "properties": {

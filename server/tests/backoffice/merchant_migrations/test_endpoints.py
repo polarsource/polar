@@ -6,7 +6,7 @@ import httpx2
 import pytest
 from pytest_mock import MockerFixture
 
-from polar.backoffice import app as backoffice_app
+from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
 from polar.kit.utils import utc_now
 from polar.merchant_migration import pan_transfer
@@ -488,6 +488,29 @@ class TestDetail:
         assert "Migration completed" in response.text
         assert "Ops action needed" not in response.text
         assert "close the migration out" not in response.text
+
+
+@pytest.mark.anyio
+class TestClose:
+    async def test_queues_the_close(
+        self,
+        mocker: MockerFixture,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        enqueue_job = mocker.patch(
+            "polar.backoffice.merchant_migrations.endpoints.enqueue_job"
+        )
+        migration = await _create_migration(save_fixture, organization)
+
+        await _post_action(
+            backoffice_client, f"/merchant-migrations/{migration.id}/close"
+        )
+
+        enqueue_job.assert_called_once_with(
+            "merchant_migration.close", merchant_migration_id=migration.id
+        )
 
 
 @pytest.mark.anyio

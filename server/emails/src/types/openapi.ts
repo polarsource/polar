@@ -2477,12 +2477,6 @@ export interface components {
        */
       merchant_migration_enabled: boolean
       /**
-       * Staged Events Ingest Enabled
-       * @description If this organization's ingested events are queued in `staged_events` and moved to `events` out of band.
-       * @default false
-       */
-      staged_events_ingest_enabled: boolean
-      /**
        * Config As Code Enabled
        * @description If this organization can manage its configuration from a declarative config document.
        * @default false
@@ -2494,12 +2488,6 @@ export interface components {
        * @default false
        */
       reducer_billing_enabled: boolean
-      /**
-       * Lemon Squeezy Migration Enabled
-       * @description If this organization can migrate its billing from Lemon Squeezy to Polar.
-       * @default false
-       */
-      lemon_squeezy_migration_enabled: boolean
     }
     /** OrganizationInviteEmail */
     OrganizationInviteEmail: {
@@ -2588,6 +2576,8 @@ export interface components {
       proration_behavior: ('invoice' | 'prorate' | 'next_period') | 'auto'
       /** Benefit Revocation Grace Period */
       benefit_revocation_grace_period: number
+      /** Trial Ended Reactivation Period */
+      trial_ended_reactivation_period?: number
       /** Prevent Trial Abuse */
       prevent_trial_abuse: boolean
       /** Allow Customer Updates */

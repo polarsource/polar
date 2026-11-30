@@ -15,6 +15,7 @@ from sqlalchemy.orm import joinedload
 from polar.auth.models import Anonymous, AuthSubject
 from polar.checkout import legacy_schemas
 from polar.checkout.guard import has_product_checkout
+from polar.checkout.repository import CheckoutRepository
 from polar.checkout.schemas import (
     CheckoutConfirm,
     CheckoutConfirmSharedPaymentToken,
@@ -64,6 +65,7 @@ from polar.models import (
     Checkout,
     CheckoutProduct,
     Customer,
+    CustomerMeter,
     Discount,
     DiscountRedemption,
     Meter,
@@ -102,10 +104,16 @@ from polar.product.guard import (
     is_metered_price,
     is_seat_price,
 )
-from polar.product.schemas import ProductPriceFixedCreate
-from polar.product.tiers import Tiers, TierType
+from polar.product.price_set import PriceSet
+from polar.product.schemas import (
+    ProductPriceFixedCreate,
+    ProductPriceMeteredUnitCreate,
+    ProductPriceSeatBasedCreate,
+)
+from polar.product.tiers import Tiers, TiersInput, TierType
 from polar.subscription.service import SubscriptionService
 from polar.tax.calculation import (
+    InvalidTaxIDError,
     TaxabilityReason,
     TaxCalculationLogicalError,
     TaxCalculationService,
@@ -126,6 +134,7 @@ from tests.fixtures.random_objects import (
     create_discount,
     create_discount_redemption,
     create_member,
+    create_meter,
     create_order,
     create_payment,
     create_product,
@@ -598,6 +607,42 @@ async def product_seat_based_with_min_max(
     )
     product.prices = [price]
     return product
+
+
+@pytest.fixture
+async def pro_versions(
+    save_fixture: SaveFixture, organization: Organization, customer: Customer
+) -> tuple[Product, Product]:
+    """`pro` on a previous and the current meter version, with the customer on
+    the previous one."""
+    organization.feature_settings = {
+        **organization.feature_settings,
+        "config_as_code_enabled": True,
+    }
+    previous, current = [
+        await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            external_id="ai_credits",
+            is_current=is_current,
+        )
+        for is_current in (False, True)
+    ]
+    pro_v1, pro_v2 = [
+        await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+            is_current=meter.is_current,
+            is_archived=not meter.is_current,
+            prices=[(amount, "usd"), (meter, Decimal(100), None, "usd")],
+        )
+        for meter, amount in ((previous, 1000), (current, 1500))
+    ]
+    await save_fixture(CustomerMeter(customer=customer, meter=previous))
+    return pro_v1, pro_v2
 
 
 @pytest.mark.anyio
@@ -1788,6 +1833,7 @@ class TestCreate:
         AuthSubjectFixture(subject="user"),
         AuthSubjectFixture(subject="organization"),
     )
+    @pytest.mark.parametrize("email_changed", [False, True])
     async def test_customer_trial_already_redeemed(
         self,
         save_fixture: SaveFixture,
@@ -1798,6 +1844,7 @@ class TestCreate:
         organization: Organization,
         product_recurring_trial: Product,
         customer: Customer,
+        email_changed: bool,
     ) -> None:
         organization.subscription_settings["prevent_trial_abuse"] = True
         await save_fixture(organization)
@@ -1805,6 +1852,9 @@ class TestCreate:
         await create_trial_redemption(
             save_fixture, customer=customer, customer_email=customer.email
         )
+        if email_changed:
+            customer.email = "updated@example.com"
+            await save_fixture(customer)
         stripe_service_mock.create_customer_session.return_value = SimpleNamespace(
             client_secret="STRIPE_CUSTOMER_SESSION_SECRET",
         )
@@ -1820,6 +1870,73 @@ class TestCreate:
         assert checkout.allow_trial is False
         assert checkout.trial_end is None
         assert checkout.active_trial_interval is None
+
+    @pytest.mark.parametrize("upgrade", [False, True])
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
+    async def test_customer_on_previous_meter_version(
+        self,
+        upgrade: bool,
+        stripe_service_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User | Organization],
+        user_organization: UserOrganization,
+        product_recurring_free_price: Product,
+        customer: Customer,
+        pro_versions: tuple[Product, Product],
+    ) -> None:
+        stripe_service_mock.create_customer_session.return_value = SimpleNamespace(
+            client_secret="STRIPE_CUSTOMER_SESSION_SECRET",
+        )
+        pro_v1, pro_v2 = pro_versions
+        subscription = await create_subscription(
+            save_fixture, product=product_recurring_free_price, customer=customer
+        )
+
+        checkout = await checkout_service.create(
+            session,
+            CheckoutProductsCreate(
+                products=[pro_v2.id],
+                subscription_id=subscription.id if upgrade else None,
+                customer_id=None if upgrade else customer.id,
+            ),
+            auth_subject,
+        )
+
+        assert checkout.product == (pro_v2 if upgrade else pro_v1)
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
+    async def test_ad_hoc_prices_keep_the_requested_version(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User | Organization],
+        user_organization: UserOrganization,
+        customer: Customer,
+        pro_versions: tuple[Product, Product],
+    ) -> None:
+        _, pro_v2 = pro_versions
+        price = ProductPriceFixedCreate(
+            amount_type=ProductPriceAmountType.fixed,
+            price_amount=100_00,
+            price_currency=PresentmentCurrency.usd,
+        )
+        checkout = await checkout_service.create(
+            session,
+            CheckoutProductsCreate(products=[pro_v2.id], prices={pro_v2.id: [price]}),
+            auth_subject,
+        )
+
+        checkout = await checkout_service.update(
+            session, checkout, CheckoutUpdate(customer_email=customer.email)
+        )
+
+        assert checkout.product == pro_v2
 
     @pytest.mark.auth(
         AuthSubjectFixture(subject="user"),
@@ -2701,6 +2818,122 @@ class TestCreate:
         assert checkout.products == [product]
         assert checkout.product_price == ad_hoc_price
         assert checkout.currency == ad_hoc_price.price_currency
+
+    @pytest.mark.auth
+    async def test_ad_hoc_prices_default_matches_reload(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        product: Product,
+    ) -> None:
+        checkout = await checkout_service.create(
+            session,
+            CheckoutProductsCreate(
+                products=[product.id],
+                prices={
+                    product.id: [
+                        ProductPriceSeatBasedCreate(
+                            amount_type=ProductPriceAmountType.seat_based,
+                            price_currency=PresentmentCurrency.usd,
+                            tiers=TiersInput.model_validate(
+                                {
+                                    "type": TierType.volume,
+                                    "tiers": [{"bound": None, "unit_amount": "1000"}],
+                                }
+                            ),
+                        ),
+                        ProductPriceFixedCreate(
+                            amount_type=ProductPriceAmountType.fixed,
+                            price_amount=100_00,
+                            price_currency=PresentmentCurrency.usd,
+                        ),
+                    ]
+                },
+            ),
+            auth_subject,
+        )
+
+        created_prices = checkout.checkout_products[0].ad_hoc_prices
+        created_price_ids = [price.id for price in created_prices]
+        assert is_fixed_price(created_prices[0])
+        assert checkout.product_price == created_prices[0]
+
+        session.expunge_all()
+        repository = CheckoutRepository.from_session(session)
+        reloaded = await repository.get_by_id(
+            checkout.id, options=repository.get_eager_options()
+        )
+
+        assert reloaded is not None
+        reloaded_prices = reloaded.prices[product.id]
+        assert [price.id for price in reloaded_prices] == created_price_ids
+        assert (
+            PriceSet.from_prices(reloaded_prices, "usd").get_default_price().id
+            == created_price_ids[0]
+        )
+
+    @pytest.mark.auth
+    async def test_ad_hoc_metered_prices_default_matches_reload_on_timestamp_tie(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        organization: Organization,
+        product: Product,
+    ) -> None:
+        mocker.patch(
+            "polar.checkout.service.utc_now",
+            return_value=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        price_ids = sorted((uuid.uuid4() for _ in range(3)), reverse=True)
+        mocker.patch("polar.checkout.service.generate_uuid", side_effect=price_ids)
+        meters = [
+            await create_meter(save_fixture, organization=organization, id=uuid.uuid4())
+            for _ in range(3)
+        ]
+
+        checkout = await checkout_service.create(
+            session,
+            CheckoutProductsCreate(
+                products=[product.id],
+                prices={
+                    product.id: [
+                        ProductPriceMeteredUnitCreate(
+                            amount_type=ProductPriceAmountType.metered_unit,
+                            price_currency=PresentmentCurrency.usd,
+                            meter_id=meter.id,
+                            unit_amount=Decimal(10),
+                        )
+                        for meter in meters
+                    ]
+                },
+            ),
+            auth_subject,
+        )
+
+        created_price_ids = [
+            price.id for price in checkout.checkout_products[0].ad_hoc_prices
+        ]
+        assert created_price_ids == sorted(price_ids)
+        assert checkout.product_price is not None
+        assert checkout.product_price.id == created_price_ids[0]
+
+        session.expunge_all()
+        repository = CheckoutRepository.from_session(session)
+        reloaded = await repository.get_by_id(
+            checkout.id, options=repository.get_eager_options()
+        )
+
+        assert reloaded is not None
+        reloaded_prices = reloaded.prices[product.id]
+        assert [price.id for price in reloaded_prices] == created_price_ids
+        assert (
+            PriceSet.from_prices(reloaded_prices, "usd").get_default_price().id
+            == created_price_ids[0]
+        )
 
 
 @pytest.mark.anyio
@@ -4398,6 +4631,82 @@ class TestUpdate:
 
         assert checkout.customer_email == customer.email
 
+    async def test_customer_on_previous_meter_version_switches_version(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        pro_versions: tuple[Product, Product],
+    ) -> None:
+        pro_v1, pro_v2 = pro_versions
+        checkout = await create_checkout(save_fixture, products=[pro_v2])
+
+        checkout = await checkout_service.update(
+            session, checkout, CheckoutUpdate(customer_email=customer.email)
+        )
+        assert (checkout.product, checkout.amount) == (pro_v1, 1000)
+
+        checkout = await checkout_service.update(
+            session, checkout, CheckoutUpdate(customer_email="someone@example.com")
+        )
+        assert (checkout.product, checkout.amount) == (pro_v2, 1500)
+
+    async def test_switching_version_keeps_the_custom_amount(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        organization.feature_settings = {"config_as_code_enabled": True}
+        await save_fixture(organization)
+        meters = [
+            await create_meter(save_fixture, organization=organization, id=uuid.uuid4())
+            for _ in range(2)
+        ]
+        meters[0].external_id, meters[0].is_current = "credits", False
+        meters[1].external_id = "credits"
+        pwyw_v1, pwyw_v2 = [
+            await create_product(
+                save_fixture,
+                organization=organization,
+                recurring_interval=None,
+                external_id="pwyw",
+                is_current=meter.is_current,
+                prices=[(50, None, None, "usd"), (meter, Decimal(1), None, "usd")],
+            )
+            for meter in meters
+        ]
+        await save_fixture(CustomerMeter(customer=customer, meter=meters[0]))
+        checkout = await create_checkout(save_fixture, products=[pwyw_v2])
+
+        checkout = await checkout_service.update(
+            session,
+            checkout,
+            CheckoutUpdate(customer_email=customer.email, amount=2000),
+        )
+
+        assert (checkout.product, checkout.amount) == (pwyw_v1, 2000)
+
+    async def test_without_config_as_code_keeps_the_product(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        pro_versions: tuple[Product, Product],
+    ) -> None:
+        _, pro_v2 = pro_versions
+        organization.feature_settings = {}
+        await save_fixture(organization)
+        checkout = await create_checkout(save_fixture, products=[pro_v2])
+
+        checkout = await checkout_service.update(
+            session, checkout, CheckoutUpdate(customer_email=customer.email)
+        )
+
+        assert checkout.product == pro_v2
+
     @pytest.mark.parametrize(
         "subscription_status",
         [
@@ -5173,6 +5482,30 @@ class TestConfirm:
         error_locations = {error["loc"] for error in errors}
         for missing_field in missing_fields:
             assert ("body", *missing_field) in error_locations
+
+    async def test_price_changed_for_the_customer(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        customer: Customer,
+        pro_versions: tuple[Product, Product],
+    ) -> None:
+        _, pro_v2 = pro_versions
+        checkout = await create_checkout(save_fixture, products=[pro_v2])
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout,
+                CheckoutConfirmStripe(
+                    confirmation_token_id="CONFIRMATION_TOKEN_ID",
+                    customer_email=customer.email,
+                ),
+            )
+
+        assert e.value.errors()[0]["loc"] == ("body", "customer_email")
 
     async def test_full_billing_address_required_for_payment_method(
         self,
@@ -6706,6 +7039,7 @@ class TestConfirm:
             "checkout.handle_free_success", checkout_id=checkout.id
         )
 
+    @pytest.mark.parametrize("email", ["customer@example.com", "updated@example.com"])
     async def test_trial_without_payment_method_already_redeemed(
         self,
         save_fixture: SaveFixture,
@@ -6715,6 +7049,7 @@ class TestConfirm:
         organization: Organization,
         product: Product,
         checkout_recurring_fixed: Checkout,
+        email: str,
     ) -> None:
         organization.subscription_settings["prevent_trial_abuse"] = True
         await save_fixture(organization)
@@ -6727,13 +7062,12 @@ class TestConfirm:
         await save_fixture(checkout_recurring_fixed)
 
         existing_customer = await create_customer(
-            save_fixture, organization=organization, email="customer@example.com"
+            save_fixture, organization=organization, email=email
         )
-        assert existing_customer.email is not None
         await create_trial_redemption(
             save_fixture,
             customer=existing_customer,
-            customer_email=existing_customer.email,
+            customer_email="customer@example.com",
         )
 
         stripe_service_mock.create_customer.return_value = SimpleNamespace(
@@ -6748,7 +7082,7 @@ class TestConfirm:
                 CheckoutConfirmStripe.model_validate(
                     {
                         "customer_name": "Customer Name",
-                        "customer_email": "customer@example.com",
+                        "customer_email": email,
                     }
                 ),
             )
@@ -7101,6 +7435,34 @@ class TestConfirm:
                     }
                 ),
             )
+
+    async def test_invalid_tax_id_reported_on_tax_id(
+        self,
+        calculate_tax_mock: AsyncMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        checkout_discount_percentage_100: Checkout,
+    ) -> None:
+        calculate_tax_mock.side_effect = InvalidTaxIDError()
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout_discount_percentage_100,
+                CheckoutConfirmStripe.model_validate(
+                    {
+                        "confirmation_token_id": "CONFIRMATION_TOKEN_ID",
+                        "customer_name": "Customer Name",
+                        "customer_email": "customer@example.com",
+                        "customer_billing_address": {"country": "FR"},
+                    }
+                ),
+            )
+
+        assert [error["loc"] for error in e.value.errors()] == [
+            ("body", "customer_tax_id")
+        ]
 
     async def test_payment_not_ready_trial_without_payment_method(
         self,

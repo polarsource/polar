@@ -4,8 +4,8 @@ export default defineConfig({
   entry: [
     "src/index.ts",
     "src/metering/index.ts",
+    "src/metering/queue/redis.ts",
     "src/outpost/index.ts",
-    "src/outpost/vercel.ts",
     "src/2026-04/index.ts",
     "src/2026-04/services/**/*.ts",
     "src/2026-10/index.ts",

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any, Self
 
 from fastapi import Path
 from pydantic import (
@@ -8,7 +8,10 @@ from pydantic import (
     AliasChoices,
     AliasPath,
     BeforeValidator,
+    ConfigDict,
+    Discriminator,
     Field,
+    Tag,
     computed_field,
     field_serializer,
     model_validator,
@@ -24,8 +27,10 @@ from polar.discount.schemas import DiscountMinimal
 from polar.exceptions import ResourceNotFound
 from polar.kit.address import Address, AddressInput
 from polar.kit.currency import format_currency
+from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputMixin
 from polar.kit.schemas import (
+    EmptyStrToNoneValidator,
     IDSchema,
     Int32,
     MergeJSONSchema,
@@ -318,9 +323,7 @@ class Order(CustomFieldDataOutputMixin, MetadataOutputMixin, OrderBase):
     )
 
 
-class OrderCreate(MetadataInputMixin, CustomFieldDataInputMixin):
-    """Schema to create a draft order for an off-session charge."""
-
+class OrderCreateBase(MetadataInputMixin, CustomFieldDataInputMixin):
     organization_id: OrganizationID | None = Field(
         default=None,
         description=(
@@ -328,15 +331,6 @@ class OrderCreate(MetadataInputMixin, CustomFieldDataInputMixin):
             "**Required unless you use an organization token.** "
             "The customer and product must belong to this organization."
         ),
-    )
-    customer_id: UUID4 = Field(
-        description="The ID of the customer the order is for. "
-        "Must belong to the order's organization."
-    )
-    product_id: UUID4 = Field(
-        description="The ID of the one-time product to charge for. "
-        "Must belong to the order's organization. "
-        "Only fixed-price, free and unit-based products are supported."
     )
     currency: str | None = Field(
         None,
@@ -380,10 +374,102 @@ class OrderCreate(MetadataInputMixin, CustomFieldDataInputMixin):
     )
 
     @model_validator(mode="after")
-    def _validate_amount_and_units(self) -> "OrderCreate":
+    def _validate_amount_and_units(self) -> Self:
         if self.amount is not None and self.units is not None:
             raise ValueError("amount and units can't be set together")
         return self
+
+
+class OrderCustomerIDReference(Schema):
+    customer_id: UUID4 = Field(
+        description="The ID of the customer the order is for. "
+        "Must belong to the order's organization."
+    )
+
+
+class OrderExternalCustomerIDReference(Schema):
+    external_customer_id: str = Field(
+        min_length=1,
+        description="The ID of the customer in your system the order is for. "
+        "Must belong to the order's organization.",
+        examples=["usr_1337"],
+    )
+
+
+class OrderProductIDReference(Schema):
+    product_id: UUID4 = Field(
+        description="The ID of the one-time product to charge for. "
+        "Must belong to the order's organization. "
+        "Only fixed-price, free and unit-based products are supported."
+    )
+
+
+class OrderExternalProductIDReference(Schema):
+    external_product_id: ExternalID = Field(
+        description="The ID of the one-time product in your system to charge for. "
+        "Resolves to the current version of the product. "
+        "Must belong to the order's organization. "
+        "Only fixed-price, free and unit-based products are supported.",
+        examples=["ext_1337"],
+    )
+
+
+class OrderCreate(OrderProductIDReference, OrderCustomerIDReference, OrderCreateBase):
+    """Schema to create a draft order for an off-session charge."""
+
+
+class OrderCreateExternalCustomer(
+    OrderProductIDReference, OrderExternalCustomerIDReference, OrderCreateBase
+):
+    """
+    Schema to create a draft order for an off-session charge,
+    referencing the customer by its external ID.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class OrderCreateExternalProduct(
+    OrderExternalProductIDReference, OrderCustomerIDReference, OrderCreateBase
+):
+    """
+    Schema to create a draft order for an off-session charge,
+    referencing the product by its external ID.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class OrderCreateExternal(
+    OrderExternalProductIDReference, OrderExternalCustomerIDReference, OrderCreateBase
+):
+    """
+    Schema to create a draft order for an off-session charge,
+    referencing the customer and product by their external IDs.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
+def _order_create_discriminator(v: Any) -> str:
+    if isinstance(v, dict):
+        customer = "external" if "external_customer_id" in v else "polar"
+        product = "external" if "external_product_id" in v else "polar"
+        return f"{customer}_customer_{product}_product"
+    customer = (
+        "external" if isinstance(v, OrderExternalCustomerIDReference) else "polar"
+    )
+    product = "external" if isinstance(v, OrderExternalProductIDReference) else "polar"
+    return f"{customer}_customer_{product}_product"
+
+
+OrderCreateV2027_01 = Annotated[
+    Annotated[OrderCreate, Tag("polar_customer_polar_product")]
+    | Annotated[OrderCreateExternalCustomer, Tag("external_customer_polar_product")]
+    | Annotated[OrderCreateExternalProduct, Tag("polar_customer_external_product")]
+    | Annotated[OrderCreateExternal, Tag("external_customer_external_product")],
+    Discriminator(_order_create_discriminator),
+]
 
 
 class OrderUpdateBase(Schema):
@@ -394,8 +480,22 @@ class OrderUpdateBase(Schema):
         MISSING,
         description=(
             "The address of the customer that should appear on the invoice. "
-            "Address fields used for tax calculation cannot be updated."
+            "Address fields used for tax calculation can only be updated on draft orders."
         ),
+    )
+    tax_id: Annotated[
+        Omissible[str | None],
+        EmptyStrToNoneValidator,
+        Version(starting_from=V2027_01),
+    ] = Field(
+        MISSING,
+        description="Tax ID for the billing address on a draft order. Set to null to remove it.",
+    )
+    discount_code: Annotated[
+        Omissible[str | None], EmptyStrToNoneValidator, Version(starting_from=V2027_01)
+    ] = Field(
+        MISSING,
+        description="Discount code to apply to the draft order. Set to null to remove it.",
     )
 
 
@@ -471,6 +571,10 @@ class OrderListParams(QuerySchema):
     )
     status: MultipleQueryFilter[OrderStatus] | None = Field(
         None, title="Status Filter", description="Filter by order status."
+    )
+    query: Annotated[str | None, Version(starting_from=V2027_01)] = Field(
+        None,
+        description="Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID.",
     )
     created_after: datetime | None = Field(
         None,

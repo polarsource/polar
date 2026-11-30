@@ -25,6 +25,9 @@ WEBHOOK_EVENTS = {
 
 
 def _verify_signature(raw_body: bytes, signature_header: str, secret: str) -> None:
+    if not secret:
+        raise HTTPException(401)
+
     parts = dict(p.split("=", 1) for p in signature_header.split(",") if "=" in p)
     t = parts.get("t")
     v1 = parts.get("v1")

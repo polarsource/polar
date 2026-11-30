@@ -1,7 +1,8 @@
-from polar.metering import EventInput
-from polar.outpost.client import CustomerMeter, Outpost, connect_redis
+from polar._redis import connect_redis
+from polar.base import OutpostOptions
+from polar.metering.events import EventInput
+from polar.outpost.client import CustomerMeter, Outpost
 from polar.outpost.errors import (
-    MissingExternalIdError,
     NotReadyError,
     PolarOutpostError,
     UnavailableRedisError,
@@ -27,9 +28,9 @@ __all__ = [
     "EventMatcher",
     "Filter",
     "FilterClause",
-    "MissingExternalIdError",
     "NotReadyError",
     "Outpost",
+    "OutpostOptions",
     "PolarOutpostError",
     "Reducer",
     "UnavailableRedisError",

@@ -11,7 +11,7 @@ from pydantic import MISSING, UUID4
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.orm import contains_eager, joinedload, selectinload
+from sqlalchemy.orm import contains_eager, joinedload, selectinload, undefer
 
 from polar.auth.models import Agent, Anonymous, AuthSubject
 from polar.auth.permission import OrganizationPermission
@@ -34,6 +34,7 @@ from polar.checkout.schemas import (
 from polar.config import settings
 from polar.custom_field.data import validate_custom_field_data
 from polar.customer.repository import CustomerRepository
+from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_seat.repository import CustomerSeatRepository
 from polar.customer_seat.service import seat_service
 from polar.customer_session.service import customer_session as customer_session_service
@@ -66,7 +67,7 @@ from polar.kit.email import EmailNotValidError, validate_email_syntax
 from polar.kit.operator import attrgetter
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
-from polar.kit.utils import utc_now
+from polar.kit.utils import generate_uuid, utc_now
 from polar.kit.visibility import Visibility
 from polar.logging import Logger
 from polar.member.service import member_service
@@ -124,7 +125,7 @@ from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import subscription as subscription_service
 from polar.tax.calculation import TaxCode
 from polar.tax.calculation import tax_calculation as tax_calculation_service
-from polar.tax.calculation.base import TaxCalculationLogicalError
+from polar.tax.calculation.base import InvalidTaxIDError, TaxCalculationLogicalError
 from polar.tax.tax_id import (
     IncompatibleTaxIDFormat,
     InvalidTaxID,
@@ -409,6 +410,9 @@ class CheckoutService:
             products, product, price_set, currency = await self._get_validated_price(
                 session, auth_subject, checkout_create.product_price_id
             )
+            subscription, customer = await self._get_validated_customer(
+                session, checkout_create, product.organization_id
+            )
         elif isinstance(checkout_create, CheckoutProductCreate):
             products, product, price_set, currency = await self._get_validated_product(
                 session,
@@ -416,6 +420,9 @@ class CheckoutService:
                 checkout_create.product_id,
                 checkout_create.currency,
                 ip_country,
+            )
+            subscription, customer = await self._get_validated_customer(
+                session, checkout_create, product.organization_id
             )
         else:
             if isinstance(checkout_create, CheckoutProductsExternalCreate):
@@ -427,6 +434,18 @@ class CheckoutService:
                 products_field = "products"
                 products = await self._get_validated_products(
                     session, auth_subject, checkout_create.products
+                )
+            subscription, customer = await self._get_validated_customer(
+                session, checkout_create, products[0].organization_id
+            )
+            if (
+                customer is not None
+                and subscription is None
+                and not checkout_create.prices
+                and products[0].organization.is_config_as_code_enabled
+            ):
+                products = await self._resolve_meter_versions(
+                    session, products, customer, products_field
                 )
             product = products[0]
             if checkout_create.prices:
@@ -583,35 +602,6 @@ class CheckoutService:
             )
 
         product = await self._eager_load_product(session, product)
-
-        subscription: Subscription | None = None
-        customer: Customer | None = None
-        customer_repository = CustomerRepository.from_session(session)
-        if checkout_create.subscription_id is not None:
-            subscription, customer = await self._get_validated_subscription(
-                session, checkout_create.subscription_id, product.organization_id
-            )
-        elif checkout_create.customer_id is not None:
-            customer = await customer_repository.get_by_id_and_organization(
-                checkout_create.customer_id, product.organization_id
-            )
-            if customer is None:
-                raise PolarRequestValidationError(
-                    [
-                        {
-                            "type": "value_error",
-                            "loc": ("body", "customer_id"),
-                            "msg": "Customer does not exist.",
-                            "input": checkout_create.customer_id,
-                        }
-                    ]
-                )
-        elif checkout_create.external_customer_id is not None:
-            # Link customer by external ID, if it exists.
-            # It not, that's fine': we'll create a new customer on confirm.
-            customer = await customer_repository.get_by_external_id_and_organization(
-                checkout_create.external_customer_id, product.organization_id
-            )
 
         amount = calculate_upfront_amount(
             price_set.get_static_prices(),
@@ -1165,7 +1155,12 @@ class CheckoutService:
             errors.append(
                 {
                     "type": "value_error",
-                    "loc": ("body", "customer_billing_address"),
+                    "loc": (
+                        "body",
+                        "customer_tax_id"
+                        if isinstance(e, InvalidTaxIDError)
+                        else "customer_billing_address",
+                    ),
                     "msg": e.message,  # pyright: ignore
                     "input": None,
                 }
@@ -1192,19 +1187,14 @@ class CheckoutService:
                 raise PaymentNotReady()
 
         billing_address = checkout.customer_billing_address
-        billing_countries = (
-            {
-                billing_address.country,
-                *ip_geolocation.IP_COUNTRY_ALIASES.get(
-                    billing_address.country, frozenset()
-                ),
-            }
+        matching_countries = (
+            ip_geolocation.get_matching_countries(billing_address.country)
             if billing_address is not None
             else set()
         )
         ip_country = (checkout.customer_signals or {}).get("ip_country")
         is_billing_country_confirmed = (
-            billing_address is None or ip_country in billing_countries
+            billing_address is None or ip_country in matching_countries
         )
         # The payment method country costs a Stripe round trip:
         # only ask for it when the IP country doesn't confirm the billing country.
@@ -1244,7 +1234,7 @@ class CheckoutService:
                     and confirmation_token.payment_method_preview is not None
                     else None
                 )
-                if payment_method_country not in billing_countries:
+                if payment_method_country not in matching_countries:
                     # Shadow mode: measure how often this triggers before blocking on it.
                     log.info(
                         "checkout.billing_country_mismatch"
@@ -1369,17 +1359,14 @@ class CheckoutService:
                     ):
                         raise DiscountRedemptionLimitReached(checkout)
 
-                # Skip for team customers without email — no email to check against
                 if (
                     checkout.trial_end is not None
                     and checkout.organization.prevent_trial_abuse
-                    and not (
-                        customer.type == CustomerType.team and customer.email is None
-                    )
                     and await trial_redemption_service.check_trial_already_redeemed(
                         session,
                         checkout.organization,
                         customer_email=customer.email,
+                        customer_id=customer.id,
                         payment_method_fingerprint=payment_method_fingerprint,
                     )
                 ):
@@ -2117,6 +2104,48 @@ class CheckoutService:
             products, external_product_ids, "external_products"
         )
 
+    async def _resolve_meter_versions(
+        self,
+        session: AsyncSession,
+        products: Sequence[Product],
+        customer: Customer,
+        field: str,
+    ) -> Sequence[Product]:
+        """Swap each product for its version on the same meter versions as the
+        customer: a customer on an older catalog buys from that catalog."""
+        repository = ProductRepository.from_session(session)
+
+        resolved: list[Product] = []
+        errors: list[ValidationError] = []
+        for index, product in enumerate(products):
+            version = await product_service.resolve_meter_versions(
+                session,
+                product,
+                customer.id,
+                options=(undefer(Product.external_id), *repository.get_eager_options()),
+            )
+            if version is None:
+                errors.append(
+                    {
+                        "type": "value_error",
+                        "loc": ("body", field, index),
+                        "msg": (
+                            "No version of this product uses the meter versions "
+                            "of the customer."
+                        ),
+                        "input": product.external_id
+                        if field == "external_products"
+                        else product.id,
+                    }
+                )
+                continue
+            resolved.append(version)
+
+        if len(errors) > 0:
+            raise PolarRequestValidationError(errors)
+
+        return resolved
+
     def _validate_products(
         self,
         products: Sequence[Product | None],
@@ -2241,7 +2270,14 @@ class CheckoutService:
                 ),
             )
             errors = [*errors, *price_errors]
-            validated_prices[product] = validated_product_prices
+            # Set the tie-breakers now so the default price chosen at creation
+            # matches the order `CheckoutProduct.ad_hoc_prices` reloads them in
+            for price in validated_product_prices:
+                price.id = generate_uuid()
+                price.created_at = utc_now()
+            validated_prices[product] = sorted(
+                validated_product_prices, key=lambda price: price.sort_key
+            )
 
         if len(errors) > 0:
             raise PolarRequestValidationError(errors)
@@ -2325,6 +2361,43 @@ class CheckoutService:
 
         return discount
 
+    async def _get_validated_customer(
+        self,
+        session: AsyncSession,
+        checkout_create: CheckoutCreate | CheckoutProductCreate | CheckoutPriceCreate,
+        organization_id: uuid.UUID,
+    ) -> tuple[Subscription | None, Customer | None]:
+        subscription: Subscription | None = None
+        customer: Customer | None = None
+        customer_repository = CustomerRepository.from_session(session)
+        if checkout_create.subscription_id is not None:
+            subscription, customer = await self._get_validated_subscription(
+                session, checkout_create.subscription_id, organization_id
+            )
+        elif checkout_create.customer_id is not None:
+            customer = await customer_repository.get_by_id_and_organization(
+                checkout_create.customer_id, organization_id
+            )
+            if customer is None:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "customer_id"),
+                            "msg": "Customer does not exist.",
+                            "input": checkout_create.customer_id,
+                        }
+                    ]
+                )
+        elif checkout_create.external_customer_id is not None:
+            # Link customer by external ID, if it exists.
+            # It not, that's fine': we'll create a new customer on confirm.
+            customer = await customer_repository.get_by_external_id_and_organization(
+                checkout_create.external_customer_id, organization_id
+            )
+
+        return subscription, customer
+
     async def _get_validated_subscription(
         self,
         session: AsyncSession,
@@ -2381,8 +2454,18 @@ class CheckoutService:
             else MISSING
         )
 
+        updated_external_product_id = (
+            checkout_update.external_product_id
+            if isinstance(checkout_update, CheckoutUpdate)
+            else MISSING
+        )
+        updates_product = (
+            checkout_update.product_id is not MISSING
+            or updated_external_product_id is not MISSING
+        )
+
         # Currency is updated, but not the product, make sure the product supports it
-        if updated_currency is not MISSING and checkout_update.product_id is MISSING:
+        if updated_currency is not MISSING and not updates_product:
             assert checkout.product is not None
             checkout.currency = updated_currency
             try:
@@ -2404,22 +2487,35 @@ class CheckoutService:
                 checkout, checkout_update, currency_prices
             )
         # Product is updated
-        elif checkout_update.product_id is not MISSING:
+        elif updates_product:
             product_repository = ProductRepository.from_session(session)
-            product = await product_repository.get_by_id_and_checkout(
-                checkout_update.product_id,
-                checkout.id,
-                options=product_repository.get_eager_options(),
-            )
+            product_loc: str
+            product_input: uuid.UUID | str
+            if updated_external_product_id is not MISSING:
+                product_loc = "external_product_id"
+                product_input = updated_external_product_id
+                product = await product_repository.get_by_external_id_and_checkout(
+                    updated_external_product_id,
+                    checkout.id,
+                    options=product_repository.get_eager_options(),
+                )
+            else:
+                assert checkout_update.product_id is not MISSING
+                product_loc, product_input = "product_id", checkout_update.product_id
+                product = await product_repository.get_by_id_and_checkout(
+                    checkout_update.product_id,
+                    checkout.id,
+                    options=product_repository.get_eager_options(),
+                )
 
             if product is None:
                 raise PolarRequestValidationError(
                     [
                         {
                             "type": "value_error",
-                            "loc": ("body", "product_id"),
+                            "loc": ("body", product_loc),
                             "msg": "Product is not available in this checkout.",
-                            "input": checkout_update.product_id,
+                            "input": product_input,
                         }
                     ]
                 )
@@ -2429,9 +2525,9 @@ class CheckoutService:
                     [
                         {
                             "type": "value_error",
-                            "loc": ("body", "product_id"),
+                            "loc": ("body", product_loc),
                             "msg": "Product is archived.",
-                            "input": checkout_update.product_id,
+                            "input": product_input,
                         }
                     ]
                 )
@@ -2527,7 +2623,9 @@ class CheckoutService:
             validate_custom_price_amount(
                 custom_price, checkout_update.amount, checkout.currency
             )
-            checkout.amount = checkout_update.amount
+            self._set_upfront_amount(
+                checkout, static_prices, custom_amount=checkout_update.amount
+            )
 
         # Handle seat updates for seat-based pricing
         if seat_price is not None and checkout_update.seats is not MISSING:
@@ -2538,11 +2636,7 @@ class CheckoutService:
                 checkout_max_seats=checkout.max_seats,
             )
             checkout.seats = checkout_update.seats
-            checkout.amount = calculate_upfront_amount(
-                static_prices,
-                custom_amount=None,
-                seats=checkout_update.seats,
-            )
+            self._set_upfront_amount(checkout, static_prices)
         elif checkout_update.seats is not MISSING:
             # Seats provided for non-seat-based pricing
             raise PolarRequestValidationError(
@@ -2565,12 +2659,7 @@ class CheckoutService:
                 max_units=checkout.max_units,
             )
             checkout.units = checkout_update.units
-            checkout.amount = calculate_upfront_amount(
-                static_prices,
-                custom_amount=None,
-                seats=checkout.seats,
-                units=checkout_update.units,
-            )
+            self._set_upfront_amount(checkout, static_prices)
         elif checkout_update.units is not MISSING:
             # Units provided for non-unit-based pricing
             raise PolarRequestValidationError(
@@ -2737,6 +2826,9 @@ class CheckoutService:
             raise DiscountRedemptionLimitReached(checkout)
 
         await self._validate_subscription_uniqueness(session, checkout)
+        checkout = await self._resolve_meter_versions_on_update(
+            session, checkout, checkout_update
+        )
 
         return checkout
 
@@ -2756,6 +2848,8 @@ class CheckoutService:
         checkout: Checkout,
         checkout_update: CheckoutUpdate | CheckoutUpdatePublic | CheckoutConfirmStripe,
         price_set: PriceSet,
+        *,
+        custom_amount: int | None = None,
     ) -> Checkout:
         checkout.product_price = price_set.get_default_price()
         previous_seats = checkout.seats
@@ -2810,11 +2904,30 @@ class CheckoutService:
                 max_units=checkout.max_units,
             )
             checkout.units = units
-        checkout.amount = calculate_upfront_amount(
-            price_set.get_static_prices(), custom_amount=None, seats=seats, units=units
+        custom_price = price_set.get_custom_price()
+        if custom_price is None:
+            custom_amount = None
+        elif custom_amount is not None:
+            validate_custom_price_amount(custom_price, custom_amount, checkout.currency)
+        self._set_upfront_amount(
+            checkout, price_set.get_static_prices(), custom_amount=custom_amount
         )
 
         return checkout
+
+    def _set_upfront_amount(
+        self,
+        checkout: Checkout,
+        static_prices: Sequence[ProductPrice],
+        *,
+        custom_amount: int | None = None,
+    ) -> None:
+        checkout.amount = calculate_upfront_amount(
+            static_prices,
+            custom_amount=custom_amount,
+            seats=checkout.seats,
+            units=checkout.units,
+        )
 
     async def _update_checkout_tax(
         self, session: AsyncSession, checkout: Checkout
@@ -2953,15 +3066,16 @@ class CheckoutService:
         if checkout.trial_end is None or not checkout.organization.prevent_trial_abuse:
             return checkout
 
-        customer_email = (
-            checkout.customer.email
-            if checkout.customer is not None
-            else checkout.customer_email
-        )
+        customer = checkout.customer
         with session.no_autoflush:
             trial_already_redeemed = (
                 await trial_redemption_service.check_trial_already_redeemed(
-                    session, checkout.organization, customer_email=customer_email
+                    session,
+                    checkout.organization,
+                    customer_email=customer.email
+                    if customer
+                    else checkout.customer_email,
+                    customer_id=customer.id if customer else None,
                 )
             )
         if trial_already_redeemed:
@@ -3020,6 +3134,123 @@ class CheckoutService:
 
         if len(existing_subscriptions) > 0:
             raise AlreadyActiveSubscriptionError()
+
+    async def _resolve_meter_versions_on_update(
+        self,
+        session: AsyncSession,
+        checkout: Checkout,
+        checkout_update: CheckoutUpdate | CheckoutUpdatePublic | CheckoutConfirm,
+    ) -> Checkout:
+        """Swap the checkout's product for its version on the meter versions of
+        the customer, once we know who the customer is."""
+        # Only config as code creates meter versions. Upgrading a subscription
+        # moves it to the current version, like a product change.
+        if (
+            not has_product_checkout(checkout)
+            or not checkout.organization.is_config_as_code_enabled
+            or checkout.subscription is not None
+        ):
+            return checkout
+        checkout_product = next(
+            checkout_product
+            for checkout_product in checkout.checkout_products
+            if checkout_product.product_id == checkout.product_id
+        )
+        if checkout_product.ad_hoc_prices:
+            return checkout
+
+        repository = ProductRepository.from_session(session)
+        requested = checkout.product
+        if not requested.is_current:
+            versions = await repository.get_other_published_versions(
+                requested, options=repository.get_eager_options()
+            )
+            if versions and versions[0].is_current:
+                requested = versions[0]
+
+        customer_id = checkout.customer_id
+        if (
+            customer_id is None
+            and checkout.customer_email is not None
+            and await CustomerMeterRepository.from_session(
+                session
+            ).has_previous_meter_versions(
+                email=checkout.customer_email,
+                organization_id=checkout.organization.id,
+            )
+        ):
+            customer = await CustomerRepository.from_session(
+                session
+            ).get_by_email_and_organization(
+                checkout.customer_email, checkout.organization.id
+            )
+            customer_id = customer.id if customer is not None else None
+        version: Product | None = requested
+        if customer_id is not None:
+            version = await product_service.resolve_meter_versions(
+                session,
+                requested,
+                customer_id,
+                options=repository.get_eager_options(),
+            )
+        if version is None:
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "product_id"),
+                        "msg": (
+                            "No version of this product uses the meter versions "
+                            "of the customer."
+                        ),
+                        "input": checkout.product.id,
+                    }
+                ]
+            )
+        if version.id == checkout.product.id:
+            return checkout
+        # The customer must see the price of the version they pay for.
+        if isinstance(checkout_update, CheckoutConfirmBase):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "customer_email"),
+                        "msg": (
+                            "The price changed for this customer. "
+                            "Review the checkout before paying."
+                        ),
+                        "input": checkout.customer_email,
+                    }
+                ]
+            )
+
+        try:
+            currency_prices = PriceSet.from_product(version, checkout.currency)
+        except NoPricesForCurrencies as e:
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "product_id"),
+                        "msg": "Product is not available in the checkout currency.",
+                        "input": checkout.product.id,
+                    }
+                ]
+            ) from e
+        custom_amount = (
+            checkout.amount if is_custom_price(checkout.product_price) else None
+        )
+        checkout_product.product = version
+        checkout.product = version
+        checkout = await self._update_price(
+            checkout, checkout_update, currency_prices, custom_amount=custom_amount
+        )
+        if checkout.discount is not None and not checkout.discount.is_applicable(
+            version, checkout.currency
+        ):
+            checkout.discount = None
+        return checkout
 
     def _validate_seat_limits(
         self,

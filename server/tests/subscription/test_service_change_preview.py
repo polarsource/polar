@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
-import freezegun
 import pytest
+import time_machine
 from pytest_mock import MockerFixture
 from sqlalchemy import func, select
 
@@ -67,6 +67,63 @@ class TestCalculateChangePreview:
         assert len(preview.prorations) == 2
         assert preview.proration_amount > 0
         assert preview.total_amount == preview.proration_amount
+        assert preview.proration_behavior == SubscriptionProrationBehavior.prorate
+
+    async def test_prorate_interval_change_reports_invoice(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.year,
+            prices=[(50000, "usd")],
+        )
+
+        preview = await subscription_service.calculate_change_preview(
+            session,
+            subscription,
+            product_id=new_product.id,
+            proration_behavior=SubscriptionProrationBehavior.prorate,
+        )
+
+        assert preview.proration_behavior == SubscriptionProrationBehavior.invoice
+
+    async def test_trialing_prorate_interval_change_reports_prorate(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_trialing_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.year,
+            prices=[(50000, "usd")],
+            trial_interval=TrialInterval.month,
+            trial_interval_count=3,
+        )
+
+        preview = await subscription_service.calculate_change_preview(
+            session,
+            subscription,
+            product_id=new_product.id,
+            proration_behavior=SubscriptionProrationBehavior.prorate,
+        )
+
+        assert preview.proration_behavior == SubscriptionProrationBehavior.prorate
 
     async def test_upgrade_at_half_period_prices_half_of_each(
         self,
@@ -76,7 +133,7 @@ class TestCalculateChangePreview:
         product: Product,
         customer: Customer,
     ) -> None:
-        with freezegun.freeze_time(datetime(2025, 1, 16, 12, tzinfo=UTC)):
+        with time_machine.travel(datetime(2025, 1, 16, 12, tzinfo=UTC), tick=False):
             subscription = await create_active_subscription(
                 save_fixture,
                 product=product,
@@ -112,7 +169,7 @@ class TestCalculateChangePreview:
         product: Product,
         customer: Customer,
     ) -> None:
-        with freezegun.freeze_time(datetime(2025, 1, 16, 12, tzinfo=UTC)):
+        with time_machine.travel(datetime(2025, 1, 16, 12, tzinfo=UTC), tick=False):
             subscription = await create_active_subscription(
                 save_fixture,
                 product=product,
@@ -259,7 +316,7 @@ class TestCalculateChangePreview:
             tiers=[{"min_seats": 3, "max_seats": None, "price_per_seat": 1000}],
         )
 
-        with freezegun.freeze_time(datetime(2025, 1, 16, 12, tzinfo=UTC)):
+        with time_machine.travel(datetime(2025, 1, 16, 12, tzinfo=UTC), tick=False):
             subscription = await create_active_subscription(
                 save_fixture,
                 product=product,
@@ -319,7 +376,7 @@ class TestCalculateChangePreview:
             price_per_seat=1000,
         )
 
-        with freezegun.freeze_time(datetime(2025, 1, 16, 12, tzinfo=UTC)):
+        with time_machine.travel(datetime(2025, 1, 16, 12, tzinfo=UTC), tick=False):
             subscription = await create_subscription_with_seats(
                 save_fixture,
                 product=seat_product,
@@ -351,7 +408,7 @@ class TestCalculateChangePreview:
             save_fixture, organization=organization, price_per_unit=1000
         )
 
-        with freezegun.freeze_time(datetime(2025, 1, 16, 12, tzinfo=UTC)):
+        with time_machine.travel(datetime(2025, 1, 16, 12, tzinfo=UTC), tick=False):
             subscription = await create_subscription_with_units(
                 save_fixture,
                 product=unit_product,
@@ -418,7 +475,7 @@ class TestCalculateChangePreview:
             minimum_units=3,
         )
 
-        with freezegun.freeze_time(datetime(2025, 1, 16, 12, tzinfo=UTC)):
+        with time_machine.travel(datetime(2025, 1, 16, 12, tzinfo=UTC), tick=False):
             subscription = await create_active_subscription(
                 save_fixture,
                 product=product,

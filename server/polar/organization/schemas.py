@@ -252,16 +252,6 @@ class OrganizationFeatureSettings(Schema):
             "provider (e.g. Stripe) to Polar."
         ),
     )
-    staged_events_ingest_enabled: Annotated[
-        bool,
-        Version(starting_from=V2027_01),
-        Field(
-            description=(
-                "If this organization's ingested events are queued in "
-                "`staged_events` and moved to `events` out of band."
-            ),
-        ),
-    ] = False
     config_as_code_enabled: Annotated[
         bool,
         Version(starting_from=V2027_01),
@@ -279,16 +269,6 @@ class OrganizationFeatureSettings(Schema):
             description=(
                 "If this organization's metered usage is billed from the reducer "
                 "instead of the legacy billing entries."
-            ),
-        ),
-    ] = False
-    lemon_squeezy_migration_enabled: Annotated[
-        bool,
-        Version(starting_from=V2027_01),
-        Field(
-            description=(
-                "If this organization can migrate its billing from Lemon Squeezy "
-                "to Polar."
             ),
         ),
     ] = False
@@ -675,6 +655,18 @@ class OrganizationEmbedStatus(Schema):
         description=(
             "Entries of `embed_hosts` admitting every tenant of a platform, "
             "such as `*.vercel.app`."
+        )
+    )
+    wallet_hosts: list[str] = Field(
+        description=(
+            "Entries of `embed_hosts` registered with Stripe for wallet payments, "
+            "such as Apple Pay and Google Pay."
+        )
+    )
+    pending_wallet_hosts: list[str] = Field(
+        description=(
+            "Entries of `embed_hosts` that get wallet payments once the "
+            "organization can take payments."
         )
     )
 

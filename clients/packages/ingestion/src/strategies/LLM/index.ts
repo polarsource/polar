@@ -1,139 +1,119 @@
-import type {
-  LanguageModelV2,
-  LanguageModelV2CallOptions,
-  LanguageModelV2StreamPart,
-} from '@ai-sdk/provider'
-import { type LanguageModelMiddleware, wrapLanguageModel } from 'ai'
-import type { IngestionContext } from '../../ingestion'
+import * as Schema from 'effect/Schema'
+import { type IngestionContext, LLMUsage } from '../../ingestion'
 import {
-  type IngestionExecutionHandler,
   IngestionStrategy,
   type IngestionStrategyCustomer,
   type IngestionStrategyExternalCustomer,
 } from '../../strategy'
-import type { CostMetadataInput } from '@polar-sh/sdk/models/components/costmetadatainput.js'
-import type { LLMMetadata } from '@polar-sh/sdk/models/components/llmmetadata.js'
+import type { models } from '@polar-sh/sdk/2027-01'
+import { aiSdkMethods, type LLMStrategyAISDK } from './aiSdk'
+import {
+  anthropicClient,
+  isAnthropic,
+  type LLMStrategyAnthropic,
+} from './anthropic'
+import { isOpenAI, type LLMStrategyOpenAI, openAIClient } from './openai'
+import {
+  isTanStackAI,
+  type LLMStrategyTanStackAI,
+  tanStackAIMethods,
+} from './tanstack'
+import type { Identity, Usage } from './usage'
 
-export type LLMStrategyContext = IngestionContext<{
-  inputTokens: number
-  outputTokens: number
-  totalTokens: number
-  cachedInputTokens: number
-  vendor: LanguageModelV2['provider']
-  model: LanguageModelV2['modelId']
-  strategy: 'LLM'
-  _llm: LLMMetadata
-  _cost?: CostMetadataInput
-}>
+export type { LLMStrategyAISDK } from './aiSdk'
+export type { LLMStrategyAnthropic } from './anthropic'
+export type { LLMStrategyOpenAI } from './openai'
+export type { LLMStrategyTanStackAI } from './tanstack'
 
-export type CostResolver = (context: LLMStrategyContext) => CostMetadataInput
+export const LLMStrategyContext = Schema.toStandardSchemaV1(
+  Schema.Struct({
+    ...LLMUsage.fields,
+    strategy: Schema.Literal('LLM'),
+    _llm: LLMUsage,
+    _cost: Schema.optionalKey(
+      Schema.Struct({
+        amount: Schema.Union([Schema.Finite, Schema.String]),
+        currency: Schema.String,
+      }),
+    ),
+  }),
+)
 
-export class LLMStrategy extends IngestionStrategy<
-  LLMStrategyContext,
-  LanguageModelV2
-> {
-  private model: LanguageModelV2
+export type LLMStrategyContext = IngestionContext<
+  typeof LLMStrategyContext.Type
+>
 
-  constructor(model: LanguageModelV2) {
+export type CostResolver = (
+  context: LLMStrategyContext,
+) => models.CostMetadataInput
+
+const context = (identity: Identity, usage: Usage): LLMStrategyContext => {
+  const inputTokens = usage.inputTokens ?? 0
+  const outputTokens = usage.outputTokens ?? 0
+
+  const llm = {
+    ...identity,
+    inputTokens,
+    cachedInputTokens: usage.cachedInputTokens ?? 0,
+    outputTokens,
+    totalTokens: usage.totalTokens ?? inputTokens + outputTokens,
+  }
+
+  return { ...llm, strategy: 'LLM', _llm: llm }
+}
+
+type LLMStrategyModel =
+  | LLMStrategyAISDK
+  | LLMStrategyTanStackAI
+  | LLMStrategyOpenAI
+  | LLMStrategyAnthropic
+
+export class LLMStrategy<
+  TModel extends LLMStrategyModel = LLMStrategyAISDK,
+> extends IngestionStrategy<LLMStrategyContext, TModel> {
+  private model: TModel
+
+  constructor(model: TModel) {
     super()
 
     this.model = model
   }
 
-  private middleware(
-    execute: IngestionExecutionHandler<LLMStrategyContext>,
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ): LanguageModelMiddleware {
-    const wrapGenerate = async (options: {
-      doGenerate: () => ReturnType<LanguageModelV2['doGenerate']>
-      params: LanguageModelV2CallOptions
-      model: LanguageModelV2
-    }): Promise<Awaited<ReturnType<LanguageModelV2['doGenerate']>>> => {
-      const result = await options.doGenerate()
-
-      const llmEvent: LLMStrategyContext = {
-        vendor: this.model.provider,
-        model: this.model.modelId,
-        inputTokens: result.usage.inputTokens ?? 0,
-        cachedInputTokens: result.usage.cachedInputTokens ?? 0,
-        outputTokens: result.usage.outputTokens ?? 0,
-        totalTokens: result.usage.totalTokens ?? 0,
-        strategy: 'LLM',
-        _llm: {
-          vendor: this.model.provider,
-          model: this.model.modelId,
-          inputTokens: result.usage.inputTokens ?? 0,
-          cachedInputTokens: result.usage.cachedInputTokens ?? 0,
-          outputTokens: result.usage.outputTokens ?? 0,
-          totalTokens: result.usage.totalTokens ?? 0,
-        },
-      }
-
-      await execute(llmEvent, customer)
-
-      return result
-    }
-
-    const wrapStream = async ({
-      doStream,
-    }: {
-      doStream: () => ReturnType<LanguageModelV2['doStream']>
-      params: LanguageModelV2CallOptions
-      model: LanguageModelV2
-    }) => {
-      const { stream, ...rest } = await doStream()
-
-      const transformStream = new TransformStream<
-        LanguageModelV2StreamPart,
-        LanguageModelV2StreamPart
-      >({
-        transform: async (chunk, controller) => {
-          if (chunk.type === 'finish') {
-            const llmEvent: LLMStrategyContext = {
-              vendor: this.model.provider,
-              model: this.model.modelId,
-              inputTokens: chunk.usage.inputTokens ?? 0,
-              cachedInputTokens: chunk.usage.cachedInputTokens ?? 0,
-              outputTokens: chunk.usage.outputTokens ?? 0,
-              totalTokens: chunk.usage.totalTokens ?? 0,
-              strategy: 'LLM',
-              _llm: {
-                vendor: this.model.provider,
-                model: this.model.modelId,
-                inputTokens: chunk.usage.inputTokens ?? 0,
-                cachedInputTokens: chunk.usage.cachedInputTokens ?? 0,
-                outputTokens: chunk.usage.outputTokens ?? 0,
-                totalTokens: chunk.usage.totalTokens ?? 0,
-              },
-            }
-
-            await execute(llmEvent, customer)
-          }
-
-          controller.enqueue(chunk)
-        },
-      })
-
-      return {
-        stream: stream.pipeThrough(transformStream),
-        ...rest,
-      }
-    }
-
-    return {
-      wrapGenerate,
-      wrapStream,
-    }
-  }
-
   override client(
     customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ): LanguageModelV2 {
-    const executionHandler = this.createExecutionHandler()
+  ): TModel {
+    const execute = this.createExecutionHandler()
+    const ingest = async (identity: Identity, usage: Usage | undefined) => {
+      if (usage) {
+        await execute(context(identity, usage), customer)
+      }
+    }
 
-    return wrapLanguageModel({
-      model: this.model,
-      middleware: this.middleware(executionHandler, customer),
+    const model: LLMStrategyModel = this.model
+
+    if (isOpenAI(model)) {
+      return openAIClient(model, ingest) as TModel
+    }
+
+    if (isAnthropic(model)) {
+      return anthropicClient(model, ingest) as TModel
+    }
+
+    const methods: Record<PropertyKey, unknown> = isTanStackAI(model)
+      ? tanStackAIMethods(model, ingest)
+      : aiSdkMethods(model, ingest)
+
+    return new Proxy(this.model, {
+      get: (model, property) => {
+        if (Object.hasOwn(methods, property)) {
+          return methods[property]
+        }
+
+        // Read with the model as receiver so getters and private fields work
+        const value = Reflect.get(model, property, model)
+
+        return typeof value === 'function' ? value.bind(model) : value
+      },
     })
   }
 }

@@ -61,3 +61,34 @@ const _getOrganizationOrNotFound = async (
 
 // Tell React to memoize it for the duration of the request
 export const getOrganizationOrNotFound = cache(_getOrganizationOrNotFound)
+
+/**
+ * Where to send the customer after they sign in: `returnTo` if it's a page of
+ * this organization's portal, the portal home otherwise.
+ */
+export const getPortalSignInRedirect = (
+  organizationSlug: string,
+  returnTo: string | null | undefined,
+): string => {
+  const portalPath = `/${organizationSlug}/portal/`
+  if (!returnTo?.startsWith(portalPath)) {
+    return portalPath
+  }
+  const { pathname } = new URL(returnTo, 'https://polar.sh')
+  return pathname.startsWith(portalPath) ? returnTo : portalPath
+}
+
+/**
+ * The sign-in page for a portal page, with `return_to` set so the customer
+ * comes back to `path` after signing in.
+ */
+export const getPortalSignInURL = (
+  organizationSlug: string,
+  path: string,
+  searchParams: Record<string, string> = {},
+): string => {
+  const query = new URLSearchParams(searchParams)
+  const returnTo = `/${organizationSlug}/portal/${path}${query.size ? `?${query}` : ''}`
+  query.set('return_to', returnTo)
+  return `/${organizationSlug}/portal/request?${query}`
+}

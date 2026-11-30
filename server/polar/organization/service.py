@@ -61,6 +61,7 @@ from polar.models import (
 from polar.models.benefit import BenefitType
 from polar.models.member import MemberRole
 from polar.models.organization import (
+    DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD,
     FIRST_REVIEW_THRESHOLD_CENTS,
     STATUS_CAPABILITIES,
     CapabilityName,
@@ -83,6 +84,9 @@ from polar.organization_access_token.repository import (
     OrganizationAccessTokenRepository,
 )
 from polar.organization_domain.repository import OrganizationDomainRepository
+from polar.organization_domain.service import (
+    organization_domain as organization_domain_service,
+)
 from polar.organization_email.service import (
     organization_email as organization_email_service,
 )
@@ -499,7 +503,15 @@ class OrganizationService:
             # Meter cycling is GA, but API versions up to 2026-10 still expose the
             # flag. Drop this once those versions no longer read it.
             "meter_cycling_enabled": True,
+            "reducer_billing_enabled": True,
         }
+        if "subscription_settings" in create_data:
+            create_data["subscription_settings"] = {
+                "trial_ended_reactivation_period": (
+                    DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD
+                ),
+                **create_data["subscription_settings"],
+            }
         if settings.is_sandbox():
             create_data["status"] = OrganizationStatus.ACTIVE
             create_data["capabilities"] = {
@@ -657,7 +669,12 @@ class OrganizationService:
                         }
                     ]
                 )
-            organization.subscription_settings = update_schema.subscription_settings
+            organization.subscription_settings = {
+                "trial_ended_reactivation_period": (
+                    organization.trial_ended_reactivation_period
+                ),
+                **update_schema.subscription_settings,
+            }
 
         if update_schema.dispute_settings is not MISSING:
             if (
@@ -710,11 +727,32 @@ class OrganizationService:
 
         previous_website = organization.website
         previous_email = organization.email
+        previous_embed_hosts = organization.embed_hosts
 
         organization = await repository.update(organization, update_dict=update_dict)
 
         if organization.email != previous_email:
             await organization_email_service.track_change(session, organization)
+
+        new_embed_hosts = [
+            host
+            for host in organization.embed_hosts
+            if host not in previous_embed_hosts
+        ]
+        if new_embed_hosts:
+            await organization_domain_service.register_payment_method_domains(
+                session, organization, new_embed_hosts
+            )
+
+        removed_embed_hosts = [
+            host
+            for host in previous_embed_hosts
+            if host not in organization.embed_hosts
+        ]
+        if removed_embed_hosts:
+            await organization_domain_service.unregister_payment_method_domains(
+                session, organization, removed_embed_hosts
+            )
 
         if organization.website != previous_website:
             enqueue_job(
@@ -772,6 +810,9 @@ class OrganizationService:
         previous_status = organization.status
         organization.set_status(status)
         resend_service.on_organization_status_changed(
+            organization.id, previous_status, status
+        )
+        organization_domain_service.on_organization_status_changed(
             organization.id, previous_status, status
         )
 
@@ -988,6 +1029,9 @@ class OrganizationService:
         if organization.socials:
             update_dict["socials"] = []
 
+        await organization_domain_service.unregister_payment_method_domains(
+            session, organization
+        )
         organization = await repository.update(organization, update_dict=update_dict)
         await repository.soft_delete(organization)
         await OrganizationDomainRepository.from_session(
@@ -1342,6 +1386,11 @@ class OrganizationService:
             enqueue_job(
                 "payout.release_held_payouts",
                 account_id=confirmed.account_id,
+            )
+        if confirmed is not None:
+            enqueue_job(
+                "organization_domain.register_organization_payment_method_domains",
+                organization_id=confirmed.id,
             )
 
         return confirmed
@@ -1930,7 +1979,11 @@ class OrganizationService:
         return payout_account.stripe_id
 
     async def evaluate_website_risk(
-        self, session: AsyncSession, organization: Organization
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        *,
+        idempotency_key: str,
     ) -> None:
         # Gate the whole feature on the receiving side being configured.
         if not settings.STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET:
@@ -1951,7 +2004,9 @@ class OrganizationService:
             return
 
         try:
-            result = await stripe_service.create_website_risk_evaluation(website)
+            result = await stripe_service.create_website_risk_evaluation(
+                website, idempotency_key=idempotency_key
+            )
         except stripe_lib.InvalidRequestError as e:
             log.warning(
                 "organization.evaluate_website_risk.rejected",
@@ -2730,6 +2785,10 @@ class OrganizationService:
             f"Capability '{capability}' {action}{by}",
             reason=reason,
         )
+        if capability == "checkout_payments":
+            organization_domain_service.on_organization_checkout_payments_changed(
+                organization.id, value
+            )
 
         session.add(organization)
         return organization

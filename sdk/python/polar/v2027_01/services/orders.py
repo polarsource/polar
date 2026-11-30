@@ -13,6 +13,7 @@ from polar.base import (
 from polar.v2027_01.errors import (
     HTTPValidationError,
     MissingInvoiceBillingDetails,
+    OffSessionChargesNotEnabled,
     OrderNotDraft,
     OrderNotEligibleForInvoice,
     OrdersFinalize402Error,
@@ -22,6 +23,9 @@ from polar.v2027_01.errors import (
 from polar.v2027_01.inputs import (
     MetadataQuery,
     OrderCreate,
+    OrderCreateExternal,
+    OrderCreateExternalCustomer,
+    OrderCreateExternalProduct,
     OrderFinalize,
     OrderUpdate,
 )
@@ -55,6 +59,7 @@ class OrdersSync(SyncServiceBase):
         checkout_id: str | builtins.list[str] | None = None,
         subscription_id: str | builtins.list[str] | None = None,
         status: OrderStatus | builtins.list[OrderStatus] | None = None,
+        query: str | None = None,
         created_after: str | None = None,
         created_before: str | None = None,
         page: int = 1,
@@ -80,6 +85,7 @@ class OrdersSync(SyncServiceBase):
             checkout_id: Filter by checkout ID.
             subscription_id: Filter by subscription ID.
             status: Filter by order status.
+            query: Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID.
             created_after: Only include orders created after this date
             created_before: Only include orders created before this date
             page: Page number, defaults to 1.
@@ -111,6 +117,7 @@ class OrdersSync(SyncServiceBase):
                 "checkout_id": checkout_id,
                 "subscription_id": subscription_id,
                 "status": status,
+                "query": query,
                 "created_after": created_after,
                 "created_before": created_before,
                 "page": page,
@@ -142,6 +149,7 @@ class OrdersSync(SyncServiceBase):
         checkout_id: str | builtins.list[str] | None = None,
         subscription_id: str | builtins.list[str] | None = None,
         status: OrderStatus | builtins.list[OrderStatus] | None = None,
+        query: str | None = None,
         created_after: str | None = None,
         created_before: str | None = None,
         page: int = 1,
@@ -167,6 +175,7 @@ class OrdersSync(SyncServiceBase):
             checkout_id: Filter by checkout ID.
             subscription_id: Filter by subscription ID.
             status: Filter by order status.
+            query: Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID.
             created_after: Only include orders created after this date
             created_before: Only include orders created before this date
             page: Page number, defaults to 1.
@@ -198,6 +207,7 @@ class OrdersSync(SyncServiceBase):
                 checkout_id=checkout_id,
                 subscription_id=subscription_id,
                 status=status,
+                query=query,
                 created_after=created_after,
                 created_before=created_before,
                 page=page,
@@ -212,17 +222,56 @@ class OrdersSync(SyncServiceBase):
                 break
             page += 1
 
+    @typing.overload
     def create(
         self,
         *,
         request_timeout: RequestTimeout | None = None,
         request_access_token: str | None = None,
         **kwargs: typing.Unpack[OrderCreate],
+    ) -> Order: ...
+
+    @typing.overload
+    def create(
+        self,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[OrderCreateExternalCustomer],
+    ) -> Order: ...
+
+    @typing.overload
+    def create(
+        self,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[OrderCreateExternalProduct],
+    ) -> Order: ...
+
+    @typing.overload
+    def create(
+        self,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[OrderCreateExternal],
+    ) -> Order: ...
+
+    def create(
+        self,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Any,
     ) -> Order:
         """
         Create a draft order for an off-session charge against a saved payment
         method. The order is created with `status=draft` and no invoice number;
         call `POST /v1/orders/{id}/finalize` to attempt the charge.
+
+        Reference the customer by `customer_id` or `external_customer_id`, and the
+        product by `product_id` or `external_product_id`.
 
         The organization must have the `off_session_charges_enabled` feature flag.
 
@@ -235,6 +284,7 @@ class OrdersSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            OffSessionChargesNotEnabled: Off-session charges are not enabled for this organization.
             HTTPValidationError: Validation Error
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
@@ -251,6 +301,7 @@ class OrdersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            403: OffSessionChargesNotEnabled,
             422: HTTPValidationError,
         }
         return parse_response_json(response, Order, method_errors)
@@ -605,6 +656,7 @@ class OrdersAsync(AsyncServiceBase):
         checkout_id: str | builtins.list[str] | None = None,
         subscription_id: str | builtins.list[str] | None = None,
         status: OrderStatus | builtins.list[OrderStatus] | None = None,
+        query: str | None = None,
         created_after: str | None = None,
         created_before: str | None = None,
         page: int = 1,
@@ -630,6 +682,7 @@ class OrdersAsync(AsyncServiceBase):
             checkout_id: Filter by checkout ID.
             subscription_id: Filter by subscription ID.
             status: Filter by order status.
+            query: Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID.
             created_after: Only include orders created after this date
             created_before: Only include orders created before this date
             page: Page number, defaults to 1.
@@ -661,6 +714,7 @@ class OrdersAsync(AsyncServiceBase):
                 "checkout_id": checkout_id,
                 "subscription_id": subscription_id,
                 "status": status,
+                "query": query,
                 "created_after": created_after,
                 "created_before": created_before,
                 "page": page,
@@ -692,6 +746,7 @@ class OrdersAsync(AsyncServiceBase):
         checkout_id: str | builtins.list[str] | None = None,
         subscription_id: str | builtins.list[str] | None = None,
         status: OrderStatus | builtins.list[OrderStatus] | None = None,
+        query: str | None = None,
         created_after: str | None = None,
         created_before: str | None = None,
         page: int = 1,
@@ -717,6 +772,7 @@ class OrdersAsync(AsyncServiceBase):
             checkout_id: Filter by checkout ID.
             subscription_id: Filter by subscription ID.
             status: Filter by order status.
+            query: Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID.
             created_after: Only include orders created after this date
             created_before: Only include orders created before this date
             page: Page number, defaults to 1.
@@ -748,6 +804,7 @@ class OrdersAsync(AsyncServiceBase):
                 checkout_id=checkout_id,
                 subscription_id=subscription_id,
                 status=status,
+                query=query,
                 created_after=created_after,
                 created_before=created_before,
                 page=page,
@@ -763,17 +820,56 @@ class OrdersAsync(AsyncServiceBase):
                 break
             page += 1
 
+    @typing.overload
     async def create(
         self,
         *,
         request_timeout: RequestTimeout | None = None,
         request_access_token: str | None = None,
         **kwargs: typing.Unpack[OrderCreate],
+    ) -> Order: ...
+
+    @typing.overload
+    async def create(
+        self,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[OrderCreateExternalCustomer],
+    ) -> Order: ...
+
+    @typing.overload
+    async def create(
+        self,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[OrderCreateExternalProduct],
+    ) -> Order: ...
+
+    @typing.overload
+    async def create(
+        self,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[OrderCreateExternal],
+    ) -> Order: ...
+
+    async def create(
+        self,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Any,
     ) -> Order:
         """
         Create a draft order for an off-session charge against a saved payment
         method. The order is created with `status=draft` and no invoice number;
         call `POST /v1/orders/{id}/finalize` to attempt the charge.
+
+        Reference the customer by `customer_id` or `external_customer_id`, and the
+        product by `product_id` or `external_product_id`.
 
         The organization must have the `off_session_charges_enabled` feature flag.
 
@@ -786,6 +882,7 @@ class OrdersAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            OffSessionChargesNotEnabled: Off-session charges are not enabled for this organization.
             HTTPValidationError: Validation Error
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
@@ -802,6 +899,7 @@ class OrdersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            403: OffSessionChargesNotEnabled,
             422: HTTPValidationError,
         }
         return parse_response_json(response, Order, method_errors)

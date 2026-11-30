@@ -1,18 +1,29 @@
-import { Polar, type SDKOptions } from '@polar-sh/sdk'
-import type { EventCreateCustomer } from '@polar-sh/sdk/models/components/eventcreatecustomer.js'
+import {
+  createPolar,
+  type Environment,
+  type models,
+  type Polar,
+} from '@polar-sh/sdk/2027-01'
+import type { EventInput } from '@polar-sh/sdk/metering'
+import * as Option from 'effect/Option'
+import * as Schema from 'effect/Schema'
 import type {
   IngestionStrategy,
   IngestionStrategyContext,
   IngestionStrategyCustomer,
   IngestionStrategyExternalCustomer,
 } from './strategy'
-import type { EventMetadataInput } from '@polar-sh/sdk/models/components/eventmetadatainput.js'
-import type { CostMetadataInput } from '@polar-sh/sdk/models/components/costmetadatainput.js'
+
+export type IngestionMetadataValue =
+  | string
+  | number
+  | boolean
+  | { [key: string]: string | number | boolean | null | undefined }
 
 export type IngestionContext<
-  TContext extends Record<string, EventMetadataInput> = Record<
+  TContext extends Record<string, IngestionMetadataValue> = Record<
     string,
-    EventMetadataInput
+    IngestionMetadataValue
   >,
 > = TContext
 
@@ -27,10 +38,131 @@ export type Span = {
   endTime: number
 }
 
+export type IngestionEvent =
+  | models.EventCreateCustomer
+  | models.EventCreateExternalCustomer
+
+export type IngestionCamelCaseEvent = {
+  name: string
+  timestamp?: Date | string
+  organizationId?: string | null
+  externalId?: string | null
+  parentId?: string | null
+  metadata?: models.EventCreateCustomer['metadata']
+} & (
+  | { customerId: string; memberId?: string | null }
+  | { externalCustomerId: string; externalMemberId?: string | null }
+)
+
+// The options of the old SDK that 0.4 users pass, mapped onto the new one
+export type IngestionTokenConfig = {
+  accessToken?: string
+  server?: Environment
+  serverURL?: string
+}
+
+export const createTokenClient = (config?: IngestionTokenConfig): Polar =>
+  createPolar({
+    accessToken: config?.accessToken ?? process.env.POLAR_ACCESS_TOKEN ?? '',
+    environment: config?.server,
+    baseUrl: config?.serverURL,
+  })
+
+export const LLMUsage = Schema.Struct({
+  inputTokens: Schema.Finite,
+  outputTokens: Schema.Finite,
+  totalTokens: Schema.Finite,
+  cachedInputTokens: Schema.Finite,
+  vendor: Schema.String,
+  model: Schema.String,
+})
+
+// The API reads _llm in snake_case, the LLM strategy builds it in camelCase
+const encodeLLMUsage = Schema.encodeUnknownOption(
+  LLMUsage.pipe(
+    Schema.encodeKeys({
+      inputTokens: 'input_tokens',
+      outputTokens: 'output_tokens',
+      totalTokens: 'total_tokens',
+      cachedInputTokens: 'cached_input_tokens',
+    }),
+  ),
+)
+
+const encodeCustomer = Schema.encodeSync(
+  Schema.Union([
+    Schema.Struct({ customerId: Schema.String }).pipe(
+      Schema.encodeKeys({ customerId: 'customer_id' }),
+    ),
+    Schema.Struct({ externalCustomerId: Schema.String }).pipe(
+      Schema.encodeKeys({ externalCustomerId: 'external_customer_id' }),
+    ),
+    Schema.Struct({ customer_id: Schema.String }),
+    Schema.Struct({ external_customer_id: Schema.String }),
+  ]),
+)
+
+const optionalString = Schema.optional(Schema.NullOr(Schema.String))
+
+const eventFields = {
+  name: Schema.String,
+  timestamp: Schema.optional(Schema.Unknown),
+  organizationId: optionalString,
+  externalId: optionalString,
+  parentId: optionalString,
+  metadata: Schema.optional(Schema.Unknown),
+}
+
+const eventKeys = {
+  organizationId: 'organization_id',
+  externalId: 'external_id',
+  parentId: 'parent_id',
+} as const
+
+const encodeEvent = Schema.encodeUnknownSync(
+  Schema.Union([
+    Schema.Struct({
+      ...eventFields,
+      customerId: Schema.String,
+      memberId: optionalString,
+    }).pipe(
+      Schema.encodeKeys({
+        ...eventKeys,
+        customerId: 'customer_id',
+        memberId: 'member_id',
+      }),
+    ),
+    Schema.Struct({
+      ...eventFields,
+      externalCustomerId: Schema.String,
+      externalMemberId: optionalString,
+    }).pipe(
+      Schema.encodeKeys({
+        ...eventKeys,
+        externalCustomerId: 'external_customer_id',
+        externalMemberId: 'external_member_id',
+      }),
+    ),
+    Schema.Record(Schema.String, Schema.Unknown),
+  ]),
+)
+
+const toEventMetadata = (
+  metadata: Record<string, IngestionMetadataValue | models.CostMetadataInput>,
+): EventInput['metadata'] => {
+  const eventMetadata = metadata as EventInput['metadata']
+  const _llm = Option.getOrUndefined(encodeLLMUsage(metadata._llm))
+
+  return _llm ? { ...eventMetadata, _llm } : eventMetadata
+}
+
+type EventTracker = { track(event: EventInput): Promise<void> }
+
 export class PolarIngestion<TContext extends IngestionContext> {
   public polarClient?: Polar
+  public eventTracker?: EventTracker
   private transformers: Transformer<TContext>[] = []
-  public costResolver?: (ctx: TContext) => CostMetadataInput
+  public costResolver?: (ctx: TContext) => models.CostMetadataInput
   public span?: Span
 
   private pipe(transformer: Transformer<TContext>) {
@@ -50,43 +182,77 @@ export class PolarIngestion<TContext extends IngestionContext> {
 
   public schedule(
     meter: string,
-    metadataResolver?: (ctx: TContext) => Record<string, EventMetadataInput>,
+    metadataResolver?: (
+      ctx: TContext,
+    ) => Record<string, IngestionMetadataValue>,
   ) {
     return this.pipe(async (ctx, customer) => {
+      const event: EventInput = {
+        ...encodeCustomer(customer),
+        name: meter,
+        metadata: toEventMetadata({
+          ...(metadataResolver ? metadataResolver(ctx) : ctx),
+          ...(this.costResolver ? { _cost: this.costResolver(ctx) } : {}),
+        }),
+      }
+
+      if (this.eventTracker) {
+        await this.eventTracker.track(event)
+
+        return
+      }
+
       if (!this.polarClient) {
         throw new Error('Polar client not initialized')
       }
 
       await this.polarClient.events.ingest({
-        events: [
-          {
-            ...customer,
-            name: meter,
-            metadata: {
-              ...(metadataResolver ? metadataResolver(ctx) : ctx),
-              ...(this.costResolver ? { _cost: this.costResolver(ctx) } : {}),
-            },
-          },
-        ],
+        events: [event],
       })
     })
   }
 }
 
-export function Ingestion(polarConfig?: SDKOptions) {
-  return {
-    strategy: <TContext extends IngestionStrategyContext, TStrategyClient>(
-      strategy: IngestionStrategy<TContext, TStrategyClient>,
-    ) => {
-      strategy.polarClient = new Polar(polarConfig)
-      return strategy
-    },
-    ingest: async (events: (EventCreateCustomer | EventCreateCustomer)[]) => {
-      const polar = new Polar(polarConfig)
+type IngestionStrategyAttacher = <
+  TContext extends IngestionStrategyContext,
+  TStrategyClient,
+>(
+  strategy: IngestionStrategy<TContext, TStrategyClient>,
+) => IngestionStrategy<TContext, TStrategyClient>
 
-      return polar.events.ingest({
-        events,
-      })
-    },
+export function Ingestion(client: EventTracker): {
+  strategy: IngestionStrategyAttacher
+  ingest: (events: EventInput[]) => Promise<void>
+}
+export function Ingestion(config?: IngestionTokenConfig): {
+  strategy: IngestionStrategyAttacher
+  ingest: (
+    events: (IngestionEvent | IngestionCamelCaseEvent)[],
+  ) => Promise<models.EventsIngestResponse>
+}
+export function Ingestion(config?: IngestionTokenConfig | EventTracker) {
+  if (config && 'track' in config) {
+    return {
+      strategy: ((strategy) => {
+        strategy.eventTracker = config
+
+        return strategy
+      }) satisfies IngestionStrategyAttacher,
+      ingest: async (events: EventInput[]) => {
+        await Promise.all(events.map((event) => config.track(event)))
+      },
+    }
+  }
+
+  return {
+    strategy: ((strategy) => {
+      strategy.polarClient = createTokenClient(config)
+
+      return strategy
+    }) satisfies IngestionStrategyAttacher,
+    ingest: async (events: (IngestionEvent | IngestionCamelCaseEvent)[]) =>
+      createTokenClient(config).events.ingest({
+        events: events.map((event) => encodeEvent(event) as IngestionEvent),
+      }),
   }
 }

@@ -3,7 +3,6 @@ import type {
   AlreadyCanceledSubscription as AlreadyCanceledSubscriptionModel,
   AmbiguousExternalCustomerID as AmbiguousExternalCustomerIDModel,
   AmbiguousExternalMeterID as AmbiguousExternalMeterIDModel,
-  AmbiguousExternalWebhookEndpointID as AmbiguousExternalWebhookEndpointIDModel,
   BadRequest as BadRequestModel,
   BenefitGrantAlreadyExists as BenefitGrantAlreadyExistsModel,
   CannotCreateOrganizationError as CannotCreateOrganizationErrorModel,
@@ -18,14 +17,20 @@ import type {
   ExpiredCheckoutError as ExpiredCheckoutErrorModel,
   HTTPValidationError as HTTPValidationErrorModel,
   InactiveSubscription as InactiveSubscriptionModel,
+  ManualRetryLimitExceeded as ManualRetryLimitExceededModel,
+  MissingBillingDetails as MissingBillingDetailsModel,
   MissingInvoiceBillingDetails as MissingInvoiceBillingDetailsModel,
   NotPermitted as NotPermittedModel,
+  NotTrialEndedSubscription as NotTrialEndedSubscriptionModel,
   OffSessionChargesNotEnabled as OffSessionChargesNotEnabledModel,
   OrderNotDraft as OrderNotDraftModel,
   OrderNotEligibleForInvoice as OrderNotEligibleForInvoiceModel,
+  OrderNotEligibleForRetry as OrderNotEligibleForRetryModel,
   OrganizationNotReadyForPayments as OrganizationNotReadyForPaymentsModel,
   PauseResumeNotAllowed as PauseResumeNotAllowedModel,
   PaymentActionRequired as PaymentActionRequiredModel,
+  PaymentAlreadyInProgress as PaymentAlreadyInProgressModel,
+  PaymentError as PaymentErrorModel,
   PaymentFailed as PaymentFailedModel,
   PaymentMethodInUseByActiveSubscription as PaymentMethodInUseByActiveSubscriptionModel,
   PaymentMethodRequired as PaymentMethodRequiredModel,
@@ -529,6 +534,44 @@ export class CustomerPortalMembersUpdateMember404Error extends PolarClientError<
   }
 }
 /**
+ * Payment failed.
+ */
+export class PaymentError extends PolarClientError<PaymentErrorModel> {
+  constructor(
+    public readonly statusCode: 402,
+    public readonly error: PaymentErrorModel,
+  ) {
+    super(statusCode, error);
+    this.name = "PaymentError";
+  }
+}
+/**
+ * Order is not eligible for retry or payment is already in progress.
+ */
+export class CustomerPortalOrdersPay409Error extends PolarClientError<
+  OrderNotEligibleForRetryModel | PaymentAlreadyInProgressModel
+> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: OrderNotEligibleForRetryModel | PaymentAlreadyInProgressModel,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerPortalOrdersPay409Error";
+  }
+}
+/**
+ * Manual retry limit exceeded.
+ */
+export class ManualRetryLimitExceeded extends PolarClientError<ManualRetryLimitExceededModel> {
+  constructor(
+    public readonly statusCode: 429,
+    public readonly error: ManualRetryLimitExceededModel,
+  ) {
+    super(statusCode, error);
+    this.name = "ManualRetryLimitExceeded";
+  }
+}
+/**
  * Order is not eligible for invoice generation (invalid status).
  */
 export class OrderNotEligibleForInvoice extends PolarClientError<OrderNotEligibleForInvoiceModel> {
@@ -577,7 +620,7 @@ export class PaymentFailed extends PolarClientError<PaymentFailedModel> {
   }
 }
 /**
- * Customer subscription is already canceled or will be at the end of the period, the user lacks billing permissions, or pausing/resuming is not enabled for the organization.
+ * Customer subscription is already canceled or will be at the end of the period, the user lacks billing permissions, pausing/resuming is not enabled for the organization, or the organization can't renew subscriptions.
  */
 export class CustomerPortalSubscriptionsUpdate403Error extends PolarClientError<
   | AlreadyCanceledSubscriptionModel
@@ -585,6 +628,7 @@ export class CustomerPortalSubscriptionsUpdate403Error extends PolarClientError<
   | UpdateSubscriptionPlanNotAllowedModel
   | UpdateSubscriptionSeatsNotAllowedModel
   | UpdateSubscriptionUnitsNotAllowedModel
+  | PaymentNotReadyModel
 > {
   constructor(
     public readonly statusCode: 403,
@@ -593,21 +637,29 @@ export class CustomerPortalSubscriptionsUpdate403Error extends PolarClientError<
       | PauseResumeNotAllowedModel
       | UpdateSubscriptionPlanNotAllowedModel
       | UpdateSubscriptionSeatsNotAllowedModel
-      | UpdateSubscriptionUnitsNotAllowedModel,
+      | UpdateSubscriptionUnitsNotAllowedModel
+      | PaymentNotReadyModel,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalSubscriptionsUpdate403Error";
   }
 }
 /**
- * The subscription has no payment method to charge, or is not scheduled to be canceled.
+ * The subscription has no payment method to charge, is not scheduled to be canceled, or can't be reactivated: its trial hasn't ended without converting, or the customer has no payment method or complete billing address.
  */
 export class CustomerPortalSubscriptionsUpdate409Error extends PolarClientError<
-  PaymentMethodRequiredModel | SubscriptionNotScheduledToCancelModel
+  | PaymentMethodRequiredModel
+  | SubscriptionNotScheduledToCancelModel
+  | NotTrialEndedSubscriptionModel
+  | MissingBillingDetailsModel
 > {
   constructor(
     public readonly statusCode: 409,
-    public readonly error: PaymentMethodRequiredModel | SubscriptionNotScheduledToCancelModel,
+    public readonly error:
+      | PaymentMethodRequiredModel
+      | SubscriptionNotScheduledToCancelModel
+      | NotTrialEndedSubscriptionModel
+      | MissingBillingDetailsModel,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalSubscriptionsUpdate409Error";
@@ -781,6 +833,18 @@ export class ProductNotDeletable extends PolarClientError<ProductNotDeletableMod
   }
 }
 /**
+ * Off-session charges are not enabled for this organization.
+ */
+export class OffSessionChargesNotEnabled extends PolarClientError<OffSessionChargesNotEnabledModel> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: OffSessionChargesNotEnabledModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OffSessionChargesNotEnabled";
+  }
+}
+/**
  * The charge failed, or requires customer authentication (e.g. a 3DS challenge) that can't be completed off-session.
  */
 export class OrdersFinalize402Error extends PolarClientError<
@@ -934,18 +998,6 @@ export class RefundPaymentAlreadyRefundedByStripe extends PolarClientError<Refun
   ) {
     super(statusCode, error);
     this.name = "RefundPaymentAlreadyRefundedByStripe";
-  }
-}
-/**
- * The external ID matches webhook endpoints in several accessible organizations.
- */
-export class AmbiguousExternalWebhookEndpointID extends PolarClientError<AmbiguousExternalWebhookEndpointIDModel> {
-  constructor(
-    public readonly statusCode: 409,
-    public readonly error: AmbiguousExternalWebhookEndpointIDModel,
-  ) {
-    super(statusCode, error);
-    this.name = "AmbiguousExternalWebhookEndpointID";
   }
 }
 /**

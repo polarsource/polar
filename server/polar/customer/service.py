@@ -1,11 +1,12 @@
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import structlog
 from pydantic import MISSING, TypeAdapter
-from sqlalchemy import UnaryExpression, asc, desc, func, or_
+from sqlalchemy import UnaryExpression, asc, desc, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 from sqlalchemy.sql.elements import OrderByList
@@ -19,6 +20,7 @@ from polar.authz.service import (
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.config import settings
 from polar.customer_meter.repository import CustomerMeterRepository
+from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.customer_session.service import customer_session as customer_session_service
 from polar.exceptions import PolarRequestValidationError, ValidationError
 from polar.kit.address import Address
@@ -33,12 +35,14 @@ from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.time_queries import TimeInterval, is_under_limits
 from polar.kit.utils import utc_now
+from polar.kit.versioning import all_api_versions
 from polar.member.repository import MemberRepository
 from polar.member.service import member_service
 from polar.member_session.service import member_session as member_session_service
 from polar.models import (
     BenefitGrant,
     Customer,
+    CustomerMeter,
     Order,
     Organization,
     PaymentMethod,
@@ -109,14 +113,7 @@ class CustomerService:
             statement = apply_metadata_clause(Customer, statement, metadata)
 
         if query is not None:
-            statement = statement.where(
-                or_(
-                    Customer.email.icontains(query, autoescape=True),
-                    Customer.name.icontains(query, autoescape=True),
-                    Customer._billing_name.icontains(query, autoescape=True),
-                    Customer.external_id.istartswith(query, autoescape=True),
-                )
-            )
+            statement = statement.where(repository.get_search_clause(query))
 
         if active is not None:
             statement = statement.where(repository.get_active_clause(active))
@@ -204,8 +201,10 @@ class CustomerService:
         org_ids = await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.customers_read
         )
-        statement = repository.get_statement_by_org_ids(org_ids).where(
-            Customer.id == id
+        statement = (
+            repository.get_statement_by_org_ids(org_ids)
+            .where(Customer.id == id)
+            .options(joinedload(Customer.organization))
         )
         return await repository.get_one_or_none(statement)
 
@@ -219,8 +218,10 @@ class CustomerService:
         org_ids = await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.customers_read
         )
-        statement = repository.get_statement_by_org_ids(org_ids).where(
-            Customer.external_id == external_id
+        statement = (
+            repository.get_statement_by_org_ids(org_ids)
+            .where(Customer.external_id == external_id)
+            .options(joinedload(Customer.organization))
         )
         return await repository.get_one_or_none(statement)
 
@@ -1002,16 +1003,20 @@ class CustomerService:
     ) -> CustomerState:
         # 👋 Whenever you change the state schema,
         # please also update the cache key with a version number.
-        cache_key = f"polar:customer_state:v8:{customer.id}"
+        cache_key = f"polar:customer_state:v9:{customer.id}"
 
         if cache:
             raw_state = await redis.get(cache_key)
             if raw_state is not None:
-                return _CustomerStateAdapter.validate_json(raw_state)
+                state = _CustomerStateAdapter.validate_json(raw_state)
+                await self._apply_reducer_units(session, redis, customer, state)
+                return state
 
         subscription_repository = SubscriptionRepository.from_session(session)
         customer.active_subscriptions = (
-            await subscription_repository.list_active_by_customer(customer.id)
+            await subscription_repository.list_active_by_customer(
+                customer.id, options=(joinedload(Subscription.product),)
+            )
         )
 
         benefit_grant_repository = BenefitGrantRepository.from_session(session)
@@ -1023,18 +1028,51 @@ class CustomerService:
 
         customer_meter_repository = CustomerMeterRepository.from_session(session)
         customer.active_meters = await customer_meter_repository.get_all_by_customer(
-            customer.id
+            customer.id,
+            options=(joinedload(CustomerMeter.meter),),
         )
 
         state = _CustomerStateAdapter.validate_python(customer, from_attributes=True)
 
+        # Cached with the stored units: live reducer units are applied on every read.
+        # Every API version reads this cache, so it keeps the fields of all of them.
+        with all_api_versions():
+            cached_state = state.model_dump_json()
         await redis.set(
             cache_key,
-            state.model_dump_json(),
+            cached_state,
             ex=int(timedelta(hours=1).total_seconds()),
         )
+        await self._apply_reducer_units(session, redis, customer, state)
 
         return state
+
+    async def _apply_reducer_units(
+        self,
+        session: AsyncReadSession,
+        redis: Redis,
+        customer: Customer,
+        state: CustomerState,
+    ) -> None:
+        if not customer.organization.is_reducer_billing_enabled:
+            return
+        if not state.active_meters:
+            return
+        units = await customer_meter_service.get_reducer_units(
+            session,
+            redis,
+            [(customer, meter.meter_id) for meter in state.active_meters],
+        )
+        if units is None:
+            return
+        for meter, (consumed, credited) in zip(state.active_meters, units, strict=True):
+            consumed_units = (
+                Decimal(str(meter.consumed_units)) if consumed is None else consumed
+            )
+            credited_units = meter.credited_units if credited is None else int(credited)
+            meter.consumed_units = float(consumed_units)
+            meter.credited_units = credited_units
+            meter.balance = float(credited_units - consumed_units)
 
     async def state_changed(
         self, session: AsyncSession, redis: Redis, customer: Customer

@@ -12,7 +12,7 @@ import { authenticatedClient } from '@/services/client'
 import { fakeHttp } from '@/utils/test-utils/http'
 import { fakeAuth } from '@/utils/test-utils/services'
 
-const applyUrl = 'https://sandbox-api.polar.sh/v1/config/apply?publish=false'
+const applyUrl = 'https://sandbox-api.polar.sh/v1/config/draft'
 
 const acme: ActiveOrganization = {
   id: 'org-1',
@@ -262,21 +262,6 @@ describe('apply', () => {
     expect(error.message).toBe('You do not have access to Acme')
     expect(error.hint).toBe(
       'The token needs the meters:write, products:write scopes.',
-    )
-  })
-
-  test('asks for the webhooks scope when the config declares webhooks', async () => {
-    api.routes[`POST ${applyUrl}`] = Response.json(
-      { error: 'NotPermitted', detail: 'Not permitted' },
-      { status: 403 },
-    )
-
-    const error = await failure(
-      run(await write(JSON.stringify({ meters: [], webhooks: [] }))),
-    )
-
-    expect(error.hint).toBe(
-      'The token needs the meters:write, webhooks:write scopes.',
     )
   })
 

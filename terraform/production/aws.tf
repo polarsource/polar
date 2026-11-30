@@ -205,6 +205,7 @@ data "aws_iam_policy_document" "s3_access" {
       "s3:GetObjectVersionAttributes",
       "s3:DeleteObject",
       "s3:DeleteObjectVersion",
+      "s3:AbortMultipartUpload",
     ]
     resources = [
       "arn:aws:s3:::${local.files_bucket_name}/*",
@@ -308,6 +309,18 @@ data "aws_iam_policy_document" "lambda_worker_deploy" {
       ) :
       "arn:aws:lambda:us-east-2:${data.aws_caller_identity.current.account_id}:function:${function_name}"
     ]
+  }
+
+  statement {
+    sid       = "UpdatePlanetScaleAuditLogCode"
+    actions   = ["lambda:UpdateFunctionCode"]
+    resources = [module.planetscale_audit_log.function_arn]
+  }
+
+  statement {
+    sid       = "UpdateRenderAuditLogCode"
+    actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunction"]
+    resources = [module.render_audit_log.function_arn]
   }
 }
 

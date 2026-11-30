@@ -1,10 +1,13 @@
 'use client'
 
 import revalidate from '@/app/actions'
+import { toast } from '@/components/Toast/use-toast'
 import {
   useCustomerClearPendingSubscriptionUpdate,
   useCustomerCancelSubscription,
+  usePortalAuthenticatedUser,
 } from '@/hooks/queries/customerPortal'
+import { hasBillingPermission } from '@/utils/customerPortal'
 import { Client, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Button } from '@polar-sh/orbit'
@@ -26,6 +29,8 @@ import { CustomerSubscriptionHeader } from './CustomerSubscriptionHeader'
 import UncancelSubscriptionButton from './UncancelSubscriptionButton'
 import {
   TrialBillingDetailsAlert,
+  TrialEndedAlert,
+  TrialEndedSubscriptionActions,
   TrialSubscriptionActions,
 } from './TrialSubscriptionActions'
 
@@ -55,6 +60,9 @@ const CustomerSubscriptionDetails = ({
     show: showBenefitGrantsModal,
   } = useModal()
 
+  const { data: authenticatedUser } = usePortalAuthenticatedUser(api)
+  const canManageBilling = hasBillingPermission(authenticatedUser)
+
   const cancelSubscription = useCustomerCancelSubscription(api)
 
   const isCanceled =
@@ -65,6 +73,7 @@ const CustomerSubscriptionDetails = ({
 
   const isPastDue = subscription.status === 'past_due'
   const isTrialing = subscription.status === 'trialing'
+  const isTrialEnded = subscription.status === 'trial_ended'
   const isPausingIndefinitely =
     (subscription.status === 'paused' || subscription.pause_at_period_end) &&
     !subscription.resumes_at
@@ -97,6 +106,7 @@ const CustomerSubscriptionDetails = ({
       {isTrialing && !isCanceled && (
         <TrialBillingDetailsAlert subscription={subscription} />
       )}
+      {isTrialEnded && <TrialEndedAlert subscription={subscription} />}
 
       <CustomerSubscriptionHeader subscription={subscription} />
 
@@ -117,14 +127,16 @@ const CustomerSubscriptionDetails = ({
             <Box as="span" color="text-primary">
               Scheduled change
             </Box>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowClearPendingUpdateModal(true)}
-              loading={clearPendingUpdate.isPending}
-            >
-              Cancel change
-            </Button>
+            {canManageBilling && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowClearPendingUpdateModal(true)}
+                loading={clearPendingUpdate.isPending}
+              >
+                Cancel change
+              </Button>
+            )}
           </Box>
           <PortalRows>
             <PendingUpdateRows
@@ -172,23 +184,35 @@ const CustomerSubscriptionDetails = ({
       />
 
       <Box columnGap="s" rowGap="s" flexWrap="wrap" justifyContent="end">
-        {isTrialing && !isCanceled ? (
-          <TrialSubscriptionActions
-            api={api}
-            subscription={subscription}
-            canChangePlan={showSubscriptionUpdates}
-            onChangePlan={() => setShowChangePlanModal(true)}
-          />
+        {isTrialEnded ? (
+          canManageBilling && (
+            <TrialEndedSubscriptionActions
+              api={api}
+              subscription={subscription}
+            />
+          )
+        ) : isTrialing && !isCanceled ? (
+          canManageBilling && (
+            <TrialSubscriptionActions
+              api={api}
+              subscription={subscription}
+              canChangePlan={showSubscriptionUpdates}
+              onChangePlan={() => setShowChangePlanModal(true)}
+            />
+          )
         ) : (
           <>
-            {showSubscriptionUpdates && !isCanceled && !isPastDue && (
-              <Button
-                onClick={() => setShowChangePlanModal(true)}
-                variant="secondary"
-              >
-                Change plan
-              </Button>
-            )}
+            {canManageBilling &&
+              showSubscriptionUpdates &&
+              !isCanceled &&
+              !isPastDue && (
+                <Button
+                  onClick={() => setShowChangePlanModal(true)}
+                  variant="secondary"
+                >
+                  Change plan
+                </Button>
+              )}
 
             {!isTrialing && (
               <>
@@ -216,14 +240,14 @@ const CustomerSubscriptionDetails = ({
               </>
             )}
 
-            {isPastDue && (
+            {canManageBilling && isPastDue && (
               <SubscriptionRetryPaymentButton
                 api={api}
                 subscription={subscription}
               />
             )}
 
-            {canUncancel && (
+            {canManageBilling && canUncancel && (
               <UncancelSubscriptionButton
                 api={api}
                 subscription={subscription}
@@ -277,7 +301,15 @@ const CustomerSubscriptionDetails = ({
         cancelText="Keep change"
         confirmText="Cancel change"
         onConfirm={async () => {
-          await clearPendingUpdate.mutateAsync(subscription.id)
+          try {
+            await clearPendingUpdate.mutateAsync(subscription.id)
+          } catch (error) {
+            toast({
+              title: 'Error',
+              description: `Failed to cancel the scheduled change: ${(error as Error).message}`,
+            })
+            return
+          }
           await revalidate(`customer_portal`)
           router.refresh()
         }}

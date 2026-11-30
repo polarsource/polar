@@ -8,9 +8,12 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from polar.kit.db.models.base import RecordModel
+from polar.kit.encryption import EncryptedString, EncryptedStringType
 from polar.kit.external_id import ExternalIDMixin
 from polar.kit.versioning import APIVersion, APIVersionType
 from polar.version import CURRENT_API_VERSION
+
+WEBHOOK_ENDPOINT_SECRET_CONTEXT = {"table": "webhook_endpoints", "column": "secret"}
 
 if TYPE_CHECKING:
     from .organization import Organization
@@ -99,7 +102,9 @@ class WebhookEndpoint(ExternalIDMixin, RecordModel):
     url: Mapped[str] = mapped_column(String, nullable=False)
     name: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
     format: Mapped[WebhookFormat] = mapped_column(String, nullable=False)
-    secret: Mapped[str] = mapped_column(String, nullable=False)
+    secret_encrypted: Mapped[EncryptedString] = mapped_column(
+        EncryptedStringType(WEBHOOK_ENDPOINT_SECRET_CONTEXT), nullable=False
+    )
     secret_generated_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True, default=None
     )
@@ -123,3 +128,12 @@ class WebhookEndpoint(ExternalIDMixin, RecordModel):
     @declared_attr
     def organization(cls) -> Mapped["Organization"]:
         return relationship("Organization", lazy="raise")
+
+    @classmethod
+    async def encrypt_secret(cls, id: UUID, secret: str) -> EncryptedString:
+        return await EncryptedString.encrypt(
+            secret, context={**WEBHOOK_ENDPOINT_SECRET_CONTEXT, "id": str(id)}
+        )
+
+    async def get_secret(self) -> str:
+        return await self.secret_encrypted.decrypt(id=str(self.id))

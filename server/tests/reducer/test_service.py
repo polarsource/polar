@@ -2132,11 +2132,125 @@ class TestGetCustomerMeterUnits:
             save_fixture, organization=organization, external_id="external"
         )
 
-        consumed_units, credited_units = await reducer_service.get_customer_meter_units(
-            session, redis, customer, meter.id
+        [
+            (consumed_units, credited_units)
+        ] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)]
         )
 
         assert consumed_units == expected
+
+    async def test_many_customer_meters(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        meter = await rollup_tokens(
+            save_fixture, session, redis, organization, SUM_TOKENS
+        )
+        meter_without_reducer = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=SUM_TOKENS,
+        )
+        customer = await create_customer(
+            save_fixture, organization=organization, external_id="external"
+        )
+        other_customer = await create_customer(
+            save_fixture,
+            organization=organization,
+            email="other@example.com",
+            external_id="other",
+        )
+
+        units = await reducer_service.get_customer_meter_units(
+            session,
+            redis,
+            [
+                (customer, meter.id),
+                (customer, meter_without_reducer.id),
+                (other_customer, meter.id),
+            ],
+        )
+
+        assert [consumed_units for consumed_units, _ in units] == [9, None, 0]
+
+    async def test_mixed_identities_resets_and_credits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        meter = await rollup_tokens(
+            save_fixture, session, redis, organization, SUM_TOKENS
+        )
+        await reducer_service.rollup(
+            session,
+            redis,
+            organization.id,
+            [
+                build_event(
+                    organization,
+                    timestamp=BUCKET_START - 2 * REDUCER_BUCKET_SIZE,
+                    customer_id=customer.id,
+                    external_customer_id=None,
+                    metadata={"tokens": 5},
+                )
+            ],
+        )
+        external_customer = await create_customer(
+            save_fixture,
+            organization=organization,
+            email="external@example.com",
+            external_id="external",
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=external_customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_reset,
+            timestamp=BUCKET_START - REDUCER_BUCKET_SIZE,
+            metadata={"meter_id": str(meter.id)},
+        )
+        credit_meter = await create_meter(
+            save_fixture, id=uuid.uuid4(), organization=organization
+        )
+        credit = await create_reducer(
+            save_fixture,
+            organization=organization,
+            meters=[credit_meter],
+            kind=ReducerKind.credit,
+        )
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=credit,
+                customer_id=customer.id,
+                bucket_start=BUCKET_START,
+                bucket_end=NEXT_BUCKET_START,
+                count=1,
+                sum=Decimal(10),
+            )
+        )
+
+        units = await reducer_service.get_customer_meter_units(
+            session,
+            redis,
+            [
+                (external_customer, meter.id),
+                (customer, meter.id),
+                (customer, credit_meter.id),
+                (external_customer, credit_meter.id),
+            ],
+        )
+
+        assert units == [(7, None), (5, None), (None, 10), (None, 0)]
 
     @pytest.mark.parametrize(
         ("since", "expected"),
@@ -2174,8 +2288,10 @@ class TestGetCustomerMeterUnits:
                 metadata={"meter_id": str(meter.id)},
             )
 
-        consumed_units, credited_units = await reducer_service.get_customer_meter_units(
-            session, redis, customer, meter.id
+        [
+            (consumed_units, credited_units)
+        ] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)]
         )
 
         assert consumed_units == expected
@@ -2253,8 +2369,10 @@ class TestGetCustomerMeterUnits:
                 )
             )
 
-        consumed_units, credited_units = await reducer_service.get_customer_meter_units(
-            session, redis, customer, meter.id
+        [
+            (consumed_units, credited_units)
+        ] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)]
         )
 
         assert consumed_units == expected
@@ -2273,8 +2391,10 @@ class TestGetCustomerMeterUnits:
             save_fixture, organization=organization, external_id="other"
         )
 
-        consumed_units, credited_units = await reducer_service.get_customer_meter_units(
-            session, redis, customer, meter.id
+        [
+            (consumed_units, credited_units)
+        ] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)]
         )
 
         assert consumed_units == 0
@@ -2294,12 +2414,105 @@ class TestGetCustomerMeterUnits:
         )
         await create_reducer(save_fixture, organization=organization, meters=[meter])
 
-        consumed_units, credited_units = await reducer_service.get_customer_meter_units(
-            session, redis, customer, meter.id
+        [
+            (consumed_units, credited_units)
+        ] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)]
         )
 
         assert consumed_units is None
         assert credited_units is None
+
+    async def test_unique_aggregation_with_credits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        await reducer_service.sync_meter(session, meter)
+        credit = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter.id, ReducerKind.credit
+        )
+        assert credit is not None
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=credit,
+                customer_id=customer.id,
+                bucket_start=BUCKET_START,
+                bucket_end=NEXT_BUCKET_START,
+                count=1,
+                sum=Decimal(15),
+            )
+        )
+
+        [
+            (consumed_units, credited_units)
+        ] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)]
+        )
+
+        assert consumed_units is None
+        assert credited_units == 15
+
+    async def test_many_meters_with_post_reset_usage_in_slot(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        meter_a = await rollup_tokens(
+            save_fixture, session, redis, organization, SUM_TOKENS
+        )
+        meter_b = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=CountAggregation(),
+        )
+        await reducer_service.sync_meter(session, meter_b)
+        customer = await create_customer(
+            save_fixture, organization=organization, external_id="external"
+        )
+        since = BUCKET_START + timedelta(seconds=20)
+        for meter in (meter_a, meter_b):
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                source=EventSource.system,
+                name=SystemEvent.meter_reset,
+                timestamp=since,
+                metadata={"meter_id": str(meter.id)},
+            )
+        event = await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="external",
+            timestamp=since + timedelta(seconds=10),
+            ingested_at=since + timedelta(seconds=10),
+            metadata={"tokens": 5},
+        )
+        await reducer_service.rollup(session, redis, organization.id, [event])
+
+        units = await reducer_service.get_customer_meter_units(
+            session,
+            redis,
+            [(customer, meter_b.id), (customer, meter_a.id)],
+        )
+
+        assert units == [
+            (Decimal(1), Decimal(0)),
+            (Decimal(5), None),
+        ]
 
     async def test_credits_since_latest_reset(
         self,
@@ -2343,8 +2556,10 @@ class TestGetCustomerMeterUnits:
                 )
             )
 
-        consumed_units, credited_units = await reducer_service.get_customer_meter_units(
-            session, redis, customer, meter.id
+        [
+            (consumed_units, credited_units)
+        ] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)]
         )
 
         assert consumed_units is None
@@ -2435,7 +2650,7 @@ class TestLogCustomerMeterComparison:
                 count=2, total=Decimal(11), minimum=Decimal(1), maximum=Decimal(10)
             )
 
-        async def get_legacy_usage() -> float:
+        async def get_legacy_usage() -> Decimal:
             raise AssertionError("legacy usage shouldn't be read again")
 
         async def get_usage_ingested_before(before: datetime) -> UsageSummary:
@@ -2456,7 +2671,8 @@ class TestLogCustomerMeterComparison:
         assert json.loads(cast(str, span.attributes["reducer"]))["late_events"] == 2
 
     @pytest.mark.parametrize(
-        ("legacy_usage_after", "match"), [(12.0, True), (9.0, True), (8.0, False)]
+        ("legacy_usage_after", "match"),
+        [(Decimal(12), True), (Decimal(9), True), (Decimal(8), False)],
     )
     async def test_bounds_usage_ingested_after_the_legacy_read(
         self,
@@ -2465,7 +2681,7 @@ class TestLogCustomerMeterComparison:
         session: AsyncSession,
         redis: Redis,
         organization: Organization,
-        legacy_usage_after: float,
+        legacy_usage_after: Decimal,
         match: bool,
     ) -> None:
         meter = await rollup_tokens(
@@ -2492,7 +2708,7 @@ class TestLogCustomerMeterComparison:
         async def get_late_usage() -> UsageSummary:
             return UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)
 
-        async def get_legacy_usage() -> float:
+        async def get_legacy_usage() -> Decimal:
             return legacy_usage_after
 
         async def get_usage_ingested_before(before: datetime) -> UsageSummary:
@@ -2558,8 +2774,8 @@ class TestLogCustomerMeterComparison:
                 count=1, total=Decimal(4), minimum=Decimal(4), maximum=Decimal(4)
             )
 
-        async def get_legacy_usage() -> float:
-            return 30.0
+        async def get_legacy_usage() -> Decimal:
+            return Decimal(30)
 
         async def get_usage_ingested_before(before: datetime) -> UsageSummary:
             assert before == reducer.created_at
@@ -2610,7 +2826,11 @@ class TestSyncMeter:
         await reducer_service.sync_meter(session, meter)
         await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis)
 
-        [(_, fields)] = await redis.xrange(f"outpost:changes:{meter.organization_id}")
+        [(_, fields)] = (
+            await redis.xrange(f"outpost:changes:{meter.organization_id}") or []
+        )
+
+        assert fields is not None
         assert json.loads(fields[b"event"]) == {"type": "configuration"}
 
     async def test_creates_usage_and_credit_reducers(

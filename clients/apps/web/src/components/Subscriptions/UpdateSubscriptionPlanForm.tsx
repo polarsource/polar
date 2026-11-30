@@ -127,7 +127,7 @@ export const UpdateSubscriptionPlanForm = ({
         rowGap="2xl"
         onSubmit={handleSubmit(onSubmit)}
       >
-        <UpdateSubscriptionSection title="Product">
+        <UpdateSubscriptionSection>
           <FormField
             control={control}
             name="product_id"
@@ -191,16 +191,7 @@ export const UpdateSubscriptionPlanForm = ({
               )}
             />
           )}
-          {selectedProduct && (
-            <UpdateSubscriptionProductWarning
-              subscription={subscription}
-              selectedProduct={selectedProduct}
-              trialOutcome={trialOutcome}
-            />
-          )}
-        </UpdateSubscriptionSection>
 
-        <UpdateSubscriptionSection title="Discount" divider>
           <SubscriptionDiscountField
             control={control}
             subscription={subscription}
@@ -218,6 +209,13 @@ export const UpdateSubscriptionPlanForm = ({
               newDiscountId={selectedDiscountId ?? null}
               trialOutcome={trialOutcome}
             />
+            {selectedProduct && (
+              <UpdateSubscriptionProductWarning
+                subscription={subscription}
+                selectedProduct={selectedProduct}
+                trialOutcome={trialOutcome}
+              />
+            )}
           </UpdateSubscriptionSection>
         )}
 

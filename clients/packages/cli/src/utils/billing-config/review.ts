@@ -4,8 +4,13 @@ import type {
   CatalogPlan,
   ConfigIssue,
   LoadedConfig,
+  PlanDraft,
   PlanResult,
 } from '@/schemas/BillingConfig'
+import {
+  conflictActions,
+  conflictWarning,
+} from '@/utils/billing-config/conflicts'
 import { record } from '@/utils/billing-config/describe'
 import { planTally } from '@/utils/billing-config/entries'
 import { formatProblems, plural } from '@/utils/billing-config/problems'
@@ -32,12 +37,67 @@ export const catalogChange = (
   { before, name }: CatalogPlan,
   dim: (text: string) => string = ui.dim,
 ) =>
-  `${before === null ? dim('none') : (before.name ?? dim('unnamed'))} ${dim('→')} ${name} ${dim('(draft)')}`
+  `${before === null ? dim('no live catalog') : `${before.name ?? dim('unnamed')} ${dim('(live)')}`} ${dim('→')} ${name} ${dim('(draft)')}`
 
 export const fixErrors = (issues: ReadonlyArray<ConfigIssue>) =>
-  `${ui.INDENT}Fix the ${errors(issues) === 1 ? 'error' : `${errors(issues)} errors`} above, then run ${ui.command('polar config plan')} again.`
+  `${ui.INDENT}Fix the ${errors(issues) === 1 ? 'error' : `${errors(issues)} errors`} above, then run ${ui.command('polar config validate')} again.`
 
-export const runApply = `${ui.INDENT}Run ${ui.command('polar config apply')} to apply it.`
+export const runDraft = `${ui.INDENT}Run ${ui.command('polar config draft')} to save it to the draft.`
+
+export const draftedChanges = (entries: ReadonlyArray<AppliedEntry>) =>
+  entries.filter((entry) => entry.action !== 'unchanged')
+
+const draftFact = (
+  file: string,
+  draft: PlanDraft,
+  entries: ReadonlyArray<AppliedEntry>,
+) => {
+  const changes = draftedChanges(entries).length > 0
+  if (draft.drift === null) return "There's an unpublished draft."
+  if (draft.drift.length > 0)
+    return 'The draft is missing some of these changes.'
+  return changes
+    ? 'These changes are saved in a draft.'
+    : `The draft matches ${file}.`
+}
+
+export const draftNote = (
+  file: string,
+  draft: PlanDraft,
+  entries: ReadonlyArray<AppliedEntry>,
+) => [draftFact(file, draft, entries)]
+
+const draftAction = (
+  file: string,
+  draft: PlanDraft,
+  entries: ReadonlyArray<AppliedEntry>,
+) => {
+  const save = ui.command('polar config draft')
+  const publish = ui.command('polar config publish')
+  if (draft.conflicts.length > 0) return conflictActions(file)
+  if (draft.drift?.length === 0) {
+    return [
+      `Run ${publish} to make ${draftedChanges(entries).length > 0 ? 'them' : 'it'} live.`,
+    ]
+  }
+  if (draftedChanges(entries).length > 0) {
+    return [`Run ${save}, then ${publish}.`]
+  }
+  return []
+}
+
+const indented = (lines: ReadonlyArray<string>) =>
+  lines.map((line) => `${ui.INDENT}${line}`).join('\n')
+
+export const draftNext = (
+  file: string,
+  draft: PlanDraft,
+  entries: ReadonlyArray<AppliedEntry>,
+) =>
+  indented([
+    ...(draft.conflicts.length > 0 ? [] : draftNote(file, draft, entries)),
+    ...draftAction(file, draft, entries),
+  ])
 
 export const unchanged = (entries: ReadonlyArray<AppliedEntry>) =>
   entries.every((entry) => entry.action === 'unchanged')
@@ -50,7 +110,6 @@ export const NOUNS = [
   ['custom_fields', 'custom field'],
   ['benefits', 'benefit'],
   ['products', 'product'],
-  ['webhooks', 'webhook'],
 ] as const
 
 export const counts = (input: unknown) => {
@@ -69,7 +128,7 @@ export const found = (config: LoadedConfig) => {
     ...(settings && Object.keys(settings).length > 0 ? ['settings'] : []),
     ...counts(config.input),
   ]
-  return all.length === 0 ? 'nothing to apply' : all.join(', ')
+  return all.length === 0 ? 'nothing to change' : all.join(', ')
 }
 
 const ENVIRONMENT_COLORS: Record<PolarEnvironment, (text: string) => string> = {
@@ -78,11 +137,17 @@ const ENVIRONMENT_COLORS: Record<PolarEnvironment, (text: string) => string> = {
   local: ui.dim,
 }
 
-export const section = (title: string, text: string) => [
-  ui.blank,
-  ui.heading(title),
-  ui.box(text),
-]
+export const section = (
+  title: string,
+  text: string,
+  tint?: (text: string) => string,
+) => [ui.blank, ui.heading(tint ? tint(title) : title), ui.box(text, tint)]
+
+export const conflictSection = (
+  config: LoadedConfig,
+  conflicts: ReadonlyArray<AppliedEntry>,
+  title = 'Conflict with the draft on Polar',
+) => section(title, conflictWarning(config, conflicts), ui.yellow)
 
 export const sections = (config: LoadedConfig, result: PlanResult) => [
   ...(result.entries.length > 0
@@ -116,5 +181,8 @@ export const overview = (
   )
 
 export const next = (text: string) => section('Next', text)
+
+export const conflictNext = (file: string) =>
+  next(indented(conflictActions(file)))
 
 export const nextOpen = () => [ui.blank, ui.heading('Next'), ui.boxTop()]

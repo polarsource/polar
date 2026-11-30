@@ -1,13 +1,15 @@
 import type { SpanExporter, ReadableSpan } from '@opentelemetry/sdk-trace-base'
 import { ExportResultCode, type ExportResult } from '@opentelemetry/core'
-import { Polar, type SDKOptions } from '@polar-sh/sdk'
-import type { EventCreateCustomer } from '@polar-sh/sdk/models/components/eventcreatecustomer.js'
-import type { EventCreateExternalCustomer } from '@polar-sh/sdk/models/components/eventcreateexternalcustomer.js'
-import type { EventMetadataInput } from '@polar-sh/sdk/models/components/eventmetadatainput.js'
+import type { Metering } from '@polar-sh/sdk/metering'
+import {
+  Ingestion,
+  type IngestionEvent,
+  type IngestionTokenConfig,
+} from '../ingestion'
 
 const convertAttributesToMetadata = (
   attributes: ReadableSpan['attributes'],
-): Record<string, EventMetadataInput> => {
+): Record<string, string | number | boolean> => {
   return Object.entries(attributes).reduce(
     (acc, [key, value]) => {
       if (typeof value === 'string') {
@@ -22,36 +24,34 @@ const convertAttributesToMetadata = (
 
       return acc
     },
-    {} as Record<string, EventMetadataInput>,
+    {} as Record<string, string | number | boolean>,
   )
 }
 
 const customerIdKey = 'customerId' as const
 const externalCustomerIdKey = 'externalCustomerId' as const
 
-const convertSpanToPolarEvent = (
-  span: ReadableSpan,
-): (EventCreateCustomer | EventCreateExternalCustomer) | null => {
+const convertSpanToPolarEvent = (span: ReadableSpan): IngestionEvent | null => {
   const customerId = span.attributes[customerIdKey]
   const externalCustomerId = span.attributes[externalCustomerIdKey]
 
   if (customerId && typeof customerId === 'string') {
     return {
       name: span.name,
-      customerId,
+      customer_id: customerId,
       metadata: convertAttributesToMetadata(span.attributes),
-      parentId: span.parentSpanContext?.spanId,
-      externalId: span.spanContext().spanId,
+      parent_id: span.parentSpanContext?.spanId,
+      external_id: span.spanContext().spanId,
     }
   }
 
   if (externalCustomerId && typeof externalCustomerId === 'string') {
     return {
       name: span.name,
-      externalCustomerId,
+      external_customer_id: externalCustomerId,
       metadata: convertAttributesToMetadata(span.attributes),
-      parentId: span.parentSpanContext?.spanId,
-      externalId: span.spanContext().spanId,
+      parent_id: span.parentSpanContext?.spanId,
+      external_id: span.spanContext().spanId,
     }
   }
 
@@ -59,7 +59,17 @@ const convertSpanToPolarEvent = (
 }
 
 export class PolarTraceExporter implements SpanExporter {
-  constructor(private options: SDKOptions) {}
+  private ingest: (events: IngestionEvent[]) => Promise<unknown>
+  private metering?: Metering
+
+  constructor(options: IngestionTokenConfig | Metering) {
+    if ('track' in options) {
+      this.metering = options
+      this.ingest = Ingestion(options).ingest
+    } else {
+      this.ingest = Ingestion(options).ingest
+    }
+  }
 
   async export(
     spans: ReadableSpan[],
@@ -76,11 +86,7 @@ export class PolarTraceExporter implements SpanExporter {
         .map(convertSpanToPolarEvent)
         .filter((event) => event !== null)
 
-      const polar = new Polar(this.options)
-
-      await polar.events.ingest({
-        events: payload,
-      })
+      await this.ingest(payload)
 
       resultCallback({ code: ExportResultCode.SUCCESS })
     } catch (err) {
@@ -88,7 +94,11 @@ export class PolarTraceExporter implements SpanExporter {
     }
   }
 
+  async forceFlush() {
+    await this.metering?.flush()
+  }
+
   shutdown() {
-    return Promise.resolve()
+    return this.forceFlush()
   }
 }

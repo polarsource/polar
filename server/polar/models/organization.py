@@ -15,6 +15,7 @@ from typing import (
 from urllib.parse import urlparse
 from uuid import UUID
 
+from pydantic import Field
 from pydantic.json_schema import WithJsonSchema
 from sqlalchemy import (
     TIMESTAMP,
@@ -49,6 +50,8 @@ from polar.exceptions import PolarError
 from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.models import RateLimitGroupMixin, RecordModel
 from polar.kit.extensions.sqlalchemy import StringEnum
+from polar.kit.versioning import Version
+from polar.version import V2027_01
 
 from .account import Account
 
@@ -87,6 +90,9 @@ class OrganizationDetails(TypedDict, total=False):
     previous_annual_revenue: int
 
 
+DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD = 14
+
+
 class OrganizationSubscriptionSettings(TypedDict):
     allow_multiple_subscriptions: bool
     proration_behavior: (
@@ -103,6 +109,9 @@ class OrganizationSubscriptionSettings(TypedDict):
         | AutoProrationBehavior
     )
     benefit_revocation_grace_period: int
+    trial_ended_reactivation_period: Annotated[
+        NotRequired[int], Field(ge=0), Version(starting_from=V2027_01)
+    ]
     prevent_trial_abuse: bool
     # Legacy - to be removed separately
     allow_customer_updates: bool
@@ -114,6 +123,7 @@ def _default_subscription_settings() -> OrganizationSubscriptionSettings:
         "allow_customer_updates": True,
         "proration_behavior": SubscriptionProrationBehavior.prorate,
         "benefit_revocation_grace_period": 0,
+        "trial_ended_reactivation_period": DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD,
         "prevent_trial_abuse": False,
     }
 
@@ -770,16 +780,8 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return self.feature_settings.get("config_as_code_enabled", False)
 
     @property
-    def is_staged_events_ingest_enabled(self) -> bool:
-        return self.feature_settings.get("staged_events_ingest_enabled", False)
-
-    @property
     def is_reducer_billing_enabled(self) -> bool:
         return self.feature_settings.get("reducer_billing_enabled", False)
-
-    @property
-    def is_lemon_squeezy_migration_enabled(self) -> bool:
-        return self.feature_settings.get("lemon_squeezy_migration_enabled", False)
 
     products_limit: Mapped[int] = mapped_column(
         Integer,
@@ -950,6 +952,12 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return self.subscription_settings["benefit_revocation_grace_period"]
 
     @property
+    def trial_ended_reactivation_period(self) -> int:
+        return self.subscription_settings.get(
+            "trial_ended_reactivation_period", DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD
+        )
+
+    @property
     def prevent_trial_abuse(self) -> bool:
         return self.subscription_settings.get("prevent_trial_abuse", False)
 
@@ -978,6 +986,16 @@ class Organization(RateLimitGroupMixin, RecordModel):
     @property
     def customer_portal_subscription_pause(self) -> bool:
         return self.customer_portal_settings.get("subscription", {}).get("pause", False)
+
+    @property
+    def customer_portal_usage_show(self) -> bool:
+        return self.customer_portal_settings.get("usage", {}).get("show", True)
+
+    @property
+    def customer_portal_customer_allow_email_change(self) -> bool:
+        return self.customer_portal_settings.get("customer", {}).get(
+            "allow_email_change", False
+        )
 
     @property
     def checkout_require_3ds(self) -> bool:

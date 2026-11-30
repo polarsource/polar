@@ -1,6 +1,8 @@
 import { DraftVersionBanner } from '@/components/Products/DraftVersionBanner'
-import { formatPublishedAt } from '@/components/Products/ProductPage/ProductVersionBanner'
-import { useIsManagedAsCode } from '@/hooks/permissions'
+import {
+  formatPublishedAt,
+  RemovedItemBanner,
+} from '@/components/Products/ProductPage/ProductVersionBanner'
 import { useCatalog, useLiveCatalog } from '@/hooks/queries/catalogs'
 import { useMeters } from '@/hooks/queries/meters'
 import { schemas } from '@polar-sh/client'
@@ -15,7 +17,8 @@ export const MeterVersionBanner = ({
   organization: schemas['Organization']
   meter: schemas['Meter']
 }) => {
-  const managedAsCode = useIsManagedAsCode(organization.id)
+  const managedAsCode =
+    organization.feature_settings?.config_as_code_enabled ?? false
   const { data: catalog } = useCatalog(managedAsCode ? meter.catalog_id : null)
 
   if (
@@ -62,6 +65,7 @@ const NonCurrentMeterBanner = ({
     return (
       <DraftVersionBanner
         organization={organization}
+        resource="meter"
         draftId={catalog.id}
         currentHref={currentHref}
       />
@@ -69,7 +73,13 @@ const NonCurrentMeterBanner = ({
   }
 
   if (!currentHref) {
-    return null
+    return currentMeters ? (
+      <RemovedItemBanner
+        organization={organization}
+        resource="meter"
+        externalId={externalId}
+      />
+    ) : null
   }
 
   return (

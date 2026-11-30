@@ -6,6 +6,7 @@ from dateutil.relativedelta import relativedelta
 from httpx2 import AsyncClient
 
 from polar.auth.models import AuthSubject
+from polar.auth.permission import PERMISSION_DENIED_MESSAGE, OrganizationPermission
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.strategies.license_keys.schemas import (
     BenefitLicenseKeyActivationCreateProperties,
@@ -19,12 +20,14 @@ from polar.license_key.service import license_key as license_key_service
 from polar.models import (
     Customer,
     LicenseKey,
+    LicenseKeyActivation,
     Organization,
     Product,
     User,
     UserOrganization,
 )
 from polar.models.license_key import LicenseKeyStatus
+from polar.models.user_organization import OrganizationRole
 from polar.postgres import AsyncSession
 from polar.redis import Redis
 from polar.version import V2026_04, V2026_10, V2027_01
@@ -746,6 +749,34 @@ class TestCustomerUpdateGrant:
 
 
 @pytest.fixture
+async def license_key_external_ids(
+    session: AsyncSession,
+    redis: Redis,
+    save_fixture: SaveFixture,
+    organization: Organization,
+    product: Product,
+    customer: Customer,
+) -> LicenseKey:
+    customer.external_id = "usr_1337"
+    await save_fixture(customer)
+    benefit, granted = await TestLicenseKey.create_benefit_and_grant(
+        session,
+        redis,
+        save_fixture,
+        customer=customer,
+        organization=organization,
+        product=product,
+        properties=BenefitLicenseKeysCreateProperties(prefix="testing"),
+    )
+    benefit.external_id = "pro_license"
+    await save_fixture(benefit)
+    repository = LicenseKeyRepository.from_session(session)
+    lk = await repository.get_by_id(UUID(granted["license_key_id"]))
+    assert lk is not None
+    return lk
+
+
+@pytest.fixture
 async def license_key_organization_second(
     session: AsyncSession,
     redis: Redis,
@@ -1120,6 +1151,116 @@ class TestValidateLicenseKey:
         assert data["order_id"] == str(order.id)
         assert data["order"]["id"] == str(order.id)
 
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_external_ids(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        license_key_external_ids: LicenseKey,
+    ) -> None:
+        response = await client.post(
+            "/v1/license-keys/validate",
+            json={
+                "key": license_key_external_ids.key,
+                "organization_id": str(license_key_external_ids.organization_id),
+                "external_benefit_id": "pro_license",
+                "external_customer_id": "usr_1337",
+            },
+        )
+
+        assert response.status_code == 200
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        "references",
+        [
+            {"external_benefit_id": "other_license"},
+            {"external_customer_id": "usr_other"},
+        ],
+    )
+    async def test_external_ids_mismatch(
+        self,
+        references: dict[str, str],
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        license_key_external_ids: LicenseKey,
+    ) -> None:
+        response = await client.post(
+            "/v1/license-keys/validate",
+            json={
+                "key": license_key_external_ids.key,
+                "organization_id": str(license_key_external_ids.organization_id),
+                **references,
+            },
+        )
+
+        assert response.status_code == 404
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_external_and_polar_ids(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        license_key_external_ids: LicenseKey,
+    ) -> None:
+        response = await client.post(
+            "/v1/license-keys/validate",
+            json={
+                "key": license_key_external_ids.key,
+                "organization_id": str(license_key_external_ids.organization_id),
+                "benefit_id": str(license_key_external_ids.benefit_id),
+                "external_benefit_id": "pro_license",
+            },
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("api_version", "expected_status_code"),
+        [(V2026_10, 200), (V2027_01, 422)],
+    )
+    async def test_null_references(
+        self,
+        api_version: APIVersion,
+        expected_status_code: int,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        license_key_external_ids: LicenseKey,
+    ) -> None:
+        response = await client.post(
+            "/v1/license-keys/validate",
+            json={
+                "key": license_key_external_ids.key,
+                "organization_id": str(license_key_external_ids.organization_id),
+                "activation_id": None,
+                "benefit_id": None,
+                "customer_id": None,
+                "increment_usage": None,
+            },
+            headers={"Polar-Version": str(api_version)},
+        )
+
+        assert response.status_code == expected_status_code
+
+    @pytest.mark.api_version(V2027_01)
+    async def test_customer_portal_external_ids_mismatch(
+        self, client: AsyncClient, license_key_external_ids: LicenseKey
+    ) -> None:
+        response = await client.post(
+            "/v1/customer-portal/license-keys/validate",
+            json={
+                "key": license_key_external_ids.key,
+                "organization_id": str(license_key_external_ids.organization_id),
+                "external_customer_id": "usr_other",
+            },
+        )
+
+        assert response.status_code == 404
+
 
 @pytest.mark.anyio
 class TestActivateLicenseKey:
@@ -1187,6 +1328,55 @@ class TestActivateLicenseKey:
         assert response.status_code == 200
         assert response.json()["license_key"]["subscription"] is not None
 
+    @pytest.mark.auth
+    async def test_finance_role_forbidden(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        user_organization.role = OrganizationRole.finance
+        await save_fixture(user_organization)
+
+        _, granted = await TestLicenseKey.create_benefit_and_grant(
+            session,
+            redis,
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            product=product,
+            properties=BenefitLicenseKeysCreateProperties(
+                prefix="testing",
+                activations=BenefitLicenseKeyActivationCreateProperties(
+                    limit=2, enable_customer_admin=True
+                ),
+            ),
+        )
+        repository = LicenseKeyRepository.from_session(session)
+        lk = await repository.get_by_id(UUID(granted["license_key_id"]))
+        assert lk is not None
+
+        response = await client.post(
+            "/v1/license-keys/activate",
+            json={
+                "key": lk.key,
+                "organization_id": str(organization.id),
+                "label": "finance activation",
+            },
+        )
+
+        assert response.status_code == 403
+        assert (
+            response.json()["detail"]
+            == PERMISSION_DENIED_MESSAGE[OrganizationPermission.products_manage]
+        )
+        assert await license_key_service.get_activation_count(session, lk) == 0
+
 
 @pytest.mark.anyio
 class TestDeactivateLicenseKey:
@@ -1212,6 +1402,116 @@ class TestDeactivateLicenseKey:
         )
 
         assert response.status_code == 404
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
+    async def test_deactivate(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        _, granted = await TestLicenseKey.create_benefit_and_grant(
+            session,
+            redis,
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            product=product,
+            properties=BenefitLicenseKeysCreateProperties(
+                prefix="testing",
+                activations=BenefitLicenseKeyActivationCreateProperties(
+                    limit=2, enable_customer_admin=True
+                ),
+            ),
+        )
+        repository = LicenseKeyRepository.from_session(session)
+        lk = await repository.get_by_id(UUID(granted["license_key_id"]))
+        assert lk is not None
+
+        activation = LicenseKeyActivation(
+            license_key=lk,
+            label="test activation",
+            conditions={},
+            meta={},
+        )
+        await save_fixture(activation)
+
+        response = await client.post(
+            "/v1/license-keys/deactivate",
+            json={
+                "key": lk.key,
+                "organization_id": str(organization.id),
+                "activation_id": str(activation.id),
+            },
+        )
+
+        assert response.status_code == 204
+        assert await license_key_service.get_activation_count(session, lk) == 0
+
+    @pytest.mark.auth
+    async def test_finance_role_forbidden(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        user_organization.role = OrganizationRole.finance
+        await save_fixture(user_organization)
+
+        _, granted = await TestLicenseKey.create_benefit_and_grant(
+            session,
+            redis,
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            product=product,
+            properties=BenefitLicenseKeysCreateProperties(
+                prefix="testing",
+                activations=BenefitLicenseKeyActivationCreateProperties(
+                    limit=2, enable_customer_admin=True
+                ),
+            ),
+        )
+        repository = LicenseKeyRepository.from_session(session)
+        lk = await repository.get_by_id(UUID(granted["license_key_id"]))
+        assert lk is not None
+
+        activation = LicenseKeyActivation(
+            license_key=lk,
+            label="existing activation",
+            conditions={},
+            meta={},
+        )
+        await save_fixture(activation)
+
+        response = await client.post(
+            "/v1/license-keys/deactivate",
+            json={
+                "key": lk.key,
+                "organization_id": str(organization.id),
+                "activation_id": str(activation.id),
+            },
+        )
+
+        assert response.status_code == 403
+        assert (
+            response.json()["detail"]
+            == PERMISSION_DENIED_MESSAGE[OrganizationPermission.products_manage]
+        )
+        assert await license_key_service.get_activation_count(session, lk) == 1
 
 
 @pytest.mark.anyio

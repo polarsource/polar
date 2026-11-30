@@ -17,6 +17,7 @@ import { confirm as confirmed, configFile as file, org } from '@/utils/flags'
 import { Output } from '@/utils/output'
 import { withProgress } from '@/utils/progress'
 import { interactive } from '@/utils/prompt'
+import { fileStatusUsage } from '@/utils/billing-config/usage'
 import * as ui from '@/utils/ui'
 
 const reason = (entry: PruneEntry) =>
@@ -114,23 +115,25 @@ const render = (
   organization: ActiveOrganization,
   entries: ReadonlyArray<PruneEntry>,
   removed: boolean,
-) =>
-  removed
-    ? [
-        ui.blank,
-        ui.success(
-          `${config.file}: ${plural(entries.filter(removable).length, 'entry', 'entries')} removed, nothing changed on Polar`,
-        ),
-      ]
-    : [
-        ...report(organization, entries),
-        ui.blank,
-        ui.success(
-          entries.length === 0
-            ? `No deprecated entries in ${config.file}`
-            : 'Nothing to remove',
-        ),
-      ]
+) => {
+  if (removed) {
+    return [
+      ui.blank,
+      ui.success(
+        `${config.file}: ${plural(entries.filter(removable).length, 'entry', 'entries')} removed, nothing changed on Polar`,
+      ),
+    ]
+  }
+  return [
+    ...report(organization, entries),
+    ui.blank,
+    ui.success(
+      entries.length === 0
+        ? `No deprecated entries in ${config.file}`
+        : 'Nothing to remove',
+    ),
+  ]
+}
 
 export const prune = Command.make('prune', { file, org, confirmed }).pipe(
   Command.withDescription(
@@ -215,5 +218,7 @@ export const prune = Command.make('prune', { file, org, confirmed }).pipe(
       entries,
       removed,
     }),
+    telemetry: ({ config, removed }) =>
+      fileStatusUsage(config.file, removed ? 'removed' : 'nothing_removed'),
   }),
 )

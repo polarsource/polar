@@ -2,6 +2,7 @@ import type { ActiveOrganization } from '@/schemas/Auth'
 import type {
   AppliedEntry,
   LoadedConfig,
+  PlanCatalogs,
   PlanResult,
 } from '@/schemas/BillingConfig'
 import { isSet, name } from '@/utils/billing-config/describe'
@@ -13,9 +14,13 @@ import {
   valueLines,
 } from '@/utils/billing-config/entries'
 import { formatProblems } from '@/utils/billing-config/problems'
-import { catalogChange, errors, unchanged } from '@/utils/billing-config/review'
+import {
+  catalogChange,
+  draftNote,
+  errors,
+  unchanged,
+} from '@/utils/billing-config/review'
 import { shownDiff, usedMeters } from '@/utils/billing-config/sentences'
-import { documents } from '@/utils/billing-config/tree'
 
 const HEADINGS: Record<string, string> = {
   settings: 'Settings',
@@ -60,9 +65,43 @@ const valueRows = (
 const ids = (input: unknown): string[] =>
   Array.isArray(input) ? input.map((id) => name(id)) : []
 
+const ENTRY_MARKS: Record<AppliedEntry['action'], string> = {
+  created: '+',
+  removed: '-',
+  updated: ' ',
+  unchanged: ' ',
+}
+
+const changeRows = (
+  {
+    field,
+    before,
+    after,
+  }: { field: string; before?: unknown; after?: unknown },
+  created: boolean,
+  width: number,
+) => {
+  const inline =
+    created ||
+    !isSet(before) ||
+    !isSet(after) ||
+    (single(before) && single(after))
+  if (!inline) {
+    return [
+      `    ${field}`,
+      ...lineDiff(valueLines(before), valueLines(after)).map(
+        ({ mark, line }) => `${mark}     ${line}`,
+      ),
+    ]
+  }
+  return [
+    ...(!created && isSet(before) ? valueRows('-', width, field, before) : []),
+    ...(isSet(after) ? valueRows('+', width, field, after) : []),
+  ]
+}
+
 const entryLines = (
   entry: AppliedEntry,
-  document: unknown,
   updated: { benefits: ReadonlySet<string>; meters: ReadonlySet<string> },
 ) => {
   const { section, id, action, diff } = entry
@@ -81,7 +120,7 @@ const entryLines = (
     shownDiff(
       section,
       sameIds ? diff.filter(({ field }) => field !== 'benefits') : diff,
-      document,
+      undefined,
     ),
     section,
   )
@@ -92,25 +131,8 @@ const entryLines = (
       .map(({ field }) => field.length),
   )
   return [
-    `${created ? '+' : action === 'removed' ? '-' : ' '} ${name(id)}`,
-    ...changes.flatMap(({ field, before, after }) =>
-      created ||
-      !isSet(before) ||
-      !isSet(after) ||
-      (single(before) && single(after))
-        ? [
-            ...(!created && isSet(before)
-              ? valueRows('-', width, field, before)
-              : []),
-            ...(isSet(after) ? valueRows('+', width, field, after) : []),
-          ]
-        : [
-            `    ${field}`,
-            ...lineDiff(valueLines(before), valueLines(after)).map(
-              ({ mark, line }) => `${mark}     ${line}`,
-            ),
-          ],
-    ),
+    `${ENTRY_MARKS[action]} ${name(id)}`,
+    ...changes.flatMap((change) => changeRows(change, created, width)),
     ...usedMeters(entry, 'after')
       .filter((id) => updated.meters.has(id))
       .map((id) => `    meter  ${id} (updated)`),
@@ -118,16 +140,32 @@ const entryLines = (
   ]
 }
 
+const pendingDraft = (
+  config: LoadedConfig,
+  { entries }: PlanResult,
+  catalogs: PlanCatalogs | undefined,
+) =>
+  catalogs?.draft
+    ? `\n>\n> ${escape(plain(draftNote(config.file, catalogs.draft, entries).join(' ')))}`
+    : ''
+
+const conflicted = (catalogs: PlanCatalogs | undefined) =>
+  (catalogs?.draft?.conflicts.length ?? 0) > 0
+
 const callout = (
   config: LoadedConfig,
   organization: ActiveOrganization,
   result: PlanResult,
+  catalogs: PlanCatalogs | undefined,
 ) => {
   const where = `**${escape(organization.name)}** in ${organization.environment}`
   if (errors(result.issues) > 0) {
-    return `> [!CAUTION]\n> \`${config.file}\` can't be applied to ${where}. Fix the errors below first.`
+    return `> [!CAUTION]\n> \`${config.file}\` can't be saved to the draft of ${where}. Fix the errors below first.`
   }
-  return `> [!NOTE]\n> Applying the config in this pull request changes billing for ${where}. Review every change below before it's applied.`
+  if (conflicted(catalogs)) {
+    return `> [!WARNING]\n> The unpublished draft of ${where} has changes this config doesn't. \`polar config draft\` stops until they are in the file or discarded with \`--force\`.`
+  }
+  return `> [!NOTE]\n> Publishing the config in this pull request changes billing for ${where}. Review every change below before it's published.${pendingDraft(config, result, catalogs)}`
 }
 
 const metadata = (
@@ -160,47 +198,47 @@ export const planMarkdown = (
   config: LoadedConfig,
   organization: ActiveOrganization,
   result: PlanResult,
-) =>
-  unchanged(result.entries) && errors(result.issues) === 0
-    ? undefined
-    : [
-        '## Polar billing plan updated',
-        callout(config, organization, result),
-        metadata(config, organization, result),
-        ...[
-          ...new Set([
-            ...Object.keys(HEADINGS),
-            ...result.entries.map(({ section }) => section),
-          ]),
-        ].flatMap((section) => {
-          const webhooks = documents(config.input, 'webhooks')
-          const changed = result.entries.filter(
-            (entry) =>
-              entry.section === section && entry.action !== 'unchanged',
-          )
-          return changed.length === 0
-            ? []
-            : [
-                `#### ${escape(heading(section))}`,
-                codeBlock(
-                  plain(
-                    changed
-                      .flatMap((entry) =>
-                        entryLines(entry, webhooks.get(name(entry.id)), {
-                          benefits: updatedIds(result.entries, 'benefits'),
-                          meters: updatedIds(result.entries, 'meters'),
-                        }),
-                      )
-                      .join('\n'),
-                  ),
-                  'diff',
-                ),
-              ]
-        }),
-        ...(result.issues.length > 0
-          ? [
-              '#### Problems',
-              codeBlock(plain(formatProblems(config, result.issues))),
-            ]
-          : []),
-      ].join('\n\n')
+  catalogs?: PlanCatalogs,
+) => {
+  const nothingToSay =
+    unchanged(result.entries) &&
+    errors(result.issues) === 0 &&
+    !conflicted(catalogs)
+  if (nothingToSay) return undefined
+  const updated = {
+    benefits: updatedIds(result.entries, 'benefits'),
+    meters: updatedIds(result.entries, 'meters'),
+  }
+  const sections = [
+    ...new Set([
+      ...Object.keys(HEADINGS),
+      ...result.entries.map(({ section }) => section),
+    ]),
+  ].flatMap((section) => {
+    const changed = result.entries.filter(
+      (entry) => entry.section === section && entry.action !== 'unchanged',
+    )
+    if (changed.length === 0) return []
+    return [
+      `#### ${escape(heading(section))}`,
+      codeBlock(
+        plain(
+          changed.flatMap((entry) => entryLines(entry, updated)).join('\n'),
+        ),
+        'diff',
+      ),
+    ]
+  })
+  return [
+    '## Polar billing config changed',
+    callout(config, organization, result, catalogs),
+    metadata(config, organization, result),
+    ...sections,
+    ...(result.issues.length > 0
+      ? [
+          '#### Problems',
+          codeBlock(plain(formatProblems(config, result.issues))),
+        ]
+      : []),
+  ].join('\n\n')
+}

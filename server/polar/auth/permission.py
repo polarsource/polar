@@ -32,6 +32,10 @@ class OrganizationPermission(StrEnum):
     products_read = "products:read"
     products_manage = "products:manage"
 
+    # Catalog — publishing a draft catalog or a config makes its products,
+    # prices and settings live for new sales. Granted to admins and owners.
+    catalog_publish = "catalog:publish"
+
     # Custom fields.
     custom_fields_read = "custom_fields:read"
     custom_fields_manage = "custom_fields:manage"
@@ -53,14 +57,15 @@ class OrganizationPermission(StrEnum):
     # `analytics:read` / `analytics:manage`.
     events_ingest = "events:ingest"
 
-    # Finance — read access is also granted to the finance role; management is
-    # reserved for admins and owners.
+    # Finance — `finance:read` is granted to the finance, admin and owner roles;
+    # `finance:manage` only to admins and owners.
     finance_read = "finance:read"
     finance_manage = "finance:manage"
 
 
-_ADMIN_ONLY: set[OrganizationPermission] = {
+_ADMIN_PERMISSIONS: set[OrganizationPermission] = {
     OrganizationPermission.organization_manage,
+    OrganizationPermission.catalog_publish,
     OrganizationPermission.members_manage,
     OrganizationPermission.finance_read,
     OrganizationPermission.finance_manage,
@@ -82,6 +87,7 @@ _MEMBER_PERMISSIONS: set[OrganizationPermission] = {
 }
 
 _FINANCE_PERMISSIONS: set[OrganizationPermission] = {
+    OrganizationPermission.members_read,
     OrganizationPermission.sales_read,
     OrganizationPermission.sales_manage,
     OrganizationPermission.finance_read,
@@ -93,8 +99,8 @@ _FINANCE_PERMISSIONS: set[OrganizationPermission] = {
 
 ROLE_PERMISSIONS: dict[OrganizationRole, set[OrganizationPermission]] = {
     OrganizationRole.member: _MEMBER_PERMISSIONS,
-    OrganizationRole.admin: _MEMBER_PERMISSIONS | _ADMIN_ONLY,
-    OrganizationRole.owner: _MEMBER_PERMISSIONS | _ADMIN_ONLY,
+    OrganizationRole.admin: _MEMBER_PERMISSIONS | _ADMIN_PERMISSIONS,
+    OrganizationRole.owner: _MEMBER_PERMISSIONS | _ADMIN_PERMISSIONS,
     OrganizationRole.finance: _FINANCE_PERMISSIONS,
 }
 
@@ -104,6 +110,7 @@ ROLE_PERMISSIONS: dict[OrganizationRole, set[OrganizationPermission]] = {
 # subscriptions, which stay closed because their routes don't list `Agent`.
 AGENT_PERMISSIONS: set[OrganizationPermission] = {
     OrganizationPermission.organization_manage,
+    OrganizationPermission.catalog_publish,
     OrganizationPermission.products_read,
     OrganizationPermission.products_manage,
     OrganizationPermission.sales_read,
@@ -119,6 +126,7 @@ PERMISSION_DENIED_MESSAGE: dict[OrganizationPermission, str] = {
     OrganizationPermission.members_manage: "You don't have permission to manage members",
     OrganizationPermission.products_read: "You don't have permission to view products",
     OrganizationPermission.products_manage: "You don't have permission to manage products",
+    OrganizationPermission.catalog_publish: "You don't have permission to publish the catalog",
     OrganizationPermission.custom_fields_read: "You don't have permission to view custom fields",
     OrganizationPermission.custom_fields_manage: "You don't have permission to manage custom fields",
     OrganizationPermission.customers_read: "You don't have permission to view customers",

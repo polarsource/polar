@@ -15,6 +15,7 @@ import {
   ShoppingBagOutlined,
   ShoppingCart,
   SpaceDashboardOutlined,
+  TextCursorInput,
   TrendingUpFilled as TrendingUp,
   TuneOutlined,
 } from '@polar-sh/orbit/icons'
@@ -174,7 +175,7 @@ const generalRoutesList = (org?: schemas['Organization']): Route[] => [
   },
   {
     id: 'new-products',
-    title: 'Products',
+    title: 'Catalog',
     icon: <HiveOutlined fontSize="inherit" />,
     link: `/dashboard/${org?.slug}/products`,
     checkIsActive: (currentRoute: string): boolean => {
@@ -186,7 +187,7 @@ const generalRoutesList = (org?: schemas['Organization']): Route[] => [
     ) : undefined,
     subs: [
       {
-        title: 'Catalogue',
+        title: 'Products',
         link: `/dashboard/${org?.slug}/products`,
         icon: <HiveOutlined fontSize="inherit" />,
       },
@@ -209,6 +210,11 @@ const generalRoutesList = (org?: schemas['Organization']): Route[] => [
         title: 'Meters',
         link: `/dashboard/${org?.slug}/products/meters`,
         icon: <DonutLargeOutlined fontSize="inherit" />,
+      },
+      {
+        title: 'Custom Fields',
+        link: `/dashboard/${org?.slug}/products/custom-fields`,
+        icon: <TextCursorInput size="1em" />,
       },
     ],
   },

@@ -10,12 +10,15 @@ from polar.merchant_migration.adapters.lemon_squeezy import (
     LemonSqueezyAdapter,
     LemonSqueezyStoreNotFound,
     LemonSqueezyStoreRequired,
+    _description,
 )
 from polar.merchant_migration.canonical import (
     CanonicalCustomer,
     CanonicalDiscount,
     CanonicalDiscountDuration,
     CanonicalDiscountType,
+    CanonicalLicenseKey,
+    CanonicalLicenseKeyActivation,
     CanonicalPaymentMethodType,
     CanonicalPricingScheme,
     CanonicalProduct,
@@ -83,12 +86,15 @@ def _subscription(**overrides: Any) -> dict[str, Any]:
             "billing_anchor": 15,
             "renews_at": "2026-12-15T00:00:00.000000Z",
             "ends_at": None,
+            "order_item_id": 80,
             "first_subscription_item": {"id": 1, "price_id": 21, "quantity": 1},
             "created_at": "2026-11-01T00:00:00.000000Z",
             **overrides,
         },
     }
 
+
+ORDER = {"type": "orders", "id": "70", "attributes": {"tax_inclusive": False}}
 
 ROUTES: dict[str, dict[str, Any]] = {
     "/v1/stores": _page([STORE]),
@@ -163,6 +169,7 @@ ROUTES: dict[str, dict[str, Any]] = {
                     "name": "Ada",
                     "email": "ada@example.com",
                     "country": "FR",
+                    "stripe_customer_id": "cus_ls_ada",
                 },
             }
         ]
@@ -180,11 +187,65 @@ ROUTES: dict[str, dict[str, Any]] = {
             }
         ]
     ),
-    "/v1/subscriptions": _page([_subscription(), _subscription(status="expired")]),
-    "/v1/orders": _page(
-        [{"type": "orders", "id": "70", "attributes": {"tax_inclusive": False}}]
+    "/v1/subscriptions": _page(
+        [_subscription(), _subscription(status="expired")], included=[ORDER]
+    ),
+    "/v1/subscription-invoices": _page([]),
+    "/v1/orders": _page([ORDER]),
+    "/v1/orders/70": {"data": ORDER},
+    "/v1/license-keys": _page(
+        [
+            {
+                "type": "license-keys",
+                "id": "60",
+                "attributes": {
+                    "order_item_id": 80,
+                    "key": "KEY-SUB",
+                    "status": "active",
+                },
+            },
+            {
+                "type": "license-keys",
+                "id": "61",
+                "attributes": {"order_item_id": 81, "key": "KEY-OFF", "disabled": True},
+            },
+        ]
     ),
 }
+
+
+def _renewal(
+    invoice_id: str, discount_total: int, created_at: str, **overrides: Any
+) -> dict[str, Any]:
+    return {
+        "type": "subscription-invoices",
+        "id": invoice_id,
+        "attributes": {
+            "subscription_id": 100,
+            "billing_reason": "renewal",
+            "status": "paid",
+            "discount_total": discount_total,
+            "created_at": created_at,
+            **overrides,
+        },
+    }
+
+
+ACTIVATION_ID = "16a12ab5-d7b7-442e-a2db-e9dfa14a05de"
+
+
+def _instance(
+    instance_id: str, license_key_id: int, identifier: str, name: str
+) -> dict[str, Any]:
+    return {
+        "type": "license-key-instances",
+        "id": instance_id,
+        "attributes": {
+            "license_key_id": license_key_id,
+            "identifier": identifier,
+            "name": name,
+        },
+    }
 
 
 def _adapter(
@@ -238,6 +299,7 @@ class TestExtract:
         [customer] = [r for r in records if isinstance(r, CanonicalCustomer)]
         assert customer.email == "ada@example.com"
         assert customer.country == "FR"
+        assert customer.stripe_customer_id == "cus_ls_ada"
 
         [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
         assert subscription.status == CanonicalSubscriptionStatus.active
@@ -250,6 +312,36 @@ class TestExtract:
         assert subscription.payment_method.last4 == "4242"
         assert subscription.price_tax_behavior == TaxBehavior.exclusive
         assert subscription.import_tax_behavior() == TaxBehavior.exclusive
+        assert subscription.order_item_source_id == "80"
+
+    async def test_reads_tax_from_the_included_order_only(self) -> None:
+        adapter, requests = _adapter()
+
+        [record async for record in adapter.extract()]
+
+        assert not [r for r in requests if r.url.path.startswith("/v1/orders")]
+
+    async def test_reads_an_order_missing_from_the_page_on_its_own(self) -> None:
+        adapter, requests = _adapter(
+            {
+                "/v1/subscriptions": _page([_subscription()]),
+                "/v1/orders/70": {
+                    "data": {
+                        "type": "orders",
+                        "id": "70",
+                        "attributes": {"tax_inclusive": True},
+                    }
+                },
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
+        assert subscription.price_tax_behavior == TaxBehavior.inclusive
+        assert [
+            r.url.path for r in requests if r.url.path.startswith("/v1/orders")
+        ] == ["/v1/orders/70"]
 
     async def test_usage_price_reads_decimal_cents(self) -> None:
         usage = {"usage_aggregation": "sum"}
@@ -347,6 +439,59 @@ class TestExtract:
         assert product.name == "App"
         assert product.archived is False
 
+    async def test_coupon_the_latest_renewal_no_longer_applies_is_dropped(
+        self,
+    ) -> None:
+        adapter, requests = _adapter(
+            {
+                "/v1/subscription-invoices": _page(
+                    [
+                        _renewal("1", 240, "2026-10-15T00:00:00Z"),
+                        _renewal("2", 0, "2026-11-15T00:00:00Z"),
+                        _renewal("3", 240, "2026-11-20T00:00:00Z", status="void"),
+                        _renewal(
+                            "4", 240, "2026-11-21T00:00:00Z", billing_reason="updated"
+                        ),
+                    ]
+                )
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
+        assert subscription.has_discount is False
+        assert subscription.discount_source_ids == []
+        assert subscription.discount_started_at is None
+        [lookup] = [r for r in requests if r.url.path == "/v1/subscription-invoices"]
+        assert lookup.url.params["filter[subscription_id]"] == "100"
+
+    async def test_coupon_the_latest_renewal_still_applies_is_kept(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/subscription-invoices": _page(
+                    [
+                        _renewal("2", 240, "2026-11-15T00:00:00Z"),
+                        _renewal("1", 0, "2026-10-15T00:00:00Z"),
+                    ]
+                )
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
+        assert subscription.discount_source_ids == ["30"]
+
+    async def test_subscription_without_coupon_reads_no_invoices(self) -> None:
+        adapter, requests = _adapter({"/v1/discount-redemptions": _page([])})
+
+        records = [record async for record in adapter.extract()]
+
+        [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
+        assert subscription.discount_source_ids == []
+        assert not [r for r in requests if r.url.path == "/v1/subscription-invoices"]
+
     async def test_limited_discount_without_variants_is_left_out(self) -> None:
         adapter, _ = _adapter({"/v1/discounts/30/variants": _page([])})
 
@@ -357,12 +502,16 @@ class TestExtract:
 
 @pytest.mark.anyio
 class TestGetSourceAccount:
-    async def test_maps_store(self) -> None:
-        adapter, _ = _adapter()
+    async def test_ignores_store_country(self) -> None:
+        india_store = {
+            **STORE,
+            "attributes": {"name": "Acme", "currency": "INR", "country": "IN"},
+        }
+        adapter, _ = _adapter({"/v1/stores": _page([india_store])})
 
         account = await adapter.get_source_account()
 
-        assert account.country == "US"
+        assert account.country is None
         assert account.has_connected_accounts is False
 
     async def test_several_stores_require_a_choice(self) -> None:
@@ -387,14 +536,93 @@ class TestGetSourceAccount:
             }
         )
 
-        account = await adapter.get_source_account()
+        await adapter.get_source_account()
 
-        assert account.country == "US"
         assert len(requests) == 2
 
 
 @pytest.mark.anyio
+class TestIsLiveKey:
+    @pytest.mark.parametrize(("test_mode", "expected"), [(True, False), (False, True)])
+    async def test_reads_the_keys_mode(self, test_mode: bool, expected: bool) -> None:
+        adapter, _ = _adapter(
+            {"/v1/users/me": {"data": {}, "meta": {"test_mode": test_mode}}}
+        )
+
+        assert await adapter.is_live_key() is expected
+
+
+@pytest.mark.anyio
 class TestGetSubscription:
+    async def test_reads_the_subscriptions_license_key(self) -> None:
+        adapter, requests = _adapter(
+            {
+                "/v1/subscriptions/100": {"data": _subscription()},
+                "/v1/license-keys": _page(
+                    [
+                        {
+                            "type": "license-keys",
+                            "id": "60",
+                            "attributes": {
+                                "order_item_id": 80,
+                                "key": "KEY-SUB",
+                                "status": "active",
+                                "instances_count": 2,
+                            },
+                        }
+                    ]
+                ),
+                "/v1/license-key-instances": _page(
+                    [
+                        _instance("1", 60, ACTIVATION_ID, "Ada's laptop"),
+                        _instance("2", 60, "not-a-uuid", "Old device"),
+                    ]
+                ),
+            }
+        )
+
+        subscription = await adapter.get_subscription("100")
+        assert subscription is not None
+
+        assert await adapter.get_license_key(subscription) == CanonicalLicenseKey(
+            key="KEY-SUB",
+            activations=[
+                CanonicalLicenseKeyActivation(id=ACTIVATION_ID, label="Ada's laptop")
+            ],
+        )
+        [lookup] = [r for r in requests if r.url.path == "/v1/license-keys"]
+        assert lookup.url.params["filter[order_item_id]"] == "80"
+        [instances] = [r for r in requests if r.url.path == "/v1/license-key-instances"]
+        assert instances.url.params["filter[license_key_id]"] == "60"
+
+    async def test_skips_activations_of_a_key_without_any(self) -> None:
+        adapter, requests = _adapter(
+            {"/v1/subscriptions/100": {"data": _subscription()}}
+        )
+
+        subscription = await adapter.get_subscription("100")
+        assert subscription is not None
+
+        assert await adapter.get_license_key(subscription) == CanonicalLicenseKey(
+            key="KEY-SUB"
+        )
+        assert not [r for r in requests if r.url.path == "/v1/license-key-instances"]
+
+    async def test_drops_a_coupon_that_ran_out(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/subscriptions/100": {"data": _subscription()},
+                "/v1/subscription-invoices": _page(
+                    [_renewal("1", 0, "2026-11-15T00:00:00Z")]
+                ),
+            }
+        )
+
+        subscription = await adapter.get_subscription("100")
+
+        assert subscription is not None
+        assert subscription.discount_source_ids == []
+
     async def test_period_start_keeps_month_end_anchor(self) -> None:
         adapter, _ = _adapter(
             {
@@ -467,8 +695,46 @@ class TestGetSubscription:
 
         assert subscription is not None
         assert subscription.payment_method is not None
-        assert subscription.payment_method.type == CanonicalPaymentMethodType.other
+        assert subscription.payment_method.type == CanonicalPaymentMethodType.paypal
         assert subscription.payment_method.last4 is None
+
+    async def test_non_card_on_stripe_must_be_reentered(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/subscriptions/100": {
+                    "data": _subscription(card_brand="", card_last_four="")
+                }
+            }
+        )
+
+        subscription = await adapter.get_subscription("100")
+
+        assert subscription is not None
+        assert subscription.payment_method is not None
+        assert subscription.payment_method.type == CanonicalPaymentMethodType.other
+
+    async def test_card_carries_the_customer_country(self) -> None:
+        adapter, requests = _adapter(
+            {
+                "/v1/subscriptions/100": {
+                    "data": _subscription(),
+                    "included": [
+                        {
+                            "type": "customers",
+                            "id": "50",
+                            "attributes": {"country": "IN"},
+                        }
+                    ],
+                }
+            }
+        )
+
+        subscription = await adapter.get_subscription("100")
+
+        assert subscription is not None
+        assert subscription.payment_method is not None
+        assert subscription.payment_method.billing_country == "IN"
+        assert requests[0].url.params["include"] == "customer,order"
 
     async def test_missing(self) -> None:
         adapter, _ = _adapter()
@@ -502,3 +768,292 @@ class TestStopSourceSubscription:
         await adapter.stop_source_subscription("100", reference="mig")
 
         assert [request.method for request in requests] == ["GET"]
+
+
+def _variant(variant_id: str, product_id: int, **attributes: Any) -> dict[str, Any]:
+    return {
+        "type": "variants",
+        "id": variant_id,
+        "attributes": {
+            "product_id": product_id,
+            "name": variant_id,
+            "status": "published",
+            **attributes,
+        },
+    }
+
+
+def _file(file_id: str, variant_id: int, **attributes: Any) -> dict[str, Any]:
+    return {
+        "type": "files",
+        "id": file_id,
+        "attributes": {
+            "variant_id": variant_id,
+            "name": f"{file_id}.zip",
+            "size": 1024,
+            "status": "published",
+            **attributes,
+        },
+    }
+
+
+@pytest.mark.anyio
+class TestListBenefits:
+    async def test_variants_giving_the_same_access_share_a_benefit(self) -> None:
+        license = {
+            "has_license_keys": True,
+            "license_activation_limit": 3,
+            "license_length_value": 1,
+            "license_length_unit": "years",
+        }
+        adapter, _ = _adapter(
+            {
+                "/v1/variants": _page(
+                    [
+                        _variant("10", 5, **license),
+                        _variant(
+                            "11",
+                            5,
+                            links=[{"title": "Docs", "url": "https://example.com"}],
+                            **license,
+                        ),
+                        _variant(
+                            "12",
+                            5,
+                            has_license_keys=True,
+                            is_license_limit_unlimited=True,
+                            is_license_length_unlimited=True,
+                        ),
+                        _variant("14", 8, **license),
+                        _variant("999", 6, **license),
+                    ],
+                    included=[
+                        {
+                            "type": "products",
+                            "id": "5",
+                            "attributes": {"store_id": 1, "name": "App"},
+                        },
+                        {
+                            "type": "products",
+                            "id": "6",
+                            "attributes": {"store_id": 2, "name": "Other"},
+                        },
+                        {
+                            "type": "products",
+                            "id": "8",
+                            "attributes": {"store_id": 1, "name": "Plugin"},
+                        },
+                    ],
+                ),
+                "/v1/files": _page(
+                    [
+                        _file("1", 10),
+                        _file("1", 11),
+                        _file("2", 12, status="draft"),
+                        _file("3", 999),
+                    ]
+                ),
+            },
+            store_id="1",
+        )
+
+        benefits = await adapter.list_benefits()
+
+        limited, unlimited, other_product, files, links = benefits
+        assert limited.product_source_ids == ["10", "11"]
+        assert limited.license_keys is not None
+        assert limited.license_keys.activation_limit == 3
+        assert not limited.for_one_time
+        assert (
+            limited.license_keys.expires_ttl,
+            limited.license_keys.expires_timeframe,
+        ) == (1, "year")
+        assert other_product.product_source_ids == ["14"]
+        assert other_product.source_id != limited.source_id
+        assert limited.source_id.startswith("1:")
+        assert unlimited.product_source_ids == ["12"]
+        assert unlimited.license_keys is not None
+        assert unlimited.license_keys.activation_limit is None
+        assert unlimited.license_keys.expires_ttl is None
+        assert files.product_source_ids == ["10", "11"]
+        assert [file.name for file in files.files] == ["1.zip"]
+        assert links.product_source_ids == ["11"]
+        assert [(link.title, link.url) for link in links.links] == [
+            ("Docs", "https://example.com")
+        ]
+
+    async def test_variant_once_sold_one_time_is_for_one_time(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/variants": _page(
+                    [
+                        _variant("10", 5, has_license_keys=True),
+                        _variant("14", 8, has_license_keys=True),
+                    ],
+                    included=[
+                        {
+                            "type": "products",
+                            "id": "5",
+                            "attributes": {"store_id": 1, "name": "App"},
+                        },
+                        {
+                            "type": "products",
+                            "id": "8",
+                            "attributes": {"store_id": 1, "name": "Plugin"},
+                        },
+                    ],
+                ),
+                "/v1/files": _page([]),
+                "/v1/prices": _page(
+                    [
+                        _price(
+                            "20", 10, 9900, "2025-01-01T00:00:00Z", category="one_time"
+                        ),
+                        _price("21", 10, 1000, "2025-06-01T00:00:00Z"),
+                        _price("22", 14, 1000, "2025-01-01T00:00:00Z"),
+                    ]
+                ),
+            },
+            store_id="1",
+        )
+
+        switched, subscription_only = await adapter.list_benefits()
+
+        assert switched.product_source_ids == ["10"]
+        assert switched.for_one_time
+        assert subscription_only.product_source_ids == ["14"]
+        assert not subscription_only.for_one_time
+
+    async def test_files_are_listed_in_small_pages(self) -> None:
+        adapter, requests = _adapter(
+            {"/v1/variants": _page([]), "/v1/files": _page([])}, store_id="1"
+        )
+
+        await adapter.list_benefits()
+
+        [files_request] = [r for r in requests if r.url.path == "/v1/files"]
+        assert files_request.url.params["page[size]"] == "10"
+
+
+@pytest.mark.anyio
+class TestListPurchases:
+    async def test_keeps_paid_one_time_orders(self) -> None:
+        def order(
+            order_id: str, variant_id: int, item_id: int, **attributes: Any
+        ) -> dict[str, Any]:
+            return {
+                "type": "orders",
+                "id": order_id,
+                "attributes": {
+                    "status": "paid",
+                    "refunded": False,
+                    "user_email": "ada@example.com",
+                    "user_name": "Ada",
+                    "first_order_item": {"id": item_id, "variant_id": variant_id},
+                    **attributes,
+                },
+            }
+
+        adapter, _ = _adapter(
+            {
+                "/v1/prices": _page(
+                    [
+                        _price(
+                            "20", 10, 900, "2025-01-01T00:00:00Z", category="one_time"
+                        ),
+                        _price("21", 10, 1200, "2026-01-01T00:00:00Z"),
+                        _price(
+                            "22", 12, 1900, "2026-01-01T00:00:00Z", category="one_time"
+                        ),
+                    ]
+                ),
+                "/v1/orders": _page(
+                    [
+                        order("70", 10, 80),
+                        order("71", 12, 81),
+                        order("72", 12, 82, status="refunded"),
+                        order("73", 12, 83, status="pending"),
+                        order("74", 12, 84),
+                        order("75", 12, 85, status="partial_refund"),
+                        # Bought once, before the variant became a subscription.
+                        order(
+                            "76",
+                            10,
+                            86,
+                            first_order_item={
+                                "id": 86,
+                                "variant_id": 10,
+                                "price_id": 20,
+                            },
+                        ),
+                    ]
+                ),
+                "/v1/license-keys": _page(
+                    [
+                        {
+                            "type": "license-keys",
+                            "id": "60",
+                            "attributes": {
+                                "order_item_id": 84,
+                                "key": "KEY-LIFETIME",
+                                "instances_count": 1,
+                                "expires_at": "2027-03-01T00:00:00Z",
+                            },
+                        },
+                        {
+                            "type": "license-keys",
+                            "id": "61",
+                            "attributes": {
+                                "order_item_id": 81,
+                                "key": "KEY-EXPIRED",
+                                "status": "expired",
+                            },
+                        },
+                    ]
+                ),
+                "/v1/license-key-instances": _page(
+                    [_instance("1", 60, ACTIVATION_ID, "Studio Mac")]
+                ),
+            },
+            store_id="1",
+        )
+
+        purchases, has_more = await adapter.list_purchases(1)
+
+        assert not has_more
+        assert [
+            (p.source_id, p.license_key, p.license_key_disabled) for p in purchases
+        ] == [
+            ("71", None, True),
+            (
+                "74",
+                CanonicalLicenseKey(
+                    key="KEY-LIFETIME",
+                    expires_at=datetime(2027, 3, 1, tzinfo=UTC),
+                    activations=[
+                        CanonicalLicenseKeyActivation(
+                            id=ACTIVATION_ID, label="Studio Mac"
+                        )
+                    ],
+                ),
+                False,
+            ),
+            ("75", None, False),
+            ("76", None, False),
+        ]
+
+
+@pytest.mark.parametrize(
+    ("product_name", "suffix", "description"),
+    [
+        ("Icon Links", "links", "Icon Links"),
+        ("Pro License Keys", "license key", "Pro License Keys"),
+        ("Files", "files", "Files"),
+        ("Profile", "files", "Profile files"),
+        ("Uplink", "links", "Uplink links"),
+    ],
+)
+def test_description_adds_the_suffix_once(
+    product_name: str, suffix: str, description: str
+) -> None:
+    assert _description(product_name, suffix) == description

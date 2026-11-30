@@ -12,6 +12,7 @@ import {
 import { useRequirePaymentMethod } from '@/hooks/useRequirePaymentMethod'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { hasBillingPermission } from '@/utils/customerPortal'
+import { LISTABLE_CUSTOMER_ORDER_STATUSES } from '@/utils/order'
 import { getUnitLabels, isUnitBasedPrice } from '@/utils/product'
 import { getPauseAction } from '@/utils/subscription'
 import { Client, schemas } from '@polar-sh/client'
@@ -39,6 +40,7 @@ import {
 } from './PortalPrimitives'
 import { PendingUpdateRows, SubscriptionDateRows } from './SubscriptionDateRows'
 import { SeatManagementTable } from './SeatManagementTable'
+import { TrialEndedSubscriptionActions } from './TrialSubscriptionActions'
 
 const CustomerPortalSubscription = ({
   api,
@@ -83,6 +85,7 @@ const CustomerPortalSubscription = ({
     subscription_id: subscription.id,
     limit: 100,
     sorting: ['-created_at'],
+    status: LISTABLE_CUSTOMER_ORDER_STATUSES,
   })
 
   const router = useRouter()
@@ -119,7 +122,9 @@ const CustomerPortalSubscription = ({
 
   const pauseAction = getPauseAction(subscription)
 
-  const showCancelAction = !isCancelled && canManageBilling
+  const isTrialEnded = subscription.status === 'trial_ended'
+  const showReactivateAction = isTrialEnded && canManageBilling
+  const showCancelAction = !isCancelled && !isTrialEnded && canManageBilling
   const showPauseAction =
     showPauseResume && canManageBilling && pauseAction !== null
 
@@ -179,8 +184,14 @@ const CustomerPortalSubscription = ({
           <SubscriptionDateRows subscription={subscription} />
         </PortalRows>
 
-        {(showCancelAction || showPauseAction) && (
+        {(showCancelAction || showPauseAction || showReactivateAction) && (
           <Box columnGap="s" rowGap="s" flexWrap="wrap" justifyContent="end">
+            {showReactivateAction && (
+              <TrialEndedSubscriptionActions
+                api={api}
+                subscription={subscription}
+              />
+            )}
             {showCancelAction && (
               <Button variant="secondary" onClick={showCancelModal}>
                 Cancel subscription
@@ -220,14 +231,16 @@ const CustomerPortalSubscription = ({
         <PortalSection
           title="Scheduled change"
           actions={
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowClearPendingUpdateModal(true)}
-              loading={clearPendingUpdate.isPending}
-            >
-              Cancel change
-            </Button>
+            canManageBilling && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowClearPendingUpdateModal(true)}
+                loading={clearPendingUpdate.isPending}
+              >
+                Cancel change
+              </Button>
+            )
           }
         >
           <PortalRows>
@@ -320,8 +333,15 @@ const CustomerPortalSubscription = ({
         cancelText="Keep change"
         confirmText="Cancel change"
         onConfirm={async () => {
-          await clearPendingUpdate.mutateAsync(subscription.id)
-          refetchOrders()
+          try {
+            await clearPendingUpdate.mutateAsync(subscription.id)
+            refetchOrders()
+          } catch (error) {
+            toast({
+              title: 'Error',
+              description: `Failed to cancel the scheduled change: ${(error as Error).message}`,
+            })
+          }
         }}
       />
     </Box>

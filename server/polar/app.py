@@ -18,7 +18,7 @@ from polar.auth.exception_handlers import (
 )
 from polar.auth.middlewares import AuthSubjectMiddleware
 from polar.auth.models import ORGANIZATION_HEADER
-from polar.backoffice import app as backoffice_app
+from polar.backoffice.app import app as backoffice_app
 from polar.checkout import ip_geolocation
 from polar.checkout_link.app import app as checkout_link_redirect_app
 from polar.config import settings
@@ -205,10 +205,10 @@ async def lifespan(
     stop_slo_metrics()
     stop_remote_write_pusher()
 
-    await redis.close(True)
+    await redis.aclose(True)
     rate_limit_redis = getattr(app.state, "rate_limit_redis", None)
     if rate_limit_redis is not None:
-        await rate_limit_redis.close(True)
+        await rate_limit_redis.aclose(True)
     await async_engine.dispose()
     if async_read_engine is not async_engine:
         await async_read_engine.dispose()
@@ -253,8 +253,6 @@ def create_app(
     if not settings.is_testing():
         app.add_middleware(HttpMetricsMiddleware)
 
-    configure_cors(app)
-
     add_exception_handlers(app)
     app.add_exception_handler(OAuth2Error, oauth2_error_exception_handler)
     app.add_exception_handler(
@@ -287,15 +285,20 @@ def create_app(
         VERSIONS,
         CURRENT_API_VERSION,
     )
+    configure_cors(app)
 
     return app
 
 
-configure_sentry()
-configure_logfire("server")
-configure_logging(logfire=True)
-configure_posthog()
+if not settings.is_testing():
+    configure_sentry()
+    configure_logfire("server")
+    configure_logging(logfire=True, process="api")
+    configure_posthog()
+else:
+    configure_logging(logfire=False)
 
 app = create_app()
-instrument_fastapi(app)
-instrument_httpx()
+if not settings.is_testing():
+    instrument_fastapi(app)
+    instrument_httpx()

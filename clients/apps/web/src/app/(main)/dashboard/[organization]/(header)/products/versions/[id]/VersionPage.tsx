@@ -1,18 +1,31 @@
 'use client'
 
+import { DraftGlyph } from '@/components/Layout/Dashboard/CatalogHoverCard'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { PublishDraftButton } from '@/components/Products/PublishDraftButton'
+import { DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD } from '@/components/Settings/OrganizationSubscriptionSettings'
 import { useCatalog, useCatalogConfig } from '@/hooks/queries/catalogs'
 import { schemas } from '@polar-sh/client'
 import { Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ArrowBackOutlined } from '@polar-sh/orbit/icons'
+import {
+  Archive,
+  ArrowBackOutlined,
+  CalendarDays,
+  CircleCheck,
+  History,
+} from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Fragment } from 'react'
 import { PublishedAt } from '../PublishedAt'
 import { VersionDiff } from './VersionDiff'
-import { fieldLabel, settingsFields } from './format'
+import {
+  customerEmailSettings,
+  customerPortalSettings,
+  fieldLabel,
+  settingsFields,
+} from './format'
 import { VersionTitle } from './VersionTitle'
 
 type Organization = schemas['Organization']
@@ -26,10 +39,12 @@ const statusLabel = {
 
 const Field = ({
   label,
+  icon: Icon,
   first = false,
   children,
 }: {
   label: string
+  icon?: React.ComponentType<{ size?: number }>
   first?: boolean
   children: React.ReactNode
 }) => (
@@ -42,7 +57,14 @@ const Field = ({
     borderColor="border-primary"
   >
     <Text color="muted">{label}</Text>
-    <Text>{children}</Text>
+    <Box alignItems="center" columnGap="xs">
+      {Icon ? (
+        <Box as="span" display="flex" width={16} color="text-secondary">
+          <Icon size={14} />
+        </Box>
+      ) : null}
+      <Text>{children}</Text>
+    </Box>
   </Box>
 )
 
@@ -79,22 +101,43 @@ const SettingsChanges = ({ changes }: { changes: SettingChange[] }) => (
   </Box>
 )
 
+const statusIcon = {
+  live: CircleCheck,
+  archived: Archive,
+  draft: DraftGlyph,
+} as const
+
+const PanelSection = ({
+  title,
+  children,
+}: {
+  title: string
+  children: React.ReactNode
+}) => (
+  <Box as="section" flexDirection="column" rowGap="m">
+    <Text variant="heading-xxs" as="h2">
+      {title}
+    </Text>
+    <Box flexDirection="column" rowGap="l">
+      {children}
+    </Box>
+  </Box>
+)
+
 const VersionDetails = ({
   catalog,
   parent,
   versionsPath,
-  settings,
 }: {
   catalog: Catalog
   parent?: Catalog
   versionsPath: string
-  settings?: Record<string, string>
 }) => (
-  <Box as="aside" flexDirection="column" rowGap="l">
-    <Field label="Status" first>
+  <PanelSection title="Details">
+    <Field label="Status" icon={statusIcon[catalog.status]} first>
       {statusLabel[catalog.status]}
     </Field>
-    <Field label="Published">
+    <Field label="Published" icon={CalendarDays}>
       {catalog.published_at ? (
         <PublishedAt catalog={catalog} />
       ) : (
@@ -102,20 +145,34 @@ const VersionDetails = ({
       )}
     </Field>
     {parent ? (
-      <Field label="Based on">
+      <Field label="Previous version" icon={History}>
         <Link href={`${versionsPath}/${parent.id}`}>
-          {parent.name ?? 'Untitled'}
+          <Box
+            as="span"
+            color={{ base: 'text-primary', hover: 'text-secondary' }}
+            transitionProperty="colors"
+            transitionDuration="fast"
+          >
+            {parent.name ?? 'Untitled'}
+          </Box>
         </Link>
       </Field>
     ) : null}
-    {settings
-      ? Object.entries(settings).map(([field, value]) => (
-          <Field key={field} label={fieldLabel(field)}>
-            {value}
-          </Field>
-        ))
-      : null}
-  </Box>
+  </PanelSection>
+)
+
+const VersionSettings = ({
+  settings,
+}: {
+  settings: Record<string, string>
+}) => (
+  <PanelSection title="Settings">
+    {Object.entries(settings).map(([field, value], index) => (
+      <Field key={field} label={fieldLabel(field)} first={index === 0}>
+        {value}
+      </Field>
+    ))}
+  </PanelSection>
 )
 
 export default function VersionPage({
@@ -150,6 +207,17 @@ export default function VersionPage({
             currency: organization.default_presentment_currency,
             tax: organization.default_tax_behavior,
           },
+          subscriptions: {
+            trial_ended_reactivation_period:
+              DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD,
+            ...organization.subscription_settings,
+          },
+          customer_portal: customerPortalSettings(
+            organization.customer_portal_settings,
+          ),
+          customer_notifications: customerEmailSettings(
+            organization.customer_email_settings,
+          ),
         })
       : undefined
   const settingsChanges: SettingChange[] =
@@ -187,7 +255,8 @@ export default function VersionPage({
       title={null}
       header={
         <>
-          <Box alignItems="center" columnGap="l" minWidth={0}>
+          {/* Matches the Publish button height so drafts don't shift the header */}
+          <Box alignItems="center" columnGap="l" minWidth={0} minHeight={40}>
             <Link
               href={versionsPath}
               aria-label="Back to versions"
@@ -250,13 +319,24 @@ export default function VersionPage({
             />
           ) : null}
         </Box>
-        <Box flexDirection="column" flex={1} minWidth={0} width="100%">
+        <Box
+          as="aside"
+          flexDirection="column"
+          rowGap="2xl"
+          flex={1}
+          minWidth={0}
+          width="100%"
+        >
           <VersionDetails
             catalog={catalog}
             parent={parent}
             versionsPath={versionsPath}
-            settings={settings}
           />
+          {settings ? (
+            <div className="animate-in fade-in duration-200 ease-out">
+              <VersionSettings settings={settings} />
+            </div>
+          ) : null}
         </Box>
       </Box>
     </DashboardBody>

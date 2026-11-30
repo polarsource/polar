@@ -1342,6 +1342,9 @@ class TestTelemetry:
 
         assert response.status_code == 403
         assert response.json()["error"] == "insufficient_scope"
+        assert response.json()["error_description"].endswith(
+            "Any of these scopes grants access: events:write."
+        )
         assert 'scope="events:write"' in response.headers["WWW-Authenticate"]
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))

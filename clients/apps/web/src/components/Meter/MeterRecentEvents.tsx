@@ -6,17 +6,18 @@ import { EventEntityLink, formatKey } from '@/components/Events/EventEntityLink'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
 import {
   CondensedTable,
+  type CondensedTableColumn,
+  CondensedTableEmpty,
   CondensedTableHeader,
   CondensedTableSkeleton,
   useCondensedTable,
-  type CondensedTableColumn,
 } from '@/components/Shared/CondensedTable'
 import { useInfiniteEvents } from '@/hooks/queries/events'
 import { useInViewport } from '@/hooks/utils'
 import { schemas } from '@polar-sh/client'
 import { Spinner, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ArrowUpRight } from '@polar-sh/orbit/icons'
+import { ArrowUpRight, ShortText } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { type ReactNode, useEffect, useState } from 'react'
 import { getEventsExplorerHref } from './meterDefinition'
@@ -234,13 +235,21 @@ export const MeterRecentEvents = ({
         }
       />
       <Box flexDirection="column">
-        <CondensedTableHeader table={table} inset="m" expandable />
+        {(isLoading || events.length > 0) && (
+          <CondensedTableHeader table={table} inset="m" expandable />
+        )}
         {isLoading ? (
           <CondensedTableSkeleton table={table} inset="m" expandable />
         ) : events.length === 0 ? (
-          <Box paddingHorizontal="m" paddingVertical="l">
-            <Text color="muted">No events yet.</Text>
-          </Box>
+          <CondensedTableEmpty
+            icon={ShortText}
+            title="No events yet"
+            description={
+              customerId
+                ? 'This customer hasn’t sent any events this meter counts.'
+                : 'Events this meter counts show up as they arrive.'
+            }
+          />
         ) : (
           <CondensedTable
             table={table}

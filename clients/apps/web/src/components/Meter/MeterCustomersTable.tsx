@@ -1,14 +1,16 @@
 'use client'
 
+import { Users } from '@polar-sh/orbit/icons'
 import { AddCreditsModal } from '@/components/Customer/AddCredits/AddCreditsModal'
 import { CustomerMeterEntityLink } from '@/components/Customer/CustomerMeter/CustomerMeterEntityLink'
 import { CustomerEntityLink } from '@/components/Customer/CustomerEntityLink'
 import {
   CondensedTable,
+  type CondensedTableColumn,
+  CondensedTableEmpty,
   CondensedTableHeader,
   CondensedTableSkeleton,
   useCondensedTable,
-  type CondensedTableColumn,
 } from '@/components/Shared/CondensedTable'
 import { useHasPermission } from '@/hooks/permissions'
 import { useInfiniteCustomerMeters } from '@/hooks/queries/customerMeters'
@@ -180,13 +182,17 @@ export const MeterCustomersTable = ({
         }
       />
       <Box flexDirection="column">
-        <CondensedTableHeader table={table} inset="m" />
+        {(isLoading || rows.length > 0) && (
+          <CondensedTableHeader table={table} inset="m" />
+        )}
         {isLoading ? (
           <CondensedTableSkeleton table={table} inset="m" />
         ) : rows.length === 0 ? (
-          <Box paddingHorizontal="m" paddingVertical="l">
-            <Text color="muted">No customers have used this meter yet.</Text>
-          </Box>
+          <CondensedTableEmpty
+            icon={Users}
+            title="No customers yet"
+            description="Customers show up once they send events this meter counts."
+          />
         ) : (
           <CondensedTable
             table={table}

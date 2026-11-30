@@ -7,6 +7,7 @@ import { Box } from '@polar-sh/orbit/Box'
 import { type RowData } from '@tanstack/react-table'
 import { type ReactNode, useEffect } from 'react'
 import { CondensedTable, type CondensedTableExpansion } from './CondensedTable'
+import { CondensedTableEmpty } from './CondensedTableEmpty'
 import { CondensedTableHeader } from './CondensedTableHeader'
 import { CondensedTableSkeleton } from './CondensedTableSkeleton'
 import { type CondensedTableInstance } from './table'
@@ -69,7 +70,7 @@ export const CondensedTableView = <T extends RowData>({
           />
         ) : table.getRowModel().rows.length === 0 ? (
           <Box padding="l">
-            <Text color="muted">{emptyLabel}</Text>
+            <CondensedTableEmpty title={emptyLabel} />
           </Box>
         ) : (
           <CondensedTable

@@ -4,17 +4,18 @@ import { ReverseCreditButton } from '@/components/Customer/CreditHistory/Reverse
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
 import {
   CondensedTable,
+  type CondensedTableColumn,
+  CondensedTableEmpty,
   CondensedTableHeader,
   CondensedTableSkeleton,
   useCondensedTable,
-  type CondensedTableColumn,
 } from '@/components/Shared/CondensedTable'
 import { useEvents } from '@/hooks/queries/events'
 import { formatScalar } from '@/utils/formatters'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { Plus } from '@polar-sh/orbit/icons'
+import { History, Plus } from '@polar-sh/orbit/icons'
 import { useState } from 'react'
 
 // Mirroring the backend's limit on reversing a credit.
@@ -181,13 +182,17 @@ export const CustomerMeterCredits = ({
         )}
       </Box>
       <Box flexDirection="column">
-        <CondensedTableHeader table={table} inset="m" />
+        {(isLoading || rows.length > 0) && (
+          <CondensedTableHeader table={table} inset="m" />
+        )}
         {isLoading ? (
           <CondensedTableSkeleton table={table} inset="m" />
         ) : rows.length === 0 ? (
-          <Box paddingHorizontal="m" paddingVertical="l">
-            <Text color="muted">No credits or resets yet.</Text>
-          </Box>
+          <CondensedTableEmpty
+            icon={History}
+            title="No activity yet"
+            description="Credits and the resets that start each period show up here."
+          />
         ) : (
           <CondensedTable table={table} inset="m" navigable={false} />
         )}

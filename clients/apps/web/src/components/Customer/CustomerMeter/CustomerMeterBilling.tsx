@@ -1,10 +1,11 @@
 'use client'
 
+import { CondensedTableEmpty } from '@/components/Shared/CondensedTable'
+import { FileText } from '@polar-sh/orbit/icons'
 import { MeterSectionHeader } from '@/components/Meter/MeterSectionHeader'
 import { BillingIntervalsTable } from '@/components/Subscriptions/SubscriptionBillingIntervals'
 import { useSubscriptionBillingIntervals } from '@/hooks/queries/subscriptions'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 
 // What the customer's usage on the meter was billed at, period by period,
@@ -30,11 +31,11 @@ export const CustomerMeterBilling = ({
     return (
       <Box flexDirection="column" rowGap="m">
         <MeterSectionHeader title="Billing" />
-        <Box paddingHorizontal="m" paddingVertical="l">
-          <Text color="muted">
-            No active subscription bills this customer for {meter.name}.
-          </Text>
-        </Box>
+        <CondensedTableEmpty
+          icon={FileText}
+          title="Not on a plan"
+          description={`No active subscription bills this customer for ${meter.name}.`}
+        />
       </Box>
     )
   }
@@ -60,9 +61,11 @@ export const CustomerMeterBilling = ({
           />
         </div>
       ) : usages.length === 0 ? (
-        <Box paddingHorizontal="m" paddingVertical="l">
-          <Text color="muted">Nothing billed on this meter yet.</Text>
-        </Box>
+        <CondensedTableEmpty
+          icon={FileText}
+          title="Nothing billed yet"
+          description="Usage is billed at the end of each period."
+        />
       ) : (
         <BillingIntervalsTable
           organization={organization}

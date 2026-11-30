@@ -61,7 +61,7 @@ describe('detectPlugin', () => {
     expect(status).toMatchObject({
       detected: true,
       installed: false,
-      problem: 'Codex did not respond within 15s.',
+      problem: 'Codex did not respond within 5 minutes.',
     })
   })
 
@@ -145,6 +145,23 @@ describe('installPlugin', () => {
       `Codex reported success but ${codex.plugin} is not installed`,
     )
     expect(error.hint).toContain(`codex plugin add ${codex.plugin}`)
+  })
+
+  test('tells the user to sign in when Codex is not signed in', async () => {
+    const { exec } = fakeExec({
+      [`codex plugin add ${codex.plugin}`]: {
+        code: 1,
+        stdout: '',
+        stderr:
+          'Error: chatgpt authentication required for remote plugin catalog',
+      },
+    })
+    const error = await run(Effect.flip(installPlugin(codex, exec, false)))
+    expect(error).toMatchObject({
+      _tag: 'AgentSetupError',
+      message: 'Codex is not signed in',
+      hint: 'Run codex login, then run polar agent setup again.',
+    })
   })
 
   test('reports a timed-out install as a timeout', async () => {

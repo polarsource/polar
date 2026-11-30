@@ -141,6 +141,7 @@ const run = async (
         AgentSetup.of({
           callingAgent: setup.caller,
           detect: () => Effect.succeed(setup.agents ?? []),
+          settle: () => Effect.die('unused'),
           setUp: () => Effect.die('unused'),
           skills: () => Effect.die('unused'),
           installSkills: () => Effect.die('unused'),

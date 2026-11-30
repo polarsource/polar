@@ -13,6 +13,7 @@ export const ClientStatus = Schema.Struct({
   installed: Schema.Boolean,
   version: Schema.optionalKey(Schema.String),
   update: Schema.optionalKey(Schema.String),
+  pending: Schema.optionalKey(Schema.Boolean),
   problem: Schema.optionalKey(Schema.String),
 })
 export type ClientStatus = typeof ClientStatus.Type

@@ -17,7 +17,12 @@ import { BunFileSystem } from '@effect/platform-bun'
 import { Console, Effect, Layer } from 'effect'
 import { downloadAndUpdate, update } from '@/commands/update'
 import { getReleaseArchiveName } from '@/services/update'
-import { type Method, Updater, UpdaterError } from '@/services/updater'
+import {
+  type Method,
+  Updater,
+  UpdaterError,
+  standaloneBinary,
+} from '@/services/updater'
 import { captureConsole, runCli } from '@/utils/test-utils/cli'
 import { fakeHttp } from '@/utils/test-utils/http'
 import { VERSION } from '@/version'
@@ -31,6 +36,7 @@ describe('update command', () => {
   ) =>
     Updater.of({
       detect: Effect.succeed(method),
+      binary: Effect.succeed('/installed/polar'),
       latest: Effect.succeed(latest),
       upgrade: (manager, version) => {
         upgrades.push([manager, version])
@@ -76,6 +82,19 @@ describe('update command', () => {
     expect(cli.output()).toContain(`Already up to date ${VERSION}`)
     expect(http.urls()).toEqual([releases])
   })
+
+  test.each([[[]], [['--method', 'binary']]])(
+    'refuses to replace the runtime when run from source with %j',
+    async (args) => {
+      const { promise, http } = runUpdate(args, {
+        ...fakeUpdater('binary'),
+        binary: standaloneBinary(false, '/opt/homebrew/bin/bun'),
+      })
+
+      await expect(promise).rejects.toThrow('this CLI is running from source')
+      expect(http.urls()).toEqual([])
+    },
+  )
 
   test('updates an npm installation through the package manager', async () => {
     const { cli, promise, http } = runUpdate([], fakeUpdater('npm'))

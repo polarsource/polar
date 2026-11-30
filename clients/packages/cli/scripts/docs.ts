@@ -55,7 +55,12 @@ const helpOnlyServices = Layer.mergeAll(
   Layer.succeed(Deliveries, Deliveries.of({ record: unused, await: unused })),
   Layer.succeed(
     Updater,
-    Updater.of({ detect: unused(), latest: unused(), upgrade: unused }),
+    Updater.of({
+      detect: unused(),
+      binary: unused(),
+      latest: unused(),
+      upgrade: unused,
+    }),
   ),
   FetchHttpClient.layer,
 )

@@ -1,3 +1,4 @@
+import builtins
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -69,6 +70,7 @@ from polar.worker import enqueue_job, make_bulk_job_delay_calculator
 
 from .repository import MeterRepository
 from .schemas import (
+    MeterActivity,
     MeterCreate,
     MeterCreateBase,
     MeterQuantities,
@@ -175,6 +177,22 @@ class MeterService:
             .options(joinedload(Meter.last_billed_event))
         )
         return await repository.get_one_or_none(statement)
+
+    async def get_activity(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User | Organization | Agent],
+        id: Sequence[uuid.UUID],
+    ) -> builtins.list[MeterActivity]:
+        repository = MeterRepository.from_session(session)
+        org_ids = await get_accessible_org_ids(
+            session, auth_subject, permission=OrganizationPermission.products_read
+        )
+        last_events = await repository.get_last_events(id, org_ids)
+        return [
+            MeterActivity(meter_id=meter_id, last_event_id=event_id, last_event_at=at)
+            for meter_id, (event_id, at) in last_events.items()
+        ]
 
     async def get_external(
         self,

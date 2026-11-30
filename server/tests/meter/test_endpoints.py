@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 
 import pytest
 from httpx2 import AsyncClient
@@ -17,7 +18,7 @@ from polar.models.catalog import CatalogStatus
 from polar.postgres import AsyncSession
 from polar.version import V2026_04, V2026_10, V2027_01
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_meter
+from tests.fixtures.random_objects import create_event, create_meter
 
 
 @pytest.fixture
@@ -169,6 +170,57 @@ class TestListMeters:
         [item] = response.json()["items"]
         assert "is_current" not in item
         assert "catalog_id" not in item
+
+
+@pytest.mark.anyio
+class TestGetMetersActivity:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get(
+            "/v1/meters/activity", params={"id": str(uuid.uuid4())}
+        )
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth
+    async def test_last_event_at(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        meter_organization_second: Meter,
+    ) -> None:
+        meter = await create_meter(save_fixture, organization=organization)
+        idle_meter = await create_meter(
+            save_fixture, id=uuid.uuid4(), organization=organization
+        )
+        now = utc_now()
+        events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                ingested_at=ingested_at,
+                meter=meter,
+            )
+            for ingested_at in (now - timedelta(days=2), now - timedelta(hours=1))
+        ]
+
+        response = await client.get(
+            "/v1/meters/activity",
+            params=[
+                ("id", str(meter.id)),
+                ("id", str(idle_meter.id)),
+                ("id", str(meter_organization_second.id)),
+            ],
+        )
+
+        assert response.status_code == 200
+        activity = {item["meter_id"]: item for item in response.json()}
+        assert set(activity) == {str(meter.id), str(idle_meter.id)}
+        assert activity[str(idle_meter.id)]["last_event_id"] is None
+        assert activity[str(idle_meter.id)]["last_event_at"] is None
+        assert activity[str(meter.id)]["last_event_id"] == str(events[-1].id)
+        assert activity[str(meter.id)]["last_event_at"] is not None
 
 
 @pytest.mark.anyio

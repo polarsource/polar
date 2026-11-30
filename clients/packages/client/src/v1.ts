@@ -3907,6 +3907,28 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/meters/activity': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Meters Activity
+     * @description When each meter last received a matching event.
+     *
+     *     **Scopes**: `meters:read` `meters:write`
+     */
+    get: operations['meters:activity']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/meters/': {
     parameters: {
       query?: never
@@ -29642,6 +29664,25 @@ export interface components {
        */
       is_current: boolean
     }
+    /** MeterActivity */
+    MeterActivity: {
+      /**
+       * Meter Id
+       * Format: uuid4
+       * @description The ID of the meter.
+       */
+      meter_id: string
+      /**
+       * Last Event Id
+       * @description The last matching event the meter received.
+       */
+      last_event_id: string | null
+      /**
+       * Last Event At
+       * @description When the meter last received a matching event.
+       */
+      last_event_at: string | null
+    }
     /** MeterCreate */
     MeterCreate: {
       /**
@@ -53367,6 +53408,8 @@ export interface operations {
         benefit_id?: string | string[] | null
         /** @description Filter by visibility. */
         visibility?: components['schemas']['ProductVisibility'][] | null
+        /** @description Filter products with a metered price on one of these meters. */
+        meter_id?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -58869,6 +58912,38 @@ export interface operations {
           'application/json':
             | components['schemas']['UserInfoUser']
             | components['schemas']['UserInfoOrganization']
+        }
+      }
+    }
+  }
+  'meters:activity': {
+    parameters: {
+      query: {
+        /** @description The meters to get the activity of. */
+        id: string | string[]
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MeterActivity'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
         }
       }
     }

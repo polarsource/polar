@@ -1,3 +1,4 @@
+import builtins
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -22,6 +23,8 @@ from polar.version import V2027_01
 from . import auth, sorting
 from .schemas import Meter as MeterSchema
 from .schemas import (
+    MeterActivity,
+    MeterActivityParams,
     MeterCreate,
     MeterID,
     MeterListParams,
@@ -35,6 +38,24 @@ from .service import meter as meter_service
 router = APIRouter(
     prefix="/meters", tags=["meters", APITag.public, APITag.mcp, APITag.cli]
 )
+
+# Dashboard-only routes. Included before `router`, so `/meters/{id}` doesn't
+# catch their paths.
+private_router = APIRouter(prefix="/meters", tags=["meters", APITag.private])
+
+
+@private_router.get(
+    "/activity",
+    summary="Get Meters Activity",
+    response_model=builtins.list[MeterActivity],
+)
+async def activity(
+    auth_subject: auth.MeterRead,
+    filters: Annotated[MeterActivityParams, Query()],
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> builtins.list[MeterActivity]:
+    """When each meter last received a matching event."""
+    return await meter_service.get_activity(session, auth_subject, filters.id)
 
 
 MeterNotFound = {

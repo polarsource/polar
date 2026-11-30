@@ -44,7 +44,8 @@ export const OrderPayment = ({
 
   const handleSucceeded = async () => {
     invalidatePaidOrder()
-    await revalidate('customer_portal')
+    // The order is paid either way, so a failed revalidation mustn't block the redirect
+    await revalidate('customer_portal').catch(() => {})
     toast({
       title: 'Payment successful',
       description: 'Your order has been paid.',

@@ -30,7 +30,7 @@ from polar.models import (
     WebhookEvent,
 )
 from polar.models.merchant_migration import MERCHANT_MIGRATION_FINISHED_STEPS
-from polar.oauth2.repository import expired_oauth2_token, stale_oauth2_client
+from polar.oauth2.repository import OAuth2TokenRepository, stale_oauth2_client
 
 from .base import Invariant, InvariantError
 
@@ -93,7 +93,7 @@ CLEANUP_TASKS: tuple[CleanupTask, ...] = (
     CleanupTask(
         "oauth2_token.delete_expired",
         OAuth2Token,
-        expired_oauth2_token,
+        OAuth2TokenRepository.expired_clause,
     ),
     CleanupTask(
         "oauth2_client.delete_stale",

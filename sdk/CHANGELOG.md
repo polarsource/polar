@@ -18,10 +18,14 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 - 2027-01: `orders.create` references the customer by `customer_id` or `external_customer_id`, and the product by `product_id` or `external_product_id`. It also accepts `currency`, `amount`, `units` and `description`, and throws `OffSessionChargesNotEnabled` (403).
 - 2027-01: `subscriptions.create` accepts `external_customer_id` together with `external_product_id`.
 - 2027-01: `checkouts.update` accepts `external_product_id` to switch the checkout's product by external ID.
+- 2027-01: `subscriptions.update` accepts `external_product_id` to change the subscription's product by external ID.
+- 2027-01: `license_keys.validate` and `customer_portal.license_keys.validate` accept `external_benefit_id` and `external_customer_id`.
+- 2027-01: `customer_portal.orders.list` accepts a `status` filter.
 
 ### Changed
 
 - 2027-01: `currency` on `subscriptions.create` is no longer nullable. Leave it out instead of sending `null`.
+- 2027-01: `activation_id`, `benefit_id`, `customer_id` and `increment_usage` on `license_keys.validate` and `customer_portal.license_keys.validate` are no longer nullable. Leave them out instead of sending `null`.
 
 ### Removed
 

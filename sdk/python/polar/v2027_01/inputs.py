@@ -2547,13 +2547,20 @@ class LicenseKeyValidate(typing.TypedDict):
 
     organization_id: str
 
-    activation_id: typing.NotRequired[str | None]
+    activation_id: typing.NotRequired[str]
 
-    benefit_id: typing.NotRequired[str | None]
+    benefit_id: typing.NotRequired[str]
+    """The benefit ID."""
 
-    customer_id: typing.NotRequired[str | None]
+    external_benefit_id: typing.NotRequired[str]
+    """The ID in your system of the benefit the license key must belong to. Matches every version of the benefit. Can't be combined with `benefit_id`."""
 
-    increment_usage: typing.NotRequired[int | None]
+    customer_id: typing.NotRequired[str]
+
+    external_customer_id: typing.NotRequired[str]
+    """The ID in your system of the customer the license key must belong to. Can't be combined with `customer_id`."""
+
+    increment_usage: typing.NotRequired[int]
 
     conditions: typing.NotRequired[dict[str, str | int | float | bool]]
     """Key-value object allowing you to set conditions that must match when validating the license key.
@@ -4235,6 +4242,9 @@ You can store up to **50 key-value pairs**."""
 
     product_id: typing.NotRequired[str]
     """Update subscription to another product."""
+
+    external_product_id: typing.NotRequired[str]
+    """Update subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`."""
 
     proration_behavior: typing.NotRequired[
         SubscriptionProrationBehavior | typing.Literal["auto"]

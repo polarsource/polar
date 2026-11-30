@@ -16089,19 +16089,27 @@ export interface LicenseKeyValidate {
   /**
    * activation_id
    */
-  activation_id?: string | null;
+  activation_id?: string;
   /**
-   * benefit_id
+   * The benefit ID.
    */
-  benefit_id?: string | null;
+  benefit_id?: string;
+  /**
+   * The ID in your system of the benefit the license key must belong to. Matches every version of the benefit. Can't be combined with `benefit_id`.
+   */
+  external_benefit_id?: string;
   /**
    * customer_id
    */
-  customer_id?: string | null;
+  customer_id?: string;
+  /**
+   * The ID in your system of the customer the license key must belong to. Can't be combined with `customer_id`.
+   */
+  external_customer_id?: string;
   /**
    * increment_usage
    */
-  increment_usage?: number | null;
+  increment_usage?: number;
   /**
    * Key-value object allowing you to set conditions that must match when validating the license key.
 
@@ -24259,6 +24267,10 @@ You can store up to **50 key-value pairs**.
    * Update subscription to another product.
    */
   product_id?: string;
+  /**
+   * Update subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`.
+   */
+  external_product_id?: string;
   /**
    * Determine how to handle the proration billing. If not provided, will use the default organization setting.
    */

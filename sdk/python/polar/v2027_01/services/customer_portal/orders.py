@@ -27,6 +27,7 @@ from polar.v2027_01.inputs import (
 )
 from polar.v2027_01.literals import (
     CustomerOrderSortProperty,
+    OrderStatus,
     ProductBillingType,
 )
 from polar.v2027_01.outputs import (
@@ -47,6 +48,7 @@ class OrdersSync(SyncServiceBase):
         | None = None,
         subscription_id: str | builtins.list[str] | None = None,
         query: str | None = None,
+        status: OrderStatus | builtins.list[OrderStatus] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[CustomerOrderSortProperty] | None = ["-created_at"],
@@ -61,6 +63,7 @@ class OrdersSync(SyncServiceBase):
             product_billing_type: Filter by product billing type. `recurring` will filter data corresponding to subscriptions creations or renewals. `one_time` will filter data corresponding to one-time purchases.
             subscription_id: Filter by subscription ID.
             query: Search by product or organization name.
+            status: Filter by order status.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -83,6 +86,7 @@ class OrdersSync(SyncServiceBase):
                 "product_billing_type": product_billing_type,
                 "subscription_id": subscription_id,
                 "query": query,
+                "status": status,
                 "page": page,
                 "limit": limit,
                 "sorting": sorting,
@@ -105,6 +109,7 @@ class OrdersSync(SyncServiceBase):
         | None = None,
         subscription_id: str | builtins.list[str] | None = None,
         query: str | None = None,
+        status: OrderStatus | builtins.list[OrderStatus] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[CustomerOrderSortProperty] | None = ["-created_at"],
@@ -119,6 +124,7 @@ class OrdersSync(SyncServiceBase):
             product_billing_type: Filter by product billing type. `recurring` will filter data corresponding to subscriptions creations or renewals. `one_time` will filter data corresponding to one-time purchases.
             subscription_id: Filter by subscription ID.
             query: Search by product or organization name.
+            status: Filter by order status.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -141,6 +147,7 @@ class OrdersSync(SyncServiceBase):
                 product_billing_type=product_billing_type,
                 subscription_id=subscription_id,
                 query=query,
+                status=status,
                 page=page,
                 limit=limit,
                 sorting=sorting,
@@ -484,6 +491,7 @@ class OrdersAsync(AsyncServiceBase):
         | None = None,
         subscription_id: str | builtins.list[str] | None = None,
         query: str | None = None,
+        status: OrderStatus | builtins.list[OrderStatus] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[CustomerOrderSortProperty] | None = ["-created_at"],
@@ -498,6 +506,7 @@ class OrdersAsync(AsyncServiceBase):
             product_billing_type: Filter by product billing type. `recurring` will filter data corresponding to subscriptions creations or renewals. `one_time` will filter data corresponding to one-time purchases.
             subscription_id: Filter by subscription ID.
             query: Search by product or organization name.
+            status: Filter by order status.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -520,6 +529,7 @@ class OrdersAsync(AsyncServiceBase):
                 "product_billing_type": product_billing_type,
                 "subscription_id": subscription_id,
                 "query": query,
+                "status": status,
                 "page": page,
                 "limit": limit,
                 "sorting": sorting,
@@ -542,6 +552,7 @@ class OrdersAsync(AsyncServiceBase):
         | None = None,
         subscription_id: str | builtins.list[str] | None = None,
         query: str | None = None,
+        status: OrderStatus | builtins.list[OrderStatus] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[CustomerOrderSortProperty] | None = ["-created_at"],
@@ -556,6 +567,7 @@ class OrdersAsync(AsyncServiceBase):
             product_billing_type: Filter by product billing type. `recurring` will filter data corresponding to subscriptions creations or renewals. `one_time` will filter data corresponding to one-time purchases.
             subscription_id: Filter by subscription ID.
             query: Search by product or organization name.
+            status: Filter by order status.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -578,6 +590,7 @@ class OrdersAsync(AsyncServiceBase):
                 product_billing_type=product_billing_type,
                 subscription_id=subscription_id,
                 query=query,
+                status=status,
                 page=page,
                 limit=limit,
                 sorting=sorting,

@@ -7,12 +7,16 @@ on:
       - "server/**"
       - ".github/workflows/test_server.yaml"
       - ".github/tinybird-test-image/**"
+      - ".github/actions/build-tinybird-test-image/**"
+      - ".github/workflows/build_tinybird_test_image.yml"
   pull_request:
     types: [opened, synchronize, edited]
     paths:
       - "server/**"
       - ".github/workflows/test_server.yaml"
       - ".github/tinybird-test-image/**"
+      - ".github/actions/build-tinybird-test-image/**"
+      - ".github/workflows/build_tinybird_test_image.yml"
   merge_group:
 
 concurrency:
@@ -366,6 +370,9 @@ jobs:
         shard: ["1", "2", "3", "4", "tinybird"]
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
     env:
       POLAR_ENV: testing
       POLAR_EMAIL_RENDERER_BINARY_PATH: ${{ matrix.shard == 'tinybird' && '/tmp/email-renderer' || format('{0}/server/emails/bin/react-email-pkg', github.workspace) }}
@@ -391,21 +398,6 @@ jobs:
         ports:
           - 5432:5432
 
-      tinybird:
-        image: ${{ matrix.shard == 'tinybird' && 'tinybirdco/tinybird-local:latest' || '' }}
-        ports:
-          - 7181:7181
-          - 7182:7182
-        env:
-          TB_LOCAL_CSV_WORKERS: 1
-          TB_LOCAL_MCP: false
-          TB_LOCAL_KAFKA: false
-        options: >-
-          --health-cmd "curl -s http://127.0.0.1:7181/tokens || exit 1"
-          --health-interval 1s
-          --health-timeout 2s
-          --health-retries 60
-
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -420,7 +412,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
-          if [ -n "$BASE_SHA" ] && git fetch --depth=1 origin "$BASE_SHA" && [ -z "$(git diff --name-only "$BASE_SHA" HEAD -- server/ .github/workflows/test_server.yaml)" ]; then
+          if [ -n "$BASE_SHA" ] && git fetch --depth=1 origin "$BASE_SHA" && [ -z "$(git diff --name-only "$BASE_SHA" HEAD -- server/ .github/workflows/test_server.yaml .github/tinybird-test-image/ .github/actions/build-tinybird-test-image/ .github/workflows/build_tinybird_test_image.yml)" ]; then
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           else
             echo "should_run=true" >> "$GITHUB_OUTPUT"
@@ -430,19 +422,32 @@ jobs:
         if: steps.merge-check.outputs.should_run != 'false' && matrix.shard == 'tinybird'
         run: touch /tmp/email-renderer
 
-      - name: 🐦 Install Tinybird CLI
+      - name: 🐦 Start Tinybird Local
+        id: tinybird
         if: steps.merge-check.outputs.should_run != 'false' && matrix.shard == 'tinybird'
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          PREBAKED_IMAGE: ghcr.io/polarsource/polar-tinybird-test
         run: |
-          rm -f "$RUNNER_TEMP/tb-cli.done" "$RUNNER_TEMP/tb-cli.error"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          rm -f "$RUNNER_TEMP/tinybird-started" "$RUNNER_TEMP/tinybird-token" "$RUNNER_TEMP/tinybird-token.error"
+          image="$PREBAKED_IMAGE:$(git rev-parse HEAD:server/tinybird HEAD:server/scripts/tinybird_test_workspace.py HEAD:.github/tinybird-test-image HEAD:.github/actions/build-tinybird-test-image | sha256sum | cut -c1-40)"
+          if echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin > /dev/null 2>&1 \
+            && docker manifest inspect "$image" > /dev/null 2>&1; then
+            echo "prebaked=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=No prebaked Tinybird image::$image is missing or unreadable; deploying the workspace at runtime"
+            image=$(sed -n 's/^FROM //p' .github/tinybird-test-image/Dockerfile)
+            echo "prebaked=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Starting $image"
           nohup bash -c '
-            set -euo pipefail
-            if curl -fsSL https://tinybird.co/install.sh | bash; then
-              touch "$RUNNER_TEMP/tb-cli.done"
+            if docker run -d --name tinybird -p 7181:7181 -p 7182:7182 \
+              -e TB_LOCAL_CSV_WORKERS=1 -e TB_LOCAL_MCP=false -e TB_LOCAL_KAFKA=false "$0"; then
+              touch "$RUNNER_TEMP/tinybird-started"
             else
-              echo "Tinybird CLI install failed" > "$RUNNER_TEMP/tb-cli.error"
+              echo "docker run $0 failed" > "$RUNNER_TEMP/tinybird-token.error"
             fi
-          ' </dev/null > "$RUNNER_TEMP/tb-cli.log" 2>&1 &
+          ' "$image" </dev/null > "$RUNNER_TEMP/tinybird-start.log" 2>&1 &
 
       - name: 📬 Restore emails renderer
         id: emails
@@ -490,6 +495,19 @@ jobs:
         with:
           python-version-file: "server/pyproject.toml"
 
+      - name: 🐦 Install Tinybird CLI (locked)
+        if: steps.merge-check.outputs.should_run != 'false' && matrix.shard == 'tinybird' && steps.tinybird.outputs.prebaked != 'true'
+        run: |
+          rm -f "$RUNNER_TEMP/tb-cli.done" "$RUNNER_TEMP/tb-cli.error"
+          echo "$GITHUB_WORKSPACE/.github/tinybird-test-image/.venv/bin" >> "$GITHUB_PATH"
+          nohup bash -c '
+            if uv sync --frozen --no-install-project --project .github/tinybird-test-image --python 3.11; then
+              touch "$RUNNER_TEMP/tb-cli.done"
+            else
+              echo "Tinybird CLI install failed" > "$RUNNER_TEMP/tb-cli.error"
+            fi
+          ' </dev/null > "$RUNNER_TEMP/tb-cli.log" 2>&1 &
+
       - name: Restore CJK fonts
         id: cjk-fonts-cache
         if: steps.merge-check.outputs.should_run != 'false' && matrix.shard != 'tinybird'
@@ -524,11 +542,26 @@ jobs:
       - name: 🐦 Prepare Tinybird workspace
         if: steps.merge-check.outputs.should_run != 'false' && matrix.shard == 'tinybird'
         working-directory: ./server
+        env:
+          TINYBIRD_PREBAKED: ${{ steps.tinybird.outputs.prebaked }}
         run: |
-          token_file="$RUNNER_TEMP/tinybird-token"
-          rm -f "$token_file" "$token_file.error"
           nohup bash -c '
             set -euo pipefail
+            fail() {
+              echo "$1" > "$RUNNER_TEMP/tinybird-token.error"
+              exit 1
+            }
+            for _ in $(seq 1 1200); do
+              [ -f "$RUNNER_TEMP/tinybird-started" ] && break
+              [ -f "$RUNNER_TEMP/tinybird-token.error" ] && exit 1
+              sleep 0.1
+            done
+            [ -f "$RUNNER_TEMP/tinybird-started" ] || fail "Timed out starting Tinybird Local"
+            timeout 120 bash -c "until curl -sf http://127.0.0.1:7181/tokens > /dev/null; do sleep 0.2; done" \
+              || fail "Tinybird Local never served /tokens"
+            if [ "$TINYBIRD_PREBAKED" = "true" ]; then
+              exec uv run python -m scripts.tinybird_test_workspace --token-file "$RUNNER_TEMP/tinybird-token" --workspace-name polar_test --existing
+            fi
             for _ in $(seq 1 300); do
               if [ -f "$RUNNER_TEMP/tb-cli.done" ]; then
                 break
@@ -544,7 +577,7 @@ jobs:
               echo "Timed out waiting for Tinybird CLI install" > "$RUNNER_TEMP/tinybird-token.error"
               exit 1
             fi
-            export PATH="$HOME/.local/bin:$PATH"
+            export PATH="$GITHUB_WORKSPACE/.github/tinybird-test-image/.venv/bin:$PATH"
             exec uv run python -m scripts.tinybird_test_workspace --token-file "$RUNNER_TEMP/tinybird-token"
           ' </dev/null > "$RUNNER_TEMP/tinybird-prepare.log" 2>&1 &
 
@@ -667,6 +700,12 @@ jobs:
           if [ "$failed" -ne 0 ] || [ "$passed" -eq 0 ]; then
             exit 1
           fi
+
+      - name: 🐦 Tinybird Local logs
+        if: failure() && matrix.shard == 'tinybird'
+        run: |
+          tail -n 100 "$RUNNER_TEMP"/tinybird-start.log "$RUNNER_TEMP"/tinybird-prepare.log "$RUNNER_TEMP"/tb-cli.log 2>/dev/null || true
+          docker logs --tail 200 tinybird 2>&1 || true
 
       - name: 📊 Upload shard test durations
         if: steps.merge-check.outputs.should_run != 'false' && github.event_name == 'push' && matrix.shard != 'tinybird'

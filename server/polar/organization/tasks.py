@@ -2,6 +2,7 @@ import uuid
 from typing import Annotated
 
 import structlog
+from dramatiq.middleware import CurrentMessage
 
 from polar.email.schemas import (
     OrganizationOffboardedEmail,
@@ -254,7 +255,11 @@ async def evaluate_website_risk(
         if organization is None:
             raise OrganizationDoesNotExist(organization_id)
 
-        await organization_service.evaluate_website_risk(session, organization)
+        message = CurrentMessage.get_current_message()
+        assert message is not None
+        await organization_service.evaluate_website_risk(
+            session, organization, idempotency_key=message.message_id
+        )
 
 
 @actor(

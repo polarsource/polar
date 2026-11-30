@@ -605,7 +605,9 @@ class StripeService:
         log.info("stripe.identity.verification_session.redact", id=id)
         return await stripe_lib.identity.VerificationSession.redact_async(id)
 
-    async def create_website_risk_evaluation(self, website_url: str) -> dict[str, Any]:
+    async def create_website_risk_evaluation(
+        self, website_url: str, *, idempotency_key: str
+    ) -> dict[str, Any]:
         """Ask Stripe to evaluate a website for fraud.
 
         Result arrives asynchronously as a fraudulent_website_ready event.
@@ -614,6 +616,7 @@ class StripeService:
         response = await stripe_risk_client.raw_request_async(
             "post",
             "/v2/signals/account_evaluations",
+            idempotency_key=idempotency_key,
             account_details={
                 "data": {
                     "defaults": {

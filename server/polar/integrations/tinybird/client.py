@@ -1,10 +1,12 @@
 import asyncio
 import json
+import ssl
 from typing import Any
 from urllib.parse import urlparse
 
 import anyio
 import clickhouse_connect
+import clickhouse_connect.driver.asyncclient
 import httpx2
 import logfire
 import structlog
@@ -148,7 +150,9 @@ class TinybirdClient:
         async with self._clickhouse_client_lock:
             if self._clickhouse_client is None:
                 parsed = urlparse(self._clickhouse_url)
-                self._clickhouse_client = await clickhouse_connect.get_async_client(
+                # clickhouse_connect takes no SSL context: build the client by
+                # hand to tighten its own before the first connection.
+                client = clickhouse_connect.driver.asyncclient.AsyncClient(
                     host=parsed.hostname or "localhost",
                     port=parsed.port or (443 if parsed.scheme == "https" else 7182),
                     username=self._clickhouse_username,
@@ -157,7 +161,12 @@ class TinybirdClient:
                     connect_timeout=3,
                     send_receive_timeout=30,
                     query_retries=1,
+                    autogenerate_session_id=False,
                 )
+                ssl_context = client._backend.ssl_context
+                if ssl_context is not None:
+                    ssl_context.minimum_version = ssl.TLSVersion.TLSv1_3
+                self._clickhouse_client = await client.__aenter__()
         return self._clickhouse_client
 
     async def _request_with_retry(

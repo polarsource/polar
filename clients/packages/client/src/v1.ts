@@ -68953,6 +68953,15 @@ export interface operations {
           'application/json': components['schemas']['Configuration']
         }
       }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
     }
   }
   'outpost:meter_usage': {

@@ -4,7 +4,6 @@ import { AddCreditsModal } from '@/components/Customer/AddCredits/AddCreditsModa
 import { CustomerMeterBilling } from '@/components/Customer/CustomerMeter/CustomerMeterBilling'
 import { CustomerMeterCredits } from '@/components/Customer/CustomerMeter/CustomerMeterCredits'
 import { CustomerMeterHeader } from '@/components/Customer/CustomerMeter/CustomerMeterHeader'
-import { CustomerMeterProperties } from '@/components/Customer/CustomerMeter/CustomerMeterProperties'
 import {
   type CustomerMeterState,
   useCustomerMeterState,
@@ -117,23 +116,6 @@ export default function CustomerMeterPage({
           meter={meter}
           customerId={customer.id}
         />
-        {/* Wide screens show these in a panel of their own beside the page. */}
-        <div className="2xl:hidden">
-          <Box
-            flexDirection="column"
-            borderRadius="l"
-            borderWidth={1}
-            borderStyle="solid"
-            borderColor="border-primary"
-          >
-            <CustomerMeterProperties
-              organization={organization}
-              customer={customer}
-              meter={meter}
-              state={state}
-            />
-          </Box>
-        </div>
       </Box>
       {creditOpen && (
         <InlineModal

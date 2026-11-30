@@ -42,6 +42,7 @@ from polar.models import (
     Benefit,
     Catalog,
     CatalogBenefit,
+    File,
     Organization,
     SlackApp,
     User,
@@ -809,6 +810,93 @@ class TestUpdate:
         properties = dict(updated_benefit.properties)
         assert properties["slack_integration_id"] == str(integration.id)
         assert properties["channel_name_template"] == "vip-{customer_name}"
+
+    @pytest.mark.auth
+    async def test_downloadables_update_without_archived_keeps_archive_flags(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        uploaded_logo_jpg: File,
+        uploaded_logo_png: File,
+    ) -> None:
+        mocker.patch.object(
+            benefit_grant_service,
+            "enqueue_benefit_grant_updates",
+            spec=BenefitGrantService.enqueue_benefit_grant_updates,
+        )
+        archived = {str(uploaded_logo_jpg.id): True}
+        benefit = await create_benefit(
+            save_fixture,
+            type=BenefitType.downloadables,
+            organization=organization,
+            properties={"archived": archived, "files": [str(uploaded_logo_jpg.id)]},
+        )
+
+        update_schema = BenefitDownloadablesUpdate.model_validate(
+            {
+                "type": BenefitType.downloadables,
+                "properties": {
+                    "files": [str(uploaded_logo_jpg.id), str(uploaded_logo_png.id)]
+                },
+            }
+        )
+
+        updated_benefit = await benefit_service.update(
+            session, redis, benefit, update_schema, auth_subject
+        )
+
+        assert dict(updated_benefit.properties) == {
+            "archived": archived,
+            "files": [str(uploaded_logo_jpg.id), str(uploaded_logo_png.id)],
+        }
+
+    @pytest.mark.auth
+    async def test_downloadables_update_with_archived_replaces_archive_flags(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        uploaded_logo_jpg: File,
+    ) -> None:
+        mocker.patch.object(
+            benefit_grant_service,
+            "enqueue_benefit_grant_updates",
+            spec=BenefitGrantService.enqueue_benefit_grant_updates,
+        )
+        benefit = await create_benefit(
+            save_fixture,
+            type=BenefitType.downloadables,
+            organization=organization,
+            properties={
+                "archived": {str(uploaded_logo_jpg.id): True},
+                "files": [str(uploaded_logo_jpg.id)],
+            },
+        )
+
+        update_schema = BenefitDownloadablesUpdate(
+            type=BenefitType.downloadables,
+            properties=BenefitDownloadablesCreateProperties(
+                archived={}, files=[uploaded_logo_jpg.id]
+            ),
+        )
+
+        updated_benefit = await benefit_service.update(
+            session, redis, benefit, update_schema, auth_subject
+        )
+
+        assert dict(updated_benefit.properties) == {
+            "archived": {},
+            "files": [str(uploaded_logo_jpg.id)],
+        }
 
     @pytest.mark.parametrize(
         "update_schema",

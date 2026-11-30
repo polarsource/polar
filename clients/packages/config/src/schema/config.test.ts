@@ -21,20 +21,29 @@ test('config serializes to JSON without exposing mutable internal data', () => {
 })
 
 test('defineConfig passes settings through', () => {
-  const settings = {
+  const config = defineConfig({
+    settings: {
+      payments: { currency: 'eur', tax: 'inclusive' },
+      subscriptions: {
+        allowMultipleSubscriptions: false,
+        prorationBehavior: 'prorate',
+        benefitRevocationGracePeriod: '7 days',
+        trialEndedReactivationPeriod: '21 days',
+        preventTrialAbuse: true,
+      },
+    },
+    meters: ({ meter }) => ({ tokens: meter().count() }),
+  })
+  expect(config.toJSON().settings).toEqual({
     payments: { currency: 'eur', tax: 'inclusive' },
     subscriptions: {
       allow_multiple_subscriptions: false,
       proration_behavior: 'prorate',
-      benefit_revocation_grace_period: 3,
+      benefit_revocation_grace_period: 7,
+      trial_ended_reactivation_period: 21,
       prevent_trial_abuse: true,
     },
-  } as const
-  const config = defineConfig({
-    settings,
-    meters: ({ meter }) => ({ tokens: meter().count() }),
   })
-  expect(config.toJSON().settings).toEqual(settings)
   expect(
     'settings' in
       defineConfig({
@@ -325,6 +334,31 @@ test('slack channels serialize with their defaults', () => {
         archive_on_revoke: true,
         team_invitees: [],
       },
+    },
+  ])
+})
+
+test('custom benefits serialize their note', () => {
+  const config = defineConfig({
+    meters: () => ({}),
+    benefits: ({ custom }) => ({
+      support: custom('Priority support').note('Email support@acme.com'),
+      swag: custom('Swag').private(),
+    }),
+  })
+  expect(config.toJSON().benefits).toEqual([
+    {
+      external_id: 'support',
+      type: 'custom',
+      description: 'Priority support',
+      properties: { note: 'Email support@acme.com' },
+    },
+    {
+      external_id: 'swag',
+      type: 'custom',
+      description: 'Swag',
+      visibility: 'private',
+      properties: { note: null },
     },
   ])
 })

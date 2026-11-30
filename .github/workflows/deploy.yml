@@ -532,6 +532,7 @@ jobs:
     # Main only: `build` pushes :latest and the CI role trusts only main.
     if: always() && !failure() && !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.deploy-test.result == 'success' && (needs.changes.outputs.backend-sandbox == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
@@ -551,14 +552,17 @@ jobs:
           aws-region: us-east-2
 
       # The task definition tracks :latest, which `build` just pushed.
-      # A circuit-breaker rollback drops our deployment, so it must end COMPLETED.
+      # Poll rolloutState rather than `wait services-stable`: the service turns stable
+      # before ECS flips rolloutState to COMPLETED. A circuit-breaker rollback drops our
+      # deployment, so an empty state means it was rolled back.
       - name: Roll api-events-test onto the new image
         run: |
           deployment=$(aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --force-new-deployment \
             --query 'service.deployments[?status==`PRIMARY`].id' --output text)
-          aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
-          state=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
-            --query "services[0].deployments[?id=='$deployment'].rolloutState" --output text)
+          while state=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+            --query "services[0].deployments[?id=='$deployment'].rolloutState" --output text); [ "$state" = IN_PROGRESS ]; do
+            sleep 15
+          done
           echo "$deployment: ${state:-rolled back}"
           [ "$state" = COMPLETED ]
 

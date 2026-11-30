@@ -102,9 +102,8 @@ class WebhookEndpoint(ExternalIDMixin, RecordModel):
     url: Mapped[str] = mapped_column(String, nullable=False)
     name: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
     format: Mapped[WebhookFormat] = mapped_column(String, nullable=False)
-    secret: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
-    secret_encrypted: Mapped[EncryptedString | None] = mapped_column(
-        EncryptedStringType(WEBHOOK_ENDPOINT_SECRET_CONTEXT), nullable=True
+    secret_encrypted: Mapped[EncryptedString] = mapped_column(
+        EncryptedStringType(WEBHOOK_ENDPOINT_SECRET_CONTEXT), nullable=False
     )
     secret_generated_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True, default=None
@@ -137,7 +136,4 @@ class WebhookEndpoint(ExternalIDMixin, RecordModel):
         )
 
     async def get_secret(self) -> str:
-        if self.secret_encrypted is None:
-            assert self.secret is not None
-            return self.secret
         return await self.secret_encrypted.decrypt(id=str(self.id))

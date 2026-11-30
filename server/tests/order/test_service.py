@@ -7361,6 +7361,39 @@ class TestUpdateProductBenefitsGrants:
 
         assert enqueue_job_mock.called is expected_grant
 
+    @pytest.mark.parametrize(
+        ("status", "expected_grant"),
+        [
+            (OrderStatus.draft, False),
+            (OrderStatus.pending, False),
+            (OrderStatus.void, False),
+            (OrderStatus.paid, True),
+            (OrderStatus.partially_refunded, True),
+            (OrderStatus.refunded, True),
+        ],
+    )
+    async def test_order_status(
+        self,
+        status: OrderStatus,
+        expected_grant: bool,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=None,
+            status=status,
+        )
+
+        await order_service.update_product_benefits_grants(session, product)
+
+        assert enqueue_job_mock.called is expected_grant
+
 
 class TestVoidOrder:
     @pytest.mark.anyio
@@ -8872,12 +8905,17 @@ class TestFinalizeOrder:
         )
 
         assert result.status == OrderStatus.paid
-        enqueue_job_mock.assert_any_call(
-            "benefit.enqueue_benefits_grants",
-            task="grant",
-            customer_id=customer.id,
-            product_id=product.id,
-            order_id=order.id,
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call(
+                    "benefit.enqueue_benefits_grants",
+                    task="grant",
+                    customer_id=customer.id,
+                    product_id=product.id,
+                    order_id=order.id,
+                )
+            )
+            == 1
         )
 
     async def test_grants_benefits_for_free_product(
@@ -8906,12 +8944,17 @@ class TestFinalizeOrder:
         )
 
         assert result.status == OrderStatus.paid
-        enqueue_job_mock.assert_any_call(
-            "benefit.enqueue_benefits_grants",
-            task="grant",
-            customer_id=customer.id,
-            product_id=product.id,
-            order_id=order.id,
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call(
+                    "benefit.enqueue_benefits_grants",
+                    task="grant",
+                    customer_id=customer.id,
+                    product_id=product.id,
+                    order_id=order.id,
+                )
+            )
+            == 1
         )
 
     async def test_failed_charge_does_not_grant_benefits(
@@ -9033,6 +9076,106 @@ class TestFinalizeOrder:
         assert (
             call("order.admin_notification", order.id)
             not in enqueue_job_mock.call_args_list
+        )
+
+
+@pytest.mark.anyio
+class TestOnOrderPaidOneTimeBenefits:
+    @pytest.mark.parametrize("from_checkout", [True, False])
+    async def test_grants_benefits_and_notifies_merchant(
+        self,
+        from_checkout: bool,
+        enqueue_job_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_one_time: Product,
+        customer: Customer,
+    ) -> None:
+        checkout = (
+            await create_checkout(save_fixture, products=[product_one_time])
+            if from_checkout
+            else None
+        )
+        order = await create_order(
+            save_fixture,
+            product=product_one_time,
+            customer=customer,
+            checkout=checkout,
+        )
+
+        await order_service._on_order_paid(session, order)
+
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call(
+                    "benefit.enqueue_benefits_grants",
+                    task="grant",
+                    customer_id=customer.id,
+                    product_id=product_one_time.id,
+                    order_id=order.id,
+                )
+            )
+            == 1
+        )
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call("order.admin_notification", order.id)
+            )
+            == 1
+        )
+
+    async def test_seat_based_order(
+        self,
+        enqueue_job_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_one_time: Product,
+        customer: Customer,
+    ) -> None:
+        order = await create_order(
+            save_fixture, product=product_one_time, customer=customer
+        )
+        order.seats = 3
+        await save_fixture(order)
+
+        await order_service._on_order_paid(session, order)
+
+        assert all(
+            c.args[0] != "benefit.enqueue_benefits_grants"
+            for c in enqueue_job_mock.call_args_list
+        )
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call("order.admin_notification", order.id)
+            )
+            == 1
+        )
+
+    async def test_subscription_order(
+        self,
+        enqueue_job_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            billing_reason=OrderBillingReasonInternal.subscription_create,
+        )
+
+        await order_service._on_order_paid(session, order)
+
+        assert all(
+            c.args[0]
+            not in ("benefit.enqueue_benefits_grants", "order.admin_notification")
+            for c in enqueue_job_mock.call_args_list
         )
 
 

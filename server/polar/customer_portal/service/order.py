@@ -70,6 +70,7 @@ class CustomerOrderService:
         product_billing_type: Sequence[ProductBillingType] | None = None,
         subscription_id: Sequence[uuid.UUID] | None = None,
         query: str | None = None,
+        status: Sequence[OrderStatus] | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[CustomerOrderSortProperty]] = (
             (CustomerOrderSortProperty.created_at, True),
@@ -97,6 +98,9 @@ class CustomerOrderService:
 
         if query is not None:
             statement = statement.where(Product.name.icontains(query, autoescape=True))
+
+        if status is not None:
+            statement = statement.where(Order.status.in_(status))
 
         order_by_clauses: list[OrderByList | UnaryExpression[Any]] = []
         for criterion, is_desc in sorting:
@@ -187,6 +191,8 @@ class CustomerOrderService:
             or order.subscription is None
             or order.subscription.status != SubscriptionStatus.trial_ended
         ):
+            raise OrderNotEligibleForRetry(order)
+        if order.subscription is not None and order.subscription.ended_at is not None:
             raise OrderNotEligibleForRetry(order)
 
         try:
@@ -336,7 +342,7 @@ class CustomerOrderService:
         payment_processor: PaymentProcessor,
         payment_method_id: uuid.UUID | None = None,
     ) -> CustomerOrderPaymentConfirmation:
-        if order.subscription is None:
+        if order.subscription is None or order.subscription.ended_at is not None:
             raise OrderNotEligibleForRetry(order, status_code=422)
 
         try:

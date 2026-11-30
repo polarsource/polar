@@ -3,6 +3,7 @@
 import { DraftGlyph } from '@/components/Layout/Dashboard/CatalogHoverCard'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { PublishDraftButton } from '@/components/Products/PublishDraftButton'
+import { DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD } from '@/components/Settings/OrganizationSubscriptionSettings'
 import { useCatalog, useCatalogConfig } from '@/hooks/queries/catalogs'
 import { schemas } from '@polar-sh/client'
 import { Grid, Text } from '@polar-sh/orbit'
@@ -19,7 +20,12 @@ import { notFound } from 'next/navigation'
 import { Fragment } from 'react'
 import { PublishedAt } from '../PublishedAt'
 import { VersionDiff } from './VersionDiff'
-import { fieldLabel, settingsFields } from './format'
+import {
+  customerEmailSettings,
+  customerPortalSettings,
+  fieldLabel,
+  settingsFields,
+} from './format'
 import { VersionTitle } from './VersionTitle'
 
 type Organization = schemas['Organization']
@@ -201,6 +207,17 @@ export default function VersionPage({
             currency: organization.default_presentment_currency,
             tax: organization.default_tax_behavior,
           },
+          subscriptions: {
+            trial_ended_reactivation_period:
+              DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD,
+            ...organization.subscription_settings,
+          },
+          customer_portal: customerPortalSettings(
+            organization.customer_portal_settings,
+          ),
+          customer_notifications: customerEmailSettings(
+            organization.customer_email_settings,
+          ),
         })
       : undefined
   const settingsChanges: SettingChange[] =

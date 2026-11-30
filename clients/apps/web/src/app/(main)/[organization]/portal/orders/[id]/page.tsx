@@ -1,5 +1,8 @@
 import { getServerSideAPI } from '@/utils/client/serverside'
-import { getOrganizationOrNotFound } from '@/utils/customerPortal'
+import {
+  getOrganizationOrNotFound,
+  getPortalSignInURL,
+} from '@/utils/customerPortal'
 import { unwrap } from '@polar-sh/client'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
@@ -84,7 +87,11 @@ export default async function Page(props: {
       422: notFound,
       401: () =>
         redirect(
-          `/${organization.slug}/portal/request?${new URLSearchParams(searchParams)}`,
+          getPortalSignInURL(
+            organization.slug,
+            `orders/${params.id}`,
+            searchParams,
+          ),
         ),
       // Member doesn't have billing permissions - redirect to overview
       403: () =>

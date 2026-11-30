@@ -34,11 +34,18 @@ interface FakeOptions {
   readonly callingAgent?: CallingAgent
   readonly skills?: Partial<Record<SkillScope, SkillsStatus['state']>>
   readonly failing?: ReadonlyArray<Client>
+  readonly settled?: Partial<Record<Client, ClientStatus>>
 }
 
 const run = (
   args: string[],
-  { statuses, callingAgent, skills = {}, failing = [] }: FakeOptions,
+  {
+    statuses,
+    callingAgent,
+    skills = {},
+    failing = [],
+    settled = {},
+  }: FakeOptions,
   options?: RunCliOptions,
 ) => {
   const installed: string[] = []
@@ -58,6 +65,7 @@ const run = (
             client(id, { detected: false }),
         ),
       ),
+    settle: (status) => Effect.succeed(settled[status.client] ?? status),
     setUp: (status) => {
       if (failing.includes(status.client)) {
         return Effect.fail(
@@ -143,6 +151,33 @@ describe('agent setup', () => {
     expect(cli.output()).toContain('  Ask your agent for what you need')
     expect(cli.output()).toContain('"Help me get started with Polar"')
     expect(cli.output()).not.toContain('Restart your agent')
+  })
+
+  test('leaves an agent that is still being checked unticked, and waits for it when chosen', async () => {
+    const slow = client('codex', { pending: true })
+    const asked = run(
+      [],
+      { statuses: [client('claude-code'), slow] },
+      { interactive: true, input: [keys.enter] },
+    )
+    await asked.promise
+
+    expect(asked.terminal()).toContain('○ Codex')
+    expect(asked.output()).toContain('still refreshing its plugin catalog')
+    expect(asked.installed).toEqual(['claude-code'])
+
+    const confirmed = run(['--confirm', '--json'], {
+      statuses: [slow],
+      settled: {
+        codex: client('codex', { installed: true, version: '0.3.0' }),
+      },
+    })
+    await confirmed.promise
+
+    expect(confirmed.installed).toEqual([])
+    expect(JSON.parse(confirmed.output()).steps).toEqual([
+      { target: 'codex', name: 'Codex', outcome: 'unchanged' },
+    ])
   })
 
   test('only sets up the agent it runs inside', async () => {

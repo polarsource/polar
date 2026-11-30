@@ -61,7 +61,7 @@ describe('detectPlugin', () => {
     expect(status).toMatchObject({
       detected: true,
       installed: false,
-      problem: 'Codex did not respond within 15s.',
+      problem: 'Codex did not respond within 5 minutes.',
     })
   })
 

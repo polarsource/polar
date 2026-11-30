@@ -6,7 +6,7 @@ import * as ui from '@/utils/ui'
 
 export interface Progress {
   readonly open: (title: string) => Effect.Effect<void>
-  readonly start: (text: string) => Effect.Effect<void>
+  readonly start: (text: string, hint?: string) => Effect.Effect<void>
   readonly finish: (detail?: string) => Effect.Effect<void>
   readonly fail: (detail?: string) => Effect.Effect<void>
   readonly clear: Effect.Effect<void>
@@ -97,7 +97,7 @@ const make = (interactive: boolean, layout: Layout) => {
       yield* Console.log(sectionOpen(title).join('\n'))
     })
 
-  const begin = (text: string) =>
+  const begin = (text: string, hint?: string) =>
     Effect.sync(() => {
       current = text
       if (!interactive) return
@@ -106,9 +106,10 @@ const make = (interactive: boolean, layout: Layout) => {
         const time = ui.dim(
           formatDuration(Duration.millis(Date.now() - startedAt)),
         )
+        const waited = hint ? `${time} ${ui.dim(hint)}` : time
         return layout === 'columns'
-          ? boxedSpinnerText(text, time)
-          : `${text} ${time}`
+          ? boxedSpinnerText(text, waited)
+          : `${text} ${waited}`
       }
       const running = spinnerFor(text)
       spinner = running
@@ -120,7 +121,7 @@ const make = (interactive: boolean, layout: Layout) => {
 
   const progress: Progress = {
     open,
-    start: (text) => Effect.andThen(settle(false), begin(text)),
+    start: (text, hint) => Effect.andThen(settle(false), begin(text, hint)),
     finish: (detail) => settle(false, detail),
     fail: (detail) => settle(true, detail),
     clear: stop,

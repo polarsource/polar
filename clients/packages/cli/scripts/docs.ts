@@ -25,6 +25,7 @@ const helpOnlyServices = Layer.mergeAll(
     AgentSetup.of({
       callingAgent: undefined,
       detect: unused,
+      settle: unused,
       setUp: unused,
       skills: unused,
       installSkills: unused,

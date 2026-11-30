@@ -19,11 +19,13 @@ import {
   describeClient,
   errorDetail,
   nextSteps,
+  setupUsage,
   skillsFound,
   skillsName,
   skillsPath,
   statusReport,
   summary,
+  WAITING,
   versionChange,
 } from '@/utils/agent-setup'
 import { Output } from '@/utils/output'
@@ -83,6 +85,7 @@ const pick = (
         description: describeClient(status),
         selected:
           status.problem === undefined &&
+          !status.pending &&
           (!status.installed || status.update !== undefined),
       })),
       ...skillScopes.map((value) => {
@@ -194,22 +197,27 @@ const attempt = <R>(
     Effect.catch((error) =>
       progress
         .fail(`${ui.red('✖')} ${errorDetail(error)}`)
-        .pipe(Effect.as(step(target, name, 'failed', error.message))),
+        .pipe(Effect.as(step(target, name, 'failed', errorDetail(error)))),
     ),
   )
 
 const setUpClient = (
   progress: Progress,
   label: string,
-  target: ClientStatus,
+  found: ClientStatus,
   force: boolean,
 ) =>
   attempt(
     progress,
-    target.client,
-    target.name,
+    found.client,
+    found.name,
     Effect.gen(function* () {
-      yield* progress.start(label)
+      const setup = yield* AgentSetup
+      yield* progress.start(
+        label,
+        found.pending ? `${WAITING}, can take a few minutes` : undefined,
+      )
+      const target = yield* setup.settle(found)
       if (target.installed && !target.update && !force) {
         yield* progress.finish(ui.dim('already set up'))
         return step(target.client, target.name, 'unchanged')
@@ -217,7 +225,7 @@ const setUpClient = (
       if (target.problem) {
         return yield* new AgentSetupError({ message: target.problem })
       }
-      const version = yield* (yield* AgentSetup).setUp(target)
+      const version = yield* setup.setUp(target)
       const change = versionChange(target.version, version)
       yield* progress.finish(
         change ?? (target.installed ? 'updated' : 'set up'),
@@ -401,6 +409,7 @@ export const setup = Command.make('setup', {
       input.status
         ? statusReport(result)
         : [...summary(result), ...nextSteps(result)],
+    telemetry: setupUsage,
     failed: (result) => {
       const failed = result.steps.filter((step) => step.outcome === 'failed')
       return failed.length > 0

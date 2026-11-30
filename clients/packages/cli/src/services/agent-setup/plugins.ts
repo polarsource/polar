@@ -9,7 +9,8 @@ import {
 import type { Exec } from '@/services/updater'
 import { TOOLKIT_REPOSITORY, fileUrl } from '@/services/agent-setup/skills'
 
-const LIST_TIMEOUT = 15_000
+const LIST_TIMEOUT = 5 * 60_000
+const FETCH_TIMEOUT = 15_000
 const INSTALL_TIMEOUT = 3 * 60_000
 
 const Plugins = Schema.Array(
@@ -142,7 +143,7 @@ export const latestVersion = (spec: PluginClient) => {
     return version
   }).pipe(
     Effect.timeoutOrElse({
-      duration: LIST_TIMEOUT,
+      duration: FETCH_TIMEOUT,
       orElse: () => Effect.succeed(undefined),
     }),
     Effect.orElseSucceed(() => undefined),
@@ -190,7 +191,7 @@ export const detectPlugin = (
         ...base,
         detected: true,
         installed: false,
-        problem: `${spec.name} did not respond within ${LIST_TIMEOUT / 1000}s.`,
+        problem: `${spec.name} did not respond within ${LIST_TIMEOUT / 60_000} minutes.`,
       }),
     ),
     Effect.orElseSucceed(

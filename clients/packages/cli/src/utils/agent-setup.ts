@@ -6,6 +6,7 @@ import type {
   SkillsStatus,
 } from '@/schemas/AgentSetup'
 import { section } from '@/utils/sections'
+import type { UsageDetails } from '@/utils/usage'
 import * as ui from '@/utils/ui'
 
 const MCP_DOCS = 'https://polar.sh/docs/integrate/mcp'
@@ -33,8 +34,13 @@ export const versionChange = (before?: string, after?: string) =>
     ? `updated from ${before} to ${after}`
     : undefined
 
+export const WAITING = 'refreshing its plugin catalog'
+
 export const describeClient = (status: ClientStatus) => {
   if (status.problem) return status.problem
+  if (status.pending) {
+    return `Still ${WAITING}, setting it up can take a few minutes`
+  }
   if (status.update) {
     return `Updates the Polar plugin from ${status.version} to ${status.update}`
   }
@@ -47,6 +53,7 @@ export const describeClient = (status: ClientStatus) => {
 export const clientState = (status: ClientStatus) => {
   if (!status.detected) return ui.dim('not found')
   if (status.problem) return ui.yellow(status.problem)
+  if (status.pending) return ui.yellow(`still ${WAITING}`)
   if (!status.installed) return ui.dim('not set up')
   const version = status.version
     ? ` ${ui.dim(`· plugin ${status.version}`)}`
@@ -141,4 +148,15 @@ export const nextSteps = ({ steps }: AgentSetupResult) => {
     ],
   ])
   return [...section('Next', lines.join('\n')), ui.blank]
+}
+
+export const setupUsage = ({ steps }: AgentSetupResult): UsageDetails => {
+  const failed = steps.filter((step) => step.outcome === 'failed')
+  if (failed.length === 0) return {}
+  return {
+    setup_failed: failed.map((step) => step.target),
+    setup_failure_reasons: failed.map(
+      (step) => `${step.target}: ${step.detail ?? 'unknown'}`,
+    ),
+  }
 }

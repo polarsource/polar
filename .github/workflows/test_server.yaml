@@ -490,6 +490,7 @@ jobs:
           enable-cache: true
 
       - name: Set up Python
+        id: python
         if: steps.merge-check.outputs.should_run != 'false'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -528,16 +529,24 @@ jobs:
           path: /usr/share/fonts/opentype/noto
           key: cjk-fonts-${{ runner.os }}-noto-cjk-v1
 
+      - name: 💾 Mount server/.venv sticky disk
+        if: steps.merge-check.outputs.should_run != 'false'
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: ${{ github.repository }}-server-venv-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('server/uv.lock') }}
+          path: server/.venv
+          commit: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == '1' && 'on-change' || 'false' }}
+
       - name: 🔧 uv install
         if: steps.merge-check.outputs.should_run != 'false'
         working-directory: ./server
         run: |
-          if [ "${{ matrix.shard }}" = "tinybird" ]; then
-            uv sync --dev --frozen
-          else
-            uv sync --dev --frozen --compile-bytecode
-            uv run python -m compileall -j 0 -q polar tests
+          # A new sticky disk is a root-owned ext4 volume; uv won't create a venv in a non-empty directory
+          if [ -d .venv/lost+found ]; then
+            sudo rmdir .venv/lost+found
+            sudo chown "$(id -u):$(id -g)" .venv
           fi
+          uv sync --dev --frozen --compile-bytecode
 
       - name: 🐦 Prepare Tinybird workspace
         if: steps.merge-check.outputs.should_run != 'false' && matrix.shard == 'tinybird'
@@ -581,8 +590,8 @@ jobs:
             exec uv run python -m scripts.tinybird_test_workspace --token-file "$RUNNER_TEMP/tinybird-token"
           ' </dev/null > "$RUNNER_TEMP/tinybird-prepare.log" 2>&1 &
 
-      - name: 🔧 Compile Python bytecode (Tinybird)
-        if: steps.merge-check.outputs.should_run != 'false' && matrix.shard == 'tinybird'
+      - name: 🔧 Compile Python bytecode
+        if: steps.merge-check.outputs.should_run != 'false'
         working-directory: ./server
         run: uv run python -m compileall -j 0 -q polar tests
 

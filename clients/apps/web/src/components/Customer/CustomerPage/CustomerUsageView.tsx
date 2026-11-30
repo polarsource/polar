@@ -184,7 +184,7 @@ export const CustomerUsageView = ({
         data={tableRows}
         onRowClick={(row) =>
           router.push(
-            `/dashboard/${organization.slug}/customers/${customer.id}/meter/${row.original.meter_id}`,
+            `/dashboard/${organization.slug}/products/meters/${row.original.meter_id}/customers/${customer.id}`,
           )
         }
         columns={[

@@ -62,6 +62,19 @@ checkout links. You can't touch customers, orders, subscriptions, refunds, payou
 webhooks until a human claims you. You can't create organization access tokens even then: see
 Step 5 to get the app a token.
 
+Create the organization first:
+
+```http
+POST ${organizations_endpoint}
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{ "name": "<organization name>", "slug": "<organization-slug>" }
+```
+
+The slug is the organization's handle in URLs. A 422 saying the slug already exists means it is
+taken: pick another.
+
 ## Step 4: Hand over to a human (claim)
 
 When you're done, ask the human for their email, then start a claim:

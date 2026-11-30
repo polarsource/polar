@@ -128,8 +128,9 @@ describe('agent setup', () => {
     expect(cli.output()).toMatch(/Codex\s+set up/)
     expect(cli.output()).toMatch(/Cursor\s+set up/)
     expect(cli.output()).toContain('1. Restart your agent so it loads Polar')
-    expect(cli.output()).toContain('2. Ask it to get you started')
+    expect(cli.output()).toContain('2. Ask it for what you need')
     expect(cli.output()).toContain('"Help me get started with Polar"')
+    expect(cli.output()).toContain('"What was my revenue last month?"')
   })
 
   test('still suggests what to ask when everything was already set up', async () => {
@@ -139,7 +140,7 @@ describe('agent setup', () => {
     await cli.promise
 
     expect(cli.installed).toEqual([])
-    expect(cli.output()).toContain('  Ask your agent to get you started')
+    expect(cli.output()).toContain('  Ask your agent for what you need')
     expect(cli.output()).toContain('"Help me get started with Polar"')
     expect(cli.output()).not.toContain('Restart your agent')
   })

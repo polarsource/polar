@@ -121,6 +121,12 @@ const listed = (items: ReadonlyArray<NextStep>) =>
     ),
   ])
 
+const PROMPTS = [
+  'Help me get started with Polar',
+  'What was my revenue last month?',
+  'How many active subscriptions do I have?',
+]
+
 export const nextSteps = ({ steps }: AgentSetupResult) => {
   const ready = steps.filter((step) => step.outcome !== 'failed')
   if (ready.length === 0) return [ui.blank]
@@ -131,8 +137,8 @@ export const nextSteps = ({ steps }: AgentSetupResult) => {
   const lines = listed([
     ...restart,
     [
-      `Ask ${changed ? 'it' : 'your agent'} to get you started`,
-      [`${ui.dim('›')} ${ui.command('"Help me get started with Polar"')}`],
+      `Ask ${changed ? 'it' : 'your agent'} for what you need`,
+      PROMPTS.map((prompt) => `${ui.dim('›')} ${ui.command(`"${prompt}"`)}`),
     ],
   ])
   return [

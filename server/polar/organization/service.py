@@ -1979,7 +1979,11 @@ class OrganizationService:
         return payout_account.stripe_id
 
     async def evaluate_website_risk(
-        self, session: AsyncSession, organization: Organization
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        *,
+        idempotency_key: str,
     ) -> None:
         # Gate the whole feature on the receiving side being configured.
         if not settings.STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET:
@@ -2000,7 +2004,9 @@ class OrganizationService:
             return
 
         try:
-            result = await stripe_service.create_website_risk_evaluation(website)
+            result = await stripe_service.create_website_risk_evaluation(
+                website, idempotency_key=idempotency_key
+            )
         except stripe_lib.InvalidRequestError as e:
             log.warning(
                 "organization.evaluate_website_risk.rejected",

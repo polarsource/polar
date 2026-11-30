@@ -383,9 +383,11 @@ class Order(
 
         subscription = self.subscription
         assert subscription is not None
+        if subscription.ended_at is not None:
+            return False
         if self.status == OrderStatus.draft:
             return subscription.status == SubscriptionStatus.trial_ended
-        return subscription.ended_at is None
+        return True
 
     @property
     def taxed(self) -> int:

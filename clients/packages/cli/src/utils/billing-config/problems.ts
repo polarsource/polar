@@ -32,6 +32,7 @@ const sanitize = (issue: ConfigIssue): ConfigIssue => ({
   got: issue.got === undefined ? undefined : ui.printable(issue.got),
   suggestion:
     issue.suggestion === undefined ? undefined : ui.printable(issue.suggestion),
+  cause: issue.cause === undefined ? undefined : ui.printable(issue.cause),
 })
 
 const unknownEventHelp = (issue: ConfigIssue) =>
@@ -45,7 +46,7 @@ const newVersionId = (issue: ConfigIssue): Problem => {
     mark: ui.bold(ui.yellow('Warning:')),
     color: ui.yellow,
     title: `${issue.path} gets a new ID when published`,
-    label: 'gets a new ID when published',
+    label: issue.cause ?? 'gets a new ID when published',
     location: issue.location,
     path: issue.path,
     help: issue.message.startsWith(lead)

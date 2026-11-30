@@ -19,15 +19,12 @@ import {
   unexpected,
   withDefaultCurrency,
 } from '@/services/billing-config/api'
-import { issues } from '@/services/billing-config/issues'
+import { issues, newVersionIssue } from '@/services/billing-config/issues'
 import { withSuggestions } from '@/services/billing-config/suggest'
-import {
-  newVersionIssues,
-  versionedEntries,
-} from '@/utils/billing-config/versions'
+import { newVersions, versionedEntries } from '@/utils/billing-config/versions'
 
 // Publishing replaces a changed product, benefit or meter with a new version under a new ID
-const newVersions = (
+const newVersionIssues = (
   clients: Clients,
   organization: ActiveOrganization,
   config: LoadedConfig,
@@ -37,7 +34,9 @@ const newVersions = (
     const versioned = versionedEntries(planned)
     if (versioned.length === 0) return []
     const ids = yield* currentIds(clients, organization, versioned)
-    return newVersionIssues(config, versioned, ids)
+    return newVersions(config, planned, ids).map((version) =>
+      newVersionIssue(config, version),
+    )
   })
 
 export const plan =
@@ -63,17 +62,20 @@ export const plan =
         const planned = entries(body.changes, body.settings, body.removed)
         const versionIssues =
           options.catalogId === undefined
-            ? yield* newVersions(clients, organization, config, planned)
+            ? yield* newVersionIssues(clients, organization, config, planned)
             : []
         return {
           entries: yield* withDefaultCurrency(clients, organization, planned),
           ...(body.catalog ? { catalog: body.catalog } : {}),
-          issues: yield* withSuggestions(
-            clients,
-            organization,
-            config,
-            issues(config, [...body.issues, ...versionIssues]),
-          ),
+          issues: [
+            ...(yield* withSuggestions(
+              clients,
+              organization,
+              config,
+              issues(config, body.issues),
+            )),
+            ...versionIssues,
+          ],
         } satisfies PlanResult
       }
       if (response.status === 422) {

@@ -104,25 +104,38 @@ describe('formatProblems for a generated config', () => {
 })
 
 describe('formatProblems for a new version ID', () => {
-  test('heads with the entry and explains the consequence as help', () => {
-    const output = stripAnsi(
-      formatProblems(generated, [
-        {
-          severity: 'warning',
-          code: 'new_version_id',
-          path: 'products.pro',
-          message:
-            'Publishing gives products.pro a new ID. Code that uses its current ID (p-1) will stop working, for example a checkout fails with "Product is no longer sold". Refer to it by its external ID "pro" instead.',
-        },
-      ]),
-    )
+  const issue: ConfigIssue = {
+    severity: 'warning',
+    code: 'new_version_id',
+    path: 'products.pro',
+    message:
+      'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". Use the external ID "pro" instead of p-1.',
+    cause: 'price changed',
+  }
 
-    expect(output).toBe(
+  test('heads with the entry and explains the consequence as help', () => {
+    expect(stripAnsi(formatProblems(generated, [issue]))).toBe(
       [
         '  Warning: products.pro gets a new ID when published',
         '    at polar.config.ts › products.pro',
-        '  help: Code that uses its current ID (p-1) will stop working, for example a checkout fails with "Product is no longer sold". Refer to it by its external ID "pro" instead.',
+        '  help: Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". Use the external ID "pro" instead of p-1.',
       ].join('\n'),
     )
+  })
+
+  test('labels the change that causes it', () => {
+    const config: LoadedConfig = {
+      file: 'polar.json',
+      source: '{\n  "price_amount": 2500\n}',
+      input: {},
+      generated: false,
+    }
+    const output = stripAnsi(
+      formatProblems(config, [
+        { ...issue, location: { line: 2, column: 19, length: 4 } },
+      ]),
+    )
+    expect(output).toContain('"price_amount": 2500')
+    expect(output).toContain('price changed')
   })
 })

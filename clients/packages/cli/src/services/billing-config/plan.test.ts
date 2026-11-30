@@ -437,10 +437,22 @@ describe('plan against the live catalog', () => {
     {
       meters: [{ external_id: 'tool-calls', name: 'Tool calls' }],
       custom_fields: [{ slug: 'company', name: 'Company' }],
-      benefits: [{ external_id: 'support', description: 'Support' }],
+      benefits: [
+        {
+          external_id: 'support',
+          description: 'Support',
+          properties: { meter: 'tool-calls', units: 10 },
+        },
+      ],
       products: [
         { external_id: 'starter', name: 'Starter' },
-        { external_id: 'pro', name: 'Pro' },
+        {
+          external_id: 'pro',
+          name: 'Pro',
+          prices: [
+            { amount_type: 'fixed', price_currency: 'usd', price_amount: 2500 },
+          ],
+        },
         { external_id: 'team', name: 'Team' },
       ],
     },
@@ -451,20 +463,46 @@ describe('plan against the live catalog', () => {
   const lookupUrl = (section: string, externalId: string) =>
     `https://sandbox-api.polar.sh/v1/${section}/?organization_id=org-1&catalog_status=live&limit=100&external_id=${externalId}`
 
-  const updated = (resource: string, externalId: string) => ({
-    resource,
-    external_id: externalId,
-    action: 'updated',
-    diff: [{ field: 'name', before: 'Old', after: 'New' }],
-  })
+  const prices = (amount: number) => [
+    { amount_type: 'fixed', price_currency: 'usd', price_amount: amount },
+  ]
 
   const planned = {
     changes: [
-      updated('meter', 'tool-calls'),
-      updated('custom_field', 'company'),
-      updated('benefit', 'support'),
+      {
+        resource: 'meter',
+        external_id: 'tool-calls',
+        action: 'updated',
+        diff: [{ field: 'name', before: 'Tool', after: 'Tool calls' }],
+      },
+      {
+        resource: 'custom_field',
+        external_id: 'company',
+        action: 'updated',
+        diff: [{ field: 'name', before: 'Firm', after: 'Company' }],
+      },
+      {
+        resource: 'benefit',
+        external_id: 'support',
+        action: 'updated',
+        diff: [
+          {
+            field: 'properties',
+            before: { meter: 'tool-calls', units: 10 },
+            after: { meter: 'tool-calls', units: 10 },
+          },
+        ],
+      },
       { resource: 'product', external_id: 'starter', action: 'created' },
-      updated('product', 'pro'),
+      {
+        resource: 'product',
+        external_id: 'pro',
+        action: 'updated',
+        diff: [
+          { field: 'prices', before: prices(2000), after: prices(2500) },
+          { field: 'name', before: 'Pro plan', after: 'Pro' },
+        ],
+      },
       { resource: 'product', external_id: 'team', action: 'unchanged' },
     ],
     issues: [],
@@ -492,30 +530,60 @@ describe('plan against the live catalog', () => {
 
     const { issues } = await run(await write(catalog))
 
-    expect(issues).toMatchObject([
+    expect(issues).toEqual([
       {
         severity: 'warning',
         code: 'new_version_id',
         path: 'meters.tool-calls',
         message:
-          'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID (b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e01) will read the old meter. Refer to it by its external ID "tool-calls" instead.',
+          'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID reads the old meter. Use the external ID "tool-calls" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e01.',
+        got: undefined,
+        cause: 'name changed',
+        location: { line: 5, column: 15, length: 12 },
       },
       {
         severity: 'warning',
         code: 'new_version_id',
         path: 'benefits.support',
         message:
-          'Publishing gives benefits.support a new ID. Customers who already have it keep the current ID (b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e02) and new customers get the new one, so code that checks for the current ID misses them. Refer to it by its external ID "support" instead.',
+          'Publishing gives benefits.support a new ID. Customers who already have it keep the current ID and new customers get the new one, so code that checks for the current ID misses them. Use the external ID "support" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e02.',
+        got: undefined,
+        cause: 'uses meter tool-calls, which changed',
+        location: { line: 19, column: 18, length: 12 },
       },
       {
         severity: 'warning',
         code: 'new_version_id',
         path: 'products.pro',
         message:
-          'Publishing gives products.pro a new ID. Code that uses its current ID (b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e03) will stop working, for example a checkout fails with "Product is no longer sold". Refer to it by its external ID "pro" instead.',
+          'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". Use the external ID "pro" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e03.',
+        got: undefined,
+        cause: 'price and 1 more field changed',
+        location: { line: 36, column: 27, length: 4 },
       },
     ])
-    expect(issues.every(({ location }) => location !== undefined)).toBe(true)
+  })
+
+  test('falls back to the external ID when the change is not in the file', async () => {
+    api.routes[`POST ${planUrl}`] = Response.json({
+      changes: [
+        {
+          resource: 'product',
+          external_id: 'pro',
+          action: 'updated',
+          diff: [{ field: 'visibility', before: 'private', after: 'public' }],
+        },
+      ],
+      issues: [],
+    })
+    liveIds({ 'products.pro': 'p-1' })
+
+    const [issue] = (await run(await write(catalog))).issues
+
+    expect(issue).toMatchObject({
+      cause: 'a field changed',
+      location: { line: 30, column: 22, length: 5 },
+    })
   })
 
   test('looks up the current IDs with the API version that filters by external ID', async () => {
@@ -549,7 +617,7 @@ describe('plan against the live catalog', () => {
     const { issues } = await run(await write(catalog))
 
     expect(issues.find(({ path }) => path === 'products.pro')?.message).toBe(
-      'Publishing gives products.pro a new ID. Code that uses its current ID will stop working, for example a checkout fails with "Product is no longer sold". Refer to it by its external ID "pro" instead.',
+      'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". Use the external ID "pro" instead.',
     )
   })
 
@@ -563,9 +631,9 @@ describe('plan against the live catalog', () => {
     const { issues } = await run(await write(catalog))
 
     expect(issues.map(({ message }) => message)).toEqual([
-      'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID will read the old meter. Refer to it by its external ID "tool-calls" instead.',
-      expect.stringContaining('(b-1)'),
-      expect.stringContaining('(p-1)'),
+      'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID reads the old meter. Use the external ID "tool-calls" instead.',
+      expect.stringContaining('instead of b-1.'),
+      expect.stringContaining('instead of p-1.'),
     ])
   })
 

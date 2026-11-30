@@ -116,3 +116,66 @@ async def test_enables_flag_only_without_running_metered_subscriptions(
         ]
         is True
     )
+
+
+@pytest.mark.anyio
+async def test_enables_flag_only_for_given_organizations(
+    session: AsyncSession, save_fixture: SaveFixture, user: User
+) -> None:
+    organizations = {
+        name: await create_organization(
+            save_fixture,
+            await create_account(save_fixture, user),
+            feature_settings=feature_settings,
+        )
+        for name, feature_settings in {
+            "listed_metered": {},
+            "listed_already_enabled": {"reducer_billing_enabled": True},
+            "unlisted": {},
+        }.items()
+    }
+    organization = organizations["listed_metered"]
+    await create_active_subscription(
+        save_fixture,
+        product=await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[
+                (
+                    await create_meter(
+                        save_fixture, organization=organization, id=uuid.uuid4()
+                    ),
+                    Decimal(100),
+                    None,
+                    "usd",
+                )
+            ],
+        ),
+        customer=await create_customer(save_fixture, organization=organization),
+    )
+    organization_ids = [
+        organizations["listed_metered"].id,
+        organizations["listed_already_enabled"].id,
+    ]
+
+    assert await count_candidates(session, organization_ids) == 1
+
+    updated = await run_batched_update(
+        enable_statement(organization_ids),
+        batch_size=1,
+        sleep_seconds=0,
+        session=session,
+    )
+
+    assert updated == 1
+    for organization in organizations.values():
+        await session.refresh(organization)
+    assert {
+        name: organization.feature_settings.get("reducer_billing_enabled")
+        for name, organization in organizations.items()
+    } == {
+        "listed_metered": True,
+        "listed_already_enabled": True,
+        "unlisted": None,
+    }

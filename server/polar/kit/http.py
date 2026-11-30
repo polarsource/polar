@@ -1,5 +1,6 @@
 import ipaddress
 import socket
+import ssl
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -16,6 +17,9 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from polar.config import settings
+
+TLS13_CONTEXT = httpx2.create_ssl_context()
+TLS13_CONTEXT.minimum_version = ssl.TLSVersion.TLSv1_3
 
 
 def get_content_disposition(filename: str) -> str:

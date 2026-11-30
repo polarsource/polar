@@ -58,6 +58,7 @@ from polar.customer.repository import CustomerRepository
 from polar.exceptions import PolarError
 from polar.kit.currency import format_currency
 from polar.kit.db.postgres import AsyncReadSessionMaker
+from polar.kit.http import TLS13_CONTEXT
 from polar.models import (
     Customer,
     Feedback,
@@ -1817,6 +1818,7 @@ class PlainService:
     @contextlib.asynccontextmanager
     async def _get_plain_client(self) -> AsyncIterator[Plain]:
         async with httpx2.AsyncClient(
+            verify=TLS13_CONTEXT,
             headers={"Authorization": f"Bearer {settings.PLAIN_TOKEN}"},
             timeout=httpx2.Timeout(10.0, connect=5.0),
             # Set a MockTransport if not enabled

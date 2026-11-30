@@ -11,6 +11,7 @@ import structlog
 from opentelemetry import trace
 
 from polar.config import settings
+from polar.kit.http import TLS13_CONTEXT
 from polar.logging import Logger
 
 from .schemas import TinybirdEvent
@@ -118,6 +119,7 @@ class TinybirdClient:
         self._clickhouse_client_lock = anyio.Lock()
 
         self._write_client = httpx2.AsyncClient(
+            verify=TLS13_CONTEXT,
             base_url=api_url,
             headers={"Authorization": f"Bearer {api_token}"} if api_token else {},
             timeout=httpx2.Timeout(25.0, connect=10.0),
@@ -129,6 +131,7 @@ class TinybirdClient:
         )
 
         self._read_client = httpx2.AsyncClient(
+            verify=TLS13_CONTEXT,
             base_url=api_url,
             headers={"Authorization": f"Bearer {read_token}"} if read_token else {},
             timeout=httpx2.Timeout(60.0, connect=10.0),

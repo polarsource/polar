@@ -20,6 +20,7 @@ import httpx2
 
 from polar.benefit.strategies.base.schemas import BENEFIT_DESCRIPTION_MAX_LENGTH
 from polar.enums import RecurringInterval, TaxBehavior
+from polar.kit.http import TLS13_CONTEXT
 from polar.kit.schemas import Schema
 
 from ..canonical import (
@@ -111,6 +112,7 @@ class LemonSqueezyAdapter:
     ) -> None:
         self.store_id = store_id
         self._client = client or httpx2.AsyncClient(
+            verify=TLS13_CONTEXT,
             base_url=API_BASE_URL,
             headers={
                 "Authorization": f"Bearer {api_key}",

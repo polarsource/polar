@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util'
 import { Duration, Effect, Option } from 'effect'
 import { Command } from 'effect/cli'
 import type { ActiveOrganization } from '@/schemas/Auth'
@@ -20,6 +21,7 @@ import {
   draftConflicts,
 } from '@/utils/billing-config/conflicts'
 import { planMarkdown } from '@/utils/billing-config/markdown'
+import { entryLines } from '@/utils/billing-config/tree'
 import {
   draftedChanges,
   draftNext,
@@ -63,6 +65,13 @@ const renamed = (
 type DraftComparison = Pick<PlanDraft, 'drift' | 'conflicts'>
 
 const UNCOMPARED: DraftComparison = { drift: null, conflicts: [] }
+
+const readable = (config: LoadedConfig, entries: ReadonlyArray<AppliedEntry>) =>
+  entryLines(config.input, entries).map((lines) =>
+    lines.map((line) =>
+      stripVTControlCharacters(line).trim().replace(/ {2,}/g, '  '),
+    ),
+  )
 
 const compareWithDraft = (
   config: LoadedConfig,
@@ -219,11 +228,18 @@ export const validate = Command.make('validate', { file, org, prComment }).pipe(
       }),
     render: ({ config, organization, result, catalogs }) =>
       render(config, organization, result, catalogs),
-    json: ({ config, result, catalogs }) => ({
-      file: config.file,
-      ...result,
-      ...catalogs,
-    }),
+    json: ({ config, result, catalogs }) => {
+      const summaries = readable(config, result.entries)
+      return {
+        file: config.file,
+        ...result,
+        entries: result.entries.map((entry, index) => ({
+          ...entry,
+          summary: summaries[index] ?? [],
+        })),
+        ...catalogs,
+      }
+    },
     failed: ({ config, result }) =>
       errors(result.issues) > 0
         ? new BillingConfigError({

@@ -3,6 +3,7 @@ import {
   formatRows,
   lineDiff,
   planSummary,
+  planTally,
   tally,
 } from '@/utils/billing-config/entries'
 import { stripAnsi } from '@/utils/test-utils/cli'
@@ -245,6 +246,32 @@ describe('tally and planSummary', () => {
 
   test('counts entries per action', () => {
     expect(stripAnsi(tally(entries))).toBe('2 created, 1 updated, 1 unchanged')
+  })
+
+  test('counts a deprecation apart from an entry dropped from the file', () => {
+    const removals = [
+      ...entries,
+      {
+        section: 'products',
+        id: 'pro',
+        action: 'removed' as const,
+        reason: 'deprecated' as const,
+        diff: [],
+      },
+      {
+        section: 'products',
+        id: 'old',
+        action: 'removed' as const,
+        reason: 'missing' as const,
+        diff: [],
+      },
+    ]
+    expect(stripAnsi(planTally(removals))).toBe(
+      '1 to change, 2 to add, 1 to deprecate, 1 to remove, 1 unchanged',
+    )
+    expect(stripAnsi(tally(removals))).toBe(
+      '2 created, 1 updated, 1 deprecated, 1 removed, 1 unchanged',
+    )
   })
 
   test('summarises a plan with additions in green and changes in yellow', () => {

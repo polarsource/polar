@@ -1,10 +1,8 @@
 import json
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Any, NewType
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine
 from sqlalchemy import create_engine as _create_engine
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlalchemy.ext.asyncio import AsyncSession as _AsyncSession
@@ -147,26 +145,6 @@ def create_sync_sessionmaker(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(engine, expire_on_commit=False)
 
 
-@asynccontextmanager
-async def custom_plans(session: AsyncReadSession) -> AsyncIterator[None]:
-    """
-    Plan the statements of the block for their parameter values.
-
-    A generic plan doesn't see that a few values match far more rows than others.
-    The setting is transaction-local: if the block raises, the transaction may be
-    aborted, and its rollback discards the setting, so it's only restored on success.
-    """
-    previous = await session.scalar(text("SELECT current_setting('plan_cache_mode')"))
-    await session.execute(
-        text("SELECT set_config('plan_cache_mode', 'force_custom_plan', true)")
-    )
-    yield
-    await session.execute(
-        text("SELECT set_config('plan_cache_mode', :previous, true)"),
-        {"previous": previous},
-    )
-
-
 __all__ = [
     "AsyncEngine",
     "AsyncReadSession",
@@ -180,6 +158,5 @@ __all__ = [
     "create_async_sessionmaker",
     "create_sync_engine",
     "create_sync_sessionmaker",
-    "custom_plans",
     "sql",
 ]

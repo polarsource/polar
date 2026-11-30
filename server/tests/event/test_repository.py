@@ -4,13 +4,13 @@ from typing import Any
 
 import pytest
 from sqlalchemy import event as sqlalchemy_event
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from polar.event.repository import _INSERT_STAGED_EVENTS_COLUMNS, EventRepository
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
-from polar.models import Customer, Event, Organization, StagedEvent
+from polar.models import Event, Organization, StagedEvent
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
@@ -525,23 +525,6 @@ class TestGetLatestMeterResetTimestampsByCustomerMeter:
             (customer.id, str(meter_second_id)): now,
             (customer_second.id, str(meter_id)): now,
         }
-
-    async def test_restores_the_plan_cache_mode(
-        self, session: AsyncSession, customer: Customer
-    ) -> None:
-        await session.execute(
-            text("SELECT set_config('plan_cache_mode', 'force_generic_plan', true)")
-        )
-
-        repository = EventRepository.from_session(session)
-        await repository.get_latest_meter_reset_timestamps_by_customer_meter(
-            [(customer, uuid.uuid4())]
-        )
-
-        assert (
-            await session.scalar(text("SELECT current_setting('plan_cache_mode')"))
-            == "force_generic_plan"
-        )
 
 
 @pytest.mark.anyio

@@ -36,7 +36,7 @@ from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 from sqlalchemy.orm import joinedload, with_polymorphic
 
 from polar.authz.types import AccessibleOrganizationID
-from polar.kit.db.postgres import custom_plans, json_serializer
+from polar.kit.db.postgres import json_serializer
 from polar.kit.repository import RepositoryBase, RepositoryIDMixin
 from polar.kit.repository.base import Options
 from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
@@ -568,10 +568,7 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             )
             .group_by(Event.customer_id, meter_id)
         )
-        # A generic plan scans every event of the customer instead of the reset
-        # events, which is slow for customers with millions of events.
-        async with custom_plans(self.session):
-            result = await self.session.execute(statement)
+        result = await self.session.execute(statement)
         return {
             (customer_id, reset_meter_id): timestamp
             for customer_id, reset_meter_id, timestamp in result

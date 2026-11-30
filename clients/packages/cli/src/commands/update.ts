@@ -49,11 +49,12 @@ const outcome = (
 ): Outcome => ({ method, current: VERSION, latest, updated })
 
 const updateBinary = Effect.gen(function* () {
+  const binaryPath = yield* (yield* Updater).binary
   const release = yield* getLatestRelease
   if (!isNewerVersion(release.version, VERSION)) {
     return outcome('binary', release.version, false)
   }
-  yield* downloadAndUpdate(release, release.version, process.execPath)
+  yield* downloadAndUpdate(release, release.version, binaryPath)
   return outcome('binary', release.version, true)
 })
 

@@ -316,6 +316,12 @@ data "aws_iam_policy_document" "lambda_worker_deploy" {
     actions   = ["lambda:UpdateFunctionCode"]
     resources = [module.planetscale_audit_log.function_arn]
   }
+
+  statement {
+    sid       = "UpdateRenderAuditLogCode"
+    actions   = ["lambda:UpdateFunctionCode"]
+    resources = [module.render_audit_log.function_arn]
+  }
 }
 
 resource "aws_iam_policy" "lambda_worker_deploy" {

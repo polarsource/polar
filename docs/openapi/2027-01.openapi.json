@@ -49780,6 +49780,37 @@
               }
             ]
           },
+          "tax_id": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TaxIDFormat"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2,
+                "examples": [
+                  [
+                    "911144442",
+                    "us_ein"
+                  ],
+                  [
+                    "FR61954506077",
+                    "eu_vat"
+                  ]
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
+          },
           "invoice_number": {
             "anyOf": [
               {
@@ -49902,37 +49933,6 @@
             "title": "Next Payment Attempt At",
             "description": "When the next automatic payment retry is scheduled. `null` if the order is not in dunning or all retries have been exhausted."
           },
-          "tax_id": {
-            "anyOf": [
-              {
-                "prefixItems": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "$ref": "#/components/schemas/TaxIDFormat"
-                  }
-                ],
-                "type": "array",
-                "maxItems": 2,
-                "minItems": 2,
-                "examples": [
-                  [
-                    "911144442",
-                    "us_ein"
-                  ],
-                  [
-                    "FR61954506077",
-                    "eu_vat"
-                  ]
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tax Id"
-          },
           "product": {
             "anyOf": [
               {
@@ -50026,6 +50026,7 @@
           "billing_reason",
           "billing_name",
           "billing_address",
+          "tax_id",
           "invoice_number",
           "is_invoice_generated",
           "receipt_number",
@@ -50035,7 +50036,6 @@
           "discount_id",
           "subscription_id",
           "checkout_id",
-          "tax_id",
           "product",
           "subscription",
           "items",
@@ -66331,6 +66331,37 @@
               }
             ]
           },
+          "tax_id": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TaxIDFormat"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2,
+                "examples": [
+                  [
+                    "911144442",
+                    "us_ein"
+                  ],
+                  [
+                    "FR61954506077",
+                    "eu_vat"
+                  ]
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
+          },
           "invoice_number": {
             "anyOf": [
               {
@@ -66611,6 +66642,7 @@
           "billing_reason",
           "billing_name",
           "billing_address",
+          "tax_id",
           "invoice_number",
           "is_invoice_generated",
           "receipt_number",

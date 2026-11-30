@@ -55,6 +55,7 @@ from polar.product.schemas import (
     ProductVersionOutputMixin,
 )
 from polar.subscription.schemas import SubscriptionBase, SubscriptionID
+from polar.tax.tax_id import TaxID
 from polar.version import V2026_10, V2027_01
 
 OrderID = Annotated[UUID4, Path(description="The order ID.")]
@@ -118,6 +119,7 @@ class OrderBase(TimestampedSchema, IDSchema):
         description="The name of the customer that should appear on the invoice. "
     )
     billing_address: Address | None
+    tax_id: Annotated[TaxID | None, Version(starting_from=V2027_01)]
 
     @field_serializer("billing_reason")
     def serialize_billing_reason(

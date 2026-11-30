@@ -13,6 +13,7 @@ from polar.models import Customer, Order, Organization, Product, User, UserOrgan
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.order import OrderStatus
 from polar.order.service import PaymentFailed, PaymentFailedReason
+from polar.tax.tax_id import TaxIDFormat
 from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
@@ -391,7 +392,7 @@ class TestGetOrder:
         AuthSubjectFixture(scopes={Scope.orders_read}),
     )
     @pytest.mark.api_version(V2027_01)
-    async def test_tax_behavior(
+    async def test_tax_fields(
         self,
         save_fixture: SaveFixture,
         client: AsyncClient,
@@ -405,17 +406,21 @@ class TestGetOrder:
             customer=customer,
             tax_behavior=TaxBehavior.inclusive,
         )
+        order.tax_id = ("FR61954506077", TaxIDFormat.eu_vat)
+        await save_fixture(order)
 
         response = await client.get(f"/v1/orders/{order.id}")
 
         assert response.status_code == 200
-        assert response.json()["tax_behavior"] == TaxBehavior.inclusive
+        json = response.json()
+        assert json["tax_behavior"] == TaxBehavior.inclusive
+        assert json["tax_id"] == ["FR61954506077", "eu_vat"]
 
     @pytest.mark.auth(
         AuthSubjectFixture(scopes={Scope.orders_read}),
     )
     @pytest.mark.api_version(V2026_10)
-    async def test_tax_behavior_excluded_before_2027_01(
+    async def test_tax_fields_excluded_before_2027_01(
         self,
         save_fixture: SaveFixture,
         client: AsyncClient,
@@ -433,7 +438,9 @@ class TestGetOrder:
         response = await client.get(f"/v1/orders/{order.id}")
 
         assert response.status_code == 200
-        assert "tax_behavior" not in response.json()
+        json = response.json()
+        assert "tax_behavior" not in json
+        assert "tax_id" not in json
 
 
 @pytest.mark.anyio

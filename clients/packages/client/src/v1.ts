@@ -21851,6 +21851,8 @@ export interface components {
        */
       billing_name: string | null
       billing_address: components['schemas']['Address'] | null
+      /** Tax Id */
+      tax_id: [string, components['schemas']['TaxIDFormat']] | null
       /**
        * Invoice Number
        * @description The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize.
@@ -21894,8 +21896,6 @@ export interface components {
        * @description When the next automatic payment retry is scheduled. `null` if the order is not in dunning or all retries have been exhausted.
        */
       next_payment_attempt_at?: string | null
-      /** Tax Id */
-      tax_id: [string, components['schemas']['TaxIDFormat']] | null
       product: components['schemas']['CustomerOrderProduct'] | null
       subscription: components['schemas']['CustomerOrderSubscription'] | null
       /**
@@ -31012,6 +31012,8 @@ export interface components {
        */
       billing_name: string | null
       billing_address: components['schemas']['Address'] | null
+      /** Tax Id */
+      tax_id: [string, components['schemas']['TaxIDFormat']] | null
       /**
        * Invoice Number
        * @description The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize.

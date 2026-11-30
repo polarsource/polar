@@ -1,5 +1,13 @@
 # @polar-sh/polar
 
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies [4a0f24f]
+- Updated dependencies [f6f684e]
+  - @polar-sh/config@0.0.3
+
 ## 0.0.2
 
 ### Patch Changes

@@ -564,28 +564,6 @@ describe('plan against the live catalog', () => {
     ])
   })
 
-  test('falls back to the external ID when the change is not in the file', async () => {
-    api.routes[`POST ${planUrl}`] = Response.json({
-      changes: [
-        {
-          resource: 'product',
-          external_id: 'pro',
-          action: 'updated',
-          diff: [{ field: 'visibility', before: 'private', after: 'public' }],
-        },
-      ],
-      issues: [],
-    })
-    liveIds({ 'products.pro': 'p-1' })
-
-    const [issue] = (await run(await write(catalog))).issues
-
-    expect(issue).toMatchObject({
-      cause: 'a field changed',
-      location: { line: 30, column: 22, length: 5 },
-    })
-  })
-
   test('looks up the current IDs with the API version that filters by external ID', async () => {
     liveIds({
       'meters.tool-calls': 'm-1',

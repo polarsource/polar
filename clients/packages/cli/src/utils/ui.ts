@@ -177,6 +177,7 @@ export const clearLine = '\r\x1b[2K'
 export const clearLines = (rows: number) =>
   rows > 0 ? clearLine + `\x1b[1A${clearLine}`.repeat(rows - 1) : ''
 
+export const clearBelow = '\x1b[J'
 export const cursorTo = (row: number, column: number) =>
   `\x1b[${row};${column}H`
 

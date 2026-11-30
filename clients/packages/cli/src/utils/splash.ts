@@ -208,6 +208,11 @@ const play = (captions: ReadonlyArray<Caption>) =>
     )
     yield* terminal.display(ui.cursorTo(1, 1))
   }).pipe(
+    Effect.onInterrupt(() =>
+      Effect.sync(() => {
+        process.stdout.write(`${ui.cursorTo(1, 1)}${ui.clearBelow}`)
+      }),
+    ),
     Effect.ensuring(
       Effect.sync(() => {
         process.stdout.write(ui.showCursor)

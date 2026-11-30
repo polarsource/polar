@@ -27,7 +27,10 @@ interface OrganizationSubscriptionSettingsProps {
 
 const OrganizationSubscriptionSettings: React.FC<
   OrganizationSubscriptionSettingsProps
-> = ({ organization, readOnly }) => {
+> = ({ organization, readOnly: _readOnly }) => {
+  const readOnly =
+    _readOnly ||
+    (organization.feature_settings?.config_as_code_enabled ?? false)
   const form = useForm<schemas['OrganizationSubscriptionSettings']>({
     defaultValues: {
       trial_ended_reactivation_period: DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD,

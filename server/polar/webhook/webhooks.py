@@ -7,6 +7,7 @@ from inspect import Parameter, Signature
 from typing import (
     Annotated,
     Any,
+    ClassVar,
     Literal,
     assert_never,
     get_args,
@@ -47,6 +48,7 @@ from polar.integrations.slack.payload import (
     escape_slack_text,
     get_branded_slack_payload,
 )
+from polar.kit.currency import format_currency
 from polar.kit.schemas import IDSchema, Schema
 from polar.kit.utils import generate_uuid
 from polar.kit.versioning import APIVersion, Version, api_version_context
@@ -1608,26 +1610,108 @@ class WebhookRefundUpdatedPayload(WebhookRefundBase):
         return json.dumps(payload)
 
 
-class WebhookDisputeCreatedPayload(BaseWebhookPayload):
+class WebhookDisputeBase(BaseWebhookPayload):
+    """
+    Base Dispute
+    """
+
+    type: Literal[WebhookEventType.dispute_created, WebhookEventType.dispute_updated]
+    data: DisputeSchema
+
+    _title: ClassVar[str]
+    _description: ClassVar[str]
+
+    def _get_fields(self) -> list[tuple[str, str]]:
+        fields = [
+            (
+                "Amount",
+                format_currency(
+                    self.data.amount + self.data.tax_amount, self.data.currency
+                ),
+            ),
+            ("Status", self.data.status),
+        ]
+        if self.data.reason is not None:
+            fields.append(("Reason", self.data.reason))
+        if self.data.evidence_due_by is not None:
+            fields.append(
+                ("Respond By", format_date(self.data.evidence_due_by, locale="en_US"))
+            )
+        return fields
+
+    def get_discord_payload(self, target: User | Organization) -> str:
+        if isinstance(target, User):
+            raise UnsupportedTarget(target, self.__class__, WebhookFormat.discord)
+
+        payload: DiscordPayload = {
+            "content": self._title,
+            "embeds": [
+                get_branded_discord_embed(
+                    {
+                        "title": self._title,
+                        "description": f"{self._description} for {target.name}.",
+                        "fields": [
+                            {"name": name, "value": value}
+                            for name, value in self._get_fields()
+                        ],
+                    }
+                )
+            ],
+        }
+        return json.dumps(payload)
+
+    def get_slack_payload(self, target: User | Organization) -> str:
+        if isinstance(target, User):
+            raise UnsupportedTarget(target, self.__class__, WebhookFormat.slack)
+
+        payload: SlackPayload = get_branded_slack_payload(
+            {
+                "text": self._title,
+                "blocks": [
+                    {
+                        "type": "section",
+                        "text": {
+                            "type": "mrkdwn",
+                            "text": f"{self._description} for {target.name}.",
+                        },
+                        "fields": [
+                            {
+                                "type": "mrkdwn",
+                                "text": f"*{name}*\n{escape_slack_text(value)}",
+                            }
+                            for name, value in self._get_fields()
+                        ],
+                    }
+                ],
+            }
+        )
+        return json.dumps(payload)
+
+
+class WebhookDisputeCreatedPayload(WebhookDisputeBase):
     """
     Sent when a dispute is opened on a payment.
 
-    **Discord & Slack support:** Basic
+    **Discord & Slack support:** Full
     """
 
     type: Literal[WebhookEventType.dispute_created]
-    data: DisputeSchema
+
+    _title: ClassVar[str] = "Dispute Opened"
+    _description: ClassVar[str] = "A dispute has been opened"
 
 
-class WebhookDisputeUpdatedPayload(BaseWebhookPayload):
+class WebhookDisputeUpdatedPayload(WebhookDisputeBase):
     """
     Sent when the status of a dispute changes.
 
-    **Discord & Slack support:** Basic
+    **Discord & Slack support:** Full
     """
 
     type: Literal[WebhookEventType.dispute_updated]
-    data: DisputeSchema
+
+    _title: ClassVar[str] = "Dispute Updated"
+    _description: ClassVar[str] = "A dispute has changed status"
 
 
 class WebhookProductCreatedPayload(BaseWebhookPayload):

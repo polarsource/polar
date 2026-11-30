@@ -8,6 +8,7 @@ const GitHubRelease = Schema.Struct({
   tag_name: Schema.String,
   draft: Schema.Boolean,
   prerelease: Schema.Boolean,
+  published_at: Schema.optional(Schema.NullOr(Schema.String)),
   assets: Schema.Array(
     Schema.Struct({
       name: Schema.String,

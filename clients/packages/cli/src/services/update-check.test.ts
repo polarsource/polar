@@ -4,7 +4,13 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Effect } from 'effect'
-import { availableUpdate, checkForUpdate } from '@/services/update-check'
+import {
+  type NoticeContext,
+  checkForUpdate,
+  dueNotice,
+  mayNotify,
+  recordNotice,
+} from '@/services/update-check'
 import { fakeHttp } from '@/utils/test-utils/http'
 import { VERSION } from '@/version'
 
@@ -24,15 +30,20 @@ const writeState = async (state: unknown) => {
   )
 }
 
-const release = (version: string) => () =>
+const release = (version: string, published_at?: string) => () =>
   Response.json([
     {
       tag_name: `@polar-sh/cli@${version}`,
       draft: false,
       prerelease: false,
+      ...(published_at ? { published_at } : {}),
       assets: [],
     },
   ])
+
+const HOUR = 60 * 60 * 1000
+const ago = (milliseconds: number) =>
+  new Date(Date.now() - milliseconds).toISOString()
 
 const check = () =>
   Effect.runPromise(checkForUpdate({ home }).pipe(Effect.provide(http.layer)))
@@ -46,30 +57,73 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true })
 })
 
-describe('availableUpdate', () => {
+describe('mayNotify', () => {
+  const person: NoticeContext = {
+    args: ['config', 'validate'],
+    release: true,
+    terminal: true,
+    json: false,
+    ci: false,
+    agent: false,
+    optOut: undefined,
+  }
+
+  test('allows the notice for a person at a terminal', () => {
+    expect(mayNotify(person)).toBe(true)
+  })
+
+  test.each<[string, Partial<NoticeContext>]>([
+    ['a build from source', { release: false }],
+    ['piped output', { terminal: false }],
+    ['--json', { json: true }],
+    ['CI', { ci: true }],
+    ['a coding agent', { agent: true }],
+    ['POLAR_NO_UPDATE_NOTIFIER', { optOut: '1' }],
+    ['polar update itself', { args: ['update'] }],
+    ['shell completions', { args: ['--completions', 'zsh'] }],
+  ])('stays quiet for %s', (_name, change) => {
+    expect(mayNotify({ ...person, ...change })).toBe(false)
+  })
+})
+
+describe('dueNotice', () => {
   test('finds nothing without a cached check', () => {
-    expect(availableUpdate({ home })).toBeUndefined()
+    expect(dueNotice({ home })).toBeUndefined()
   })
 
   test('returns a newer cached release', async () => {
-    await writeState({
-      lastChecked: new Date().toISOString(),
-      latestVersion: 'v99.0.0',
-    })
-    expect(availableUpdate({ home })).toBe('v99.0.0')
+    await writeState({ lastChecked: ago(0), latestVersion: 'v99.0.0' })
+    expect(dueNotice({ home })).toBe('v99.0.0')
   })
 
   test('finds nothing when the cached release is not newer', async () => {
+    await writeState({ lastChecked: ago(0), latestVersion: VERSION })
+    expect(dueNotice({ home })).toBeUndefined()
+  })
+
+  test('waits until a release has been out for an hour', async () => {
     await writeState({
-      lastChecked: new Date().toISOString(),
-      latestVersion: VERSION,
+      lastChecked: ago(0),
+      latestVersion: 'v99.0.0',
+      publishedAt: ago(HOUR / 2),
     })
-    expect(availableUpdate({ home })).toBeUndefined()
+    expect(dueNotice({ home })).toBeUndefined()
+    expect(dueNotice({ home, now: Date.now() + HOUR })).toBe('v99.0.0')
+  })
+
+  test('shows the notice once a day', async () => {
+    await writeState({ lastChecked: ago(0), latestVersion: 'v99.0.0' })
+    recordNotice({ home })
+
+    expect(dueNotice({ home })).toBeUndefined()
+    expect(dueNotice({ home, now: Date.now() + 25 * HOUR })).toBe('v99.0.0')
   })
 
   test('ignores a corrupt cache', async () => {
     await writeState('not json')
-    expect(availableUpdate({ home })).toBeUndefined()
+    expect(dueNotice({ home })).toBeUndefined()
+    recordNotice({ home })
+    expect(await readFile(stateFile(), 'utf8')).toBe('not json')
   })
 })
 
@@ -124,5 +178,22 @@ describe('checkForUpdate', () => {
 
     expect(http.requests).toHaveLength(1)
     expect(existsSync(stateFile())).toBe(false)
+  })
+
+  test('caches when the release was published and keeps the last notice', async () => {
+    const notifiedAt = ago(2 * HOUR)
+    await writeState({
+      lastChecked: ago(25 * HOUR),
+      latestVersion: 'v1.0.0',
+      notifiedAt,
+    })
+    http.routes[releasesUrl] = release('2.0.0', '2026-11-30T12:00:00Z')
+    await check()
+
+    expect(JSON.parse(await readFile(stateFile(), 'utf8'))).toMatchObject({
+      latestVersion: 'v2.0.0',
+      publishedAt: '2026-11-30T12:00:00Z',
+      notifiedAt,
+    })
   })
 })

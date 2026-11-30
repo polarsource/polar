@@ -12,6 +12,7 @@ import {
 import { useRequirePaymentMethod } from '@/hooks/useRequirePaymentMethod'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { hasBillingPermission } from '@/utils/customerPortal'
+import { LISTABLE_CUSTOMER_ORDER_STATUSES } from '@/utils/order'
 import { getUnitLabels, isUnitBasedPrice } from '@/utils/product'
 import { getPauseAction } from '@/utils/subscription'
 import { Client, schemas } from '@polar-sh/client'
@@ -84,6 +85,7 @@ const CustomerPortalSubscription = ({
     subscription_id: subscription.id,
     limit: 100,
     sorting: ['-created_at'],
+    status: LISTABLE_CUSTOMER_ORDER_STATUSES,
   })
 
   const router = useRouter()

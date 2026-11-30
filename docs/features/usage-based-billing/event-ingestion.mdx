@@ -219,13 +219,9 @@ The `timestamp` places the event on the time series in the dashboard and the Cus
 
 Set `parent_id` to the Polar ID or `external_id` of another event to make it a child, for example one event per LLM call under one event for the agent run. The parent can arrive in a later request. Until it does, the child is held back and isn't processed. See [Cost insights](/features/cost-insights/introduction#traces) for how traces roll up costs.
 
-## System events
-
-Polar also writes events itself, with `source` set to `system`: `order.paid`, `subscription.created`, `benefit.granted`, `meter.credited` and others. Your events have `source` set to `user`. Both kinds show up in the dashboard, and meters can filter on `source`.
-
 ## View events
 
-**Analytics → Events** lists every event, with filters for time range, event name, **Source** (user or system), cost and LLM events. On a customer's page, the **Events** tab shows that customer's events.
+**Analytics → Events** lists every event, with filters for time range, event name, **Source** (user for events you send, system for events Polar writes), cost and LLM events. On a customer's page, the **Events** tab shows that customer's events.
 
 To give an event name a readable label in the dashboard, set it on its event type:
 

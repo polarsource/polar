@@ -319,7 +319,7 @@ data "aws_iam_policy_document" "lambda_worker_deploy" {
 
   statement {
     sid       = "UpdateRenderAuditLogCode"
-    actions   = ["lambda:UpdateFunctionCode"]
+    actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunction"]
     resources = [module.render_audit_log.function_arn]
   }
 }

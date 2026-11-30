@@ -120,7 +120,7 @@ curl -X POST "https://sandbox-api.polar.sh/v1/disputes/$DISPUTE_ID/accept" \
 Accepting needs the `disputes:write` scope.
 
 <Visibility for="agents">
-  Accepting a dispute is irreversible and costs the merchant the disputed amount plus the dispute fee. Confirm with the user before calling `POST /v1/disputes/{id}/accept`. There is no CLI command or MCP operation for disputes, and no dispute webhooks.
+  Accepting a dispute is irreversible and costs the merchant the disputed amount plus the dispute fee. Confirm with the user before calling `POST /v1/disputes/{id}/accept`. There is no CLI command or MCP operation for disputes. The `dispute.created` and `dispute.updated` [webhooks](/integrate/webhooks/events#disputes) report each status change.
 </Visibility>
 
 ## Learn more

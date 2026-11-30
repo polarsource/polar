@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import assert_never
+from typing import Literal, assert_never
 
 import stripe as stripe_lib
 from sqlalchemy.orm import joinedload
@@ -29,6 +29,7 @@ from polar.kit.utils import utc_now
 from polar.models import Dispute, Order, Payment
 from polar.models.dispute import DisputeAlertProcessor, DisputeStatus
 from polar.models.support_case import DisputeSupportCase
+from polar.models.webhook_endpoint import WebhookEventType
 from polar.payment.repository import PaymentRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.repository import ProductRepository
@@ -47,6 +48,7 @@ from polar.transaction.service.dispute import (
 from polar.transaction.service.transaction import (
     transaction as transaction_service,
 )
+from polar.webhook.service import webhook as webhook_service
 
 from .repository import DisputeRepository
 from .sorting import DisputeSortProperty
@@ -344,7 +346,23 @@ class DisputeService:
 
         dispute = await repository.update(dispute)
         await self._sync_support_case(session, dispute, previous_status=previous_status)
+        if created:
+            await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
+        elif dispute.status != previous_status:
+            await self._send_webhook(session, dispute, WebhookEventType.dispute_updated)
         return dispute
+
+    async def _send_webhook(
+        self,
+        session: AsyncSession,
+        dispute: Dispute,
+        event: Literal[
+            WebhookEventType.dispute_created, WebhookEventType.dispute_updated
+        ],
+    ) -> None:
+        await session.flush()
+        await session.refresh(dispute, {"case_id"})
+        await webhook_service.send(session, dispute.order.organization, event, dispute)
 
     async def _sync_support_case(
         self,
@@ -430,6 +448,7 @@ class DisputeService:
                 for_update=True,
             )
 
+        created = dispute is None
         if dispute is None:
             payment, order = await self._get_payment_and_order_from_processor_id(
                 session, PaymentProcessor.stripe, charge_id
@@ -450,6 +469,7 @@ class DisputeService:
                 )
             )
 
+        previous_status = dispute.status
         dispute.dispute_alert_processor = DisputeAlertProcessor.chargeback_stop
         dispute.dispute_alert_processor_id = alert["id"]
 
@@ -466,7 +486,12 @@ class DisputeService:
             if case is not None and await dispute_case_service.is_open(session, case):
                 await dispute_case_service.prevent(session, case)
 
-        return await repository.update(dispute)
+        dispute = await repository.update(dispute)
+        if created:
+            await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
+        elif dispute.status != previous_status:
+            await self._send_webhook(session, dispute, WebhookEventType.dispute_updated)
+        return dispute
 
     async def _get_payment_and_order_from_processor_id(
         self, session: AsyncSession, processor: PaymentProcessor, processor_id: str
@@ -477,6 +502,7 @@ class DisputeService:
             processor_id,
             options=(
                 joinedload(Payment.order).joinedload(Order.organization),
+                joinedload(Payment.order).joinedload(Order.customer),
                 joinedload(Payment.organization),
             ),
         )

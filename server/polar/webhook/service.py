@@ -39,6 +39,7 @@ from polar.models import (
     Customer,
     CustomerSeat,
     Discount,
+    Dispute,
     Member,
     Order,
     Organization,
@@ -802,6 +803,24 @@ class WebhookService:
         target: Organization,
         event: Literal[WebhookEventType.refund_updated],
         data: Refund,
+    ) -> list[WebhookEvent]: ...
+
+    @overload
+    async def send(
+        self,
+        session: AsyncSession,
+        target: Organization,
+        event: Literal[WebhookEventType.dispute_created],
+        data: Dispute,
+    ) -> list[WebhookEvent]: ...
+
+    @overload
+    async def send(
+        self,
+        session: AsyncSession,
+        target: Organization,
+        event: Literal[WebhookEventType.dispute_updated],
+        data: Dispute,
     ) -> list[WebhookEvent]: ...
 
     @overload

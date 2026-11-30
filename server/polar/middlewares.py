@@ -1,7 +1,9 @@
+import asyncio
 import contextlib
 import functools
 import json
 import re
+import traceback
 
 import dramatiq
 import logfire
@@ -11,12 +13,47 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from polar.kit.db.postgres import AsyncSessionMaker
+from polar.kit.signer import SigningKeys, load_signing_keys, signing_keys_context
 from polar.logging import ClientContext, CorrelationID, Logger
 from polar.observability.http_telemetry import request_path_template
 from polar.operational_errors import handle_operational_error
 from polar.worker import JobQueueManager
 
 log: Logger = structlog.get_logger()
+
+
+class SigningKeysMiddleware:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+
+            async def receive_lifespan() -> Message:
+                message = await receive()
+                if message["type"] == "lifespan.startup":
+                    try:
+                        scope["state"]["signing_keys"] = await asyncio.to_thread(
+                            load_signing_keys
+                        )
+                    except Exception:
+                        # The router has not received startup yet and cannot report this failure.
+                        await send(
+                            {
+                                "type": "lifespan.startup.failed",
+                                "message": traceback.format_exc(),
+                            }
+                        )
+                        raise
+                return message
+
+            return await self.app(scope, receive_lifespan, send)
+
+        keys: SigningKeys | None = scope.get("state", {}).get("signing_keys")
+        if keys is None:
+            return await self.app(scope, receive, send)
+        with signing_keys_context(keys):
+            await self.app(scope, receive, send)
 
 
 class LogCorrelationIdMiddleware:

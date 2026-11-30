@@ -1,6 +1,7 @@
 import pytest
 from authlib.oauth2.rfc7523.jwt_bearer import JWT_BEARER_GRANT_TYPE
 from httpx2 import AsyncClient
+from pytest_mock import MockerFixture
 
 from polar.auth.scope import SCOPES_SUPPORTED
 from polar.oauth2.constants import CLAIM_GRANT_TYPE, ISSUER
@@ -37,6 +38,19 @@ async def test_authorization_server_metadata(client: AsyncClient, path: str) -> 
     assert len(json["introspection_endpoint_auth_methods_supported"]) > 0
     assert len(json["code_challenge_methods_supported"]) > 0
     assert json["authorization_response_iss_parameter_supported"] is True
+    assert json["id_token_signing_alg_values_supported"] == ["RS256"]
+
+
+@pytest.mark.anyio
+async def test_authorization_server_metadata_with_es256_signer(
+    client: AsyncClient, mocker: MockerFixture
+) -> None:
+    mocker.patch("polar.oauth2.metadata.get_signer").return_value.algorithm = "ES256"
+
+    response = await client.get("/.well-known/openid-configuration")
+
+    assert response.status_code == 200
+    assert response.json()["id_token_signing_alg_values_supported"] == ["ES256"]
 
 
 @pytest.mark.anyio

@@ -31,8 +31,8 @@ variable "role_name" {
 }
 
 variable "generations" {
-  description = "One KMS key per generation. All are published; only the current one signs."
-  type        = list(string)
+  description = "KMS key spec by generation. All are published; only the current one signs."
+  type        = map(string)
 }
 
 variable "current_generation" {
@@ -43,11 +43,11 @@ variable "current_generation" {
 # No prevent_destroy: retiring a generation has to destroy its key.
 # deletion_window_in_days is the guard — KMS schedules deletion 30 days out.
 resource "aws_kms_key" "signing" {
-  for_each = toset(var.generations)
+  for_each = var.generations
 
   description              = "JWKS signing key ${each.key} for polar-${var.environment}"
   key_usage                = "SIGN_VERIFY"
-  customer_master_key_spec = "RSA_2048"
+  customer_master_key_spec = each.value
   deletion_window_in_days  = 30
 }
 

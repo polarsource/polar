@@ -136,7 +136,6 @@ export const BillingDetailsCard = ({
                   type="email"
                   value={customer.email ?? ''}
                   disabled
-                  readOnly
                   className="bg-white shadow-xs"
                 />
               </FormControl>

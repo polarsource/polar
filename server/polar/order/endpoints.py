@@ -296,7 +296,8 @@ async def finalize(
 
     If the charge requires customer authentication (`PaymentActionRequired`),
     send the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`
-    to authenticate and pay it in the customer portal.
+    (`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in
+    the customer portal.
 
     The request fails with 412 if the order is not in `draft` status.
     """

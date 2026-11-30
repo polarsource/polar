@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from typing import Any
 
+import anyio
 import structlog
 from fastapi import Depends, Request
 from redis.exceptions import ConnectionError
@@ -28,12 +29,18 @@ log = structlog.get_logger()
 # long-lived connections holding DB sessions and Redis subscriptions indefinitely.
 MAX_SSE_CONNECTION_LIFETIME = 10 * 60  # 10 minutes
 
+# On server shutdown, how long sse-starlette waits for `subscribe` to send its
+# "reconnect" event and finish before cancelling it. Must stay well below
+# uvicorn's --timeout-graceful-shutdown.
+SSE_SHUTDOWN_GRACE_PERIOD = 5
+
 
 async def subscribe(
     redis: Redis,
     channels: list[str],
     request: Request,
     on_iteration: Callable[[], Awaitable[None]] | None = None,
+    shutdown_event: anyio.Event | None = None,
 ) -> AsyncGenerator[Any, Any]:
     deadline = asyncio.get_event_loop().time() + MAX_SSE_CONNECTION_LIFETIME
 
@@ -49,9 +56,11 @@ async def subscribe(
                 if await request.is_disconnected():
                     break
 
-                # Enforce maximum connection lifetime
+                # Enforce maximum connection lifetime and server shutdown
                 remaining = deadline - asyncio.get_event_loop().time()
-                if remaining <= 0:
+                if remaining <= 0 or (
+                    shutdown_event is not None and shutdown_event.is_set()
+                ):
                     yield '{"type": "reconnect"}'
                     break
 
@@ -82,6 +91,17 @@ async def subscribe(
                 HTTP_SSE_CONNECTIONS_OPENED.labels(endpoint=endpoint).dec()
 
 
+def subscribe_response(
+    redis: Redis, channels: list[str], request: Request
+) -> EventSourceResponse:
+    shutdown_event = anyio.Event()
+    return EventSourceResponse(
+        subscribe(redis, channels, request, shutdown_event=shutdown_event),
+        shutdown_event=shutdown_event,
+        shutdown_grace_period=SSE_SHUTDOWN_GRACE_PERIOD,
+    )
+
+
 @router.get("/user")
 async def user_stream(
     request: Request,
@@ -91,7 +111,7 @@ async def user_stream(
 ) -> EventSourceResponse:
     await session.commit()
     receivers = Receivers(user_id=auth_subject.subject.id)
-    return EventSourceResponse(subscribe(redis, receivers.get_channels(), request))
+    return subscribe_response(redis, receivers.get_channels(), request)
 
 
 @router.get("/organizations/{id}")
@@ -105,4 +125,4 @@ async def org_stream(
 
     user_id = authz.auth_subject.subject.id if is_user(authz.auth_subject) else None
     receivers = Receivers(user_id=user_id, organization_id=authz.organization.id)
-    return EventSourceResponse(subscribe(redis, receivers.get_channels(), request))
+    return subscribe_response(redis, receivers.get_channels(), request)

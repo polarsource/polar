@@ -6,7 +6,7 @@ from sse_starlette import EventSourceResponse
 
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import assert_resource_permission, get_accessible_org_ids
-from polar.eventstream.endpoints import subscribe
+from polar.eventstream.endpoints import subscribe_response
 from polar.eventstream.service import Receivers
 from polar.exceptions import BadRequest, ResourceNotFound
 from polar.models import CustomerSeat, Order, Subscription
@@ -316,7 +316,7 @@ async def claim_stream(
     # The session is no longer needed after the seat lookup.
     await session.commit()
     receivers = Receivers(customer_id=seat.customer_id)
-    return EventSourceResponse(subscribe(redis, receivers.get_channels(), request))
+    return subscribe_response(redis, receivers.get_channels(), request)
 
 
 @router.post(

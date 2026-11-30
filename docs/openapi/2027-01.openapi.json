@@ -27010,7 +27010,7 @@
     "dispute.created": {
       "post": {
         "summary": "dispute_created",
-        "description": "Sent when a dispute is opened on a payment.\n\n**Discord & Slack support:** Full",
+        "description": "Sent when a dispute is opened on a payment.\n\n**Discord & Slack support:** Basic",
         "operationId": "_endpointdispute_created_post",
         "requestBody": {
           "content": {
@@ -27053,7 +27053,7 @@
     "dispute.updated": {
       "post": {
         "summary": "dispute_updated",
-        "description": "Sent when the status of a dispute changes.\n\n**Discord & Slack support:** Full",
+        "description": "Sent when the status of a dispute changes.\n\n**Discord & Slack support:** Basic",
         "operationId": "_endpointdispute_updated_post",
         "requestBody": {
           "content": {
@@ -83170,7 +83170,7 @@
           "data"
         ],
         "title": "WebhookDisputeCreatedPayload",
-        "description": "Sent when a dispute is opened on a payment.\n\n**Discord & Slack support:** Full"
+        "description": "Sent when a dispute is opened on a payment.\n\n**Discord & Slack support:** Basic"
       },
       "WebhookDisputeUpdatedPayload": {
         "properties": {
@@ -83212,7 +83212,7 @@
           "data"
         ],
         "title": "WebhookDisputeUpdatedPayload",
-        "description": "Sent when the status of a dispute changes.\n\n**Discord & Slack support:** Full"
+        "description": "Sent when the status of a dispute changes.\n\n**Discord & Slack support:** Basic"
       },
       "WebhookEndpoint": {
         "properties": {

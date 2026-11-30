@@ -8121,7 +8121,7 @@ export interface webhooks {
      * dispute_created
      * @description Sent when a dispute is opened on a payment.
      *
-     *     **Discord & Slack support:** Full
+     *     **Discord & Slack support:** Basic
      */
     post: operations['_endpointdispute_created_post']
     delete?: never
@@ -8143,7 +8143,7 @@ export interface webhooks {
      * dispute_updated
      * @description Sent when the status of a dispute changes.
      *
-     *     **Discord & Slack support:** Full
+     *     **Discord & Slack support:** Basic
      */
     post: operations['_endpointdispute_updated_post']
     delete?: never
@@ -44844,7 +44844,7 @@ export interface components {
      * WebhookDisputeCreatedPayload
      * @description Sent when a dispute is opened on a payment.
      *
-     *     **Discord & Slack support:** Full
+     *     **Discord & Slack support:** Basic
      */
     WebhookDisputeCreatedPayload: {
       /**
@@ -44873,7 +44873,7 @@ export interface components {
      * WebhookDisputeUpdatedPayload
      * @description Sent when the status of a dispute changes.
      *
-     *     **Discord & Slack support:** Full
+     *     **Discord & Slack support:** Basic
      */
     WebhookDisputeUpdatedPayload: {
       /**

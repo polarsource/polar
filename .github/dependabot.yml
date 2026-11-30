@@ -69,6 +69,21 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: "uv"
+    directory: "/lambda/render-audit-log"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      render-audit-log-production:
+        dependency-type: "production"
+        patterns:
+          - "*"
+      render-audit-log-development:
+        dependency-type: "development"
+        patterns:
+          - "*"
+  - package-ecosystem: "uv"
     directory: "/sdk/generator"
     schedule:
       interval: "weekly"

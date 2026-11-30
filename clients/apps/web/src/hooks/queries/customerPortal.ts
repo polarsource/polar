@@ -723,6 +723,33 @@ export const useCustomerOrderPay = (api: Client) =>
       }),
   })
 
+// The API refuses a second draft order for a subscription, so reuse an open one
+export const useCustomerReactivationOrder = (api: Client) =>
+  useMutation({
+    mutationFn: async (subscriptionId: string) => {
+      const orders = await unwrap(
+        api.GET('/v1/customer-portal/orders/', {
+          params: {
+            query: {
+              subscription_id: subscriptionId,
+              status: ['draft', 'pending'],
+              limit: 1,
+            },
+          },
+        }),
+      )
+      const existing = orders.items.at(0)
+      if (existing) {
+        return existing
+      }
+      return unwrap(
+        api.POST('/v1/customer-portal/orders/', {
+          body: { subscription_id: subscriptionId },
+        }),
+      )
+    },
+  })
+
 export const invalidatePaidOrder = () => {
   const queryClient = getQueryClient()
   for (const queryKey of [

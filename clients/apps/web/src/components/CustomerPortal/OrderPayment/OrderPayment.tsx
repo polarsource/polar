@@ -7,6 +7,7 @@ import {
   useCustomerPaymentMethods,
   useCustomerPortalCustomer,
 } from '@/hooks/queries/customerPortal'
+import { isReactivationOrder } from '@/utils/order'
 import { loadPolarStripe } from '@/utils/stripe'
 import { type Client, type schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
@@ -46,10 +47,17 @@ export const OrderPayment = ({
     invalidatePaidOrder()
     // The order is paid either way, so a failed revalidation mustn't block the redirect
     await revalidate('customer_portal').catch(() => {})
-    toast({
-      title: 'Payment successful',
-      description: 'Your order has been paid.',
-    })
+    toast(
+      isReactivationOrder(initialOrder)
+        ? {
+            title: 'Subscription reactivated',
+            description: 'Your subscription is active again.',
+          }
+        : {
+            title: 'Payment successful',
+            description: 'Your order has been paid.',
+          },
+    )
     router.push(doneHref)
   }
 

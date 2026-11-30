@@ -109,7 +109,7 @@ describe('formatProblems for a new version ID', () => {
     code: 'new_version_id',
     path: 'products.pro',
     message:
-      'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". Use the external ID "pro" instead of p-1.',
+      'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". With API version 2027-01, use the external ID "pro" instead of p-1.',
     cause: 'price changed',
   }
 
@@ -118,7 +118,7 @@ describe('formatProblems for a new version ID', () => {
       [
         '  Warning: products.pro gets a new ID when published',
         '    at polar.config.ts › products.pro',
-        '  help: Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". Use the external ID "pro" instead of p-1.',
+        '  help: Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". With API version 2027-01, use the external ID "pro" instead of p-1.',
       ].join('\n'),
     )
   })

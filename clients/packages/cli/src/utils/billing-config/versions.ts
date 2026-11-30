@@ -255,7 +255,7 @@ export const newVersions = (
           msg: [
             newIdLead(versionKey(entry)),
             consequence,
-            ` Use the external ID "${entry.id}" instead`,
+            ` With API version 2027-01, use the external ID "${entry.id}" instead`,
             currentId === undefined ? '.' : ` of ${currentId}.`,
           ].join(''),
         },

@@ -45,6 +45,24 @@ const majorUnit = (leaf: Path[number] | undefined, got: unknown) =>
     ? got / 100
     : undefined
 
+export type Range = { start: number; end: number }
+
+const findAll = (source: string, pattern: RegExp, from: number) =>
+  [...source.slice(from).matchAll(new RegExp(pattern.source, 'gm'))].map(
+    (match) => ({ offset: from + match.index, length: match[0].length }),
+  )
+
+const findOnly = (
+  source: string,
+  pattern: RegExp,
+  from: number,
+  to: number,
+) => {
+  const matches = findAll(source.slice(0, to), pattern, from)
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+// The locator does not map a nested index to a builder argument, so a value that appears twice is ambiguous
 const findLiteral = (
   source: string,
   { got, leaf }: { got: unknown; leaf: Path[number] | undefined },
@@ -54,19 +72,12 @@ const findLiteral = (
   if (got === undefined) return undefined
   const major = majorUnit(leaf, got)
   return (
-    find(source, literalPattern(got), from, to) ??
+    findOnly(source, literalPattern(got), from, to) ??
     (major === undefined
       ? undefined
-      : find(source, literalPattern(major), from, to))
+      : findOnly(source, literalPattern(major), from, to))
   )
 }
-
-export type Range = { start: number; end: number }
-
-const findAll = (source: string, pattern: RegExp, from: number) =>
-  [...source.slice(from).matchAll(new RegExp(pattern.source, 'gm'))].map(
-    (match) => ({ offset: from + match.index, length: match[0].length }),
-  )
 
 const SECTIONS = [
   'settings',

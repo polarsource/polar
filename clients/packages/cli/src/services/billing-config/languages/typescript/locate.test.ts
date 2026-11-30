@@ -238,6 +238,18 @@ describe('locateInScript with destructured helpers', () => {
     ).toEqual({ line: 6, column: 53, length: 1 })
   })
 
+  test('points at the prices call when the amount appears twice', () => {
+    const twice = config.replace('usd(9)', 'usd(9), eur(9)')
+    expect(
+      locateInScript(
+        twice,
+        input,
+        ['products', 1, 'prices', 1, 'price_amount'],
+        900,
+      ),
+    ).toEqual({ line: 6, column: 26, length: 8 })
+  })
+
   test('points at the granted benefit', () => {
     const granting = config.replace(
       '.prices(fixed().amount(usd(9))),',

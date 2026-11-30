@@ -536,7 +536,7 @@ describe('plan against the live catalog', () => {
         code: 'new_version_id',
         path: 'meters.tool-calls',
         message:
-          'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID reads the old meter. Use the external ID "tool-calls" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e01.',
+          'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID reads the old meter. With API version 2027-01, use the external ID "tool-calls" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e01.',
         got: undefined,
         cause: 'name changed',
         location: { line: 5, column: 15, length: 12 },
@@ -546,7 +546,7 @@ describe('plan against the live catalog', () => {
         code: 'new_version_id',
         path: 'benefits.support',
         message:
-          'Publishing gives benefits.support a new ID. Customers who already have it keep the current ID and new customers get the new one, so code that checks for the current ID misses them. Use the external ID "support" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e02.',
+          'Publishing gives benefits.support a new ID. Customers who already have it keep the current ID and new customers get the new one, so code that checks for the current ID misses them. With API version 2027-01, use the external ID "support" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e02.',
         got: undefined,
         cause: 'uses meter tool-calls, which changed',
         location: { line: 19, column: 18, length: 12 },
@@ -556,7 +556,7 @@ describe('plan against the live catalog', () => {
         code: 'new_version_id',
         path: 'products.pro',
         message:
-          'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". Use the external ID "pro" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e03.',
+          'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". With API version 2027-01, use the external ID "pro" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e03.',
         got: undefined,
         cause: 'price and 1 more field changed',
         location: { line: 36, column: 27, length: 4 },
@@ -595,7 +595,7 @@ describe('plan against the live catalog', () => {
     const { issues } = await run(await write(catalog))
 
     expect(issues.find(({ path }) => path === 'products.pro')?.message).toBe(
-      'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". Use the external ID "pro" instead.',
+      'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". With API version 2027-01, use the external ID "pro" instead.',
     )
   })
 
@@ -609,7 +609,7 @@ describe('plan against the live catalog', () => {
     const { issues } = await run(await write(catalog))
 
     expect(issues.map(({ message }) => message)).toEqual([
-      'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID reads the old meter. Use the external ID "tool-calls" instead.',
+      'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID reads the old meter. With API version 2027-01, use the external ID "tool-calls" instead.',
       expect.stringContaining('instead of b-1.'),
       expect.stringContaining('instead of p-1.'),
     ])

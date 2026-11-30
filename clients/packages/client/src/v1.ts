@@ -8108,6 +8108,50 @@ export interface webhooks {
     patch?: never
     trace?: never
   }
+  'dispute.created': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * dispute_created
+     * @description Sent when a dispute is opened on a payment.
+     *
+     *     **Discord & Slack support:** Full
+     */
+    post: operations['_endpointdispute_created_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  'dispute.updated': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * dispute_updated
+     * @description Sent when the status of a dispute changes.
+     *
+     *     **Discord & Slack support:** Full
+     */
+    post: operations['_endpointdispute_updated_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   'product.created': {
     parameters: {
       query?: never
@@ -44797,6 +44841,64 @@ export interface components {
       data: components['schemas']['Discount']
     }
     /**
+     * WebhookDisputeCreatedPayload
+     * @description Sent when a dispute is opened on a payment.
+     *
+     *     **Discord & Slack support:** Full
+     */
+    WebhookDisputeCreatedPayload: {
+      /**
+       * Event Id
+       * Format: uuid
+       * @description The ID of the event. Use it to discard duplicate deliveries.
+       */
+      event_id?: string
+      /**
+       * Type
+       * @example dispute.created
+       * @constant
+       */
+      type: 'dispute.created'
+      /**
+       * Timestamp
+       * Format: date-time
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      timestamp: string
+      /** Api Version */
+      api_version: string
+      data: components['schemas']['Dispute']
+    }
+    /**
+     * WebhookDisputeUpdatedPayload
+     * @description Sent when the status of a dispute changes.
+     *
+     *     **Discord & Slack support:** Full
+     */
+    WebhookDisputeUpdatedPayload: {
+      /**
+       * Event Id
+       * Format: uuid
+       * @description The ID of the event. Use it to discard duplicate deliveries.
+       */
+      event_id?: string
+      /**
+       * Type
+       * @example dispute.updated
+       * @constant
+       */
+      type: 'dispute.updated'
+      /**
+       * Timestamp
+       * Format: date-time
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      timestamp: string
+      /** Api Version */
+      api_version: string
+      data: components['schemas']['Dispute']
+    }
+    /**
      * WebhookEndpoint
      * @description A webhook endpoint.
      */
@@ -45049,6 +45151,8 @@ export interface components {
       | 'subscription.migrated'
       | 'refund.created'
       | 'refund.updated'
+      | 'dispute.created'
+      | 'dispute.updated'
       | 'product.created'
       | 'product.updated'
       | 'discount.created'
@@ -70035,6 +70139,72 @@ export interface operations {
       }
     }
   }
+  _endpointdispute_created_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WebhookDisputeCreatedPayload']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  _endpointdispute_updated_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WebhookDisputeUpdatedPayload']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   _endpointproduct_created_post: {
     parameters: {
       query?: never
@@ -79809,6 +79979,8 @@ export const webhookEventTypeValues: ReadonlyArray<
   'subscription.migrated',
   'refund.created',
   'refund.updated',
+  'dispute.created',
+  'dispute.updated',
   'product.created',
   'product.updated',
   'discount.created',

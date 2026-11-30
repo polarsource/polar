@@ -20,7 +20,8 @@ module "jwks_signing_key" {
     "2026-09" = "RSA_2048"
     "2026-12" = "ECC_NIST_P256"
   }
-  current_generation = "2026-09"
+  current_generation             = "2026-09"
+  additional_signing_generations = ["2026-12"]
 }
 
 module "hash_secret" {

@@ -31,13 +31,19 @@ variable "role_name" {
 }
 
 variable "generations" {
-  description = "KMS key spec by generation. All are published; only the current one signs."
+  description = "KMS key spec by generation. All generations are published."
   type        = map(string)
 }
 
 variable "current_generation" {
   description = "Generation that signs now. Must appear in generations."
   type        = string
+}
+
+variable "additional_signing_generations" {
+  description = "Other generations that the app may sign with during a rollout."
+  type        = set(string)
+  default     = []
 }
 
 # No prevent_destroy: retiring a generation has to destroy its key.
@@ -58,9 +64,12 @@ resource "aws_kms_alias" "signing" {
 
 data "aws_iam_policy_document" "signing" {
   statement {
-    sid       = "Sign"
-    actions   = ["kms:Sign"]
-    resources = [aws_kms_key.signing[var.current_generation].arn]
+    sid     = "Sign"
+    actions = ["kms:Sign"]
+    resources = [
+      for generation in setunion([var.current_generation], var.additional_signing_generations) :
+      aws_kms_key.signing[generation].arn
+    ]
   }
 
   statement {

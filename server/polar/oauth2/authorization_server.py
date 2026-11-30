@@ -422,6 +422,9 @@ class AuthorizationServer(_AuthorizationServer):
         oauth2_token = OAuth2Token(
             **token_data, client_id=client.client_id, sub_type=sub_type
         )
+        if isinstance(parent := request.refresh_token, OAuth2Token):
+            parent.refresh_token_family_id = parent.refresh_token_family_id or parent.id
+            oauth2_token.refresh_token_family_id = parent.refresh_token_family_id
         oauth2_token.sub = sub
 
         organization_ids: list[uuid.UUID] = (

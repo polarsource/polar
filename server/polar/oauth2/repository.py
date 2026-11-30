@@ -3,12 +3,13 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, delete, false, func, or_, select, update
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from polar.config import settings
 from polar.enums import TokenType
 from polar.kit.crypto import get_token_hash_candidates
 from polar.kit.repository import RepositoryBase, RepositoryTokenHashMixin
+from polar.kit.utils import utc_now
 from polar.models import (
     OAuth2AuthorizationCode,
     OAuth2Client,
@@ -61,6 +62,75 @@ class OAuth2ClientRepository(RepositoryBase[OAuth2Client]):
             .returning(OAuth2Client.id)
         )
         return len((await self.session.scalars(statement)).all())
+
+
+def expired_oauth2_token(cutoff: datetime) -> ColumnElement[bool]:
+    timestamp = int(cutoff.timestamp())
+    member = aliased(OAuth2Token)
+    live_family = (
+        select(member.id)
+        .where(
+            member.refresh_token_family_id == OAuth2Token.refresh_token_family_id,
+            member.refresh_token.is_not(None),
+            or_(
+                member.refresh_token_revoked_at == 0,
+                member.refresh_token_revoked_at > timestamp,
+            ),
+        )
+        .exists()
+    )
+    return and_(
+        OAuth2Token.issued_at + OAuth2Token.expires_in < timestamp,
+        or_(
+            OAuth2Token.refresh_token.is_(None),
+            and_(
+                OAuth2Token.refresh_token_revoked_at != 0,
+                OAuth2Token.refresh_token_revoked_at <= timestamp,
+            ),
+        ),
+        ~live_family,
+    )
+
+
+def lock_refresh_token(
+    session: Session, client_id: str, refresh_token: str
+) -> OAuth2Token | None:
+    matches = and_(
+        OAuth2Token.client_id == client_id,
+        OAuth2Token.refresh_token.in_(
+            get_token_hash_candidates(refresh_token).values()
+        ),
+    )
+    family_id = session.scalar(
+        select(
+            func.coalesce(OAuth2Token.refresh_token_family_id, OAuth2Token.id)
+        ).where(matches)
+    )
+    if family_id is None:
+        return None
+
+    # Re-read the token after any concurrent rotation or reuse in its family commits.
+    lock_key = func.hashtextextended(f"oauth2.refresh:{family_id}", 0)
+    session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+    result = session.execute(
+        select(OAuth2Token).where(matches).with_for_update(of=OAuth2Token)
+    )
+    return result.unique().scalar_one_or_none()
+
+
+def revoke_refresh_token_family(
+    session: Session, family_id: UUID, client_id: str
+) -> None:
+    now = int(time.time())
+    session.execute(
+        update(OAuth2Token)
+        .where(
+            OAuth2Token.refresh_token_family_id == family_id,
+            OAuth2Token.client_id == client_id,
+            OAuth2Token.access_token_revoked_at == 0,
+        )
+        .values(access_token_revoked_at=now, refresh_token_revoked_at=now)
+    )
 
 
 class OAuth2TokenRepository(
@@ -134,14 +204,7 @@ class OAuth2TokenRepository(
         await self.session.execute(statement)
 
     async def delete_expired(self) -> None:
-        now = int(time.time())
-        statement = delete(OAuth2Token).where(
-            OAuth2Token.issued_at + OAuth2Token.expires_in < now,
-            or_(
-                OAuth2Token.refresh_token.is_(None),
-                OAuth2Token.refresh_token_revoked_at != 0,
-            ),
-        )
+        statement = delete(OAuth2Token).where(expired_oauth2_token(utc_now()))
         await self.session.execute(statement)
 
 

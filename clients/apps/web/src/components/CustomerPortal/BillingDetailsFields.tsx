@@ -65,7 +65,6 @@ export const BillingDetailsFields = ({
     useFormContext<CustomerPortalCustomerUpdate>()
   const { errors } = useFormState({ control })
 
-  // oxlint-disable-next-line react-hooks/incompatible-library
   const country = useWatch({ control, name: 'billing_address.country' })
 
   useEffect(() => {

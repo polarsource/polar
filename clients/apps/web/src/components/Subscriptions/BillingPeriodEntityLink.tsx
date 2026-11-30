@@ -1,0 +1,165 @@
+'use client'
+
+import { getEventNames } from '@/components/Meter/meterDefinition'
+import { EntityLink } from '@/components/Shared/EntityLink'
+import { type EntityLinkMenuItem } from '@/components/Shared/EntityLinkMenu'
+import {
+  EntityPreview,
+  EntityPreviewSection,
+  EntityPreviewTitle,
+} from '@/components/Shared/EntityPreview'
+import { schemas } from '@polar-sh/client'
+import { Text } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
+import {
+  FileText,
+  RefreshCw,
+  ShoppingCart,
+  ShortText,
+} from '@polar-sh/orbit/icons'
+import { format } from 'date-fns'
+import { type ReactNode } from 'react'
+
+const formatDay = (date: Date) => format(date, 'MMM d')
+const formatMoment = (date: Date) => format(date, 'MMM d, yyyy HH:mm')
+
+const Row = ({ label, children }: { label: string; children: ReactNode }) => (
+  <Box justifyContent="between" gap="m">
+    <Text color="muted">{label}</Text>
+    {children}
+  </Box>
+)
+
+// A billing period as a link to its events in the event explorer: the
+// customer's events the meter counts, between its start and end. Its menu
+// leads to everything else that happened in it.
+export const BillingPeriodEntityLink = ({
+  organization,
+  meter,
+  start,
+  end,
+  customerId,
+  orderId,
+}: {
+  organization: schemas['Organization']
+  meter: Pick<schemas['Meter'], 'filter'>
+  start: string
+  end: string | null
+  customerId?: string
+  orderId?: string | null
+}) => {
+  const from = new Date(start)
+  const to = end ? new Date(end) : null
+  const names = getEventNames(meter.filter)
+  const dashboard = `/dashboard/${organization.slug}`
+  // The stretches of time around the period a list can be narrowed to, as
+  // the timestamp menu offers them around a moment.
+  const ranges = [
+    { label: 'in this period', from, to: to ?? new Date() },
+    { label: 'since this period', from, to: new Date() },
+    {
+      label: 'up to this period',
+      from: new Date(organization.created_at),
+      to: to ?? new Date(),
+    },
+  ]
+  const links = (
+    verb: string,
+    path: string,
+    fromKey: string,
+    toKey: string,
+    extra: Record<string, string> = {},
+  ) =>
+    ranges.map((range) => ({
+      label: `${verb} ${range.label}`,
+      href: `${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({
+        ...extra,
+        [fromKey]: range.from.toISOString(),
+        [toKey]: range.to.toISOString(),
+      }).toString()}`,
+    }))
+
+  // The customer's events the meter counts, the way the period is measured.
+  const eventFilters = {
+    ...(customerId ? { customerIds: customerId } : {}),
+    ...(names.length > 0 ? { eventTypes: names.join(',') } : {}),
+  }
+  const [eventsHref] = links(
+    'Sent',
+    `${dashboard}/analytics/events`,
+    'startDate',
+    'endDate',
+    eventFilters,
+  ).map(({ href }) => href)
+
+  const menuItems: EntityLinkMenuItem[] = [
+    { label: 'Copy period start', copy: from.toISOString() },
+    ...(to ? [{ label: 'Copy period end', copy: to.toISOString() }] : []),
+    ...(orderId
+      ? [{ label: 'View order', href: `${dashboard}/sales/${orderId}` }]
+      : []),
+    {
+      label: 'Events',
+      icon: <ShortText />,
+      items: links(
+        'Sent',
+        `${dashboard}/analytics/events`,
+        'startDate',
+        'endDate',
+        eventFilters,
+      ),
+    },
+    {
+      label: 'Subscriptions',
+      icon: <RefreshCw />,
+      items: links(
+        'Started',
+        `${dashboard}/sales/subscriptions?view=table`,
+        'started_after',
+        'started_before',
+      ),
+    },
+    {
+      label: 'Orders',
+      icon: <FileText />,
+      items: links('Created', `${dashboard}/sales`, 'startDate', 'endDate'),
+    },
+    {
+      label: 'Checkouts',
+      icon: <ShoppingCart />,
+      items: links(
+        'Created',
+        `${dashboard}/sales/checkouts`,
+        'created_after',
+        'created_before',
+      ),
+    },
+  ]
+
+  return (
+    <EntityLink
+      kind="period"
+      href={eventsHref}
+      menuItems={menuItems}
+      preview={
+        <EntityPreview isLoading={false} isError={false}>
+          <EntityPreviewSection>
+            <EntityPreviewTitle
+              title={`${formatDay(from)} – ${to ? formatDay(to) : 'now'}`}
+            />
+            <Row label="Starts">
+              <Text tabularNums>{formatMoment(from)}</Text>
+            </Row>
+            <Row label="Ends">
+              <Text tabularNums color={to ? 'default' : 'muted'}>
+                {to ? formatMoment(to) : 'Ongoing'}
+              </Text>
+            </Row>
+          </EntityPreviewSection>
+        </EntityPreview>
+      }
+    >
+      {formatDay(from)} – {to ? formatDay(to) : 'now'}
+    </EntityLink>
+  )
+}

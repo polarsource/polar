@@ -307,8 +307,8 @@ class OperationalErrorMiddleware:
 
         try:
             await self.app(scope, receive, send_wrapper)
-        except SQLAlchemyTimeoutError as exc:
-            if exc.code != "3o7r" or scope["type"] != "http":
+        except SQLAlchemyTimeoutError:
+            if scope["type"] != "http":
                 raise
             log.warning("Database connection pool checkout timed out")
             OPERATIONAL_ERROR_TOTAL.labels(type="sql_pool_timeout").inc()

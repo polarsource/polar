@@ -20,10 +20,6 @@ type ProcessName = Literal["app", "worker", "scheduler", "script"]
 type AsyncDriver = Literal["asyncpg", "psycopg"]
 
 
-def _pool_timeout(process_name: ProcessName) -> float:
-    return settings.DATABASE_API_POOL_TIMEOUT_SECONDS if process_name == "app" else 30.0
-
-
 def create_async_engine(
     process_name: ProcessName,
     *,
@@ -37,7 +33,7 @@ def create_async_engine(
         pool_logging_name=pool_logging_name or process_name,
         debug=settings.SQLALCHEMY_DEBUG,
         pool_size=settings.DATABASE_POOL_SIZE,
-        pool_timeout=_pool_timeout(process_name),
+        pool_timeout=settings.DATABASE_POOL_TIMEOUT_SECONDS,
         pool_recycle=settings.DATABASE_POOL_RECYCLE_SECONDS,
         pool_pre_ping=pool_pre_ping,
         connect_timeout=settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
@@ -59,7 +55,7 @@ def create_async_read_engine(
         pool_logging_name=f"{process_name}_read",
         debug=settings.SQLALCHEMY_DEBUG,
         pool_size=settings.DATABASE_POOL_SIZE,
-        pool_timeout=_pool_timeout(process_name),
+        pool_timeout=settings.DATABASE_POOL_TIMEOUT_SECONDS,
         pool_recycle=settings.DATABASE_POOL_RECYCLE_SECONDS,
         pool_pre_ping=pool_pre_ping,
         connect_timeout=settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
@@ -76,7 +72,7 @@ def create_sync_engine(process_name: ProcessName) -> Engine:
         pool_logging_name=f"{process_name}_sync",
         debug=settings.SQLALCHEMY_DEBUG,
         pool_size=settings.DATABASE_SYNC_POOL_SIZE,
-        pool_timeout=_pool_timeout(process_name),
+        pool_timeout=settings.DATABASE_POOL_TIMEOUT_SECONDS,
         pool_recycle=settings.DATABASE_POOL_RECYCLE_SECONDS,
         connect_timeout=settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
         sslmode="require" if settings.POSTGRES_SSL else None,

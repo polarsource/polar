@@ -243,7 +243,7 @@ class Settings(BaseSettings):
     # Dedicated role for migrations
     POSTGRES_MIGRATION_USER: str | None = None
     POSTGRES_MIGRATION_PWD: str | None = None
-    DATABASE_API_POOL_TIMEOUT_SECONDS: PositiveFloat = 1.0
+    DATABASE_POOL_TIMEOUT_SECONDS: PositiveFloat = 1.0
     DATABASE_POOL_SIZE: int = 5
     DATABASE_SYNC_POOL_SIZE: int = 1  # Specific pool size for sync connection: since we only use it in OAuth2 router, don't waste resources.
     DATABASE_POOL_RECYCLE_SECONDS: int = 600  # 10 minutes

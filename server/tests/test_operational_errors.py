@@ -58,7 +58,7 @@ async def test_local_pool_exhaustion_returns_503_until_connection_is_released() 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     ("error", "response_started"),
-    [(TimeoutError(), False), (SQLAlchemyTimeoutError(code="3o7r"), True)],
+    [(TimeoutError(), False), (SQLAlchemyTimeoutError(), True)],
 )
 async def test_timeout_propagates(error: Exception, response_started: bool) -> None:
     async def endpoint(scope: Scope, receive: Receive, send: Send) -> None:

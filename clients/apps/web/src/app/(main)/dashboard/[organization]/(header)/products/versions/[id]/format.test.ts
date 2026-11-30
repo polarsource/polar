@@ -6,6 +6,7 @@ import {
   meterFields,
   customerPortalSettings,
   settingsFields,
+  settingsGroups,
   valueFormatter,
 } from './format'
 
@@ -78,42 +79,42 @@ it('reads a meter filter and aggregation as one line each', () => {
   })
 })
 
+const settings: Parameters<typeof settingsFields>[0] = {
+  payments: { currency: 'eur', tax: 'location' },
+  subscriptions: {
+    allow_multiple_subscriptions: true,
+    prevent_trial_abuse: false,
+    proration_behavior: 'next_period',
+    benefit_revocation_grace_period: 7,
+  },
+  customer_portal: {
+    allow_plan_changes: true,
+    allow_unit_changes: false,
+    allow_seat_management: false,
+    allow_pausing: true,
+    allow_email_changes: false,
+    show_metered_usage: true,
+  },
+  customer_notifications: customerEmailSettings({
+    order_confirmation: false,
+    payment_method_expiration_reminder: false,
+    subscription_cancellation: true,
+    subscription_confirmation: true,
+    subscription_cycled: true,
+    subscription_cycled_after_trial: false,
+    subscription_past_due: true,
+    subscription_paused: true,
+    subscription_resumed: true,
+    subscription_renewal_reminder: true,
+    subscription_revoked: true,
+    subscription_trial_conversion_reminder: true,
+    subscription_uncanceled: true,
+    subscription_updated: true,
+  }),
+}
+
 it('names settings like their config keys', () => {
-  expect(
-    settingsFields({
-      payments: { currency: 'eur', tax: 'location' },
-      subscriptions: {
-        allow_multiple_subscriptions: true,
-        prevent_trial_abuse: false,
-        proration_behavior: 'next_period',
-        benefit_revocation_grace_period: 7,
-      },
-      customer_portal: {
-        allow_plan_changes: true,
-        allow_unit_changes: false,
-        allow_seat_management: false,
-        allow_pausing: true,
-        allow_email_changes: false,
-        show_metered_usage: true,
-      },
-      customer_notifications: customerEmailSettings({
-        order_confirmation: false,
-        payment_method_expiration_reminder: false,
-        subscription_cancellation: true,
-        subscription_confirmation: true,
-        subscription_cycled: true,
-        subscription_cycled_after_trial: false,
-        subscription_past_due: true,
-        subscription_paused: true,
-        subscription_resumed: true,
-        subscription_renewal_reminder: true,
-        subscription_revoked: true,
-        subscription_trial_conversion_reminder: true,
-        subscription_uncanceled: true,
-        subscription_updated: true,
-      }),
-    }),
-  ).toEqual({
+  expect(settingsFields(settings)).toEqual({
     default_payment_currency: 'EUR',
     default_tax_behavior: 'Location based',
     allow_multiple_subscriptions: 'Yes',
@@ -202,4 +203,23 @@ it('reads the bounds of a date custom field as dates', () => {
       metadata: {},
     }),
   ).toMatchObject({ minimum: '2026-11-01', maximum: '2027-12-31' })
+})
+
+it('folds each settings group to a one-line summary', () => {
+  expect(
+    settingsGroups(settings).map(({ title, summary }) => [title, summary]),
+  ).toEqual([
+    ['Payments', 'EUR · Location based'],
+    [
+      'Subscriptions',
+      'Schedule for next cycle · Benefits revoked after 7 days',
+    ],
+    ['Customer portal', '3 of 6 allowed'],
+    ['Emails', '11 of 14 sent'],
+  ])
+  expect(settingsGroups(settings)[3].rows[0]).toEqual({
+    field: 'send_order_confirmation',
+    label: 'Order confirmation',
+    value: 'No',
+  })
 })

@@ -14,6 +14,8 @@ export type StatusIconShape =
   | 'check'
   | 'cross'
   | 'minus'
+  | 'plus'
+  | 'tilde'
   | 'returned'
   | 'alert'
   | 'paused'
@@ -53,6 +55,8 @@ const CUTOUT: Partial<Record<StatusIconShape, string>> = {
   check: 'M4.2 7.2 6.1 9 9.8 5.1',
   cross: 'M5 5l4 4M9 5 5 9',
   minus: 'M4.6 7h4.8',
+  plus: 'M4.6 7h4.8M7 4.6v4.8',
+  tilde: 'M4.4 7.7c.9-1.2 1.7-1.2 2.6-.7s1.7.5 2.6-.7',
   returned: 'M6.2 4.5 4.3 6.4 6.2 8.3M4.5 6.4H8.3A1.6 1.6 0 0 1 8.3 9.6H7.3',
   alert: 'M7 4.2v3.2M7 9.7v.1',
   paused: 'M5.6 5v4M8.4 5v4',

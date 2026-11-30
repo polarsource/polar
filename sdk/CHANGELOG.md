@@ -10,7 +10,7 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ## [Unreleased]
 
-## [1.4.0] - 2026-11-27
+## [1.4.0] - 2026-11-30
 
 ### Added
 

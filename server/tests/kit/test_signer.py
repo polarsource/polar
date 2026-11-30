@@ -108,13 +108,17 @@ def test_kms_rotation_preserves_rsa_tokens_after_switching_to_es256(
     monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
     rsa_id = "rsa-generation"
+    rsa3072_id = "rsa3072-generation"
     ec_id = "ec-generation"
-    rsa_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    rsa_keys = {
+        rsa_id: rsa.generate_private_key(public_exponent=65537, key_size=2048),
+        rsa3072_id: rsa.generate_private_key(public_exponent=65537, key_size=3072),
+    }
     ec_key = ec.generate_private_key(ec.SECP256R1())
 
     def get_public_key(*, KeyId: str) -> dict[str, bytes]:
         public_keys: dict[str, rsa.RSAPublicKey | ec.EllipticCurvePublicKey] = {
-            rsa_id: rsa_key.public_key(),
+            **{kid: key.public_key() for kid, key in rsa_keys.items()},
             ec_id: ec_key.public_key(),
         }
         public_key = public_keys[KeyId]
@@ -129,10 +133,12 @@ def test_kms_rotation_preserves_rsa_tokens_after_switching_to_es256(
         *, KeyId: str, Message: bytes, MessageType: str, SigningAlgorithm: str
     ) -> dict[str, bytes]:
         assert MessageType == "RAW"
-        if KeyId == rsa_id:
+        if KeyId in rsa_keys:
             assert SigningAlgorithm == "RSASSA_PKCS1_V1_5_SHA_256"
             return {
-                "Signature": rsa_key.sign(Message, padding.PKCS1v15(), hashes.SHA256())
+                "Signature": rsa_keys[KeyId].sign(
+                    Message, padding.PKCS1v15(), hashes.SHA256()
+                )
             }
         assert KeyId == ec_id
         assert SigningAlgorithm == "ECDSA_SHA_256"
@@ -175,3 +181,32 @@ def test_kms_rotation_preserves_rsa_tokens_after_switching_to_es256(
             jwt.decode_sync(token=token, type="discord_oauth")["type"]
             == "discord_oauth"
         )
+
+    monkeypatch.setattr(settings, "AWS_JWKS_KMS_KEY_ID", rsa_id)
+    monkeypatch.setattr(
+        settings, "AWS_JWKS_KMS_PUBLISHED_KEY_IDS", [rsa_id, ec_id, rsa3072_id]
+    )
+    monkeypatch.setattr(
+        settings, "AWS_JWKS_KMS_SIGNING_KEY_IDS", [rsa3072_id, rsa_id, ec_id]
+    )
+    signing_keys = signer.load_signing_keys()
+    assert signing_keys.current.kid == rsa_id
+    with signer.signing_keys_context(signing_keys):
+        id_token = signer.sign_jws(
+            {"sub": "client"}, signer.get_signers_by_algorithm()["RS256"]
+        )
+        assert pyjwt.get_unverified_header(id_token)["kid"] == rsa3072_id
+        assert pyjwt.decode(
+            id_token,
+            signing_keys.verification_keys[rsa3072_id].key,
+            algorithms=["RS256"],
+        ) == {"sub": "client"}
+        assert (
+            jwt.decode_sync(token=rsa_token, type="discord_oauth")["type"]
+            == "discord_oauth"
+        )
+
+    monkeypatch.setattr(settings, "AWS_JWKS_KMS_SIGNING_KEY_IDS", [ec_id, rsa_id])
+    signing_keys = signer.load_signing_keys()
+    assert signing_keys.signers_by_algorithm["RS256"].kid == rsa_id
+    assert rsa3072_id in signing_keys.verification_keys

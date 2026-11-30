@@ -179,13 +179,13 @@ def _get_configured_signers(current: Signer) -> Iterator[Signer]:
 def _signers_by_algorithm(
     current: Signer, published: Iterable[Signer]
 ) -> dict[str, Signer]:
-    signing_kids = {
-        key_id.rsplit("/", 1)[-1] for key_id in settings.AWS_JWKS_KMS_SIGNING_KEY_IDS
-    }
-    signers = {current.algorithm: current}
-    for signer in published:
-        if signer.kid in signing_kids:
+    published_by_kid = {signer.kid: signer for signer in published}
+    signers: dict[str, Signer] = {}
+    # Terraform sends signing-enabled generations newest first.
+    for key_id in settings.AWS_JWKS_KMS_SIGNING_KEY_IDS:
+        if signer := published_by_kid.get(key_id.rsplit("/", 1)[-1]):
             signers.setdefault(signer.algorithm, signer)
+    signers.setdefault(current.algorithm, current)
     return signers
 
 

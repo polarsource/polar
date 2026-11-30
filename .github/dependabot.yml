@@ -38,6 +38,18 @@ updates:
         dependency-type: "development"
         patterns:
           - "*"
+  - package-ecosystem: "docker"
+    directory: "/.github/tinybird-test-image"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+  - package-ecosystem: "uv"
+    directory: "/.github/tinybird-test-image"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
   - package-ecosystem: "uv"
     directory: "/lambda/image-resizer"
     schedule:

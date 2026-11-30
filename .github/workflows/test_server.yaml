@@ -6,11 +6,13 @@ on:
     paths:
       - "server/**"
       - ".github/workflows/test_server.yaml"
+      - ".github/tinybird-test-image/**"
   pull_request:
     types: [opened, synchronize, edited]
     paths:
       - "server/**"
       - ".github/workflows/test_server.yaml"
+      - ".github/tinybird-test-image/**"
   merge_group:
 
 concurrency:
@@ -62,6 +64,7 @@ jobs:
               - '.github/workflows/test_server.yaml'
             tinybird:
               - 'server/tinybird/**'
+              - '.github/tinybird-test-image/**'
 
   linters:
     name: "Server: Linters 📝"
@@ -165,20 +168,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.tinybird == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    services:
-      tinybird:
-        image: tinybirdco/tinybird-local:latest
-        ports:
-          - 7181:7181
-        env:
-          TB_LOCAL_CSV_WORKERS: 1
-          TB_LOCAL_MCP: false
-          TB_LOCAL_KAFKA: false
-        options: >-
-          --health-cmd "curl -sf http://127.0.0.1:7181/tokens || exit 1"
-          --health-interval 1s
-          --health-timeout 2s
-          --health-retries 60
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -187,14 +176,30 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: 🐦 Install Tinybird CLI
-        run: curl -sSL https://tinybird.co/install.sh | bash && echo "$HOME/.local/bin" >> $GITHUB_PATH
+      - name: 🐦 Start Tinybird Local
+        run: |
+          docker run -d --name tinybird -p 7181:7181 \
+            -e TB_LOCAL_CSV_WORKERS=1 -e TB_LOCAL_MCP=false -e TB_LOCAL_KAFKA=false \
+            "$(sed -n 's/^FROM //p' .github/tinybird-test-image/Dockerfile)"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+
+      - name: 🐦 Install Tinybird CLI (locked)
+        run: |
+          uv sync --frozen --no-install-project --project .github/tinybird-test-image --python 3.11
+          echo "$GITHUB_WORKSPACE/.github/tinybird-test-image/.venv/bin" >> "$GITHUB_PATH"
 
       - name: 🐦 Validate Tinybird schema
         working-directory: ./server/tinybird
         run: |
+          timeout 120 bash -c 'until curl -sf http://localhost:7181/tokens > /dev/null; do sleep 1; done'
           export TB_HOST=http://localhost:7181
           export TB_ADMIN_TOKEN=$(curl -s http://localhost:7181/tokens | jq -r .admin_token)
+          # /tokens answers several seconds before the API; tb build fails as "unhealthy" until /v1/user/workspaces returns JSON
+          timeout 120 bash -c 'until curl -sf "http://localhost:7181/v1/user/workspaces?token=$TB_ADMIN_TOKEN" | jq -e .workspaces > /dev/null; do sleep 1; done'
           tb fmt --diff --no-color datasources/*.datasource pipes/*.pipe endpoints/*.pipe
           tb build
           tb test run

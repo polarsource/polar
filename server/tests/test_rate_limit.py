@@ -235,7 +235,7 @@ class TestIPMiddleware:
         limiter = get_ip_middleware(
             TransactionalMiddleware(AuthSubjectMiddleware(endpoint)), redis
         )
-        rule = next(iter(limiter.config.values()))[0]
+        rule = next(r for p, r in limiter.config.items() if p.pattern == "^/v1")[0]
         for key in rule.ruleset("ip", "ip:1.1.1.1"):
             await redis.set(key, 0, ex=60)
 
@@ -257,7 +257,7 @@ class TestIPMiddleware:
             await Response(status_code=204)(scope, receive, send)
 
         limiter = get_ip_middleware(endpoint, redis)
-        rule = next(iter(limiter.config.values()))[0]
+        rule = next(r for p, r in limiter.config.items() if p.pattern == "^/v1")[0]
         for key in rule.ruleset("ip", "ip:1.1.1.1"):
             await redis.set(key, 1, ex=60)
 
@@ -278,6 +278,43 @@ class TestIPMiddleware:
         assert blocked.status_code == 429
         assert other_ip.status_code == 204
         assert health.status_code == 204
+
+    @pytest.mark.parametrize(
+        "environment", [Environment.production, Environment.sandbox]
+    )
+    async def test_checkout_link_redirect_limit(
+        self, mocker: MockerFixture, redis: Redis, environment: Environment
+    ) -> None:
+        mocker.patch.object(settings, "ENV", environment)
+
+        async def endpoint(scope: Scope, receive: Receive, send: Send) -> None:
+            await Response(status_code=204)(scope, receive, send)
+
+        limiter = get_ip_middleware(endpoint, redis)
+        headers = {"true-client-ip": "1.1.1.1"}
+
+        async with AsyncClient(
+            transport=ASGITransport(app=limiter), base_url="http://test"
+        ) as client:
+            statuses = []
+            for index in range(31):
+                path = (
+                    f"/polar_cl_{index}"
+                    if index % 2
+                    else f"/v1/checkout-links/polar_cl_{index}/redirect"
+                )
+                response = await client.get(path, headers=headers)
+                statuses.append(response.status_code)
+            other_ip = await client.get(
+                "/polar_cl_0", headers={"true-client-ip": "2.2.2.2"}
+            )
+            api = await client.get("/v1/products/", headers=headers)
+            robots = await client.get("/robots.txt", headers=headers)
+
+        assert statuses == [204] * 30 + [429]
+        assert other_ip.status_code == 204
+        assert api.status_code == 204
+        assert robots.status_code == 204
 
 
 @pytest.mark.anyio

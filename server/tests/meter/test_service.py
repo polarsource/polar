@@ -42,6 +42,7 @@ from polar.models import (
     Organization,
     Product,
     Reducer,
+    ReducerBucket,
     Subscription,
     User,
     UserOrganization,
@@ -318,6 +319,57 @@ class TestUpdate:
 
         with pytest.raises(PolarRequestValidationError):
             await meter_service.update(session, meter, meter_update, auth_subject)
+
+    @pytest.mark.auth
+    async def test_sensitive_update_forbidden_with_reducer_usage(
+        self,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+            last_billed_event=None,
+        )
+        reducer = Reducer(
+            organization=organization,
+            kind=ReducerKind.usage,
+            filter=meter.filter,
+            aggregation=meter.aggregation,
+        )
+        await save_fixture(MeterReducer(meter=meter, reducer=reducer))
+        bucket_start = utc_now().replace(minute=0, second=0, microsecond=0)
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducer,
+                external_customer_id="external",
+                bucket_start=bucket_start,
+                bucket_end=bucket_start + timedelta(minutes=5),
+                count=1,
+                sum=Decimal(20),
+            )
+        )
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await meter_service.update(
+                session,
+                meter,
+                MeterUpdate(  # pyright: ignore
+                    aggregation=PropertyAggregation(
+                        func=AggregationFunction.sum, property="bytes"
+                    )
+                ),
+                auth_subject,
+            )
+
+        assert e.value.errors()[0]["loc"] == ("body", "aggregation")
 
     @pytest.mark.parametrize(
         "meter_update",

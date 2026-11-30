@@ -3037,6 +3037,7 @@ class OrderService:
             .join(Order.customer)
             .where(
                 Order.product_id == product.id,
+                Order.paid,
                 ~Order.is_deleted,
                 Order.subscription_id.is_(None),
                 Order.seats.is_(None),

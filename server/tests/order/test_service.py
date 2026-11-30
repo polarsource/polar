@@ -7361,6 +7361,39 @@ class TestUpdateProductBenefitsGrants:
 
         assert enqueue_job_mock.called is expected_grant
 
+    @pytest.mark.parametrize(
+        ("status", "expected_grant"),
+        [
+            (OrderStatus.draft, False),
+            (OrderStatus.pending, False),
+            (OrderStatus.void, False),
+            (OrderStatus.paid, True),
+            (OrderStatus.partially_refunded, True),
+            (OrderStatus.refunded, True),
+        ],
+    )
+    async def test_order_status(
+        self,
+        status: OrderStatus,
+        expected_grant: bool,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=None,
+            status=status,
+        )
+
+        await order_service.update_product_benefits_grants(session, product)
+
+        assert enqueue_job_mock.called is expected_grant
+
 
 class TestVoidOrder:
     @pytest.mark.anyio

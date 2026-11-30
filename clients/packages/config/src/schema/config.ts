@@ -503,6 +503,16 @@ type ProductsInput<
     DeprecatedMeterKey<Meters>
   >
 
+type MetersInput<
+  Meters extends MeterEntries,
+  Events extends EventDefinitions | undefined,
+> = (helpers: {
+  /** Filters and aggregates your events into usage. The name defaults to its key in `meters`. */
+  readonly meter: typeof meter<DeclaredEvents<Events>>
+  /** Your events and their properties, like `events.call.duration_ms`, for `.on()` and filters. */
+  readonly events: EventReferences<DeclaredEvents<Events>>
+}) => Meters
+
 // TypeScript only points an error at the offending entry, rather than at the
 // whole section, when the section's key is required. So once a section is
 // given, this repeats its key as required.
@@ -510,7 +520,7 @@ type Present<Entries, Section> = [Entries] extends [never] ? unknown : Section
 
 /** Declares your Polar setup as code: meters, benefits and products. */
 export const defineConfig = <
-  const Meters extends MeterEntries,
+  const Meters extends MeterEntries = never,
   const Benefits extends BenefitEntries<MeterKey<Meters>> = never,
   const CustomFields extends CustomFieldEntries = never,
   const Products extends ProductEntries<
@@ -526,22 +536,15 @@ export const defineConfig = <
     /** The events your app sends, keyed by name. Meters count them. */
     readonly events?: (helpers: EventHelpers) => Events
     /** What usage to measure, keyed by ID. */
-    readonly meters: (helpers: {
-      /** Filters and aggregates your events into usage. The name defaults to its key in `meters`. */
-      readonly meter: typeof meter<DeclaredEvents<Events>>
-      /** Your events and their properties, like `events.call.duration_ms`, for `.on()` and filters. */
-      readonly events: EventReferences<DeclaredEvents<Events>>
-    }) => Meters
+    readonly meters?: MetersInput<Meters, Events>
     /** Questions checkout asks, keyed by slug. Products choose which to ask. */
     readonly customFields?: CustomFieldsInput<CustomFields>
     /** What customers get, keyed by ID. Products grant them. */
     readonly benefits?: BenefitsInput<Meters, Benefits>
     /** What customers buy, keyed by ID. */
     readonly products?: ProductsInput<Meters, Benefits, Products, CustomFields>
-  } & Present<
-    Benefits,
-    { readonly benefits: BenefitsInput<Meters, Benefits> }
-  > &
+  } & Present<Meters, { readonly meters: MetersInput<Meters, Events> }> &
+    Present<Benefits, { readonly benefits: BenefitsInput<Meters, Benefits> }> &
     Present<
       CustomFields,
       { readonly customFields: CustomFieldsInput<CustomFields> }
@@ -559,11 +562,11 @@ export const defineConfig = <
     >,
 ): Config<Meters, Benefits, Events> => {
   const events = input.events?.({ event }) as Events
-  const entries = toEntries(
-    input.meters({
+  const entries = toEntries<MeterDefinition>(
+    input.meters?.({
       meter: meter<DeclaredEvents<Events>>,
       events: createEventReferences((events ?? {}) as DeclaredEvents<Events>),
-    }),
+    }) ?? {},
   )
   const meterIds = new Set(entries.map(([external_id]) => external_id))
   const deprecatedMeterIds = new Set(

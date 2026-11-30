@@ -470,6 +470,59 @@ class TestInit:
 
         assert organization.is_config_as_code_enabled
 
+    async def test_archived_products_in_use_become_deprecated(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        legacy = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            name="Legacy",
+            is_archived=True,
+        )
+        await create_active_subscription(
+            save_fixture, product=legacy, customer=customer
+        )
+        unused = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            is_archived=True,
+        )
+
+        before = await declarative_config_service.export(session, auth_subject, None)
+        await declarative_config_service.init(
+            session,
+            auth_subject,
+            ConfigInit.model_validate(
+                {
+                    "external_ids": [
+                        {
+                            "resource": "product",
+                            "id": legacy.id,
+                            "external_id": "legacy",
+                        }
+                    ]
+                }
+            ),
+        )
+        after = await declarative_config_service.export(session, auth_subject, None)
+
+        assert [(skip.id, skip.reason) for skip in before.skipped] == [
+            (legacy.id, ConfigSkippedReason.missing_external_id),
+            (unused.id, ConfigSkippedReason.archived),
+        ]
+        assert (legacy.is_current, unused.is_current) == (False, False)
+        assert [(p.external_id, p.deprecated) for p in after.config.products] == [
+            ("legacy", True)
+        ]
+        assert after.skipped == []
+
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_allows_unsupported_resources_when_already_enabled(
         self,

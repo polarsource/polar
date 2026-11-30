@@ -343,6 +343,22 @@ class ProductRepository(
         result = await self.session.execute(statement)
         return {cast(str, external_id): count for external_id, count in result.tuples()}
 
+    async def get_archived_ids_in_use(self, organization_id: UUID) -> set[UUID]:
+        """Current archived products that customers still subscribe to."""
+        statement = (
+            select(Product.id)
+            .join(Subscription, Subscription.product_id == Product.id)
+            .where(
+                Product.organization_id == organization_id,
+                Product.is_current,
+                Product.is_archived,
+                Subscription.billable,
+                ~Subscription.is_deleted,
+            )
+            .distinct()
+        )
+        return set(await self.session.scalars(statement))
+
     async def get_external_ids(
         self, organization_id: UUID, *, current: bool = False
     ) -> set[str]:

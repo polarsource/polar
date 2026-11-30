@@ -1,12 +1,67 @@
+import asyncio
+
 import pytest
 from fastapi import APIRouter, FastAPI, Response
 from fastapi.testclient import TestClient
 from httpx2 import ASGITransport, AsyncClient
+from pytest_mock import MockerFixture
+from starlette.types import Message
 
 from polar.app import configure_cors, create_app
 from polar.config import settings
+from polar.kit import jwt
+from polar.kit.signer import get_signer
 from polar.kit.versioning import VERSION_HEADER
 from polar.version import CURRENT_API_VERSION
+
+
+class TestSigningKeysStartup:
+    def test_requests_use_loaded_keys(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        app = create_app(api_router=APIRouter())
+        key_id = settings.LOCAL_JWK_KID
+
+        @app.get("/test-signing-keys")
+        async def endpoint() -> str:
+            token = await jwt.encode(
+                data={"kid": get_signer().kid}, type="discord_oauth"
+            )
+            claims = await asyncio.to_thread(
+                jwt.decode_sync, token=token, type="discord_oauth"
+            )
+            return str(claims["kid"])
+
+        with TestClient(app) as client:
+            monkeypatch.setattr(settings, "LOCAL_JWK_KID", "unconfigured")
+            assert client.get("/test-signing-keys").json() == key_id
+            assert (
+                client.get("/.well-known/jwks.json").json()["keys"][0]["kid"] == key_id
+            )
+
+    @pytest.mark.anyio
+    async def test_key_load_failure_fails_startup(
+        self,
+        mocker: MockerFixture,
+    ) -> None:
+        app = create_app(api_router=APIRouter())
+        mocker.patch(
+            "polar.middlewares.load_signing_keys",
+            side_effect=RuntimeError("KMS unavailable"),
+        )
+        messages: list[Message] = []
+
+        async def receive() -> Message:
+            return {"type": "lifespan.startup"}
+
+        async def send(message: Message) -> None:
+            messages.append(message)
+
+        with pytest.raises(RuntimeError, match="KMS unavailable"):
+            await app({"type": "lifespan", "state": {}}, receive, send)
+
+        assert [message["type"] for message in messages] == ["lifespan.startup.failed"]
 
 
 def test_external_cors_allows_and_exposes_version_header() -> None:

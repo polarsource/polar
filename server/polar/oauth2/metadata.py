@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from polar.auth.scope import SCOPES_SUPPORTED
 from polar.config import settings
+from polar.kit.signer import get_signer
 
 from . import constants
 
@@ -140,7 +141,7 @@ def get_server_metadata(
         code_challenge_methods_supported=authorization_server.code_challenge_methods_supported,
         authorization_response_iss_parameter_supported=True,
         subject_types_supported=constants.SUBJECT_TYPES_SUPPORTED,
-        id_token_signing_alg_values_supported=constants.ID_TOKEN_SIGNING_ALG_VALUES_SUPPORTED,
+        id_token_signing_alg_values_supported=[get_signer().algorithm],
         claims_supported=constants.CLAIMS_SUPPORTED,
     )
     metadata.agent_auth = AgentAuthMetadata(

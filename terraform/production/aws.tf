@@ -14,9 +14,12 @@ module "secrets_kms" {
 module "jwks_signing_key" {
   source = "../modules/jwks_signing_key"
 
-  environment        = "production"
-  role_name          = module.secrets_kms.role_name
-  generations        = ["2026-09"]
+  environment = "production"
+  role_name   = module.secrets_kms.role_name
+  generations = {
+    "2026-09" = "RSA_2048"
+    "2026-12" = "ECC_NIST_P256"
+  }
   current_generation = "2026-09"
 }
 

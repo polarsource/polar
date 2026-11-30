@@ -53,6 +53,7 @@ from polar.middlewares import (
     PathRewriteMiddleware,
     RootPathMiddleware,
     SandboxResponseHeaderMiddleware,
+    SigningKeysMiddleware,
     TransactionalMiddleware,
 )
 from polar.oauth2.endpoints.well_known import router as well_known_router
@@ -244,6 +245,7 @@ def create_app(
         )
         app.add_middleware(rate_limit.get_ip_middleware, redis=rate_limit_redis)
     app.add_middleware(PathRewriteMiddleware, pattern=r"^/api/v1", replacement="/v1")
+    app.add_middleware(SigningKeysMiddleware)
     if settings.is_vercel():
         # The app origin mounts the API at /api (api.* hosts serve it
         # unprefixed), so prefixed requests must generate prefixed URLs.

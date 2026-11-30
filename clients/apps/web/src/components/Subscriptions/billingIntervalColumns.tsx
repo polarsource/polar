@@ -1,4 +1,9 @@
 import FormattedUnits from '@/components/Meter/FormattedUnits'
+import {
+  OrderEntityLink,
+  OrderStatusById,
+} from '@/components/Orders/OrderEntityLink'
+import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
 import { BillingPeriodEntityLink } from './BillingPeriodEntityLink'
 import { renderMeteredPrice } from '@/components/Products/ProductPriceLabel'
 import {
@@ -14,7 +19,6 @@ import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import Link from 'next/link'
 
 type Group = schemas['SubscriptionBillingIntervalUsageGroup']
 type Generation = schemas['SubscriptionBillingIntervalGeneration']
@@ -49,7 +53,8 @@ export const AMOUNT_COLUMN: CondensedTableColumnMeta = {
   width: 100,
   align: 'end',
 }
-export const STATUS_COLUMN: CondensedTableColumnMeta = { width: 120 }
+export const STATUS_COLUMN: CondensedTableColumnMeta = { width: 140 }
+export const ORDER_COLUMN: CondensedTableColumnMeta = { width: 150 }
 
 export const formatAmount = (amount: number, currency: string) =>
   formatCurrency('accounting')(amount, currency)
@@ -62,24 +67,32 @@ const STATUSES: Record<Status, { shape: StatusIconShape; label: string }> = {
   partial: { shape: 'most', label: 'Partly billed' },
 }
 
+// Where billing stands: the order's own status once usage is on one.
 export const UsageStatus = ({
-  organization,
   status,
   orderId,
 }: {
-  organization: schemas['Organization']
   status: Status
   orderId: string | null
-}) => (
-  <Box flexDirection="column" minWidth={0}>
-    <StatusLabel {...STATUSES[status]} />
-    {orderId && (
-      <Link href={`/dashboard/${organization.slug}/sales/${orderId}`}>
-        <Text color="muted">View order</Text>
-      </Link>
-    )}
-  </Box>
-)
+}) => {
+  const label = <StatusLabel {...STATUSES[status]} />
+  return orderId ? (
+    <OrderStatusById orderId={orderId} fallback={label} />
+  ) : (
+    label
+  )
+}
+
+export const UsageOrder = ({
+  organization,
+  orderId,
+}: {
+  organization: schemas['Organization']
+  orderId: string | null
+}) =>
+  orderId ? (
+    <OrderEntityLink organization={organization} orderId={orderId} />
+  ) : null
 
 export const UsageUnits = ({
   units,
@@ -180,10 +193,12 @@ export const getBillingIntervalColumns = (
     cell: ({ row: { original } }) => {
       const { product, product_price, usage_policy } = original.interval
       return (
-        <Box flexDirection="column" minWidth={0}>
-          <Link href={`/dashboard/${organization.slug}/products/${product.id}`}>
-            <Text truncate>{product.name}</Text>
-          </Link>
+        <Box alignItems="center" columnGap="l" minWidth={0} flexWrap="wrap">
+          <ProductEntityLink
+            organization={organization}
+            // Usage is only billed on subscriptions, so the product recurs.
+            product={{ ...product, recurring_interval: 'recurring' }}
+          />
           {isMeteredPrice(product_price) && (
             <Text color="muted">{renderMeteredPrice(product_price)}</Text>
           )}
@@ -231,9 +246,18 @@ export const getBillingIntervalColumns = (
     meta: STATUS_COLUMN,
     cell: ({ row: { original } }) =>
       original.group ? (
-        <UsageStatus
+        <UsageStatus {...getGroupStatus(original.group.generations)} />
+      ) : null,
+  },
+  {
+    id: 'order',
+    header: 'Order',
+    meta: ORDER_COLUMN,
+    cell: ({ row: { original } }) =>
+      original.group ? (
+        <UsageOrder
           organization={organization}
-          {...getGroupStatus(original.group.generations)}
+          orderId={getGroupStatus(original.group.generations).orderId}
         />
       ) : null,
   },

@@ -39,34 +39,44 @@ export const BillingIntervalsTable = ({
   bleed?: boolean
 }) => {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const rows = getBillingIntervalRows(usages)
+  const canExpand = (row: BillingIntervalRow) =>
+    (row.group?.generations.length ?? 0) > 1
+  // Only periods billed more than once open up, so the expander column is
+  // left out when none were.
+  const expandable = rows.some(canExpand)
   const table = useCondensedTable({
     columns: getBillingIntervalColumns(organization, customerId),
-    rows: getBillingIntervalRows(usages),
+    rows,
     getRowId,
   })
   return (
     <Box flexDirection="column" marginHorizontal={bleed ? '-m' : undefined}>
-      <CondensedTableHeader table={table} expandable />
+      <CondensedTableHeader table={table} expandable={expandable} />
       <CondensedTable
         table={table}
-        expansion={{
-          canExpand: (row) => (row.group?.generations.length ?? 0) > 1,
-          isExpanded: (row) => !collapsed[row.id],
-          onToggle: (row) =>
-            setCollapsed((current) => ({
-              ...current,
-              [row.id]: !current[row.id],
-            })),
-          render: (row) =>
-            row.group?.generations.map((generation) => (
-              <BillingIntervalGenerationLine
-                key={`${generation.generation}-${generation.order_id}`}
-                organization={organization}
-                generation={generation}
-                currency={row.interval.product_price.price_currency}
-              />
-            )),
-        }}
+        expansion={
+          expandable
+            ? {
+                canExpand,
+                isExpanded: (row) => !collapsed[row.id],
+                onToggle: (row) =>
+                  setCollapsed((current) => ({
+                    ...current,
+                    [row.id]: !current[row.id],
+                  })),
+                render: (row) =>
+                  row.group?.generations.map((generation) => (
+                    <BillingIntervalGenerationLine
+                      key={`${generation.generation}-${generation.order_id}`}
+                      organization={organization}
+                      generation={generation}
+                      currency={row.interval.product_price.price_currency}
+                    />
+                  )),
+              }
+            : undefined
+        }
       />
     </Box>
   )

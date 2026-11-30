@@ -8,10 +8,12 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   AMOUNT_COLUMN,
+  ORDER_COLUMN,
   PERIOD_COLUMN,
   PRICE_COLUMN,
   STATUS_COLUMN,
   USAGE_COLUMN,
+  UsageOrder,
   UsageStatus,
   UsageUnits,
   describeGeneration,
@@ -50,11 +52,10 @@ export const BillingIntervalGenerationLine = ({
       </Text>
     </CondensedTableCell>
     <CondensedTableCell column={STATUS_COLUMN}>
-      <UsageStatus
-        organization={organization}
-        status={generation.status}
-        orderId={generation.order_id}
-      />
+      <UsageStatus status={generation.status} orderId={generation.order_id} />
+    </CondensedTableCell>
+    <CondensedTableCell column={ORDER_COLUMN}>
+      <UsageOrder organization={organization} orderId={generation.order_id} />
     </CondensedTableCell>
   </CondensedTableLine>
 )

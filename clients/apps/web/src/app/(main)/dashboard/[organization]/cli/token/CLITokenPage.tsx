@@ -110,7 +110,7 @@ export default function CLITokenPage() {
           <PolarLogotype
             logoVariant="logotype"
             logoClassName="ml-0"
-            size={80}
+            size={89}
           />
         </Box>
       }

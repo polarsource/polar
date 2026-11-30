@@ -60,13 +60,8 @@ const ClientPage = ({
         return
       }
 
-      // Invalidate cached queries before redirect to ensure fresh data
-      const queryClient = getQueryClient()
-      queryClient.invalidateQueries({
-        queryKey: ['portal_authenticated_user'],
-      })
-      queryClient.invalidateQueries({ queryKey: ['customer_portal_session'] })
-      queryClient.invalidateQueries({ queryKey: ['customer'] })
+      // Drop everything cached before rendering the new session.
+      getQueryClient().clear()
 
       const redirectURL = new URL(
         getPortalSignInRedirect(organization.slug, returnTo),

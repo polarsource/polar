@@ -23,19 +23,64 @@ import {
 
 const getRowId = (row: BillingIntervalRow) => row.id
 
-const MeterUsage = ({
+// A meter's billing intervals for one subscription: each period's usage and
+// what it was billed at, opening to the billing runs when there were several.
+export const BillingIntervalsTable = ({
   organization,
   usages,
+  customerId,
+  bleed = true,
 }: {
   organization: schemas['Organization']
   usages: schemas['SubscriptionBillingIntervalUsage'][]
+  // Whose usage it is, so a period can lead to their events.
+  customerId?: string
+  // Pulls the table out to the edges, so its text lines up with the heading's.
+  bleed?: boolean
 }) => {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const table = useCondensedTable({
-    columns: getBillingIntervalColumns(organization),
+    columns: getBillingIntervalColumns(organization, customerId),
     rows: getBillingIntervalRows(usages),
     getRowId,
   })
+  return (
+    <Box flexDirection="column" marginHorizontal={bleed ? '-m' : undefined}>
+      <CondensedTableHeader table={table} expandable />
+      <CondensedTable
+        table={table}
+        expansion={{
+          canExpand: (row) => (row.group?.generations.length ?? 0) > 1,
+          isExpanded: (row) => !collapsed[row.id],
+          onToggle: (row) =>
+            setCollapsed((current) => ({
+              ...current,
+              [row.id]: !current[row.id],
+            })),
+          render: (row) =>
+            row.group?.generations.map((generation) => (
+              <BillingIntervalGenerationLine
+                key={`${generation.generation}-${generation.order_id}`}
+                organization={organization}
+                generation={generation}
+                currency={row.interval.product_price.price_currency}
+              />
+            )),
+        }}
+      />
+    </Box>
+  )
+}
+
+const MeterUsage = ({
+  organization,
+  usages,
+  customerId,
+}: {
+  organization: schemas['Organization']
+  usages: schemas['SubscriptionBillingIntervalUsage'][]
+  customerId: string
+}) => {
   const { meter } = usages[0].interval
   const aggregation = AGGREGATION_DISPLAY_NAMES[meter.aggregation.func]
 
@@ -51,30 +96,11 @@ const MeterUsage = ({
             : aggregation}
         </Text>
       </Box>
-      <Box flexDirection="column" marginHorizontal="-m">
-        <CondensedTableHeader table={table} expandable />
-        <CondensedTable
-          table={table}
-          expansion={{
-            canExpand: (row) => (row.group?.generations.length ?? 0) > 1,
-            isExpanded: (row) => !collapsed[row.id],
-            onToggle: (row) =>
-              setCollapsed((current) => ({
-                ...current,
-                [row.id]: !current[row.id],
-              })),
-            render: (row) =>
-              row.group?.generations.map((generation) => (
-                <BillingIntervalGenerationLine
-                  key={`${generation.generation}-${generation.order_id}`}
-                  organization={organization}
-                  generation={generation}
-                  currency={row.interval.product_price.price_currency}
-                />
-              )),
-          }}
-        />
-      </Box>
+      <BillingIntervalsTable
+        organization={organization}
+        usages={usages}
+        customerId={customerId}
+      />
     </Box>
   )
 }
@@ -108,7 +134,12 @@ export const SubscriptionBillingIntervals = ({
         Meter Usage
       </Text>
       {[...byMeter.entries()].map(([meterId, usages]) => (
-        <MeterUsage key={meterId} organization={organization} usages={usages} />
+        <MeterUsage
+          key={meterId}
+          organization={organization}
+          usages={usages}
+          customerId={subscription.customer.id}
+        />
       ))}
     </Box>
   )

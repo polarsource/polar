@@ -1904,6 +1904,55 @@ class TestBill:
             and (bucket.customer_id, bucket.external_customer_id) == (None, "external")
         ] == [(1, 1, order.id), (2, 1, None)]
 
+    @pytest.mark.parametrize(
+        ("aggregation", "expected"),
+        [
+            (PropertyAggregation(func=AggregationFunction.sum, property="tokens"), 23),
+            (PropertyAggregation(func=AggregationFunction.max, property="tokens"), 20),
+        ],
+    )
+    async def test_bills_usage_not_synced_yet(
+        self,
+        aggregation: PropertyAggregation,
+        expected: int,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        external_customer: Customer,
+        organization: Organization,
+        order: Order,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=organization, aggregation=aggregation
+        )
+        await create_reducer(save_fixture, organization=organization, meters=[meter])
+        previous_start = BUCKET_START - REDUCER_BUCKET_SIZE
+        for tokens in (20, 3):
+            await create_tokens_event(
+                save_fixture, organization, tokens, timestamp=previous_start
+            )
+        await reducer_service.rollup(
+            session,
+            redis,
+            organization.id,
+            [
+                build_event(
+                    organization, timestamp=previous_start, metadata={"tokens": 3}
+                )
+            ],
+        )
+
+        quantities = await reducer_service.bill(
+            session,
+            external_customer,
+            [meter.id],
+            order_id=order.id,
+            windows=[usage_window(meter, START, BUCKET_START)],
+            cutoff=BUCKET_START,
+        )
+
+        assert quantities == {meter.id: (Decimal(expected), Decimal(0))}
+
 
 SUM_TOKENS = PropertyAggregation(func=AggregationFunction.sum, property="tokens")
 

@@ -1,0 +1,29 @@
+terraform/test/aws.tf
+  s_e3d5c26231c95c::t_4a9afc0f9e5c36 33
+  s_e3d5c26231c95c::t_0a48b62a1e3846 32
+terraform/sandbox/aws.tf
+  s_e3d5c26231c95c::t_22cb65521ae1b7 24
+  s_e3d5c26231c95c::t_0a48b62a1e3846 23
+terraform/modules/jwks_signing_key/main.tf
+  s_e3d5c26231c95c::t_0a48b62a1e3846 67-68
+  s_e3d5c26231c95c::t_3a51d16021d008 34,43-48,69-72
+terraform/production/aws.tf
+  s_e3d5c26231c95c::t_0a48b62a1e3846 23
+  s_e3d5c26231c95c::t_f85bce55328cfb 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c6cd40ff928f0a7b40dbedd306b414681d670806",
+  "prompts": {},
+  "sessions": {
+    "s_e3d5c26231c95c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b6a-fb38-7f91-a378-055d3732a52e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

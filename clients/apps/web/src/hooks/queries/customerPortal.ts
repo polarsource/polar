@@ -734,6 +734,43 @@ export const useCustomerOrderConfirmPayment = (api: Client) =>
     },
   })
 
+export const useCustomerOrderUpdate = (api: Client) =>
+  useMutation({
+    mutationFn: (variables: {
+      id: string
+      body: schemas['CustomerOrderUpdate']
+    }) =>
+      api.PATCH('/v1/customer-portal/orders/{id}', {
+        params: { path: { id: variables.id } },
+        body: variables.body,
+      }),
+  })
+
+export const useCustomerOrderPay = (api: Client) =>
+  useMutation({
+    mutationFn: (variables: {
+      id: string
+      body: schemas['CustomerOrderPay']
+    }) =>
+      api.PATCH('/v1/customer-portal/orders/{id}/pay', {
+        params: { path: { id: variables.id } },
+        body: variables.body,
+      }),
+  })
+
+export const invalidatePaidOrder = () => {
+  const queryClient = getQueryClient()
+  for (const queryKey of [
+    ['customer_order'],
+    ['customer_orders'],
+    ['customer-portal', 'customer'],
+    ['customer_subscriptions'],
+    ['customer_benefit_grants'],
+  ]) {
+    queryClient.invalidateQueries({ queryKey })
+  }
+}
+
 export const useCustomerOrderPaymentStatus = (api: Client) =>
   useMutation({
     mutationFn: async (variables: { orderId: string }) =>

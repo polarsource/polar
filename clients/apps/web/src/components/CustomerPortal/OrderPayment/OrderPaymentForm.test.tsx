@@ -1,0 +1,98 @@
+import { type Client, type schemas } from '@polar-sh/client'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { OrderPaymentForm } from './OrderPaymentForm'
+import { type SavedCard } from './PaymentMethodCard'
+
+vi.mock('@/hooks/queries/customerPortal', () => ({
+  useCustomerOrderPay: () => ({ mutateAsync: vi.fn() }),
+  useCustomerOrderUpdate: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
+vi.mock('@stripe/react-stripe-js', () => ({
+  useStripe: () => ({}),
+  useElements: () => ({}),
+  PaymentElement: () => null,
+}))
+
+const completeAddress: schemas['Address'] = {
+  line1: '1 Main St',
+  line2: null,
+  postal_code: '10001',
+  city: 'New York',
+  state: 'US-NY',
+  country: 'US',
+}
+
+const buildOrder = (
+  billingAddress: schemas['CustomerOrder']['billing_address'],
+) =>
+  ({
+    id: 'order-1',
+    status: 'draft',
+    currency: 'usd',
+    due_amount: 1000,
+    is_payment_required: true,
+    is_payment_setup_required: false,
+    billing_name: 'Jane Doe',
+    billing_address: billingAddress,
+    tax_id: null,
+  }) as unknown as schemas['CustomerOrder']
+
+const customer = {
+  name: 'Jane Doe',
+  email: 'jane@example.com',
+} as schemas['CustomerPortalCustomer']
+
+const savedCard = {
+  id: 'pm_1',
+  type: 'card',
+  method_metadata: {
+    brand: 'visa',
+    last4: '4242',
+    exp_month: 1,
+    exp_year: 2030,
+  },
+} as unknown as SavedCard
+
+const renderForm = (order: schemas['CustomerOrder'], savedCards: SavedCard[]) =>
+  render(
+    <OrderPaymentForm
+      api={{} as Client}
+      order={order}
+      customer={customer}
+      savedCards={savedCards}
+      onOrderUpdated={vi.fn()}
+      onSucceeded={vi.fn()}
+    />,
+  )
+
+const payButton = () => screen.getByRole('button', { name: /^Pay / })
+
+describe('OrderPaymentForm', () => {
+  it('keeps the pay button disabled until a saved card is chosen', () => {
+    renderForm(buildOrder(completeAddress), [savedCard])
+
+    expect(payButton()).toBeDisabled()
+
+    fireEvent.click(screen.getByText(/4242/))
+
+    expect(payButton()).toBeEnabled()
+  })
+
+  it('keeps the pay button disabled while the billing address is incomplete', () => {
+    renderForm(buildOrder({ ...completeAddress, postal_code: null }), [
+      savedCard,
+    ])
+
+    fireEvent.click(screen.getByText(/4242/))
+
+    expect(payButton()).toBeDisabled()
+  })
+
+  it('enables the pay button with a new card and complete billing details', () => {
+    renderForm(buildOrder(completeAddress), [])
+
+    expect(payButton()).toBeEnabled()
+  })
+})

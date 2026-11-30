@@ -635,11 +635,10 @@ class OrganizationService:
         update_schema: OrganizationUpdate,
     ) -> Organization:
         repository = OrganizationRepository.from_session(session)
-        config_settings = (
-            catalog_service.get_settings(organization, None)
-            if organization.is_config_as_code_enabled
-            else None
-        )
+        config_settings = None
+        if organization.is_config_as_code_enabled:
+            await session.refresh(organization, with_for_update=True)
+            config_settings = catalog_service.get_settings(organization, None)
 
         if organization.onboarded_at is None:
             organization.onboarded_at = datetime.now(UTC)

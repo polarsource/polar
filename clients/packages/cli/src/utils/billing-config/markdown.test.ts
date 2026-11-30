@@ -225,6 +225,25 @@ describe('planMarkdown', () => {
     expect(output).toMatch(/#### Problems\n\n```\n.*Error:.*\n```$/s)
   })
 
+  test('ends with one note instead of problems when entries get new IDs', () => {
+    const output = planMarkdown(config, acme, {
+      entries,
+      issues: [
+        {
+          severity: 'warning',
+          code: 'new_version_id',
+          path: 'products.pro',
+          message: 'Publishing gives products.pro a new ID.',
+          cause: 'price changed',
+        },
+      ],
+    })
+    expect(output).toMatch(
+      /```\n\n_Changed products, benefits and meters get new IDs; use external IDs\._$/,
+    )
+    expect(output).not.toContain('#### Problems')
+  })
+
   test('fences a block with more backticks than it contains', () => {
     const output = planMarkdown(config, acme, {
       entries: [

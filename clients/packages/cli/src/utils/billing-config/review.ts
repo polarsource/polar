@@ -15,6 +15,11 @@ import { record } from '@/utils/billing-config/describe'
 import { planTally } from '@/utils/billing-config/entries'
 import { formatProblems, plural } from '@/utils/billing-config/problems'
 import { formatTree } from '@/utils/billing-config/tree'
+import {
+  getsNewIds,
+  NEW_ID_NOTE,
+  shownIssues,
+} from '@/utils/billing-config/versions'
 import { section, sectionOpen } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
@@ -144,14 +149,25 @@ export const conflictSection = (
   title = 'Conflict with the draft on Polar',
 ) => section(title, conflictWarning(config, conflicts), ui.yellow)
 
-export const sections = (config: LoadedConfig, result: PlanResult) => [
-  ...(result.entries.length > 0
-    ? section('Changes', formatTree(config.input, result.entries))
-    : []),
-  ...(result.issues.length > 0
-    ? section('Issues', formatProblems(config, result.issues))
-    : []),
-]
+const changes = (config: LoadedConfig, result: PlanResult) =>
+  [
+    formatTree(config.input, result.entries),
+    ...(getsNewIds(result.issues)
+      ? [`\n${ui.INDENT}${ui.dim(NEW_ID_NOTE)}`]
+      : []),
+  ].join('\n')
+
+export const sections = (config: LoadedConfig, result: PlanResult) => {
+  const issues = shownIssues(result.issues)
+  return [
+    ...(result.entries.length > 0
+      ? section('Changes', changes(config, result))
+      : []),
+    ...(issues.length > 0
+      ? section('Issues', formatProblems(config, issues))
+      : []),
+  ]
+}
 
 export const overview = (
   config: LoadedConfig,
@@ -171,7 +187,7 @@ export const overview = (
       ...(result.catalog
         ? [['Catalog', catalogChange(result.catalog)] as const]
         : []),
-      ['Issues', issueTally(result.issues)],
+      ['Issues', issueTally(shownIssues(result.issues))],
     ]),
   )
 

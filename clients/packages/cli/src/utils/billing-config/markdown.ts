@@ -21,6 +21,11 @@ import {
   unchanged,
 } from '@/utils/billing-config/review'
 import { shownDiff, usedMeters } from '@/utils/billing-config/sentences'
+import {
+  getsNewIds,
+  NEW_ID_NOTE,
+  shownIssues,
+} from '@/utils/billing-config/versions'
 
 const HEADINGS: Record<string, string> = {
   settings: 'Settings',
@@ -234,10 +239,11 @@ export const planMarkdown = (
     callout(config, organization, result, catalogs),
     metadata(config, organization, result),
     ...sections,
-    ...(result.issues.length > 0
+    ...(getsNewIds(result.issues) ? [`_${NEW_ID_NOTE}_`] : []),
+    ...(shownIssues(result.issues).length > 0
       ? [
           '#### Problems',
-          codeBlock(plain(formatProblems(config, result.issues))),
+          codeBlock(plain(formatProblems(config, shownIssues(result.issues)))),
         ]
       : []),
   ].join('\n\n')

@@ -1,5 +1,4 @@
 import type { ConfigIssue, LoadedConfig } from '@/schemas/BillingConfig'
-import { NEW_VERSION_ID, newIdLead } from '@/utils/billing-config/versions'
 import * as ui from '@/utils/ui'
 
 export const plural = (count: number, noun: string, nouns = `${noun}s`) =>
@@ -32,7 +31,6 @@ const sanitize = (issue: ConfigIssue): ConfigIssue => ({
   got: issue.got === undefined ? undefined : ui.printable(issue.got),
   suggestion:
     issue.suggestion === undefined ? undefined : ui.printable(issue.suggestion),
-  cause: issue.cause === undefined ? undefined : ui.printable(issue.cause),
 })
 
 const unknownEventHelp = (issue: ConfigIssue) =>
@@ -40,23 +38,7 @@ const unknownEventHelp = (issue: ConfigIssue) =>
     ? `Did you mean ${ui.green(quote(issue.suggestion))}? The meter stays at zero until your app sends an event with this exact name.`
     : `The meter counts events with this name, so it stays at zero until your app sends one. Fine for a new event; if the name looks wrong, compare it with ${ui.command('polar events list_names')}.`
 
-const newVersionId = (issue: ConfigIssue): Problem => {
-  const lead = newIdLead(issue.path)
-  return {
-    mark: ui.bold(ui.yellow('Warning:')),
-    color: ui.yellow,
-    title: `${issue.path} gets a new ID when published`,
-    label: issue.cause ?? 'gets a new ID when published',
-    location: issue.location,
-    path: issue.path,
-    help: issue.message.startsWith(lead)
-      ? issue.message.slice(lead.length)
-      : issue.message,
-  }
-}
-
 const describeWarning = (issue: ConfigIssue): Problem => {
-  if (issue.code === NEW_VERSION_ID) return newVersionId(issue)
   const unknownEvent = issue.code === 'unknown_event'
   return {
     mark: ui.bold(ui.yellow('Warning:')),

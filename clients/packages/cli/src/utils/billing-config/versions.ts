@@ -1,12 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import type {
   AppliedEntry,
+  ConfigIssue,
   LoadedConfig,
   ServerError,
 } from '@/schemas/BillingConfig'
 import { entryKey, record } from '@/utils/billing-config/describe'
 
-export const NEW_VERSION_ID = 'new_version_id'
+const NEW_VERSION_ID = 'new_version_id'
 
 type FieldChange = AppliedEntry['diff'][number]
 
@@ -29,7 +30,7 @@ const NOUNS: Record<string, string> = {
   meter_interval_count: 'meter cycle',
 }
 
-export interface NewVersionCause {
+interface NewVersionCause {
   readonly description: string
   readonly path: SourcePath
   readonly got?: unknown
@@ -41,7 +42,17 @@ export interface NewVersion {
   readonly cause: NewVersionCause
 }
 
-export const newIdLead = (path: string) => `Publishing gives ${path} a new ID. `
+const newIdLead = (path: string) => `Publishing gives ${path} a new ID. `
+
+export const NEW_ID_NOTE =
+  'Changed products, benefits and meters get new IDs; use external IDs.'
+
+// Human output keeps these to one note; --json carries every issue
+export const shownIssues = (issues: ReadonlyArray<ConfigIssue>) =>
+  issues.filter(({ code }) => code !== NEW_VERSION_ID)
+
+export const getsNewIds = (issues: ReadonlyArray<ConfigIssue>) =>
+  issues.some(({ code }) => code === NEW_VERSION_ID)
 
 export const versionedEntries = (planned: ReadonlyArray<AppliedEntry>) =>
   planned.filter(

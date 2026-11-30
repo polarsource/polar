@@ -49697,6 +49697,17 @@
               720
             ]
           },
+          "tax_behavior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxBehavior"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated."
+          },
           "total_amount": {
             "type": "integer",
             "title": "Total Amount",
@@ -49891,17 +49902,6 @@
             "title": "Next Payment Attempt At",
             "description": "When the next automatic payment retry is scheduled. `null` if the order is not in dunning or all retries have been exhausted."
           },
-          "tax_behavior": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TaxBehavior"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated."
-          },
           "tax_id": {
             "anyOf": [
               {
@@ -50016,6 +50016,7 @@
           "discount_amount",
           "net_amount",
           "tax_amount",
+          "tax_behavior",
           "total_amount",
           "applied_balance_amount",
           "due_amount",
@@ -50034,7 +50035,6 @@
           "discount_id",
           "subscription_id",
           "checkout_id",
-          "tax_behavior",
           "tax_id",
           "product",
           "subscription",
@@ -66248,6 +66248,17 @@
               720
             ]
           },
+          "tax_behavior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxBehavior"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated."
+          },
           "total_amount": {
             "type": "integer",
             "title": "Total Amount",
@@ -66590,6 +66601,7 @@
           "discount_amount",
           "net_amount",
           "tax_amount",
+          "tax_behavior",
           "total_amount",
           "applied_balance_amount",
           "due_amount",

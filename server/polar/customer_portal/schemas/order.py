@@ -3,7 +3,7 @@ from typing import Annotated
 from pydantic import UUID4, AliasChoices, AliasPath, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from polar.enums import PaymentProcessor, TaxBehavior
+from polar.enums import PaymentProcessor
 from polar.kit.schemas import MultipleQueryFilter, Schema, SetSchemaReference
 from polar.kit.versioning import QuerySchema, Version
 from polar.models.order import OrderStatus
@@ -35,16 +35,6 @@ class CustomerOrderSubscription(SubscriptionBase): ...
 
 
 class CustomerOrder(OrderBase):
-    tax_behavior: Annotated[TaxBehavior | None, Version(starting_from=V2027_01)] = (
-        Field(
-            description=(
-                "Tax behavior of the order. "
-                "`inclusive` means the price includes tax, "
-                "`exclusive` means tax is added on top. "
-                "`null` if tax was not calculated."
-            )
-        )
-    )
     tax_id: Annotated[TaxID | None, Version(starting_from=V2027_01)]
     user_id: Annotated[SkipJsonSchema[UUID4], Version(up_to=V2026_10)] = Field(
         validation_alias=AliasChoices(

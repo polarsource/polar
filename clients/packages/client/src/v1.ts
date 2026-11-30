@@ -21807,6 +21807,8 @@ export interface components {
        * @example 720
        */
       tax_amount: number
+      /** @description Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated. */
+      tax_behavior: components['schemas']['TaxBehavior'] | null
       /**
        * Total Amount
        * @description Amount in cents, after discounts and taxes.
@@ -21892,8 +21894,6 @@ export interface components {
        * @description When the next automatic payment retry is scheduled. `null` if the order is not in dunning or all retries have been exhausted.
        */
       next_payment_attempt_at?: string | null
-      /** @description Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated. */
-      tax_behavior: components['schemas']['TaxBehavior'] | null
       /** Tax Id */
       tax_id: [string, components['schemas']['TaxIDFormat']] | null
       product: components['schemas']['CustomerOrderProduct'] | null
@@ -30968,6 +30968,8 @@ export interface components {
        * @example 720
        */
       tax_amount: number
+      /** @description Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated. */
+      tax_behavior: components['schemas']['TaxBehavior'] | null
       /**
        * Total Amount
        * @description Amount in cents, after discounts and taxes.

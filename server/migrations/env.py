@@ -121,11 +121,13 @@ async def run_migrations_online() -> None:
     if not configuration:
         raise ValueError("No Alembic config found")
 
+    sslmode = settings.postgres_sslmode
     connectable = async_engine_from_config(
         configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
         future=True,
+        connect_args={"ssl": sslmode} if sslmode else {},
     )
 
     async with connectable.connect() as connection:

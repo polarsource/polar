@@ -5,7 +5,7 @@ import tempfile
 from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from urllib.parse import parse_qs, unquote, urlparse
 
 from annotated_types import Ge
@@ -21,6 +21,10 @@ from polar.kit.address import Address, CountryAlpha2
 # A token hash reads `<secret_id>$<digest>`. The digest is 64 characters
 HASH_SEPARATOR = "$"
 MAX_HASH_SECRET_ID_LENGTH = 15
+
+PostgresSSLMode = Literal[
+    "disable", "allow", "prefer", "require", "verify-ca", "verify-full"
+]
 
 DEVELOPMENT_JWKS = json.dumps(
     {
@@ -231,6 +235,7 @@ class Settings(BaseSettings):
     POSTGRES_PORT_FALLBACK: int | None = None
     POSTGRES_DATABASE: str = "polar"
     POSTGRES_SSL: bool = False
+    POSTGRES_SSLMODE: PostgresSSLMode | None = None
     # Full connection URL, as injected by managed Postgres integrations
     # (e.g. Neon). When set, its components take precedence over the parts above.
     POSTGRES_URL_NON_POOLING: str | None = None
@@ -776,7 +781,11 @@ class Settings(BaseSettings):
             self.POSTGRES_DATABASE = database
         sslmode = parse_qs(url.query).get("sslmode", [None])[0]
         if sslmode is not None:
-            self.POSTGRES_SSL = sslmode != "disable"
+            if sslmode not in get_args(PostgresSSLMode):
+                raise ValueError(
+                    f"POSTGRES_URL_NON_POOLING has an unknown sslmode {sslmode!r}"
+                )
+            self.POSTGRES_SSLMODE = sslmode  # type: ignore[assignment]
         return self
 
     @model_validator(mode="after")
@@ -801,6 +810,12 @@ class Settings(BaseSettings):
                 "is not in HASH_SECRETS"
             )
         return self
+
+    @property
+    def postgres_sslmode(self) -> PostgresSSLMode | None:
+        if self.POSTGRES_SSLMODE is not None:
+            return self.POSTGRES_SSLMODE
+        return "require" if self.POSTGRES_SSL else None
 
     def _build_postgres_dsn(
         self,

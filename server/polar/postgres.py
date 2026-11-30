@@ -38,7 +38,7 @@ def create_async_engine(
         connect_timeout=settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
         statement_cache_size=settings.DATABASE_STATEMENT_CACHE_SIZE,
         prepared_statement_cache_size=settings.DATABASE_PREPARED_STATEMENT_CACHE_SIZE,
-        ssl="require" if settings.POSTGRES_SSL else None,
+        ssl=settings.postgres_sslmode,
     )
 
 
@@ -59,7 +59,7 @@ def create_async_read_engine(
         connect_timeout=settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
         statement_cache_size=settings.DATABASE_STATEMENT_CACHE_SIZE,
         prepared_statement_cache_size=settings.DATABASE_PREPARED_STATEMENT_CACHE_SIZE,
-        ssl="require" if settings.POSTGRES_SSL else None,
+        ssl=settings.postgres_sslmode,
     )
 
 
@@ -72,7 +72,7 @@ def create_sync_engine(process_name: ProcessName) -> Engine:
         pool_size=settings.DATABASE_SYNC_POOL_SIZE,
         pool_recycle=settings.DATABASE_POOL_RECYCLE_SECONDS,
         connect_timeout=settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
-        sslmode="require" if settings.POSTGRES_SSL else None,
+        sslmode=settings.postgres_sslmode,
     )
 
 

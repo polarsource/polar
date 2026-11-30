@@ -70,6 +70,8 @@ export const BillingDetailsCard = ({
   const updateOrder = useCustomerOrderUpdate(api)
   const [saveError, setSaveError] = useState(false)
   const isComplete = hasCompleteBillingAddress(order.billing_address)
+  // A finalized order's tax ID is on its invoice and can't change
+  const taxIdEditable = order.status === 'draft'
 
   const onSave = handleSubmit(async (data) => {
     setSaveError(false)
@@ -79,7 +81,7 @@ export const BillingDetailsCard = ({
         body: {
           billing_name: data.billing_name,
           billing_address: data.billing_address ?? undefined,
-          tax_id: data.tax_id,
+          ...(taxIdEditable ? { tax_id: data.tax_id } : {}),
         },
       })
       .catch(() => ({ data: undefined, error: undefined }))
@@ -140,7 +142,10 @@ export const BillingDetailsCard = ({
                 />
               </FormControl>
             </FormItem>
-            <BillingDetailsFields customer={order} />
+            <BillingDetailsFields
+              customer={order}
+              taxIdEditable={taxIdEditable}
+            />
             {saveError && (
               <Alert
                 variant="danger"

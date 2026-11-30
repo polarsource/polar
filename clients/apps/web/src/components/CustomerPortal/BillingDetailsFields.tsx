@@ -64,8 +64,10 @@ const isFixedStateCode = (state: string) =>
 
 export const BillingDetailsFields = ({
   customer,
+  taxIdEditable = true,
 }: {
   customer: Pick<schemas['CustomerPortalCustomer'], 'billing_address'>
+  taxIdEditable?: boolean
 }) => {
   const { control, setValue, getValues, clearErrors } =
     useFormContext<CustomerPortalCustomerUpdate>()
@@ -128,6 +130,7 @@ export const BillingDetailsFields = ({
                 autoComplete="off"
                 {...field}
                 value={field.value || ''}
+                disabled={!taxIdEditable}
                 className="bg-white shadow-xs"
               />
             </FormControl>

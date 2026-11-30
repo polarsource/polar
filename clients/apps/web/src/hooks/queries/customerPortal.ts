@@ -699,41 +699,6 @@ export const useCustomerCustomerMeters = (
     retry: defaultRetry,
   })
 
-export const useCustomerOrderConfirmPayment = (api: Client) =>
-  useMutation({
-    mutationFn: async (variables: {
-      orderId: string
-      confirmation_token_id?: string
-      payment_method_id?: string
-      payment_processor?: schemas['PaymentProcessor']
-    }) =>
-      api.POST('/v1/customer-portal/orders/{id}/confirm-payment', {
-        params: { path: { id: variables.orderId } },
-        body: {
-          ...(variables.confirmation_token_id && {
-            confirmation_token_id: variables.confirmation_token_id,
-          }),
-          ...(variables.payment_method_id && {
-            payment_method_id: variables.payment_method_id,
-          }),
-          payment_processor: variables.payment_processor || 'stripe',
-        } as schemas['CustomerOrderConfirmPayment'],
-      }),
-    onSuccess: async (result, variables) => {
-      if (result.error) {
-        return
-      }
-      // Invalidate order queries to refresh data
-      const queryClient = getQueryClient()
-      queryClient.invalidateQueries({
-        queryKey: ['customer_order', { id: variables.orderId }],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_orders'],
-      })
-    },
-  })
-
 export const useCustomerOrderUpdate = (api: Client) =>
   useMutation({
     mutationFn: (variables: {
@@ -770,14 +735,6 @@ export const invalidatePaidOrder = () => {
     queryClient.invalidateQueries({ queryKey })
   }
 }
-
-export const useCustomerOrderPaymentStatus = (api: Client) =>
-  useMutation({
-    mutationFn: async (variables: { orderId: string }) =>
-      api.GET('/v1/customer-portal/orders/{id}/payment-status', {
-        params: { path: { id: variables.orderId } },
-      }),
-  })
 
 export const useCustomerSeats = (
   api: Client,

@@ -134,7 +134,7 @@ export const OrderPaymentForm = ({
         <MandateText
           isPaymentRequired={order.is_payment_required}
           isTrial={false}
-          isRecurring={false}
+          isRecurring={order.subscription !== null}
           buttonLabel={submitLabel}
         />
       </Box>

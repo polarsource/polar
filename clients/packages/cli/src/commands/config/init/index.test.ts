@@ -506,7 +506,7 @@ describe('polar config init', () => {
     )
     expect(output).not.toContain('Review its plan')
     expect(output).toMatch(
-      /1 {2}Read the docs +https:\/\/polar\.sh\/docs\/integrate\/cli\/config/,
+      /1 {2}Read the docs[\s│]+https:\/\/polar\.sh\/docs\/integrate\/cli\/config/,
     )
     expect(output).toContain('Option 2  Do it yourself')
   })

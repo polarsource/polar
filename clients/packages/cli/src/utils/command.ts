@@ -2,6 +2,7 @@ import { Console, Data, Effect, Schema } from 'effect'
 import { Command } from 'effect/cli'
 import { printJson } from '@/utils/json'
 import { Output } from '@/utils/output'
+import { restart } from '@/utils/sections'
 import { type UsageDetails, describeUsage } from '@/utils/usage'
 
 type Json<P> = Schema.Codec<P, unknown>
@@ -41,6 +42,7 @@ export const output =
       Command.withHandler((input: I) =>
         Effect.gen(function* () {
           const { json } = yield* Output
+          restart()
           const say: Say['say'] = (lines) =>
             json ? Effect.void : Console.log(lines.join('\n'))
           const result = yield* spec.run(input, { say })
@@ -101,6 +103,7 @@ export const textOnly =
               hint: 'Run it without --json.',
             })
           }
+          restart()
           const say: Say['say'] = (lines) => Console.log(lines.join('\n'))
           const result = yield* spec.run(input, { say })
           yield* Console.log(spec.render(result, input).join('\n'))

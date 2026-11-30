@@ -22,6 +22,7 @@ import { counts } from '@/utils/billing-config/review'
 import type { Progress } from '@/utils/progress'
 import { select } from '@/utils/prompt'
 import { editTable } from '@/utils/table-prompt'
+import { heading } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export class ExternalIdsRequired extends Data.TaggedError(
@@ -189,7 +190,7 @@ const review = (
       yield* say(
         changed.length === 0
           ? [ui.step('Keeping the suggestions'), ui.blank]
-          : [ui.blank, ui.heading('Your edits'), ...changed, ui.blank],
+          : [ui.blank, heading('Your edits'), ...changed, ui.blank],
       )
     }
   })

@@ -306,7 +306,7 @@ const execute = (progress: Progress, input: Input) =>
         ['Connect your coding agents to Polar', ui.dim],
       ])
     }
-    yield* progress.open(`${ui.dim('01 /')} Detected coding agents`)
+    yield* progress.open('Detected coding agents')
     yield* progress.start('Agents')
     const statuses = yield* Fiber.join(detecting)
     const detected = statuses.filter((status) => status.detected)
@@ -342,7 +342,7 @@ const execute = (progress: Progress, input: Input) =>
     ]
     if (names.length === 0) return { clients: statuses, skills: [], steps: [] }
     const row = padded(names)
-    yield* progress.open(`${ui.dim('02 /')} Setup`)
+    yield* progress.open('Setup')
     const steps = [
       ...(yield* Effect.forEach(selection.targets, (target) =>
         setUpClient(progress, row(target.name), target, input.force),

@@ -24,6 +24,7 @@ from polar.custom_field.data import (
 )
 from polar.customer.schemas.customer import CustomerBase, CustomerID, ExternalCustomerID
 from polar.discount.schemas import DiscountMinimal
+from polar.enums import TaxBehavior
 from polar.exceptions import ResourceNotFound
 from polar.kit.address import Address, AddressInput
 from polar.kit.currency import format_currency
@@ -54,6 +55,7 @@ from polar.product.schemas import (
     ProductVersionOutputMixin,
 )
 from polar.subscription.schemas import SubscriptionBase, SubscriptionID
+from polar.tax.tax_id import TaxID
 from polar.version import V2026_10, V2027_01
 
 OrderID = Annotated[UUID4, Path(description="The order ID.")]
@@ -81,6 +83,16 @@ class OrderBase(TimestampedSchema, IDSchema):
     )
 
     tax_amount: int = Field(description="Sales tax amount in cents.", examples=[720])
+    tax_behavior: Annotated[TaxBehavior | None, Version(starting_from=V2027_01)] = (
+        Field(
+            description=(
+                "Tax behavior of the order. "
+                "`inclusive` means the price includes tax, "
+                "`exclusive` means tax is added on top. "
+                "`null` if tax was not calculated."
+            )
+        )
+    )
     total_amount: int = Field(
         description="Amount in cents, after discounts and taxes.", examples=[9720]
     )
@@ -107,6 +119,7 @@ class OrderBase(TimestampedSchema, IDSchema):
         description="The name of the customer that should appear on the invoice. "
     )
     billing_address: Address | None
+    tax_id: Annotated[TaxID | None, Version(starting_from=V2027_01)]
 
     @field_serializer("billing_reason")
     def serialize_billing_reason(

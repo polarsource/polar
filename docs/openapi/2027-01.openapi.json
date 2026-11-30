@@ -49697,6 +49697,17 @@
               720
             ]
           },
+          "tax_behavior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxBehavior"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated."
+          },
           "total_amount": {
             "type": "integer",
             "title": "Total Amount",
@@ -49768,6 +49779,37 @@
                 "type": "null"
               }
             ]
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TaxIDFormat"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2,
+                "examples": [
+                  [
+                    "911144442",
+                    "us_ein"
+                  ],
+                  [
+                    "FR61954506077",
+                    "eu_vat"
+                  ]
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
           },
           "invoice_number": {
             "anyOf": [
@@ -49891,37 +49933,6 @@
             "title": "Next Payment Attempt At",
             "description": "When the next automatic payment retry is scheduled. `null` if the order is not in dunning or all retries have been exhausted."
           },
-          "tax_id": {
-            "anyOf": [
-              {
-                "prefixItems": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "$ref": "#/components/schemas/TaxIDFormat"
-                  }
-                ],
-                "type": "array",
-                "maxItems": 2,
-                "minItems": 2,
-                "examples": [
-                  [
-                    "911144442",
-                    "us_ein"
-                  ],
-                  [
-                    "FR61954506077",
-                    "eu_vat"
-                  ]
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tax Id"
-          },
           "product": {
             "anyOf": [
               {
@@ -50005,6 +50016,7 @@
           "discount_amount",
           "net_amount",
           "tax_amount",
+          "tax_behavior",
           "total_amount",
           "applied_balance_amount",
           "due_amount",
@@ -50014,6 +50026,7 @@
           "billing_reason",
           "billing_name",
           "billing_address",
+          "tax_id",
           "invoice_number",
           "is_invoice_generated",
           "receipt_number",
@@ -50023,7 +50036,6 @@
           "discount_id",
           "subscription_id",
           "checkout_id",
-          "tax_id",
           "product",
           "subscription",
           "items",
@@ -66236,6 +66248,17 @@
               720
             ]
           },
+          "tax_behavior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxBehavior"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated."
+          },
           "total_amount": {
             "type": "integer",
             "title": "Total Amount",
@@ -66307,6 +66330,37 @@
                 "type": "null"
               }
             ]
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TaxIDFormat"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2,
+                "examples": [
+                  [
+                    "911144442",
+                    "us_ein"
+                  ],
+                  [
+                    "FR61954506077",
+                    "eu_vat"
+                  ]
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
           },
           "invoice_number": {
             "anyOf": [
@@ -66578,6 +66632,7 @@
           "discount_amount",
           "net_amount",
           "tax_amount",
+          "tax_behavior",
           "total_amount",
           "applied_balance_amount",
           "due_amount",
@@ -66587,6 +66642,7 @@
           "billing_reason",
           "billing_name",
           "billing_address",
+          "tax_id",
           "invoice_number",
           "is_invoice_generated",
           "receipt_number",

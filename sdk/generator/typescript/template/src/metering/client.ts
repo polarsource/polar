@@ -1,176 +1,94 @@
-import type { Outpost } from "../outpost/client";
-import type {
-  ContextualEventInput,
-  EventCustomerInput,
-  EventExternalCustomerInput,
-  EventInput,
-} from "./event";
-import type { CustomerMeter, MeterInput } from "./meter";
-
-import { type ClientBase } from "../base";
+import { PolarError, type ClientBase } from "../base";
+import { isRedisConnectionError } from "../outpost/errors";
+import { validateActor, type Actor, type ActorInput } from "./actor";
 import {
-  BufferedMeteringStrategy,
-  type BufferedMeteringOptions,
-  type MeteringClient,
-} from "./buffered";
-import {
-  MeteringError,
-  InvalidActorError,
   MeteringTimeoutError,
-  UnknownMeterError,
   deliveryTimeout,
   waitForDelivery,
   type DeliveryOptions,
+  type DropReason,
 } from "./errors";
-export {
-  MeteringError,
-  InvalidActorError,
-  MeteringDeliveryError,
-  MeteringTimeoutError,
-  UnknownMeterError,
-} from "./errors";
+import { createIngest, type EventInput } from "./event";
+import type { CustomerMeter, MeterInput } from "./meter";
+import type { EventQueue, EventQueueHooks, EventQueueStartOptions } from "./queue/index";
+import { MemoryEventQueue } from "./queue/memory";
+import type { RedisEventQueue } from "./queue/redis";
 
-/** Exactly one customer identity, with an optional member of the same identifier kind. */
-export type ActorInput =
-  | (Pick<EventCustomerInput, "customer_id" | "member_id"> & {
-      external_customer_id?: never;
-      external_member_id?: never;
-    })
-  | (Pick<EventExternalCustomerInput, "external_customer_id" | "external_member_id"> & {
-      customer_id?: never;
-      member_id?: never;
-    });
-
-/**
- * Customer-bound helper returned by Metering.actor().
- *
- * Member identifiers apply to events; meter reads remain customer-wide.
- * The helper shares its parent's lifecycle and owns no resources.
- */
-export interface ActorMetering {
-  /**
-   * Track an event with this actor's identifiers attached.
-   *
-   * @param event Event name and optional metadata, timestamp, or external ID.
-   */
-  track(event: ContextualEventInput): Promise<void>;
-  /**
-   * Read this customer's meter using the parent's read strategy.
-   *
-   * @param meterId Polar meter ID.
-   * @returns Consumption, credits, and balance, or null if no meter is found.
-   */
-  meter(meterId: string): Promise<CustomerMeter | null>;
-}
-
-/**
- * Strategy contract: manage resources with start() and close().
- *
- * Strategies receive events in order. Implement actor(), meter(), or flush()
- * to opt into warmup, meter reads, or explicit draining respectively.
- */
-export interface MeteringStrategy {
-  /** Start strategy resources. */
-  start(): Promise<MeteringStrategy | void>;
-  /**
-   * Warm customer state using exactly one customer identifier.
-   *
-   * @param input Polar customer ID or customer ID in your application.
-   */
-  actor?(input: ActorInput): Promise<void>;
-  meter?(input: MeterInput & { meter_id: string }): Promise<CustomerMeter | null>;
-  /**
-   * Reject an event before any strategy accepts it.
-   *
-   * @param event Event including its customer identity.
-   */
-  validate?(event: EventInput): void;
-  /**
-   * Accept an event for this strategy.
-   *
-   * @param event Event including its customer identity.
-   */
+interface OutpostBackend {
+  start(): Promise<unknown>;
+  close(): Promise<void>;
   track(event: EventInput): Promise<void>;
-  /** Wait until earlier events are delivered or reported as dropped. */
-  flush?(options?: DeliveryOptions): Promise<void>;
-  /** Drain pending work and release resources. */
-  close(options?: DeliveryOptions): Promise<void>;
+  actor(input: MeterInput): Promise<void>;
+  meter(input: MeterInput & { meter_id: string }): Promise<CustomerMeter | null>;
+  flush(): Promise<void>;
+  onAck(events: EventInput[]): Promise<void>;
+  onRejected(events: EventInput[], reason: DropReason): Promise<void>;
+  redisForUrl(url: string | undefined): object | undefined;
 }
 
-// Marks an Outpost, which delivers its events itself: the metering client recognises one without
-// loading Redis.
-export const OUTPOST = Symbol.for("@polar-sh/sdk/outpost");
+// What Outpost or its queue throws while Redis or Polar is out of reach, startup included: a read
+// goes to Polar's API instead, and a warmup does nothing.
+const isUnavailable = (error: unknown): boolean =>
+  error instanceof PolarError || isRedisConnectionError(error);
 
-/**
- * Creates the Outpost used by metering. Build one with `outpost()` from `@polar-sh/sdk/outpost`.
- */
-export type MeteringOutpost = (client: ClientBase) => Outpost;
+export type OutpostFactory = (client: ClientBase) => OutpostBackend;
 
-/** Configure the built-in strategies, or replace them with an explicit strategies list. */
-export type MeteringOptions =
-  | {
-      buffered?: BufferedMeteringOptions;
-      outpost?: MeteringOutpost;
-      strategies?: never;
-    }
-  | {
-      strategies: readonly MeteringStrategy[];
-      buffered?: never;
-      outpost?: never;
-    };
+export interface PolarEventOptions {
+  /** Queue used to deliver events. Defaults to a memory queue. Pass null to disable delivery. */
+  eventQueue?: EventQueue | null;
+  /** Configure local meter state with `outpost()` from `@polar-sh/sdk/outpost`. */
+  outpost?: OutpostFactory;
+  onEventAck?: EventQueueHooks["onAck"];
+  onEventRejected?: EventQueueHooks["onRejected"];
+}
 
-/**
- * Dispatch events, actor warmup, and meter reads to metering strategies.
- *
- * Create with polar.metering(); the first operation starts its resources. Call close() on
- * shutdown. By default, events are buffered for HTTP delivery; with the outpost option, Outpost
- * delivers them itself instead. Accepting an event does not confirm delivery.
- */
-export class Metering {
-  readonly strategies: readonly MeteringStrategy[];
-  private readonly running: MeteringStrategy[] = [];
-  private starting?: Promise<void>;
+export class PolarEventClient {
+  private readonly running: Pick<EventQueue, "close">[] = [];
+  private startingOutpost?: Promise<OutpostBackend>;
+  private startingQueue?: Promise<void>;
+  private queueNeedsRetry = false;
+  private outpost?: OutpostBackend;
+  private readonly queue: EventQueue | null;
   private closing?: Promise<void>;
   private shutdownDeadline?: number;
   private shutdownTimedOut = false;
   private activeOperations = 0;
   private onDrained?: () => void;
-  private readonly client: ClientBase;
-
-  /**
-   * Create a helper with explicit strategies.
-   *
-   * @param options.strategies Strategies to start and invoke in order.
-   * @param options.client Authenticated HTTP client.
-   */
-  constructor({
-    strategies,
-    client,
-  }: {
-    strategies: readonly MeteringStrategy[];
-    client: ClientBase;
-  }) {
-    this.strategies = strategies;
-    this.client = client;
+  constructor(
+    private readonly client: ClientBase,
+    private readonly options: PolarEventOptions,
+  ) {
+    this.queue = options.eventQueue === undefined ? new MemoryEventQueue() : options.eventQueue;
   }
 
   /**
-   * Track an event. It'll be dispatched to all configured strategies.
+   * Enqueue an event and apply it to Outpost when enabled.
    *
    * @param event Event fields with exactly one customer_id or external_customer_id.
    * Member IDs must match the identifier kind. An event without a timestamp is dated now,
-   * once, before any strategy sees it.
-   * @throws InvalidActorError if customer or member identifiers are inconsistent.
+   * once, before the queue sees it. A missing external ID is also assigned here.
+   * @throws TypeError if customer or member identifiers are inconsistent.
    */
   async track(event: EventInput): Promise<void> {
     validateActor(event);
-    const dated =
-      event.timestamp === undefined ? { ...event, timestamp: new Date().toISOString() } : event;
-    const starting = this.begin();
+    const queued = {
+      ...event,
+      timestamp: event.timestamp ?? new Date().toISOString(),
+      external_id: event.external_id || crypto.randomUUID(),
+    };
+    const queue = this.requireQueue();
+    this.begin();
     try {
-      await starting;
-      for (const strategy of this.strategies) strategy.validate?.(dated);
-      for (const strategy of this.strategies) await strategy.track(dated);
+      await this.startQueue(queue);
+      await queue.enqueue(queued);
+      try {
+        await this.outpost?.track(queued);
+      } catch (error) {
+        console.warn(
+          "Outpost failed to reduce an enqueued event",
+          error instanceof Error ? error.constructor.name : typeof error,
+        );
+      }
     } finally {
       if (--this.activeOperations === 0) this.onDrained?.();
     }
@@ -179,13 +97,11 @@ export class Metering {
   /**
    * Create customer-bound helper.
    *
-   * For strategies that support it, it warms up their state in memory.
-   *
    * @param input Customer identity and optional matching member identity.
    * @returns A helper that attaches this identity to events and reads customer meters.
-   * @throws InvalidActorError if customer or member identifiers are inconsistent.
+   * @throws TypeError if customer or member identifiers are inconsistent.
    */
-  async actor(input: ActorInput): Promise<ActorMetering> {
+  actor(input: ActorInput): Actor {
     validateActor(input);
     const identity: ActorInput =
       input.customer_id != null
@@ -194,17 +110,14 @@ export class Metering {
             external_customer_id: input.external_customer_id,
             external_member_id: input.external_member_id,
           };
-    const starting = this.begin();
-    try {
-      await starting;
-      for (const strategy of this.strategies) await strategy.actor?.(identity);
-      return {
-        track: (event) => this.track({ ...event, ...identity }),
-        meter: (meterId) => this.meter(meterId, identity),
-      };
-    } finally {
-      if (--this.activeOperations === 0) this.onDrained?.();
-    }
+    const customer: MeterInput = identity.customer_id != null
+      ? { customer_id: identity.customer_id }
+      : { external_customer_id: identity.external_customer_id };
+    return {
+      warmup: () => this.warmup(customer),
+      track: (event) => this.track({ ...event, ...identity }),
+      meter: (meterId) => this.meter(meterId, customer),
+    };
   }
 
   /**
@@ -216,20 +129,17 @@ export class Metering {
    * @param meterId Polar meter ID.
    * @param input Exactly one customer identifier.
    * @returns Consumption, credits, and balance, or null if no meter is found.
-   * @throws InvalidActorError if exactly one customer identifier was not provided.
+   * @throws TypeError if exactly one customer identifier was not provided.
    */
   async meter(meterId: string, input: MeterInput): Promise<CustomerMeter | null> {
     validateActor(input);
-    const starting = this.begin();
+    this.begin();
     try {
-      await starting;
-      for (const strategy of this.strategies) {
-        if (!strategy.meter) continue;
-        try {
-          return await strategy.meter({ ...input, meter_id: meterId });
-        } catch (error) {
-          if (!(error instanceof UnknownMeterError)) throw error;
-        }
+      try {
+        const outpost = await this.startOutpostForRead();
+        if (outpost) return await outpost.meter({ ...input, meter_id: meterId });
+      } catch (error) {
+        if (!isUnavailable(error)) throw error;
       }
       const request = this.client.buildRequest(
         "GET",
@@ -254,23 +164,14 @@ export class Metering {
   async flush(options?: DeliveryOptions): Promise<void> {
     const timeout = deliveryTimeout(options);
     const deadline = Date.now() + timeout;
-    const starting = this.begin();
+    const queue = this.requireQueue();
+    this.begin();
     try {
-      await waitForDelivery(starting, timeout);
-      const results = await Promise.allSettled(
-        this.strategies.map(async (strategy) =>
-          waitForDelivery(
-            strategy.flush?.({ timeoutMs: Math.max(0, deadline - Date.now()) }) ??
-              Promise.resolve(),
-            Math.max(0, deadline - Date.now()),
-          ),
-        ),
-      );
-      const errors = results
-        .filter((result) => result.status === "rejected")
-        .map((result) => result.reason);
-      if (errors.length === 1) throw errors[0];
-      if (errors.length) throw new AggregateError(errors, "Metering flush failed");
+      await waitForDelivery(this.startQueue(queue), timeout);
+      const remaining = Math.max(0, deadline - Date.now());
+      await waitForDelivery(queue.flush({ timeoutMs: remaining }), remaining);
+      if (this.outpost)
+        await waitForDelivery(this.outpost.flush(), Math.max(0, deadline - Date.now()));
     } finally {
       if (--this.activeOperations === 0) this.onDrained?.();
     }
@@ -286,32 +187,140 @@ export class Metering {
     await this.closing;
   }
 
-  private begin(): Promise<void> {
-    if (this.closing) throw new MeteringError("Metering is closed");
-    this.activeOperations++;
-    this.starting ??= this.startStrategies();
-    return this.starting;
+  private async warmup(customer: MeterInput): Promise<void> {
+    this.begin();
+    try {
+      try {
+        const outpost = await this.startOutpostForRead();
+        await outpost?.actor(customer);
+      } catch (error) {
+        if (!isUnavailable(error)) throw error;
+      }
+    } finally {
+      if (--this.activeOperations === 0) this.onDrained?.();
+    }
   }
 
-  private async startStrategies(): Promise<void> {
+  private requireQueue(): EventQueue {
+    if (!this.queue) throw new Error("Configure an eventQueue on the Polar client to track or flush events");
+    return this.queue;
+  }
+
+  private begin(): void {
+    if (this.closing) throw new Error("Polar client is closed");
+    this.activeOperations++;
+  }
+
+  private async startOutpostForRead(): Promise<OutpostBackend | undefined> {
+    if (this.queueNeedsRetry && this.queue) await this.startQueue(this.queue);
+    return this.startOutpost();
+  }
+
+  private startOutpost(): Promise<OutpostBackend> | undefined {
+    if (!this.options.outpost) return;
+    this.startingOutpost ??= this.openOutpost(this.options.outpost).catch((error: unknown) => {
+      this.startingOutpost = undefined;
+      throw error;
+    });
+    return this.startingOutpost;
+  }
+
+  private async openOutpost(createOutpost: OutpostFactory): Promise<OutpostBackend> {
+    this.checkShutdownDeadline();
+    const outpost = createOutpost(this.client);
+    await outpost.start();
+    await this.registerResource(outpost);
+    this.outpost = outpost;
+    return outpost;
+  }
+
+  private startQueue(queue: EventQueue): Promise<void> {
+    this.startingQueue ??= this.openQueue(queue).catch((error: unknown) => {
+      this.startingQueue = undefined;
+      throw error;
+    });
+    return this.startingQueue;
+  }
+
+  private async openQueue(
+    queue: EventQueue & Partial<Pick<RedisEventQueue, "redisUrl" | "startWithRedis">>,
+  ): Promise<void> {
+    const outpost = await this.startOutpost();
+    this.checkShutdownDeadline();
+    const options: EventQueueStartOptions = {
+      ingest: createIngest(this.client),
+      onAck: outpost || this.options.onEventAck ? this.onAck.bind(this) : undefined,
+      onRejected: outpost || this.options.onEventRejected ? this.onRejected.bind(this) : undefined,
+    };
     try {
-      for (const strategy of this.strategies) {
-        await strategy.start();
-        this.running.push(strategy);
-        if (
-          this.shutdownTimedOut ||
-          (this.shutdownDeadline !== undefined && Date.now() >= this.shutdownDeadline)
-        ) {
-          throw new MeteringTimeoutError(0);
-        }
-      }
+      const redis = outpost?.redisForUrl(queue.redisUrl) as
+        | Parameters<RedisEventQueue["startWithRedis"]>[1]
+        | undefined;
+      if (redis && queue.startWithRedis) await queue.startWithRedis(options, redis);
+      else await queue.start(options);
     } catch (error) {
+      this.queueNeedsRetry = true;
+      if (!outpost) throw error;
+      this.outpost = undefined;
+      const timeout = this.shutdownDeadline === undefined
+        ? deliveryTimeout()
+        : Math.max(0, this.shutdownDeadline - Date.now());
       try {
-        await this.closeStrategies(0);
+        await this.closeResources(timeout);
       } catch (cleanupError) {
-        throw new AggregateError([error, cleanupError], "Metering startup and cleanup failed");
+        throw new AggregateError([error, cleanupError], "Polar client startup and cleanup failed");
+      } finally {
+        this.startingOutpost = undefined;
       }
       throw error;
+    }
+    await this.registerResource(queue);
+    this.queueNeedsRetry = false;
+  }
+
+  private checkShutdownDeadline(): void {
+    if (
+      this.shutdownTimedOut ||
+      (this.shutdownDeadline !== undefined && Date.now() >= this.shutdownDeadline)
+    )
+      throw new MeteringTimeoutError(0);
+  }
+
+  private async registerResource(resource: Pick<EventQueue, "close">): Promise<void> {
+    try {
+      this.checkShutdownDeadline();
+    } catch (error) {
+      try {
+        await waitForDelivery(resource.close({ timeoutMs: 0 }), 0);
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], "Polar client startup and cleanup failed");
+      }
+      throw error;
+    }
+    this.running.push(resource);
+  }
+
+  private async onAck(events: EventInput[]): Promise<void> {
+    await this.outpost?.onAck(events);
+    try {
+      await this.options.onEventAck?.(events);
+    } catch (error) {
+      console.warn(
+        "Event acknowledgement hook failed",
+        error instanceof Error ? error.constructor.name : typeof error,
+      );
+    }
+  }
+
+  private async onRejected(events: EventInput[], reason: DropReason): Promise<void> {
+    await this.outpost?.onRejected(events, reason);
+    try {
+      await this.options.onEventRejected?.(events, reason);
+    } catch (error) {
+      console.warn(
+        "Event rejection hook failed",
+        error instanceof Error ? error.constructor.name : typeof error,
+      );
     }
   }
 
@@ -319,7 +328,7 @@ export class Metering {
     const errors: unknown[] = [];
     try {
       await waitForDelivery(
-        this.starting?.catch(() => {}) ?? Promise.resolve(),
+        Promise.allSettled([this.startingOutpost, this.startingQueue]),
         Math.max(0, deadline - Date.now()),
       );
       if (this.activeOperations > 0) {
@@ -335,106 +344,26 @@ export class Metering {
       errors.push(error);
     }
     try {
-      await this.closeStrategies(Math.max(0, deadline - Date.now()));
+      await this.closeResources(Math.max(0, deadline - Date.now()));
     } catch (error) {
       errors.push(error);
     }
     if (errors.length === 1) throw errors[0];
-    if (errors.length) throw new AggregateError(errors, "Metering close failed");
+    if (errors.length) throw new AggregateError(errors, "Polar client close failed");
   }
 
-  private async closeStrategies(timeout: number): Promise<void> {
+  private async closeResources(timeout: number): Promise<void> {
     const deadline = Date.now() + timeout;
     const errors: unknown[] = [];
-    for (const strategy of this.running.splice(0)) {
+    for (const resource of this.running.splice(0).reverse()) {
       try {
         const remaining = Math.max(0, deadline - Date.now());
-        await waitForDelivery(strategy.close({ timeoutMs: remaining }), remaining);
+        await waitForDelivery(resource.close({ timeoutMs: remaining }), remaining);
       } catch (error) {
         errors.push(error);
       }
     }
     if (errors.length === 1) throw errors[0];
-    if (errors.length) throw new AggregateError(errors, "Metering close failed");
+    if (errors.length) throw new AggregateError(errors, "Polar client close failed");
   }
 }
-
-const validateActor = (input: {
-  customer_id?: string;
-  member_id?: string | null;
-  external_customer_id?: string;
-  external_member_id?: string | null;
-}): void => {
-  if ((input.customer_id == null) === (input.external_customer_id == null)) {
-    throw new InvalidActorError("Provide exactly one customer_id or external_customer_id");
-  }
-  if (input.member_id != null && input.customer_id == null) {
-    throw new InvalidActorError("member_id requires customer_id");
-  }
-  if (input.external_member_id != null && input.external_customer_id == null) {
-    throw new InvalidActorError("external_member_id requires external_customer_id");
-  }
-};
-
-/**
- * Create a lazily started helper, usually via polar.metering().
- *
- * @param polar Polar client used for event delivery.
- * @param client Authenticated HTTP client used for meter reads.
- * @param options.buffered Buffer options; omitted fields use BufferedMeteringOptions defaults.
- * @param options.outpost Outpost factory from `outpost()` in `@polar-sh/sdk/outpost`, which then
- * delivers the events instead of the buffer. Disabled by default.
- * @param options.strategies Replace all default strategies. Cannot be combined with
- * buffered or outpost options, nor hold both a buffer and an Outpost.
- * @returns A helper that starts on its first operation.
- * @throws MeteringError if options conflict.
- */
-export const createMetering = (
-  polar: MeteringClient,
-  client: ClientBase,
-  options: MeteringOptions = {},
-): Metering => {
-  if (options.strategies !== undefined) {
-    if (options.buffered !== undefined || options.outpost !== undefined) {
-      throw new MeteringError("Cannot combine strategies with buffered or outpost options");
-    }
-    if (
-      options.strategies.some((strategy) => strategy instanceof BufferedMeteringStrategy) &&
-      options.strategies.some((strategy) => OUTPOST in strategy)
-    )
-      throw new MeteringError("Outpost delivers its events itself: the buffer would send them twice");
-    return new Metering({ strategies: options.strategies, client });
-  }
-  if (!options.outpost) {
-    return new Metering({ strategies: [new BufferedMeteringStrategy(polar, options.buffered)], client });
-  }
-  if (options.buffered !== undefined)
-    throw new MeteringError("Outpost delivers its events itself: pass buffered or outpost, not both");
-  const createOutpost = options.outpost;
-  let outpost: Outpost | undefined;
-  const strategy: MeteringStrategy = {
-    async start() {
-      outpost = createOutpost(client);
-      await outpost.start();
-    },
-    validate(event) {
-      outpost!.validate(event);
-    },
-    async track(event) {
-      await outpost!.track(event);
-    },
-    async actor(input) {
-      await outpost!.actor(input);
-    },
-    async meter(input) {
-      return outpost!.meter(input);
-    },
-    async flush() {
-      await outpost?.flush();
-    },
-    async close() {
-      await outpost?.close();
-    },
-  };
-  return new Metering({ strategies: [strategy], client });
-};

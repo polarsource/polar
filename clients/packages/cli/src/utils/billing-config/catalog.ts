@@ -5,6 +5,7 @@ import type {
 } from '@/schemas/BillingConfig'
 import { displayName, slugify, type Unkeyed } from '@/utils/billing-config/keys'
 import { plural } from '@/utils/billing-config/problems'
+import { heading } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export const SKIP_REASONS: Record<string, string> = {
@@ -28,12 +29,10 @@ interface Row {
   readonly renamed: boolean
 }
 
-const label = (entry: Record<string, unknown>) =>
-  typeof entry['name'] === 'string'
-    ? entry['name']
-    : typeof entry['description'] === 'string'
-      ? entry['description']
-      : ''
+const label = (entry: Record<string, unknown>) => {
+  if (typeof entry['name'] === 'string') return entry['name']
+  return typeof entry['description'] === 'string' ? entry['description'] : ''
+}
 
 const existing = (catalog: ConfigExport, section: string): Row[] => {
   const entries = catalog.config[section]
@@ -83,9 +82,10 @@ const rowLine = (row: Row, width: number) => {
   const id = ui.pad(ui.truncate(ui.printable(row.external_id), width), width)
   const marker = row.added ? ui.green('+') : ' '
   const name = ui.dim(row.added ? row.name : ui.printable(row.name))
-  return row.renamed
-    ? `${ui.INDENT}${marker} ${ui.yellow(id)}  ${name} ${ui.yellow('duplicate name, suffix added')}`
-    : `${ui.INDENT}${marker} ${row.added ? id : ui.dim(id)}  ${name}`
+  if (row.renamed) {
+    return `${ui.INDENT}${marker} ${ui.yellow(id)}  ${name} ${ui.yellow('duplicate name, suffix added')}`
+  }
+  return `${ui.INDENT}${marker} ${row.added ? id : ui.dim(id)}  ${name}`
 }
 
 const notInConfig = (catalog: ConfigExport) => {
@@ -96,7 +96,7 @@ const notInConfig = (catalog: ConfigExport) => {
     ? []
     : [
         ui.blank,
-        ui.heading('Not in the config'),
+        heading('Not in the config'),
         ...skipped.map(
           ({ resource, name, id, reason }) =>
             `${ui.INDENT}  ${ui.printable(name)} ${ui.dim(`(${resource} ${id}) ${SKIP_REASONS[reason] ?? reason}`)}`,
@@ -134,16 +134,12 @@ export const catalogPreview = (
     .join(', ')
   return [
     ui.blank,
-    ui.heading('Your catalog'),
+    heading('Your catalog'),
     ui.step(`${counts} · ${plural(assignments.length, 'new external ID')}`),
     ...sections.flatMap(([, title, rows]) =>
       rows.length === 0
         ? []
-        : [
-            ui.blank,
-            ui.heading(title),
-            ...rows.map((row) => rowLine(row, width)),
-          ],
+        : [ui.blank, heading(title), ...rows.map((row) => rowLine(row, width))],
     ),
     ...notInConfig(catalog),
     ui.blank,

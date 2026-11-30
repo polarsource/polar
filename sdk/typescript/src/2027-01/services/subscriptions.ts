@@ -5,6 +5,7 @@ import type {
   MetadataQuery,
   Subscription,
   SubscriptionCreateCustomer,
+  SubscriptionCreateExternal,
   SubscriptionCreateExternalCustomer,
   SubscriptionSortProperty,
   SubscriptionStatus,
@@ -55,6 +56,7 @@ export const listSubscriptions = (client: ClientBase) => {
       canceled_at_before?: string | null;
       started_after?: string | null;
       started_before?: string | null;
+      query?: string | null;
       page?: number;
       limit?: number;
       sorting?: SubscriptionSortProperty[] | null;
@@ -78,6 +80,7 @@ export const listSubscriptions = (client: ClientBase) => {
       canceled_at_before: query?.canceled_at_before,
       started_after: query?.started_after,
       started_before: query?.started_before,
+      query: query?.query,
       page: query?.page ?? 1,
       limit: query?.limit ?? 10,
       sorting: query?.sorting ?? ["-started_at"],
@@ -129,6 +132,7 @@ export const iterListSubscriptions = (client: ClientBase) => {
       canceled_at_before?: string | null;
       started_after?: string | null;
       started_before?: string | null;
+      query?: string | null;
       page?: number;
       limit?: number;
       sorting?: SubscriptionSortProperty[] | null;
@@ -161,6 +165,9 @@ export const createSubscriptions = (client: ClientBase) => {
    * upfront payment setup. Paid subscriptions start with the product's configured
    * trial period. For other paid products, use the checkout flow.
    *
+   * Reference the customer by Polar ID or external ID. Reference the product by
+   * Polar ID, or by external ID together with an external customer ID.
+   *
    * No initial order will be created and no confirmation email will be sent.
    *
    * **Scopes**: `subscriptions:write`
@@ -175,7 +182,10 @@ export const createSubscriptions = (client: ClientBase) => {
    * @throws {HTTPValidationError} Validation Error
    */
   return async (
-    body: SubscriptionCreateCustomer | SubscriptionCreateExternalCustomer,
+    body:
+      | SubscriptionCreateCustomer
+      | SubscriptionCreateExternalCustomer
+      | SubscriptionCreateExternal,
     requestOptions?: RequestOptions,
   ): Promise<Subscription> => {
     const pathParams = {};

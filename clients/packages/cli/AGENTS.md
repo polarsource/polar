@@ -21,7 +21,7 @@ The `polar-cli/*` rules in `lint/rules/` enforce these boundaries. Run
 ## Running it locally
 
 Run the local CLI from source as `dev polar <command>` (the `dev` CLI runs
-`src/` in your current directory, so `dev polar config plan` from
+`src/` in your current directory, so `dev polar config validate` from
 `clients/apps/demo-app` picks up its `polar.config.ts`). Never test against a
 compiled `polar` binary with saved sessions: macOS treats the fresh binary as
 untrusted and prompts for the keychain password on every read. When a compiled
@@ -58,13 +58,18 @@ export const show = command({
 ```
 
 Register it in the group's `index.ts` (`group(name, description)` +
-`Command.withSubcommands`) and in `src/program.ts`. Preview-only commands go in
-the `previews` list there and only appear with `POLAR_PREVIEW=1`.
+`Command.withSubcommands`) and in `src/program.ts`.
 
 Rules of thumb:
 
 - `run` never prints. In-flight status goes through `withProgress`/`note` from
   `@/utils/progress`, which stay silent under `--json`.
+- A boxed block of output is a `section(title, body)` from `@/utils/sections`,
+  or `progress.open(title)` for a box that fills in while the command works.
+  Sections number themselves in the order they are printed (`01 / Summary`),
+  so pass the title alone. Don't call `ui.box` or `ui.heading` directly; the
+  `polar-cli/section-helpers` lint rule rejects it. A heading without a box is
+  `heading(title)`.
 - Commands that never return (`listen`) use `streaming()` instead and emit
   through its `Emit`: human text, or one JSON object per line under `--json`.
 - Commands where JSON makes no sense (e.g. one that opens a browser) use

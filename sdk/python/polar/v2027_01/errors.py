@@ -14,9 +14,6 @@ from polar.v2027_01.outputs import (
     AmbiguousExternalMeterID as AmbiguousExternalMeterIDModel,
 )
 from polar.v2027_01.outputs import (
-    AmbiguousExternalWebhookEndpointID as AmbiguousExternalWebhookEndpointIDModel,
-)
-from polar.v2027_01.outputs import (
     BadRequest as BadRequestModel,
 )
 from polar.v2027_01.outputs import (
@@ -59,6 +56,9 @@ from polar.v2027_01.outputs import (
     InactiveSubscription as InactiveSubscriptionModel,
 )
 from polar.v2027_01.outputs import (
+    ManualRetryLimitExceeded as ManualRetryLimitExceededModel,
+)
+from polar.v2027_01.outputs import (
     MissingBillingDetails as MissingBillingDetailsModel,
 )
 from polar.v2027_01.outputs import (
@@ -80,6 +80,9 @@ from polar.v2027_01.outputs import (
     OrderNotEligibleForInvoice as OrderNotEligibleForInvoiceModel,
 )
 from polar.v2027_01.outputs import (
+    OrderNotEligibleForRetry as OrderNotEligibleForRetryModel,
+)
+from polar.v2027_01.outputs import (
     OrganizationNotReadyForPayments as OrganizationNotReadyForPaymentsModel,
 )
 from polar.v2027_01.outputs import (
@@ -87,6 +90,12 @@ from polar.v2027_01.outputs import (
 )
 from polar.v2027_01.outputs import (
     PaymentActionRequired as PaymentActionRequiredModel,
+)
+from polar.v2027_01.outputs import (
+    PaymentAlreadyInProgress as PaymentAlreadyInProgressModel,
+)
+from polar.v2027_01.outputs import (
+    PaymentError as PaymentErrorModel,
 )
 from polar.v2027_01.outputs import (
     PaymentFailed as PaymentFailedModel,
@@ -509,6 +518,37 @@ class CustomerPortalMembersUpdateMember404Error(PolarClientError):
         super().__init__(status_code, error)
 
 
+class PaymentError(PolarClientError):
+    error_type = PaymentErrorModel
+    error: PaymentErrorModel
+
+    def __init__(self, status_code: int, error: PaymentErrorModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerPortalOrdersPay409Error(PolarClientError):
+    error_type = OrderNotEligibleForRetryModel | PaymentAlreadyInProgressModel
+    error: OrderNotEligibleForRetryModel | PaymentAlreadyInProgressModel
+
+    def __init__(
+        self,
+        status_code: int,
+        error: OrderNotEligibleForRetryModel | PaymentAlreadyInProgressModel,
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class ManualRetryLimitExceeded(PolarClientError):
+    error_type = ManualRetryLimitExceededModel
+    error: ManualRetryLimitExceededModel
+
+    def __init__(self, status_code: int, error: ManualRetryLimitExceededModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
 class OrderNotEligibleForInvoice(PolarClientError):
     error_type = OrderNotEligibleForInvoiceModel
     error: OrderNotEligibleForInvoiceModel
@@ -752,6 +792,17 @@ class ProductNotDeletable(PolarClientError):
         super().__init__(status_code, error)
 
 
+class OffSessionChargesNotEnabled(PolarClientError):
+    error_type = OffSessionChargesNotEnabledModel
+    error: OffSessionChargesNotEnabledModel
+
+    def __init__(
+        self, status_code: int, error: OffSessionChargesNotEnabledModel
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
 class OrdersFinalize402Error(PolarClientError):
     error_type = PaymentFailedModel | PaymentActionRequiredModel
     error: PaymentFailedModel | PaymentActionRequiredModel
@@ -882,17 +933,6 @@ class RefundPaymentAlreadyRefundedByStripe(PolarClientError):
 
     def __init__(
         self, status_code: int, error: RefundPaymentAlreadyRefundedByStripeModel
-    ) -> None:
-        self.error = error
-        super().__init__(status_code, error)
-
-
-class AmbiguousExternalWebhookEndpointID(PolarClientError):
-    error_type = AmbiguousExternalWebhookEndpointIDModel
-    error: AmbiguousExternalWebhookEndpointIDModel
-
-    def __init__(
-        self, status_code: int, error: AmbiguousExternalWebhookEndpointIDModel
     ) -> None:
         self.error = error
         super().__init__(status_code, error)

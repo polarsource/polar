@@ -6,13 +6,13 @@ import {
 } from '@/schemas/BillingConfig'
 import { SKIP_REASONS } from '@/utils/billing-config/catalog'
 import { plural } from '@/utils/billing-config/problems'
-import { section } from '@/utils/billing-config/review'
+import { heading, section } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export const packageOf = (command: ReadonlyArray<string>) => command.at(-1)!
 
 const configCommand = (
-  command: 'plan' | 'apply' | 'publish',
+  command: 'validate' | 'draft' | 'publish',
   { file, org }: Pick<InitWritten, 'file' | 'org'>,
 ) =>
   [
@@ -40,23 +40,23 @@ const agentSteps = (result: Outcome, { command, file }: Style) => [
   `If you don't have the polar-config skill, run ${command('polar agent setup --skills project')} and read ${file('.agents/skills/polar-config/SKILL.md')}. It sets up Polar for this agent and adds the Polar skills to this project, so tell the user before you run it.`,
   ...(imported(result) > 0
     ? [
-        `${file(result.file)} matches the catalog on Polar, so the config is set up. If the user asked for no change, run ${command(configCommand('plan', result))} to confirm nothing would change, tell them it is ready and stop.`,
+        `${file(result.file)} matches the catalog on Polar, so the config is set up. If the user asked for no change, run ${command(configCommand('validate', result))} to confirm nothing would change, tell them it is ready and stop.`,
         `Otherwise make their change in ${file(result.file)}. Ask the user for any price you cannot find, never invent one.`,
       ]
     : [
         `Write the meters, benefits and products into ${file(result.file)} from this app's pricing. Ask the user for any price you cannot find, never invent one.`,
       ]),
-  `Run ${command(`${configCommand('plan', result)} --json`)} and fix every error it reports in the file.`,
+  `Run ${command(`${configCommand('validate', result)} --json`)} and fix every error it reports in the file.`,
   'Tell the user what would change and wait for their go-ahead.',
-  `Run ${command(`${configCommand('apply', result)} --confirm`)}. If it saves a draft, ask before running ${command(`${configCommand('publish', result)} --confirm`)}.`,
+  `Run ${command(`${configCommand('draft', result)} --confirm`)}. If it saves a draft, ask before running ${command(`${configCommand('publish', result)} --confirm`)}.`,
 ]
 
 const manualSteps = (result: Outcome) => [
   imported(result) > 0
     ? `Review the meters, benefits and products in ${result.file}`
     : `Describe your meters, benefits and products in ${result.file}`,
-  configCommand('plan', result),
-  configCommand('apply', result),
+  configCommand('validate', result),
+  configCommand('draft', result),
 ]
 
 const pendingInstall = ({ install }: Pick<InitWritten, 'install'>) =>
@@ -103,15 +103,13 @@ const skippedLines = (skipped: InitWritten['skipped']) =>
         ),
       ]
 
-const installLines = (install: InitWritten['install']) =>
-  install === undefined
-    ? []
-    : [
-        [
-          'Package',
-          `${packageOf(install.command.split(' '))} ${install.status === 'installed' ? 'installed' : 'not installed'}`,
-        ] as const,
-      ]
+const installLines = (install: InitWritten['install']) => {
+  if (install === undefined) return []
+  const status = install.status === 'installed' ? 'installed' : 'not installed'
+  return [
+    ['Package', `${packageOf(install.command.split(' '))} ${status}`] as const,
+  ]
+}
 
 const alreadyEnabledLines = (result: InitWritten) =>
   result.already_enabled
@@ -137,76 +135,77 @@ const CONFIG_DOCS = 'https://polar.sh/docs/integrate/cli/config'
 type Rows = ReadonlyArray<readonly [string, string]>
 
 const options = (entries: ReadonlyArray<readonly [string, Rows]>) => {
-  const width = Math.max(
-    ...entries.flatMap(([, rows]) => rows.map(([label]) => label.length)),
-  )
-  return entries.flatMap(([title, rows], number) => [
-    ui.blank,
-    ui.heading(`${ui.dim(`Option ${number + 1}`)}  ${title}`),
-    ...ui
-      .keyValue(
-        rows.map(([label, value], index) => [
-          `${index + 1}  ${label.padEnd(width)}`,
-          value,
-        ]),
-      )
-      .split('\n')
-      .map((row) => `${ui.INDENT}${row}`),
-  ])
+  return entries.flatMap(([title, rows], number) => {
+    const width = Math.max(...rows.map(([label]) => label.length))
+    return [
+      ui.blank,
+      heading(`${ui.dim(`Option ${number + 1}`)}  ${title}`),
+      ...ui
+        .keyValue(
+          rows.map(([label, value], index) => [
+            `${index + 1}  ${label.padEnd(width)}`,
+            value,
+          ]),
+        )
+        .split('\n')
+        .map((row) => `${ui.INDENT}${row}`),
+    ]
+  })
 }
 
 const guideLines = (result: InitWritten) => {
   const existing = imported(result) > 0
   const file = ui.bold(result.file)
-  const plan = ui.command(configCommand('plan', result))
-  const apply = ui.command(configCommand('apply', result))
+  const validate = ui.command(configCommand('validate', result))
+  const draft = ui.command(configCommand('draft', result))
   const docs = ['Read the docs', ui.cyan(CONFIG_DOCS)] as const
-  return [
-    ui.blank,
-    ui.heading('Next'),
-    `${ui.INDENT}${
-      existing
-        ? 'Your config matches what is on Polar. Pick one way to continue.'
-        : 'Your config is empty. Pick one way to fill it in.'
-    }`,
-    ...installStep(result).map((line) => `${ui.INDENT}${line}`),
-    ...options([
-      [
-        `Hand it to ${agentName(result.agents)}`,
-        [
-          ...(result.agents?.ready === false
-            ? [['Set up the agent', ui.command('polar agent setup')] as const]
-            : []),
-          ['Ask it', '"Help me set up billing with my Polar config"'],
-        ],
-      ],
-      [
-        'Do it yourself',
+  return section(
+    'Next',
+    [
+      `${ui.INDENT}${
         existing
-          ? [
-              docs,
-              ['Edit the config', file],
-              ['Preview the change', plan],
-              ['Apply it', apply],
-            ]
-          : [
-              docs,
-              ['Add your meters, benefits and products', file],
-              ['Preview what would be created', plan],
-              ['Create it on Polar', apply],
-            ],
-      ],
-    ]),
-  ]
+          ? 'Your config matches what is on Polar. Pick one way to continue.'
+          : 'Your config is empty. Pick one way to fill it in.'
+      }`,
+      ...installStep(result).map((line) => `${ui.INDENT}${line}`),
+      ...options([
+        [
+          `Hand it to ${agentName(result.agents)}`,
+          [
+            ...(result.agents?.ready === false
+              ? [['Set up the agent', ui.command('polar agent setup')] as const]
+              : []),
+            ['Ask it', '"Help me set up billing with my Polar config"'],
+          ],
+        ],
+        [
+          'Do it yourself',
+          existing
+            ? [
+                docs,
+                ['Edit the config', file],
+                ['Preview the change', validate],
+                ['Save it to the draft', draft],
+              ]
+            : [
+                docs,
+                ['Add your meters, benefits and products', file],
+                ['Preview what would be created', validate],
+                ['Save it to the draft', draft],
+              ],
+        ],
+      ]),
+    ].join('\n'),
+  )
 }
 
-const agentLines = (result: InitWritten) => [
-  ui.blank,
-  ui.heading('Next'),
-  ...[...installStep(result), ...agentSteps(result, HIGHLIGHTED)].map(
-    (step, index) => `${ui.INDENT}${ui.INDENT}${index + 1}  ${step}`,
-  ),
-]
+const agentLines = (result: InitWritten) =>
+  section(
+    'Next',
+    [...installStep(result), ...agentSteps(result, HIGHLIGHTED)]
+      .map((step, index) => `${ui.INDENT}${index + 1}  ${step}`)
+      .join('\n'),
+  )
 
 const renderWritten = (result: InitWritten) => [
   ui.success('Your billing config is ready'),

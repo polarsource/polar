@@ -21,6 +21,7 @@ from polar.v2027_01.literals import (
     MemberRole,
     MeterUnit,
     OrganizationSocialPlatforms,
+    PaymentProcessor,
     Permission,
     PresentmentCurrency,
     ProductVisibility,
@@ -1205,6 +1206,9 @@ The value must be either:
 
 You can store up to **50 key-value pairs**."""
 
+    external_product_id: typing.NotRequired[str]
+    """ID in your system of the product to checkout. Must be present in the checkout's product list. Can't be combined with `product_id`."""
+
     currency: typing.NotRequired[PresentmentCurrency]
 
     discount_id: typing.NotRequired[str | None]
@@ -1779,6 +1783,61 @@ class CustomerMeterCreditsIDCreate(typing.TypedDict):
     """The ID of the meter."""
 
 
+class CustomerOrderCreate(typing.TypedDict):
+    subscription_id: str
+    """ID of the subscription whose trial ended."""
+
+
+class CustomerOrderPayConfirmationToken(typing.TypedDict):
+    billing_name: typing.NotRequired[str | None]
+    """The name of the customer that should appear on the invoice."""
+
+    billing_address: typing.NotRequired[AddressInput]
+    """The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."""
+
+    tax_id: typing.NotRequired[str | None]
+    """Tax ID for the billing address on a draft order. Set to null to remove it."""
+
+    discount_code: typing.NotRequired[str | None]
+    """Discount code to apply to the draft order. Set to null to remove it."""
+
+    payment_processor: PaymentProcessor
+
+    confirmation_token_id: str
+
+
+class CustomerOrderPayPaymentMethod(typing.TypedDict):
+    billing_name: typing.NotRequired[str | None]
+    """The name of the customer that should appear on the invoice."""
+
+    billing_address: typing.NotRequired[AddressInput]
+    """The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."""
+
+    tax_id: typing.NotRequired[str | None]
+    """Tax ID for the billing address on a draft order. Set to null to remove it."""
+
+    discount_code: typing.NotRequired[str | None]
+    """Discount code to apply to the draft order. Set to null to remove it."""
+
+    payment_method_id: str
+
+
+class CustomerOrderPayWithoutCredentials(typing.TypedDict):
+    """Pay a zero-due order that needs no payment method for future charges."""
+
+    billing_name: typing.NotRequired[str | None]
+    """The name of the customer that should appear on the invoice."""
+
+    billing_address: typing.NotRequired[AddressInput]
+    """The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."""
+
+    tax_id: typing.NotRequired[str | None]
+    """Tax ID for the billing address on a draft order. Set to null to remove it."""
+
+    discount_code: typing.NotRequired[str | None]
+    """Discount code to apply to the draft order. Set to null to remove it."""
+
+
 class CustomerOrderUpdate(typing.TypedDict):
     """Schema to update an order."""
 
@@ -1786,7 +1845,13 @@ class CustomerOrderUpdate(typing.TypedDict):
     """The name of the customer that should appear on the invoice."""
 
     billing_address: typing.NotRequired[AddressInput]
-    """The address of the customer that should appear on the invoice. Address fields used for tax calculation cannot be updated."""
+    """The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."""
+
+    tax_id: typing.NotRequired[str | None]
+    """Tax ID for the billing address on a draft order. Set to null to remove it."""
+
+    discount_code: typing.NotRequired[str | None]
+    """Discount code to apply to the draft order. Set to null to remove it."""
 
 
 class CustomerPaymentMethodConfirm(typing.TypedDict):
@@ -2079,9 +2144,6 @@ You can store up to **50 key-value pairs**."""
 class DiscountFixedCreate(typing.TypedDict):
     """Schema to create a fixed amount discount."""
 
-    external_id: typing.NotRequired[str]
-    """An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`."""
-
     metadata: typing.NotRequired[dict[str, str | int | float | bool]]
     """Key-value object allowing you to store additional information.
 
@@ -2137,9 +2199,6 @@ For example, to apply the discount for 2 years, set this to 24."""
 
 class DiscountPercentageCreate(typing.TypedDict):
     """Schema to create a percentage discount."""
-
-    external_id: typing.NotRequired[str]
-    """An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`."""
 
     metadata: typing.NotRequired[dict[str, str | int | float | bool]]
     """Key-value object allowing you to store additional information.
@@ -2199,9 +2258,6 @@ For example, to create a 25.5% discount, set this to 2550."""
 
 class DiscountUpdate(typing.TypedDict):
     """Schema to update a discount."""
-
-    external_id: typing.NotRequired[str]
-    """An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`."""
 
     metadata: typing.NotRequired[dict[str, str | int | float | bool]]
     """Key-value object allowing you to store additional information.
@@ -2491,13 +2547,20 @@ class LicenseKeyValidate(typing.TypedDict):
 
     organization_id: str
 
-    activation_id: typing.NotRequired[str | None]
+    activation_id: typing.NotRequired[str]
 
-    benefit_id: typing.NotRequired[str | None]
+    benefit_id: typing.NotRequired[str]
+    """The benefit ID."""
 
-    customer_id: typing.NotRequired[str | None]
+    external_benefit_id: typing.NotRequired[str]
+    """The ID in your system of the benefit the license key must belong to. Matches every version of the benefit. Can't be combined with `benefit_id`."""
 
-    increment_usage: typing.NotRequired[int | None]
+    customer_id: typing.NotRequired[str]
+
+    external_customer_id: typing.NotRequired[str]
+    """The ID in your system of the customer the license key must belong to. Can't be combined with `customer_id`."""
+
+    increment_usage: typing.NotRequired[int]
 
     conditions: typing.NotRequired[dict[str, str | int | float | bool]]
     """Key-value object allowing you to set conditions that must match when validating the license key.
@@ -2736,11 +2799,47 @@ You can store up to **50 key-value pairs**."""
     organization_id: typing.NotRequired[str | None]
     """The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization."""
 
+    currency: typing.NotRequired[str | None]
+    """The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency."""
+
+    amount: typing.NotRequired[int | None]
+    """A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`."""
+
+    units: typing.NotRequired[int | None]
+    """The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`."""
+
+    description: typing.NotRequired[str | None]
+    """A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name."""
+
     customer_id: str
     """The ID of the customer the order is for. Must belong to the order's organization."""
 
     product_id: str
     """The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported."""
+
+
+class OrderCreateExternal(typing.TypedDict):
+    """Schema to create a draft order for an off-session charge,
+    referencing the customer and product by their external IDs."""
+
+    custom_field_data: typing.NotRequired[dict[str, str | int | bool | None]]
+    """Key-value object storing custom field values."""
+
+    metadata: typing.NotRequired[dict[str, str | int | float | bool]]
+    """Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**."""
+
+    organization_id: typing.NotRequired[str | None]
+    """The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization."""
 
     currency: typing.NotRequired[str | None]
     """The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency."""
@@ -2753,6 +2852,96 @@ You can store up to **50 key-value pairs**."""
 
     description: typing.NotRequired[str | None]
     """A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name."""
+
+    external_customer_id: str
+    """The ID of the customer in your system the order is for. Must belong to the order's organization."""
+
+    external_product_id: str
+    """The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported."""
+
+
+class OrderCreateExternalCustomer(typing.TypedDict):
+    """Schema to create a draft order for an off-session charge,
+    referencing the customer by its external ID."""
+
+    custom_field_data: typing.NotRequired[dict[str, str | int | bool | None]]
+    """Key-value object storing custom field values."""
+
+    metadata: typing.NotRequired[dict[str, str | int | float | bool]]
+    """Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**."""
+
+    organization_id: typing.NotRequired[str | None]
+    """The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization."""
+
+    currency: typing.NotRequired[str | None]
+    """The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency."""
+
+    amount: typing.NotRequired[int | None]
+    """A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`."""
+
+    units: typing.NotRequired[int | None]
+    """The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`."""
+
+    description: typing.NotRequired[str | None]
+    """A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name."""
+
+    external_customer_id: str
+    """The ID of the customer in your system the order is for. Must belong to the order's organization."""
+
+    product_id: str
+    """The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported."""
+
+
+class OrderCreateExternalProduct(typing.TypedDict):
+    """Schema to create a draft order for an off-session charge,
+    referencing the product by its external ID."""
+
+    custom_field_data: typing.NotRequired[dict[str, str | int | bool | None]]
+    """Key-value object storing custom field values."""
+
+    metadata: typing.NotRequired[dict[str, str | int | float | bool]]
+    """Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**."""
+
+    organization_id: typing.NotRequired[str | None]
+    """The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization."""
+
+    currency: typing.NotRequired[str | None]
+    """The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency."""
+
+    amount: typing.NotRequired[int | None]
+    """A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`."""
+
+    units: typing.NotRequired[int | None]
+    """The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`."""
+
+    description: typing.NotRequired[str | None]
+    """A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name."""
+
+    customer_id: str
+    """The ID of the customer the order is for. Must belong to the order's organization."""
+
+    external_product_id: str
+    """The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported."""
 
 
 class OrderFinalize(typing.TypedDict):
@@ -2769,7 +2958,13 @@ class OrderUpdate(typing.TypedDict):
     """The name of the customer that should appear on the invoice."""
 
     billing_address: typing.NotRequired[AddressInput]
-    """The address of the customer that should appear on the invoice. Address fields used for tax calculation cannot be updated."""
+    """The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."""
+
+    tax_id: typing.NotRequired[str | None]
+    """Tax ID for the billing address on a draft order. Set to null to remove it."""
+
+    discount_code: typing.NotRequired[str | None]
+    """Discount code to apply to the draft order. Set to null to remove it."""
 
 
 class OrganizationAvatarFileCreate(typing.TypedDict):
@@ -2949,6 +3144,8 @@ class OrganizationSubscriptionSettings(typing.TypedDict):
     proration_behavior: PublicSubscriptionProrationBehavior | typing.Literal["auto"]
 
     benefit_revocation_grace_period: int
+
+    trial_ended_reactivation_period: typing.NotRequired[int]
 
     prevent_trial_abuse: bool
 
@@ -3913,11 +4110,40 @@ You can store up to **50 key-value pairs**."""
     product_id: str
     """The ID of the recurring product to subscribe to. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow."""
 
-    currency: typing.NotRequired[PresentmentCurrency | None]
+    currency: typing.NotRequired[PresentmentCurrency]
     """The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."""
 
     customer_id: str
     """The ID of the customer to create the subscription for."""
+
+
+class SubscriptionCreateExternal(typing.TypedDict):
+    """Create a subscription using external IDs for the customer and the product."""
+
+    metadata: typing.NotRequired[dict[str, str | int | float | bool]]
+    """Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**."""
+
+    external_customer_id: str
+    """The ID of the customer in your system to create the subscription for. It must already exist in Polar."""
+
+    external_product_id: str
+    """The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow."""
+
+    organization_id: typing.NotRequired[str | None]
+    """The ID of the organization owning the customer and product. **Required unless your credential identifies one organization.** Omit this field when using an organization token."""
+
+    currency: typing.NotRequired[PresentmentCurrency]
+    """The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."""
 
 
 class SubscriptionCreateExternalCustomer(typing.TypedDict):
@@ -3939,7 +4165,7 @@ You can store up to **50 key-value pairs**."""
     product_id: str
     """The ID of the recurring product to subscribe to. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow."""
 
-    currency: typing.NotRequired[PresentmentCurrency | None]
+    currency: typing.NotRequired[PresentmentCurrency]
     """The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."""
 
     external_customer_id: str
@@ -4016,6 +4242,9 @@ You can store up to **50 key-value pairs**."""
 
     product_id: typing.NotRequired[str]
     """Update subscription to another product."""
+
+    external_product_id: typing.NotRequired[str]
+    """Update subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`."""
 
     proration_behavior: typing.NotRequired[
         SubscriptionProrationBehavior | typing.Literal["auto"]
@@ -4246,6 +4475,12 @@ CustomerBenefitGrantUpdate: typing.TypeAlias = typing.Annotated[
 ]
 
 CustomerCreate: typing.TypeAlias = CustomerIndividualCreate | CustomerTeamCreate
+
+CustomerOrderPay: typing.TypeAlias = (
+    CustomerOrderPayPaymentMethod
+    | CustomerOrderPayConfirmationToken
+    | CustomerOrderPayWithoutCredentials
+)
 
 CustomerSubscriptionUpdate: typing.TypeAlias = (
     CustomerSubscriptionUpdateProduct

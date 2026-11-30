@@ -11,21 +11,27 @@ See ADR-0010:
 """
 
 import base64
+import contextlib
+import contextvars
 import functools
 import json
+from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 import boto3
 from botocore.config import Config
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
-from joserfc.jwk import KeySet, RSAKey
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+from joserfc.jwk import ECKey, KeySet, RSAKey
+from jwt import PyJWK
 
 from polar.config import settings
 from polar.kit.jwk import load_jwks
 
-ALGORITHM = "RS256"
-KMS_SIGNING_ALGORITHM = "RSASSA_PKCS1_V1_5_SHA_256"
+RS256 = "RS256"
+ES256 = "ES256"
 
 
 class Signer(Protocol):
@@ -44,19 +50,36 @@ class Signer(Protocol):
     def public_jwk(self) -> dict[str, Any]: ...
 
 
+@dataclass(frozen=True)
+class SigningKeys:
+    current: Signer
+    published: tuple[Signer, ...]
+    verification_keys: dict[str, PyJWK]
+
+
+_signing_keys = contextvars.ContextVar[SigningKeys | None]("signing_keys", default=None)
+
+
+@contextlib.contextmanager
+def signing_keys_context(keys: SigningKeys) -> Iterator[None]:
+    token = _signing_keys.set(keys)
+    try:
+        yield
+    finally:
+        _signing_keys.reset(token)
+
+
 class KMSSigner:
     def __init__(self, key_id: str) -> None:
-        self.algorithm = ALGORITHM
         # The key id alone: the ARN would carry the account id into a public
         # document.
         self.kid = key_id.rsplit("/", 1)[-1]
         self._key_id = key_id
-        self._public_jwk: dict[str, Any] | None = None
+        self._public_key = self._load_public_jwk()
+        self.algorithm: str = self._public_key["alg"]
 
     @functools.cached_property
     def _client(self) -> Any:
-        # Bound the blocking call: signing runs on the event loop, so a slow or
-        # throttled KMS must fail fast rather than stall it.
         return boto3.client(
             "kms",
             region_name=settings.AWS_REGION,
@@ -67,35 +90,48 @@ class KMSSigner:
             ),
         )
 
+    def _load_public_jwk(self) -> dict[str, Any]:
+        public_key = serialization.load_der_public_key(
+            self._client.get_public_key(KeyId=self._key_id)["PublicKey"]
+        )
+        if isinstance(public_key, rsa.RSAPublicKey):
+            return RSAKey.import_key(
+                public_key, {"kid": self.kid, "use": "sig", "alg": RS256}
+            ).as_dict()
+        if isinstance(public_key, ec.EllipticCurvePublicKey) and isinstance(
+            public_key.curve, ec.SECP256R1
+        ):
+            return ECKey.import_key(
+                public_key, {"kid": self.kid, "use": "sig", "alg": ES256}
+            ).as_dict()
+        raise ValueError(f"Unsupported signing key: {self.kid}")
+
     def sign(self, signing_input: bytes) -> bytes:
+        is_ecdsa = self.algorithm == ES256
         response = self._client.sign(
             KeyId=self._key_id,
             Message=signing_input,
             MessageType="RAW",
-            SigningAlgorithm=KMS_SIGNING_ALGORITHM,
+            SigningAlgorithm=(
+                "ECDSA_SHA_256" if is_ecdsa else "RSASSA_PKCS1_V1_5_SHA_256"
+            ),
         )
-        return response["Signature"]
+        signature: bytes = response["Signature"]
+        if is_ecdsa:
+            # KMS returns DER, while JOSE requires fixed-width r and s.
+            r, s = decode_dss_signature(signature)
+            return r.to_bytes(32, "big") + s.to_bytes(32, "big")
+        return signature
 
     def public_jwk(self) -> dict[str, Any]:
-        if self._public_jwk is None:
-            public_key = serialization.load_der_public_key(
-                self._client.get_public_key(KeyId=self._key_id)["PublicKey"]
-            )
-            pem = public_key.public_bytes(
-                serialization.Encoding.PEM,
-                serialization.PublicFormat.SubjectPublicKeyInfo,
-            )
-            self._public_jwk = RSAKey.import_key(
-                pem, {"kid": self.kid, "use": "sig", "alg": self.algorithm}
-            ).as_dict()
-        return self._public_jwk
+        return self._public_key
 
 
 class LocalSigner:
     """Signs in process with a key from the configured set."""
 
     def __init__(self, jwks: KeySet, kid: str) -> None:
-        self.algorithm = ALGORITHM
+        self.algorithm = RS256
         self.kid = kid
         self._key = jwks.get_by_kid(kid)
         private_key = self._key.private_key
@@ -121,9 +157,7 @@ def _local_signer(kid: str) -> LocalSigner:
     return LocalSigner(load_jwks(settings.LOCAL_JWKS), kid)
 
 
-def get_signer() -> Signer:
-    """Do not cache this: a rotation changes which key is current, and must apply
-    without a restart. The signers are cached instead, one per key."""
+def _get_configured_signer() -> Signer:
     if settings.is_production() or settings.is_sandbox():
         key_id = settings.AWS_JWKS_KMS_KEY_ID
         if key_id is None:
@@ -134,17 +168,47 @@ def get_signer() -> Signer:
     return _local_signer(settings.LOCAL_JWK_KID)
 
 
-def get_published_signers() -> list[Signer]:
-    """The current signer, then any key kept published through a rotation. The
-    current one is never dropped: a token signed by an unpublished key cannot be
-    verified."""
-    current = get_signer()
-    signers = [current]
+def _get_configured_signers(current: Signer) -> Iterator[Signer]:
+    yield current
     for key_id in settings.AWS_JWKS_KMS_PUBLISHED_KEY_IDS:
-        signer = _kms_signer(key_id)
-        if signer.kid != current.kid:
-            signers.append(signer)
-    return signers
+        if key_id.rsplit("/", 1)[-1] != current.kid:
+            yield _kms_signer(key_id)
+
+
+def load_signing_keys() -> SigningKeys:
+    current = _get_configured_signer()
+    published = tuple(_get_configured_signers(current))
+    return SigningKeys(
+        current=current,
+        published=published,
+        verification_keys={
+            signer.kid: PyJWK(signer.public_jwk(), algorithm=signer.algorithm)
+            for signer in published
+        },
+    )
+
+
+def get_signer() -> Signer:
+    keys = _signing_keys.get()
+    return keys.current if keys is not None else _get_configured_signer()
+
+
+def get_published_signers() -> Iterator[Signer]:
+    keys = _signing_keys.get()
+    if keys is not None:
+        yield from keys.published
+    else:
+        yield from _get_configured_signers(_get_configured_signer())
+
+
+def get_verification_key(kid: str) -> PyJWK | None:
+    keys = _signing_keys.get()
+    if keys is not None:
+        return keys.verification_keys.get(kid)
+    for signer in get_published_signers():
+        if signer.kid == kid:
+            return PyJWK(signer.public_jwk(), algorithm=signer.algorithm)
+    return None
 
 
 def _b64url(value: bytes) -> bytes:

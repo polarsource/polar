@@ -1,4 +1,5 @@
 export {
+  Archive,
   ArrowDown,
   ArrowDownRight,
   ArrowLeft,
@@ -46,6 +47,7 @@ export {
   FileText,
   Flag,
   FlaskConical,
+  Funnel,
   FunnelX,
   Gauge,
   Gift,
@@ -56,6 +58,7 @@ export {
   Info,
   Key,
   KeyRound,
+  Layers2,
   Loader,
   LoaderCircle,
   LogIn,

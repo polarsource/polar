@@ -163,6 +163,22 @@ Detailed, review-enforced patterns live next to the code — read the relevant f
 **i18n:** add new translatable strings only to `clients/packages/i18n/src/locales/en.ts` — a CI
 job auto-translates the rest. Don't edit other locale files. (More in `clients/AGENTS.md`.)
 
+**Effect** (`clients/apps/mcp`, `clients/packages/{cli,polar,ingestion}`, `sdk/cli-commands`,
+`sdk/generator/cli_commands/template`): don't write Effect from memory. Before writing or changing
+Effect code, search the Effect and opencode sources for the established pattern (errors, services
+and layers, schemas, CLI, HTTP, testing). Clone them if missing (`git -C <dir> pull` refreshes them):
+
+```bash
+mkdir -p ~/.local/share/effect-solutions
+[ -d ~/.local/share/effect-solutions/effect ] || git clone --depth 1 https://github.com/effect-ts/effect ~/.local/share/effect-solutions/effect
+[ -d ~/.local/share/effect-solutions/opencode ] || git clone --depth 1 https://github.com/anomalyco/opencode ~/.local/share/effect-solutions/opencode
+```
+
+Start with Effect's `LLMS.md` and `ai-docs/src/` (e.g. `01_effect/04_errors`), and
+`packages/core/src/` in opencode. The Effect checkout tracks `main` (Effect 4) and may be newer
+than the version pinned here: confirm every API against the package's installed
+`node_modules/effect` before using it.
+
 ## Architecture Decisions (ADRs)
 
 Significant, cross-cutting, or hard-to-reverse decisions are recorded as short ADRs in
@@ -193,7 +209,8 @@ directory. Invoke as `/name` in Cursor and Claude Code, or `$name` in Codex.
   new system, or adds a third-party tool that can see Polar data. Start from the
   [design document template](https://linear.app/polarsh/document/design-document-template-02c5d83b61b2).
 - **API guidelines**: [REST API Guidelines](https://linear.app/polarsh/document/rest-api-guidelines-65841b9f4bcc)
-- **User/developer docs**: `docs/` (Mintlify) — `cd docs && pnpm dev` to serve locally.
+- **User/developer docs**: `docs/` (Mintlify) — `cd docs && pnpm dev` to serve locally. Read the
+  `docs-writing` skill before writing or editing a page.
 
 Mintlify API reference is generated from committed `docs/openapi/{version}.openapi.json`. After
 changing public endpoints or webhooks, from `sdk/generator/`:
@@ -216,9 +233,13 @@ Add new operations and webhooks to the matching groups in `docs/docs.json`; that
 
 ## Driving the local UI
 
-**Login.** Email OTP codes are printed in the API pane / log (`LOGIN CODE: …`). Grab with
-`tmux capture-pane -t polar:services.0 -p | grep -a "LOGIN CODE" | tail -1`. `admin@polar.sh`
-is the conventional test account.
+**Login.** Enter the email on the login page, then run `dev otp` to print a code for that
+sign-in (`dev otp <email>` when several are waiting). It issues a new code, so the one in the
+API log (`LOGIN CODE: …`) stops working. `admin@polar.sh` is the conventional test account.
+The `local-login` skill has the full steps.
+
+**Errors.** When something fails against the local API or worker, run `dev logs --errors --since 10m`
+before asking anyone to paste a traceback. The `local-logs` skill has the details.
 
 **Onboarding gotcha.** The org-creation wizard's "Launch Dashboard" button only submits once the
 Product step's required fields are filled (description ≥30 chars, ≥1 selling category, ≥1 pricing

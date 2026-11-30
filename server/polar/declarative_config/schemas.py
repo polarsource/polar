@@ -18,6 +18,7 @@ from polar.benefit.strategies.base.schemas import (
     BENEFIT_DESCRIPTION_MAX_LENGTH,
     BENEFIT_DESCRIPTION_MIN_LENGTH,
 )
+from polar.benefit.strategies.custom.schemas import BenefitCustomCreateProperties
 from polar.benefit.strategies.slack_shared_channel.schemas import (
     BenefitSlackSharedChannelCreateProperties,
 )
@@ -30,7 +31,13 @@ from polar.custom_field.schemas import (
     Slug,
     TextPropertiesInput,
 )
-from polar.enums import MeterInterval, SubscriptionRecurringInterval, TaxBehaviorOption
+from polar.enums import (
+    MeterInterval,
+    ProrationBehaviorSetting,
+    SubscriptionProrationBehavior,
+    SubscriptionRecurringInterval,
+    TaxBehaviorOption,
+)
 from polar.kit.currency import PresentmentCurrency
 from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputType
@@ -52,6 +59,7 @@ from polar.models.custom_field import (
     CustomFieldTextProperties,
     CustomFieldType,
 )
+from polar.models.organization import DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD
 from polar.models.product import ProductVisibility
 from polar.models.product_price import ProductPriceAmountType
 from polar.organization.schemas import OrganizationID
@@ -67,17 +75,10 @@ from polar.product.schemas import (
     UnitLabel,
 )
 from polar.product.tiers import TiersInput, TierType
-from polar.webhook.schemas import (
-    AvailableAPIVersion,
-    CreatableEndpointFormat,
-    EndpointEvents,
-    EndpointURL,
-)
 
 MAXIMUM_METERS = 100
 MAXIMUM_BENEFITS = 100
 MAXIMUM_PRODUCTS = 100
-MAXIMUM_WEBHOOK_ENDPOINTS = 25
 MAXIMUM_CUSTOM_FIELDS = 100
 
 
@@ -179,6 +180,17 @@ class ConfigBenefitMeterCredit(ConfigBenefitBase):
     properties: ConfigBenefitMeterCreditProperties
 
 
+class ConfigBenefitCustomProperties(BenefitCustomCreateProperties):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConfigBenefitCustom(ConfigBenefitBase):
+    type: Literal[BenefitType.custom]
+    properties: ConfigBenefitCustomProperties = Field(
+        default_factory=ConfigBenefitCustomProperties
+    )
+
+
 class ConfigBenefitSlackSharedChannelProperties(
     BenefitSlackSharedChannelCreateProperties
 ):
@@ -199,7 +211,8 @@ class ConfigBenefitSlackSharedChannel(ConfigBenefitBase):
 ConfigBenefit = Annotated[
     ConfigBenefitFeatureFlag
     | ConfigBenefitMeterCredit
-    | ConfigBenefitSlackSharedChannel,
+    | ConfigBenefitSlackSharedChannel
+    | ConfigBenefitCustom,
     Discriminator("type"),
     SetSchemaReference("ConfigBenefit"),
 ]
@@ -208,6 +221,7 @@ CONFIG_BENEFIT_TYPES = (
     BenefitType.feature_flag,
     BenefitType.meter_credit,
     BenefitType.slack_shared_channel,
+    BenefitType.custom,
 )
 
 
@@ -432,21 +446,6 @@ class ConfigProduct(
             )
 
 
-class ConfigWebhookEndpoint(Schema):
-    model_config = ConfigDict(extra="forbid")
-
-    external_id: ExternalID = Field(
-        ...,
-        description="Your identifier for the webhook endpoint, used to match it.",
-    )
-    url: EndpointURL
-    format: CreatableEndpointFormat
-    events: EndpointEvents = Field(min_length=1)
-    api_version: AvailableAPIVersion = Field(
-        description="The API version that'll be used in event payloads."
-    )
-
-
 class ConfigCustomFieldBase(MetadataInputMixin, Schema):
     model_config = ConfigDict(extra="forbid")
 
@@ -498,19 +497,210 @@ ConfigCustomField = Annotated[
 class ConfigSettingsPayments(Schema):
     model_config = ConfigDict(extra="forbid")
 
-    currency: PresentmentCurrency | None = Field(
-        default=None,
+    currency: PresentmentCurrency = Field(
+        default=PresentmentCurrency.usd,
         description=(
             "The organization's default presentment currency. "
-            "Every active product must have a price in it. "
-            "Left untouched when omitted."
+            "Every active product must have a price in it. Defaults to `usd`."
         ),
     )
-    tax: TaxBehaviorOption | None = Field(
-        default=None,
+    tax: TaxBehaviorOption = Field(
+        default=TaxBehaviorOption.location,
         description=(
-            "The organization's default tax behavior, used by prices "
-            "without their own. Left untouched when omitted."
+            "The organization's default tax behavior, used by prices without "
+            "their own. Defaults to `location`."
+        ),
+    )
+
+
+class ConfigSettingsSubscriptions(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    allow_multiple_subscriptions: bool = Field(
+        default=False,
+        description=(
+            "Whether a customer can have several active subscriptions at once. "
+            "Defaults to `false`."
+        ),
+    )
+    proration_behavior: ProrationBehaviorSetting = Field(
+        default=SubscriptionProrationBehavior.prorate,
+        description=(
+            "How customers are billed when their subscription changes. "
+            "Defaults to `prorate`."
+        ),
+    )
+    benefit_revocation_grace_period: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "Days to wait before revoking benefits while a failed payment is "
+            "retried. Defaults to `0`."
+        ),
+    )
+    trial_ended_reactivation_period: int = Field(
+        default=DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD,
+        ge=0,
+        description=(
+            "Days a customer can add a payment method to reactivate a "
+            "subscription whose trial ended without one, before it's canceled. "
+            f"Defaults to `{DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD}`."
+        ),
+    )
+    prevent_trial_abuse: bool = Field(
+        default=False,
+        description=(
+            "Whether a customer who already had a trial is refused another one. "
+            "Defaults to `false`."
+        ),
+    )
+
+
+class ConfigSettingsCustomerPortal(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    allow_plan_changes: bool = Field(
+        default=True,
+        description=(
+            "Whether customers can switch their subscription to another product. "
+            "Defaults to `true`."
+        ),
+    )
+    allow_unit_changes: bool = Field(
+        default=False,
+        description=(
+            "Whether customers can change the number of units on their "
+            "subscriptions. Defaults to `false`."
+        ),
+    )
+    allow_seat_management: bool = Field(
+        default=True,
+        description=(
+            "Whether customers can assign and manage seats on their subscriptions. "
+            "Defaults to `true`."
+        ),
+    )
+    allow_pausing: bool = Field(
+        default=False,
+        description=(
+            "Whether customers can pause and resume their subscriptions. "
+            "Defaults to `false`."
+        ),
+    )
+    allow_email_changes: bool = Field(
+        default=False,
+        description=(
+            "Whether customers can change their email address. Defaults to `false`."
+        ),
+    )
+    show_metered_usage: bool = Field(
+        default=True,
+        description=(
+            "Whether customers see their metered usage in the customer portal. "
+            "Defaults to `true`."
+        ),
+    )
+
+
+class ConfigSettingsCustomerNotifications(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    send_order_confirmation: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they complete a one-time purchase. "
+            "Defaults to `true`."
+        ),
+    )
+    send_subscription_confirmation: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they start a new subscription. "
+            "Defaults to `true`."
+        ),
+    )
+    send_trial_conversion_reminder: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a trial is about to end and convert "
+            "to a paid subscription. Defaults to `true`."
+        ),
+    )
+    send_trial_converted: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a trial ends and the subscription "
+            "becomes paid. Defaults to `true`."
+        ),
+    )
+    send_renewal_reminder: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a subscription with a long billing "
+            "cycle renews within 30 days. Defaults to `true`."
+        ),
+    )
+    send_subscription_cycled: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a subscription renews or is invoiced "
+            "for usage. Defaults to `true`."
+        ),
+    )
+    send_card_expiring: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a card backing an active subscription "
+            "is about to expire. Defaults to `true`."
+        ),
+    )
+    send_subscription_past_due: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a subscription payment fails and "
+            "becomes overdue. Defaults to `true`."
+        ),
+    )
+    send_subscription_updated: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they change their subscription to "
+            "another product. Defaults to `true`."
+        ),
+    )
+    send_subscription_paused: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they pause their subscription. "
+            "Defaults to `true`."
+        ),
+    )
+    send_subscription_resumed: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a paused subscription resumes and "
+            "billing restarts. Defaults to `true`."
+        ),
+    )
+    send_subscription_canceled: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they cancel their subscription. "
+            "Defaults to `true`."
+        ),
+    )
+    send_subscription_uncanceled: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they reactivate a canceled "
+            "subscription. Defaults to `true`."
+        ),
+    )
+    send_subscription_revoked: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a canceled subscription ends at the "
+            "end of its billing cycle. Defaults to `true`."
         ),
     )
 
@@ -518,9 +708,21 @@ class ConfigSettingsPayments(Schema):
 class ConfigSettings(Schema):
     model_config = ConfigDict(extra="forbid")
 
-    payments: ConfigSettingsPayments | None = Field(
-        default=None,
-        description="Payment settings. Left untouched when omitted.",
+    payments: ConfigSettingsPayments = Field(
+        default_factory=ConfigSettingsPayments,
+        description="Payment settings.",
+    )
+    subscriptions: ConfigSettingsSubscriptions = Field(
+        default_factory=ConfigSettingsSubscriptions,
+        description="Subscription settings.",
+    )
+    customer_portal: ConfigSettingsCustomerPortal = Field(
+        default_factory=ConfigSettingsCustomerPortal,
+        description="Customer portal settings.",
+    )
+    customer_notifications: ConfigSettingsCustomerNotifications = Field(
+        default_factory=ConfigSettingsCustomerNotifications,
+        description="Which emails Polar sends customers.",
     )
 
 
@@ -529,7 +731,10 @@ class Config(Schema):
 
     settings: ConfigSettings | None = Field(
         default=None,
-        description="Organization settings to update. Left untouched when omitted.",
+        description=(
+            "Organization settings. Settings left out are set to their default. "
+            "Leave out `settings` to keep the current ones."
+        ),
     )
     catalog_name: str | None = Field(
         default=None,
@@ -648,7 +853,6 @@ class ConfigResource(StrEnum):
     meter = "meter"
     benefit = "benefit"
     product = "product"
-    webhook = "webhook"
 
 
 class ConfigResult(Schema):
@@ -848,10 +1052,24 @@ class ConfigBenefitSlackSharedChannelRead(_ConfigRead):
     properties: ConfigBenefitSlackSharedChannelPropertiesRead
 
 
+class ConfigBenefitCustomPropertiesRead(_ConfigRead):
+    note: str | None
+
+
+class ConfigBenefitCustomRead(_ConfigRead):
+    type: Literal[BenefitType.custom]
+    external_id: str
+    description: str
+    visibility: BenefitVisibility
+    metadata: MetadataOutputType
+    properties: ConfigBenefitCustomPropertiesRead
+
+
 ConfigBenefitRead = Annotated[
     ConfigBenefitFeatureFlagRead
     | ConfigBenefitMeterCreditRead
-    | ConfigBenefitSlackSharedChannelRead,
+    | ConfigBenefitSlackSharedChannelRead
+    | ConfigBenefitCustomRead,
     Discriminator("type"),
     SetSchemaReference("ConfigBenefitRead"),
 ]
@@ -1004,8 +1222,45 @@ class ConfigSettingsPaymentsRead(_ConfigRead):
     tax: TaxBehaviorOption
 
 
+class ConfigSettingsSubscriptionsRead(_ConfigRead):
+    allow_multiple_subscriptions: bool
+    proration_behavior: ProrationBehaviorSetting
+    benefit_revocation_grace_period: int
+    trial_ended_reactivation_period: int
+    prevent_trial_abuse: bool
+
+
+class ConfigSettingsCustomerPortalRead(_ConfigRead):
+    allow_plan_changes: bool
+    allow_unit_changes: bool
+    allow_seat_management: bool
+    allow_pausing: bool
+    allow_email_changes: bool
+    show_metered_usage: bool
+
+
+class ConfigSettingsCustomerNotificationsRead(_ConfigRead):
+    send_order_confirmation: bool
+    send_subscription_confirmation: bool
+    send_trial_conversion_reminder: bool
+    send_trial_converted: bool
+    send_renewal_reminder: bool
+    send_subscription_cycled: bool
+    send_card_expiring: bool
+    send_subscription_past_due: bool
+    send_subscription_updated: bool
+    send_subscription_paused: bool
+    send_subscription_resumed: bool
+    send_subscription_canceled: bool
+    send_subscription_uncanceled: bool
+    send_subscription_revoked: bool
+
+
 class ConfigSettingsRead(_ConfigRead):
     payments: ConfigSettingsPaymentsRead
+    subscriptions: ConfigSettingsSubscriptionsRead
+    customer_portal: ConfigSettingsCustomerPortalRead
+    customer_notifications: ConfigSettingsCustomerNotificationsRead
 
 
 class ConfigExportDocument(_ConfigRead):
@@ -1062,6 +1317,12 @@ class ConfigExport(Schema):
         description=(
             "The current config, in the shape plan and apply accept, "
             "without `organization_id`."
+        )
+    )
+    default_settings: ConfigSettingsRead = Field(
+        description=(
+            "Every setting at its default. Settings left out of a config are "
+            "set to these, so a written config can leave them out."
         )
     )
     skipped: list[ConfigSkippedResource] = Field(

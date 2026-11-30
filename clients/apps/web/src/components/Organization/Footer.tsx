@@ -34,7 +34,7 @@ const Footer = () => {
           <PolarLogotype
             className="ml-2 md:ml-0"
             logoVariant="logotype"
-            size={120}
+            size={133}
           />
           <Box flexDirection="column" rowGap="xl">
             <Link

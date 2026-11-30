@@ -1,13 +1,15 @@
 import { Cause, Console, Duration, Effect, Exit, Stdio } from 'effect'
 import yoctoSpinner from 'yocto-spinner'
 import { isJson } from '@/utils/output'
+import { sectionOpen } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export interface Progress {
   readonly open: (title: string) => Effect.Effect<void>
-  readonly start: (text: string) => Effect.Effect<void>
+  readonly start: (text: string, hint?: string) => Effect.Effect<void>
   readonly finish: (detail?: string) => Effect.Effect<void>
   readonly fail: (detail?: string) => Effect.Effect<void>
+  readonly clear: Effect.Effect<void>
   readonly close: Effect.Effect<void>
 }
 
@@ -60,22 +62,22 @@ const make = (interactive: boolean, layout: Layout) => {
     spinner = undefined
   })
 
+  const settled = (text: string, failed: boolean, detail?: string) => {
+    if (layout !== 'columns') {
+      return line(failed ? ui.red('✖') : ui.green('✔'), text, detail)
+    }
+    const row = failed
+      ? `${ui.INDENT}${ui.red(column(text))}${detail ?? ''}`.trimEnd()
+      : stepLine(text, detail)
+    return ui.boxRows(row).join('\n')
+  }
+
   const settle = (failed: boolean, detail?: string) =>
     Effect.gen(function* () {
       if (current === undefined) return
       const text = current
       yield* stop
-      yield* Console.log(
-        layout === 'columns'
-          ? ui
-              .boxRows(
-                failed
-                  ? `${ui.INDENT}${ui.red(column(text))}${detail ?? ''}`.trimEnd()
-                  : stepLine(text, detail),
-              )
-              .join('\n')
-          : line(failed ? ui.red('✖') : ui.green('✔'), text, detail),
-      )
+      yield* Console.log(settled(text, failed, detail))
     })
 
   let opened = false
@@ -92,10 +94,10 @@ const make = (interactive: boolean, layout: Layout) => {
       yield* close
       if (layout !== 'columns') return
       opened = true
-      yield* Console.log([ui.blank, ui.heading(title), ui.boxTop()].join('\n'))
+      yield* Console.log(sectionOpen(title).join('\n'))
     })
 
-  const begin = (text: string) =>
+  const begin = (text: string, hint?: string) =>
     Effect.sync(() => {
       current = text
       if (!interactive) return
@@ -104,9 +106,10 @@ const make = (interactive: boolean, layout: Layout) => {
         const time = ui.dim(
           formatDuration(Duration.millis(Date.now() - startedAt)),
         )
+        const waited = hint ? `${time} ${ui.dim(hint)}` : time
         return layout === 'columns'
-          ? boxedSpinnerText(text, time)
-          : `${text} ${time}`
+          ? boxedSpinnerText(text, waited)
+          : `${text} ${waited}`
       }
       const running = spinnerFor(text)
       spinner = running
@@ -118,9 +121,10 @@ const make = (interactive: boolean, layout: Layout) => {
 
   const progress: Progress = {
     open,
-    start: (text) => Effect.andThen(settle(false), begin(text)),
+    start: (text, hint) => Effect.andThen(settle(false), begin(text, hint)),
     finish: (detail) => settle(false, detail),
     fail: (detail) => settle(true, detail),
+    clear: stop,
     close,
   }
   return {
@@ -134,6 +138,7 @@ const silent: Progress = {
   start: () => Effect.void,
   finish: () => Effect.void,
   fail: () => Effect.void,
+  clear: Effect.void,
   close: Effect.void,
 }
 
@@ -146,15 +151,13 @@ export const withProgress = <A, E, R>(
     const stdio = yield* Stdio.Stdio
     const { progress, fail } = make(yield* stdio.stdoutIsTerminal, layout)
     return yield* run(progress).pipe(
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit)
-          ? progress.close
-          : fail(
-              ui.dim(
-                Cause.hasInterruptsOnly(exit.cause) ? 'cancelled' : 'failed',
-              ),
-            ),
-      ),
+      Effect.onExit((exit) => {
+        if (Exit.isSuccess(exit)) return progress.close
+        const reason = Cause.hasInterruptsOnly(exit.cause)
+          ? 'cancelled'
+          : 'failed'
+        return fail(ui.dim(reason))
+      }),
     )
   })
 

@@ -8,11 +8,13 @@ from pytest_mock import MockerFixture
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
+from polar.enums import TaxBehavior
 from polar.models import Customer, Order, Organization, Product, User, UserOrganization
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.order import OrderStatus
 from polar.order.service import PaymentFailed, PaymentFailedReason
-from polar.version import V2027_01
+from polar.tax.tax_id import TaxIDFormat
+from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -385,6 +387,60 @@ class TestGetOrder:
         assert response.json()[
             "next_payment_attempt_at"
         ] == next_attempt.isoformat().replace("+00:00", "Z")
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(scopes={Scope.orders_read}),
+    )
+    @pytest.mark.api_version(V2027_01)
+    async def test_tax_fields(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            tax_behavior=TaxBehavior.inclusive,
+        )
+        order.tax_id = ("FR61954506077", TaxIDFormat.eu_vat)
+        await save_fixture(order)
+
+        response = await client.get(f"/v1/orders/{order.id}")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["tax_behavior"] == TaxBehavior.inclusive
+        assert json["tax_id"] == ["FR61954506077", "eu_vat"]
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(scopes={Scope.orders_read}),
+    )
+    @pytest.mark.api_version(V2026_10)
+    async def test_tax_fields_excluded_before_2027_01(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            tax_behavior=TaxBehavior.inclusive,
+        )
+
+        response = await client.get(f"/v1/orders/{order.id}")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert "tax_behavior" not in json
+        assert "tax_id" not in json
 
 
 @pytest.mark.anyio
@@ -925,6 +981,204 @@ class TestCreateOrder:
         assert body["invoice_number"] is None
         assert body["customer_id"] == str(customer.id)
         assert body["product_id"] == str(product_one_time.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.orders_write}))
+    async def test_valid_external_ids(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        off_session_organization: Organization,
+        customer_external_id: Customer,
+    ) -> None:
+        await create_product(
+            save_fixture,
+            organization=off_session_organization,
+            recurring_interval=None,
+            external_id="topup",
+            is_current=False,
+        )
+        current = await create_product(
+            save_fixture,
+            organization=off_session_organization,
+            recurring_interval=None,
+            external_id="topup",
+        )
+
+        response = await client.post(
+            "/v1/orders/",
+            json={
+                "organization_id": str(off_session_organization.id),
+                "external_customer_id": customer_external_id.external_id,
+                "external_product_id": "topup",
+            },
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["status"] == OrderStatus.draft
+        assert body["customer_id"] == str(customer_external_id.id)
+        assert body["product_id"] == str(current.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.orders_write}))
+    async def test_unknown_external_ids(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+        off_session_organization: Organization,
+        product_one_time: Product,
+        customer_external_id: Customer,
+    ) -> None:
+        product_one_time.external_id = "topup"
+        await save_fixture(product_one_time)
+
+        unknown_product = await client.post(
+            "/v1/orders/",
+            json={
+                "organization_id": str(off_session_organization.id),
+                "external_customer_id": customer_external_id.external_id,
+                "external_product_id": "unknown",
+            },
+        )
+        unknown_customer = await client.post(
+            "/v1/orders/",
+            json={
+                "organization_id": str(off_session_organization.id),
+                "external_customer_id": "unknown",
+                "external_product_id": "topup",
+            },
+        )
+
+        assert unknown_product.status_code == 422
+        assert unknown_product.json()["detail"][0]["loc"] == [
+            "body",
+            "external_product_id",
+        ]
+        assert unknown_customer.status_code == 422
+        assert unknown_customer.json()["detail"][0]["loc"] == [
+            "body",
+            "external_customer_id",
+        ]
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.orders_write}))
+    async def test_product_id_with_external_customer_id(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        off_session_organization: Organization,
+        product_one_time: Product,
+        customer_external_id: Customer,
+    ) -> None:
+        response = await client.post(
+            "/v1/orders/",
+            json={
+                "organization_id": str(off_session_organization.id),
+                "external_customer_id": customer_external_id.external_id,
+                "product_id": str(product_one_time.id),
+            },
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["customer_id"] == str(customer_external_id.id)
+        assert body["product_id"] == str(product_one_time.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.orders_write}))
+    async def test_customer_id_with_external_product_id(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+        off_session_organization: Organization,
+        product_one_time: Product,
+        customer: Customer,
+    ) -> None:
+        product_one_time.external_id = "topup"
+        await save_fixture(product_one_time)
+
+        response = await client.post(
+            "/v1/orders/",
+            json={
+                "organization_id": str(off_session_organization.id),
+                "customer_id": str(customer.id),
+                "external_product_id": "topup",
+            },
+        )
+
+        assert response.status_code == 201
+        body = response.json()
+        assert body["customer_id"] == str(customer.id)
+        assert body["product_id"] == str(product_one_time.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.orders_write}))
+    @pytest.mark.parametrize(
+        "references",
+        [
+            pytest.param({"product_id": True}, id="no customer"),
+            pytest.param({"customer_id": True}, id="no product"),
+            pytest.param(
+                {"customer_id": True, "external_customer_id": True, "product_id": True},
+                id="both customer references",
+            ),
+            pytest.param(
+                {"customer_id": True, "product_id": True, "external_product_id": True},
+                id="both product references",
+            ),
+        ],
+    )
+    async def test_invalid_references(
+        self,
+        references: dict[str, bool],
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        off_session_organization: Organization,
+        product_one_time: Product,
+        customer_external_id: Customer,
+    ) -> None:
+        values = {
+            "customer_id": str(customer_external_id.id),
+            "external_customer_id": customer_external_id.external_id,
+            "product_id": str(product_one_time.id),
+            "external_product_id": "topup",
+        }
+        response = await client.post(
+            "/v1/orders/",
+            json={
+                "organization_id": str(off_session_organization.id),
+                **{key: values[key] for key in references},
+            },
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.api_version(V2026_10)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.orders_write}))
+    async def test_external_ids_before_2027_01(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        off_session_organization: Organization,
+        customer_external_id: Customer,
+    ) -> None:
+        response = await client.post(
+            "/v1/orders/",
+            json={
+                "organization_id": str(off_session_organization.id),
+                "external_customer_id": customer_external_id.external_id,
+                "external_product_id": "topup",
+            },
+        )
+
+        assert response.status_code == 422
+        assert {
+            (error["type"], tuple(error["loc"])) for error in response.json()["detail"]
+        } >= {("missing", ("body", "customer_id")), ("missing", ("body", "product_id"))}
 
     @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.orders_write}))
     async def test_missing_organization_id(

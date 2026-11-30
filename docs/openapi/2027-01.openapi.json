@@ -3472,11 +3472,11 @@
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.customer_portal.license_keys.validate(\n    key='string',\n    organization_id='00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.customer_portal.license_keys.validate(\n    key='string',\n    organization_id='00000000-0000-4000-8000-000000000000',\n    external_benefit_id='ext_1337',\n    external_customer_id='usr_1337',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.customerPortal.licenseKeys.validate(\n  {\n    \"key\": \"string\",\n    \"organization_id\": \"00000000-0000-4000-8000-000000000000\"\n  },\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.customerPortal.licenseKeys.validate(\n  {\n    \"key\": \"string\",\n    \"organization_id\": \"00000000-0000-4000-8000-000000000000\",\n    \"external_benefit_id\": \"ext_1337\",\n    \"external_customer_id\": \"usr_1337\"\n  },\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -4080,6 +4080,30 @@
             "description": "Search by product or organization name."
           },
           {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/OrderStatus"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderStatus"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status Filter",
+              "description": "Filter by order status."
+            },
+            "description": "Filter by order status."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -4187,6 +4211,72 @@
           {
             "lang": "typescript",
             "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nfor await (const item of polar.customerPortal.orders.iterList(\n  {\n    \"page\": 1,\n    \"limit\": 10,\n    \"sorting\": [\n      \"-created_at\"\n    ]\n  },\n)) {\n  console.log(item);\n}\n"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "customer_portal",
+          "orders",
+          "public"
+        ],
+        "summary": "Create Order",
+        "description": "Prepare a draft order for the first paid period of an ended trial.",
+        "operationId": "customer_portal:orders:create",
+        "security": [
+          {
+            "customer_session": [
+              "customer_portal:write"
+            ]
+          },
+          {
+            "member_session": [
+              "customer_portal:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerOrderCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOrder"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-speakeasy-group": "orders",
+        "x-speakeasy-name-override": "create",
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.customer_portal.orders.create(\n    subscription_id='00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.customerPortal.orders.create(\n  {\n    \"subscription_id\": \"00000000-0000-4000-8000-000000000000\"\n  },\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -4361,6 +4451,136 @@
           {
             "lang": "typescript",
             "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.customerPortal.orders.update(\n  \"00000000-0000-4000-8000-000000000000\",\n  {},\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/customer-portal/orders/{id}/pay": {
+      "patch": {
+        "tags": [
+          "customer_portal",
+          "orders",
+          "public"
+        ],
+        "summary": "Pay Order",
+        "description": "Submit payment for an order for asynchronous settlement.",
+        "operationId": "customer_portal:orders:pay",
+        "security": [
+          {
+            "customer_session": [
+              "customer_portal:write"
+            ]
+          },
+          {
+            "member_session": [
+              "customer_portal:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The order ID.",
+              "title": "Id"
+            },
+            "description": "The order ID."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerOrderPay"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOrder"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Order is not eligible for retry or payment is already in progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OrderNotEligibleForRetry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PaymentAlreadyInProgress"
+                    }
+                  ],
+                  "title": "Response 409 Customer Portal:Orders:Pay"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Manual retry limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualRetryLimitExceeded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-speakeasy-group": "orders",
+        "x-speakeasy-name-override": "pay",
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.customer_portal.orders.pay(\n    '00000000-0000-4000-8000-000000000000',\n    payment_method_id='00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.customerPortal.orders.pay(\n  \"00000000-0000-4000-8000-000000000000\",\n  {\n    \"payment_method_id\": \"00000000-0000-4000-8000-000000000000\"\n  },\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -7389,11 +7609,11 @@
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.checkouts.update(\n    '00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.checkouts.update(\n    '00000000-0000-4000-8000-000000000000',\n    external_product_id='ext_1337',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.checkouts.update(\n  \"00000000-0000-4000-8000-000000000000\",\n  {},\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.checkouts.update(\n  \"00000000-0000-4000-8000-000000000000\",\n  {\n    \"external_product_id\": \"ext_1337\"\n  },\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -8085,6 +8305,24 @@
             "description": "Only include subscriptions started before this date."
           },
           {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by customer name, email or external ID, or a subscription or customer ID.",
+              "title": "Query"
+            },
+            "description": "Filter by customer name, email or external ID, or a subscription or customer ID."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -8222,7 +8460,7 @@
           "public"
         ],
         "summary": "Create Subscription",
-        "description": "Create a subscription programmatically.\n\nSupports free products and paid products with a trial that does not require\nupfront payment setup. Paid subscriptions start with the product's configured\ntrial period. For other paid products, use the checkout flow.\n\nNo initial order will be created and no confirmation email will be sent.\n\n**Scopes**: `subscriptions:write`",
+        "description": "Create a subscription programmatically.\n\nSupports free products and paid products with a trial that does not require\nupfront payment setup. Paid subscriptions start with the product's configured\ntrial period. For other paid products, use the checkout flow.\n\nReference the customer by Polar ID or external ID. Reference the product by\nPolar ID, or by external ID together with an external customer ID.\n\nNo initial order will be created and no confirmation email will be sent.\n\n**Scopes**: `subscriptions:write`",
         "operationId": "subscriptions:create",
         "security": [
           {
@@ -8246,12 +8484,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
+                "oneOf": [
                   {
                     "$ref": "#/components/schemas/SubscriptionCreateCustomer"
                   },
                   {
                     "$ref": "#/components/schemas/SubscriptionCreateExternalCustomer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SubscriptionCreateExternal"
                   }
                 ],
                 "title": "Subscription Create"
@@ -8593,11 +8834,11 @@
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.subscriptions.update(\n    '00000000-0000-4000-8000-000000000000',\n    product_id='d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23',\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.subscriptions.update(\n    '00000000-0000-4000-8000-000000000000',\n    product_id='d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23',\n    external_product_id='ext_1337',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.subscriptions.update(\n  \"00000000-0000-4000-8000-000000000000\",\n  {\n    \"product_id\": \"d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23\"\n  },\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.subscriptions.update(\n  \"00000000-0000-4000-8000-000000000000\",\n  {\n    \"product_id\": \"d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23\",\n    \"external_product_id\": \"ext_1337\"\n  },\n);\nconsole.log(response);\n"
           }
         ]
       },
@@ -10491,11 +10732,11 @@
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.license_keys.validate(\n    key='string',\n    organization_id='00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.license_keys.validate(\n    key='string',\n    organization_id='00000000-0000-4000-8000-000000000000',\n    external_benefit_id='ext_1337',\n    external_customer_id='usr_1337',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.licenseKeys.validate(\n  {\n    \"key\": \"string\",\n    \"organization_id\": \"00000000-0000-4000-8000-000000000000\"\n  },\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.licenseKeys.validate(\n  {\n    \"key\": \"string\",\n    \"organization_id\": \"00000000-0000-4000-8000-000000000000\",\n    \"external_benefit_id\": \"ext_1337\",\n    \"external_customer_id\": \"usr_1337\"\n  },\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -10973,6 +11214,24 @@
             "description": "Filter by order status."
           },
           {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID.",
+              "title": "Query"
+            },
+            "description": "Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID."
+          },
+          {
             "name": "created_after",
             "in": "query",
             "required": false,
@@ -11148,7 +11407,7 @@
           "public"
         ],
         "summary": "Create Order",
-        "description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nThe organization must have the `off_session_charges_enabled` feature flag.\n\n**Scopes**: `orders:write`",
+        "description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nReference the customer by `customer_id` or `external_customer_id`, and the\nproduct by `product_id` or `external_product_id`.\n\nThe organization must have the `off_session_charges_enabled` feature flag.\n\n**Scopes**: `orders:write`",
         "operationId": "orders:create",
         "security": [
           {
@@ -11172,7 +11431,21 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrderCreate"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/OrderCreate"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OrderCreateExternalCustomer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OrderCreateExternalProduct"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OrderCreateExternal"
+                  }
+                ],
+                "title": "Order Create"
               }
             }
           }
@@ -11184,6 +11457,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Off-session charges are not enabled for this organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffSessionChargesNotEnabled"
                 }
               }
             }
@@ -14262,30 +14545,6 @@
             "description": "Filter by organization ID."
           },
           {
-            "name": "external_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "ExternalID Filter",
-              "description": "Filter by discount external ID."
-            },
-            "description": "Filter by discount external ID."
-          },
-          {
             "name": "query",
             "in": "query",
             "required": false,
@@ -14499,11 +14758,11 @@
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.discounts.create(\n    external_id='ext_1337',\n    name='string',\n    type='fixed',\n    duration='once',\n    amounts={'key': 0},\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.discounts.create(\n    name='string',\n    type='fixed',\n    duration='once',\n    amounts={'key': 0},\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.discounts.create(\n  {\n    \"external_id\": \"ext_1337\",\n    \"name\": \"string\",\n    \"type\": \"fixed\",\n    \"duration\": \"once\",\n    \"amounts\": {\n      \"key\": 0\n    }\n  },\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.discounts.create(\n  {\n    \"name\": \"string\",\n    \"type\": \"fixed\",\n    \"duration\": \"once\",\n    \"amounts\": {\n      \"key\": 0\n    }\n  },\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -14732,11 +14991,11 @@
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.discounts.update(\n    '00000000-0000-4000-8000-000000000000',\n    external_id='ext_1337',\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.discounts.update(\n    '00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.discounts.update(\n  \"00000000-0000-4000-8000-000000000000\",\n  {\n    \"external_id\": \"ext_1337\"\n  },\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.discounts.update(\n  \"00000000-0000-4000-8000-000000000000\",\n  {},\n);\nconsole.log(response);\n"
           }
         ]
       },
@@ -19694,135 +19953,6 @@
           {
             "lang": "typescript",
             "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.webhooks.createWebhookEndpoint(\n  {\n    \"url\": \"https://webhook.site/cb791d80-f26e-4f8c-be88-6e56054192b0\",\n    \"api_version\": \"2026-10\",\n    \"format\": \"raw\",\n    \"events\": [\n      \"checkout.created\"\n    ]\n  },\n);\nconsole.log(response);\n"
-          }
-        ]
-      }
-    },
-    "/v1/webhooks/endpoints/external/{external_id}": {
-      "get": {
-        "tags": [
-          "webhooks",
-          "public",
-          "mcp",
-          "cli"
-        ],
-        "summary": "Get Webhook Endpoint by External ID",
-        "description": "Get a webhook endpoint by external ID.\n\n**Scopes**: `webhooks:read` `webhooks:write`",
-        "operationId": "webhooks:get_external_webhook_endpoint",
-        "security": [
-          {
-            "oidc": [
-              "webhooks:read",
-              "webhooks:write"
-            ]
-          },
-          {
-            "pat": [
-              "webhooks:read",
-              "webhooks:write"
-            ]
-          },
-          {
-            "oat": [
-              "webhooks:read",
-              "webhooks:write"
-            ]
-          }
-        ],
-        "parameters": [
-          {
-            "name": "external_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "External Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebhookEndpoint"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Webhook endpoint not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResourceNotFound"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The external ID matches webhook endpoints in several accessible organizations.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AmbiguousExternalWebhookEndpointID"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "x-tool-name": "webhooks_get_external_webhook_endpoint",
-        "x-tool-title": "Get Webhook Endpoint by External ID",
-        "x-tool-description": "Get a webhook endpoint by external ID.",
-        "x-tool-annotations": [
-          "read_only",
-          "idempotent"
-        ],
-        "x-polar-allowed-subjects": [
-          "Organization",
-          "User"
-        ],
-        "x-polar-cli-preview": {
-          "fields": [
-            {
-              "key": "id",
-              "label": "ID"
-            },
-            {
-              "key": "name",
-              "label": "Name"
-            },
-            {
-              "key": "url",
-              "label": "URL"
-            },
-            {
-              "key": "enabled",
-              "label": "Enabled"
-            }
-          ]
-        },
-        "x-speakeasy-group": "webhooks",
-        "x-speakeasy-name-override": "get_external_webhook_endpoint",
-        "x-codeSamples": [
-          {
-            "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.webhooks.get_external_webhook_endpoint(\n    'string',\n)\nprint(response)\n"
-          },
-          {
-            "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.webhooks.getExternalWebhookEndpoint(\n  \"string\",\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -26877,6 +27007,92 @@
         }
       }
     },
+    "dispute.created": {
+      "post": {
+        "summary": "dispute_created",
+        "description": "Sent when a dispute is opened on a payment.\n\n**Discord & Slack support:** Basic",
+        "operationId": "_endpointdispute_created_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookDisputeCreatedPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-mint": {
+          "metadata": {
+            "title": "dispute.created",
+            "sidebarTitle": "dispute.created"
+          }
+        }
+      }
+    },
+    "dispute.updated": {
+      "post": {
+        "summary": "dispute_updated",
+        "description": "Sent when the status of a dispute changes.\n\n**Discord & Slack support:** Basic",
+        "operationId": "_endpointdispute_updated_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookDisputeUpdatedPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-mint": {
+          "metadata": {
+            "title": "dispute.updated",
+            "sidebarTitle": "dispute.updated"
+          }
+        }
+      }
+    },
     "product.created": {
       "post": {
         "summary": "product_created",
@@ -28695,28 +28911,6 @@
           "detail"
         ],
         "title": "AmbiguousExternalMeterID"
-      },
-      "AmbiguousExternalWebhookEndpointID": {
-        "properties": {
-          "error": {
-            "type": "string",
-            "const": "AmbiguousExternalWebhookEndpointID",
-            "title": "Error",
-            "examples": [
-              "AmbiguousExternalWebhookEndpointID"
-            ]
-          },
-          "detail": {
-            "type": "string",
-            "title": "Detail"
-          }
-        },
-        "type": "object",
-        "required": [
-          "error",
-          "detail"
-        ],
-        "title": "AmbiguousExternalWebhookEndpointID"
       },
       "AttachedCustomField": {
         "properties": {
@@ -43973,6 +44167,15 @@
             "title": "Metadata",
             "description": "Key-value object allowing you to store additional information.\n\nThe key must be a string with a maximum length of **40 characters**.\nThe value must be either:\n\n* A string with a maximum length of **500 characters**\n* An integer\n* A floating-point number\n* A boolean\n\nYou can store up to **50 key-value pairs**."
           },
+          "external_product_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "External Product Id",
+            "description": "ID in your system of the product to checkout. Must be present in the checkout's product list. Can't be combined with `product_id`.",
+            "examples": [
+              "ext_1337"
+            ]
+          },
           "currency": {
             "$ref": "#/components/schemas/PresentmentCurrency",
             "maxLength": 3,
@@ -49580,6 +49783,17 @@
               720
             ]
           },
+          "tax_behavior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxBehavior"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated."
+          },
           "total_amount": {
             "type": "integer",
             "title": "Total Amount",
@@ -49651,6 +49865,37 @@
                 "type": "null"
               }
             ]
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TaxIDFormat"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2,
+                "examples": [
+                  [
+                    "911144442",
+                    "us_ein"
+                  ],
+                  [
+                    "FR61954506077",
+                    "eu_vat"
+                  ]
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
           },
           "invoice_number": {
             "anyOf": [
@@ -49810,6 +50055,23 @@
               "Pro Plan"
             ]
           },
+          "is_payment_required": {
+            "type": "boolean",
+            "title": "Is Payment Required",
+            "description": "Whether the order has a positive amount due after discounts, taxes, and applied balance."
+          },
+          "is_payment_setup_required": {
+            "type": "boolean",
+            "title": "Is Payment Setup Required",
+            "description": "Whether a payment method must be set up for future subscription charges, even if the order has no amount due."
+          },
+          "payment_processor_metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Payment Processor Metadata"
+          },
           "refundable_amount": {
             "type": "integer",
             "title": "Refundable Amount",
@@ -49840,6 +50102,7 @@
           "discount_amount",
           "net_amount",
           "tax_amount",
+          "tax_behavior",
           "total_amount",
           "applied_balance_amount",
           "due_amount",
@@ -49849,6 +50112,7 @@
           "billing_reason",
           "billing_name",
           "billing_address",
+          "tax_id",
           "invoice_number",
           "is_invoice_generated",
           "receipt_number",
@@ -49862,10 +50126,28 @@
           "subscription",
           "items",
           "description",
+          "is_payment_required",
+          "is_payment_setup_required",
+          "payment_processor_metadata",
           "refundable_amount",
           "refundable_tax_amount"
         ],
         "title": "CustomerOrder"
+      },
+      "CustomerOrderCreate": {
+        "properties": {
+          "subscription_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Subscription Id",
+            "description": "ID of the subscription whose trial ended."
+          }
+        },
+        "type": "object",
+        "required": [
+          "subscription_id"
+        ],
+        "title": "CustomerOrderCreate"
       },
       "CustomerOrderInvoice": {
         "properties": {
@@ -49881,6 +50163,180 @@
         ],
         "title": "CustomerOrderInvoice",
         "description": "Order's invoice data."
+      },
+      "CustomerOrderPay": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CustomerOrderPayPaymentMethod"
+          },
+          {
+            "$ref": "#/components/schemas/CustomerOrderPayConfirmationToken"
+          },
+          {
+            "$ref": "#/components/schemas/CustomerOrderPayWithoutCredentials"
+          }
+        ]
+      },
+      "CustomerOrderPayConfirmationToken": {
+        "properties": {
+          "billing_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Name",
+            "description": "The name of the customer that should appear on the invoice."
+          },
+          "billing_address": {
+            "$ref": "#/components/schemas/AddressInput",
+            "description": "The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id",
+            "description": "Tax ID for the billing address on a draft order. Set to null to remove it."
+          },
+          "discount_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Code",
+            "description": "Discount code to apply to the draft order. Set to null to remove it."
+          },
+          "payment_processor": {
+            "$ref": "#/components/schemas/PaymentProcessor"
+          },
+          "confirmation_token_id": {
+            "type": "string",
+            "title": "Confirmation Token Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "payment_processor",
+          "confirmation_token_id"
+        ],
+        "title": "CustomerOrderPayConfirmationToken"
+      },
+      "CustomerOrderPayPaymentMethod": {
+        "properties": {
+          "billing_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Name",
+            "description": "The name of the customer that should appear on the invoice."
+          },
+          "billing_address": {
+            "$ref": "#/components/schemas/AddressInput",
+            "description": "The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id",
+            "description": "Tax ID for the billing address on a draft order. Set to null to remove it."
+          },
+          "discount_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Code",
+            "description": "Discount code to apply to the draft order. Set to null to remove it."
+          },
+          "payment_method_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Payment Method Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "payment_method_id"
+        ],
+        "title": "CustomerOrderPayPaymentMethod"
+      },
+      "CustomerOrderPayWithoutCredentials": {
+        "properties": {
+          "billing_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Name",
+            "description": "The name of the customer that should appear on the invoice."
+          },
+          "billing_address": {
+            "$ref": "#/components/schemas/AddressInput",
+            "description": "The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id",
+            "description": "Tax ID for the billing address on a draft order. Set to null to remove it."
+          },
+          "discount_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Code",
+            "description": "Discount code to apply to the draft order. Set to null to remove it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CustomerOrderPayWithoutCredentials",
+        "description": "Pay a zero-due order that needs no payment method for future charges."
       },
       "CustomerOrderProduct": {
         "properties": {
@@ -50507,7 +50963,31 @@
           },
           "billing_address": {
             "$ref": "#/components/schemas/AddressInput",
-            "description": "The address of the customer that should appear on the invoice. Address fields used for tax calculation cannot be updated."
+            "description": "The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id",
+            "description": "Tax ID for the billing address on a draft order. Set to null to remove it."
+          },
+          "discount_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Code",
+            "description": "Discount code to apply to the draft order. Set to null to remove it."
           }
         },
         "type": "object",
@@ -52190,6 +52670,21 @@
               "397a17aa-15cf-4cb4-9333-18040203cf98"
             ]
           },
+          "external_benefit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Benefit Id",
+            "description": "The external ID of the benefit concerned by this grant, if any. It stays the same across benefit versions.",
+            "examples": [
+              "premium_support"
+            ]
+          },
           "benefit_type": {
             "$ref": "#/components/schemas/BenefitType",
             "description": "The type of the benefit concerned by this grant.",
@@ -52240,6 +52735,7 @@
           "modified_at",
           "granted_at",
           "benefit_id",
+          "external_benefit_id",
           "benefit_type",
           "benefit_metadata",
           "properties"
@@ -52567,6 +53063,21 @@
               "d498a884-e2cd-4d3e-8002-f536468a8b22"
             ]
           },
+          "external_meter_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Meter Id",
+            "description": "The external ID of the meter, if any. It stays the same across meter versions.",
+            "examples": [
+              "tool_call"
+            ]
+          },
           "consumed_units": {
             "type": "number",
             "title": "Consumed Units",
@@ -52598,6 +53109,7 @@
           "created_at",
           "modified_at",
           "meter_id",
+          "external_meter_id",
           "consumed_units",
           "credited_units",
           "balance"
@@ -52824,6 +53336,21 @@
               "d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23"
             ]
           },
+          "external_product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Product Id",
+            "description": "The external ID of the subscribed product, if any. It stays the same across product versions.",
+            "examples": [
+              "pro_monthly"
+            ]
+          },
           "discount_id": {
             "anyOf": [
               {
@@ -52898,6 +53425,7 @@
           "started_at",
           "ends_at",
           "product_id",
+          "external_product_id",
           "discount_id",
           "seats",
           "units",
@@ -55180,15 +55708,6 @@
       },
       "DiscountFixedCreate": {
         "properties": {
-          "external_id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.",
-            "examples": [
-              "ext_1337"
-            ]
-          },
           "metadata": {
             "additionalProperties": {
               "anyOf": [
@@ -55430,21 +55949,6 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
-            "examples": [
-              "ext_1337"
-            ]
-          },
           "metadata": {
             "$ref": "#/components/schemas/MetadataOutputType"
           },
@@ -55551,7 +56055,6 @@
           "created_at",
           "modified_at",
           "id",
-          "external_id",
           "metadata",
           "name",
           "code",
@@ -55618,21 +56121,6 @@
             "format": "uuid4",
             "title": "Id",
             "description": "The ID of the object."
-          },
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
-            "examples": [
-              "ext_1337"
-            ]
           },
           "metadata": {
             "$ref": "#/components/schemas/MetadataOutputType"
@@ -55733,7 +56221,6 @@
           "created_at",
           "modified_at",
           "id",
-          "external_id",
           "metadata",
           "name",
           "code",
@@ -55802,21 +56289,6 @@
             "format": "uuid4",
             "title": "Id",
             "description": "The ID of the object."
-          },
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
-            "examples": [
-              "ext_1337"
-            ]
           },
           "metadata": {
             "$ref": "#/components/schemas/MetadataOutputType"
@@ -55925,7 +56397,6 @@
           "created_at",
           "modified_at",
           "id",
-          "external_id",
           "metadata",
           "name",
           "code",
@@ -55997,21 +56468,6 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
-            "examples": [
-              "ext_1337"
-            ]
-          },
           "metadata": {
             "$ref": "#/components/schemas/MetadataOutputType"
           },
@@ -56112,7 +56568,6 @@
           "created_at",
           "modified_at",
           "id",
-          "external_id",
           "metadata",
           "name",
           "code",
@@ -56127,15 +56582,6 @@
       },
       "DiscountPercentageCreate": {
         "properties": {
-          "external_id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.",
-            "examples": [
-              "ext_1337"
-            ]
-          },
           "metadata": {
             "additionalProperties": {
               "anyOf": [
@@ -56363,21 +56809,6 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
-            "examples": [
-              "ext_1337"
-            ]
-          },
           "metadata": {
             "$ref": "#/components/schemas/MetadataOutputType"
           },
@@ -56484,7 +56915,6 @@
           "created_at",
           "modified_at",
           "id",
-          "external_id",
           "metadata",
           "name",
           "code",
@@ -56545,21 +56975,6 @@
             "format": "uuid4",
             "title": "Id",
             "description": "The ID of the object."
-          },
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
-            "examples": [
-              "ext_1337"
-            ]
           },
           "metadata": {
             "$ref": "#/components/schemas/MetadataOutputType"
@@ -56660,7 +57075,6 @@
           "created_at",
           "modified_at",
           "id",
-          "external_id",
           "metadata",
           "name",
           "code",
@@ -56723,21 +57137,6 @@
             "format": "uuid4",
             "title": "Id",
             "description": "The ID of the object."
-          },
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
-            "examples": [
-              "ext_1337"
-            ]
           },
           "metadata": {
             "$ref": "#/components/schemas/MetadataOutputType"
@@ -56846,7 +57245,6 @@
           "created_at",
           "modified_at",
           "id",
-          "external_id",
           "metadata",
           "name",
           "code",
@@ -56912,21 +57310,6 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
-            "examples": [
-              "ext_1337"
-            ]
-          },
           "metadata": {
             "$ref": "#/components/schemas/MetadataOutputType"
           },
@@ -57027,7 +57410,6 @@
           "created_at",
           "modified_at",
           "id",
-          "external_id",
           "metadata",
           "name",
           "code",
@@ -57253,15 +57635,6 @@
       },
       "DiscountUpdate": {
         "properties": {
-          "external_id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
-            "title": "External Id",
-            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.",
-            "examples": [
-              "ext_1337"
-            ]
-          },
           "metadata": {
             "additionalProperties": {
               "anyOf": [
@@ -61074,52 +61447,42 @@
             "title": "Organization Id"
           },
           "activation_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid4"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "format": "uuid4",
             "title": "Activation Id"
           },
           "benefit_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid4",
-                "description": "The benefit ID."
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Benefit Id"
+            "type": "string",
+            "format": "uuid4",
+            "title": "Benefit Id",
+            "description": "The benefit ID."
+          },
+          "external_benefit_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "External Benefit Id",
+            "description": "The ID in your system of the benefit the license key must belong to. Matches every version of the benefit. Can't be combined with `benefit_id`.",
+            "examples": [
+              "ext_1337"
+            ]
           },
           "customer_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid4"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "format": "uuid4",
             "title": "Customer Id"
           },
+          "external_customer_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "External Customer Id",
+            "description": "The ID in your system of the customer the license key must belong to. Can't be combined with `customer_id`.",
+            "examples": [
+              "usr_1337"
+            ]
+          },
           "increment_usage": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
+            "minimum": 0.0,
             "title": "Increment Usage"
           },
           "conditions": {
@@ -62022,6 +62385,28 @@
           "pagination"
         ],
         "title": "ListResource[WebhookEndpoint]"
+      },
+      "ManualRetryLimitExceeded": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "ManualRetryLimitExceeded",
+            "title": "Error",
+            "examples": [
+              "ManualRetryLimitExceeded"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "ManualRetryLimitExceeded"
       },
       "Member": {
         "properties": {
@@ -65949,6 +66334,17 @@
               720
             ]
           },
+          "tax_behavior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxBehavior"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated."
+          },
           "total_amount": {
             "type": "integer",
             "title": "Total Amount",
@@ -66020,6 +66416,37 @@
                 "type": "null"
               }
             ]
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TaxIDFormat"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2,
+                "examples": [
+                  [
+                    "911144442",
+                    "us_ein"
+                  ],
+                  [
+                    "FR61954506077",
+                    "eu_vat"
+                  ]
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
           },
           "invoice_number": {
             "anyOf": [
@@ -66291,6 +66718,7 @@
           "discount_amount",
           "net_amount",
           "tax_amount",
+          "tax_behavior",
           "total_amount",
           "applied_balance_amount",
           "due_amount",
@@ -66300,6 +66728,7 @@
           "billing_reason",
           "billing_name",
           "billing_address",
+          "tax_id",
           "invoice_number",
           "is_invoice_generated",
           "receipt_number",
@@ -66364,7 +66793,10 @@
                 },
                 {
                   "type": "string",
-                  "format": "date-time"
+                  "format": "date-time",
+                  "examples": [
+                    "2026-01-01T00:00:00.000000Z"
+                  ]
                 },
                 {
                   "type": "null"
@@ -66420,6 +66852,58 @@
             "title": "Organization Id",
             "description": "The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization."
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency."
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`."
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units",
+            "description": "The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name."
+          },
           "customer_id": {
             "type": "string",
             "format": "uuid4",
@@ -66431,6 +66915,90 @@
             "format": "uuid4",
             "title": "Product Id",
             "description": "The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported."
+          }
+        },
+        "type": "object",
+        "required": [
+          "customer_id",
+          "product_id"
+        ],
+        "title": "OrderCreate",
+        "description": "Schema to create a draft order for an off-session charge."
+      },
+      "OrderCreateExternal": {
+        "properties": {
+          "custom_field_data": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "format": "date-time",
+                  "examples": [
+                    "2026-01-01T00:00:00.000000Z"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Custom Field Data",
+            "description": "Key-value object storing custom field values."
+          },
+          "metadata": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500,
+                  "minLength": 1
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "propertyNames": {
+              "maxLength": 40,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 50,
+            "title": "Metadata",
+            "description": "Key-value object allowing you to store additional information.\n\nThe key must be a string with a maximum length of **40 characters**.\nThe value must be either:\n\n* A string with a maximum length of **500 characters**\n* An integer\n* A floating-point number\n* A boolean\n\nYou can store up to **50 key-value pairs**."
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4",
+                "description": "The organization ID.",
+                "examples": [
+                  "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id",
+            "description": "The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization."
           },
           "currency": {
             "anyOf": [
@@ -66483,15 +67051,338 @@
             ],
             "title": "Description",
             "description": "A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name."
+          },
+          "external_customer_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "External Customer Id",
+            "description": "The ID of the customer in your system the order is for. Must belong to the order's organization.",
+            "examples": [
+              "usr_1337"
+            ]
+          },
+          "external_product_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "External Product Id",
+            "description": "The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.",
+            "examples": [
+              "ext_1337"
+            ]
           }
         },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "external_customer_id",
+          "external_product_id"
+        ],
+        "title": "OrderCreateExternal",
+        "description": "Schema to create a draft order for an off-session charge,\nreferencing the customer and product by their external IDs."
+      },
+      "OrderCreateExternalCustomer": {
+        "properties": {
+          "custom_field_data": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "format": "date-time",
+                  "examples": [
+                    "2026-01-01T00:00:00.000000Z"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Custom Field Data",
+            "description": "Key-value object storing custom field values."
+          },
+          "metadata": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500,
+                  "minLength": 1
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "propertyNames": {
+              "maxLength": 40,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 50,
+            "title": "Metadata",
+            "description": "Key-value object allowing you to store additional information.\n\nThe key must be a string with a maximum length of **40 characters**.\nThe value must be either:\n\n* A string with a maximum length of **500 characters**\n* An integer\n* A floating-point number\n* A boolean\n\nYou can store up to **50 key-value pairs**."
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4",
+                "description": "The organization ID.",
+                "examples": [
+                  "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id",
+            "description": "The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization."
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency."
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`."
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units",
+            "description": "The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name."
+          },
+          "external_customer_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "External Customer Id",
+            "description": "The ID of the customer in your system the order is for. Must belong to the order's organization.",
+            "examples": [
+              "usr_1337"
+            ]
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Product Id",
+            "description": "The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "external_customer_id",
+          "product_id"
+        ],
+        "title": "OrderCreateExternalCustomer",
+        "description": "Schema to create a draft order for an off-session charge,\nreferencing the customer by its external ID."
+      },
+      "OrderCreateExternalProduct": {
+        "properties": {
+          "custom_field_data": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "format": "date-time",
+                  "examples": [
+                    "2026-01-01T00:00:00.000000Z"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Custom Field Data",
+            "description": "Key-value object storing custom field values."
+          },
+          "metadata": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500,
+                  "minLength": 1
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "propertyNames": {
+              "maxLength": 40,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 50,
+            "title": "Metadata",
+            "description": "Key-value object allowing you to store additional information.\n\nThe key must be a string with a maximum length of **40 characters**.\nThe value must be either:\n\n* A string with a maximum length of **500 characters**\n* An integer\n* A floating-point number\n* A boolean\n\nYou can store up to **50 key-value pairs**."
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4",
+                "description": "The organization ID.",
+                "examples": [
+                  "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id",
+            "description": "The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization."
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency."
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`."
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units",
+            "description": "The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name."
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Customer Id",
+            "description": "The ID of the customer the order is for. Must belong to the order's organization."
+          },
+          "external_product_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "External Product Id",
+            "description": "The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.",
+            "examples": [
+              "ext_1337"
+            ]
+          }
+        },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "customer_id",
-          "product_id"
+          "external_product_id"
         ],
-        "title": "OrderCreate",
-        "description": "Schema to create a draft order for an off-session charge."
+        "title": "OrderCreateExternalProduct",
+        "description": "Schema to create a draft order for an off-session charge,\nreferencing the product by its external ID."
       },
       "OrderCustomer": {
         "properties": {
@@ -66974,6 +67865,28 @@
           "detail"
         ],
         "title": "OrderNotEligibleForInvoice"
+      },
+      "OrderNotEligibleForRetry": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "OrderNotEligibleForRetry",
+            "title": "Error",
+            "examples": [
+              "OrderNotEligibleForRetry"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "OrderNotEligibleForRetry"
       },
       "OrderPaidEvent": {
         "properties": {
@@ -68153,7 +69066,31 @@
           },
           "billing_address": {
             "$ref": "#/components/schemas/AddressInput",
-            "description": "The address of the customer that should appear on the invoice. Address fields used for tax calculation cannot be updated."
+            "description": "The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id",
+            "description": "Tax ID for the billing address on a draft order. Set to null to remove it."
+          },
+          "discount_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Code",
+            "description": "Discount code to apply to the draft order. Set to null to remove it."
           }
         },
         "type": "object",
@@ -70340,12 +71277,6 @@
             "title": "Reducer Billing Enabled",
             "description": "If this organization's metered usage is billed from the reducer instead of the legacy billing entries.",
             "default": false
-          },
-          "lemon_squeezy_migration_enabled": {
-            "type": "boolean",
-            "title": "Lemon Squeezy Migration Enabled",
-            "description": "If this organization can migrate its billing from Lemon Squeezy to Polar.",
-            "default": false
           }
         },
         "type": "object",
@@ -71254,6 +72185,28 @@
           "detail"
         ],
         "title": "PaymentActionRequired"
+      },
+      "PaymentAlreadyInProgress": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "PaymentAlreadyInProgress",
+            "title": "Error",
+            "examples": [
+              "PaymentAlreadyInProgress"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "PaymentAlreadyInProgress"
       },
       "PaymentError": {
         "properties": {
@@ -76504,14 +77457,7 @@
             ]
           },
           "currency": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PresentmentCurrency"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "$ref": "#/components/schemas/PresentmentCurrency",
             "description": "The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."
           },
           "customer_id": {
@@ -76531,6 +77477,85 @@
         ],
         "title": "SubscriptionCreateCustomer",
         "description": "Create a subscription for an existing customer."
+      },
+      "SubscriptionCreateExternal": {
+        "properties": {
+          "metadata": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500,
+                  "minLength": 1
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "propertyNames": {
+              "maxLength": 40,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 50,
+            "title": "Metadata",
+            "description": "Key-value object allowing you to store additional information.\n\nThe key must be a string with a maximum length of **40 characters**.\nThe value must be either:\n\n* A string with a maximum length of **500 characters**\n* An integer\n* A floating-point number\n* A boolean\n\nYou can store up to **50 key-value pairs**."
+          },
+          "external_customer_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "External Customer Id",
+            "description": "The ID of the customer in your system to create the subscription for. It must already exist in Polar.",
+            "examples": [
+              "usr_1337"
+            ]
+          },
+          "external_product_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "External Product Id",
+            "description": "The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.",
+            "examples": [
+              "ext_1337"
+            ]
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4",
+                "description": "The organization ID.",
+                "examples": [
+                  "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id",
+            "description": "The ID of the organization owning the customer and product. **Required unless your credential identifies one organization.** Omit this field when using an organization token."
+          },
+          "currency": {
+            "$ref": "#/components/schemas/PresentmentCurrency",
+            "description": "The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "external_customer_id",
+          "external_product_id"
+        ],
+        "title": "SubscriptionCreateExternal",
+        "description": "Create a subscription using external IDs for the customer and the product."
       },
       "SubscriptionCreateExternalCustomer": {
         "properties": {
@@ -76572,14 +77597,7 @@
             ]
           },
           "currency": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PresentmentCurrency"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "$ref": "#/components/schemas/PresentmentCurrency",
             "description": "The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."
           },
           "external_customer_id": {
@@ -79485,6 +80503,15 @@
               "d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23"
             ]
           },
+          "external_product_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "External Product Id",
+            "description": "Update subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`.",
+            "examples": [
+              "ext_1337"
+            ]
+          },
           "proration_behavior": {
             "anyOf": [
               {
@@ -82159,6 +83186,90 @@
         "title": "WebhookDiscountUpdatedPayload",
         "description": "Sent when a discount is updated.\n\n**Discord & Slack support:** Basic"
       },
+      "WebhookDisputeCreatedPayload": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id",
+            "description": "The ID of the event. Use it to discard duplicate deliveries."
+          },
+          "type": {
+            "type": "string",
+            "const": "dispute.created",
+            "title": "Type",
+            "examples": [
+              "dispute.created"
+            ]
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Dispute"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "timestamp",
+          "api_version",
+          "data"
+        ],
+        "title": "WebhookDisputeCreatedPayload",
+        "description": "Sent when a dispute is opened on a payment.\n\n**Discord & Slack support:** Basic"
+      },
+      "WebhookDisputeUpdatedPayload": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id",
+            "description": "The ID of the event. Use it to discard duplicate deliveries."
+          },
+          "type": {
+            "type": "string",
+            "const": "dispute.updated",
+            "title": "Type",
+            "examples": [
+              "dispute.updated"
+            ]
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Dispute"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "timestamp",
+          "api_version",
+          "data"
+        ],
+        "title": "WebhookDisputeUpdatedPayload",
+        "description": "Sent when the status of a dispute changes.\n\n**Discord & Slack support:** Basic"
+      },
       "WebhookEndpoint": {
         "properties": {
           "external_id": {
@@ -82571,6 +83682,8 @@
           "subscription.migrated",
           "refund.created",
           "refund.updated",
+          "dispute.created",
+          "dispute.updated",
           "product.created",
           "product.updated",
           "discount.created",

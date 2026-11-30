@@ -15,6 +15,7 @@ from polar.enums import TaxBehavior
 from polar.kit.address import Address
 from polar.kit.currency import PresentmentCurrency
 from polar.models.merchant_migration_record import MerchantMigrationRecordType
+from polar.product.schemas import PRODUCT_NAME_MAX_LENGTH
 from polar.tax.tax_id import TaxID, TaxIDFormat
 
 
@@ -47,6 +48,7 @@ class CanonicalPaymentMethodType(StrEnum):
     sepa_debit = "sepa_debit"
     bacs_debit = "bacs_debit"
     link = "link"
+    paypal = "paypal"
     other = "other"
 
     @property
@@ -57,6 +59,7 @@ class CanonicalPaymentMethodType(StrEnum):
             CanonicalPaymentMethodType.sepa_debit,
             CanonicalPaymentMethodType.bacs_debit,
             CanonicalPaymentMethodType.link,
+            CanonicalPaymentMethodType.paypal,
             CanonicalPaymentMethodType.other,
         }
 
@@ -74,6 +77,35 @@ class CanonicalPaymentMethod:
     billing_country: str | None = None
     # Card issuer country (`card.country`). Weaker than billing_country; hint only.
     card_country: str | None = None
+
+
+class PaymentMethodAssessment(StrEnum):
+    """What the source says about charging a subscription's method on Polar,
+    before any card has been copied."""
+
+    copyable = "copyable"
+    # India requires an issuer mandate for recurring charges, and it stays
+    # with the source account: the card copies but its renewals decline.
+    india_card = "india_card"
+    paypal = "paypal"
+    not_copyable = "not_copyable"
+    missing = "missing"
+
+
+def assess_payment_method(
+    payment_method: CanonicalPaymentMethod | None,
+) -> PaymentMethodAssessment:
+    if payment_method is None:
+        return PaymentMethodAssessment.missing
+    if payment_method.type == CanonicalPaymentMethodType.paypal:
+        return PaymentMethodAssessment.paypal
+    if payment_method.type.requires_reentry:
+        return PaymentMethodAssessment.not_copyable
+    # The issuer country decides; sources that don't expose it leave the
+    # cardholder's country as the closest signal.
+    if (payment_method.card_country or payment_method.billing_country) == "IN":
+        return PaymentMethodAssessment.india_card
+    return PaymentMethodAssessment.copyable
 
 
 @dataclass
@@ -247,6 +279,9 @@ class CanonicalSubscription:
     # Set on a two-item subscription when the second item reads as an add-on.
     # ``price_source_id`` and the fields above then describe the plan.
     add_on: CanonicalSubscriptionAddOn | None = None
+    # Lemon Squeezy: the order item that started it, which its license key
+    # belongs to. The key itself is read at cutover, never staged.
+    order_item_source_id: str | None = None
 
     type = MerchantMigrationRecordType.subscription
 
@@ -304,6 +339,78 @@ class CanonicalDiscount:
     product_source_ids: list[str] = field(default_factory=list)
 
     type = MerchantMigrationRecordType.discount
+
+
+CanonicalBenefitType = Literal["license_keys", "downloadables", "custom"]
+
+
+@dataclass
+class CanonicalBenefitFile:
+    source_id: str
+    name: str
+    size: int
+
+
+@dataclass
+class CanonicalBenefitLink:
+    title: str
+    url: str
+
+
+@dataclass
+class CanonicalLicenseKeySettings:
+    activation_limit: int | None
+    # Both None when keys never expire.
+    expires_ttl: int | None
+    expires_timeframe: Literal["day", "month", "year"] | None
+
+
+@dataclass
+class CanonicalBenefit:
+    """Access a source product gives, offered to become a Polar benefit.
+
+    Not staged on the ledger: it's read from the source when the merchant sets
+    benefits up. ``source_id`` is stable across reads, so a retry finds the
+    benefit it already created."""
+
+    source_id: str
+    type: CanonicalBenefitType
+    description: str
+    product_source_ids: list[str]
+    license_keys: CanonicalLicenseKeySettings | None = None
+    files: list[CanonicalBenefitFile] = field(default_factory=list)
+    links: list[CanonicalBenefitLink] = field(default_factory=list)
+    # Buyers of a one-time product have it on the source.
+    for_one_time: bool = False
+
+
+@dataclass
+class CanonicalLicenseKeyActivation:
+    """A device the key is activated on. Its id is a UUID4, so Polar keeps it
+    and the device's saved id validates on Polar as is."""
+
+    id: str
+    label: str
+
+
+@dataclass
+class CanonicalLicenseKey:
+    key: str
+    activations: list[CanonicalLicenseKeyActivation] = field(default_factory=list)
+    expires_at: datetime | None = None
+
+
+@dataclass
+class CanonicalPurchase:
+    """A paid one-time purchase whose buyer keeps the product's benefits."""
+
+    source_id: str
+    product_source_id: str
+    email: str
+    name: str | None
+    license_key: CanonicalLicenseKey | None
+    # The buyer's key was disabled or has expired: they don't get one on Polar.
+    license_key_disabled: bool = False
 
 
 @dataclass
@@ -453,6 +560,10 @@ def discount_started_at_for(
     if subscription.discount_source_ids[:1] == [source_id]:
         return subscription.discount_started_at
     return None
+
+
+def polar_product_name(name: str) -> str:
+    return name.strip()[:PRODUCT_NAME_MAX_LENGTH].rstrip()
 
 
 def polar_discount_code(raw: str | None) -> str | None:
@@ -633,6 +744,7 @@ def deserialize(
                 )
                 if add_on is not None
                 else None,
+                order_item_source_id=data.get("order_item_source_id"),
             )
         case MerchantMigrationRecordType.discount:
             return CanonicalDiscount(

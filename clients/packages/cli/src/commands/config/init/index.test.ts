@@ -38,7 +38,7 @@ const live: ActiveOrganization = {
   environment: 'production',
 }
 
-const INSTALL = ['pnpm', 'add', '@polar-sh/polar']
+const INSTALL = ['pnpm', 'add', '@polar-sh/config']
 
 const claude: ClientStatus = {
   client: 'claude-code',
@@ -96,6 +96,7 @@ const run = async (
       Effect.provideService(
         BillingConfig,
         BillingConfig.of({
+          reset: () => Effect.die('unused'),
           generate: () => Effect.die('unused'),
           load: () => Effect.die('unused'),
           plan: () => Effect.die('unused'),
@@ -140,6 +141,7 @@ const run = async (
         AgentSetup.of({
           callingAgent: setup.caller,
           detect: () => Effect.succeed(setup.agents ?? []),
+          settle: () => Effect.die('unused'),
           setUp: () => Effect.die('unused'),
           skills: () => Effect.die('unused'),
           installSkills: () => Effect.die('unused'),
@@ -209,13 +211,13 @@ describe('polar config init', () => {
     expect(output).toContain(
       '✔ Your billing config is ready\n    Nice work, your billing now lives in code',
     )
-    expect(output).toMatch(/Package {7}@polar-sh\/polar installed/)
+    expect(output).toMatch(/Package {7}@polar-sh\/config installed/)
     expect(output).not.toContain('Install the config package')
     expect(output).toMatch(
       /2 {2}Add your meters, benefits and products +polar\.config\.ts/,
     )
-    expect(output).toContain('polar config plan')
-    expect(output).toContain('polar config apply')
+    expect(output).toContain('polar config validate')
+    expect(output).toContain('polar config draft')
   })
 
   test('says what it read from the catalog', async () => {
@@ -237,17 +239,17 @@ describe('polar config init', () => {
   test('keeps the install command in the next steps when it fails or is skipped', async () => {
     const failed = await run([], {}, { install: INSTALL, installs: false })
     expect(failed.output).toContain(
-      '✖ Installing @polar-sh/polar\n    pnpm add @polar-sh/polar',
+      '✖ Installing @polar-sh/config\n    pnpm add @polar-sh/config',
     )
     expect(failed.output).toContain('ERR_PNPM_FETCH_404')
     expect(failed.output).toContain(
-      'Install the config package: pnpm add @polar-sh/polar',
+      'Install the config package: pnpm add @polar-sh/config',
     )
 
     const skipped = await run(['--skip-install'], {}, { install: INSTALL })
     expect(skipped.installed).toEqual([])
     expect(skipped.output).toContain(
-      'Install the config package: pnpm add @polar-sh/polar',
+      'Install the config package: pnpm add @polar-sh/config',
     )
   })
 
@@ -381,7 +383,7 @@ describe('polar config init', () => {
 
     expect(terminal).not.toContain('Which format should the config be in?')
     expect(terminal).not.toContain('Where do you want to start?')
-    expect(terminal).toContain('Install @polar-sh/polar with')
+    expect(terminal).toContain('Install @polar-sh/config with')
     expect(output.replace(/\r/g, '')).toContain('now?\n    Yes\n')
     expect(installed).toHaveLength(1)
   })
@@ -458,8 +460,8 @@ describe('polar config init', () => {
     const { output } = await run(['billing/polar.config.ts', '--json'])
 
     expect(JSON.parse(output).next.slice(-2)).toEqual([
-      'polar config plan billing/polar.config.ts',
-      'polar config apply billing/polar.config.ts',
+      'polar config validate billing/polar.config.ts',
+      'polar config draft billing/polar.config.ts',
     ])
   })
 
@@ -481,12 +483,12 @@ describe('polar config init', () => {
       keyed: [],
       skipped: [],
       already_enabled: false,
-      install: { command: 'pnpm add @polar-sh/polar', status: 'installed' },
+      install: { command: 'pnpm add @polar-sh/config', status: 'installed' },
       organization: acme,
       next: [
         'Describe your meters, benefits and products in polar.config.ts',
-        'polar config plan',
-        'polar config apply',
+        'polar config validate',
+        'polar config draft',
       ],
     })
   })
@@ -505,7 +507,7 @@ describe('polar config init', () => {
     )
     expect(output).not.toContain('Review its plan')
     expect(output).toMatch(
-      /1 {2}Read the docs +https:\/\/polar\.sh\/docs\/integrate\/cli\/config/,
+      /1 {2}Read the docs[\s│]+https:\/\/polar\.sh\/docs\/integrate\/cli\/config/,
     )
     expect(output).toContain('Option 2  Do it yourself')
   })
@@ -541,9 +543,9 @@ describe('polar config init', () => {
     expect(result.next).toEqual([
       "If you don't have the polar-config skill, run polar agent setup --skills project and read .agents/skills/polar-config/SKILL.md. It sets up Polar for this agent and adds the Polar skills to this project, so tell the user before you run it.",
       "Write the meters, benefits and products into polar.config.ts from this app's pricing. Ask the user for any price you cannot find, never invent one.",
-      'Run polar config plan --json and fix every error it reports in the file.',
+      'Run polar config validate --json and fix every error it reports in the file.',
       'Tell the user what would change and wait for their go-ahead.',
-      'Run polar config apply --confirm. If it saves a draft, ask before running polar config publish --confirm.',
+      'Run polar config draft --confirm. If it saves a draft, ask before running polar config publish --confirm.',
     ])
   })
 
@@ -557,8 +559,8 @@ describe('polar config init', () => {
     const result = JSON.parse(output)
     expect(result.org).toBe('org-2')
     expect(result.next.slice(-2)).toEqual([
-      'polar config plan --org org-2',
-      'polar config apply --org org-2',
+      'polar config validate --org org-2',
+      'polar config draft --org org-2',
     ])
   })
 
@@ -771,7 +773,7 @@ describe('polar config init', () => {
       )
 
       expect(JSON.parse(output).next.slice(1, 3)).toEqual([
-        'polar.config.ts matches the catalog on Polar, so the config is set up. If the user asked for no change, run polar config plan to confirm nothing would change, tell them it is ready and stop.',
+        'polar.config.ts matches the catalog on Polar, so the config is set up. If the user asked for no change, run polar config validate to confirm nothing would change, tell them it is ready and stop.',
         'Otherwise make their change in polar.config.ts. Ask the user for any price you cannot find, never invent one.',
       ])
     })

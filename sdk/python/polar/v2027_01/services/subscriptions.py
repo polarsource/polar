@@ -23,6 +23,7 @@ from polar.v2027_01.inputs import (
     MetadataQuery,
     SubscriptionCancel,
     SubscriptionCreateCustomer,
+    SubscriptionCreateExternal,
     SubscriptionCreateExternalCustomer,
     SubscriptionPause,
     SubscriptionResume,
@@ -64,6 +65,7 @@ class SubscriptionsSync(SyncServiceBase):
         canceled_at_before: str | None = None,
         started_after: str | None = None,
         started_before: str | None = None,
+        query: str | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[SubscriptionSortProperty] | None = ["-started_at"],
@@ -91,6 +93,7 @@ class SubscriptionsSync(SyncServiceBase):
             canceled_at_before: Filter by cancellation date (before or equal to).
             started_after: Only include subscriptions started after this date.
             started_before: Only include subscriptions started before this date.
+            query: Filter by customer name, email or external ID, or a subscription or customer ID.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -124,6 +127,7 @@ class SubscriptionsSync(SyncServiceBase):
                 "canceled_at_before": canceled_at_before,
                 "started_after": started_after,
                 "started_before": started_before,
+                "query": query,
                 "page": page,
                 "limit": limit,
                 "sorting": sorting,
@@ -157,6 +161,7 @@ class SubscriptionsSync(SyncServiceBase):
         canceled_at_before: str | None = None,
         started_after: str | None = None,
         started_before: str | None = None,
+        query: str | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[SubscriptionSortProperty] | None = ["-started_at"],
@@ -184,6 +189,7 @@ class SubscriptionsSync(SyncServiceBase):
             canceled_at_before: Filter by cancellation date (before or equal to).
             started_after: Only include subscriptions started after this date.
             started_before: Only include subscriptions started before this date.
+            query: Filter by customer name, email or external ID, or a subscription or customer ID.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -217,6 +223,7 @@ class SubscriptionsSync(SyncServiceBase):
                 canceled_at_before=canceled_at_before,
                 started_after=started_after,
                 started_before=started_before,
+                query=query,
                 page=page,
                 limit=limit,
                 sorting=sorting,
@@ -247,6 +254,15 @@ class SubscriptionsSync(SyncServiceBase):
         **kwargs: typing.Unpack[SubscriptionCreateExternalCustomer],
     ) -> Subscription: ...
 
+    @typing.overload
+    def create(
+        self,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[SubscriptionCreateExternal],
+    ) -> Subscription: ...
+
     def create(
         self,
         *,
@@ -260,6 +276,9 @@ class SubscriptionsSync(SyncServiceBase):
         Supports free products and paid products with a trial that does not require
         upfront payment setup. Paid subscriptions start with the product's configured
         trial period. For other paid products, use the checkout flow.
+
+        Reference the customer by Polar ID or external ID. Reference the product by
+        Polar ID, or by external ID together with an external customer ID.
 
         No initial order will be created and no confirmation email will be sent.
 
@@ -544,6 +563,7 @@ class SubscriptionsAsync(AsyncServiceBase):
         canceled_at_before: str | None = None,
         started_after: str | None = None,
         started_before: str | None = None,
+        query: str | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[SubscriptionSortProperty] | None = ["-started_at"],
@@ -571,6 +591,7 @@ class SubscriptionsAsync(AsyncServiceBase):
             canceled_at_before: Filter by cancellation date (before or equal to).
             started_after: Only include subscriptions started after this date.
             started_before: Only include subscriptions started before this date.
+            query: Filter by customer name, email or external ID, or a subscription or customer ID.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -604,6 +625,7 @@ class SubscriptionsAsync(AsyncServiceBase):
                 "canceled_at_before": canceled_at_before,
                 "started_after": started_after,
                 "started_before": started_before,
+                "query": query,
                 "page": page,
                 "limit": limit,
                 "sorting": sorting,
@@ -637,6 +659,7 @@ class SubscriptionsAsync(AsyncServiceBase):
         canceled_at_before: str | None = None,
         started_after: str | None = None,
         started_before: str | None = None,
+        query: str | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[SubscriptionSortProperty] | None = ["-started_at"],
@@ -664,6 +687,7 @@ class SubscriptionsAsync(AsyncServiceBase):
             canceled_at_before: Filter by cancellation date (before or equal to).
             started_after: Only include subscriptions started after this date.
             started_before: Only include subscriptions started before this date.
+            query: Filter by customer name, email or external ID, or a subscription or customer ID.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -697,6 +721,7 @@ class SubscriptionsAsync(AsyncServiceBase):
                 canceled_at_before=canceled_at_before,
                 started_after=started_after,
                 started_before=started_before,
+                query=query,
                 page=page,
                 limit=limit,
                 sorting=sorting,
@@ -728,6 +753,15 @@ class SubscriptionsAsync(AsyncServiceBase):
         **kwargs: typing.Unpack[SubscriptionCreateExternalCustomer],
     ) -> Subscription: ...
 
+    @typing.overload
+    async def create(
+        self,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[SubscriptionCreateExternal],
+    ) -> Subscription: ...
+
     async def create(
         self,
         *,
@@ -741,6 +775,9 @@ class SubscriptionsAsync(AsyncServiceBase):
         Supports free products and paid products with a trial that does not require
         upfront payment setup. Paid subscriptions start with the product's configured
         trial period. For other paid products, use the checkout flow.
+
+        Reference the customer by Polar ID or external ID. Reference the product by
+        Polar ID, or by external ID together with an external customer ID.
 
         No initial order will be created and no confirmation email will be sent.
 

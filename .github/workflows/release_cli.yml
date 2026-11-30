@@ -73,7 +73,7 @@ jobs:
           bun-version-file: clients/packages/cli/package.json
 
       - run: pnpm --dir clients install --filter @polar-sh/cli... --frozen-lockfile --ignore-scripts
-      - run: pnpm --dir clients --filter @polar-sh/polar build
+      - run: pnpm --dir clients --filter @polar-sh/config build
       - run: pnpm --dir clients --filter @polar-sh/cli exec effect-tsgo patch
       - run: pnpm --dir clients --filter @polar-sh/cli format:check
       - run: pnpm --dir clients --filter @polar-sh/cli lint
@@ -132,7 +132,7 @@ jobs:
           bun-version-file: clients/packages/cli/package.json
 
       - run: pnpm --dir ../.. install --filter @polar-sh/cli... --frozen-lockfile --ignore-scripts
-      - run: pnpm --dir ../.. --filter @polar-sh/polar build
+      - run: pnpm --dir ../.. --filter @polar-sh/config build
 
       - name: Validate macOS signing configuration
         if: matrix.sign
@@ -160,7 +160,7 @@ jobs:
 
       - name: Build binary
         shell: bash
-        run: bun build ./src/cli.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --define POLAR_CLI_BUILD='"release"' --target=${{ matrix.target }} --outfile polar
+        run: bun build ./src/cli.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-autoload-package-json --compile-autoload-tsconfig --define POLAR_CLI_BUILD='"release"' --target=${{ matrix.target }} --outfile polar
 
       - name: Sign macOS binary
         if: matrix.sign
@@ -190,6 +190,12 @@ jobs:
         env:
           POLAR_CLI_TELEMETRY_OPTOUT: '1'
         run: ./polar --version
+
+      - name: Smoke test loading a config with imports
+        shell: bash
+        env:
+          POLAR_CLI_TELEMETRY_OPTOUT: '1'
+        run: bash scripts/smoke-binary.sh polar${{ runner.os == 'Windows' && '.exe' || '' }}
 
       - name: Package Windows binary
         if: runner.os == 'Windows'

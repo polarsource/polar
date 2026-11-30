@@ -9,6 +9,7 @@ import {
 import { plural } from '@/utils/billing-config/problems'
 import { output } from '@/utils/command'
 import { configFile as file } from '@/utils/flags'
+import { fileStatusUsage } from '@/utils/billing-config/usage'
 import * as ui from '@/utils/ui'
 
 const CHOICES = GENERATED_LANGUAGES.map(
@@ -133,15 +134,18 @@ export const generate = Command.make('generate', {
         } satisfies GenerateOutput
       }),
     render,
-    failed: (result) =>
-      result.status === 'outdated' || result.status === 'missing'
-        ? new BillingConfigError({
-            message:
-              result.status === 'missing'
-                ? `${result.file} has not been generated`
-                : `${result.file} is out of date`,
-            hint: `Run ${result.command} and commit the result.`,
-          })
-        : undefined,
+    failed: (result) => {
+      if (result.status !== 'outdated' && result.status !== 'missing') {
+        return undefined
+      }
+      return new BillingConfigError({
+        message:
+          result.status === 'missing'
+            ? `${result.file} has not been generated`
+            : `${result.file} is out of date`,
+        hint: `Run ${result.command} and commit the result.`,
+      })
+    },
+    telemetry: ({ config, status }) => fileStatusUsage(config, status),
   }),
 )

@@ -10838,7 +10838,7 @@ export interface CustomerOrderUpdate {
    */
   billing_name?: string | null;
   /**
-   * The address of the customer that should appear on the invoice. Address fields used for tax calculation cannot be updated.
+   * The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders.
    */
   billing_address?: AddressInput | null;
 }
@@ -17418,14 +17418,6 @@ You can store up to **50 key-value pairs**.
    */
   organization_id?: string | null;
   /**
-   * The ID of the customer the order is for. Must belong to the order's organization.
-   */
-  customer_id: string;
-  /**
-   * The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
-   */
-  product_id: string;
-  /**
    * The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency.
    */
   currency?: string | null;
@@ -17441,6 +17433,14 @@ You can store up to **50 key-value pairs**.
    * A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name.
    */
   description?: string | null;
+  /**
+   * The ID of the customer the order is for. Must belong to the order's organization.
+   */
+  customer_id: string;
+  /**
+   * The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
+   */
+  product_id: string;
 }
 
 /**
@@ -18122,7 +18122,7 @@ export interface OrderUpdate {
    */
   billing_name?: string | null;
   /**
-   * The address of the customer that should appear on the invoice. Address fields used for tax calculation cannot be updated.
+   * The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders.
    */
   billing_address?: AddressInput | null;
 }

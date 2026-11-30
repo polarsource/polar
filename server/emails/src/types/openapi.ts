@@ -1713,6 +1713,8 @@ export interface components {
        * @example 720
        */
       tax_amount: number
+      /** @description Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated. */
+      tax_behavior: components['schemas']['TaxBehavior'] | null
       /**
        * Total Amount
        * @description Amount in cents, after discounts and taxes.
@@ -1755,6 +1757,8 @@ export interface components {
        */
       billing_name: string | null
       billing_address: components['schemas']['Address'] | null
+      /** Tax Id */
+      tax_id: [string, components['schemas']['TaxIDFormat']] | null
       /**
        * Invoice Number
        * @description The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize.
@@ -2488,12 +2492,6 @@ export interface components {
        * @default false
        */
       reducer_billing_enabled: boolean
-      /**
-       * Lemon Squeezy Migration Enabled
-       * @description If this organization can migrate its billing from Lemon Squeezy to Polar.
-       * @default false
-       */
-      lemon_squeezy_migration_enabled: boolean
     }
     /** OrganizationInviteEmail */
     OrganizationInviteEmail: {
@@ -3535,6 +3533,90 @@ export interface components {
      * @enum {string}
      */
     TaxBehaviorOption: 'location' | 'inclusive' | 'exclusive'
+    /**
+     * TaxIDFormat
+     * @description List of supported tax ID formats.
+     *
+     *     Ref: https://docs.stripe.com/billing/customer/tax-ids#supported-tax-id
+     * @enum {string}
+     */
+    TaxIDFormat:
+      | 'ad_nrt'
+      | 'ae_trn'
+      | 'ar_cuit'
+      | 'au_abn'
+      | 'au_arn'
+      | 'bg_uic'
+      | 'bh_vat'
+      | 'bo_tin'
+      | 'br_cnpj'
+      | 'br_cpf'
+      | 'ca_bn'
+      | 'ca_gst_hst'
+      | 'ca_pst_bc'
+      | 'ca_pst_mb'
+      | 'ca_pst_sk'
+      | 'ca_qst'
+      | 'ch_uid'
+      | 'ch_vat'
+      | 'cl_tin'
+      | 'cn_tin'
+      | 'co_nit'
+      | 'cr_tin'
+      | 'de_stn'
+      | 'do_rcn'
+      | 'ec_ruc'
+      | 'eg_tin'
+      | 'es_cif'
+      | 'eu_oss_vat'
+      | 'eu_vat'
+      | 'gb_vat'
+      | 'ge_vat'
+      | 'hk_br'
+      | 'hr_oib'
+      | 'hu_tin'
+      | 'id_npwp'
+      | 'il_vat'
+      | 'in_gst'
+      | 'is_vat'
+      | 'jp_cn'
+      | 'jp_rn'
+      | 'jp_trn'
+      | 'ke_pin'
+      | 'kr_brn'
+      | 'kz_bin'
+      | 'li_uid'
+      | 'mk_vat'
+      | 'mx_rfc'
+      | 'my_frp'
+      | 'my_itn'
+      | 'my_sst'
+      | 'ng_tin'
+      | 'no_vat'
+      | 'no_voec'
+      | 'nz_gst'
+      | 'om_vat'
+      | 'pe_ruc'
+      | 'ph_tin'
+      | 'ro_tin'
+      | 'rs_pib'
+      | 'ru_inn'
+      | 'ru_kpp'
+      | 'sa_vat'
+      | 'sg_gst'
+      | 'sg_uen'
+      | 'si_tin'
+      | 'sv_nit'
+      | 'th_vat'
+      | 'tr_tin'
+      | 'tw_vat'
+      | 'ua_vat'
+      | 'us_ein'
+      | 'uy_ruc'
+      | 've_rif'
+      | 'vn_tin'
+      | 'za_vat'
+      | 'mu_tan'
     /**
      * TrialInterval
      * @enum {string}

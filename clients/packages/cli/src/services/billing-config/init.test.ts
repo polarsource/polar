@@ -126,12 +126,12 @@ describe('init', () => {
       imported: { meters: 0, benefits: 0, products: 0 },
       keyed: [],
       skipped: [],
-      install: ['npm', 'install', '@polar-sh/polar'],
+      install: ['npm', 'install', '@polar-sh/config'],
       installDirectory: directory,
       already_enabled: false,
     })
     expect(await read('polar.config.ts')).toContain(
-      "import { defineConfig } from '@polar-sh/polar'",
+      "import { defineConfig } from '@polar-sh/config'",
     )
     expect(api.requests[0]!.headers.get('Polar-Organization')).toBe('org-1')
   })
@@ -167,11 +167,18 @@ describe('init', () => {
     await expect(read('polar.config.json')).rejects.toThrow()
   })
 
-  test('writes nothing when the organization has benefits or products config cannot manage', async () => {
-    const detail =
-      'Config can only manage feature flag and meter credit benefits, and products with fixed, metered, seat-based or unit-based prices. Unsupported: benefit Priority support, product Tip jar.'
+  test.each([
+    [
+      'ConfigUnsupportedResources',
+      'Config can only manage feature flag and meter credit benefits, and products with fixed, metered, seat-based or unit-based prices. Unsupported: benefit Priority support, product Tip jar.',
+    ],
+    [
+      'ConfigTooManyResources',
+      'This organization has 130 products. A config holds at most 100 products. Remove or archive the ones you no longer use, then try again.',
+    ],
+  ])('writes nothing when the server refuses with %s', async (name, detail) => {
     api.routes[`GET ${exportUrl}`] = Response.json(
-      { error: 'ConfigUnsupportedResources', detail },
+      { error: name, detail },
       { status: 409 },
     )
 
@@ -214,40 +221,85 @@ describe('init', () => {
     })
   })
 
+  test('leaves settings at their default out of the config', async () => {
+    const settings = (tax: string, pausing: boolean) => ({
+      payments: { currency: 'usd', tax },
+      customer_portal: { allow_pausing: pausing },
+    })
+    api.routes[`GET ${exportUrl}`] = () =>
+      Response.json({
+        enabled: false,
+        config: { settings: settings('inclusive', false), ...EMPTY },
+        default_settings: settings('location', false),
+        skipped: [],
+        catalog: null,
+      })
+
+    await run()
+
+    expect(JSON.parse(await read('polar.config.json'))).toEqual({
+      settings: { payments: { tax: 'inclusive' } },
+      ...EMPTY,
+    })
+  })
+
+  test('writes empty settings when all are at their default', async () => {
+    const settings = { payments: { currency: 'usd', tax: 'location' } }
+    api.routes[`GET ${exportUrl}`] = () =>
+      Response.json({
+        enabled: false,
+        config: { settings, ...EMPTY },
+        default_settings: settings,
+        skipped: [],
+        catalog: null,
+      })
+
+    await run()
+
+    expect(JSON.parse(await read('polar.config.json'))).toEqual({
+      settings: {},
+      ...EMPTY,
+    })
+  })
+
   test('picks the package manager from the lockfile, then from package.json', async () => {
     await project('{"packageManager":"yarn@4.0.0"}')
     expect((await run({ file: 'a.ts' })).install).toEqual([
       'yarn',
       'add',
-      '@polar-sh/polar',
+      '@polar-sh/config',
     ])
 
     await writeFile(join(directory, 'pnpm-lock.yaml'), '')
     expect((await run({ file: 'b.ts' })).install).toEqual([
       'pnpm',
       'add',
-      '@polar-sh/polar',
+      '@polar-sh/config',
     ])
   })
 
   test('has nothing to install once package.json declares the package, or without a package.json', async () => {
     expect((await run({ file: 'a.ts' })).install).toBeUndefined()
 
-    await project('{"devDependencies":{"@polar-sh/polar":"^1.0.0"}}')
+    await project('{"devDependencies":{"@polar-sh/config":"^1.0.0"}}')
     expect((await run({ file: 'b.ts' })).install).toBeUndefined()
   })
 
   test('installs when the package is only left over in node_modules', async () => {
     await project()
-    await mkdir(join(directory, 'node_modules/@polar-sh/polar'), {
+    await mkdir(join(directory, 'node_modules/@polar-sh/config'), {
       recursive: true,
     })
     await writeFile(
-      join(directory, 'node_modules/@polar-sh/polar/package.json'),
+      join(directory, 'node_modules/@polar-sh/config/package.json'),
       '{}',
     )
 
-    expect((await run()).install).toEqual(['npm', 'install', '@polar-sh/polar'])
+    expect((await run()).install).toEqual([
+      'npm',
+      'install',
+      '@polar-sh/config',
+    ])
   })
 
   test('installs into the project root for a path given from a subdirectory', async () => {
@@ -257,7 +309,7 @@ describe('init', () => {
 
     const result = await run({ directory: process.cwd(), file: 'a.ts' })
 
-    expect(result.install).toEqual(['npm', 'install', '@polar-sh/polar'])
+    expect(result.install).toEqual(['npm', 'install', '@polar-sh/config'])
     expect(result.installDirectory).toBe(directory)
   })
 
@@ -269,7 +321,7 @@ describe('init', () => {
 
     const result = await run({ directory: workspacePackage })
 
-    expect(result.install).toEqual(['pnpm', 'add', '@polar-sh/polar'])
+    expect(result.install).toEqual(['pnpm', 'add', '@polar-sh/config'])
     expect(result.installDirectory).toBe(workspacePackage)
   })
 
@@ -297,6 +349,21 @@ describe('init', () => {
     expect(error.message).toBe('polar.config.ts already exists')
     expect(await read('polar.config.ts')).toBe('keep')
     expect(api.requests).toHaveLength(0)
+  })
+
+  test('suggests updating or JSON when the catalog cannot be written as TypeScript', async () => {
+    await project()
+    api.routes[`GET ${exportUrl}`] = () =>
+      exported({ ...EMPTY, settings: { unknown: {} } })
+
+    const error = await failure(run())
+
+    expect(error.message).toBe(
+      "This version of the CLI can't write your catalog as TypeScript",
+    )
+    expect(error.hint).toBe(
+      'Run polar update and try again, or pass --format json to create a JSON config instead. Not supported yet: settings.unknown',
+    )
   })
 
   test('refuses file types it cannot write and a mismatched --format', async () => {

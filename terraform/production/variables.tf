@@ -36,6 +36,18 @@ variable "planetscale_metrics_token" {
   sensitive   = true
 }
 
+variable "planetscale_audit_log_token" {
+  description = "PlanetScale service token with read_audit_logs."
+  type        = string
+  sensitive   = true
+}
+
+variable "render_audit_log_api_key" {
+  description = "Render API key with read access to the workspace audit log."
+  type        = string
+  sensitive   = true
+}
+
 variable "ghcr_auth_token" {
   description = "GitHub Container Registry auth token (Personal Access Token with read:packages scope)"
   type        = string
@@ -478,10 +490,10 @@ variable "attio_design_partner_list_id" {
   sensitive   = true
 }
 
-variable "mcp_oauth2_client_id" {
-  description = "MCP OAuth2 client ID for the Vercel frontend"
-  type        = string
-  sensitive   = true
+variable "protected_oauth2_client_ids" {
+  description = "OAuth2 client IDs excluded from stale cleanup"
+  type        = list(string)
+  nullable    = false
 }
 
 variable "mcp_oauth2_client_secret" {

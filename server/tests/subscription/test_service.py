@@ -5,11 +5,10 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import ANY, AsyncMock, MagicMock, call
 
-import freezegun
 import pytest
 import stripe as stripe_lib
+import time_machine
 from babel.dates import format_date
-from freezegun import freeze_time
 from pytest_mock import MockerFixture
 
 from polar.auth.models import AuthSubject
@@ -53,6 +52,7 @@ from polar.models import (
     Discount,
     Event,
     Meter,
+    OrderItem,
     Organization,
     PaymentMethod,
     Product,
@@ -147,6 +147,7 @@ from tests.fixtures.random_objects import (
     create_payment_method,
     create_product,
     create_product_fixed_and_seat,
+    create_product_price_seat_unit,
     create_product_price_unit_based,
     create_product_unit_based,
     create_subscription,
@@ -286,7 +287,7 @@ def webhook_service_send_mock(mocker: MockerFixture) -> AsyncMock:
 @pytest.fixture
 def frozen_time() -> Generator[datetime]:
     frozen_time = utc_now()
-    with freezegun.freeze_time(frozen_time):
+    with time_machine.travel(frozen_time, tick=False):
         yield frozen_time
 
 
@@ -337,6 +338,33 @@ class TestCreate:
         assert len(errors) == 1
         assert errors[0]["loc"] == ("body", "product_id")
         assert errors[0]["msg"] == "Product is not a recurring product."
+
+    @pytest.mark.auth
+    async def test_product_not_current(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        product.is_current = False
+        await save_fixture(product)
+        subscription_create = SubscriptionCreateCustomer(
+            product_id=product.id,
+            customer_id=customer.id,
+        )
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await subscription_service.create(
+                session, subscription_create, auth_subject
+            )
+
+        errors = exc_info.value.errors()
+        assert len(errors) == 1
+        assert errors[0]["loc"] == ("body", "product_id")
+        assert errors[0]["msg"] == "Product is no longer sold. Use the current version."
 
     @pytest.mark.auth
     @pytest.mark.parametrize(
@@ -1753,7 +1781,7 @@ class TestApplyUpdate:
         assert updated.current_meter_period_end is not None
         assert updated.current_meter_period_end > updated.current_meter_period_start
 
-    @freeze_time("2026-06-15")
+    @time_machine.travel("2026-06-15T00:00:00Z", tick=False)
     async def test_meter_clock_contains_now_when_period_started_in_past(
         self,
         save_fixture: SaveFixture,
@@ -1861,7 +1889,7 @@ class TestCycle:
         assert updated.current_period_end == current_period_end
 
     @pytest.mark.parametrize("cancel_at_period_end", [False, True])
-    @freeze_time("2024-01-15 12:00:00")
+    @time_machine.travel("2024-01-15T12:00:00Z", tick=False)
     async def test_clamps_meter_reset_to_now_when_cycling_early(
         self,
         cancel_at_period_end: bool,
@@ -1894,7 +1922,7 @@ class TestCycle:
             include_meter_credits=not cancel_at_period_end,
         )
 
-    @freeze_time("2024-01-15 12:00:00")
+    @time_machine.travel("2024-01-15T12:00:00Z", tick=False)
     async def test_preserves_period_end_when_cycling_late(
         self,
         mocker: MockerFixture,
@@ -2065,7 +2093,7 @@ class TestCycle:
         assert billing_entry.amount == 0
         assert billing_entry.currency == subscription.currency
 
-    @freeze_time("2024-01-15")
+    @time_machine.travel("2024-01-15T00:00:00Z", tick=False)
     async def test_discount_repetition(
         self,
         session: AsyncSession,
@@ -2161,7 +2189,7 @@ class TestCycle:
         assert updated_subscription.current_period_end > previous_current_period_end
         assert updated_subscription.scheduler_locked_at is None
 
-    @freeze_time("2024-01-15")
+    @time_machine.travel("2024-01-15T00:00:00Z", tick=False)
     async def test_nth_month_cycle(
         self,
         session: AsyncSession,
@@ -2360,7 +2388,7 @@ class TestCycle:
         subject = enqueue_email_mock.call_args.kwargs["subject"]
         assert "ended" in subject.lower()
 
-    @freeze_time("2024-01-15 10:00:00")
+    @time_machine.travel("2024-01-15T10:00:00Z", tick=False)
     async def test_cancel_at_period_end_sets_ended_at_to_current_time(
         self,
         session: AsyncSession,
@@ -2560,7 +2588,7 @@ class TestCycle:
             "expected exactly one SubscriptionRevokedEmail from cycle()"
         )
 
-    @freeze_time("2024-04-28 12:00:00")
+    @time_machine.travel("2024-04-28T12:00:00Z", tick=False)
     async def test_trial_end_rebases_anchor_to_trial_end_day(
         self,
         session: AsyncSession,
@@ -2868,7 +2896,7 @@ class TestCycle:
         )
         cycle_at = subscription.current_period_end
 
-        with freeze_time(cycle_at):
+        with time_machine.travel(cycle_at, tick=False):
             subscription_update, _ = generate_subscription_update(
                 subscription,
                 SubscriptionProrationBehavior.reset,
@@ -3339,7 +3367,7 @@ class TestCycleMeters:
         subscription.current_meter_period_end = datetime(2026, 4, 1, tzinfo=UTC)
         await save_fixture(subscription)
 
-        with freezegun.freeze_time(datetime(2026, 4, 1, 0, 0, 1, tzinfo=UTC)):
+        with time_machine.travel(datetime(2026, 4, 1, 0, 0, 1, tzinfo=UTC), tick=False):
             updated = await subscription_service.cycle_meters(session, subscription)
 
         assert updated.discount is None
@@ -3382,7 +3410,7 @@ class TestCycleMeters:
         subscription.current_meter_period_end = datetime(2026, 2, 1, tzinfo=UTC)
         await save_fixture(subscription)
 
-        with freezegun.freeze_time(datetime(2026, 2, 1, 0, 0, 1, tzinfo=UTC)):
+        with time_machine.travel(datetime(2026, 2, 1, 0, 0, 1, tzinfo=UTC), tick=False):
             updated = await subscription_service.cycle_meters(session, subscription)
 
         assert updated.discount == discount
@@ -3426,7 +3454,7 @@ class TestCycleMeters:
         subscription.current_meter_period_end = datetime(2026, 3, 1, tzinfo=UTC)
         await save_fixture(subscription)
 
-        with freezegun.freeze_time(datetime(2026, 3, 1, 0, 0, 1, tzinfo=UTC)):
+        with time_machine.travel(datetime(2026, 3, 1, 0, 0, 1, tzinfo=UTC), tick=False):
             updated = await subscription_service.cycle_meters(session, subscription)
         assert updated.discount == discount
 
@@ -3436,7 +3464,7 @@ class TestCycleMeters:
         updated.scheduler_locked_at = utc_now()
         await save_fixture(updated)
 
-        with freezegun.freeze_time(datetime(2026, 4, 1, 0, 0, 1, tzinfo=UTC)):
+        with time_machine.travel(datetime(2026, 4, 1, 0, 0, 1, tzinfo=UTC), tick=False):
             updated = await subscription_service.cycle_meters(session, updated)
         assert updated.discount is None
 
@@ -3582,7 +3610,7 @@ class TestCheckMeterCycleLag:
         with pytest.raises(SubscriptionMeterCycleLag):
             subscription_service.check_meter_cycle_lag(subscription)
 
-    @freeze_time("2024-01-15 12:00:00")
+    @time_machine.travel("2024-01-15T12:00:00Z", tick=False)
     async def test_noop_within_one_period(
         self,
         save_fixture: SaveFixture,
@@ -4041,7 +4069,7 @@ class TestUncancel:
 
 @pytest.mark.anyio
 class TestReinstate:
-    @freeze_time("2024-03-15 12:00:00")
+    @time_machine.travel("2024-03-15T12:00:00Z", tick=False)
     async def test_valid(
         self,
         mocker: MockerFixture,
@@ -4144,7 +4172,7 @@ class TestReinstate:
             await get_all_by_name(session, SystemEvent.subscription_reactivated) == []
         )
 
-    @freeze_time("2024-03-15 12:00:00")
+    @time_machine.travel("2024-03-15T12:00:00Z", tick=False)
     async def test_preserves_current_period(
         self,
         mocker: MockerFixture,
@@ -4176,7 +4204,7 @@ class TestReinstate:
         assert reinstated.current_period_end == current_period_end
 
     @pytest.mark.parametrize("invalid_state", ["active", "more_than_one_cycle_late"])
-    @freeze_time("2024-03-15 12:00:00")
+    @time_machine.travel("2024-03-15T12:00:00Z", tick=False)
     async def test_invalid(
         self,
         invalid_state: str,
@@ -4774,6 +4802,83 @@ class TestReactivateEndedTrial:
         events = await get_all_by_name(session, SystemEvent.subscription_reactivated)
         assert len(events) == 1
 
+    @pytest.mark.parametrize("keep_discount", [True, False], ids=["keep", "remove"])
+    async def test_reuses_paid_order(
+        self,
+        frozen_time: datetime,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        keep_discount: bool,
+    ) -> None:
+        customer.billing_address = None
+        customer.default_payment_method = None
+        await save_fixture(customer)
+        discount = await create_discount(
+            save_fixture,
+            organization=product.organization,
+            type=DiscountType.percentage,
+            duration=DiscountDuration.once
+            if keep_discount
+            else DiscountDuration.forever,
+            basis_points=2500,
+        )
+        trial_start = frozen_time - timedelta(days=40)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.trial_ended,
+            current_period_start=trial_start,
+            trial_start=trial_start,
+            discount=discount,
+        )
+        paid_order = await create_order(
+            save_fixture,
+            customer=customer,
+            product=product,
+            subscription=subscription,
+            billing_reason=OrderBillingReasonInternal.subscription_cycle_after_trial,
+            discount=discount if keep_discount else None,
+            discount_amount=250 if keep_discount else 0,
+            order_items=[
+                OrderItem(
+                    label=product.name,
+                    amount=1000,
+                    net_amount=1000,
+                    tax_amount=0,
+                    product_price=subscription.prices[0],
+                )
+            ],
+        )
+        create_order_mock = mocker.patch.object(
+            subscription_service,
+            "_create_subscription_update_order",
+            new_callable=AsyncMock,
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            updated = await subscription_service.reactivate_ended_trial(
+                session, ctx, subscription, order=paid_order
+            )
+        await session.flush()
+
+        create_order_mock.assert_not_awaited()
+        assert updated.status == SubscriptionStatus.active
+        assert updated.current_period_start == frozen_time
+        assert updated.discount_id == (discount.id if keep_discount else None)
+        assert updated.discount_applied_at == (frozen_time if keep_discount else None)
+
+        events = await get_all_by_name(session, SystemEvent.subscription_cycled)
+        assert len(events) == 1
+        assert events[0].user_metadata["amount"] == (
+            paid_order.subtotal_amount - paid_order.discount_amount
+        )
+
     async def test_payment_failure_keeps_trial_ended(
         self,
         mocker: MockerFixture,
@@ -4854,7 +4959,7 @@ class TestActivateImported:
         enqueued = [call.args[0] for call in enqueue_job_mock.call_args_list]
         assert "order.create_subscription_order" not in enqueued
 
-    @freeze_time("2026-06-15")
+    @time_machine.travel("2026-06-15T00:00:00Z", tick=False)
     async def test_meter_clock_contains_now_when_period_started_in_past(
         self,
         session: AsyncSession,
@@ -5302,6 +5407,72 @@ class TestResetMeters:
         assert await get_all_by_name(session, SystemEvent.meter_reset) == []
 
         await subscription_service.reset_meters(session, earlier)
+        assert len(await get_all_by_name(session, SystemEvent.meter_reset)) == 1
+
+    async def test_leaves_meter_of_later_billing_subscription(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        product_recurring_metered: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        crediting = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            started_at=utc_now() - timedelta(days=1),
+        )
+        billing = await create_active_subscription(
+            save_fixture,
+            product=product_recurring_metered,
+            customer=customer,
+            started_at=utc_now(),
+        )
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={
+                "meter_id": str(billing.meters[0].meter_id),
+                "units": 100,
+                "rollover": False,
+            },
+        )
+        await create_benefit_grant(
+            save_fixture, customer, benefit, granted=True, subscription=crediting
+        )
+
+        await subscription_service.reset_meters(session, crediting)
+        assert await get_all_by_name(session, SystemEvent.meter_reset) == []
+
+        await subscription_service.reset_meters(session, billing)
+        assert len(await get_all_by_name(session, SystemEvent.meter_reset)) == 1
+
+    async def test_resets_meter_of_earlier_paused_subscription(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        paused = await create_active_subscription(
+            save_fixture,
+            product=product_recurring_metered,
+            customer=customer,
+            started_at=utc_now() - timedelta(days=1),
+        )
+        paused.status = SubscriptionStatus.paused
+        await save_fixture(paused)
+        active = await create_active_subscription(
+            save_fixture,
+            product=product_recurring_metered,
+            customer=customer,
+            started_at=utc_now(),
+        )
+
+        await subscription_service.reset_meters(session, active)
         assert len(await get_all_by_name(session, SystemEvent.meter_reset)) == 1
 
 
@@ -5777,6 +5948,51 @@ class TestList:
 
         assert len(results) == 1
         assert count == 1
+
+    @pytest.mark.auth
+    async def test_query_filter(
+        self,
+        auth_subject: AuthSubject[User],
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+        customer_second: Customer,
+        organization: Organization,
+    ) -> None:
+        external_id = str(uuid.uuid4())
+        by_external_id = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=await create_customer(
+                save_fixture,
+                organization=organization,
+                external_id=external_id,
+                email="external@example.com",
+            ),
+        )
+        by_customer = await create_active_subscription(
+            save_fixture, product=product, customer=customer_second
+        )
+        by_id = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+        for query, expected in [
+            ("customer.second", by_customer),
+            (str(by_id.id), by_id),
+            (str(customer_second.id), by_customer),
+            (external_id, by_external_id),
+        ]:
+            results, count = await subscription_service.list(
+                session,
+                auth_subject,
+                query=query,
+                pagination=PaginationParams(1, 10),
+            )
+            assert count == 1
+            assert results[0].id == expected.id
 
     @pytest.mark.auth
     async def test_metadata_filter(
@@ -6577,7 +6793,7 @@ class TestUpdate:
         assert pending_update.new_cycle_start == trial_end
         assert pending_update.new_cycle_end == expected_period_end
 
-        with freeze_time(trial_end):
+        with time_machine.travel(trial_end, tick=False):
             async with SubscriptionUpdateContext(
                 session, updated, subscription_service
             ) as ctx:
@@ -6709,7 +6925,7 @@ class TestUpdateProduct:
             "Product is no longer sold. Use the current version."
         )
 
-    @freeze_time("2026-06-15")
+    @time_machine.travel("2026-06-15T00:00:00Z", tick=False)
     async def test_meter_clock_contains_now_when_period_started_in_past(
         self,
         session: AsyncSession,
@@ -6891,7 +7107,7 @@ class TestUpdateProduct:
         product: Product,
     ) -> None:
         trial_creation_time = datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC)
-        with freezegun.freeze_time(trial_creation_time):
+        with time_machine.travel(trial_creation_time, tick=False):
             subscription = await create_trialing_subscription(
                 save_fixture,
                 product=product,
@@ -6910,7 +7126,7 @@ class TestUpdateProduct:
             trial_interval_count=7,
         )
 
-        with freezegun.freeze_time(trial_creation_time + timedelta(days=1)):
+        with time_machine.travel(trial_creation_time + timedelta(days=1), tick=False):
             async with SubscriptionUpdateContext(
                 session, subscription, subscription_service
             ) as ctx:
@@ -6934,7 +7150,7 @@ class TestUpdateProduct:
         product: Product,
     ) -> None:
         trial_creation_time = datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC)
-        with freezegun.freeze_time(trial_creation_time):
+        with time_machine.travel(trial_creation_time, tick=False):
             subscription = await create_trialing_subscription(
                 save_fixture,
                 product=product,
@@ -6952,7 +7168,7 @@ class TestUpdateProduct:
         )
 
         change_time = trial_creation_time + timedelta(days=10)
-        with freezegun.freeze_time(change_time):
+        with time_machine.travel(change_time, tick=False):
             async with SubscriptionUpdateContext(
                 session, subscription, subscription_service
             ) as ctx:
@@ -8678,7 +8894,7 @@ class TestUpdateTrial:
         trial_end = subscription.current_period_end + timedelta(days=14)
 
         trial_added_at = datetime(2025, 6, 1, 12, 0, 0, tzinfo=UTC)
-        with freezegun.freeze_time(trial_added_at):
+        with time_machine.travel(trial_added_at, tick=False):
             async with SubscriptionUpdateContext(
                 session, subscription, subscription_service
             ) as ctx:
@@ -9313,6 +9529,80 @@ class TestSendTrialConversionReminderEmail:
 
         enqueue_email_mock.assert_not_called()
 
+    async def test_seat_price_with_free_first_tier(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        customer.billing_address = Address(country=CountryAlpha2("FR"))
+        await save_fixture(customer)
+        seat_price = await create_product_price_seat_unit(
+            save_fixture,
+            product=product,
+            tiers=[
+                {"min_seats": 1, "max_seats": 1, "price_per_seat": 0},
+                {"min_seats": 2, "max_seats": None, "price_per_seat": 1000},
+            ],
+        )
+        subscription = await create_trialing_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        subscription.subscription_product_prices = [
+            SubscriptionProductPrice.from_price(seat_price, seats=1)
+        ]
+        subscription.amount = 0
+        await save_fixture(subscription)
+
+        assert subscription_service.should_expire_trial(subscription) is True
+
+        await subscription_service.send_trial_conversion_reminder_email(
+            session, subscription
+        )
+
+        enqueue_email_mock.assert_called_once()
+        email = enqueue_email_mock.call_args[0][0]
+        assert isinstance(email, SubscriptionTrialPaymentMethodRequiredEmail)
+
+    async def test_pay_what_you_want_with_repeating_full_discount(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        product: Product,
+        product_recurring_custom_price: Product,
+        customer: Customer,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=10_000,
+            duration=DiscountDuration.repeating,
+            duration_in_months=3,
+            organization=organization,
+        )
+        subscription = await create_trialing_subscription(
+            save_fixture, product=product, customer=customer, discount=discount
+        )
+        subscription.subscription_product_prices = [
+            SubscriptionProductPrice.from_price(
+                product_recurring_custom_price.prices[0], amount=1000
+            )
+        ]
+        subscription.amount = 0
+        await save_fixture(subscription)
+
+        await subscription_service.send_trial_conversion_reminder_email(
+            session, subscription
+        )
+
+        enqueue_email_mock.assert_called_once()
+        email = enqueue_email_mock.call_args[0][0]
+        assert isinstance(email, SubscriptionTrialPaymentMethodRequiredEmail)
+
     async def test_metered_with_repeating_full_discount(
         self,
         enqueue_email_mock: MagicMock,
@@ -9374,7 +9664,7 @@ class TestSendTrialConversionReminderEmail:
 class TestMarkPastDue:
     """Test subscription service dunning functionality"""
 
-    @freeze_time("2024-01-01 12:00:00")
+    @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
     async def test_mark_past_due(
         self,
         session: AsyncSession,
@@ -9402,7 +9692,7 @@ class TestMarkPastDue:
             delay=None,
         )
 
-    @freeze_time("2024-01-01 12:00:00")
+    @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
     async def test_mark_past_due_sends_email(
         self,
         mocker: MockerFixture,
@@ -9428,7 +9718,7 @@ class TestMarkPastDue:
         assert result_subscription.status == SubscriptionStatus.past_due
         send_past_due_email_mock.assert_called_once_with(session, subscription)
 
-    @freeze_time("2024-01-01 12:00:00")
+    @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
     async def test_mark_past_due_skips_ended_subscription(
         self,
         session: AsyncSession,
@@ -10629,7 +10919,7 @@ class TestUpdateSeats:
 
         # When: Update with reset behavior
         update_time = datetime(2025, 6, 16, tzinfo=UTC)
-        with freezegun.freeze_time(update_time):
+        with time_machine.travel(update_time, tick=False):
             new_anchor_day = update_time.day
             new_period_end = subscription.recurring_interval.get_next_period(
                 update_time, new_anchor_day, subscription.recurring_interval_count
@@ -10706,7 +10996,7 @@ class TestUpdateSeats:
 
         # When: Seats change with reset behavior mid-month
         update_time = datetime(2025, 6, 15, tzinfo=UTC)
-        with freezegun.freeze_time(update_time):
+        with time_machine.travel(update_time, tick=False):
             async with SubscriptionUpdateContext(
                 session, subscription, subscription_service
             ) as ctx:

@@ -53,6 +53,7 @@ from polar.middlewares import (
     PathRewriteMiddleware,
     RootPathMiddleware,
     SandboxResponseHeaderMiddleware,
+    SigningKeysMiddleware,
     TransactionalMiddleware,
 )
 from polar.oauth2.endpoints.well_known import router as well_known_router
@@ -205,10 +206,10 @@ async def lifespan(
     stop_slo_metrics()
     stop_remote_write_pusher()
 
-    await redis.close(True)
+    await redis.aclose(True)
     rate_limit_redis = getattr(app.state, "rate_limit_redis", None)
     if rate_limit_redis is not None:
-        await rate_limit_redis.close(True)
+        await rate_limit_redis.aclose(True)
     await async_engine.dispose()
     if async_read_engine is not async_engine:
         await async_read_engine.dispose()
@@ -244,6 +245,7 @@ def create_app(
         )
         app.add_middleware(rate_limit.get_ip_middleware, redis=rate_limit_redis)
     app.add_middleware(PathRewriteMiddleware, pattern=r"^/api/v1", replacement="/v1")
+    app.add_middleware(SigningKeysMiddleware)
     if settings.is_vercel():
         # The app origin mounts the API at /api (api.* hosts serve it
         # unprefixed), so prefixed requests must generate prefixed URLs.
@@ -290,11 +292,15 @@ def create_app(
     return app
 
 
-configure_sentry()
-configure_logfire("server")
-configure_logging(logfire=True)
-configure_posthog()
+if not settings.is_testing():
+    configure_sentry()
+    configure_logfire("server")
+    configure_logging(logfire=True, process="api")
+    configure_posthog()
+else:
+    configure_logging(logfire=False)
 
 app = create_app()
-instrument_fastapi(app)
-instrument_httpx()
+if not settings.is_testing():
+    instrument_fastapi(app)
+    instrument_httpx()

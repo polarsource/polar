@@ -11,7 +11,7 @@ from polar.models import WebhookEndpoint
 from polar.openapi import APITag, cli_preview, destructive, open_world
 from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
-from polar.version import V2026_10, V2027_01
+from polar.version import V2026_10
 
 from .auth import WebhooksRead, WebhooksWrite
 from .schemas import (
@@ -24,7 +24,6 @@ from .schemas import (
 )
 from .schemas import WebhookDelivery as WebhookDeliverySchema
 from .schemas import WebhookEndpoint as WebhookEndpointSchema
-from .service import AmbiguousExternalWebhookEndpointID
 from .service import webhook as webhook_service
 
 router = APIRouter(
@@ -36,11 +35,17 @@ WebhookEndpointNotFound = {
     "description": "Webhook endpoint not found.",
     "model": ResourceNotFound.schema(),
 }
-AmbiguousExternalWebhookEndpoint = {
-    "description": "The external ID matches webhook endpoints in several "
-    "accessible organizations.",
-    "model": AmbiguousExternalWebhookEndpointID.schema(),
-}
+
+
+async def _endpoint_schema(endpoint: WebhookEndpoint) -> WebhookEndpointSchema:
+    data = {
+        name: getattr(endpoint, name)
+        for name in WebhookEndpointSchema.model_fields
+        if name != "secret"
+    }
+    return WebhookEndpointSchema.model_validate(
+        {**data, "secret": await endpoint.get_secret()}
+    )
 
 
 @router.get("/endpoints", response_model=ListResource[WebhookEndpointSchema])
@@ -59,35 +64,10 @@ async def list_webhook_endpoints(
         pagination=pagination,
     )
     return ListResource.from_paginated_results(
-        [WebhookEndpointSchema.model_validate(result) for result in results],
+        [await _endpoint_schema(result) for result in results],
         count,
         pagination,
     )
-
-
-@router.get(
-    "/endpoints/external/{external_id}",
-    summary="Get Webhook Endpoint by External ID",
-    response_model=WebhookEndpointSchema,
-    openapi_extra=cli_preview(
-        ("id", "ID"), ("name", "Name"), ("url", "URL"), ("enabled", "Enabled")
-    ),
-    responses={404: WebhookEndpointNotFound, 409: AmbiguousExternalWebhookEndpoint},
-)
-@version(starting_from=V2027_01)
-async def get_external_webhook_endpoint(
-    external_id: str,
-    auth_subject: WebhooksRead,
-    session: AsyncSession = Depends(get_db_session),
-) -> WebhookEndpoint:
-    """Get a webhook endpoint by external ID."""
-    endpoint = await webhook_service.get_external_endpoint(
-        session, auth_subject, external_id
-    )
-    if not endpoint:
-        raise ResourceNotFound()
-
-    return endpoint
 
 
 @router.get(
@@ -102,13 +82,13 @@ async def get_webhook_endpoint(
     id: WebhookEndpointID,
     auth_subject: WebhooksRead,
     session: AsyncSession = Depends(get_db_session),
-) -> WebhookEndpoint:
+) -> WebhookEndpointSchema:
     """Get a webhook endpoint by ID."""
     endpoint = await webhook_service.get_endpoint(session, auth_subject, id)
     if not endpoint:
         raise ResourceNotFound()
 
-    return endpoint
+    return await _endpoint_schema(endpoint)
 
 
 @router.post(
@@ -125,11 +105,13 @@ async def create_webhook_endpoint(
     ],
     auth_subject: WebhooksWrite,
     session: AsyncSession = Depends(get_db_session),
-) -> WebhookEndpoint:
+) -> WebhookEndpointSchema:
     """
     Create a webhook endpoint.
     """
-    return await webhook_service.create_endpoint(session, auth_subject, endpoint_create)
+    return await _endpoint_schema(
+        await webhook_service.create_endpoint(session, auth_subject, endpoint_create)
+    )
 
 
 @router.post(
@@ -145,11 +127,13 @@ async def create_webhook_endpoint_v2026_10(
     endpoint_create: WebhookEndpointCreate,
     auth_subject: WebhooksWrite,
     session: AsyncSession = Depends(get_db_session),
-) -> WebhookEndpoint:
+) -> WebhookEndpointSchema:
     """
     Create a webhook endpoint.
     """
-    return await webhook_service.create_endpoint(session, auth_subject, endpoint_create)
+    return await _endpoint_schema(
+        await webhook_service.create_endpoint(session, auth_subject, endpoint_create)
+    )
 
 
 @router.patch(
@@ -169,7 +153,7 @@ async def update_webhook_endpoint(
     ],
     auth_subject: WebhooksWrite,
     session: AsyncSession = Depends(get_db_session),
-) -> WebhookEndpoint:
+) -> WebhookEndpointSchema:
     """
     Update a webhook endpoint.
     """
@@ -177,8 +161,10 @@ async def update_webhook_endpoint(
     if not endpoint:
         raise ResourceNotFound()
 
-    return await webhook_service.update_endpoint(
-        session, auth_subject, endpoint=endpoint, update_schema=update
+    return await _endpoint_schema(
+        await webhook_service.update_endpoint(
+            session, auth_subject, endpoint=endpoint, update_schema=update
+        )
     )
 
 
@@ -198,7 +184,7 @@ async def update_webhook_endpoint_v2026_10(
     update: WebhookEndpointUpdate,
     auth_subject: WebhooksWrite,
     session: AsyncSession = Depends(get_db_session),
-) -> WebhookEndpoint:
+) -> WebhookEndpointSchema:
     """
     Update a webhook endpoint.
     """
@@ -206,8 +192,10 @@ async def update_webhook_endpoint_v2026_10(
     if not endpoint:
         raise ResourceNotFound()
 
-    return await webhook_service.update_endpoint(
-        session, auth_subject, endpoint=endpoint, update_schema=update
+    return await _endpoint_schema(
+        await webhook_service.update_endpoint(
+            session, auth_subject, endpoint=endpoint, update_schema=update
+        )
     )
 
 
@@ -224,7 +212,7 @@ async def reset_webhook_endpoint_secret(
     id: WebhookEndpointID,
     auth_subject: WebhooksWrite,
     session: AsyncSession = Depends(get_db_session),
-) -> WebhookEndpoint:
+) -> WebhookEndpointSchema:
     """
     Regenerate a webhook endpoint secret.
     """
@@ -232,8 +220,10 @@ async def reset_webhook_endpoint_secret(
     if not endpoint:
         raise ResourceNotFound()
 
-    return await webhook_service.reset_endpoint_secret(
-        session, auth_subject, endpoint=endpoint
+    return await _endpoint_schema(
+        await webhook_service.reset_endpoint_secret(
+            session, auth_subject, endpoint=endpoint
+        )
     )
 
 

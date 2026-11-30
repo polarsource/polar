@@ -2,13 +2,22 @@ import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
+import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
 import { SubscriptionStatus } from './SubscriptionStatus'
 
 // What is being paid, and the state it is in.
 export const SubscriptionSummary = ({
   subscription,
+  organization,
+  showProduct = true,
+  showStatus = true,
 }: {
   subscription: schemas['Subscription']
+  organization: schemas['Organization']
+  // Off where the product is listed right under the summary.
+  showProduct?: boolean
+  // Off where the status has a row of its own under the summary.
+  showStatus?: boolean
 }) => {
   const {
     amount,
@@ -35,15 +44,25 @@ export const SubscriptionSummary = ({
             per {count > 1 ? `${count} ${interval}s` : interval}
           </Text>
         </Box>
-        <Text color="muted" truncate>
-          {product.name}
-        </Text>
+        {showProduct && (
+          <Box alignItems="center" gap="s" minWidth={0}>
+            <Text color="muted" truncate>
+              {product.name}
+            </Text>
+            <CatalogVersionLabel
+              organization={organization}
+              version={product}
+            />
+          </Box>
+        )}
       </Box>
-      <Box flexShrink={0}>
-        <Text as="div">
-          <SubscriptionStatus subscription={subscription} />
-        </Text>
-      </Box>
+      {showStatus && (
+        <Box flexShrink={0}>
+          <Text as="div">
+            <SubscriptionStatus subscription={subscription} />
+          </Text>
+        </Box>
+      )}
     </Box>
   )
 }

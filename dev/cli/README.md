@@ -52,12 +52,15 @@ dev worker              # Start background job worker
 dev switch my-branch    # Stop web, checkout branch, wipe .next, relaunch web
 dev switch -b my-branch # ...creating the branch (git checkout -b)
 dev switch -i my-branch # ...and reinstall JS deps (skips package prebuilds)
+dev otp                 # Print a login code for the sign-in waiting in the browser
+dev otp me@example.com  # ...for a specific email
 ```
 
 ### Database
 
 ```bash
 dev db migrate          # Run database migrations
+dev db rollback <rev>   # Roll back a migration, even one from another branch
 dev db reset            # Reset database to clean state
 dev db reset --force    # Reset without confirmation
 ```
@@ -66,6 +69,8 @@ dev db reset --force    # Reset without confirmation
 
 ```bash
 dev status              # Show environment status
+dev logs --errors       # Latest API and worker errors, with tracebacks
+dev logs api            # Recent API log records (also: worker, --since 10m, --request <id>)
 dev doctor              # Check prerequisites and configuration
 dev seed                # Load sample data
 dev seed --reset        # Recreate database and load fresh seed data
@@ -98,7 +103,7 @@ Captures before/after screenshots across branches and generates a visual diff re
 
 ```bash
 dev polar auth login --local        # Any `polar` command, run from clients/packages/cli/src
-dev polar config plan               # Runs in your current directory, e.g. clients/apps/demo-app
+dev polar config validate               # Runs in your current directory, e.g. clients/apps/demo-app
 dev polar --link                    # Make `dev polar` work in any directory
 dev polar --unlink                  # Make `dev` work inside the Polar repo only
 ```

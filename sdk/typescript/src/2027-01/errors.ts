@@ -3,7 +3,6 @@ import type {
   AlreadyCanceledSubscription as AlreadyCanceledSubscriptionModel,
   AmbiguousExternalCustomerID as AmbiguousExternalCustomerIDModel,
   AmbiguousExternalMeterID as AmbiguousExternalMeterIDModel,
-  AmbiguousExternalWebhookEndpointID as AmbiguousExternalWebhookEndpointIDModel,
   BadRequest as BadRequestModel,
   BenefitGrantAlreadyExists as BenefitGrantAlreadyExistsModel,
   CannotCreateOrganizationError as CannotCreateOrganizationErrorModel,
@@ -18,6 +17,7 @@ import type {
   ExpiredCheckoutError as ExpiredCheckoutErrorModel,
   HTTPValidationError as HTTPValidationErrorModel,
   InactiveSubscription as InactiveSubscriptionModel,
+  ManualRetryLimitExceeded as ManualRetryLimitExceededModel,
   MissingBillingDetails as MissingBillingDetailsModel,
   MissingInvoiceBillingDetails as MissingInvoiceBillingDetailsModel,
   NotPermitted as NotPermittedModel,
@@ -25,9 +25,12 @@ import type {
   OffSessionChargesNotEnabled as OffSessionChargesNotEnabledModel,
   OrderNotDraft as OrderNotDraftModel,
   OrderNotEligibleForInvoice as OrderNotEligibleForInvoiceModel,
+  OrderNotEligibleForRetry as OrderNotEligibleForRetryModel,
   OrganizationNotReadyForPayments as OrganizationNotReadyForPaymentsModel,
   PauseResumeNotAllowed as PauseResumeNotAllowedModel,
   PaymentActionRequired as PaymentActionRequiredModel,
+  PaymentAlreadyInProgress as PaymentAlreadyInProgressModel,
+  PaymentError as PaymentErrorModel,
   PaymentFailed as PaymentFailedModel,
   PaymentMethodInUseByActiveSubscription as PaymentMethodInUseByActiveSubscriptionModel,
   PaymentMethodRequired as PaymentMethodRequiredModel,
@@ -531,6 +534,44 @@ export class CustomerPortalMembersUpdateMember404Error extends PolarClientError<
   }
 }
 /**
+ * Payment failed.
+ */
+export class PaymentError extends PolarClientError<PaymentErrorModel> {
+  constructor(
+    public readonly statusCode: 402,
+    public readonly error: PaymentErrorModel,
+  ) {
+    super(statusCode, error);
+    this.name = "PaymentError";
+  }
+}
+/**
+ * Order is not eligible for retry or payment is already in progress.
+ */
+export class CustomerPortalOrdersPay409Error extends PolarClientError<
+  OrderNotEligibleForRetryModel | PaymentAlreadyInProgressModel
+> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: OrderNotEligibleForRetryModel | PaymentAlreadyInProgressModel,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerPortalOrdersPay409Error";
+  }
+}
+/**
+ * Manual retry limit exceeded.
+ */
+export class ManualRetryLimitExceeded extends PolarClientError<ManualRetryLimitExceededModel> {
+  constructor(
+    public readonly statusCode: 429,
+    public readonly error: ManualRetryLimitExceededModel,
+  ) {
+    super(statusCode, error);
+    this.name = "ManualRetryLimitExceeded";
+  }
+}
+/**
  * Order is not eligible for invoice generation (invalid status).
  */
 export class OrderNotEligibleForInvoice extends PolarClientError<OrderNotEligibleForInvoiceModel> {
@@ -792,6 +833,18 @@ export class ProductNotDeletable extends PolarClientError<ProductNotDeletableMod
   }
 }
 /**
+ * Off-session charges are not enabled for this organization.
+ */
+export class OffSessionChargesNotEnabled extends PolarClientError<OffSessionChargesNotEnabledModel> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: OffSessionChargesNotEnabledModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OffSessionChargesNotEnabled";
+  }
+}
+/**
  * The charge failed, or requires customer authentication (e.g. a 3DS challenge) that can't be completed off-session.
  */
 export class OrdersFinalize402Error extends PolarClientError<
@@ -945,18 +998,6 @@ export class RefundPaymentAlreadyRefundedByStripe extends PolarClientError<Refun
   ) {
     super(statusCode, error);
     this.name = "RefundPaymentAlreadyRefundedByStripe";
-  }
-}
-/**
- * The external ID matches webhook endpoints in several accessible organizations.
- */
-export class AmbiguousExternalWebhookEndpointID extends PolarClientError<AmbiguousExternalWebhookEndpointIDModel> {
-  constructor(
-    public readonly statusCode: 409,
-    public readonly error: AmbiguousExternalWebhookEndpointIDModel,
-  ) {
-    super(statusCode, error);
-    this.name = "AmbiguousExternalWebhookEndpointID";
   }
 }
 /**

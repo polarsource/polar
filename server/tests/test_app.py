@@ -1,12 +1,67 @@
+import asyncio
+
 import pytest
-from fastapi import FastAPI, Response
+from fastapi import APIRouter, FastAPI, Response
 from fastapi.testclient import TestClient
 from httpx2 import ASGITransport, AsyncClient
+from pytest_mock import MockerFixture
+from starlette.types import Message
 
 from polar.app import configure_cors, create_app
 from polar.config import settings
+from polar.kit import jwt
+from polar.kit.signer import get_signer
 from polar.kit.versioning import VERSION_HEADER
 from polar.version import CURRENT_API_VERSION
+
+
+class TestSigningKeysStartup:
+    def test_requests_use_loaded_keys(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        app = create_app(api_router=APIRouter())
+        key_id = settings.LOCAL_JWK_KID
+
+        @app.get("/test-signing-keys")
+        async def endpoint() -> str:
+            token = await jwt.encode(
+                data={"kid": get_signer().kid}, type="discord_oauth"
+            )
+            claims = await asyncio.to_thread(
+                jwt.decode_sync, token=token, type="discord_oauth"
+            )
+            return str(claims["kid"])
+
+        with TestClient(app) as client:
+            monkeypatch.setattr(settings, "LOCAL_JWK_KID", "unconfigured")
+            assert client.get("/test-signing-keys").json() == key_id
+            assert (
+                client.get("/.well-known/jwks.json").json()["keys"][0]["kid"] == key_id
+            )
+
+    @pytest.mark.anyio
+    async def test_key_load_failure_fails_startup(
+        self,
+        mocker: MockerFixture,
+    ) -> None:
+        app = create_app(api_router=APIRouter())
+        mocker.patch(
+            "polar.middlewares.load_signing_keys",
+            side_effect=RuntimeError("KMS unavailable"),
+        )
+        messages: list[Message] = []
+
+        async def receive() -> Message:
+            return {"type": "lifespan.startup"}
+
+        async def send(message: Message) -> None:
+            messages.append(message)
+
+        with pytest.raises(RuntimeError, match="KMS unavailable"):
+            await app({"type": "lifespan", "state": {}}, receive, send)
+
+        assert [message["type"] for message in messages] == ["lifespan.startup.failed"]
 
 
 def test_external_cors_allows_and_exposes_version_header() -> None:
@@ -41,7 +96,7 @@ def test_external_cors_allows_and_exposes_version_header() -> None:
 
 @pytest.mark.anyio
 async def test_unsupported_polar_version_includes_cors_headers() -> None:
-    app = create_app()
+    app = create_app(api_router=APIRouter())
     origin = "https://external.example.com"
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
@@ -82,7 +137,9 @@ def test_backoffice_enabled(
 ) -> None:
     monkeypatch.setattr(settings, "BACKOFFICE_ENABLED", backoffice_enabled)
     monkeypatch.setattr(settings, "BACKOFFICE_HOST", backoffice_host)
-    client = TestClient(create_app(), base_url="https://backoffice.example.com")
+    client = TestClient(
+        create_app(api_router=APIRouter()), base_url="https://backoffice.example.com"
+    )
     prefix = "/backoffice" if backoffice_host is None else ""
 
     response = client.get(f"{prefix}/static/logo.light.svg")
@@ -96,7 +153,9 @@ def test_disabled_backoffice_routes(
 ) -> None:
     monkeypatch.setattr(settings, "BACKOFFICE_ENABLED", False)
     monkeypatch.setattr(settings, "BACKOFFICE_HOST", backoffice_host)
-    client = TestClient(create_app(), base_url="https://api.example.com")
+    client = TestClient(
+        create_app(api_router=APIRouter()), base_url="https://api.example.com"
+    )
 
     for host in ["api.example.com", "backoffice.example.com"]:
         for path in [

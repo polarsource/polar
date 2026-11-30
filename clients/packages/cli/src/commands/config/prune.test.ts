@@ -61,6 +61,7 @@ const run = async (
       Effect.provideService(
         BillingConfig,
         BillingConfig.of({
+          reset: () => Effect.die('unused'),
           generate: () => Effect.die('unused'),
           load: () => Effect.succeed(config),
           plan: () => Effect.die('unused'),
@@ -107,7 +108,7 @@ describe('polar config prune', () => {
     expect(Exit.isSuccess(exit)).toBe(true)
     expect(removed).toBe(1)
     expect(pruned).toEqual([apples])
-    expect(output).toMatch(/ {2}Deprecated Acme \(sandbox\)\n {2}╭─+╮\n/)
+    expect(output).toMatch(/ {2}02 \/ Deprecated Acme \(sandbox\)\n {2}╭─+╮\n/)
     expect(output).toMatch(/│ {2}Remove *│\n {2}│ {2}- meter {4}apples *│\n/)
     expect(output).toMatch(
       new RegExp(

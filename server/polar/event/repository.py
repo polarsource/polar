@@ -12,6 +12,7 @@ from sqlalchemy import (
     ColumnElement,
     ColumnExpressionArgument,
     NotNullable,
+    ScalarSelect,
     Select,
     String,
     and_,
@@ -105,6 +106,20 @@ _DELETE_STAGED_EVENTS_ALREADY_IN_EVENTS = text(
     RETURNING staged_events.id
     """
 )
+
+
+def _is_meter_reset(
+    organization_id: UUID | ColumnElement[UUID],
+    customer_id: UUID | ColumnElement[UUID],
+    meter_id: str | ColumnElement[str],
+) -> ColumnElement[bool]:
+    return and_(
+        Event.organization_id == organization_id,
+        Event.customer_id == customer_id,
+        Event.source == EventSource.system,
+        Event.name == SystemEvent.meter_reset,
+        Event.user_metadata["meter_id"].as_string() == meter_id,
+    )
 
 
 class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
@@ -510,11 +525,21 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
         self, customer: Customer, meter_id: UUID
     ) -> Select[Event]:
         return self.get_base_statement().where(
-            Event.organization_id == customer.organization_id,
-            Event.customer_id == customer.id,
-            Event.source == EventSource.system,
-            Event.name == SystemEvent.meter_reset,
-            Event.user_metadata["meter_id"].as_string() == str(meter_id),
+            _is_meter_reset(customer.organization_id, customer.id, str(meter_id))
+        )
+
+    def get_latest_meter_reset_timestamp_statement(
+        self,
+        organization_id: ColumnElement[UUID],
+        customer_id: ColumnElement[UUID],
+        meter_id: ColumnElement[UUID],
+    ) -> ScalarSelect[datetime]:
+        return (
+            select(func.max(Event.timestamp))
+            .where(
+                _is_meter_reset(organization_id, customer_id, cast(meter_id, String))
+            )
+            .scalar_subquery()
         )
 
     async def get_latest_meter_reset_timestamps(
@@ -631,11 +656,13 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             ),
         )
 
-    def get_meter_clause(self, meter: Meter) -> ColumnExpressionArgument[bool]:
+    def get_meter_clause(
+        self, meter: Meter, model: type[Event | StagedEvent] = Event
+    ) -> ColumnExpressionArgument[bool]:
         return and_(
-            meter.filter.get_sql_clause(Event),
+            meter.filter.get_sql_clause(model),
             # Additional clauses to make sure we work on rows with the right type for aggregation
-            meter.aggregation.get_sql_clause(Event),
+            meter.aggregation.get_sql_clause(model),
         )
 
     def get_meter_system_clause(self, meter: Meter) -> ColumnExpressionArgument[bool]:
@@ -650,6 +677,39 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             Event.organization_id == meter.organization_id,
             self.get_meter_clause(meter),
         )
+
+    def get_staged_meter_statement(
+        self,
+        customer: Customer,
+        meter: Meter,
+        meter_reset_event: Event | None = None,
+        cutoff: datetime | None = None,
+    ) -> Select[StagedEvent]:
+        statement = select(StagedEvent).where(
+            StagedEvent.organization_id == meter.organization_id,
+            StagedEvent.source == EventSource.user,
+            self.get_meter_clause(meter, StagedEvent),
+        )
+        if customer.external_id is not None:
+            statement = statement.where(
+                or_(
+                    StagedEvent.customer_id == customer.id,
+                    StagedEvent.external_customer_id == customer.external_id,
+                )
+            )
+        else:
+            statement = statement.where(StagedEvent.customer_id == customer.id)
+
+        if meter_reset_event is not None:
+            statement = statement.where(
+                StagedEvent.ingested_at
+                >= min(meter_reset_event.timestamp, meter_reset_event.ingested_at)
+            )
+
+        if cutoff is not None:
+            statement = statement.where(StagedEvent.timestamp < cutoff)
+
+        return statement
 
     async def get_meters_matching_customers(
         self,

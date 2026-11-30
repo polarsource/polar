@@ -13,6 +13,7 @@ import {
 } from 'effect'
 import { HttpClient, HttpClientRequest } from 'effect/http'
 import { UsedEnvironments } from '@/services/api'
+import { HiddenNames, Usage, type UsageValue } from '@/utils/usage'
 import { VERSION } from '@/version'
 
 const OPT_OUT_VARIABLE = 'POLAR_CLI_TELEMETRY_OPTOUT'
@@ -136,13 +137,34 @@ const redactions: ReadonlyArray<RegExp> = [
   /\b[A-Za-z0-9_-]{32,}\b/g,
 ]
 
-export const redact = (text: string) =>
-  redactions
+const NAME_MINIMUM = 3
+
+export const redact = (text: string, names: Iterable<string> = []) => {
+  const scrubbed = redactions.reduce(
+    (result, pattern) => result.replace(pattern, '<redacted>'),
+    stripVTControlCharacters(text).slice(0, 1000),
+  )
+  return [...names]
+    .filter((name) => name.length >= NAME_MINIMUM)
     .reduce(
-      (result, pattern) => result.replace(pattern, '<redacted>'),
-      stripVTControlCharacters(text).slice(0, 1000),
+      (result, name) => result.replaceAll(name, '<organization>'),
+      scrubbed,
     )
     .slice(0, 200)
+}
+
+const scrubbed = (usage: Record<string, UsageValue>, names: Iterable<string>) =>
+  Object.fromEntries(
+    Object.entries(usage).map(([key, value]) => {
+      if (typeof value === 'string') return [key, redact(value, names)]
+      return [
+        key,
+        Array.isArray(value)
+          ? value.map((item: string) => redact(item, names))
+          : value,
+      ]
+    }),
+  )
 
 const field = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null && key in value
@@ -160,18 +182,20 @@ const usageName = (error: unknown) => {
     : undefined
 }
 
+const failureName = (error: unknown, tag: unknown, reasonTag: unknown) => {
+  if (tag === undefined) return error instanceof Error ? error.name : 'Unknown'
+  return reasonTag === undefined
+    ? String(tag)
+    : `${String(tag)}:${String(reasonTag)}`
+}
+
 export const describeFailure = (error: unknown): Failure => {
   const tag = field(error, '_tag')
   const errors = field(error, 'errors')
   const reason =
     field(error, 'reason') ?? (Array.isArray(errors) ? errors[0] : undefined)
   const reasonTag = field(reason, '_tag')
-  const name =
-    tag !== undefined
-      ? `${String(tag)}${reasonTag !== undefined ? `:${String(reasonTag)}` : ''}`
-      : error instanceof Error
-        ? error.name
-        : 'Unknown'
+  const name = failureName(error, tag, reasonTag)
   const message =
     tag === 'ShowHelp'
       ? usageName(reason)
@@ -185,7 +209,7 @@ export const describeFailure = (error: unknown): Failure => {
   return {
     error: name,
     ...(typeof message === 'string' && message
-      ? { errorMessage: redact(message) }
+      ? { errorMessage: message }
       : {}),
     ...(typeof code === 'number' ? { errorCode: code } : {}),
   }
@@ -263,6 +287,8 @@ export const layer = Layer.effect(
     const env = yield* Environment
     const build = yield* Build
     const used = yield* UsedEnvironments
+    const usage = yield* Usage
+    const hidden = yield* HiddenNames
     const projectKey = env[PROJECT_KEY_VARIABLE] || PROJECT_KEY
     const active =
       !isOptedOut(env) &&
@@ -280,11 +306,15 @@ export const layer = Layer.effect(
             distinct_id: `cli:${id}`,
             timestamp: new Date().toISOString(),
             properties: {
+              ...scrubbed(usage, hidden),
               command: result.command.join(' '),
               flags: result.flags,
               outcome: result.outcome,
               error: result.error ?? null,
-              error_message: result.errorMessage ?? null,
+              error_message:
+                result.errorMessage === undefined
+                  ? null
+                  : redact(result.errorMessage, hidden),
               error_code: result.errorCode ?? null,
               environment: [...used].sort().join(',') || null,
               duration_ms: Math.round(result.durationMs),

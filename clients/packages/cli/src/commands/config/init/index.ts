@@ -32,6 +32,7 @@ import {
 } from '@/utils/flags'
 import { Output } from '@/utils/output'
 import { withProgress } from '@/utils/progress'
+import { initUsage } from '@/utils/billing-config/usage'
 import * as ui from '@/utils/ui'
 
 const file = Argument.String('file').pipe(
@@ -51,7 +52,7 @@ const format = Flag.Literals('format', FORMATS).pipe(
 const skipInstall = Flag.Boolean('skip-install').pipe(
   Flag.withDefault(false),
   Flag.withDescription(
-    'Do not install the package a TypeScript config imports, @polar-sh/polar',
+    'Do not install the package a TypeScript config imports, @polar-sh/config',
   ),
 )
 
@@ -241,5 +242,6 @@ export const init = Command.make('init', {
             hint: 'Pass --confirm to use the suggestions, or --external-id <id>=<external ID> for each.',
           })
         : undefined,
+    telemetry: initUsage,
   }),
 )

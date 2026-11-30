@@ -28,6 +28,7 @@ from polar.models import (
     Event,
     Meter,
     Organization,
+    StagedEvent,
     User,
     UserOrganization,
 )
@@ -1000,6 +1001,54 @@ class TestUpdateCustomerMeter:
         assert customer_meter.consumed_units == Decimal(200)
         assert updated is True
 
+    async def test_sum_aggregation_with_external_id_is_exact(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer_with_external_id: Customer,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            name="Cost",
+            filter=Filter(
+                conjunction=FilterConjunction.and_,
+                clauses=[
+                    FilterClause(
+                        property="type", operator=FilterOperator.eq, value="llm"
+                    )
+                ],
+            ),
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="cost"
+            ),
+            organization=organization,
+        )
+
+        timestamp = utc_now()
+        await create_event(
+            save_fixture,
+            timestamp=timestamp + timedelta(seconds=1),
+            organization=organization,
+            customer=customer_with_external_id,
+            metadata={"type": "llm", "cost": 0.1},
+        )
+        await create_event(
+            save_fixture,
+            timestamp=timestamp + timedelta(seconds=2),
+            organization=organization,
+            external_customer_id=customer_with_external_id.external_id,
+            metadata={"type": "llm", "cost": 0.2},
+        )
+
+        customer_meter, _ = await customer_meter_service.update_customer_meter(
+            session, redis, customer_with_external_id, meter
+        )
+
+        assert customer_meter is not None
+        assert customer_meter.consumed_units == Decimal("0.3")
+
 
 @pytest.mark.anyio
 class TestGetLateUsage:
@@ -1493,6 +1542,110 @@ class TestGetRolloverUnits:
 
         assert rollover_units == 100
 
+    async def test_counts_staged_events_on_reducer_billing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        customer.organization.feature_settings = {"reducer_billing_enabled": True}
+        await save_fixture(customer.organization)
+
+        cutoff = utc_now()
+        await create_event(
+            save_fixture,
+            timestamp=cutoff - timedelta(seconds=3),
+            ingested_at=cutoff - timedelta(seconds=3),
+            organization=customer.organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"units": 100, "meter_id": str(meter.id), "rollover": True},
+        )
+        await create_event(
+            save_fixture,
+            timestamp=cutoff - timedelta(seconds=2),
+            ingested_at=cutoff - timedelta(seconds=2),
+            organization=customer.organization,
+            customer=customer,
+            metadata={"tokens": 20, "model": "lite"},
+        )
+        for ts, tokens in ((cutoff - timedelta(seconds=1), 15), (cutoff, 50)):
+            await save_fixture(
+                StagedEvent(
+                    name=METER_TEST_EVENT,
+                    source=EventSource.user,
+                    timestamp=ts,
+                    ingested_at=ts,
+                    organization_id=customer.organization_id,
+                    customer_id=customer.id,
+                    user_metadata={"tokens": tokens, "model": "lite"},
+                )
+            )
+
+        assert (
+            await customer_meter_service.get_rollover_units(
+                session, customer, meter, cutoff=cutoff
+            )
+            == 65
+        )
+
+    async def test_counts_staged_events_non_summable_and_external_id_on_reducer_billing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer_with_external_id: Customer,
+    ) -> None:
+        organization.feature_settings = {"reducer_billing_enabled": True}
+        await save_fixture(organization)
+        max_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.max, property="tokens"
+            ),
+        )
+
+        now = utc_now()
+        await create_event(
+            save_fixture,
+            timestamp=now - timedelta(seconds=3),
+            ingested_at=now - timedelta(seconds=3),
+            organization=organization,
+            customer=customer_with_external_id,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"units": 100, "meter_id": str(max_meter.id), "rollover": True},
+        )
+        await create_event(
+            save_fixture,
+            timestamp=now - timedelta(seconds=2),
+            ingested_at=now - timedelta(seconds=2),
+            organization=organization,
+            customer=customer_with_external_id,
+            metadata={"tokens": 30},
+        )
+        await save_fixture(
+            StagedEvent(
+                name=METER_TEST_EVENT,
+                source=EventSource.user,
+                timestamp=now - timedelta(seconds=1),
+                ingested_at=now - timedelta(seconds=1),
+                organization_id=organization.id,
+                external_customer_id=customer_with_external_id.external_id,
+                user_metadata={"tokens": 45},
+            )
+        )
+
+        assert (
+            await customer_meter_service.get_rollover_units(
+                session, customer_with_external_id, max_meter
+            )
+            == 55
+        )
+
 
 @pytest.mark.anyio
 class TestUpdateCustomer:
@@ -1928,7 +2081,7 @@ class TestGetReducerUnits:
 
 @pytest.mark.anyio
 class TestCustomerStateReducerUnits:
-    async def test_reads_the_reducer_uncached_on_reducer_billing(
+    async def test_caches_the_stored_units_and_reads_the_reducer(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -1941,9 +2094,35 @@ class TestCustomerStateReducerUnits:
         await save_fixture(organization)
 
         state = await customer_service.get_state(session, redis, customer)
+        cached_state = await customer_service.get_state(session, redis, customer)
 
         assert [meter.consumed_units for meter in state.active_meters] == [3]
-        assert await redis.get(f"polar:customer_state:v8:{customer.id}") is None
+        assert [meter.balance for meter in state.active_meters] == [-3]
+        assert [meter.consumed_units for meter in cached_state.active_meters] == [3]
+        raw_state = await redis.get(f"polar:customer_state:v9:{customer.id}")
+        assert raw_state is not None
+        assert b'"consumed_units":0.0' in raw_state
+
+    async def test_reads_the_cached_units_when_redis_fails(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        stale_customer_meter: CustomerMeter,
+    ) -> None:
+        customer = stale_customer_meter.customer
+        organization = customer.organization
+        organization.feature_settings = {"reducer_billing_enabled": True}
+        await save_fixture(organization)
+        await customer_service.get_state(session, redis, customer)
+        mocker.patch(
+            "polar.reducer.redis_store.get_many_bucket_totals", side_effect=RedisError
+        )
+
+        state = await customer_service.get_state(session, redis, customer)
+
+        assert [meter.consumed_units for meter in state.active_meters] == [0]
 
     async def test_caches_the_stored_units_without_reducer_billing(
         self,
@@ -1956,7 +2135,7 @@ class TestCustomerStateReducerUnits:
         state = await customer_service.get_state(session, redis, customer)
 
         assert [meter.consumed_units for meter in state.active_meters] == [0]
-        assert await redis.get(f"polar:customer_state:v8:{customer.id}") is not None
+        assert await redis.get(f"polar:customer_state:v9:{customer.id}") is not None
 
     async def test_skips_a_state_cached_before_reducer_billing(
         self,

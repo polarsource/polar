@@ -297,9 +297,19 @@ class CustomerRepository(
             migration_import_exists,
         )
 
-    async def get_ids_by_email(self, email: str) -> Sequence[UUID]:
+    def get_search_clause(self, query: str) -> ColumnElement[bool]:
+        return or_(
+            Customer.email.icontains(query, autoescape=True),
+            Customer.name.icontains(query, autoescape=True),
+            Customer._billing_name.icontains(query, autoescape=True),
+            Customer.external_id.istartswith(query, autoescape=True),
+        )
+
+    async def get_ids_by_email(
+        self, email: str, *, include_deleted: bool = False
+    ) -> Sequence[UUID]:
         statement = (
-            self.get_base_statement()
+            self.get_base_statement(include_deleted=include_deleted)
             .with_only_columns(Customer.id)
             .where(func.lower(Customer.email) == email.lower())
         )

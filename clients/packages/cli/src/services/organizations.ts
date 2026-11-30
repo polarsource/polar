@@ -9,6 +9,7 @@ import {
 import { Auth } from '@/services/auth'
 import { CLIConfig } from '@/services/config'
 import { Polar } from '@/services/polar'
+import { hideName } from '@/utils/usage'
 
 export class Organizations extends Context.Service<
   Organizations,
@@ -103,7 +104,8 @@ export const layer = Layer.effect(
         const available = yield* auth.environments
         if (available.length === 0) {
           return yield* new AuthError({
-            message: 'Not logged in. Run polar auth login.',
+            message:
+              'Not logged in. Run polar auth login or set POLAR_ACCESS_TOKEN.',
           })
         }
         if (available.length === 1)
@@ -177,7 +179,7 @@ export const layer = Layer.effect(
                 : error,
             ),
           )
-        }),
+        }).pipe(Effect.tap(({ name }) => hideName(name))),
     })
   }),
 )

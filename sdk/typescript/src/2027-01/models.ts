@@ -2110,20 +2110,6 @@ export interface AmbiguousExternalMeterID {
 }
 
 /**
- * AmbiguousExternalWebhookEndpointID
- */
-export interface AmbiguousExternalWebhookEndpointID {
-  /**
-   * error
-   */
-  error: "AmbiguousExternalWebhookEndpointID";
-  /**
-   * detail
-   */
-  detail: string;
-}
-
-/**
  * Schema of a custom field attached to a resource.
  */
 export interface AttachedCustomField {
@@ -8998,6 +8984,10 @@ You can store up to **50 key-value pairs**.
    */
   metadata?: Record<string, string | number | boolean>;
   /**
+   * ID in your system of the product to checkout. Must be present in the checkout's product list. Can't be combined with `product_id`.
+   */
+  external_product_id?: string;
+  /**
    * currency
    */
   currency?: PresentmentCurrency;
@@ -11373,6 +11363,10 @@ export interface CustomerOrder {
    */
   next_payment_attempt_at?: string | null;
   /**
+   * tax_id
+   */
+  tax_id: unknown[] | null;
+  /**
    * product
    */
   product: CustomerOrderProduct | null;
@@ -11389,6 +11383,18 @@ export interface CustomerOrder {
    */
   description: string;
   /**
+   * Whether the order has a positive amount due after discounts, taxes, and applied balance.
+   */
+  is_payment_required: boolean;
+  /**
+   * Whether a payment method must be set up for future subscription charges, even if the order has no amount due.
+   */
+  is_payment_setup_required: boolean;
+  /**
+   * payment_processor_metadata
+   */
+  payment_processor_metadata: Record<string, string>;
+  /**
    * Amount in cents that can still be refunded (net, before taxes). Accounts for any applied customer balance and previous refunds.
    */
   refundable_amount: number;
@@ -11399,6 +11405,16 @@ export interface CustomerOrder {
 }
 
 /**
+ * CustomerOrderCreate
+ */
+export interface CustomerOrderCreate {
+  /**
+   * ID of the subscription whose trial ended.
+   */
+  subscription_id: string;
+}
+
+/**
  * Order's invoice data.
  */
 export interface CustomerOrderInvoice {
@@ -11406,6 +11422,84 @@ export interface CustomerOrderInvoice {
    * The URL to the invoice.
    */
   url: string;
+}
+
+/**
+ * CustomerOrderPayConfirmationToken
+ */
+export interface CustomerOrderPayConfirmationToken {
+  /**
+   * The name of the customer that should appear on the invoice.
+   */
+  billing_name?: string | null;
+  /**
+   * The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders.
+   */
+  billing_address?: AddressInput;
+  /**
+   * Tax ID for the billing address on a draft order. Set to null to remove it.
+   */
+  tax_id?: string | null;
+  /**
+   * Discount code to apply to the draft order. Set to null to remove it.
+   */
+  discount_code?: string | null;
+  /**
+   * payment_processor
+   */
+  payment_processor: PaymentProcessor;
+  /**
+   * confirmation_token_id
+   */
+  confirmation_token_id: string;
+}
+
+/**
+ * CustomerOrderPayPaymentMethod
+ */
+export interface CustomerOrderPayPaymentMethod {
+  /**
+   * The name of the customer that should appear on the invoice.
+   */
+  billing_name?: string | null;
+  /**
+   * The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders.
+   */
+  billing_address?: AddressInput;
+  /**
+   * Tax ID for the billing address on a draft order. Set to null to remove it.
+   */
+  tax_id?: string | null;
+  /**
+   * Discount code to apply to the draft order. Set to null to remove it.
+   */
+  discount_code?: string | null;
+  /**
+   * payment_method_id
+   */
+  payment_method_id: string;
+}
+
+/**
+ * Pay a zero-due order that needs no payment method for future charges.
+ */
+export interface CustomerOrderPayWithoutCredentials {
+  /**
+   * The name of the customer that should appear on the invoice.
+   */
+  billing_name?: string | null;
+  /**
+   * The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders.
+   */
+  billing_address?: AddressInput;
+  /**
+   * Tax ID for the billing address on a draft order. Set to null to remove it.
+   */
+  tax_id?: string | null;
+  /**
+   * Discount code to apply to the draft order. Set to null to remove it.
+   */
+  discount_code?: string | null;
 }
 
 /**
@@ -11639,9 +11733,17 @@ export interface CustomerOrderUpdate {
    */
   billing_name?: string | null;
   /**
-   * The address of the customer that should appear on the invoice. Address fields used for tax calculation cannot be updated.
+   * The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders.
    */
   billing_address?: AddressInput;
+  /**
+   * Tax ID for the billing address on a draft order. Set to null to remove it.
+   */
+  tax_id?: string | null;
+  /**
+   * Discount code to apply to the draft order. Set to null to remove it.
+   */
+  discount_code?: string | null;
 }
 
 /**
@@ -12397,6 +12499,10 @@ export interface CustomerStateBenefitGrant {
    */
   benefit_id: string;
   /**
+   * The external ID of the benefit concerned by this grant, if any. It stays the same across benefit versions.
+   */
+  external_benefit_id: string | null;
+  /**
    * The type of the benefit concerned by this grant.
    */
   benefit_type: BenefitType;
@@ -12532,6 +12638,10 @@ export interface CustomerStateMeter {
    */
   meter_id: string;
   /**
+   * The external ID of the meter, if any. It stays the same across meter versions.
+   */
+  external_meter_id: string | null;
+  /**
    * The number of consumed units.
    */
   consumed_units: number;
@@ -12621,6 +12731,10 @@ export interface CustomerStateSubscription {
    * The ID of the subscribed product.
    */
   product_id: string;
+  /**
+   * The external ID of the subscribed product, if any. It stays the same across product versions.
+   */
+  external_product_id: string | null;
   /**
    * The ID of the applied discount, if any.
    */
@@ -13510,10 +13624,6 @@ export interface CustomerUpdatedMetadata {
  */
 export interface DiscountFixedCreate {
   /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.
-   */
-  external_id?: string;
-  /**
    * Key-value object allowing you to store additional information.
 
 The key must be a string with a maximum length of **40 characters**.
@@ -13611,10 +13721,6 @@ export interface DiscountFixedOnceForeverDuration {
    */
   id: string;
   /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
-  /**
    * metadata
    */
   metadata: MetadataOutputType;
@@ -13684,10 +13790,6 @@ export interface DiscountFixedOnceForeverDurationBase {
    * The ID of the object.
    */
   id: string;
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
   /**
    * metadata
    */
@@ -13759,10 +13861,6 @@ export interface DiscountFixedRepeatDuration {
    * The ID of the object.
    */
   id: string;
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
   /**
    * metadata
    */
@@ -13838,10 +13936,6 @@ export interface DiscountFixedRepeatDurationBase {
    */
   id: string;
   /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
-  /**
    * metadata
    */
   metadata: MetadataOutputType;
@@ -13883,10 +13977,6 @@ export interface DiscountFixedRepeatDurationBase {
  * Schema to create a percentage discount.
  */
 export interface DiscountPercentageCreate {
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.
-   */
-  external_id?: string;
   /**
    * Key-value object allowing you to store additional information.
 
@@ -13988,10 +14078,6 @@ export interface DiscountPercentageOnceForeverDuration {
    */
   id: string;
   /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
-  /**
    * metadata
    */
   metadata: MetadataOutputType;
@@ -14061,10 +14147,6 @@ export interface DiscountPercentageOnceForeverDurationBase {
    * The ID of the object.
    */
   id: string;
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
   /**
    * metadata
    */
@@ -14136,10 +14218,6 @@ export interface DiscountPercentageRepeatDuration {
    * The ID of the object.
    */
   id: string;
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
   /**
    * metadata
    */
@@ -14214,10 +14292,6 @@ export interface DiscountPercentageRepeatDurationBase {
    * The ID of the object.
    */
   id: string;
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
   /**
    * metadata
    */
@@ -14344,10 +14418,6 @@ export interface DiscountRedemptionLimitReached {
  * Schema to update a discount.
  */
 export interface DiscountUpdate {
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.
-   */
-  external_id?: string;
   /**
    * Key-value object allowing you to store additional information.
 
@@ -16019,19 +16089,27 @@ export interface LicenseKeyValidate {
   /**
    * activation_id
    */
-  activation_id?: string | null;
+  activation_id?: string;
   /**
-   * benefit_id
+   * The benefit ID.
    */
-  benefit_id?: string | null;
+  benefit_id?: string;
+  /**
+   * The ID in your system of the benefit the license key must belong to. Matches every version of the benefit. Can't be combined with `benefit_id`.
+   */
+  external_benefit_id?: string;
   /**
    * customer_id
    */
-  customer_id?: string | null;
+  customer_id?: string;
+  /**
+   * The ID in your system of the customer the license key must belong to. Can't be combined with `customer_id`.
+   */
+  external_customer_id?: string;
   /**
    * increment_usage
    */
-  increment_usage?: number | null;
+  increment_usage?: number;
   /**
    * Key-value object allowing you to set conditions that must match when validating the license key.
 
@@ -16604,6 +16682,20 @@ export interface ListResourceWithCursorPaginationEvent {
    * pagination
    */
   pagination: CursorPagination;
+}
+
+/**
+ * ManualRetryLimitExceeded
+ */
+export interface ManualRetryLimitExceeded {
+  /**
+   * error
+   */
+  error: "ManualRetryLimitExceeded";
+  /**
+   * detail
+   */
+  detail: string;
 }
 
 /**
@@ -18265,6 +18357,22 @@ You can store up to **50 key-value pairs**.
    */
   organization_id?: string | null;
   /**
+   * The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency.
+   */
+  currency?: string | null;
+  /**
+   * A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`.
+   */
+  amount?: number | null;
+  /**
+   * The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`.
+   */
+  units?: number | null;
+  /**
+   * A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name.
+   */
+  description?: string | null;
+  /**
    * The ID of the customer the order is for. Must belong to the order's organization.
    */
   customer_id: string;
@@ -18272,6 +18380,35 @@ You can store up to **50 key-value pairs**.
    * The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
    */
   product_id: string;
+}
+
+/**
+ * Schema to create a draft order for an off-session charge,
+referencing the customer and product by their external IDs.
+ */
+export interface OrderCreateExternal {
+  /**
+   * Key-value object storing custom field values.
+   */
+  custom_field_data?: Record<string, string | number | boolean | null>;
+  /**
+   * Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**.
+   */
+  metadata?: Record<string, string | number | boolean>;
+  /**
+   * The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization.
+   */
+  organization_id?: string | null;
   /**
    * The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency.
    */
@@ -18288,6 +18425,120 @@ You can store up to **50 key-value pairs**.
    * A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name.
    */
   description?: string | null;
+  /**
+   * The ID of the customer in your system the order is for. Must belong to the order's organization.
+   */
+  external_customer_id: string;
+  /**
+   * The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
+   */
+  external_product_id: string;
+}
+
+/**
+ * Schema to create a draft order for an off-session charge,
+referencing the customer by its external ID.
+ */
+export interface OrderCreateExternalCustomer {
+  /**
+   * Key-value object storing custom field values.
+   */
+  custom_field_data?: Record<string, string | number | boolean | null>;
+  /**
+   * Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**.
+   */
+  metadata?: Record<string, string | number | boolean>;
+  /**
+   * The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization.
+   */
+  organization_id?: string | null;
+  /**
+   * The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency.
+   */
+  currency?: string | null;
+  /**
+   * A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`.
+   */
+  amount?: number | null;
+  /**
+   * The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`.
+   */
+  units?: number | null;
+  /**
+   * A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name.
+   */
+  description?: string | null;
+  /**
+   * The ID of the customer in your system the order is for. Must belong to the order's organization.
+   */
+  external_customer_id: string;
+  /**
+   * The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
+   */
+  product_id: string;
+}
+
+/**
+ * Schema to create a draft order for an off-session charge,
+referencing the product by its external ID.
+ */
+export interface OrderCreateExternalProduct {
+  /**
+   * Key-value object storing custom field values.
+   */
+  custom_field_data?: Record<string, string | number | boolean | null>;
+  /**
+   * Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**.
+   */
+  metadata?: Record<string, string | number | boolean>;
+  /**
+   * The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization.
+   */
+  organization_id?: string | null;
+  /**
+   * The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency.
+   */
+  currency?: string | null;
+  /**
+   * A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`.
+   */
+  amount?: number | null;
+  /**
+   * The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`.
+   */
+  units?: number | null;
+  /**
+   * A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name.
+   */
+  description?: string | null;
+  /**
+   * The ID of the customer the order is for. Must belong to the order's organization.
+   */
+  customer_id: string;
+  /**
+   * The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
+   */
+  external_product_id: string;
 }
 
 /**
@@ -18456,6 +18707,20 @@ export interface OrderNotEligibleForInvoice {
    * error
    */
   error: "OrderNotEligibleForInvoice";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * OrderNotEligibleForRetry
+ */
+export interface OrderNotEligibleForRetry {
+  /**
+   * error
+   */
+  error: "OrderNotEligibleForRetry";
   /**
    * detail
    */
@@ -18977,9 +19242,17 @@ export interface OrderUpdate {
    */
   billing_name?: string | null;
   /**
-   * The address of the customer that should appear on the invoice. Address fields used for tax calculation cannot be updated.
+   * The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders.
    */
   billing_address?: AddressInput;
+  /**
+   * Tax ID for the billing address on a draft order. Set to null to remove it.
+   */
+  tax_id?: string | null;
+  /**
+   * Discount code to apply to the draft order. Set to null to remove it.
+   */
+  discount_code?: string | null;
 }
 
 /**
@@ -19579,10 +19852,6 @@ export interface OrganizationFeatureSettings {
    */
   merchant_migration_enabled?: boolean;
   /**
-   * If this organization's ingested events are queued in `staged_events` and moved to `events` out of band.
-   */
-  staged_events_ingest_enabled?: boolean;
-  /**
    * If this organization can manage its configuration from a declarative config document.
    */
   config_as_code_enabled?: boolean;
@@ -19590,10 +19859,6 @@ export interface OrganizationFeatureSettings {
    * If this organization's metered usage is billed from the reducer instead of the legacy billing entries.
    */
   reducer_billing_enabled?: boolean;
-  /**
-   * If this organization can migrate its billing from Lemon Squeezy to Polar.
-   */
-  lemon_squeezy_migration_enabled?: boolean;
 }
 
 /**
@@ -19667,6 +19932,10 @@ export interface OrganizationSubscriptionSettings {
    * benefit_revocation_grace_period
    */
   benefit_revocation_grace_period: number;
+  /**
+   * trial_ended_reactivation_period
+   */
+  trial_ended_reactivation_period?: number;
   /**
    * prevent_trial_abuse
    */
@@ -19783,6 +20052,20 @@ export interface PaymentActionRequired {
    * error
    */
   error: "PaymentActionRequired";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * PaymentAlreadyInProgress
+ */
+export interface PaymentAlreadyInProgress {
+  /**
+   * error
+   */
+  error: "PaymentAlreadyInProgress";
   /**
    * detail
    */
@@ -22495,11 +22778,47 @@ You can store up to **50 key-value pairs**.
   /**
    * The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used.
    */
-  currency?: PresentmentCurrency | null;
+  currency?: PresentmentCurrency;
   /**
    * The ID of the customer to create the subscription for.
    */
   customer_id: string;
+}
+
+/**
+ * Create a subscription using external IDs for the customer and the product.
+ */
+export interface SubscriptionCreateExternal {
+  /**
+   * Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**.
+   */
+  metadata?: Record<string, string | number | boolean>;
+  /**
+   * The ID of the customer in your system to create the subscription for. It must already exist in Polar.
+   */
+  external_customer_id: string;
+  /**
+   * The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.
+   */
+  external_product_id: string;
+  /**
+   * The ID of the organization owning the customer and product. **Required unless your credential identifies one organization.** Omit this field when using an organization token.
+   */
+  organization_id?: string | null;
+  /**
+   * The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used.
+   */
+  currency?: PresentmentCurrency;
 }
 
 /**
@@ -22527,7 +22846,7 @@ You can store up to **50 key-value pairs**.
   /**
    * The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used.
    */
-  currency?: PresentmentCurrency | null;
+  currency?: PresentmentCurrency;
   /**
    * The ID of the customer in your system to create the subscription for. It must already exist in Polar.
    */
@@ -23949,6 +24268,10 @@ You can store up to **50 key-value pairs**.
    */
   product_id?: string;
   /**
+   * Update subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`.
+   */
+  external_product_id?: string;
+  /**
    * Determine how to handle the proration billing. If not provided, will use the default organization setting.
    */
   proration_behavior?: SubscriptionProrationBehavior | "auto";
@@ -25031,6 +25354,13 @@ export type CustomerBenefitGrantUpdate =
  * CustomerCreate
  */
 export type CustomerCreate = CustomerIndividualCreate | CustomerTeamCreate;
+/**
+ * CustomerOrderPay
+ */
+export type CustomerOrderPay =
+  | CustomerOrderPayPaymentMethod
+  | CustomerOrderPayConfirmationToken
+  | CustomerOrderPayWithoutCredentials;
 /**
  * CustomerPaymentMethod
  */

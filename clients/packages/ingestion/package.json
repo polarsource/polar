@@ -102,14 +102,17 @@
     "@polar-sh/sdk": "^1.3.1"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "catalog:",
     "@aws-sdk/client-s3": "^3.800.0",
     "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/sdk-trace-node": "^2.2.0",
     "@polar-sh/sdk": "1.3.1",
     "@polar-sh/typescript-config": "workspace:*",
+    "@tanstack/ai": "1.8.0",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
     "ai": "catalog:",
+    "openai": "7.62.0",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

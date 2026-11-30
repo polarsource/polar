@@ -8,6 +8,7 @@ const GUESSED = new Map([
   ['whoami', 'auth whoami'],
   ['org', 'auth org'],
   ['auth status', 'auth whoami'],
+  ['events list', 'events list_names'],
   ['webhook_endpoints', 'webhooks'],
   ['webhooks list', 'webhooks list_webhook_endpoints'],
   ['webhooks listen', 'webhook listen'],

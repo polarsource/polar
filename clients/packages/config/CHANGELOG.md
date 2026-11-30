@@ -1,0 +1,22 @@
+# @polar-sh/config
+
+## 0.0.3
+
+### Patch Changes
+
+- 4a0f24f: Benefits can be custom benefits, with `custom('Priority support').note('Email support@acme.com')`. The note is shown to customers who have the benefit. `generateConfig` writes existing custom benefits with `custom()`.
+- f6f684e: Add `trialEndedReactivationPeriod` to `settings.subscriptions`: how long a customer can add a payment method after a trial ends without one, before the subscription is canceled. It takes the same options as `benefitRevocationGracePeriod`, like `'14 days'`, and defaults to 14 days.
+
+## 0.0.2
+
+### Patch Changes
+
+- 86532ac: A setting left out of `settings` is now set to its default, the value a new organization gets, instead of keeping its current value. `polar config init` and `polar config reset` only write settings that differ from their default, and write an empty `settings` when none do, so apply still resets every setting to its default.
+- c295c57: `.prices()` now rejects at type level a second fixed or free price, a second seat-based or unit-based price, and a meter charged by more than one price.
+- cd680ef: Add `settings.subscriptions` to the config: `allowMultipleSubscriptions`, `prorationBehavior`, `benefitRevocationGracePeriod` and `preventTrialAbuse`. `benefitRevocationGracePeriod` takes the dashboard's options, like `'immediately'` or `'7 days'`. `polar config init` and `polar config reset` could not write a TypeScript config for an organization that has these settings.
+
+## 0.0.1
+
+### Patch Changes
+
+- 24419ff: First release of `@polar-sh/config`: define your Polar products, meters and benefits as code with `defineConfig`.

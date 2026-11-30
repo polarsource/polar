@@ -57,7 +57,6 @@ export const ConfigResource = Schema.Literals([
   'custom_field',
   'benefit',
   'product',
-  'webhook',
 ])
 
 export const EntryResult = Schema.Struct({
@@ -182,12 +181,32 @@ export const ApplyResult = Schema.Union([
     status: Schema.Literal('rejected'),
     issues: Schema.Array(ConfigIssue),
   }),
+  Schema.Struct({
+    status: Schema.Literal('conflict'),
+    conflicts: Schema.Array(AppliedEntry),
+  }),
 ])
 export type ApplyResult = typeof ApplyResult.Type
+
+// `drift` lists the planned changes the draft lacks, null when it could not be compared
+export const PlanDraft = Schema.Struct({
+  ...Catalog.fields,
+  drift: Schema.NullOr(Schema.Array(AppliedEntry)),
+  conflicts: Schema.Array(AppliedEntry),
+})
+export type PlanDraft = typeof PlanDraft.Type
+
+export const PlanCatalogs = Schema.Struct({
+  live: Schema.NullOr(Catalog),
+  draft: Schema.NullOr(PlanDraft),
+})
+export type PlanCatalogs = typeof PlanCatalogs.Type
 
 export const PlanOutput = Schema.Struct({
   file: Schema.String,
   ...PlanResult.fields,
+  live: Schema.optionalKey(PlanCatalogs.fields.live),
+  draft: Schema.optionalKey(PlanCatalogs.fields.draft),
 })
 
 export const ApplyOutput = Schema.Union(
@@ -233,6 +252,9 @@ export type SkippedResource = typeof SkippedResource.Type
 export const ConfigExport = Schema.Struct({
   enabled: Schema.Boolean,
   config: ConfigDocument,
+  default_settings: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
+  ),
   skipped: Schema.Array(SkippedResource),
 })
 export type ConfigExport = typeof ConfigExport.Type

@@ -274,16 +274,21 @@ jobs:
       - name: 📦 Install the CLI dependency graph
         run: pnpm --dir ../.. install --filter @polar-sh/cli... --frozen-lockfile --ignore-scripts
 
-      - name: 🛠️ Build @polar-sh/polar
-        run: pnpm --dir ../.. --filter @polar-sh/polar build
+      - name: 🛠️ Build @polar-sh/config
+        run: pnpm --dir ../.. --filter @polar-sh/config build
 
       - name: 📦 Build binary
-        run: bun build ./src/cli.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --define POLAR_CLI_BUILD='"release"' --target=bun-linux-x64 --outfile polar
+        run: bun build ./src/cli.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-autoload-package-json --compile-autoload-tsconfig --define POLAR_CLI_BUILD='"release"' --target=bun-linux-x64 --outfile polar
 
       - name: 💨 Smoke test binary
         env:
           POLAR_CLI_TELEMETRY_OPTOUT: "1"
         run: ./polar --version
+
+      - name: 💨 Smoke test loading a config with imports
+        env:
+          POLAR_CLI_TELEMETRY_OPTOUT: "1"
+        run: bash scripts/smoke-binary.sh polar
 
   status:
     name: "Client: Tests 🎨"

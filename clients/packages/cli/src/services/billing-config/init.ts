@@ -24,6 +24,7 @@ import {
   type Language,
   languageFor,
   LANGUAGES,
+  advised,
   projectRootFor,
   projectsAt,
   writableLanguageOf,
@@ -54,7 +55,10 @@ const EXPORT_SCOPES = [
 ]
 
 const UnsupportedResources = Schema.Struct({
-  error: Schema.Literal('ConfigUnsupportedResources'),
+  error: Schema.Literals([
+    'ConfigUnsupportedResources',
+    'ConfigTooManyResources',
+  ]),
   detail: Schema.String,
 })
 
@@ -73,12 +77,39 @@ const unsupportedResources = (
     Effect.option,
   )
 
-const exportConfig = (clients: Clients, organization: ActiveOrganization) =>
+const withoutDefaultSettings = (exported: ConfigExport): ConfigExport => {
+  const { settings, ...rest } = exported.config
+  const defaults = exported.default_settings
+  if (settings === undefined || defaults === undefined) return exported
+
+  const changed: Record<string, Record<string, unknown>> = {}
+  for (const [group, fields] of Object.entries(settings)) {
+    const fieldsChanged = Object.entries(
+      fields as Record<string, unknown>,
+    ).filter(([name, value]) => value !== defaults[group]?.[name])
+    if (fieldsChanged.length > 0) {
+      changed[group] = Object.fromEntries(fieldsChanged)
+    }
+  }
+
+  return { ...exported, config: { settings: changed, ...rest } }
+}
+
+export const exportConfig = (
+  clients: Clients,
+  organization: ActiveOrganization,
+  catalogId?: string,
+) =>
   Effect.gen(function* () {
     const response = yield* clients[organization.environment].execute(
       HttpClientRequest.get(
         yield* apiUrl(organization.environment, '/config/'),
-      ).pipe(withOrganization(organization.id)),
+      ).pipe(
+        withOrganization(organization.id),
+        HttpClientRequest.setUrlParams(
+          catalogId === undefined ? [] : [['catalog_id', catalogId]],
+        ),
+      ),
     )
     if (response.status === 409) {
       const unsupported = yield* unsupportedResources(response, organization)
@@ -87,7 +118,9 @@ const exportConfig = (clients: Clients, organization: ActiveOrganization) =>
     if (response.status !== 200) {
       return yield* unexpected(response, organization, EXPORT_SCOPES)
     }
-    return yield* HttpClientResponse.schemaBodyJson(ConfigExport)(response)
+    return withoutDefaultSettings(
+      yield* HttpClientResponse.schemaBodyJson(ConfigExport)(response),
+    )
   }).pipe(
     Effect.scoped,
     Effect.catchTags({
@@ -220,8 +253,12 @@ const resolveTarget = (
     }
   })
 
-const write = (fs: FileSystem.FileSystem, path: string, content: string) =>
-  fs.makeDirectory(dirname(path), { recursive: true }).pipe(
+export const writeConfig = (
+  fs: FileSystem.FileSystem,
+  path: string,
+  content: string,
+) =>
+  fs.makeDirectory(dirname(resolve(path)), { recursive: true }).pipe(
     Effect.andThen(fs.writeFileString(path, content)),
     Effect.mapError(
       (error) =>
@@ -281,7 +318,16 @@ export const init =
       if (keyed.length > 0) {
         exported = yield* exportConfig(clients, organization)
       }
-      yield* write(fs, path, yield* language.render(exported.config))
+      const content = yield* language
+        .render(exported.config)
+        .pipe(
+          Effect.mapError(
+            advised(
+              'Run polar update and try again, or pass --format json to create a JSON config instead.',
+            ),
+          ),
+        )
+      yield* writeConfig(fs, path, content)
       return {
         file: display(path),
         format: language.format,

@@ -26,6 +26,7 @@ from polar.models.support_case import (
     SupportCaseMessageType,
     SupportCaseType,
 )
+from polar.models.webhook_endpoint import WebhookEventType
 from polar.postgres import AsyncSession
 from polar.refund.service import RefundService
 from polar.support_case.repository import SupportCaseMessageRepository
@@ -35,6 +36,7 @@ from polar.transaction.service.dispute import (
     DisputeTransactionAlreadyExistsError,
     DisputeTransactionService,
 )
+from polar.webhook.service import webhook as webhook_service
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_account,
@@ -77,6 +79,11 @@ def benefit_grant_service_mock(mocker: MockerFixture) -> MagicMock:
     return mocker.patch(
         "polar.dispute.service.benefit_grant_service", spec=BenefitGrantService
     )
+
+
+@pytest.fixture
+def webhook_send_spy(mocker: MockerFixture) -> AsyncMock:
+    return mocker.spy(webhook_service, "send")
 
 
 def build_chargeback_stop_alert(
@@ -1130,6 +1137,97 @@ class TestUpsertFromStripeDisputeCase:
 
 
 @pytest.mark.anyio
+class TestUpsertFromStripeWebhook:
+    async def test_new_sends_created(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+        webhook_send_spy: AsyncMock,
+    ) -> None:
+        order = await create_order(save_fixture, customer=customer)
+        charge_id = "STRIPE_CHARGE_ID"
+        await create_payment(
+            save_fixture, organization, order=order, processor_id=charge_id
+        )
+        stripe_dispute = build_stripe_dispute(
+            status="needs_response",
+            charge_id=charge_id,
+            amount=order.subtotal_amount + order.tax_amount,
+            balance_transactions=[],
+        )
+
+        dispute = await dispute_service.upsert_from_stripe(session, stripe_dispute)
+
+        webhook_send_spy.assert_awaited_once_with(
+            session, organization, WebhookEventType.dispute_created, dispute
+        )
+        assert dispute.case_id is not None
+
+    async def test_status_change_sends_updated(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+        webhook_send_spy: AsyncMock,
+    ) -> None:
+        order = await create_order(save_fixture, customer=customer)
+        charge_id = "STRIPE_CHARGE_ID"
+        await create_payment(
+            save_fixture, organization, order=order, processor_id=charge_id
+        )
+        needs_response = build_stripe_dispute(
+            status="needs_response",
+            charge_id=charge_id,
+            amount=order.subtotal_amount + order.tax_amount,
+            balance_transactions=[],
+        )
+        await dispute_service.upsert_from_stripe(session, needs_response)
+        webhook_send_spy.reset_mock()
+
+        under_review = build_stripe_dispute(
+            status="under_review",
+            id=needs_response.id,
+            charge_id=charge_id,
+            amount=order.subtotal_amount + order.tax_amount,
+            balance_transactions=[],
+        )
+        dispute = await dispute_service.upsert_from_stripe(session, under_review)
+
+        webhook_send_spy.assert_awaited_once_with(
+            session, organization, WebhookEventType.dispute_updated, dispute
+        )
+
+    async def test_same_status_sends_nothing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+        webhook_send_spy: AsyncMock,
+    ) -> None:
+        order = await create_order(save_fixture, customer=customer)
+        charge_id = "STRIPE_CHARGE_ID"
+        await create_payment(
+            save_fixture, organization, order=order, processor_id=charge_id
+        )
+        stripe_dispute = build_stripe_dispute(
+            status="needs_response",
+            charge_id=charge_id,
+            amount=order.subtotal_amount + order.tax_amount,
+            balance_transactions=[],
+        )
+        await dispute_service.upsert_from_stripe(session, stripe_dispute)
+        webhook_send_spy.reset_mock()
+
+        await dispute_service.upsert_from_stripe(session, stripe_dispute)
+
+        webhook_send_spy.assert_not_awaited()
+
+
+@pytest.mark.anyio
 class TestUpsertFromChargebackStop:
     async def test_not_existing_order(
         self, session: AsyncSession, mocker: MockerFixture
@@ -1714,6 +1812,90 @@ class TestUpsertFromChargebackStop:
             await dispute_service.upsert_from_chargeback_stop(session, alert)
 
         assert exc_info.value.refund_id == refund.id
+
+
+@pytest.mark.anyio
+class TestUpsertFromChargebackStopWebhook:
+    async def test_new_sends_created(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+        mocker: MockerFixture,
+        webhook_send_spy: AsyncMock,
+    ) -> None:
+        order = await create_order(
+            save_fixture, customer=customer, subtotal_amount=1000, tax_amount=200
+        )
+        charge_id = "STRIPE_CHARGE_ID"
+        payment_intent_id = "STRIPE_PAYMENT_INTENT_ID"
+        await create_payment(
+            save_fixture, organization, amount=1200, order=order, processor_id=charge_id
+        )
+        mocker.patch(
+            "polar.dispute.service.stripe_service.get_payment_intent",
+            return_value=build_stripe_payment_intent(
+                id=payment_intent_id, latest_charge=charge_id
+            ),
+        )
+        alert = build_chargeback_stop_alert(
+            integration_transaction_id=payment_intent_id,
+            transaction_refund_outcome="NOT_REFUNDED",
+            transaction_amount_in_cents=1200,
+            transaction_currency_code="usd",
+        )
+
+        dispute = await dispute_service.upsert_from_chargeback_stop(session, alert)
+
+        webhook_send_spy.assert_awaited_once_with(
+            session, organization, WebhookEventType.dispute_created, dispute
+        )
+
+    async def test_prevented_sends_updated(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+        mocker: MockerFixture,
+        webhook_send_spy: AsyncMock,
+    ) -> None:
+        order = await create_order(
+            save_fixture, customer=customer, subtotal_amount=1000, tax_amount=200
+        )
+        charge_id = "STRIPE_CHARGE_ID"
+        payment_intent_id = "STRIPE_PAYMENT_INTENT_ID"
+        await create_payment(
+            save_fixture, organization, amount=1200, order=order, processor_id=charge_id
+        )
+        mocker.patch(
+            "polar.dispute.service.stripe_service.get_payment_intent",
+            return_value=build_stripe_payment_intent(
+                id=payment_intent_id, latest_charge=charge_id
+            ),
+        )
+        not_refunded = build_chargeback_stop_alert(
+            integration_transaction_id=payment_intent_id,
+            transaction_refund_outcome="NOT_REFUNDED",
+            transaction_amount_in_cents=1200,
+            transaction_currency_code="usd",
+        )
+        await dispute_service.upsert_from_chargeback_stop(session, not_refunded)
+        webhook_send_spy.reset_mock()
+
+        refunded = build_chargeback_stop_alert(
+            integration_transaction_id=payment_intent_id,
+            transaction_refund_outcome="REFUNDED",
+            transaction_amount_in_cents=1200,
+            transaction_currency_code="usd",
+        )
+        dispute = await dispute_service.upsert_from_chargeback_stop(session, refunded)
+
+        assert dispute.status == DisputeStatus.prevented
+        webhook_send_spy.assert_awaited_once_with(
+            session, organization, WebhookEventType.dispute_updated, dispute
+        )
 
 
 @pytest.mark.anyio

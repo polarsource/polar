@@ -1,7 +1,11 @@
 import { getServerSideAPI } from '@/utils/client/serverside'
-import { getOrganizationOrNotFound } from '@/utils/customerPortal'
+import {
+  getOrganizationOrNotFound,
+  getPortalSignInURL,
+} from '@/utils/customerPortal'
+import { unwrap } from '@polar-sh/client'
 import type { Metadata } from 'next'
-import { redirect } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { CustomerPortalPage } from '../../CustomerPortalPage'
 import SubscriptionsPage from './SubscriptionsPage'
 
@@ -66,29 +70,31 @@ export default async function Page(props: {
     searchParams,
   )
 
-  const {
-    data: subscription,
-    error,
-    response,
-  } = await api.GET('/v1/customer-portal/subscriptions/{id}', {
-    params: {
-      path: {
-        id: params.id,
+  const subscription = await unwrap(
+    api.GET('/v1/customer-portal/subscriptions/{id}', {
+      params: {
+        path: {
+          id: params.id,
+        },
       },
+      cache: 'no-cache',
+      next: {
+        tags: [`customer_portal`],
+      },
+    }),
+    {
+      404: notFound,
+      422: notFound,
+      401: () =>
+        redirect(
+          getPortalSignInURL(
+            organization.slug,
+            `subscriptions/${params.id}`,
+            searchParams,
+          ),
+        ),
     },
-    cache: 'no-cache',
-    next: {
-      tags: [`customer_portal`],
-    },
-  })
-
-  if (response.status === 401) {
-    redirect(`/${organization.slug}/portal/request`)
-  }
-
-  if (error) {
-    throw error
-  }
+  )
 
   return (
     <CustomerPortalPage

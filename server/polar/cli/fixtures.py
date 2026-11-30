@@ -20,6 +20,7 @@ from polar.models import (
     CheckoutProduct,
     Customer,
     CustomerSeat,
+    Dispute,
     Member,
     Order,
     OrderItem,
@@ -35,6 +36,7 @@ from polar.models.benefit import BenefitType
 from polar.models.checkout import CheckoutStatus
 from polar.models.customer_seat import SeatStatus
 from polar.models.discount import DiscountDuration, DiscountPercentage, DiscountType
+from polar.models.dispute import DisputeStatus
 from polar.models.member import MemberRole
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.models.payment import PaymentStatus
@@ -161,12 +163,10 @@ class TriggerFixtures:
             case WebhookEventType.customer_seat_claimed:
                 self.seat.status = SeatStatus.claimed
                 self.seat.claimed_at = self.now
-                self.seat.invitation_token = None
                 return self.seat
             case WebhookEventType.customer_seat_revoked:
                 self.seat.status = SeatStatus.revoked
                 self.seat.revoked_at = self.now
-                self.seat.invitation_token = None
                 return self.seat
             case (
                 WebhookEventType.member_created
@@ -224,6 +224,8 @@ class TriggerFixtures:
                 return self.subscription
             case WebhookEventType.refund_created | WebhookEventType.refund_updated:
                 return self.refund
+            case WebhookEventType.dispute_created | WebhookEventType.dispute_updated:
+                return self.dispute
             case WebhookEventType.product_created | WebhookEventType.product_updated:
                 return self.product
             case WebhookEventType.organization_updated:
@@ -487,6 +489,26 @@ class TriggerFixtures:
         )
 
     @cached_property
+    def dispute(self) -> Dispute:
+        return with_column_defaults(
+            Dispute(
+                id=self._uuid(),
+                created_at=self.now,
+                status=DisputeStatus.needs_response,
+                amount=self.order.net_amount,
+                tax_amount=self.order.tax_amount,
+                currency="usd",
+                reason="fraudulent",
+                payment_processor=PaymentProcessor.stripe,
+                payment_processor_id=f"dp_{self.random.getrandbits(96):024x}",
+                order=self.order,
+                order_id=self.order.id,
+                payment=self.payment,
+                payment_id=self.payment.id,
+            )
+        )
+
+    @cached_property
     def benefit(self) -> Benefit:
         return with_column_defaults(
             Benefit(
@@ -547,7 +569,6 @@ class TriggerFixtures:
                 status=SeatStatus.pending,
                 customer=self.customer,
                 customer_id=self.customer.id,
-                invitation_token=f"polar_st_{self.random.getrandbits(128):032x}",
                 seat_metadata={},
                 member=self.member,
                 member_id=self.member.id,

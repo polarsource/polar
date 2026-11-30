@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 import structlog
 from pydantic import MISSING
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import (
     contains_eager,
     joinedload,
@@ -100,13 +100,13 @@ from polar.models import (
     PaymentMethod,
     Product,
     ProductBenefit,
+    ProductPrice,
     Subscription,
     SubscriptionMeter,
     SubscriptionProductPrice,
     User,
 )
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
-from polar.models.discount import DiscountDuration, DiscountPercentage
 from polar.models.order import OrderBillingReasonInternal
 from polar.models.product_price import (
     ProductPriceFixed,
@@ -128,6 +128,7 @@ from polar.organization.repository import (
     SUBSCRIPTION_CANCELLATION_STATUSES,
     OrganizationRepository,
 )
+from polar.organization.resolver import get_payload_organization
 from polar.product.guard import (
     is_custom_price,
     is_metered_price,
@@ -153,6 +154,7 @@ from .schemas import (
     SubscriptionChargePreviewProration,
     SubscriptionCreate,
     SubscriptionCreateCustomer,
+    SubscriptionCreateExternal,
     SubscriptionMeterChargePreview,
     SubscriptionPause,
     SubscriptionResume,
@@ -626,6 +628,13 @@ class SubscriptionUpdateContext:
         self._event_metadata.update(metadata)
 
 
+def _parse_uuid(value: str) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        return None
+
+
 class SubscriptionService:
     async def list(
         self,
@@ -647,6 +656,7 @@ class SubscriptionService:
         canceled_at_before: datetime | None = None,
         started_after: datetime | None = None,
         started_before: datetime | None = None,
+        query: str | None = None,
         metadata: MetadataQuery | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[SubscriptionSortProperty]] = (
@@ -714,6 +724,20 @@ class SubscriptionService:
         if started_before is not None:
             statement = statement.where(Subscription.started_at < started_before)
 
+        if query is not None:
+            if (query_id := _parse_uuid(query)) is not None:
+                statement = statement.where(
+                    or_(
+                        Subscription.id == query_id,
+                        Subscription.customer_id == query_id,
+                        Customer.external_id == query,
+                    )
+                )
+            else:
+                statement = statement.where(
+                    CustomerRepository.from_session(session).get_search_clause(query)
+                )
+
         if metadata is not None:
             statement = apply_metadata_clause(Subscription, statement, metadata)
 
@@ -761,7 +785,7 @@ class SubscriptionService:
     async def create(
         self,
         session: AsyncSession,
-        subscription_create: SubscriptionCreate,
+        subscription_create: SubscriptionCreate | SubscriptionCreateExternal,
         auth_subject: AuthSubject[User | Organization],
         *,
         created_at: datetime | None = None,
@@ -770,31 +794,58 @@ class SubscriptionService:
         errors: list[ValidationError] = []
         is_trial = False
 
-        product = await product_service.get(
-            session, auth_subject, subscription_create.product_id
-        )
+        product_loc: str
+        product_input: uuid.UUID | str
+        product: Product | None
+        if isinstance(subscription_create, SubscriptionCreateExternal):
+            product_loc = "external_product_id"
+            product_input = subscription_create.external_product_id
+            organization = await get_payload_organization(
+                session, auth_subject, subscription_create
+            )
+            product_repository = ProductRepository.from_session(session)
+            product = await product_repository.get_by_external_id_and_organization(
+                product_input,
+                organization.id,
+                options=product_repository.get_eager_options(),
+            )
+        else:
+            product_loc = "product_id"
+            product_input = subscription_create.product_id
+            product = await product_service.get(session, auth_subject, product_input)
+
         if product is None:
             errors.append(
                 {
                     "type": "value_error",
-                    "loc": ("body", "product_id"),
+                    "loc": ("body", product_loc),
                     "msg": "Product does not exist.",
-                    "input": subscription_create.product_id,
+                    "input": product_input,
+                }
+            )
+        elif not product.is_current:
+            errors.append(
+                {
+                    "type": "value_error",
+                    "loc": ("body", product_loc),
+                    "msg": "Product is no longer sold. Use the current version.",
+                    "input": product_input,
                 }
             )
         elif not product.is_recurring:
             errors.append(
                 {
                     "type": "value_error",
-                    "loc": ("body", "product_id"),
+                    "loc": ("body", product_loc),
                     "msg": "Product is not a recurring product.",
-                    "input": subscription_create.product_id,
+                    "input": product_input,
                 }
             )
         else:
             currency = (
-                subscription_create.currency
-                or product.organization.default_presentment_currency
+                product.organization.default_presentment_currency
+                if subscription_create.currency is MISSING
+                else subscription_create.currency
             )
             try:
                 currency_prices = PriceSet.from_product(product, currency)
@@ -802,9 +853,9 @@ class SubscriptionService:
                 errors.append(
                     {
                         "type": "value_error",
-                        "loc": ("body", "product_id"),
+                        "loc": ("body", product_loc),
                         "msg": f"Product has no price in {currency.upper()}.",
-                        "input": subscription_create.product_id,
+                        "input": product_input,
                     }
                 )
             else:
@@ -819,12 +870,12 @@ class SubscriptionService:
                     errors.append(
                         {
                             "type": "value_error",
-                            "loc": ("body", "product_id"),
+                            "loc": ("body", product_loc),
                             "msg": (
                                 "Product is not free. "
                                 "The customer should go through a checkout to create a paid subscription."
                             ),
-                            "input": subscription_create.product_id,
+                            "input": product_input,
                         }
                     )
 
@@ -892,8 +943,9 @@ class SubscriptionService:
         recurring_interval_count = product.recurring_interval_count
 
         currency = (
-            subscription_create.currency
-            or product.organization.default_presentment_currency
+            product.organization.default_presentment_currency
+            if subscription_create.currency is MISSING
+            else subscription_create.currency
         )
         currency_prices = PriceSet.from_product(product, currency)
 
@@ -1499,7 +1551,7 @@ class SubscriptionService:
         # A change the merchant scheduled for the trial end is applied as is.
         if subscription.pending_update is not None:
             return False
-        if not self._charges_after_trial(subscription):
+        if not subscription.has_future_charges:
             return False
         return not self._has_payment_method(
             subscription
@@ -1539,30 +1591,6 @@ class SubscriptionService:
         ) as ctx:
             return await self.revoke(session, ctx, subscription)
 
-    def _charges_after_trial(self, subscription: Subscription) -> bool:
-        # Same rule checkout uses to decide whether to ask for a card.
-        has_metered_prices = any(
-            is_metered_price(price) for price in subscription.prices
-        )
-        discount = subscription.discount
-        renews_at = subscription.current_period_end
-        if discount is not None and discount.is_repetition_expired(
-            subscription.discount_applied_at or renews_at, renews_at
-        ):
-            discount = None
-        amount = (
-            subscription.amount
-            if discount is not None
-            else sum(spp.amount for spp in subscription.subscription_product_prices)
-        )
-        if amount == 0 and not has_metered_prices:
-            return False
-        return not (
-            isinstance(discount, DiscountPercentage)
-            and discount.duration == DiscountDuration.forever
-            and discount.basis_points == 10_000
-        )
-
     def _clear_expired_discount(
         self,
         subscription: Subscription,
@@ -1586,7 +1614,11 @@ class SubscriptionService:
             subscription.discount = None
 
     async def _create_cycle_billing_entries(
-        self, session: AsyncSession, subscription: Subscription
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        *,
+        order: Order | None = None,
     ) -> None:
         event = await event_service.create_event(
             session,
@@ -1604,33 +1636,59 @@ class SubscriptionService:
                 ),
             ),
         )
-        # Add a billing entry for a new period
         billing_entry_repository = BillingEntryRepository.from_session(session)
-        for subscription_product_price in subscription.subscription_product_prices:
-            product_price = subscription_product_price.product_price
-            if is_static_price(product_price):
-                discount_amount = 0
-                if subscription.discount:
-                    discount_amount = subscription.discount.get_discount_amount(
-                        subscription_product_price.amount, subscription.currency
-                    )
-
-                await billing_entry_repository.create(
-                    BillingEntry(
-                        start_timestamp=subscription.current_period_start,
-                        end_timestamp=subscription.current_period_end,
-                        type=BillingEntryType.cycle,
-                        direction=BillingEntryDirection.debit,
-                        amount=subscription_product_price.amount,
-                        currency=subscription.currency,
-                        customer=subscription.customer,
-                        product_price=product_price,
-                        discount=subscription.discount,
-                        discount_amount=discount_amount,
-                        subscription=subscription,
-                        event=event,
-                    ),
+        prices: list[tuple[ProductPrice, int, OrderItem | None]]
+        if order is None:
+            prices = [
+                (price.product_price, price.amount, None)
+                for price in subscription.subscription_product_prices
+                if is_static_price(price.product_price)
+            ]
+            discount = subscription.discount
+            discounts = [
+                discount.get_discount_amount(amount, subscription.currency)
+                if discount
+                else 0
+                for _, amount, _ in prices
+            ]
+        else:
+            prices = [
+                (item.product_price, item.amount, item)
+                for item in order.items
+                if item.product_price is not None
+            ]
+            discount = order.discount
+            discounts = (
+                discount.allocate_discount_amounts(
+                    [amount for _, amount, _ in prices], order.currency
                 )
+                if discount
+                else [0] * len(prices)
+            )
+
+        for (product_price, amount, order_item), discount_amount in zip(
+            prices, discounts, strict=True
+        ):
+            if order_item is not None:
+                order_item.start_timestamp = subscription.current_period_start
+                order_item.end_timestamp = subscription.current_period_end
+            await billing_entry_repository.create(
+                BillingEntry(
+                    start_timestamp=subscription.current_period_start,
+                    end_timestamp=subscription.current_period_end,
+                    type=BillingEntryType.cycle,
+                    direction=BillingEntryDirection.debit,
+                    amount=amount,
+                    currency=subscription.currency,
+                    customer=subscription.customer,
+                    product_price=product_price,
+                    discount=discount,
+                    discount_amount=discount_amount,
+                    subscription=subscription,
+                    event=event,
+                    order_item=order_item,
+                )
+            )
 
     async def reset_meters(
         self,
@@ -1648,9 +1706,9 @@ class SubscriptionService:
         existing one. Meters are taken from the metered prices and from the
         granted meter-credit benefits, so a meter that is only credited is reset
         too, whether or not the renewal payment succeeds: its credits were for
-        the period that just ended. A meter that a live subscription started
-        earlier also bills or credits is left to that subscription, which owns
-        it.
+        the period that just ended. A meter is left to the live subscription
+        that owns it: the earliest that bills it, or the earliest that credits
+        it when none bills it.
         """
         meters: dict[tuple[uuid.UUID, uuid.UUID], tuple[Customer, Meter]] = {
             (subscription.customer_id, price.meter_id): (
@@ -1660,6 +1718,7 @@ class SubscriptionService:
             for price in subscription.prices
             if is_metered_price(price)
         }
+        billed_meters = set(meters)
         if include_meter_credits:
             benefit_grant_repository = BenefitGrantRepository.from_session(session)
             grants = await benefit_grant_repository.list_granted_meter_credits_by_subscription(
@@ -1678,9 +1737,9 @@ class SubscriptionService:
                     meters[(grant.customer_id, meter_id)] = (grant.customer, meter)
 
         repository = SubscriptionRepository.from_session(session)
-        for customer, meter in meters.values():
-            if await repository.has_earlier_subscription_on_meter(
-                subscription, customer.id, meter.id
+        for key, (customer, meter) in meters.items():
+            if await repository.is_meter_owned_by_other_subscription(
+                subscription, customer.id, meter.id, bills_meter=key in billed_meters
             ):
                 continue
             await self.reset_customer_meter(
@@ -1921,8 +1980,7 @@ class SubscriptionService:
             else None
         )
         if proration_behavior == SubscriptionProrationBehavior.reset and (
-            not isinstance(update, SubscriptionUpdateBase)
-            or update.product_id is not MISSING
+            not isinstance(update, SubscriptionUpdateBase) or update.changes_product
         ):
             organization = subscription.organization
             if not organization.feature_settings.get(
@@ -1940,12 +1998,17 @@ class SubscriptionService:
                 )
 
         if isinstance(update, SubscriptionUpdateBase):
-            if update.product_id is not MISSING:
+            if update.changes_product:
                 subscription = await self.update_product(
                     session,
                     ctx,
                     subscription,
-                    product_id=update.product_id,
+                    product_id=None
+                    if update.product_id is MISSING
+                    else update.product_id,
+                    external_product_id=None
+                    if update.external_product_id is MISSING
+                    else update.external_product_id,
                     proration_behavior=proration_behavior,
                     discount=update.discount,
                     trial_end=None if update.trial_end is MISSING else update.trial_end,
@@ -2051,7 +2114,8 @@ class SubscriptionService:
         session: AsyncSession,
         subscription: Subscription,
         *,
-        product_id: uuid.UUID,
+        product_id: uuid.UUID | None = None,
+        external_product_id: str | None = None,
         allowed_visibilities: frozenset[Visibility] = frozenset(Visibility),
     ) -> tuple[Product, PriceSet]:
         if subscription.revoked or subscription.cancel_at_period_end:
@@ -2061,23 +2125,34 @@ class SubscriptionService:
             raise InactiveSubscription(subscription)
 
         product_repository = ProductRepository.from_session(session)
-        product = await product_repository.get_by_id_and_organization(
-            product_id,
-            subscription.product.organization_id,
-            options=(
-                undefer(Product.is_deletable),
-                *product_repository.get_eager_options(),
-            ),
+        options = (
+            undefer(Product.is_deletable),
+            *product_repository.get_eager_options(),
         )
+        loc: str
+        input_value: uuid.UUID | str
+        if external_product_id is not None:
+            loc, input_value = "external_product_id", external_product_id
+            product = await product_repository.get_by_external_id_and_organization(
+                external_product_id,
+                subscription.product.organization_id,
+                options=options,
+            )
+        else:
+            assert product_id is not None
+            loc, input_value = "product_id", product_id
+            product = await product_repository.get_by_id_and_organization(
+                product_id, subscription.product.organization_id, options=options
+            )
 
         if product is None:
             raise PolarRequestValidationError(
                 [
                     {
                         "type": "value_error",
-                        "loc": ("body", "product_id"),
+                        "loc": ("body", loc),
                         "msg": "Product does not exist.",
-                        "input": product_id,
+                        "input": input_value,
                     }
                 ]
             )
@@ -2087,9 +2162,9 @@ class SubscriptionService:
                 [
                     {
                         "type": "value_error",
-                        "loc": ("body", "product_id"),
+                        "loc": ("body", loc),
                         "msg": "Product is archived.",
-                        "input": product_id,
+                        "input": input_value,
                     }
                 ]
             )
@@ -2099,9 +2174,9 @@ class SubscriptionService:
                 [
                     {
                         "type": "value_error",
-                        "loc": ("body", "product_id"),
+                        "loc": ("body", loc),
                         "msg": "Product is no longer sold. Use the current version.",
-                        "input": product_id,
+                        "input": input_value,
                     }
                 ]
             )
@@ -2111,9 +2186,9 @@ class SubscriptionService:
                 [
                     {
                         "type": "value_error",
-                        "loc": ("body", "product_id"),
+                        "loc": ("body", loc),
                         "msg": "Product visibility is not allowed.",
-                        "input": product_id,
+                        "input": input_value,
                     }
                 ]
             )
@@ -2123,9 +2198,9 @@ class SubscriptionService:
                 [
                     {
                         "type": "value_error",
-                        "loc": ("body", "product_id"),
+                        "loc": ("body", loc),
                         "msg": "Product is not recurring.",
-                        "input": product_id,
+                        "input": input_value,
                     }
                 ]
             )
@@ -2137,9 +2212,9 @@ class SubscriptionService:
                 [
                     {
                         "type": "value_error",
-                        "loc": ("body", "product_id"),
+                        "loc": ("body", loc),
                         "msg": "This product doesn't have a price for the subscription currency.",
-                        "input": product_id,
+                        "input": input_value,
                     }
                 ]
             ) from e
@@ -2150,9 +2225,9 @@ class SubscriptionService:
                     [
                         {
                             "type": "value_error",
-                            "loc": ("body", "product_id"),
+                            "loc": ("body", loc),
                             "msg": "Can't update to a product with custom prices.",
-                            "input": product_id,
+                            "input": input_value,
                         }
                     ]
                 )
@@ -2165,24 +2240,9 @@ class SubscriptionService:
                 [
                     {
                         "type": "value_error",
-                        "loc": ("body", "product_id"),
+                        "loc": ("body", loc),
                         "msg": "Can't switch from a seat-based to a non-seat-based product.",
-                        "input": product_id,
-                    }
-                ]
-            )
-
-        # Unit → non-unit plan changes are not yet supported.
-        old_has_unit_prices = any(is_unit_price(p) for p in subscription.prices)
-        new_has_unit_prices = any(is_unit_price(p) for p in currency_prices)
-        if old_has_unit_prices and not new_has_unit_prices:
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "value_error",
-                        "loc": ("body", "product_id"),
-                        "msg": "Can't switch from a unit-based to a non-unit-based product.",
-                        "input": product_id,
+                        "input": input_value,
                     }
                 ]
             )
@@ -2282,7 +2342,8 @@ class SubscriptionService:
         ctx: SubscriptionUpdateContext,
         subscription: Subscription,
         *,
-        product_id: uuid.UUID,
+        product_id: uuid.UUID | None = None,
+        external_product_id: str | None = None,
         proration_behavior: ProrationBehaviorSetting | None = None,
         discount: uuid.UUID | Literal["unset"] | None = None,
         trial_end: datetime | Literal["now"] | None = None,
@@ -2295,6 +2356,7 @@ class SubscriptionService:
             session,
             subscription,
             product_id=product_id,
+            external_product_id=external_product_id,
             allowed_visibilities=allowed_visibilities,
         )
 
@@ -2346,10 +2408,10 @@ class SubscriptionService:
             )
 
             is_initial_seat_transition = self._promote_seats_for_seat_transition(
-                subscription, currency_prices, proration_behavior, product_id
+                subscription, currency_prices, proration_behavior, product.id
             )
             self._promote_units_for_unit_transition(
-                subscription, currency_prices, proration_behavior, product_id
+                subscription, currency_prices, proration_behavior, product.id
             )
 
             subscription_update_repository = SubscriptionUpdateRepository.from_session(
@@ -3239,37 +3301,49 @@ class SubscriptionService:
         session: AsyncSession,
         ctx: SubscriptionUpdateContext,
         subscription: Subscription,
+        *,
+        order: Order | None = None,
     ) -> Subscription:
-        """Start a paid period for a trial_ended subscription and charge it now.
-
-        The charge runs synchronously: if it fails, PaymentFailed propagates and
-        the caller's transaction rolls back, leaving the subscription trial_ended.
-        """
+        """Start the first paid period, reusing the settled order when supplied."""
         if subscription.status != SubscriptionStatus.trial_ended:
             raise NotTrialEndedSubscription(subscription)
 
-        if not subscription.organization.can_renew_subscriptions:
-            raise PaymentNotReady("Organization is not ready to renew subscriptions")
+        if order is None:
+            if not subscription.organization.can_renew_subscriptions:
+                raise PaymentNotReady(
+                    "Organization is not ready to renew subscriptions"
+                )
 
-        if not self._has_payment_method(
-            subscription
-        ) or not self._has_complete_billing_address(subscription):
-            raise MissingBillingDetails(subscription)
+            if not self._has_payment_method(
+                subscription
+            ) or not self._has_complete_billing_address(subscription):
+                raise MissingBillingDetails(subscription)
 
         now = utc_now()
+        if order is not None:
+            if subscription.discount_id != order.discount_id:
+                subscription.discount = order.discount
+                subscription.discount_applied_at = (
+                    now if order.discount is not None else None
+                )
+            subscription.update_net_amount_from(order)
+
         subscription.status = SubscriptionStatus.active
         subscription.ends_at = None
-        subscription = await self._start_fresh_period(session, ctx, subscription, now)
+        subscription = await self._start_fresh_period(
+            session, ctx, subscription, now, order=order
+        )
         await billing_interval_service.record_subscription(
             session, subscription, effective_at=now
         )
 
-        await self._create_subscription_update_order(
-            session,
-            subscription,
-            OrderBillingReasonInternal.subscription_cycle_after_trial,
-            cutoff=now,
-        )
+        if order is None:
+            await self._create_subscription_update_order(
+                session,
+                subscription,
+                OrderBillingReasonInternal.subscription_cycle_after_trial,
+                cutoff=now,
+            )
 
         log.info("subscription.trial_ended.reactivated", id=subscription.id)
         return subscription
@@ -3280,6 +3354,8 @@ class SubscriptionService:
         ctx: SubscriptionUpdateContext,
         subscription: Subscription,
         now: datetime,
+        *,
+        order: Order | None = None,
     ) -> Subscription:
         subscription.current_period_start = now
         subscription.anchor_day = now.day
@@ -3299,7 +3375,7 @@ class SubscriptionService:
 
         await self.reset_meters(session, subscription, reset_at=now)
         await self.enqueue_benefits_grants(session, subscription)
-        await self._create_cycle_billing_entries(session, subscription)
+        await self._create_cycle_billing_entries(session, subscription, order=order)
 
         repository = SubscriptionRepository.from_session(session)
         return await repository.update(subscription)
@@ -4913,7 +4989,7 @@ class SubscriptionService:
     ) -> None:
         if subscription.trial_end is None:
             return
-        if not self._charges_after_trial(subscription):
+        if not subscription.has_future_charges:
             return
         payment_method_required = not self._has_payment_method(subscription)
         billing_address_required = not self._has_complete_billing_address(subscription)

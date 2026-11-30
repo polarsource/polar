@@ -4,7 +4,7 @@ import {
   type models,
   type Polar,
 } from '@polar-sh/sdk/2027-01'
-import type { EventInput, Metering } from '@polar-sh/sdk/metering'
+import type { EventInput } from '@polar-sh/sdk/metering'
 import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
 import type {
@@ -41,6 +41,18 @@ export type Span = {
 export type IngestionEvent =
   | models.EventCreateCustomer
   | models.EventCreateExternalCustomer
+
+export type IngestionCamelCaseEvent = {
+  name: string
+  timestamp?: Date | string
+  organizationId?: string | null
+  externalId?: string | null
+  parentId?: string | null
+  metadata?: models.EventCreateCustomer['metadata']
+} & (
+  | { customerId: string; memberId?: string | null }
+  | { externalCustomerId: string; externalMemberId?: string | null }
+)
 
 // The options of the old SDK that 0.4 users pass, mapped onto the new one
 export type IngestionTokenConfig = {
@@ -90,19 +102,65 @@ const encodeCustomer = Schema.encodeSync(
   ]),
 )
 
+const optionalString = Schema.optional(Schema.NullOr(Schema.String))
+
+const eventFields = {
+  name: Schema.String,
+  timestamp: Schema.optional(Schema.Unknown),
+  organizationId: optionalString,
+  externalId: optionalString,
+  parentId: optionalString,
+  metadata: Schema.optional(Schema.Unknown),
+}
+
+const eventKeys = {
+  organizationId: 'organization_id',
+  externalId: 'external_id',
+  parentId: 'parent_id',
+} as const
+
+const encodeEvent = Schema.encodeUnknownSync(
+  Schema.Union([
+    Schema.Struct({
+      ...eventFields,
+      customerId: Schema.String,
+      memberId: optionalString,
+    }).pipe(
+      Schema.encodeKeys({
+        ...eventKeys,
+        customerId: 'customer_id',
+        memberId: 'member_id',
+      }),
+    ),
+    Schema.Struct({
+      ...eventFields,
+      externalCustomerId: Schema.String,
+      externalMemberId: optionalString,
+    }).pipe(
+      Schema.encodeKeys({
+        ...eventKeys,
+        externalCustomerId: 'external_customer_id',
+        externalMemberId: 'external_member_id',
+      }),
+    ),
+    Schema.Record(Schema.String, Schema.Unknown),
+  ]),
+)
+
 const toEventMetadata = (
   metadata: Record<string, IngestionMetadataValue | models.CostMetadataInput>,
 ): EventInput['metadata'] => {
-  // SAFETY: besides primitives, contexts only hold _cost and _llm objects, the two the API accepts
   const eventMetadata = metadata as EventInput['metadata']
   const _llm = Option.getOrUndefined(encodeLLMUsage(metadata._llm))
 
   return _llm ? { ...eventMetadata, _llm } : eventMetadata
 }
 
+type EventTracker = { track(event: EventInput): Promise<void> }
+
 export class PolarIngestion<TContext extends IngestionContext> {
   public polarClient?: Polar
-  public metering?: Metering
+  public eventTracker?: EventTracker
   private transformers: Transformer<TContext>[] = []
   public costResolver?: (ctx: TContext) => models.CostMetadataInput
   public span?: Span
@@ -138,8 +196,8 @@ export class PolarIngestion<TContext extends IngestionContext> {
         }),
       }
 
-      if (this.metering) {
-        await this.metering.track(event)
+      if (this.eventTracker) {
+        await this.eventTracker.track(event)
 
         return
       }
@@ -162,19 +220,21 @@ type IngestionStrategyAttacher = <
   strategy: IngestionStrategy<TContext, TStrategyClient>,
 ) => IngestionStrategy<TContext, TStrategyClient>
 
-export function Ingestion(metering: Metering): {
+export function Ingestion(client: EventTracker): {
   strategy: IngestionStrategyAttacher
   ingest: (events: EventInput[]) => Promise<void>
 }
 export function Ingestion(config?: IngestionTokenConfig): {
   strategy: IngestionStrategyAttacher
-  ingest: (events: IngestionEvent[]) => Promise<models.EventsIngestResponse>
+  ingest: (
+    events: (IngestionEvent | IngestionCamelCaseEvent)[],
+  ) => Promise<models.EventsIngestResponse>
 }
-export function Ingestion(config?: IngestionTokenConfig | Metering) {
+export function Ingestion(config?: IngestionTokenConfig | EventTracker) {
   if (config && 'track' in config) {
     return {
       strategy: ((strategy) => {
-        strategy.metering = config
+        strategy.eventTracker = config
 
         return strategy
       }) satisfies IngestionStrategyAttacher,
@@ -190,7 +250,9 @@ export function Ingestion(config?: IngestionTokenConfig | Metering) {
 
       return strategy
     }) satisfies IngestionStrategyAttacher,
-    ingest: (events: IngestionEvent[]) =>
-      createTokenClient(config).events.ingest({ events }),
+    ingest: async (events: (IngestionEvent | IngestionCamelCaseEvent)[]) =>
+      createTokenClient(config).events.ingest({
+        events: events.map((event) => encodeEvent(event) as IngestionEvent),
+      }),
   }
 }

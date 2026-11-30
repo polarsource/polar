@@ -7,7 +7,7 @@ from typing import Any
 
 import logfire
 from redis import RedisError
-from sqlalchemy import ColumnElement, Float, Select, and_, func, or_, select, union_all
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, union_all
 from sqlalchemy.exc import DBAPIError, IntegrityError, MultipleResultsFound
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -40,7 +40,7 @@ from polar.meter.aggregation import (
     UniqueAggregation,
 )
 from polar.meter.repository import MeterRepository
-from polar.models import Customer, CustomerMeter, Event, Meter
+from polar.models import Customer, CustomerMeter, Event, Meter, StagedEvent
 from polar.models.event import EventSource
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
@@ -70,7 +70,7 @@ class CustomerMeterCreditNotReversible(PolarError):
 class CustomerMeterService:
     async def list(
         self,
-        session: AsyncSession,
+        session: AsyncReadSession,
         redis: Redis,
         auth_subject: AuthSubject[User | Organization],
         *,
@@ -121,7 +121,7 @@ class CustomerMeterService:
 
     async def get(
         self,
-        session: AsyncSession,
+        session: AsyncReadSession,
         redis: Redis,
         auth_subject: AuthSubject[User | Organization],
         id: uuid.UUID,
@@ -154,22 +154,15 @@ class CustomerMeterService:
         ]
         if not live_customer_meters:
             return
-        try:
-            units = await reducer_service.get_customer_meter_units(
-                session,
-                redis,
-                [
-                    (customer_meter.customer, customer_meter.meter_id)
-                    for customer_meter in live_customer_meters
-                ],
-            )
-        except RedisError:
-            logfire.warn(
-                "Could not read customer meter units from the reducer",
-                customer_meter_ids=[
-                    str(customer_meter.id) for customer_meter in live_customer_meters
-                ],
-            )
+        units = await self.get_reducer_units(
+            session,
+            redis,
+            [
+                (customer_meter.customer, customer_meter.meter_id)
+                for customer_meter in live_customer_meters
+            ],
+        )
+        if units is None:
             return
         for customer_meter, (consumed_units, credited_units) in zip(
             live_customer_meters, units, strict=True
@@ -184,6 +177,28 @@ class CustomerMeterService:
             set_committed_value(customer_meter, "consumed_units", consumed_units)
             set_committed_value(customer_meter, "credited_units", credited)
             set_committed_value(customer_meter, "balance", credited - consumed_units)
+
+    async def get_reducer_units(
+        self,
+        session: AsyncReadSession,
+        redis: Redis,
+        customer_meters: Sequence[tuple[Customer, uuid.UUID]],
+    ) -> Sequence[tuple[Decimal | None, Decimal | None]] | None:
+        """Each customer and meter's consumed and credited units read live from the
+        reducer, or `None` if Redis can't be read."""
+        try:
+            return await reducer_service.get_customer_meter_units(
+                session, redis, customer_meters
+            )
+        except RedisError:
+            logfire.warn(
+                "Could not read customer meter units from the reducer",
+                customer_meters=[
+                    f"{customer.id}:{meter_id}"
+                    for customer, meter_id in customer_meters
+                ],
+            )
+            return None
 
     async def update_customer(
         self, session: AsyncSession, redis: Redis, customer: Customer
@@ -504,9 +519,15 @@ class CustomerMeterService:
 
         # Checked after locking the meter so a cycle committed concurrently is seen.
         meter_reset = await event_repository.get_latest_meter_reset(customer, meter.id)
+        reducer_billing = customer.organization.is_reducer_billing_enabled
         invoiced = await BillingEntryRepository.from_session(
             session
-        ).has_invoiced_for_event(credit.id)
+        ).has_invoiced_for_event(credit.id) or (
+            reducer_billing
+            and await reducer_service.is_credit_billed(
+                session, customer, meter.id, credit
+            )
+        )
         if invoiced or (
             meter_reset is not None and credit.ingested_at < meter_reset.timestamp
         ):
@@ -531,7 +552,9 @@ class CustomerMeterService:
             for event in credit_events
             if event.user_metadata["rollover"]
         )
-        usage_units = Decimal(await self._get_usage_quantity(session, customer, meter))
+        usage_units = await self._get_consumed_units(
+            session, redis, customer, meter, reducer_billing=reducer_billing
+        )
         # Usage draws from non-rollover credits first, matching get_rollover_units.
         if credit.user_metadata["rollover"]:
             unused = min(
@@ -562,7 +585,12 @@ class CustomerMeterService:
         await event_service.create_event(session, event)
 
         _, updated = await self.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
+            session,
+            redis,
+            customer,
+            meter,
+            activate_meter=True,
+            reducer_billing=reducer_billing,
         )
         if updated:
             enqueue_job("customer.state_changed", customer.id)
@@ -587,9 +615,10 @@ class CustomerMeterService:
             return 0
 
         event_repository = EventRepository.from_session(session)
+        reducer_billing = await self._is_reducer_billing_enabled(session, customer)
 
         usage_units = await self._get_usage_quantity(
-            session, customer, meter, cutoff=cutoff
+            session, customer, meter, cutoff=cutoff, include_staged=reducer_billing
         )
 
         credit_events = await self._get_credit_events(
@@ -776,7 +805,9 @@ class CustomerMeterService:
             else:
                 if consumed_units is not None:
                     return consumed_units
-        return Decimal(await self._get_usage_quantity(session, customer, meter))
+        return await self._get_usage_quantity(
+            session, customer, meter, include_staged=reducer_billing
+        )
 
     async def _get_usage_quantity(
         self,
@@ -785,7 +816,8 @@ class CustomerMeterService:
         meter: Meter,
         *,
         cutoff: datetime | None = None,
-    ) -> float:
+        include_staged: bool = False,
+    ) -> Decimal:
         """
         Get the aggregated usage quantity for a customer's meter.
 
@@ -800,8 +832,6 @@ class CustomerMeterService:
             customer, meter.id, cutoff=cutoff
         )
 
-        agg_column = func.coalesce(meter.aggregation.get_sql_column(Event), 0)
-
         by_customer_id = self._build_events_statement(
             event_repository,
             customer,
@@ -812,46 +842,67 @@ class CustomerMeterService:
             include_system_events=False,
         ).where(Event.source == EventSource.user)
 
-        if customer.external_id is None:
+        branches: list[tuple[type[Event | StagedEvent], Select[Any]]] = [
+            (Event, by_customer_id)
+        ]
+        if customer.external_id is not None:
+            by_external_id = self._build_events_statement(
+                event_repository,
+                customer,
+                meter,
+                meter_reset_event,
+                by_external_id=True,
+                cutoff=cutoff,
+                include_system_events=False,
+            ).where(Event.source == EventSource.user)
+            branches.append((Event, by_external_id))
+        if include_staged:
+            branches.append(
+                (
+                    StagedEvent,
+                    event_repository.get_staged_meter_statement(
+                        customer, meter, meter_reset_event, cutoff
+                    ),
+                )
+            )
+
+        if len(branches) == 1:
+            agg_column = func.coalesce(meter.aggregation.get_sql_column(Event), 0)
             result = await session.scalar(
                 by_customer_id.with_only_columns(agg_column, maintain_column_froms=True)
             )
-            return result or 0.0
-
-        by_external_id = self._build_events_statement(
-            event_repository,
-            customer,
-            meter,
-            meter_reset_event,
-            by_external_id=True,
-            cutoff=cutoff,
-            include_system_events=False,
-        ).where(Event.source == EventSource.user)
+            return Decimal(result or 0)
 
         if meter.aggregation.is_summable():
             union_subquery = union_all(
-                by_customer_id.with_only_columns(
-                    agg_column.label("value"), maintain_column_froms=True
-                ),
-                by_external_id.with_only_columns(
-                    agg_column.label("value"), maintain_column_froms=True
-                ),
+                *(
+                    branch.with_only_columns(
+                        func.coalesce(meter.aggregation.get_sql_column(model), 0).label(
+                            "value"
+                        ),
+                        maintain_column_froms=True,
+                    )
+                    for model, branch in branches
+                )
             ).subquery()
 
             result = await session.scalar(
                 select(func.coalesce(func.sum(union_subquery.c.value), 0))
             )
-            return result or 0.0
+            return Decimal(result or 0)
 
-        raw_value_column = self._get_raw_aggregation_column(meter)
         union_subquery = union_all(
-            by_customer_id.with_only_columns(raw_value_column.label("value")),
-            by_external_id.with_only_columns(raw_value_column.label("value")),
+            *(
+                branch.with_only_columns(
+                    self._get_raw_aggregation_column(meter, model).label("value")
+                )
+                for model, branch in branches
+            )
         ).subquery()
 
         outer_agg = self._get_outer_aggregation(meter, union_subquery.c.value)
         result = await session.scalar(select(func.coalesce(outer_agg, 0)))
-        return result or 0.0
+        return Decimal(result or 0)
 
     async def _get_late_usage(
         self, session: AsyncSession, customer: Customer, meter: Meter
@@ -939,16 +990,14 @@ class CustomerMeterService:
             maximum=None if maximum is None else Decimal(maximum),
         )
 
-    def _get_raw_aggregation_column(self, meter: Meter) -> Any:
+    def _get_raw_aggregation_column(
+        self, meter: Meter, model: type[Event | StagedEvent] = Event
+    ) -> Any:
         if isinstance(meter.aggregation, PropertyAggregation):
-            prop = meter.aggregation.property
-            if prop in Event._filterable_fields:
-                _, attr = Event._filterable_fields[prop]
-                return func.cast(attr, Float)
-            return get_nested_metadata_attr(Event, prop).as_float()
+            return meter.aggregation.get_sql_value(model)
         elif isinstance(meter.aggregation, UniqueAggregation):
-            return get_nested_metadata_attr(Event, meter.aggregation.property)
-        return Event.id
+            return get_nested_metadata_attr(model, meter.aggregation.property)
+        return model.id
 
     def _get_outer_aggregation(self, meter: Meter, column: Any) -> Any:
         if isinstance(meter.aggregation, PropertyAggregation):

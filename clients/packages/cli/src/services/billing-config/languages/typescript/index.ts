@@ -1,12 +1,14 @@
-import { join, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { generateConfig } from '@polar-sh/polar'
+import { generateConfig } from '@polar-sh/config'
 import { Effect, type FileSystem } from 'effect'
+import { parse } from 'jsonc-parser'
 import { BillingConfigError, CONFIG_FILES } from '@/schemas/BillingConfig'
 import {
   ancestors,
   dropOptionalNulls,
   exists,
+  findUp,
   type Installer,
   type Language,
   readSource,
@@ -15,7 +17,7 @@ import {
 import { locateInScript } from '@/services/billing-config/languages/typescript/locate'
 import { removeFromScript } from '@/services/billing-config/languages/typescript/remove'
 
-const PACKAGE = '@polar-sh/polar'
+const PACKAGE = '@polar-sh/config'
 const MANIFEST = 'package.json'
 
 const MANAGERS = ['pnpm', 'yarn', 'bun', 'npm'] as const
@@ -36,7 +38,12 @@ const DEPENDENCY_FIELDS = [
   'optionalDependencies',
 ] as const
 
+const TSCONFIG = 'tsconfig.json'
+const PLUG_N_PLAY = '.pnp.cjs'
+
 const MISSING_PACKAGE = /Cannot find package '([^']+)'/
+const PACKAGE_SPECIFIER =
+  /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)(?:\/(.+))?$/i
 
 interface Position {
   readonly line: number
@@ -54,27 +61,112 @@ const positionOf = (error: unknown): Position | undefined => {
     : undefined
 }
 
-export const loadFailure = (file: string, error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error)
-  const missing = MISSING_PACKAGE.exec(message)?.[1]
-  if (missing !== undefined) {
+const stringProperty = (error: unknown, key: string) => {
+  const value =
+    typeof error === 'object' && error !== null
+      ? (error as Record<string, unknown>)[key]
+      : undefined
+  return typeof value === 'string' ? value : undefined
+}
+
+const isPathAlias = (
+  fs: FileSystem.FileSystem,
+  from: string,
+  specifier: string,
+) =>
+  Effect.gen(function* () {
+    const root = yield* findUp(fs, from, [TSCONFIG])
+    if (root === undefined) return false
+    const source = yield* fs
+      .readFileString(join(root, TSCONFIG))
+      .pipe(Effect.orElseSucceed(() => ''))
+    const { baseUrl, paths } =
+      (
+        parse(source) as
+          | { compilerOptions?: { baseUrl?: unknown; paths?: unknown } }
+          | undefined
+      )?.compilerOptions ?? {}
+    const mapped = Object.keys(paths ?? {}).some((pattern) =>
+      pattern.endsWith('*')
+        ? specifier.startsWith(pattern.slice(0, -1))
+        : specifier === pattern,
+    )
+    if (mapped || typeof baseUrl !== 'string') return mapped
+    const head = specifier.split('/')[0]!
+    const entries = yield* fs
+      .readDirectory(join(root, baseUrl))
+      .pipe(Effect.orElseSucceed((): Array<string> => []))
+    return entries.some(
+      (entry) => entry === head || entry.startsWith(`${head}.`),
+    )
+  })
+
+const unresolvedHint = (
+  fs: FileSystem.FileSystem,
+  file: string,
+  error: unknown,
+  missing: string,
+) =>
+  Effect.gen(function* () {
+    const config = yield* fs
+      .realPath(resolve(file))
+      .pipe(Effect.orElseSucceed(() => resolve(file)))
+    const specifier = stringProperty(error, 'specifier') ?? missing
+    const referrer = stringProperty(error, 'referrer') ?? config
+    const importer =
+      referrer === config ? 'It' : relative(dirname(config), referrer)
+    const imports = `${importer} imports ${specifier}, which`
+    const unresolved = `${imports} could not be resolved.`
+    const from = dirname(referrer)
+    const [, name, subpath] = PACKAGE_SPECIFIER.exec(specifier) ?? []
+    if (
+      name === undefined ||
+      referrer.split(sep).includes('node_modules') ||
+      (yield* isPathAlias(fs, from, specifier))
+    ) {
+      return unresolved
+    }
+    if ((yield* findUp(fs, from, [PLUG_N_PLAY])) !== undefined) {
+      return `${unresolved} Yarn Plug'n'Play is not supported.`
+    }
+    const installed = yield* findUp(fs, from, [
+      join('node_modules', name, MANIFEST),
+    ])
+    if (installed !== undefined) {
+      return subpath === undefined
+        ? unresolved
+        : `${imports} ${name} does not export.`
+    }
+    const install = yield* installCommand(fs, from, name)
+    return `${imports} is not installed. Run ${install.join(' ')}.`
+  })
+
+export const loadFailure = (
+  fs: FileSystem.FileSystem,
+  file: string,
+  error: unknown,
+) =>
+  Effect.gen(function* () {
+    const message = error instanceof Error ? error.message : String(error)
+    const missing = MISSING_PACKAGE.exec(message)?.[1]
+    if (missing !== undefined) {
+      return new BillingConfigError({
+        message: `Could not load ${file}`,
+        hint: yield* unresolvedHint(fs, file, error, missing),
+      })
+    }
+    const position = positionOf(error)
+    if (position !== undefined) {
+      return new BillingConfigError({
+        message: `Could not parse ${file}:${position.line}:${position.column}`,
+        hint: message,
+      })
+    }
     return new BillingConfigError({
       message: `Could not load ${file}`,
-      hint: `It imports ${missing}, which is not installed. Run npm install ${missing}.`,
-    })
-  }
-  const position = positionOf(error)
-  if (position !== undefined) {
-    return new BillingConfigError({
-      message: `Could not parse ${file}:${position.line}:${position.column}`,
       hint: message,
     })
-  }
-  return new BillingConfigError({
-    message: `Could not load ${file}`,
-    hint: message,
   })
-}
 
 const isManager = (value: string): value is PackageManager =>
   (MANAGERS as ReadonlyArray<string>).includes(value)
@@ -104,13 +196,17 @@ const detectPackageManager = (fs: FileSystem.FileSystem, root: string) =>
     return 'npm'
   })
 
+const installCommand = (
+  fs: FileSystem.FileSystem,
+  root: string,
+  name: string,
+) =>
+  Effect.map(detectPackageManager(fs, root), (manager) =>
+    manager === 'npm' ? ['npm', 'install', name] : [manager, 'add', name],
+  )
+
 const installer: Installer = {
-  command: (fs, root) =>
-    Effect.map(detectPackageManager(fs, root), (manager) =>
-      manager === 'npm'
-        ? ['npm', 'install', PACKAGE]
-        : [manager, 'add', PACKAGE],
-    ),
+  command: (fs, root) => installCommand(fs, root, PACKAGE),
   installed: (fs, root) =>
     fs.readFileString(join(root, MANIFEST)).pipe(
       Effect.map((source) => {
@@ -145,8 +241,10 @@ export const typescript: Language = {
             ? ((await module.default()) as unknown)
             : module.default
         },
-        catch: (error) => loadFailure(file, error),
-      })
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) => Effect.flip(loadFailure(fs, file, error))),
+      )
       const json = JSON.stringify(exported) as string | undefined
       if (json === undefined || !json.startsWith('{')) {
         return yield* new BillingConfigError({

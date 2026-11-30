@@ -22,6 +22,7 @@ import { counts } from '@/utils/billing-config/review'
 import type { Progress } from '@/utils/progress'
 import { select } from '@/utils/prompt'
 import { editTable } from '@/utils/table-prompt'
+import { heading } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export class ExternalIdsRequired extends Data.TaggedError(
@@ -132,6 +133,11 @@ const edit = (
     })
   })
 
+const suffixWarning = (flagged: number) =>
+  ui.warning(
+    `${plural(flagged, 'suggestion')} ${flagged === 1 ? 'has' : 'have'} a numbered suffix because of a duplicate name. Double-check ${flagged === 1 ? 'it' : 'them'} before continuing.`,
+  )
+
 type Review = 'accept' | 'edit' | 'cancel'
 
 const REVIEW_LABELS: Record<Review, string> = {
@@ -157,13 +163,7 @@ const review = (
       ui.step(
         'Config matches meters, benefits and products by external ID. Use the suggestions, or edit them in a table.',
       ),
-      ...(flagged > 0
-        ? [
-            ui.warning(
-              `${plural(flagged, 'suggestion')} ${flagged === 1 ? 'has' : 'have'} a numbered suffix because of a duplicate name. Double-check ${flagged === 1 ? 'it' : 'them'} before continuing.`,
-            ),
-          ]
-        : []),
+      ...(flagged > 0 ? [suffixWarning(flagged)] : []),
       ui.blank,
     ])
     let chosen = proposed
@@ -190,7 +190,7 @@ const review = (
       yield* say(
         changed.length === 0
           ? [ui.step('Keeping the suggestions'), ui.blank]
-          : [ui.blank, ui.heading('Your edits'), ...changed, ui.blank],
+          : [ui.blank, heading('Your edits'), ...changed, ui.blank],
       )
     }
   })

@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 import jwt
 
-from polar.kit.signer import ALGORITHM, get_published_signers, get_signer, sign_jws
+from polar.kit.signer import get_signer, get_verification_key, sign_jws
 
 from .utils import utc_now
 
@@ -59,11 +59,10 @@ async def encode(
     )
 
 
-def _verification_key(token: str) -> Any:
+def _verification_key(token: str) -> jwt.PyJWK:
     kid = jwt.get_unverified_header(token).get("kid")
-    for signer in get_published_signers():
-        if signer.kid == kid:
-            return jwt.PyJWK(signer.public_jwk()).key
+    if isinstance(kid, str) and (key := get_verification_key(kid)) is not None:
+        return key
     raise DecodeError(f"No published key with id {kid}")
 
 
@@ -74,10 +73,11 @@ def decode_unsafe(
     issuer: str | None = None,
     require: Sequence[str] = (),
 ) -> dict[str, Any]:
+    key = _verification_key(token)
     return jwt.decode(
         token,
-        _verification_key(token),
-        algorithms=[ALGORITHM],
+        key.key,
+        algorithms=[key.algorithm_name],
         audience=audience,
         issuer=issuer,
         options={"require": list(require)},
@@ -108,5 +108,4 @@ async def decode(
     token: str,
     type: TYPE,
 ) -> dict[str, Any]:
-    # Resolving the key is a blocking KMS call the first time a process sees it.
-    return await asyncio.to_thread(decode_sync, token=token, type=type)
+    return decode_sync(token=token, type=type)

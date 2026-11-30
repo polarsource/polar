@@ -17,6 +17,107 @@ export const select = <A>(
     Effect.tap((value) => answered(options.message, label(value))),
   )
 
+const HINTS = '↑↓ move · space toggle · a all · enter confirm'
+
+interface Picking {
+  readonly cursor: number
+  readonly picked: ReadonlyArray<boolean>
+}
+
+const pickerFrame = <A>(options: SelectOptions<A>, state: Picking) => {
+  const width = Math.max(
+    ...options.choices.map(({ title }) => Bun.stringWidth(title)),
+  )
+  const limit = (process.stdout.columns || 80) - 1
+  const rows = options.choices.map((choice, index) => {
+    const current = index === state.cursor
+    const label = `${state.picked[index] ? '◉' : '○'} ${ui.pad(choice.title, width)}`
+    const note = choice.description
+      ? `${ui.INDENT}${ui.dim(choice.description)}`
+      : ''
+    return ui.truncate(
+      `${ui.INDENT}${current ? theme.pointer : `${ui.INDENT} `} ${current ? ui.cyan(label) : label}${note}`,
+      limit,
+    )
+  })
+  return [
+    ui.blank,
+    `${theme.prefix} ${ui.bold(options.message)}`,
+    ...rows,
+    ui.blank,
+    `${ui.INDENT}${ui.INDENT}${ui.INDENT}${ui.dim(HINTS)}`,
+  ]
+}
+
+const pickerAction = <A>(
+  options: SelectOptions<A>,
+  state: Picking,
+  key: string,
+): Prompt.Action<Picking, Array<A>> => {
+  const count = options.choices.length
+  const next = (
+    change: Partial<Picking>,
+  ): Prompt.Action<Picking, Array<A>> => ({
+    _tag: 'NextFrame',
+    state: { ...state, ...change },
+  })
+  switch (key) {
+    case 'up':
+    case 'k':
+      return next({ cursor: (state.cursor - 1 + count) % count })
+    case 'down':
+    case 'j':
+      return next({ cursor: (state.cursor + 1) % count })
+    case 'space':
+    case ' ':
+      return next({
+        picked: state.picked.map((on, index) =>
+          index === state.cursor ? !on : on,
+        ),
+      })
+    case 'a':
+      return next({
+        picked: state.picked.map(() => !state.picked.every(Boolean)),
+      })
+    case 'return':
+    case 'enter':
+      return {
+        _tag: 'Submit',
+        value: options.choices
+          .filter((_, index) => state.picked[index])
+          .map((choice) => choice.value),
+      }
+    case 'escape':
+      return { _tag: 'Submit', value: [] }
+    default:
+      return { _tag: 'Beep' }
+  }
+}
+
+export const multiSelect = <A>(options: SelectOptions<A>) =>
+  Prompt.run(
+    Prompt.Custom<Picking, Array<A>>(
+      {
+        cursor: 0,
+        picked: options.choices.map((choice) => choice.selected === true),
+      },
+      {
+        render: (_, action) => {
+          if (action._tag === 'Submit') return Effect.succeed(ui.showCursor)
+          return Effect.succeed(
+            action._tag === 'NextFrame'
+              ? `${ui.hideCursor}${pickerFrame(options, action.state).join('\n')}`
+              : '',
+          )
+        },
+        process: (input, state) =>
+          Effect.succeed(pickerAction(options, state, input.key.name)),
+        clear: (state) =>
+          Effect.succeed(ui.clearLines(pickerFrame(options, state).length)),
+      },
+    ),
+  )
+
 export const confirm = (message: string, initial = true) =>
   Prompt.run(Prompt.Confirm({ message, initial, theme })).pipe(
     Effect.tap((value) => answered(message, value ? 'Yes' : 'No')),
@@ -32,23 +133,18 @@ export const interactive = Effect.gen(function* () {
   return (yield* stdio.stdinIsTerminal) && (yield* stdio.stdoutIsTerminal)
 })
 
+const keyAction = (key: string): Prompt.Action<boolean, boolean> => {
+  if (key === 'y') return { _tag: 'Submit', value: true }
+  if (key === 'n' || key === 'escape') return { _tag: 'Submit', value: false }
+  return { _tag: 'Beep' }
+}
+
 export const keypress = (frame: string) =>
   Prompt.Custom<boolean, boolean>(false, {
-    render: (_, action) =>
-      Effect.succeed(
-        action._tag === 'NextFrame'
-          ? frame
-          : action._tag === 'Submit'
-            ? `${frame}\n`
-            : '',
-      ),
-    process: (input) =>
-      Effect.succeed(
-        input.key.name === 'y'
-          ? { _tag: 'Submit', value: true }
-          : input.key.name === 'n' || input.key.name === 'escape'
-            ? { _tag: 'Submit', value: false }
-            : { _tag: 'Beep' },
-      ),
+    render: (_, action) => {
+      if (action._tag === 'NextFrame') return Effect.succeed(frame)
+      return Effect.succeed(action._tag === 'Submit' ? `${frame}\n` : '')
+    },
+    process: (input) => Effect.succeed(keyAction(input.key.name)),
     clear: () => Effect.succeed(ui.clearLines(frame.split('\n').length)),
   })

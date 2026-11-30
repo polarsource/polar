@@ -59,7 +59,7 @@ export const LandingPageDesktopNavigation = () => {
         alignItems="center"
         justifyContent="between"
       >
-        <PolarLogotype logoVariant="logotype" size={84} href="/" />
+        <PolarLogotype logoVariant="logotype" size={93} href="/" />
         {/* the links sit at the true centre, whatever the widths either side */}
         <div className="absolute left-1/2 -translate-x-1/2">
           <Box as="ul" alignItems="center" columnGap="2xl">

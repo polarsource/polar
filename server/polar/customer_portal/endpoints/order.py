@@ -7,34 +7,37 @@ from polar.exceptions import ResourceNotFound
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.sorting import Sorting, SortingGetter
+from polar.kit.versioning import version
 from polar.models import Order
-from polar.openapi import APITag
+from polar.openapi import APITag, destructive
 from polar.order.schemas import OrderID
 from polar.order.service import (
+    ManualRetryLimitExceeded,
     MissingInvoiceBillingDetails,
     OrderNotEligibleForInvoice,
+    OrderNotEligibleForRetry,
     PaymentAlreadyInProgress,
+    PaymentError,
 )
 from polar.payment.repository import PaymentRepository
 from polar.postgres import get_db_session
 from polar.routing import APIRouter
+from polar.version import V2027_01
 
 from .. import auth
 from ..schemas.order import (
     CustomerOrder,
     CustomerOrderConfirmPayment,
+    CustomerOrderCreate,
     CustomerOrderInvoice,
+    CustomerOrderPay,
     CustomerOrderPaymentConfirmation,
     CustomerOrderPaymentStatus,
     CustomerOrderReceipt,
     CustomerOrderUpdate,
     CustomerPortalOrderListParams,
 )
-from ..service.order import (
-    CustomerOrderSortProperty,
-    ManualRetryLimitExceeded,
-    OrderNotEligibleForRetry,
-)
+from ..service.order import CustomerOrderSortProperty
 from ..service.order import customer_order as customer_order_service
 
 router = APIRouter(prefix="/orders", tags=["orders", APITag.public])
@@ -89,6 +92,7 @@ async def list(
         product_billing_type=filters.product_billing_type,
         subscription_id=filters.subscription_id,
         query=filters.query,
+        status=filters.status,
         pagination=pagination,
         sorting=sorting,
     )
@@ -97,6 +101,24 @@ async def list(
         [CustomerOrder.model_validate(result) for result in results],
         count,
         pagination,
+    )
+
+
+@router.post(
+    "/",
+    status_code=201,
+    summary="Create Order",
+    response_model=CustomerOrder,
+)
+@version(starting_from=V2027_01)
+async def create(
+    order_create: CustomerOrderCreate,
+    auth_subject: auth.CustomerPortalUnionBillingWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> Order:
+    """Prepare a draft order for the first paid period of an ended trial."""
+    return await customer_order_service.create(
+        session, auth_subject, order_create.subscription_id
     )
 
 
@@ -139,6 +161,43 @@ async def update(
         raise ResourceNotFound()
 
     return await customer_order_service.update(session, order, order_update)
+
+
+@router.patch(
+    "/{id}/pay",
+    status_code=202,
+    summary="Pay Order",
+    response_model=CustomerOrder,
+    responses={
+        402: {"description": "Payment failed.", "model": PaymentError.schema()},
+        404: OrderNotFound,
+        409: {
+            "description": "Order is not eligible for retry or payment is already in progress.",
+            "model": OrderNotEligibleForRetry.schema()
+            | PaymentAlreadyInProgress.schema(),
+        },
+        429: {
+            "description": "Manual retry limit exceeded.",
+            "model": ManualRetryLimitExceeded.schema(),
+        },
+    },
+    openapi_extra=destructive(),
+)
+@version(starting_from=V2027_01)
+async def pay(
+    id: OrderID,
+    order_pay: CustomerOrderPay,
+    auth_subject: auth.CustomerPortalUnionBillingWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> Order:
+    """Submit payment for an order for asynchronous settlement."""
+    order = await customer_order_service.get_by_id(
+        session, auth_subject, id, for_update=True
+    )
+    if order is None:
+        raise ResourceNotFound()
+
+    return await customer_order_service.pay(session, order, order_pay)
 
 
 @router.post(

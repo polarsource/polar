@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any, cast
 
 from polar.benefit.repository import BenefitRepository
+from polar.benefit.strategies.custom.schemas import BenefitCustomProperties
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
@@ -21,6 +22,7 @@ from polar.catalog.repository import (
 from polar.catalog.service import CatalogMembers
 from polar.catalog.service import catalog as catalog_service
 from polar.custom_field.repository import CustomFieldRepository
+from polar.enums import SubscriptionProrationBehavior
 from polar.event.system import SystemEvent
 from polar.event_type.repository import EventTypeRepository
 from polar.kit.currency import PresentmentCurrency
@@ -40,7 +42,6 @@ from polar.models import (
     ProductPriceMeteredUnit,
     ProductPriceSeatUnit,
     ProductPriceUnit,
-    WebhookEndpoint,
 )
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
@@ -48,7 +49,6 @@ from polar.models.product_price import ProductPriceSource
 from polar.postgres import AsyncSession
 from polar.product.repository import ProductRepository
 from polar.product.service import product as product_service
-from polar.webhook.repository import WebhookEndpointRepository
 
 from . import products as config_products
 from .schemas import (
@@ -69,7 +69,6 @@ from .schemas import (
     ConfigProductPriceMeteredUnit,
     ConfigResource,
     ConfigSettings,
-    ConfigWebhookEndpoint,
 )
 
 Loc = list[str | int]
@@ -119,16 +118,41 @@ class ResourceChange[ConfigT, ModelT]:
 SETTINGS_FIELDS = {
     "payments.currency": "default_presentment_currency",
     "payments.tax": "default_tax_behavior",
+    "subscriptions.allow_multiple_subscriptions": "allow_multiple_subscriptions",
+    "subscriptions.proration_behavior": "proration_behavior",
+    "subscriptions.benefit_revocation_grace_period": "benefit_revocation_grace_period",
+    "subscriptions.trial_ended_reactivation_period": "trial_ended_reactivation_period",
+    "subscriptions.prevent_trial_abuse": "prevent_trial_abuse",
+    "customer_portal.allow_plan_changes": "customer_portal_subscription_update_plan",
+    "customer_portal.allow_unit_changes": "customer_portal_subscription_update_units",
+    "customer_portal.allow_seat_management": (
+        "customer_portal_subscription_update_seats"
+    ),
+    "customer_portal.allow_pausing": "customer_portal_subscription_pause",
+    "customer_portal.allow_email_changes": (
+        "customer_portal_customer_allow_email_change"
+    ),
+    "customer_portal.show_metered_usage": "customer_portal_usage_show",
+    "customer_notifications.send_order_confirmation": "customer_email_order_confirmation",
+    "customer_notifications.send_subscription_confirmation": "customer_email_subscription_confirmation",
+    "customer_notifications.send_trial_conversion_reminder": "customer_email_subscription_trial_conversion_reminder",
+    "customer_notifications.send_trial_converted": "customer_email_subscription_cycled_after_trial",
+    "customer_notifications.send_renewal_reminder": "customer_email_subscription_renewal_reminder",
+    "customer_notifications.send_subscription_cycled": "customer_email_subscription_cycled",
+    "customer_notifications.send_card_expiring": "customer_email_payment_method_expiration_reminder",
+    "customer_notifications.send_subscription_past_due": "customer_email_subscription_past_due",
+    "customer_notifications.send_subscription_updated": "customer_email_subscription_updated",
+    "customer_notifications.send_subscription_paused": "customer_email_subscription_paused",
+    "customer_notifications.send_subscription_resumed": "customer_email_subscription_resumed",
+    "customer_notifications.send_subscription_canceled": "customer_email_subscription_cancellation",
+    "customer_notifications.send_subscription_uncanceled": "customer_email_subscription_uncanceled",
+    "customer_notifications.send_subscription_revoked": "customer_email_subscription_revoked",
 }
 
 
 def _setting(settings: ConfigSettings, field: str) -> Any:
-    value: Any = settings
-    for part in field.split("."):
-        value = getattr(value, part)
-        if value is None:
-            return None
-    return value
+    group, key = field.split(".")
+    return getattr(getattr(settings, group), key)
 
 
 @dataclass
@@ -169,7 +193,7 @@ def diff_settings(
     update_dict = {
         field: value
         for field in SETTINGS_FIELDS
-        if (value := _setting(settings, field)) is not None and before[field] != value
+        if before[field] != (value := _setting(settings, field))
     }
     return SettingsChange(update_dict, before)
 
@@ -177,14 +201,12 @@ def diff_settings(
 MeterChange = ResourceChange[ConfigMeter, Meter]
 BenefitChange = ResourceChange[ConfigBenefit, Benefit]
 ProductChange = ResourceChange[ConfigProduct, Product]
-WebhookChange = ResourceChange[ConfigWebhookEndpoint, WebhookEndpoint]
 CustomFieldChange = ResourceChange[ConfigCustomField, CustomField]
 
 
 @dataclass
 class ConfigChanges:
     settings: SettingsChange | None
-    webhooks: list[WebhookChange]
     meters: list[MeterChange]
     benefits: list[BenefitChange]
     products: list[ProductChange]
@@ -471,6 +493,27 @@ def changed_currency(currency: PresentmentCurrency) -> ConfigIssue:
     )
 
 
+def reset_proration_not_enabled(
+    organization: Organization, settings: SettingsChange | None
+) -> list[ConfigIssue]:
+    field = "subscriptions.proration_behavior"
+    if (
+        settings is None
+        or settings.update_dict.get(field) != SubscriptionProrationBehavior.reset
+        or organization.feature_settings.get("reset_proration_behavior_enabled")
+    ):
+        return []
+    return [
+        ConfigIssue(
+            severity=ConfigIssueSeverity.error,
+            type=ConfigIssueType.not_supported,
+            loc=_settings_loc(field),
+            msg="The reset proration behavior isn't enabled for this organization.",
+            input=SubscriptionProrationBehavior.reset,
+        )
+    ]
+
+
 def _changed_interval(
     change: ProductChange, product: Product, label: str, names: tuple[str, str]
 ) -> ConfigIssue | None:
@@ -737,6 +780,10 @@ def benefit_properties(
         return BenefitSlackSharedChannelProperties.model_validate(
             benefit.properties
         ).model_dump(mode="json")
+    if benefit.type == BenefitType.custom:
+        return BenefitCustomProperties.model_validate(benefit.properties).model_dump(
+            mode="json"
+        )
     if benefit.type != BenefitType.meter_credit:
         return {}
     properties = cast(BenefitMeterCreditProperties, benefit.properties)
@@ -860,8 +907,8 @@ def benefit_type_changes(changes: Sequence[BenefitChange]) -> list[ConfigIssue]:
                     loc=_loc(ConfigResource.benefit, change.index, "type"),
                     msg=(
                         f"This is a {existing.type.get_display_name()} benefit. "
-                        "Only feature flag, meter credit and Slack shared channel "
-                        "benefits can be managed in the config."
+                        "Only feature flag, meter credit, Slack shared channel "
+                        "and custom benefits can be managed in the config."
                     ),
                     input=change.config.type,
                 )
@@ -1149,73 +1196,6 @@ async def diff_products(
     return changes
 
 
-def _webhook_config_values(webhook_config: ConfigWebhookEndpoint) -> dict[str, Any]:
-    return {
-        "url": str(webhook_config.url),
-        "format": webhook_config.format,
-        "events": list(webhook_config.events),
-        "api_version": str(webhook_config.api_version),
-    }
-
-
-def _webhook_endpoint_values(endpoint: WebhookEndpoint) -> dict[str, Any]:
-    return {
-        "url": endpoint.url,
-        "format": endpoint.format,
-        "events": list(endpoint.events),
-        "api_version": str(endpoint.api_version),
-    }
-
-
-def _get_webhook_update_dict(
-    before: dict[str, Any], after: dict[str, Any]
-) -> dict[str, Any]:
-    update_dict: dict[str, Any] = {}
-    for name, value in after.items():
-        if name == "events":
-            if set(before[name]) != set(value):
-                update_dict[name] = value
-        elif before[name] != value:
-            update_dict[name] = value
-    return update_dict
-
-
-async def diff_webhooks(
-    session: AsyncSession,
-    organization: Organization,
-    webhook_configs: Sequence[ConfigWebhookEndpoint],
-    *,
-    for_update: bool,
-) -> list[WebhookChange]:
-    repository = WebhookEndpointRepository.from_session(session)
-    existing_endpoints = {
-        endpoint.external_id: endpoint
-        for endpoint in await repository.get_all_by_external_ids(
-            organization.id,
-            [config.external_id for config in webhook_configs],
-            for_update=for_update,
-        )
-    }
-    changes: list[WebhookChange] = []
-    for index, webhook_config in enumerate(webhook_configs):
-        endpoint = existing_endpoints.get(webhook_config.external_id)
-        after = _webhook_config_values(webhook_config)
-        if endpoint is None:
-            changes.append(WebhookChange(index, webhook_config, None, after))
-            continue
-        before = _webhook_endpoint_values(endpoint)
-        changes.append(
-            WebhookChange(
-                index,
-                webhook_config,
-                endpoint,
-                _get_webhook_update_dict(before, after),
-                before,
-            )
-        )
-    return changes
-
-
 def custom_field_update_dict(
     custom_field: CustomField | None, custom_field_config: ConfigCustomField
 ) -> dict[str, Any]:
@@ -1405,6 +1385,7 @@ async def check(
         organization, None if archived else catalog
     )
     settings = diff_settings(current_settings, config.settings)
+    issues.extend(reset_proration_not_enabled(organization, settings))
     new_currency = (
         None if settings is None else settings.update_dict.get("payments.currency")
     )
@@ -1424,7 +1405,6 @@ async def check(
     return (
         ConfigChanges(
             None if archived else settings,
-            [],
             meters,
             benefits,
             products,

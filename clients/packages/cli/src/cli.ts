@@ -1,5 +1,5 @@
 import { BunRuntime, BunServices } from '@effect/platform-bun'
-import { Cause, Console, Effect, Layer, Runtime, Stdio } from 'effect'
+import { Cause, Console, Effect, Layer, Logger, Runtime, Stdio } from 'effect'
 import { CliConfig, CliOutput, Command } from 'effect/cli'
 import { FetchHttpClient } from 'effect/http'
 import { builtIns, program } from '@/program'
@@ -26,9 +26,7 @@ import * as Updater from '@/services/updater'
 import * as ui from '@/utils/ui'
 import { VERSION } from '@/version'
 
-const polar = program({ preview: process.env['POLAR_PREVIEW'] === '1' })
-
-const cli = Command.run(polar, {
+const cli = Command.run(program, {
   version: VERSION.replace(/^v/, ''),
 })
 
@@ -75,6 +73,7 @@ const services = Layer.mergeAll(
   BunServices.layer,
   FetchHttpClient.layer,
   Layer.succeed(Console.Console, stdoutConsole),
+  Layer.succeed(Logger.LogToStderr, true),
   Layer.succeed(JsonEnvironment, process.env),
   CliConfig.layer({ builtIns }),
   CliOutput.layer(formatter),
@@ -102,7 +101,7 @@ const instrumented = Effect.gen(function* () {
     Effect.tapCause(reportError),
     Effect.onExit((exit) =>
       telemetry.record({
-        command: Telemetry.commandPath(polar, args),
+        command: Telemetry.commandPath(program, args),
         flags,
         ...Telemetry.outcomeOf(exit, flags),
         durationMs: performance.now() - startedAt,

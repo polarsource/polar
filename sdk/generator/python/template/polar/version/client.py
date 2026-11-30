@@ -1,13 +1,7 @@
-import types
 import typing
 
-from polar.base import AsyncClientBase, RequestTimeout, SyncClientBase, resolve_base_url
-from polar.metering import (
-    BufferedMeteringOptions,
-    Metering,
-    MeteringOutpostOptions,
-    MeteringStrategyProtocol,
-)
+from polar.base import OutpostOptions, PolarAsyncBase, PolarSyncBase, RequestTimeout, _DefaultEventQueue, resolve_base_url
+from polar.metering.queue import EventQueue, OnAck, OnRejected
 
 {% for service in api.services %}
 from polar.{{ version }}.services.{{ service.name | service_name }} import {{ service.name }}Async
@@ -22,7 +16,7 @@ SERVERS: typing.Final[dict[Environment, str]] = {
 }
 
 
-class Polar:
+class Polar(PolarSyncBase):
     version: str = "{{ api.version }}"
 
     def __init__(
@@ -35,27 +29,13 @@ class Polar:
         organization_id: str | None = None,
     ) -> None:
         resolved_base_url = resolve_base_url(SERVERS, environment, base_url)
-        self._client = SyncClientBase(
-            resolved_base_url, self.version, access_token, timeout, organization_id
-        )
+        super().__init__(resolved_base_url, access_token, timeout, organization_id)
 {% for service in api.services %}
         self.{{ service.name | service_name }} = {{ service.name }}Sync(self._client)
 {% endfor %}
 
-    def __enter__(self) -> typing.Self:
-        self._client.__enter__()
-        return self
 
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None = None,
-        exc_val: BaseException | None = None,
-        exc_tb: types.TracebackType | None = None,
-    ) -> None:
-        self._client.__exit__(exc_type, exc_val, exc_tb)
-
-
-class PolarAsync:
+class PolarAsync(PolarAsyncBase):
     version: str = "{{ api.version }}"
 
     def __init__(
@@ -66,62 +46,19 @@ class PolarAsync:
         base_url: str | None = None,
         timeout: RequestTimeout | None = 5.0,
         organization_id: str | None = None,
+        event_queue: EventQueue | None | typing.Literal[_DefaultEventQueue.MEMORY] = _DefaultEventQueue.MEMORY,
+        on_event_ack: OnAck | None = None,
+        on_event_rejected: OnRejected | None = None,
+        outpost: OutpostOptions | None = None,
     ) -> None:
         resolved_base_url = resolve_base_url(SERVERS, environment, base_url)
-        self._client = AsyncClientBase(
-            resolved_base_url, self.version, access_token, timeout, organization_id
+        super().__init__(
+            resolved_base_url, access_token, timeout, organization_id,
+            event_queue=event_queue, on_event_ack=on_event_ack,
+            on_event_rejected=on_event_rejected, outpost=outpost,
         )
 {% for service in api.services %}
         self.{{ service.name | service_name }} = {{ service.name }}Async(self._client)
 {% endfor %}
-
-    async def __aenter__(self) -> typing.Self:
-        await self._client.__aenter__()
-        return self
-
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None = None,
-        exc_val: BaseException | None = None,
-        exc_tb: types.TracebackType | None = None,
-    ) -> None:
-        await self._client.__aexit__(exc_type, exc_val, exc_tb)
-
-    @typing.overload
-    def metering(
-        self,
-        *,
-        buffered: BufferedMeteringOptions | None = None,
-        outpost: MeteringOutpostOptions | bool | None = None,
-    ) -> Metering: ...
-
-    @typing.overload
-    def metering(
-        self, *, strategies: list[MeteringStrategyProtocol]
-    ) -> Metering: ...
-
-    def metering(
-        self,
-        *,
-        buffered: BufferedMeteringOptions | None = None,
-        outpost: MeteringOutpostOptions | bool | None = None,
-        strategies: list[MeteringStrategyProtocol] | None = None,
-    ) -> Metering:
-        """Create a helper for buffered event delivery and customer meter reads.
-
-        Args:
-            buffered: Batch and retry options; defaults to 100 events, a 1-second
-                collection interval, a 5-second shutdown timeout, and 3 attempts.
-            outpost: True or Outpost options to enable Outpost. Disabled by default.
-                Pass False to disable; explicit options require a Redis URL.
-            strategies: Replace all defaults with custom strategies. Cannot be
-                combined with buffered or outpost.
-
-        Returns:
-            An metering helper.
-        """
-        return Metering.create(
-            self, buffered=buffered, outpost=outpost, strategies=strategies
-        )
 
 __all__ = ["Environment", "Polar", "PolarAsync"]

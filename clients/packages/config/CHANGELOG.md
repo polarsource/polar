@@ -1,5 +1,11 @@
 # @polar-sh/config
 
+## 0.0.4
+
+### Patch Changes
+
+- c089add: A custom benefit's `note` is optional, so `generateConfig` and `polar init` handle custom benefits without a note.
+
 ## 0.0.3
 
 ### Patch Changes

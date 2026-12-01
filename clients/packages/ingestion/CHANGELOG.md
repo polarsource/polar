@@ -1,5 +1,41 @@
 # @polar-sh/ingestion
 
+## 0.6.0
+
+### Minor Changes
+
+- fc0bf00: The LLM strategy now adds the cost of each call to the event when the model comes from the Vercel AI Gateway, so it shows up in Cost Insights without a `cost()` resolver.
+
+  ```typescript
+  import { gateway } from "ai";
+
+  const llmIngestion = Ingestion(polar)
+    .strategy(new LLMStrategy(gateway("openai/gpt-4o")))
+    .ingest("ai_usage");
+  ```
+
+  The cost is what the gateway charged for the call. This needs an AI SDK model. An OpenAI or Anthropic client pointed at the gateway still needs `cost()`. If you already use the gateway without `cost()`, your events now carry `_cost`. A `cost()` resolver still takes precedence.
+
+  The gateway charges nothing for a call made with your own provider key, so those events have no cost unless you set `cost()`.
+
+### Patch Changes
+
+- edd7aa5: `@polar-sh/ingestion` no longer installs OpenTelemetry. `PolarTraceExporter` still works with the OpenTelemetry SDK you already have, and apps that don't use the exporter no longer get OpenTelemetry packages in their install.
+- 5e02270: Works with `@polar-sh/sdk` 1.4.0, which moved event delivery from `polar.metering()` onto the client. Pass the client itself to `Ingestion()` and `PolarTraceExporter`, and flush it where you flushed the metering helper.
+
+  ```typescript
+  import { Ingestion } from "@polar-sh/ingestion";
+  import { createPolar } from "@polar-sh/sdk/2026-10";
+
+  const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! });
+
+  const ingestion = Ingestion(polar);
+
+  await polar.flush();
+  ```
+
+  Passing the client needs `@polar-sh/sdk` 1.4.0 or later. Code that passes `{ accessToken }` keeps working on every SDK version from 1.3.1.
+
 ## 0.5.0
 
 ### Minor Changes

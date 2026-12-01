@@ -43,6 +43,7 @@ import { customerKey, parseEvent } from "./event";
 import {
   matchEvent,
   withMatchers,
+  isReducible,
   getBucketStart,
   BUCKET_SIZE,
   type Reducer,
@@ -740,8 +741,8 @@ export class Outpost {
         await redis.set(`${KEY_VERSION}:${organization_id}:configuration`, json).catch(unavailable);
     }
     this.prefix = `${KEY_VERSION}:${organization_id}`;
-    this.reducers = reducers;
-    this.matchers = withMatchers(reducers);
+    this.reducers = reducers.filter(isReducible);
+    this.matchers = withMatchers(this.reducers);
     this.isConfigured = true;
     return true;
   }

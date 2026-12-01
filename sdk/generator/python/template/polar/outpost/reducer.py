@@ -41,6 +41,14 @@ class Reducer(typing.TypedDict):
     meter_ids: typing.NotRequired[list[str]]
 
 
+REDUCIBLE = frozenset({"count", "sum", "min", "max", "avg"})
+
+
+# Polar aggregates in ways Outpost does not reduce: those meters are unknown to it.
+def is_reducible(reducer: Reducer) -> bool:
+    return reducer["aggregation"]["func"] in REDUCIBLE
+
+
 EventMatcher: typing.TypeAlias = collections.abc.Callable[[Event], bool]
 ReducerMatcher: typing.TypeAlias = tuple["Reducer", EventMatcher, PropertyReader]
 

@@ -191,8 +191,8 @@ export function ReviewTable({ migrationId }: { migrationId: string }) {
       }}
       onContinue={() => {
         rerunPrecheck.reset()
-        // Prepares nothing: the summary this button was picked from can be
-        // stale, and new subscriptions shouldn't be prepared unasked.
+        // The summary this button was picked from can be stale, so this
+        // never prepares subscriptions the merchant didn't pick.
         importCatalog.mutate(continuePayload(counts.subscriptions.total))
       }}
       importing={importCatalog.isPending || importingOperation}

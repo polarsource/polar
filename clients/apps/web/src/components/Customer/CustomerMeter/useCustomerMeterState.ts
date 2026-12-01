@@ -37,7 +37,7 @@ export const useCustomerMeterState = (
       item.meters.some((m) => m.meter_id === meter.id),
     ) ?? null
   const unitPrice =
-    subscription?.product.prices.find(
+    subscription?.prices.find(
       (price): price is MeteredPrice =>
         isMeteredPrice(price) && price.meter_id === meter.id,
     ) ?? null

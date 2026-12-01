@@ -82,6 +82,8 @@ export const getIngestSnippet = (
   if (Object.keys(metadata).length === 0) metadata.route = '/v1/search'
   const json = (indent: number) =>
     JSON.stringify(metadata, null, 2).replace(/\n/g, `\n${' '.repeat(indent)}`)
+  // A JSON string is a valid string literal in TypeScript and Python alike.
+  const nameLiteral = JSON.stringify(name)
 
   if (language === 'python') {
     return `import os
@@ -93,7 +95,7 @@ polar = Polar(os.environ["POLAR_ACCESS_TOKEN"]${CONFIG.IS_SANDBOX ? ', environme
 polar.events.ingest(
     events=[
         {
-            "name": "${name}",
+            "name": ${nameLiteral},
             "external_customer_id": "your_customer_id",
             "metadata": ${json(12)},
         }
@@ -102,19 +104,22 @@ polar.events.ingest(
   }
 
   if (language === 'bash') {
+    const body = `{
+    "events": [
+      {
+        "name": ${nameLiteral},
+        "external_customer_id": "your_customer_id",
+        "metadata": ${json(8)}
+      }
+    ]
+  }`
+    // Single-quoted for the shell, so a quote inside closes, escapes and
+    // reopens it.
     return `curl -X POST ${API_URL}/v1/events/ingest \\
   -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \\
   -H "Polar-Version: 2026-10" \\
   -H "Content-Type: application/json" \\
-  -d '{
-    "events": [
-      {
-        "name": "${name}",
-        "external_customer_id": "your_customer_id",
-        "metadata": ${JSON.stringify(metadata).replace(/,/g, ', ').replace(/:/g, ': ').replace(/^\{/, '{ ').replace(/\}$/, ' }')}
-      }
-    ]
-  }'`
+  -d '${body.replace(/'/g, `'\\''`)}'`
   }
 
   return `import { createPolar } from "@polar-sh/sdk/2026-10";
@@ -126,7 +131,7 @@ const polar = createPolar({
 await polar.events.ingest({
   events: [
     {
-      name: "${name}",
+      name: ${nameLiteral},
       external_customer_id: "your_customer_id",
       metadata: ${json(6)},
     },

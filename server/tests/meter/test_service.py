@@ -371,6 +371,49 @@ class TestUpdate:
 
         assert e.value.errors()[0]["loc"] == ("body", "aggregation")
 
+    @pytest.mark.auth
+    async def test_sensitive_update_allowed_with_empty_reducer_bucket(
+        self,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=organization, last_billed_event=None
+        )
+        reducer = Reducer(
+            organization=organization,
+            kind=ReducerKind.usage,
+            filter=meter.filter,
+            aggregation=meter.aggregation,
+        )
+        await save_fixture(MeterReducer(meter=meter, reducer=reducer))
+        bucket_start = utc_now().replace(minute=0, second=0, microsecond=0)
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducer,
+                external_customer_id="external",
+                bucket_start=bucket_start,
+                bucket_end=bucket_start + timedelta(minutes=5),
+                count=0,
+            )
+        )
+        aggregation = PropertyAggregation(
+            func=AggregationFunction.sum, property="tokens"
+        )
+
+        updated_meter = await meter_service.update(
+            session,
+            meter,
+            MeterUpdate(aggregation=aggregation),  # pyright: ignore
+            auth_subject,
+        )
+
+        assert updated_meter.aggregation == aggregation
+
     @pytest.mark.parametrize(
         "meter_update",
         [

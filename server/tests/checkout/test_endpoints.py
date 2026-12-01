@@ -12,6 +12,7 @@ from polar.auth.scope import Scope
 from polar.checkout.repository import CheckoutRepository
 from polar.checkout.schemas import CheckoutProductCreate
 from polar.checkout.service import checkout as checkout_service
+from polar.config import settings
 from polar.enums import SubscriptionRecurringInterval, TaxBehavior, TaxProcessor
 from polar.integrations.stripe.service import StripeService
 from polar.kit.utils import utc_now
@@ -1348,6 +1349,86 @@ class TestClientGet:
 
         assert response.status_code == 200
         assert "product_price_id" not in response.json()
+
+    @pytest.mark.api_version(V2027_01)
+    async def test_ucp_payment_handlers(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        api_prefix: str,
+        client: AsyncClient,
+        checkout_open: Checkout,
+    ) -> None:
+        monkeypatch.setattr(settings, "STRIPE_BUSINESS_PROFILE_ID", "profile_123")
+
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        assert response.json()["ucp"] == {
+            "version": "2026-08-25",
+            "payment_handlers": {
+                "com.stripe.payments": [
+                    {
+                        "id": "stripe_payments",
+                        "version": "2026-06-25",
+                        "spec": "https://docs.stripe.com/agentic-commerce/protocols/ucp/stripe-payments-handler",
+                        "schema": "https://ucp.stripe.com/payments/2026-06-25/schema.json",
+                        "available_instruments": [
+                            {"type": "card"},
+                            {
+                                "type": "link",
+                                "config": {"business_profile": "profile_123"},
+                            },
+                        ],
+                        "config": {
+                            "environment": "testmode",
+                            "business_profile": "profile_123",
+                        },
+                    }
+                ]
+            },
+        }
+
+    @pytest.mark.api_version(V2027_01)
+    async def test_ucp_payment_handlers_free(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        api_prefix: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        product_one_time_free_price: Product,
+    ) -> None:
+        monkeypatch.setattr(settings, "STRIPE_BUSINESS_PROFILE_ID", "profile_123")
+        checkout = await create_checkout(
+            save_fixture, products=[product_one_time_free_price]
+        )
+
+        response = await client.get(f"{api_prefix}/client/{checkout.client_secret}")
+
+        assert response.status_code == 200
+        assert response.json()["ucp"]["payment_handlers"] == {}
+
+    @pytest.mark.api_version(V2027_01)
+    async def test_ucp_payment_handlers_unset_profile(
+        self, api_prefix: str, client: AsyncClient, checkout_open: Checkout
+    ) -> None:
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        assert response.json()["ucp"]["payment_handlers"] == {}
+
+    async def test_no_ucp_before_2027_01(
+        self, api_prefix: str, client: AsyncClient, checkout_open: Checkout
+    ) -> None:
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        assert "ucp" not in response.json()
 
     async def test_excludes_non_public_benefits(
         self,

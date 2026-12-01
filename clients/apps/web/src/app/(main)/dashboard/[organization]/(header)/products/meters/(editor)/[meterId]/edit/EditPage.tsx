@@ -5,12 +5,12 @@ import { toast } from '@/components/Toast/use-toast'
 import { useMetersActivity, useUpdateMeter } from '@/hooks/queries/meters'
 import { setValidationErrors } from '@/utils/api/errors'
 import { isValidationError, schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Spinner, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Lock } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useForm } from 'react-hook-form'
+import { useForm, useFormState } from 'react-hook-form'
 
 export default function EditPage({
   organization,
@@ -21,8 +21,9 @@ export default function EditPage({
 }) {
   const router = useRouter()
   const updateMeter = useUpdateMeter(meter.id)
-  const { data: activity } = useMetersActivity([meter.id])
-  // Once it has counted events, what it measures stays as it is.
+  const { data: activity, isLoading } = useMetersActivity([meter.id])
+  // Once it has counted events, what it measures stays as it is. The server
+  // has the final say, so this only decides what the form offers.
   const locked = !!activity?.[meter.id]
   const metersPath = `/dashboard/${organization.slug}/products/meters`
   const meterPath = `${metersPath}/${meter.id}`
@@ -37,16 +38,26 @@ export default function EditPage({
     },
   })
 
+  const { dirtyFields } = useFormState({ control: form.control })
+
   const onSubmit = async ({
     filter,
     aggregation,
     ...rest
   }: schemas['MeterCreate']) => {
-    const { error } = await updateMeter.mutateAsync(
-      locked ? rest : { ...rest, filter, aggregation },
-    )
+    // Only what changed, so a meter that's locked saves its name and unit.
+    const { error } = await updateMeter.mutateAsync({
+      ...rest,
+      ...(!locked && dirtyFields.filter ? { filter } : {}),
+      ...(!locked && dirtyFields.aggregation ? { aggregation } : {}),
+    })
     if (error) {
-      if (isValidationError(error.detail)) {
+      const lockedError = isValidationError(error.detail)
+        ? error.detail.find(({ type }) => type === 'forbidden')
+        : undefined
+      if (lockedError) {
+        form.setError('root', { message: lockedError.msg })
+      } else if (isValidationError(error.detail)) {
         setValidationErrors(error.detail, form.setError)
       } else {
         form.setError('root', { message: String(error.detail) })
@@ -56,6 +67,14 @@ export default function EditPage({
     toast({ title: 'Meter saved' })
     router.push(meterPath)
     router.refresh()
+  }
+
+  if (isLoading) {
+    return (
+      <Box justifyContent="center" paddingVertical="4xl" width="100%">
+        <Spinner />
+      </Box>
+    )
   }
 
   return (

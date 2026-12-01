@@ -77,7 +77,9 @@ export const EventNameInput = ({
             )
           } else if (event.key === 'Enter') {
             event.preventDefault()
-            pick(suggestions[highlighted].name)
+            pick(
+              suggestions[Math.min(highlighted, suggestions.length - 1)].name,
+            )
           } else if (event.key === 'Escape') {
             setOpen(false)
           }

@@ -17,11 +17,20 @@ const numbers = {
   outputTokens: 5,
   totalTokens: 15,
   cachedInputTokens: 4,
+  reasoningTokens: 3,
 }
 
 const breakdown = {
-  inputTokens: { total: 10, noCache: 6, cacheRead: 4, cacheWrite: 0 },
-  outputTokens: { total: 5, text: 5, reasoning: 0 },
+  inputTokens: { total: 10, noCache: 4, cacheRead: 4, cacheWrite: 2 },
+  outputTokens: { total: 5, text: 2, reasoning: 3 },
+}
+
+const buckets = {
+  cacheReadInputTokens: 4,
+  cacheWriteInputTokens: 2,
+  cacheWrite1hInputTokens: 0,
+  uncachedInputTokens: 4,
+  reasoningTokens: 3,
 }
 
 const stop = { unified: 'stop' as const, raw: undefined }
@@ -77,10 +86,14 @@ const track = <TModel extends LLMStrategyAISDK>(model: TModel) => {
 }
 
 describe.each([
-  { spec: 'v2 (AI SDK 5)', create: v2 },
-  { spec: 'v3 (AI SDK 6)', create: v3 },
-  { spec: 'v4 (AI SDK 7)', create: v4 },
-])('LLMStrategy with a $spec model', ({ create }) => {
+  {
+    spec: 'v2 (AI SDK 5)',
+    create: v2,
+    reported: { ...buckets, cacheWriteInputTokens: 0, uncachedInputTokens: 6 },
+  },
+  { spec: 'v3 (AI SDK 6)', create: v3, reported: buckets },
+  { spec: 'v4 (AI SDK 7)', create: v4, reported: buckets },
+])('LLMStrategy with a $spec model', ({ create, reported }) => {
   const usage = {
     vendor: 'mock-provider',
     model: 'mock-model-id',
@@ -90,7 +103,7 @@ describe.each([
     totalTokens: 15,
   }
 
-  const context = { ...usage, strategy: 'LLM', _llm: usage }
+  const context = { ...usage, ...reported, strategy: 'LLM', _llm: usage }
 
   it('should ingest the usage of generateText', async () => {
     const { model, execute } = track(create())

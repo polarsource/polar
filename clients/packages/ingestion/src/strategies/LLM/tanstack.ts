@@ -22,7 +22,14 @@ const isTanStackAIUsage = Schema.is(
     completionTokens: Schema.Number,
     totalTokens: Schema.optional(Schema.Number),
     promptTokensDetails: Schema.optional(
-      Schema.Struct({ cachedTokens: Schema.optional(Schema.Number) }),
+      Schema.Struct({
+        cachedTokens: Schema.optional(Schema.Number),
+        cacheWriteTokens: Schema.optional(Schema.Number),
+        cacheWrite1hTokens: Schema.optional(Schema.Number),
+      }),
+    ),
+    completionTokensDetails: Schema.optional(
+      Schema.Struct({ reasoningTokens: Schema.optional(Schema.Number) }),
     ),
   }),
 )
@@ -35,6 +42,8 @@ const isAgUiUsage = Schema.is(
       outputTokens: Schema.optional(Schema.Number),
       totalTokens: Schema.optional(Schema.Number),
       cachedInputTokens: Schema.optional(Schema.Number),
+      cacheWriteInputTokens: Schema.optional(Schema.Number),
+      reasoningTokens: Schema.optional(Schema.Number),
     }),
   ),
 )
@@ -46,6 +55,9 @@ const tanStackAIUsage = (usage: unknown): Usage | undefined => {
       outputTokens: usage.completionTokens,
       totalTokens: usage.totalTokens,
       cachedInputTokens: usage.promptTokensDetails?.cachedTokens,
+      cacheWriteInputTokens: usage.promptTokensDetails?.cacheWriteTokens,
+      cacheWrite1hInputTokens: usage.promptTokensDetails?.cacheWrite1hTokens,
+      reasoningTokens: usage.completionTokensDetails?.reasoningTokens,
     }
   }
 
@@ -60,6 +72,8 @@ const tanStackAIUsage = (usage: unknown): Usage | undefined => {
       outputTokens: sum('outputTokens'),
       totalTokens: sum('totalTokens'),
       cachedInputTokens: sum('cachedInputTokens'),
+      cacheWriteInputTokens: sum('cacheWriteInputTokens'),
+      reasoningTokens: sum('reasoningTokens'),
     }
   }
 

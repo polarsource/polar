@@ -28,6 +28,11 @@ export type { LLMStrategyTanStackAI } from './tanstack'
 export const LLMStrategyContext = Schema.toStandardSchemaV1(
   Schema.Struct({
     ...LLMUsage.fields,
+    cacheReadInputTokens: Schema.Finite,
+    cacheWriteInputTokens: Schema.Finite,
+    cacheWrite1hInputTokens: Schema.Finite,
+    uncachedInputTokens: Schema.Finite,
+    reasoningTokens: Schema.Finite,
     strategy: Schema.Literal('LLM'),
     _llm: LLMUsage,
     _cost: Schema.optionalKey(
@@ -51,16 +56,27 @@ const context = (identity: Identity, usage: Usage): LLMStrategyContext => {
   const inputTokens = usage.inputTokens ?? 0
   const outputTokens = usage.outputTokens ?? 0
 
+  const cacheReadInputTokens = usage.cachedInputTokens ?? 0
+  const cacheWriteInputTokens = usage.cacheWriteInputTokens ?? 0
+
   const llm = {
     ...identity,
     inputTokens,
-    cachedInputTokens: usage.cachedInputTokens ?? 0,
+    cachedInputTokens: cacheReadInputTokens,
     outputTokens,
     totalTokens: usage.totalTokens ?? inputTokens + outputTokens,
   }
 
   return {
     ...llm,
+    cacheReadInputTokens,
+    cacheWriteInputTokens,
+    cacheWrite1hInputTokens: usage.cacheWrite1hInputTokens ?? 0,
+    uncachedInputTokens: Math.max(
+      0,
+      inputTokens - cacheReadInputTokens - cacheWriteInputTokens,
+    ),
+    reasoningTokens: usage.reasoningTokens ?? 0,
     strategy: 'LLM',
     _llm: llm,
     ...(usage.cost ? { _cost: { amount: usage.cost, currency: 'usd' } } : {}),

@@ -54,6 +54,11 @@ Requires Node.js 24 or later. More strategies, for S3, streams and timings, are 
     "cachedInputTokens": 0,
     "outputTokens": 19,
     "totalTokens": 77,
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0,
+    "cacheWrite1hInputTokens": 0,
+    "uncachedInputTokens": 58,
+    "reasoningTokens": 0,
     "strategy": "LLM",
     "_llm": {
       "vendor": "openai.responses",
@@ -68,6 +73,18 @@ Requires Node.js 24 or later. More strategies, for S3, streams and timings, are 
 ```
 
 `vendor` is the model's AI SDK provider ID. The `_llm` object is what Polar reads for the **By Model** and **By Vendor** views in [Cost insights](/features/cost-insights/introduction).
+
+`inputTokens` counts every input token, including the ones read from and written to the provider's prompt cache. Providers price those differently, so the event also splits them out:
+
+| Key | Counts |
+| --- | --- |
+| `uncachedInputTokens` | Input tokens neither read from nor written to the cache |
+| `cacheReadInputTokens` | Input tokens read from the cache. Same as `cachedInputTokens` |
+| `cacheWriteInputTokens` | Input tokens written to the cache |
+| `cacheWrite1hInputTokens` | The part of `cacheWriteInputTokens` kept for 1 hour |
+| `reasoningTokens` | The part of `outputTokens` spent on reasoning |
+
+`uncachedInputTokens` is `inputTokens` minus cache reads and writes, and never below 0. A count the provider doesn't report is 0. These keys are only at the top level of `metadata`, not in `_llm`.
 
 ### Record the cost
 
@@ -172,6 +189,8 @@ Sum `_llm.total_tokens` across `ai_usage` events. The same meter works for event
 
 To bill input and output tokens at different prices, create two meters, one summing `_llm.input_tokens` and one summing `_llm.output_tokens`, and add a metered price for each. See [Usage-based pricing](/features/usage-based-billing/billing).
 
+To charge less for cached tokens, meter `uncachedInputTokens`, `cacheReadInputTokens` and `cacheWriteInputTokens` separately instead of `_llm.input_tokens`. Events sent from Python with only `_llm` don't have these keys.
+
 ## Verify it works
 
 Make one call as `user_123`, then open **Catalog → Meters → AI tokens**. The call's tokens show on the **Overview** tab, and the event on the **Events** tab. Or run:
@@ -182,7 +201,7 @@ polar meters quantities <meter-id> --external-customer-id user_123 \
 ```
 
 <Visibility for="agents">
-  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
+  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. The top level also has `uncachedInputTokens`, `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens` and `reasoningTokens`, which are not in `_llm`. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
 </Visibility>
 
 ## Learn more

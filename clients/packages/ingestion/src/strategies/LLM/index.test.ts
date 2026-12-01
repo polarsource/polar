@@ -78,6 +78,11 @@ describe('LLMStrategy', () => {
         outputTokens: 1,
         totalTokens: 2,
         cachedInputTokens: 0,
+        cacheReadInputTokens: 0,
+        cacheWriteInputTokens: 0,
+        cacheWrite1hInputTokens: 0,
+        uncachedInputTokens: 1,
+        reasoningTokens: 0,
         vendor: 'test-provider',
         model: 'test-model',
         strategy: 'LLM',
@@ -123,6 +128,11 @@ describe('LLMStrategy', () => {
             inputTokens: 1,
             outputTokens: 1,
             cachedInputTokens: 0,
+            cacheReadInputTokens: 0,
+            cacheWriteInputTokens: 0,
+            cacheWrite1hInputTokens: 0,
+            uncachedInputTokens: 1,
+            reasoningTokens: 0,
             totalTokens: 2,
             model: 'test-model',
             vendor: 'test-provider',
@@ -142,6 +152,74 @@ describe('LLMStrategy', () => {
           },
         },
       ],
+    })
+  })
+
+  describe('with cache and reasoning tokens', () => {
+    const cachingClient = (usage: object) => ({
+      ...mockLLMClient,
+      doGenerate: vi.fn().mockResolvedValue({ usage }),
+    })
+
+    it('should send the token buckets beside an unchanged _llm', async () => {
+      const llm = Ingestion()
+        .strategy(
+          new LLMStrategy(
+            cachingClient({
+              inputTokens: { total: 10, cacheRead: 4, cacheWrite: 2 },
+              outputTokens: { total: 5, reasoning: 3 },
+            }),
+          ),
+        )
+        .ingest('prompt-tokens')
+
+      await llm.client({ customerId }).doGenerate({ prompt: [] })
+
+      expect(mockEventsIngest.mock.lastCall?.[0].events[0].metadata).toEqual({
+        vendor: 'test-provider',
+        model: 'test-model',
+        strategy: 'LLM',
+        inputTokens: 10,
+        cachedInputTokens: 4,
+        outputTokens: 5,
+        totalTokens: 15,
+        cacheReadInputTokens: 4,
+        cacheWriteInputTokens: 2,
+        cacheWrite1hInputTokens: 0,
+        uncachedInputTokens: 4,
+        reasoningTokens: 3,
+        _llm: {
+          vendor: 'test-provider',
+          model: 'test-model',
+          input_tokens: 10,
+          cached_input_tokens: 4,
+          output_tokens: 5,
+          total_tokens: 15,
+        },
+      })
+    })
+
+    it('should not report negative uncached input tokens', async () => {
+      const llm = Ingestion()
+        .strategy(
+          new LLMStrategy(
+            cachingClient({
+              inputTokens: 3,
+              outputTokens: 5,
+              cachedInputTokens: 4,
+            }),
+          ),
+        )
+        .ingest('prompt-tokens')
+      const execute = vi.spyOn(llm, 'execute')
+
+      await llm.client({ customerId }).doGenerate({ prompt: [] })
+
+      expect(execute.mock.calls[0]?.[0]).toMatchObject({
+        inputTokens: 3,
+        cachedInputTokens: 4,
+        uncachedInputTokens: 0,
+      })
     })
   })
 

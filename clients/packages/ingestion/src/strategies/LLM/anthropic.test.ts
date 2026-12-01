@@ -12,6 +12,11 @@ const usage = {
   output_tokens: 5,
   cache_read_input_tokens: 4,
   cache_creation_input_tokens: 2,
+  cache_creation: {
+    ephemeral_1h_input_tokens: 1,
+    ephemeral_5m_input_tokens: 1,
+  },
+  output_tokens_details: { thinking_tokens: 3 },
 }
 
 const message = (usage: object) => ({
@@ -57,7 +62,13 @@ const streamed = [
   {
     type: 'message_start',
     message: {
-      ...message({ ...usage, output_tokens: 1 }),
+      ...message({
+        ...usage,
+        output_tokens: 1,
+        cache_creation_input_tokens: 0,
+        cache_creation: null,
+        output_tokens_details: null,
+      }),
       content: [],
       stop_reason: null,
     },
@@ -80,7 +91,9 @@ const streamed = [
       output_tokens: 5,
       input_tokens: null,
       cache_read_input_tokens: null,
-      cache_creation_input_tokens: null,
+      cache_creation_input_tokens: usage.cache_creation_input_tokens,
+      cache_creation: usage.cache_creation,
+      output_tokens_details: usage.output_tokens_details,
     },
   },
   { type: 'message_stop' },
@@ -105,7 +118,19 @@ const llm = {
   totalTokens: 15,
 }
 
-const tenTokens = [{ ...llm, strategy: 'LLM', _llm: llm }, { customerId }]
+const tenTokens = [
+  {
+    ...llm,
+    cacheReadInputTokens: 4,
+    cacheWriteInputTokens: 2,
+    cacheWrite1hInputTokens: 1,
+    uncachedInputTokens: 4,
+    reasoningTokens: 3,
+    strategy: 'LLM',
+    _llm: llm,
+  },
+  { customerId },
+]
 
 describe('LLMStrategy with an Anthropic client', () => {
   it('should ingest the usage of a message', async () => {
@@ -170,7 +195,16 @@ describe('LLMStrategy with an Anthropic client', () => {
     const uncached = { ...llm, cachedInputTokens: 0 }
 
     expect(execute).toHaveBeenCalledExactlyOnceWith(
-      { ...uncached, strategy: 'LLM', _llm: uncached },
+      {
+        ...uncached,
+        cacheReadInputTokens: 0,
+        cacheWriteInputTokens: 0,
+        cacheWrite1hInputTokens: 0,
+        uncachedInputTokens: 10,
+        reasoningTokens: 0,
+        strategy: 'LLM',
+        _llm: uncached,
+      },
       { customerId },
     )
   })

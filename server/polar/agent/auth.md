@@ -76,7 +76,7 @@ The slug is the organization's handle in URLs. A 422 saying the slug already exi
 taken: pick another.
 
 The human can't open this organization in the Polar dashboard until they have claimed you: the
-page answers 404 for them. Don't give them a dashboard link before the claim in Step 4 succeeds.
+page answers 404 for them. Don't give them an organization dashboard link before the claim in Step 4 succeeds; the verification URI in Step 4 is required to complete the claim.
 
 ## Step 4: Hand over to a human (claim)
 

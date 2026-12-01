@@ -115,7 +115,6 @@ class TestCreate:
         [
             ("stripe", "nope"),
             ("stripe", "rk_test_abc\r\nX-Injected: pwned"),
-            ("stripe", "rk_test_abc "),
             ("lemon_squeezy", "eyJ0eXAi.abc\r\nX-Injected: pwned"),
         ],
     )

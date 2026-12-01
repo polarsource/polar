@@ -49,7 +49,9 @@ const CustomerMeterPreview = ({
       <EntityPreviewTitle
         title={meter.name}
         aside={
-          <Text color="muted">{getCustomerLabel(customerMeter.customer)}</Text>
+          <Text as="span" color="muted">
+            {getCustomerLabel(customerMeter.customer)}
+          </Text>
         }
       />
       <Text color="muted">Customer meter</Text>

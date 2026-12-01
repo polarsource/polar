@@ -71,7 +71,7 @@ const EventPreview = ({
             <EntityPreviewTitle
               title={event.label}
               aside={
-                <Text color="muted" tabularNums>
+                <Text as="span" color="muted" tabularNums>
                   {new Date(event.timestamp).toLocaleString('en-US', {
                     dateStyle: 'medium',
                     timeStyle: 'short',

@@ -46121,6 +46121,8 @@ export interface operations {
           | null
         /** @description Filter by event name. */
         name?: string | string[] | null
+        /** @description Filter by a meter filter clause. */
+        meter_id?: string | null
         /** @description Filter by metadata key-value pairs. It uses the `deepObject` style, e.g. `?metadata[key]=value`. */
         metadata?: components['schemas']['MetadataQuery']
       }

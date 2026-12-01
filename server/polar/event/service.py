@@ -556,6 +556,7 @@ class EventService:
         source: Sequence[EventSource] | None = None,
         metadata: MetadataQuery | None = None,
         query: str | None = None,
+        meter_id: uuid.UUID | None = None,
     ) -> EventHistogram:
         span = (end_timestamp - start_timestamp).total_seconds()
         step = next(
@@ -576,7 +577,11 @@ class EventService:
                 query_filters,
                 _,
             ) = await self._resolve_tinybird_filters(
-                session, auth_subject, organization_ids, filter=filter
+                session,
+                auth_subject,
+                organization_ids,
+                filter=filter,
+                meter_id=meter_id,
             )
             all_customer_ids, all_external_ids = await self._expand_customer_ids(
                 session, organization_ids, customer_id, external_customer_id

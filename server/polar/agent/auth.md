@@ -58,9 +58,12 @@ server or CLI.
 
 Call the API with `Authorization: Bearer <access_token>`. Before the claim you can create one
 organization and set up its products, benefits, discounts, files, meters, events, checkouts and
-checkout links. You can't touch customers, orders, subscriptions, refunds, payouts, members or
-webhooks until a human claims you. You can't create organization access tokens even then: see
-Step 5 to get the app a token.
+checkout links, and publish its catalog. You can't touch customers, orders, subscriptions,
+refunds, payouts, members or webhooks until a human claims you. You can't create organization
+access tokens even then: see Step 5 to get the app a token.
+
+After the claim you can still change the catalog and draft it, but publishing it needs the human:
+ask them to publish it with `polar config publish` or in the dashboard.
 
 Create the organization first:
 

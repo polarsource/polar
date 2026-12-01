@@ -14,12 +14,14 @@ from polar.catalog.service import (
     CatalogNotDraft,
     CatalogNotFound,
     CatalogRemovals,
+    CatalogUniqueAggregationUnsupported,
 )
 from polar.catalog.service import catalog as catalog_service
 from polar.enums import TaxBehaviorOption
 from polar.exceptions import NotPermitted
 from polar.kit.currency import PresentmentCurrency
 from polar.kit.utils import utc_now
+from polar.meter.aggregation import UniqueAggregation
 from polar.models import (
     Catalog,
     CatalogBenefit,
@@ -207,6 +209,45 @@ class TestPublishDraft:
         await catalog_service.discard_draft(session, draft)
 
         with pytest.raises(CatalogNotDraft):
+            await catalog_service.publish_draft(
+                session, auth_subject, organization, draft
+            )
+
+    @pytest.mark.parametrize("reducer_billing", [True, False])
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_unique_aggregation_meter(
+        self,
+        reducer_billing: bool,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
+    ) -> None:
+        mocker.patch("polar.meter.service.enqueue_job")
+        _, _, draft, _ = catalogs
+        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
+        await save_fixture(organization)
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+            is_current=False,
+            catalog=draft,
+        )
+        await save_fixture(
+            CatalogMeter(catalog=draft, meter=meter, external_id="seats")
+        )
+
+        if not reducer_billing:
+            await catalog_service.publish_draft(
+                session, auth_subject, organization, draft
+            )
+            assert meter.is_current
+            return
+
+        with pytest.raises(CatalogUniqueAggregationUnsupported):
             await catalog_service.publish_draft(
                 session, auth_subject, organization, draft
             )

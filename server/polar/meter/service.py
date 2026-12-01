@@ -283,6 +283,7 @@ class MeterService:
 
     async def activate(self, session: AsyncSession, meter: Meter) -> None:
         """Start billing the meter from its latest matching event onwards."""
+        await self._assert_aggregation_supported(session, meter)
         repository = MeterRepository.from_session(session)
         event_repository = EventRepository.from_session(session)
         statement = (
@@ -468,15 +469,20 @@ class MeterService:
             meter, update_dict={"archived_at": datetime.now(UTC)}
         )
 
-    async def unarchive(self, session: AsyncSession, meter: Meter) -> Meter:
+    async def _assert_aggregation_supported(
+        self, session: AsyncSession, meter: Meter
+    ) -> None:
         if (
-            meter.archived_at is not None
-            and meter.aggregation.func == AggregationFunction.unique
+            meter.aggregation.func == AggregationFunction.unique
             and await OrganizationRepository.from_session(session).get_ids_with_feature(
                 {meter.organization_id}, "reducer_billing_enabled"
             )
         ):
             raise UniqueAggregationUnsupported()
+
+    async def unarchive(self, session: AsyncSession, meter: Meter) -> Meter:
+        if meter.archived_at is not None:
+            await self._assert_aggregation_supported(session, meter)
 
         repository = MeterRepository.from_session(session)
         meter = await repository.update(meter, update_dict={"archived_at": None})

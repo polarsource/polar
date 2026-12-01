@@ -12911,11 +12911,330 @@
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.update(\n    '1dbfc517-0bbf-4301-9ba8-555ca42b9737',\n    embed_hosts=['example.com', '*.example.com', 'localhost:3000'],\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.update(\n    '1dbfc517-0bbf-4301-9ba8-555ca42b9737',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.update(\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n  {\n    \"embed_hosts\": [\n      \"example.com\",\n      \"*.example.com\",\n      \"localhost:3000\"\n    ]\n  },\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.update(\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n  {},\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{id}/embed-hosts": {
+      "get": {
+        "tags": [
+          "organizations",
+          "public",
+          "mcp"
+        ],
+        "summary": "List Organization Embed Hosts",
+        "description": "List the hosts allowed to embed an organization's checkout.\n\n**Scopes**: `organizations:read` `organizations:write`",
+        "operationId": "organizations:list_embed_hosts",
+        "security": [
+          {
+            "oidc": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "examples": [
+                "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+              ],
+              "description": "The organization ID.",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationEmbedHosts"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "organizations_list_embed_hosts",
+        "x-tool-title": "List Organization Embed Hosts",
+        "x-tool-description": "List the hosts allowed to embed an organization's checkout.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "User"
+        ],
+        "x-speakeasy-group": "organizations",
+        "x-speakeasy-name-override": "list_embed_hosts",
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.list_embed_hosts(\n    '1dbfc517-0bbf-4301-9ba8-555ca42b9737',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.listEmbedHosts(\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "organizations",
+          "public",
+          "mcp"
+        ],
+        "summary": "Add Organization Embed Hosts",
+        "description": "Allow hosts to embed an organization's checkout.\n\nHosts already on the list are left as they are.\n\n**Scopes**: `organizations:write`",
+        "operationId": "organizations:add_embed_hosts",
+        "security": [
+          {
+            "oidc": [
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "examples": [
+                "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+              ],
+              "description": "The organization ID.",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationEmbedHostsAdd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationEmbedHosts"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "organizations_add_embed_hosts",
+        "x-tool-title": "Add Organization Embed Hosts",
+        "x-tool-description": "Allow hosts to embed an organization's checkout.\n\nHosts already on the list are left as they are.",
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "User"
+        ],
+        "x-speakeasy-group": "organizations",
+        "x-speakeasy-name-override": "add_embed_hosts",
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.add_embed_hosts(\n    '1dbfc517-0bbf-4301-9ba8-555ca42b9737',\n    hosts=['example.com', '*.example.com', 'localhost:3000'],\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.addEmbedHosts(\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n  {\n    \"hosts\": [\n      \"example.com\",\n      \"*.example.com\",\n      \"localhost:3000\"\n    ]\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "organizations",
+          "public",
+          "mcp"
+        ],
+        "summary": "Remove Organization Embed Host",
+        "description": "Stop a host from embedding an organization's checkout.\n\nEmbeds on that host stop working at once.\n\n**Scopes**: `organizations:write`",
+        "operationId": "organizations:remove_embed_host",
+        "security": [
+          {
+            "oidc": [
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "examples": [
+                "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+              ],
+              "description": "The organization ID.",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The host to remove, as written on the list.",
+              "title": "Host"
+            },
+            "description": "The host to remove, as written on the list."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationEmbedHosts"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "organizations_remove_embed_host",
+        "x-tool-title": "Remove Organization Embed Host",
+        "x-tool-description": "Stop a host from embedding an organization's checkout.\n\nEmbeds on that host stop working at once.",
+        "x-tool-annotations": [
+          "destructive",
+          "idempotent"
+        ],
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "User"
+        ],
+        "x-speakeasy-group": "organizations",
+        "x-speakeasy-name-override": "remove_embed_host",
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.remove_embed_host(\n    '1dbfc517-0bbf-4301-9ba8-555ca42b9737',\n    host='string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.removeEmbedHost(\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n  {\n    \"host\": \"string\"\n  },\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -69421,14 +69740,6 @@
             "$ref": "#/components/schemas/OrganizationDisputeSettings",
             "description": "Settings related to disputes"
           },
-          "embed_hosts": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Embed Hosts",
-            "description": "Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts \u2014 `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on."
-          },
           "country": {
             "anyOf": [
               {
@@ -69998,7 +70309,6 @@
           "customer_email_settings",
           "customer_portal_settings",
           "dispute_settings",
-          "embed_hosts",
           "account_id",
           "payout_account_id",
           "capabilities"
@@ -71159,6 +71469,47 @@
         "type": "object",
         "title": "OrganizationDisputeSettingsUpdate"
       },
+      "OrganizationEmbedHosts": {
+        "properties": {
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts",
+            "description": "Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts \u2014 `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on."
+          }
+        },
+        "type": "object",
+        "required": [
+          "hosts"
+        ],
+        "title": "OrganizationEmbedHosts"
+      },
+      "OrganizationEmbedHostsAdd": {
+        "properties": {
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts",
+            "description": "Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts \u2014 `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.",
+            "examples": [
+              [
+                "example.com",
+                "*.example.com",
+                "localhost:3000"
+              ]
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "hosts"
+        ],
+        "title": "OrganizationEmbedHostsAdd"
+      },
       "OrganizationFeatureSettings": {
         "properties": {
           "issue_funding_enabled": {
@@ -72054,21 +72405,6 @@
           },
           "dispute_settings": {
             "$ref": "#/components/schemas/OrganizationDisputeSettingsUpdate"
-          },
-          "embed_hosts": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Embed Hosts",
-            "description": "Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts \u2014 `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.",
-            "examples": [
-              [
-                "example.com",
-                "*.example.com",
-                "localhost:3000"
-              ]
-            ]
           },
           "default_presentment_currency": {
             "$ref": "#/components/schemas/PresentmentCurrency",

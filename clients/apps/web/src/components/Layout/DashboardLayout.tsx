@@ -16,7 +16,11 @@ import { PropsWithChildren, useEffect, useRef, type JSX } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { useRoute } from '../Navigation/useRoute'
 import { DashboardSidebar } from './Dashboard/DashboardSidebar'
-import { type DashboardBreadcrumb, DashboardHeader } from './DashboardHeader'
+import {
+  type DashboardBreadcrumb,
+  DashboardHeader,
+  type DashboardHeaderProps,
+} from './DashboardHeader'
 import TopbarRight from './Public/TopbarRight'
 
 const DashboardLayout = (
@@ -103,6 +107,11 @@ export interface DashboardBodyProps {
   parents?: DashboardBreadcrumb[]
   /** Shown right beside the title. */
   titleAccessory?: React.ReactNode
+  /** The header's filter menu, search and more menu; see DashboardHeader. */
+  filters?: DashboardHeaderProps['filters']
+  onResetFilters?: DashboardHeaderProps['onResetFilters']
+  search?: DashboardHeaderProps['search']
+  menu?: DashboardHeaderProps['menu']
 }
 
 export const DashboardBody = ({
@@ -121,12 +130,17 @@ export const DashboardBody = ({
   detailView,
   parents,
   titleAccessory,
+  filters,
+  onResetFilters,
+  search,
+  menu,
 }: DashboardBodyProps) => {
   const { currentRoute, currentSubRoute } = useRoute()
 
   const current = currentSubRoute ?? currentRoute
   // A page with a bar of its own passes a null title and no header.
-  const showHeader = title !== null || !!header || !!titleActions
+  const showHeader =
+    title !== null || !!header || !!titleActions || !!filters || !!search
 
   const pathname = usePathname()
   const {
@@ -164,6 +178,10 @@ export const DashboardBody = ({
             title={title === null ? null : (title ?? current?.title)}
             parents={parents}
             accessory={titleAccessory}
+            filters={filters}
+            onResetFilters={onResetFilters}
+            search={search}
+            menu={menu}
             actions={
               (header || titleActions || contextView) && (
                 <>

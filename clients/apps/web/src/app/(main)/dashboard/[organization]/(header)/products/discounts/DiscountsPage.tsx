@@ -16,15 +16,11 @@ import {
 } from '@/hooks/queries'
 import { useDataTableQueryState } from '@/hooks/useDataTableQueryState'
 import { useSelection } from '@/hooks/useSelection'
-import { useDebouncedCallback } from '@/hooks/utils'
+import useDebounce from '@/utils/useDebounce'
 import { getAPIParams } from '@/utils/datatable'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { getDiscountDisplay } from '@/utils/discount'
-import {
-  AddOutlined,
-  MoreVertOutlined,
-  SearchFilled as Search,
-} from '@polar-sh/orbit/icons'
+import { AddOutlined, MoreVertOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import {
@@ -33,7 +29,7 @@ import {
   DataTableColumnHeader,
 } from '@polar-sh/orbit'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
-import { Input, Text, Truncated } from '@polar-sh/orbit'
+import { Text, Truncated } from '@polar-sh/orbit'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -62,14 +58,11 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
 
   const [{ query }, setFilters] = useQueryStates(filterParsers)
 
-  const debouncedQueryChange = useDebouncedCallback((value: string) => {
-    setFilters({ query: value || null })
-    resetPage()
-  }, 500)
+  const debouncedQuery = useDebounce(query, 500)
 
   const discountsHook = useDiscounts(organization.id, {
     ...getAPIParams(pagination, sorting),
-    query: query ?? undefined,
+    query: debouncedQuery ?? undefined,
   })
 
   const discounts = discountsHook.data?.items || []
@@ -82,13 +75,11 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
     resetKey: query ?? '',
   })
 
-  const onQueryChange = useCallback(
-    (value: string) => {
-      debouncedQueryChange(value)
-      selection.clear()
-    },
-    [debouncedQueryChange, selection],
-  )
+  const onQueryChange = (value: string | null) => {
+    setFilters({ query: value })
+    resetPage()
+    selection.clear()
+  }
 
   const handleCopyDiscountId = useCallback(
     (discount: schemas['Discount']) => () => {
@@ -302,6 +293,11 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
   return (
     <DashboardBody
       wide
+      search={{
+        value: query,
+        onChange: onQueryChange,
+        placeholder: 'Search discounts',
+      }}
       header={
         <DashboardHeaderAction
           icon={<AddOutlined />}
@@ -312,15 +308,8 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
       }
     >
       <div className="flex flex-col gap-8">
-        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <Input
-            className="w-full md:max-w-64"
-            preSlot={<Search fontSize="small" />}
-            placeholder="Search Discounts"
-            defaultValue={query ?? ''}
-            onChange={(e) => onQueryChange(e.target.value)}
-          />
-          {selection.count > 0 && (
+        {selection.count > 0 && (
+          <div>
             <BulkActionBar
               count={selection.count}
               pageSelectedCount={selection.pageSelectedCount}
@@ -336,8 +325,8 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
                 Delete
               </Button>
             </BulkActionBar>
-          )}
-        </div>
+          </div>
+        )}
         {discounts && pageCount !== undefined && (
           <DataTable
             columns={columns}

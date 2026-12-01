@@ -1,9 +1,7 @@
 import { type Filter } from '@/components/Shared/FilterPopover'
 import { DashboardHeader } from '@/components/Layout/DashboardHeader'
 import { type ReactNode } from 'react'
-import { ToolbarActionsMenu, type ToolbarAction } from './ToolbarActionsMenu'
-import { ToolbarFilterChips } from './ToolbarFilterChips'
-import { ToolbarFilterMenu } from './ToolbarFilterMenu'
+import { type ToolbarAction } from './ToolbarActionsMenu'
 
 interface ToolbarProps {
   title: string
@@ -29,21 +27,9 @@ export const Toolbar = ({
 }: ToolbarProps) => (
   <DashboardHeader
     title={title}
-    // The menu follows the chips, in the same place whether there are any or
-    // not, so applying the first filter does not close it.
-    accessory={
-      filters.length > 0 && (
-        <>
-          <ToolbarFilterChips filters={filters} />
-          <ToolbarFilterMenu filters={filters} onReset={onReset} />
-        </>
-      )
-    }
-    actions={
-      <>
-        {children}
-        <ToolbarActionsMenu groups={actions} />
-      </>
-    }
+    filters={filters}
+    onResetFilters={onReset}
+    actions={children}
+    menu={actions}
   />
 )

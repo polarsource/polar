@@ -108,3 +108,81 @@ describe.each([
     expect(execute).toHaveBeenCalledExactlyOnceWith(context, { customerId })
   })
 })
+
+describe('LLMStrategy with a Vercel AI Gateway model', () => {
+  const gateway = (metadata: Record<string, string>) => {
+    const providerMetadata = { anthropic: {}, gateway: metadata }
+
+    return new MockLanguageModelV4({
+      doGenerate: {
+        content,
+        warnings,
+        finishReason: stop,
+        usage: breakdown,
+        providerMetadata,
+      },
+      doStream: {
+        stream: convertArrayToReadableStream([
+          {
+            type: 'finish' as const,
+            finishReason: stop,
+            usage: breakdown,
+            providerMetadata,
+          },
+        ]),
+      },
+    })
+  }
+
+  const charged = {
+    cost: '0.00007',
+    marketCost: '0.0051',
+    generationId: 'gen_01A2B3C4D5E6F7G8H9J0K1L2M',
+  }
+
+  const costs = expect.objectContaining({
+    marketCost: 0.51,
+    _cost: { amount: 0.007, currency: 'usd' },
+  })
+
+  it('should ingest the costs of generateText in cents', async () => {
+    const { model, execute } = track(gateway(charged))
+
+    await generateText({ model, prompt })
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(costs, { customerId })
+  })
+
+  it('should ingest the costs of streamText in cents', async () => {
+    const { model, execute } = track(gateway(charged))
+
+    await streamText({ model, prompt }).consumeStream()
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(costs, { customerId })
+  })
+
+  it('should only report the market cost of a call the gateway did not charge for', async () => {
+    const { model, execute } = track(
+      gateway({ cost: '0', marketCost: '0.002' }),
+    )
+
+    await generateText({ model, prompt })
+
+    const [context] = execute.mock.calls[0] ?? []
+    expect(context).toMatchObject({ marketCost: 0.2 })
+    expect(context).not.toHaveProperty('_cost')
+  })
+
+  it.each<Record<string, string>>([{}, { cost: 'unknown' }])(
+    'should not report a cost for %o',
+    async (metadata) => {
+      const { model, execute } = track(gateway(metadata))
+
+      await generateText({ model, prompt })
+
+      const [context] = execute.mock.calls[0] ?? []
+      expect(context).not.toHaveProperty('marketCost')
+      expect(context).not.toHaveProperty('_cost')
+    },
+  )
+})

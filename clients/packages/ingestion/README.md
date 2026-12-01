@@ -104,6 +104,29 @@ export async function POST(req: Request) {
 }
 ```
 
+#### Vercel AI Gateway
+
+Pass a model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) and you don't need `cost()`. The gateway reports what each call cost, and the strategy adds it to the event.
+
+```typescript
+import { gateway } from 'ai'
+
+const llmIngestion = Ingestion(polar)
+  .strategy(new LLMStrategy(gateway('openai/gpt-4o')))
+  .ingest('ai_usage')
+```
+
+The cost is what the gateway charged for the call, including the tools it ran for you, like web search. `cost()` still takes precedence if you set it. This only works with an AI SDK model: an OpenAI or Anthropic client pointed at the gateway doesn't get the cost back.
+
+The context also has `marketCost`, the provider's list price in cents. The gateway charges nothing for a call made with your own provider key, so those events have no cost. Use `marketCost` to estimate one:
+
+```typescript
+const llmIngestion = Ingestion(polar)
+  .strategy(new LLMStrategy(gateway('openai/gpt-4o')))
+  .cost((ctx) => ctx._cost ?? { amount: ctx.marketCost ?? 0, currency: 'usd' })
+  .ingest('ai_usage')
+```
+
 #### TanStack AI
 
 Pass a TanStack AI text adapter instead of a model. `client()` returns the adapter, ready for `chat()`. Every model call in a tool loop, and structured output, is ingested as its own event.
@@ -288,7 +311,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`_cost` is only sent when you set `cost()`.
+`_cost` is only sent when you set `cost()` or use a Vercel AI Gateway model.
 
 ### S3 Strategy
 

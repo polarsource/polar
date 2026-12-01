@@ -1,3 +1,4 @@
+import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
 import type { Ingest, Usage } from './usage'
 
@@ -16,13 +17,27 @@ type AISDKUsage = {
   cachedInputTokens?: number | undefined
 }
 
+// Vercel AI Gateway reports the cost of a call in USD, as a decimal string
+const GatewayMetadata = Schema.Struct({
+  gateway: Schema.Struct({
+    cost: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
+    marketCost: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
+  }),
+})
+
 // The part of an AI SDK language model the strategy reads, in any spec version
 export type LLMStrategyAISDK = {
   readonly provider: string
   readonly modelId: string
-  doGenerate(options: never): PromiseLike<{ usage: AISDKUsage }>
+  doGenerate(
+    options: never,
+  ): PromiseLike<{ usage: AISDKUsage; providerMetadata?: unknown }>
   doStream(options: never): PromiseLike<{
-    stream: ReadableStream<{ type: string; usage?: AISDKUsage }>
+    stream: ReadableStream<{
+      type: string
+      usage?: AISDKUsage
+      providerMetadata?: unknown
+    }>
   }>
 }
 
@@ -34,12 +49,26 @@ const total = (tokens: TokenCount) =>
 const cacheRead = (tokens: TokenCount) =>
   isBreakdown(tokens) ? tokens.cacheRead : undefined
 
-const aiSdkUsage = (usage: AISDKUsage | undefined): Usage | undefined =>
+const decodeGatewayMetadata = Schema.decodeUnknownOption(GatewayMetadata)
+
+const cents = (usd: number | string | undefined) => {
+  const amount = Number(usd)
+
+  // Polar rejects an amount with more than 12 decimals, which float math adds
+  return amount > 0 ? Number((amount * 100).toFixed(10)) : undefined
+}
+
+const aiSdkUsage = (
+  usage: AISDKUsage | undefined,
+  metadata: typeof GatewayMetadata.Type | undefined,
+): Usage | undefined =>
   usage && {
     inputTokens: total(usage.inputTokens),
     outputTokens: total(usage.outputTokens),
     totalTokens: usage.totalTokens,
     cachedInputTokens: usage.cachedInputTokens ?? cacheRead(usage.inputTokens),
+    cost: cents(metadata?.gateway.cost),
+    marketCost: cents(metadata?.gateway.marketCost),
   }
 
 export const aiSdkMethods = (model: LLMStrategyAISDK, ingest: Ingest) => {
@@ -48,7 +77,12 @@ export const aiSdkMethods = (model: LLMStrategyAISDK, ingest: Ingest) => {
   return {
     doGenerate: async (options: never) => {
       const result = await model.doGenerate(options)
-      await ingest(identity, aiSdkUsage(result.usage))
+      const metadata = decodeGatewayMetadata(result.providerMetadata)
+
+      await ingest(
+        identity,
+        aiSdkUsage(result.usage, Option.getOrUndefined(metadata)),
+      )
 
       return result
     },
@@ -61,7 +95,12 @@ export const aiSdkMethods = (model: LLMStrategyAISDK, ingest: Ingest) => {
           new TransformStream({
             transform: async (chunk, controller) => {
               if (chunk.type === 'finish') {
-                await ingest(identity, aiSdkUsage(chunk.usage))
+                const metadata = decodeGatewayMetadata(chunk.providerMetadata)
+
+                await ingest(
+                  identity,
+                  aiSdkUsage(chunk.usage, Option.getOrUndefined(metadata)),
+                )
               }
 
               controller.enqueue(chunk)

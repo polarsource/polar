@@ -187,12 +187,15 @@ export class PolarIngestion<TContext extends IngestionContext> {
     ) => Record<string, IngestionMetadataValue>,
   ) {
     return this.pipe(async (ctx, customer) => {
+      // A strategy can report the cost itself, a cost resolver overrides it
+      const cost = this.costResolver ? this.costResolver(ctx) : ctx._cost
+
       const event: EventInput = {
         ...encodeCustomer(customer),
         name: meter,
         metadata: toEventMetadata({
           ...(metadataResolver ? metadataResolver(ctx) : ctx),
-          ...(this.costResolver ? { _cost: this.costResolver(ctx) } : {}),
+          ...(cost ? { _cost: cost } : {}),
         }),
       }
 

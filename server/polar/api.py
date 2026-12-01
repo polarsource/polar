@@ -49,7 +49,6 @@ from polar.mcp_event.endpoints import router as mcp_event_router
 from polar.member.endpoints import customer_members_router
 from polar.member.endpoints import router as member_router
 from polar.merchant_migration.endpoints import router as merchant_migration_router
-from polar.meter.endpoints import private_router as meter_private_router
 from polar.meter.endpoints import router as meter_router
 from polar.metrics.endpoints import router as metrics_router
 from polar.notifications.endpoints import router as notifications_router
@@ -110,7 +109,6 @@ router.include_router(discount_router)
 # /oauth2
 router.include_router(oauth2_router)
 # /meters
-router.include_router(meter_private_router)
 router.include_router(meter_router)
 # /integrations/stripe
 router.include_router(stripe_router)

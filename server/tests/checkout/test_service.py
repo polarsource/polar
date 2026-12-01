@@ -7490,6 +7490,28 @@ class TestConfirm:
         assert confirmed_checkout.status == CheckoutStatus.confirmed
         assert confirmed_checkout.amount == 0
 
+    async def test_payment_not_ready_denied_organization_free_product(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        organization: Organization,
+        checkout_one_time_free: Checkout,
+    ) -> None:
+        organization.set_status(OrganizationStatus.DENIED)
+        await save_fixture(organization)
+
+        with pytest.raises(PaymentNotReady):
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout_one_time_free,
+                CheckoutConfirmStripe(
+                    customer_email="test@example.com",
+                    customer_name="Test Customer",
+                ),
+            )
+
     async def test_payment_not_ready_recurring_product(
         self,
         save_fixture: SaveFixture,

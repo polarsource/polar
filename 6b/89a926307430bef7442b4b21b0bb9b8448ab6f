@@ -1,0 +1,19 @@
+server/polar/integrations/discord/oauth.py
+  s_ee91fbae1f7ec7::t_40a862cb21a004 5,10-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b89a926307430bef7442b4b21b0bb9b8448ab6f",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

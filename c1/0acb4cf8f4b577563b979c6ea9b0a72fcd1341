@@ -1,0 +1,21 @@
+server/polar/integrations/stripe/service.py
+  s_ee91fbae1f7ec7::t_286a9227940c52 2,8,57-60,62-63
+server/polar/merchant_migration/adapters/stripe.py
+  s_ee91fbae1f7ec7::t_286a9227940c52 15,187-189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c10acb4cf8f4b577563b979c6ea9b0a72fcd1341",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

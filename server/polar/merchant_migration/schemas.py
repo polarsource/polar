@@ -44,7 +44,7 @@ class MerchantMigrationStripeCreate(MerchantMigrationCreateBase):
     )
     api_key: str = Field(
         min_length=1,
-        pattern=r"^(rk|sk)_",
+        pattern=r"^(rk|sk)_[A-Za-z0-9_]+$",
         description=(
             "A Stripe API key for the source account (a restricted `rk_...` key is "
             "recommended). It is validated for all required permissions before the "
@@ -59,6 +59,7 @@ class MerchantMigrationLemonSqueezyCreate(MerchantMigrationCreateBase):
     )
     api_key: str = Field(
         min_length=1,
+        pattern=r"^[A-Za-z0-9._-]+$",
         description=(
             "A Lemon Squeezy API key. It is validated against the store before the "
             "migration is saved."

@@ -45,6 +45,9 @@ export const MeterUpdateModal = ({
       const allowedBody: schemas['MeterUpdate'] = hasProcessedEvents
         ? {
             name: body.name,
+            unit: body.unit,
+            custom_label: body.custom_label,
+            custom_multiplier: body.custom_multiplier,
           }
         : body
 

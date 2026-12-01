@@ -196,9 +196,17 @@ const HeaderBar = ({
 }
 
 // What sits below a compact header in a card without padding of its own:
-// the dashboard's usual padding and width.
-export const DashboardPageContent = ({ children }: { children: ReactNode }) => (
-  <div className="mx-auto flex w-full max-w-(--breakpoint-xl) flex-col px-4 md:px-8">
+// the dashboard's usual padding and width, or a narrower one for a form.
+export const DashboardPageContent = ({
+  narrow = false,
+  children,
+}: {
+  narrow?: boolean
+  children: ReactNode
+}) => (
+  <div
+    className={`mx-auto flex w-full flex-col px-4 md:px-8 ${narrow ? 'max-w-(--breakpoint-sm)' : 'max-w-(--breakpoint-xl)'}`}
+  >
     {children}
   </div>
 )

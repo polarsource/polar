@@ -1,7 +1,10 @@
 'use client'
 
 import { CheckoutLinkPage } from '@/components/CheckoutLinks/CheckoutLinkPage'
-import { MasterDetailLayoutContent } from '@/components/Layout/MasterDetailLayout'
+import {
+  DashboardHeader,
+  DashboardPageContent,
+} from '@/components/Layout/DashboardHeader'
 import { ConfirmModal } from '@/components/Modal/ConfirmModal'
 import { useModal } from '@/components/Modal/useModal'
 import { toast } from '@/components/Toast/use-toast'
@@ -10,16 +13,9 @@ import { useDeleteCheckoutLink } from '@/hooks/queries'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { permissionDeniedMessage } from '@/utils/permissions'
 import { usePushRouteWithoutCache } from '@/utils/router'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { Trash } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Button, Text, Truncated } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@polar-sh/ui/components/ui/dropdown-menu'
 import React from 'react'
 
 interface ClientPageProps {
@@ -34,8 +30,7 @@ const ClientPage: React.FC<ClientPageProps> = ({
   const pushRouteWithoutCache = usePushRouteWithoutCache()
   const canManageProducts = useHasPermission(organization.id, 'products:manage')
 
-  const { mutateAsync: deleteCheckoutLink, isPending: isDeletePending } =
-    useDeleteCheckoutLink()
+  const { mutateAsync: deleteCheckoutLink } = useDeleteCheckoutLink()
 
   const {
     isShown: isDeleteModalShown,
@@ -67,59 +62,44 @@ const ClientPage: React.FC<ClientPageProps> = ({
   }
 
   return (
-    <MasterDetailLayoutContent
-      header={
-        <Box width="100%" alignItems="center" justifyContent="between" gap="l">
-          <Truncated>
-            <Text variant="heading-xs" as="p">
-              {(checkoutLink.label?.length ?? 0) > 0
-                ? checkoutLink.label
-                : 'Untitled'}
-            </Text>
-          </Truncated>
-
-          <Box flexShrink={0} alignItems="center" gap="s">
-            <DropdownMenu>
-              <DropdownMenuTrigger className="focus:outline-none" asChild>
-                <Button
-                  size="icon"
-                  variant="secondary"
-                  loading={isDeletePending}
-                >
-                  <MoreVertOutlined fontSize="inherit" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="dark:bg-polar-800 bg-gray-50 shadow-lg"
-              >
-                <DropdownMenuItem
-                  destructive
-                  onClick={() => {
-                    if (!canManageProducts) {
-                      toast({
-                        title: 'Restricted access',
-                        description: permissionDeniedMessage('products:manage'),
-                      })
-                      return
-                    }
-
-                    showDeleteModal()
-                  }}
-                >
-                  Delete Checkout Link
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </Box>
-        </Box>
-      }
-    >
-      <div className="flex h-full w-full flex-col">
-        <div className="flex w-full flex-col gap-8 pb-8">
+    <Box flexDirection="column" width="100%" paddingBottom="3xl">
+      <DashboardHeader
+        parents={[
+          {
+            label: 'Checkout Links',
+            href: `/dashboard/${organization.slug}/products/checkout-links`,
+          },
+        ]}
+        title={
+          (checkoutLink.label?.length ?? 0) > 0
+            ? checkoutLink.label
+            : 'Untitled'
+        }
+        menu={[
+          [
+            {
+              key: 'delete',
+              label: 'Delete checkout link',
+              icon: <Trash />,
+              onSelect: () => {
+                if (!canManageProducts) {
+                  toast({
+                    title: 'Restricted access',
+                    description: permissionDeniedMessage('products:manage'),
+                  })
+                  return
+                }
+                showDeleteModal()
+              },
+            },
+          ],
+        ]}
+      />
+      <DashboardPageContent narrow>
+        <Box flexDirection="column" rowGap="2xl" paddingTop="2xl">
           <CheckoutLinkPage checkoutLink={checkoutLink} />
-        </div>
-      </div>
+        </Box>
+      </DashboardPageContent>
       <ConfirmModal
         title="Confirm Deletion of Checkout Link"
         description="It will cause 404 responses in case the link is still in use anywhere."
@@ -130,7 +110,7 @@ const ClientPage: React.FC<ClientPageProps> = ({
         destructiveText="Delete"
         destructive
       />
-    </MasterDetailLayoutContent>
+    </Box>
   )
 }
 

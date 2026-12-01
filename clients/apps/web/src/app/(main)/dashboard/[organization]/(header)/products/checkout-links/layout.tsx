@@ -23,8 +23,8 @@ export default async function Layout(
       standalone
     >
       <MasterDetailLayout
+        flush
         listView={<CheckoutLinkListSidebar organization={organization} />}
-        wrapperClassName="max-w-(--breakpoint-sm)!"
       >
         {props.children}
       </MasterDetailLayout>

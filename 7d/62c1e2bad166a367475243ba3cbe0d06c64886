@@ -1,0 +1,21 @@
+server/polar/notifications/tasks/push.py
+  s_ee91fbae1f7ec7::t_3015eb10021afb 1-2,5,13,29-49
+server/polar/sentry.py
+  s_ee91fbae1f7ec7::t_3015eb10021afb 3-4,20,156-162,166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d62c1e2bad166a367475243ba3cbe0d06c64886",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

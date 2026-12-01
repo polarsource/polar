@@ -36,7 +36,7 @@ export const DashboardHeader = ({
     py="m"
     borderBottomWidth={1}
     borderStyle="solid"
-    borderColor="border-primary"
+    borderColor="border-secondary"
   >
     <Box alignItems="center" columnGap="l" minWidth={0} minHeight={32}>
       <Box as="nav" alignItems="center" gap="s" minWidth={0}>

@@ -87,6 +87,11 @@ METER_LOCKED_FIELD_MESSAGE = (
 UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE = "Unique aggregations aren't supported."
 
 
+class UniqueAggregationUnsupported(PolarError):
+    def __init__(self) -> None:
+        super().__init__(UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE)
+
+
 class AmbiguousExternalMeterID(PolarError):
     def __init__(self, external_id: str) -> None:
         self.external_id = external_id
@@ -377,7 +382,19 @@ class MeterService:
             if meter_update.is_archived:
                 meter = await self.archive(session, meter)
             else:
-                meter = await self.unarchive(session, meter)
+                try:
+                    meter = await self.unarchive(session, meter)
+                except UniqueAggregationUnsupported as e:
+                    raise PolarRequestValidationError(
+                        [
+                            {
+                                "type": "value_error",
+                                "loc": ("body", "is_archived"),
+                                "msg": e.message,
+                                "input": False,
+                            }
+                        ]
+                    ) from e
 
         meter = await repository.update(meter, update_dict=update_dict)
         await reducer_service.sync_meter(session, meter)
@@ -452,6 +469,15 @@ class MeterService:
         )
 
     async def unarchive(self, session: AsyncSession, meter: Meter) -> Meter:
+        if (
+            meter.archived_at is not None
+            and meter.aggregation.func == AggregationFunction.unique
+            and await OrganizationRepository.from_session(session).get_ids_with_feature(
+                {meter.organization_id}, "reducer_billing_enabled"
+            )
+        ):
+            raise UniqueAggregationUnsupported()
+
         repository = MeterRepository.from_session(session)
         meter = await repository.update(meter, update_dict={"archived_at": None})
 

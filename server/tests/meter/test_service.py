@@ -602,6 +602,45 @@ class TestUpdate:
 
         assert e.value.errors()[0]["loc"] == ("body", "aggregation")
 
+    @pytest.mark.parametrize("reducer_billing", [True, False])
+    @pytest.mark.auth
+    async def test_unarchive_unique_aggregation(
+        self,
+        reducer_billing: bool,
+        mocker: MockerFixture,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        mocker.patch(
+            "polar.meter.service.TinybirdEventRepository.get_meter_customer_ids",
+            return_value=([], []),
+        )
+        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
+        await save_fixture(organization)
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+            archived_at=utc_now(),
+        )
+        meter_update = MeterUpdate(is_archived=False)  # pyright: ignore
+
+        if not reducer_billing:
+            meter = await meter_service.update(
+                session, meter, meter_update, auth_subject
+            )
+            assert meter.archived_at is None
+            return
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await meter_service.update(session, meter, meter_update, auth_subject)
+
+        assert e.value.errors()[0]["loc"] == ("body", "is_archived")
+        assert meter.archived_at is not None
+
     @pytest.mark.auth
     async def test_same_external_id(
         self,

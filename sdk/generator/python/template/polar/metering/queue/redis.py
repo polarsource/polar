@@ -12,6 +12,7 @@ import uuid
 import anyio
 from redis.asyncio import Redis
 from redis.commands.core import AsyncScript
+from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError
 from redis.exceptions import ResponseError as RedisResponseError
 from redis.typing import StreamIdT
@@ -209,14 +210,25 @@ class RedisEventQueue:
         return self._redis
 
     async def _enqueue_encoded(self, event: str) -> None:
+        redis = self._require_redis()
+        try:
+            held = await self._append(redis, event)
+        except RedisConnectionError:
+            # A process that slept may wake on connections Redis closed meanwhile: the
+            # pool opens new ones. While Redis is down, the second attempt fails as well.
+            await redis.connection_pool.disconnect(inuse_connections=False)
+            held = await self._append(redis, event)
+        if not held:
+            self._undrained = True
+
+    async def _append(self, redis: Redis, event: str) -> bool:
         # A flusher holding the first slot reads the stream again once it lets go: it
         # delivers the event. Otherwise the instance drains the stream on its next flush.
-        async with self._require_redis().pipeline(transaction=False) as pipeline:
+        async with redis.pipeline(transaction=False) as pipeline:
             pipeline.xadd(self._stream, {"event": event})
             pipeline.exists(f"{self._stream}:flusher:0")
             _, held = await pipeline.execute()
-        if not held:
-            self._undrained = True
+        return bool(held)
 
     async def _create_queue_group(self, redis: Redis) -> None:
         """A flusher reads the queue through the group, which tracks each batch until

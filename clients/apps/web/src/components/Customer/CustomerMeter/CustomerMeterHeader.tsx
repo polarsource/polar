@@ -1,5 +1,6 @@
 'use client'
 
+import { DashboardHeader } from '@/components/Layout/DashboardHeader'
 import { getCustomerLabel } from '@/components/Customer/CustomerEntityLink'
 import { getEventsExplorerHref } from '@/components/Meter/meterDefinition'
 import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
@@ -11,14 +12,7 @@ import { buildCustomerDashboardPath } from '@/utils/customer'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import {
-  ChevronRight,
-  CircleUserRound,
-  Copy,
-  Plus,
-  ShortText,
-} from '@polar-sh/orbit/icons'
-import Link from 'next/link'
+import { CircleUserRound, Copy, Plus, ShortText } from '@polar-sh/orbit/icons'
 import { useRouter } from 'next/navigation'
 import { type CustomerMeterState } from './useCustomerMeterState'
 
@@ -86,57 +80,43 @@ export const CustomerMeterHeader = ({
       : [],
   ]
 
+  const metersPath = `/dashboard/${organization.slug}/products/meters`
+
   return (
-    <Box
-      alignItems="start"
-      justifyContent="between"
-      gap="l"
-      paddingTop="2xl"
-      paddingBottom="xl"
-    >
-      <Box flexDirection="column" rowGap="s" minWidth={0}>
-        <Box alignItems="center" gap="s" minWidth={0}>
-          <Link
-            href={`/dashboard/${organization.slug}/products/meters/${meter.id}`}
-            className="min-w-0"
-          >
-            <Text variant="heading-xxs" color="muted" truncate>
-              {meter.name}
-            </Text>
-          </Link>
-          <Box color="text-tertiary" flexShrink={0}>
-            <ChevronRight className="size-4" />
-          </Box>
-          <Text variant="heading-xxs" as="h1" truncate>
-            {getCustomerLabel(customer)}
-          </Text>
-        </Box>
-        <Box alignItems="center" columnGap="l" rowGap="xs" flexWrap="wrap">
-          {subscription ? (
-            <>
-              <ProductEntityLink
-                organization={organization}
-                product={subscription.product}
-              />
-              {period && (
-                <>
-                  <BillingPeriodEntityLink
-                    organization={organization}
-                    meter={meter}
-                    start={period.start.toISOString()}
-                    end={period.end.toISOString()}
-                    customerId={customer.id}
-                  />
-                  <Text color="muted">Resets {formatDay(period.end)}</Text>
-                </>
-              )}
-            </>
-          ) : isLoading ? null : (
-            <Text color="muted">No metered plan</Text>
-          )}
-        </Box>
+    <Box flexDirection="column" rowGap="l" paddingBottom="xl">
+      <DashboardHeader
+        bleed
+        parents={[
+          { label: 'Meters', href: metersPath },
+          { label: meter.name, href: `${metersPath}/${meter.id}` },
+        ]}
+        title={getCustomerLabel(customer)}
+        actions={<ToolbarActionsMenu groups={actions} />}
+      />
+      <Box alignItems="center" columnGap="l" rowGap="xs" flexWrap="wrap">
+        {subscription ? (
+          <>
+            <ProductEntityLink
+              organization={organization}
+              product={subscription.product}
+            />
+            {period && (
+              <>
+                <BillingPeriodEntityLink
+                  organization={organization}
+                  meter={meter}
+                  start={period.start.toISOString()}
+                  end={period.end.toISOString()}
+                  customerId={customer.id}
+                />
+                <Text color="muted">Resets {formatDay(period.end)}</Text>
+              </>
+            )}
+          </>
+        ) : isLoading ? null : (
+          <Text color="muted">No metered plan</Text>
+        )}
       </Box>
-      <ToolbarActionsMenu groups={actions} />
     </Box>
   )
 }

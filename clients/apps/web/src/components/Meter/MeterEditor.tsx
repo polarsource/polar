@@ -5,7 +5,6 @@ import { SidePanel } from '@/components/Shared/SidePanel'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ChevronRight } from '@polar-sh/orbit/icons'
 import { Form } from '@polar-sh/ui/components/ui/form'
 import Link from 'next/link'
 import { type ReactNode } from 'react'
@@ -52,27 +51,18 @@ export const MeterEditor = ({
     <DashboardBody
       wide
       detailView={<SidePanel persistent>{preview}</SidePanel>}
-      title={
-        <Box alignItems="center" gap="s" minWidth={0}>
-          <Link href={backHref}>
-            <Text variant="heading-xxs" color="muted">
-              Meters
-            </Text>
-          </Link>
-          <Box color="text-tertiary">
-            <ChevronRight className="size-4" />
-          </Box>
-          <Text variant="heading-xxs" as="h1" truncate>
-            {title}
-          </Text>
-        </Box>
-      }
+      variant="compact"
+      title={title}
+      parents={[{ label: 'Meters', href: backHref }]}
       header={
         <Box alignItems="center" gap="s">
+          {/* As tall as the compact header's other controls. */}
           <Link href={backHref}>
-            <Button variant="ghost">Cancel</Button>
+            <Button variant="ghost" className="h-8">
+              Cancel
+            </Button>
           </Link>
-          <Button onClick={submit} loading={isSubmitting}>
+          <Button className="h-8" onClick={submit} loading={isSubmitting}>
             {submitLabel}
           </Button>
         </Box>

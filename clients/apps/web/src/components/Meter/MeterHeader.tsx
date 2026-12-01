@@ -1,5 +1,6 @@
 'use client'
 
+import { DashboardHeader } from '@/components/Layout/DashboardHeader'
 import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
 import { ToolbarActionsMenu } from '@/components/Shared/Toolbar/ToolbarActionsMenu'
 import { useToast } from '@/components/Toast/use-toast'
@@ -106,33 +107,31 @@ export const MeterHeader = ({
       ]
 
   return (
-    <Box
-      alignItems="start"
-      justifyContent="between"
-      gap="l"
-      paddingTop="2xl"
-      paddingBottom="xl"
-    >
-      <Box flexDirection="column" rowGap="s" minWidth={0}>
-        <Box alignItems="center" gap="m" minWidth={0} flexWrap="wrap">
-          <Text variant="heading-xxs" as="h1" truncate>
-            {meter.name}
-          </Text>
-          <CatalogVersionLabel organization={organization} version={meter} />
-          {meter.archived_at && (
-            <Text variant="caption" color="muted">
-              Archived
-            </Text>
-          )}
-        </Box>
-        <MeterSentence meter={meter} />
-      </Box>
-      <Box alignItems="center" gap="xs" flexShrink={0}>
-        <MeterVersionSelect organization={organization} meter={meter} />
-        <ToolbarActionsMenu
-          groups={[editActions, copyActions, manageActions]}
-        />
-      </Box>
+    <Box flexDirection="column" rowGap="l" paddingBottom="xl">
+      <DashboardHeader
+        bleed
+        parents={[{ label: 'Meters', href: metersPath }]}
+        title={meter.name}
+        accessory={
+          <>
+            <CatalogVersionLabel organization={organization} version={meter} />
+            {meter.archived_at && (
+              <Text variant="caption" color="muted">
+                Archived
+              </Text>
+            )}
+          </>
+        }
+        actions={
+          <>
+            <MeterVersionSelect organization={organization} meter={meter} />
+            <ToolbarActionsMenu
+              groups={[editActions, copyActions, manageActions]}
+            />
+          </>
+        }
+      />
+      <MeterSentence meter={meter} />
     </Box>
   )
 }

@@ -321,24 +321,16 @@ const ClientPage = ({
 
   return (
     <DashboardBody
-      title={
-        <Box
-          flexGrow={1}
-          alignItems="baseline"
-          justifyContent="between"
-          gap="s"
-        >
-          <Text as="h1" variant="heading-xxs">
-            Events
+      variant="compact"
+      title="Events"
+      titleAccessory={
+        totalCount !== null && (
+          <Text color="muted" tabularNums>
+            {formatEventCount(totalCount)}
           </Text>
-          {totalCount !== null && (
-            <Text variant="heading-xxs" color="muted" tabularNums>
-              {formatEventCount(totalCount)}
-            </Text>
-          )}
-        </Box>
+        )
       }
-      wrapperClassName="gap-6 pt-4 md:pt-6"
+      wrapperClassName="gap-6 pt-6"
       className="min-h-0 flex-1 md:pb-0"
       contextViewPlacement="left"
       contextViewTitle="Filters"

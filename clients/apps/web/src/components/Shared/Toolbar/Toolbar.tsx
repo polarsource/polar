@@ -1,6 +1,5 @@
 import { type Filter } from '@/components/Shared/FilterPopover'
-import { Text } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
+import { DashboardHeader } from '@/components/Layout/DashboardHeader'
 import { type ReactNode } from 'react'
 import { ToolbarActionsMenu, type ToolbarAction } from './ToolbarActionsMenu'
 import { ToolbarFilterChips } from './ToolbarFilterChips'
@@ -28,32 +27,23 @@ export const Toolbar = ({
   actions,
   children,
 }: ToolbarProps) => (
-  <Box
-    alignItems="center"
-    justifyContent="between"
-    gap="l"
-    px="l"
-    py="m"
-    borderBottomWidth={1}
-    borderStyle="solid"
-    borderColor="border-primary"
-  >
-    <Box alignItems="center" columnGap="l" minWidth={0}>
-      <Text as="h1" variant="body" wrap="nowrap">
-        {title}
-      </Text>
-      {/* The menu follows the chips, in the same place whether there are any
-          or not, so applying the first filter does not close it. */}
-      {filters.length > 0 && (
-        <Box alignItems="center" gap="s" minWidth={0}>
+  <DashboardHeader
+    title={title}
+    // The menu follows the chips, in the same place whether there are any or
+    // not, so applying the first filter does not close it.
+    accessory={
+      filters.length > 0 && (
+        <>
           <ToolbarFilterChips filters={filters} />
           <ToolbarFilterMenu filters={filters} onReset={onReset} />
-        </Box>
-      )}
-    </Box>
-    <Box alignItems="center" gap="s" flexShrink={0} minHeight={32}>
-      {children}
-      <ToolbarActionsMenu groups={actions} />
-    </Box>
-  </Box>
+        </>
+      )
+    }
+    actions={
+      <>
+        {children}
+        <ToolbarActionsMenu groups={actions} />
+      </>
+    }
+  />
 )

@@ -453,6 +453,7 @@ class Settings(BaseSettings):
     # (AWS_JWKS_KMS_KEY_ID); elsewhere the key set in JWKS signs in process.
     AWS_JWKS_KMS_KEY_ID: str | None = None
     AWS_JWKS_KMS_PUBLISHED_KEY_IDS: list[str] = []
+    AWS_JWKS_KMS_SIGNING_KEY_IDS: list[str] = []
 
     # Token hashing. Unset, HASH_SECRETS and CURRENT_HASH_SECRET_ID are read
     # instead.

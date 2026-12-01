@@ -65933,6 +65933,15 @@
               "code"
             ]
           },
+          "id_token_signed_response_alg": {
+            "type": "string",
+            "enum": [
+              "RS256",
+              "ES256"
+            ],
+            "title": "Id Token Signed Response Alg",
+            "description": "Signing algorithm for ID tokens. Defaults to RS256."
+          },
           "scope": {
             "type": "string",
             "title": "Scope",
@@ -66053,6 +66062,15 @@
             "default": [
               "code"
             ]
+          },
+          "id_token_signed_response_alg": {
+            "type": "string",
+            "enum": [
+              "RS256",
+              "ES256"
+            ],
+            "title": "Id Token Signed Response Alg",
+            "description": "Signing algorithm for ID tokens. Defaults to RS256."
           },
           "scope": {
             "type": "string",

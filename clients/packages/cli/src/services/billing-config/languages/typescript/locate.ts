@@ -27,7 +27,23 @@ const FIELD_PATTERNS: Record<string, RegExp> = {
   custom_multiplier: /\.unit\(|(?<![\w.])custom_multiplier(?=\s*:)/,
   meter_interval: /\.meterCycle\(|(?<![\w.])meter_interval(?=\s*:)/,
   meter_interval_count: /\.meterCycle\(|(?<![\w.])meter_interval_count(?=\s*:)/,
+  prices: /\.prices\(|(?<![\w.])prices(?=\s*:)/,
+  benefits: /\.grants\(|(?<![\w.])benefits(?=\s*:)/,
+  custom_fields: /\.customFields\(|(?<![\w.])custom_fields(?=\s*:)/,
+  metadata: /\.metadata\(|(?<![\w.])metadata(?=\s*:)/,
+  recurring_interval:
+    /\.recurring\(|\.once\(|(?<![\w.])recurring_interval(?=\s*:)/,
+  recurring_interval_count:
+    /\.recurring\(|(?<![\w.])recurring_interval_count(?=\s*:)/,
 }
+
+// Builders take amounts in the major unit: usd(25) is a price_amount of 2500
+const majorUnit = (leaf: Path[number] | undefined, got: unknown) =>
+  typeof leaf === 'string' &&
+  leaf.endsWith('_amount') &&
+  typeof got === 'number'
+    ? got / 100
+    : undefined
 
 export type Range = { start: number; end: number }
 
@@ -35,6 +51,33 @@ const findAll = (source: string, pattern: RegExp, from: number) =>
   [...source.slice(from).matchAll(new RegExp(pattern.source, 'gm'))].map(
     (match) => ({ offset: from + match.index, length: match[0].length }),
   )
+
+const findOnly = (
+  source: string,
+  pattern: RegExp,
+  from: number,
+  to: number,
+) => {
+  const matches = findAll(source.slice(0, to), pattern, from)
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+// The locator does not map a nested index to a builder argument, so a value that appears twice is ambiguous
+const findLiteral = (
+  source: string,
+  { got, leaf }: { got: unknown; leaf: Path[number] | undefined },
+  from: number,
+  to: number,
+) => {
+  if (got === undefined) return undefined
+  const major = majorUnit(leaf, got)
+  return (
+    findOnly(source, literalPattern(got), from, to) ??
+    (major === undefined
+      ? undefined
+      : findOnly(source, literalPattern(major), from, to))
+  )
+}
 
 const SECTIONS = [
   'settings',
@@ -139,12 +182,9 @@ const locateInArray = (
   source: string,
   section: string,
   entries: ReadonlyArray<unknown>,
-  {
-    index,
-    field,
-    got,
-  }: { index: number; field: Path[number] | undefined; got: unknown },
+  { index, rest, got }: { index: number; rest: Path; got: unknown },
 ): SourceLocation | undefined => {
+  const [field] = rest
   const externalIds = entries.map(entryKey)
   const externalId = externalIds[index]
   if (externalId === undefined) return undefined
@@ -155,14 +195,13 @@ const locateInArray = (
       ? find(source, FIELD_PATTERNS[field], range.start, range.end)
       : undefined
   const target =
-    (got !== undefined &&
-      find(
-        source,
-        literalPattern(got),
-        fieldMatch?.offset ?? range.start,
-        range.end,
-      )) ||
-    fieldMatch ||
+    findLiteral(
+      source,
+      { got, leaf: rest.at(-1) },
+      fieldMatch?.offset ?? range.start,
+      range.end,
+    ) ??
+    fieldMatch ??
     find(source, keyPattern(externalId), range.start, range.end)
   return target && span(source, target.offset, target.length)
 }
@@ -186,5 +225,5 @@ export const locateInScript = (
       : undefined
   }
   if (!Array.isArray(entries)) return undefined
-  return locateInArray(source, section, entries, { index, field: rest[0], got })
+  return locateInArray(source, section, entries, { index, rest, got })
 }

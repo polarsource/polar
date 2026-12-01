@@ -6,6 +6,8 @@ from urllib.parse import parse_qs, urlparse
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 from sqlalchemy import select
@@ -18,6 +20,7 @@ from polar.kit.crypto import generate_token_hash_pair, get_token_hash
 from polar.kit.db.postgres import Session
 from polar.kit.encryption import EncryptedString
 from polar.kit.hash_secrets import HashSecrets
+from polar.kit.signer import KMSSigner, get_signer
 from polar.kit.utils import utc_now
 from polar.models import (
     Agent,
@@ -76,6 +79,36 @@ def authorization_server_runs_off_the_event_loop(
     yield
 
     assert threading.get_ident() not in calling_threads
+
+
+@pytest.fixture
+def oidc_es256_signer(
+    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> KMSSigner:
+    rsa_signer = get_signer()
+    key = ec.generate_private_key(ec.SECP256R1())
+    kms = mocker.patch("polar.kit.signer.boto3.client").return_value
+    kms.get_public_key.return_value = {
+        "PublicKey": key.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    }
+
+    def sign(
+        *, KeyId: str, Message: bytes, MessageType: str, SigningAlgorithm: str
+    ) -> dict[str, bytes]:
+        assert SigningAlgorithm == "ECDSA_SHA_256"
+        return {"Signature": key.sign(Message, ec.ECDSA(hashes.SHA256()))}
+
+    kms.sign.side_effect = sign
+    es256_signer = KMSSigner("test-oidc-es256")
+    mocker.patch("polar.kit.signer._get_configured_signer", return_value=es256_signer)
+    mocker.patch("polar.kit.signer._kms_signer", return_value=rsa_signer)
+    monkeypatch.setattr(settings, "AWS_JWKS_KMS_PUBLISHED_KEY_IDS", [rsa_signer.kid])
+    monkeypatch.setattr(
+        settings, "AWS_JWKS_KMS_SIGNING_KEY_IDS", [rsa_signer.kid, es256_signer.kid]
+    )
+    return es256_signer
 
 
 @pytest.fixture
@@ -237,9 +270,52 @@ class TestOAuth2Register:
 
         assert "registration_access_token" in json
         assert json["token_endpoint_auth_method"] == "client_secret_post"
+        assert json["id_token_signed_response_alg"] == "RS256"
         assert json["scope"] == "openid email"
         for value in json.values():
             assert value is not None
+
+    @pytest.mark.parametrize("algorithm", ["ES256", "PS256"])
+    async def test_unavailable_id_token_algorithm(
+        self, client: AsyncClient, algorithm: str
+    ) -> None:
+        response = await client.post(
+            "/v1/oauth2/register",
+            json={
+                "client_name": "Test Client",
+                "redirect_uris": ["https://example.com/callback"],
+                "id_token_signed_response_alg": algorithm,
+            },
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_client_metadata"
+
+    @pytest.mark.usefixtures("oidc_es256_signer")
+    async def test_register_and_update_id_token_algorithm(
+        self, client: AsyncClient
+    ) -> None:
+        configuration = {
+            "client_name": "Test Client",
+            "redirect_uris": ["https://example.com/callback"],
+        }
+        response = await client.post(
+            "/v1/oauth2/register",
+            json={**configuration, "id_token_signed_response_alg": "ES256"},
+        )
+        assert response.status_code == 201
+        registration = response.json()
+        assert registration["id_token_signed_response_alg"] == "ES256"
+
+        response = await client.put(
+            registration["registration_client_uri"],
+            headers={
+                "Authorization": f"Bearer {registration['registration_access_token']}"
+            },
+            json={**configuration, "client_id": registration["client_id"]},
+        )
+        assert response.status_code == 200
+        assert response.json()["id_token_signed_response_alg"] == "RS256"
 
     @pytest.mark.auth(AuthSubjectFixture(subject="user"))
     async def test_valid_public_client(self, client: AsyncClient) -> None:
@@ -354,6 +430,7 @@ class TestOAuth2ConfigureGet:
         assert response.status_code == 200
         json = response.json()
         assert json["client_id"] == oauth2_client.client_id
+        assert json["id_token_signed_response_alg"] == "RS256"
         for value in json.values():
             assert value is not None
 
@@ -1845,13 +1922,24 @@ class TestOAuth2Token:
         refresh_token = json["refresh_token"]
         assert refresh_token.startswith("polar_rt_o_")
 
+    @pytest.mark.parametrize("algorithm", [None, "ES256"])
     async def test_authorization_code_id_token_signed_with_published_key(
         self,
         save_fixture: SaveFixture,
         client: AsyncClient,
         user: User,
         oauth2_client: OAuth2Client,
+        oidc_es256_signer: KMSSigner,
+        algorithm: str | None,
     ) -> None:
+        if algorithm is not None:
+            oauth2_client.set_client_metadata(
+                {
+                    **oauth2_client.client_metadata,
+                    "id_token_signed_response_alg": algorithm,
+                }
+            )
+            await save_fixture(oauth2_client)
         await create_oauth2_authorization_code(
             save_fixture,
             client=oauth2_client,
@@ -1876,8 +1964,10 @@ class TestOAuth2Token:
 
         header = jwt.get_unverified_header(id_token)
         assert header["typ"] == "JWT"
-        assert header["alg"] == "RS256"
-        assert header["kid"] == settings.LOCAL_JWK_KID
+        assert header["alg"] == (algorithm or "RS256")
+        assert header["kid"] == (
+            oidc_es256_signer.kid if algorithm else settings.LOCAL_JWK_KID
+        )
 
         jwks_response = await client.get("/.well-known/jwks.json")
         signing_key = jwt.PyJWKSet.from_dict(jwks_response.json())[header["kid"]]

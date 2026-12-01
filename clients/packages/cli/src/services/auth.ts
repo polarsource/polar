@@ -16,6 +16,15 @@ export interface Credential {
   session?: Session
 }
 
+export interface LogoutResult {
+  readonly deleted: ReadonlyArray<PolarEnvironment>
+  readonly failed: ReadonlyArray<{
+    readonly environment: PolarEnvironment
+    readonly message: string
+  }>
+  readonly warning?: string
+}
+
 export class Auth extends Context.Service<
   Auth,
   {
@@ -30,7 +39,7 @@ export class Auth extends Context.Service<
     ) => Effect.Effect<boolean, AuthError>
     logout: (
       targets: ReadonlyArray<PolarEnvironment>,
-    ) => Effect.Effect<PolarEnvironment[], AuthError>
+    ) => Effect.Effect<LogoutResult>
     override: Effect.Effect<boolean>
     environments: Effect.Effect<PolarEnvironment[], AuthError>
   }
@@ -158,16 +167,35 @@ export const make = (
         }),
       logout: (targets) =>
         Effect.gen(function* () {
-          const deleted: PolarEnvironment[] = []
-          for (const environment of targets) {
-            if (yield* locks[environment].withPermit(store.delete(environment)))
-              deleted.push(environment)
+          const attempts = yield* Effect.forEach(targets, (environment) =>
+            locks[environment].withPermit(store.delete(environment)).pipe(
+              Effect.map((removed) => ({ environment, removed, message: '' })),
+              Effect.catch(({ message }) =>
+                Effect.succeed({ environment, removed: false, message }),
+              ),
+            ),
+          )
+          const failed = attempts
+            .filter(({ message }) => message !== '')
+            .map(({ environment, message }) => ({ environment, message }))
+          const warning = yield* Effect.gen(function* () {
+            const selection = yield* config.getActiveOrganization
+            const signedOut =
+              selection !== undefined &&
+              targets.includes(selection.environment) &&
+              failed.every(
+                ({ environment }) => environment !== selection.environment,
+              )
+            if (signedOut) yield* config.setActiveOrganization(undefined)
+            return ''
+          }).pipe(Effect.catch(({ message }) => Effect.succeed(message)))
+          return {
+            deleted: attempts
+              .filter(({ removed }) => removed)
+              .map(({ environment }) => environment),
+            failed,
+            ...(warning === '' ? {} : { warning }),
           }
-          const selection = yield* config.getActiveOrganization
-          if (selection && targets.includes(selection.environment)) {
-            yield* config.setActiveOrganization(undefined)
-          }
-          return deleted
         }),
     })
   })

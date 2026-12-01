@@ -151,6 +151,7 @@ const Logout = Schema.Struct({
   failed: Schema.Array(
     Schema.Struct({ environment: PolarEnvironment, message: Schema.String }),
   ),
+  warning: Schema.optionalKey(Schema.String),
 })
 
 const activate = (organization: ActiveOrganization) =>
@@ -488,23 +489,7 @@ const logout = Command.make('logout', {
         const auth = yield* Auth
         const overrideActive = yield* auth.override
         const targets = yield* logoutTargets(flags)
-        const attempts = yield* Effect.forEach(targets, (environment) =>
-          auth.logout([environment]).pipe(
-            Effect.map((deleted) => ({ deleted, failed: [] })),
-            Effect.catch(({ message }) =>
-              Effect.succeed({
-                deleted: [],
-                failed: [{ environment, message }],
-              }),
-            ),
-          ),
-        )
-        return {
-          overrideActive,
-          targets,
-          deleted: attempts.flatMap((attempt) => attempt.deleted),
-          failed: attempts.flatMap((attempt) => attempt.failed),
-        }
+        return { overrideActive, targets, ...(yield* auth.logout(targets)) }
       }),
     failed: ({ failed }) =>
       failed.length > 0
@@ -517,6 +502,7 @@ const logout = Command.make('logout', {
       targets,
       deleted,
       failed,
+      warning,
     }: typeof Logout.Type) => [
       ui.blank,
       ...(overrideActive
@@ -537,6 +523,9 @@ const logout = Command.make('logout', {
             : ui.step(`Already logged out of ${environment}`),
         ),
       ...(targets.length === 0 ? [ui.step('Already logged out')] : []),
+      ...(warning === undefined
+        ? []
+        : [ui.warning(`Could not clear the active organization: ${warning}`)]),
       ui.blank,
     ],
   }),

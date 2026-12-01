@@ -1,0 +1,15 @@
+[package]
+name = "healthcheck"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+axum = "0.8.9"
+polar-config = { version = "0.1.0", path = "../../crates/polar-config" }
+polar-postgres = { version = "0.1.0", path = "../../crates/polar-postgres" }
+serde = { version = "1.0.229", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["trace"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

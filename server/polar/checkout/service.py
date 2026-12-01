@@ -61,6 +61,7 @@ from polar.integrations.stripe.service import (
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.integrations.stripe.utils import (
     get_fingerprint,
+    get_next_action_type,
     get_shared_payment_token_mismatch,
 )
 from polar.kit.address import STATE_REQUIRED_COUNTRIES, AddressInput
@@ -1497,12 +1498,18 @@ class CheckoutService:
                         error_message = error.message if error is not None else None
                         raise PaymentError(checkout, error_type, error_message) from e
                     else:
-                        checkout.payment_processor_metadata = {
+                        processor_metadata = {
                             **checkout.payment_processor_metadata,
                             "intent_id": intent.id,
                             "intent_client_secret": intent.client_secret,
                             "intent_status": intent.status,
                         }
+                        next_action_type = get_next_action_type(intent)
+                        if next_action_type is not None:
+                            processor_metadata["intent_next_action_type"] = (
+                                next_action_type
+                            )
+                        checkout.payment_processor_metadata = processor_metadata
 
         else:
             raise NotImplementedError()
@@ -1625,7 +1632,11 @@ class CheckoutService:
             update_dict={
                 "status": CheckoutStatus.succeeded,
                 "payment_processor_metadata": {
-                    **checkout.payment_processor_metadata,
+                    **{
+                        key: value
+                        for key, value in checkout.payment_processor_metadata.items()
+                        if key != "intent_next_action_type"
+                    },
                     "intent_status": "succeeded",
                 },
             },
@@ -1753,7 +1764,12 @@ class CheckoutService:
         checkout.payment_processor_metadata = {
             k: v
             for k, v in checkout.payment_processor_metadata.items()
-            if k not in {"intent_status", "intent_client_secret"}
+            if k
+            not in {
+                "intent_status",
+                "intent_client_secret",
+                "intent_next_action_type",
+            }
         }
         session.add(checkout)
 

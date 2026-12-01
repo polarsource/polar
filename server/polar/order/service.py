@@ -57,7 +57,10 @@ from polar.integrations.stripe.service import (
 from polar.integrations.stripe.service import (
     stripe as stripe_service,
 )
-from polar.integrations.stripe.utils import get_shared_payment_token_mismatch
+from polar.integrations.stripe.utils import (
+    get_next_action_type,
+    get_shared_payment_token_mismatch,
+)
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.address import Address, CountryAlpha2, CountryAlpha2Input
 from polar.kit.currency import (
@@ -2558,12 +2561,20 @@ class OrderService:
                 processor_metadata = {
                     key: value
                     for key, value in order.payment_processor_metadata.items()
-                    if key not in {"intent_client_secret", "intent_error"}
+                    if key
+                    not in {
+                        "intent_client_secret",
+                        "intent_error",
+                        "intent_next_action_type",
+                    }
                 }
                 processor_metadata["intent_id"] = intent.id
                 processor_metadata["intent_status"] = intent.status
                 if intent.client_secret is not None:
                     processor_metadata["intent_client_secret"] = intent.client_secret
+                next_action_type = get_next_action_type(intent)
+                if next_action_type is not None:
+                    processor_metadata["intent_next_action_type"] = next_action_type
                 order.payment_processor_metadata = processor_metadata
 
                 repository = OrderRepository.from_session(session)
@@ -2638,6 +2649,13 @@ class OrderService:
                 order_id=order.id,
             )
             update_dict["payment_lock_acquired_at"] = None
+
+        if "intent_next_action_type" in order.payment_processor_metadata:
+            update_dict["payment_processor_metadata"] = {
+                key: value
+                for key, value in order.payment_processor_metadata.items()
+                if key != "intent_next_action_type"
+            }
 
         # Balance the order in the ledger
         if payment is not None:

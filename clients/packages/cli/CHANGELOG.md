@@ -1,5 +1,15 @@
 # @polar-sh/cli
 
+## 3.4.4
+
+### Patch Changes
+
+- 85ce8d7: `polar config validate`, `draft` and the pull request comment count a deprecated meter, benefit or product as "to deprecate", apart from entries that were dropped from the file. Before, both were counted as "to remove", which read like a deletion.
+- 581bb56: `polar config validate --json` and `polar config draft --json` now include a warning with code `new_version_id` for each existing product, benefit or meter that publishing would give a new ID, which happens whenever one of its fields changes. It gives the current ID, the change that causes the new ID (`cause` and `location`) and the advice to refer to the entry by its external ID instead. The human output is unchanged.
+- 85ce8d7: After a login without a terminal, the hint now says to run `polar auth org <slug or id>` once to use an organization for every command, and that `--org` only overrides it for one command.
+- 85ce8d7: `polar config validate --json` adds a `summary` to each entry: the same readable lines the terminal output shows, such as "prices (USD) $9 → $19", so a script no longer has to parse the boxed text for them.
+- ce8f176: `polar config init` now keeps a config file that is already there. When the organization has no products, meters, benefits or custom fields yet, it turns config on and saves the file as the draft catalog, so you can reuse your sandbox `polar.config.ts` for production and run `polar config publish` when you are ready. When the organization already has some, or config is already on, it stops without changing anything. The `--json` output of `validate`, `draft` and `publish` now includes the organization.
+
 ## 3.4.3
 
 ### Patch Changes

@@ -11483,6 +11483,32 @@ export interface CustomerOrderPayPaymentMethod {
 }
 
 /**
+ * Pay an order with a Stripe shared payment token granted by an agent.
+ */
+export interface CustomerOrderPaySharedPaymentToken {
+  /**
+   * The name of the customer that should appear on the invoice.
+   */
+  billing_name?: string | null;
+  /**
+   * The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders.
+   */
+  billing_address?: AddressInput;
+  /**
+   * Tax ID for the billing address on a draft order. Set to null to remove it.
+   */
+  tax_id?: string | null;
+  /**
+   * Discount code to apply to the draft order. Set to null to remove it.
+   */
+  discount_code?: string | null;
+  /**
+   * ID of the Stripe shared payment token (`spt_...`).
+   */
+  shared_payment_token_id: string;
+}
+
+/**
  * Pay a zero-due order that needs no payment method for future charges.
  */
 export interface CustomerOrderPayWithoutCredentials {
@@ -25362,6 +25388,7 @@ export type CustomerCreate = CustomerIndividualCreate | CustomerTeamCreate;
 export type CustomerOrderPay =
   | CustomerOrderPayPaymentMethod
   | CustomerOrderPayConfirmationToken
+  | CustomerOrderPaySharedPaymentToken
   | CustomerOrderPayWithoutCredentials;
 /**
  * CustomerPaymentMethod

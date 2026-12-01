@@ -22022,6 +22022,7 @@ export interface components {
     CustomerOrderPay:
       | components['schemas']['CustomerOrderPayPaymentMethod']
       | components['schemas']['CustomerOrderPayConfirmationToken']
+      | components['schemas']['CustomerOrderPaySharedPaymentToken']
       | components['schemas']['CustomerOrderPayWithoutCredentials']
     /** CustomerOrderPayConfirmationToken */
     CustomerOrderPayConfirmationToken: {
@@ -22070,6 +22071,34 @@ export interface components {
        * Format: uuid4
        */
       payment_method_id: string
+    }
+    /**
+     * CustomerOrderPaySharedPaymentToken
+     * @description Pay an order with a Stripe shared payment token granted by an agent.
+     */
+    CustomerOrderPaySharedPaymentToken: {
+      /**
+       * Billing Name
+       * @description The name of the customer that should appear on the invoice.
+       */
+      billing_name?: string | null
+      /** @description The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders. */
+      billing_address?: components['schemas']['AddressInput']
+      /**
+       * Tax Id
+       * @description Tax ID for the billing address on a draft order. Set to null to remove it.
+       */
+      tax_id?: string | null
+      /**
+       * Discount Code
+       * @description Discount code to apply to the draft order. Set to null to remove it.
+       */
+      discount_code?: string | null
+      /**
+       * Shared Payment Token Id
+       * @description ID of the Stripe shared payment token (`spt_...`).
+       */
+      shared_payment_token_id: string
     }
     /**
      * CustomerOrderPayWithoutCredentials

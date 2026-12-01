@@ -17,6 +17,10 @@ export const DomainDnsRecord = ({
       onCopy={() => toast({ title: 'Copied to clipboard' })}
       variant="mono"
     />
+    <Text variant="caption" color="muted">
+      The record must resolve at exactly this name. Be aware: some DNS providers
+      automatically add your domain to the name. If yours does, leave it out.
+    </Text>
     <Text variant="label">Value</Text>
     <CopyToClipboardInput
       value={domain.verification_record_value ?? ''}

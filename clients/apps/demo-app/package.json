@@ -10,8 +10,8 @@
     "@polar-sh/config": "workspace:*",
     "@polar-sh/polar": "workspace:*",
     "next": "^16.4.6",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "shiki": "catalog:",
     "zod": "catalog:"
   },

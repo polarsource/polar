@@ -15,7 +15,7 @@
     "node": "=24"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.3.1",
+    "@modelcontextprotocol/server": "2.4.0",
     "effect": "catalog:"
   },
   "devDependencies": {

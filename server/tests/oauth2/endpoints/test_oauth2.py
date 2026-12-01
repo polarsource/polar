@@ -275,6 +275,24 @@ class TestOAuth2Register:
         for value in json.values():
             assert value is not None
 
+    @pytest.mark.auth
+    async def test_default_scope_excludes_catalogs_write(
+        self, client: AsyncClient
+    ) -> None:
+        response = await client.post(
+            "/v1/oauth2/register",
+            json={
+                "client_name": "Test Client",
+                "redirect_uris": ["https://example.com/callback"],
+            },
+        )
+
+        assert response.status_code == 201
+        scopes = response.json()["scope"].split()
+        assert Scope.products_write in scopes
+        assert Scope.catalogs_read in scopes
+        assert Scope.catalogs_write not in scopes
+
     @pytest.mark.parametrize("algorithm", ["ES256", "PS256"])
     async def test_unavailable_id_token_algorithm(
         self, client: AsyncClient, algorithm: str

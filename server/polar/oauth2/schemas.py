@@ -15,7 +15,7 @@ from pydantic import (
 )
 
 from polar.auth.scope import (
-    SCOPES_SUPPORTED,
+    DEFAULT_CLIENT_SCOPES,
     SCOPES_SUPPORTED_DISPLAY_NAMES,
     Scope,
     scope_to_list,
@@ -58,7 +58,7 @@ class OAuth2ClientConfiguration(Schema):
         description="Signing algorithm for ID tokens. Defaults to RS256.",
         json_schema_extra={"enum": [RS256, ES256]},
     )
-    scope: str = " ".join(SCOPES_SUPPORTED)
+    scope: str = " ".join(DEFAULT_CLIENT_SCOPES)
     client_name: str
     client_uri: str | None = None
     logo_uri: HttpUrl | None = None

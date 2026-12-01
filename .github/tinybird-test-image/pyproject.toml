@@ -8,7 +8,7 @@ dependencies = ["tinybird==5.0.4"]
 package = false
 # Tinybird 5.0.4 pins older dependencies, including packaging, which patched wheel requires.
 override-dependencies = [
-    "cryptography>=48.0.1",
+    "cryptography>=50.0.0",
     "gitpython>=3.2.1",
     "packaging>=24",
     "pyjwt>=2.15.0",

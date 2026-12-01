@@ -150,7 +150,7 @@ describe('publish', () => {
     expect(error.hint).toContain('manage products')
   })
 
-  test('asks an owner or admin to publish when the role lacks permission', async () => {
+  test('names the role or token publishing needs when the role lacks permission', async () => {
     api.routes[`POST ${publishUrl}`] = Response.json(
       {
         error: 'NotPermitted',
@@ -164,7 +164,7 @@ describe('publish', () => {
     expect(error.message).toBe(
       "You don't have permission to publish the catalog of Acme",
     )
-    expect(error.hint).toContain('An owner or admin')
+    expect(error.hint).toContain('owner or admin role')
   })
 
   test('asks for the publishing scopes on a 403 that names none', async () => {

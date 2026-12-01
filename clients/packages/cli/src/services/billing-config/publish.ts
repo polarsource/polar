@@ -107,7 +107,7 @@ export const publish =
       ) {
         return yield* new BillingConfigError({
           message: `You don't have permission to publish the catalog of ${organization.name}`,
-          hint: 'An owner or admin of the organization has to publish it, with polar config publish or in the dashboard.',
+          hint: 'Publishing needs the owner or admin role, or an organization access token with the catalogs:write scope.',
         })
       }
       // Benefit, meter and settings changes need their own scope: the API names the missing one

@@ -36,7 +36,7 @@ from sqlalchemy import (
     values,
 )
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from polar.event.repository import EventRepository
 from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
@@ -122,8 +122,8 @@ def _is_among_customers(
 def _event_clauses(
     model: type[Event | StagedEvent],
     reducer: Reducer,
-    bucket_start: datetime,
-    bucket_end: datetime,
+    bucket_start: datetime | InstrumentedAttribute[datetime],
+    bucket_end: datetime | InstrumentedAttribute[datetime],
 ) -> tuple[ColumnExpressionArgument[bool], ...]:
     """The reducer's events in the range: system events for a credit reducer, user
     events otherwise."""
@@ -142,6 +142,30 @@ def _event_clauses(
         model.ingested_at >= bucket_start - INGESTED_BEFORE_TIMESTAMP_MARGIN,
         reducer.filter.get_sql_clause(model),
         reducer.aggregation.get_sql_clause(model),
+    )
+
+
+def _statistics(model: type[Event | StagedEvent], reducer: Reducer) -> Totals:
+    aggregation = reducer.aggregation
+    statistics: tuple[Any, Any, Any]
+    if isinstance(aggregation, PropertyAggregation):
+        value = aggregation.get_sql_value(model)
+        statistics = (
+            func.coalesce(func.sum(value), 0),
+            func.min(value),
+            func.max(value),
+        )
+    else:
+        statistics = (
+            literal(0).cast(Numeric),
+            null().cast(Numeric),
+            null().cast(Numeric),
+        )
+    return (
+        func.count().label("count"),
+        statistics[0].label("sum"),
+        statistics[1].label("min"),
+        statistics[2].label("max"),
     )
 
 
@@ -304,27 +328,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             )
             .scalar_subquery()
         )
-        aggregation = reducer.aggregation
-        statistics: tuple[Any, Any, Any]
-        if isinstance(aggregation, PropertyAggregation):
-            value = aggregation.get_sql_value(model)
-            statistics = (
-                func.coalesce(func.sum(value), 0),
-                func.min(value),
-                func.max(value),
-            )
-        else:
-            statistics = (
-                literal(0).cast(Numeric),
-                null().cast(Numeric),
-                null().cast(Numeric),
-            )
-        return select(
-            func.count().label("count"),
-            statistics[0].label("sum"),
-            statistics[1].label("min"),
-            statistics[2].label("max"),
-        ).where(
+        return select(*_statistics(model, reducer)).where(
             *_event_clauses(model, reducer, bucket_start, bucket_end),
             _is_customer(model, customer_id, external_customer_id),
             or_(sealed_at.is_(None), model.ingested_at > sealed_at),
@@ -868,21 +872,18 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             return
         await self.session.execute(insert(ReducerBucket), buckets)
 
-    async def mark_as_sealed(
+    def _get_open_ids_for_update_statement(
         self,
         reducer: Reducer,
         identities: Sequence[tuple[UUID | None, str | None]],
         *,
         until: datetime,
-        since: datetime | None = None,
-        sealed_at: datetime,
-    ) -> int:
-        """Seals the identities' unsealed buckets ending by `until`, after `since`
-        if given, and returns how many."""
+        since: datetime | None,
+    ) -> Select[UUID]:
         clauses = [ReducerBucket.bucket_end <= until]
         if since is not None:
             clauses.append(ReducerBucket.bucket_end > since)
-        open_ids = (
+        return (
             select(ReducerBucket.id)
             .where(
                 ReducerBucket.organization_id == reducer.organization_id,
@@ -894,6 +895,21 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .order_by(ReducerBucket.bucket_start)
             .with_for_update()
         )
+
+    async def mark_as_sealed(
+        self,
+        reducer: Reducer,
+        identities: Sequence[tuple[UUID | None, str | None]],
+        *,
+        until: datetime,
+        since: datetime | None = None,
+        sealed_at: datetime,
+    ) -> int:
+        """Seals the identities' unsealed buckets ending by `until`, after `since`
+        if given, and returns how many."""
+        open_ids = self._get_open_ids_for_update_statement(
+            reducer, identities, until=until, since=since
+        )
         result = await self.session.execute(
             update(ReducerBucket)
             .where(ReducerBucket.id.in_(open_ids))
@@ -901,6 +917,85 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .returning(ReducerBucket.id)
         )
         return len(result.all())
+
+    async def get_unsynced_for_seal(
+        self,
+        reducer: Reducer,
+        identities: Sequence[tuple[UUID | None, str | None]],
+        *,
+        until: datetime,
+        since: datetime | None = None,
+    ) -> Sequence[ReducerBucket]:
+        """Locks the buckets `mark_as_sealed` would seal, in the same order, and
+        returns those sync never recomputed, of the first generation: no earlier
+        seal bounds their events."""
+        open_ids = self._get_open_ids_for_update_statement(
+            reducer, identities, until=until, since=since
+        )
+        return await self.get_all(
+            self.get_base_statement()
+            .where(
+                ReducerBucket.id.in_(open_ids),
+                ReducerBucket.synced_at.is_(None),
+                ReducerBucket.generation == 1,
+            )
+            .order_by(ReducerBucket.bucket_start)
+        )
+
+    async def aggregate_unsynced_for_seal(
+        self,
+        reducer: Reducer,
+        identities: Sequence[tuple[UUID | None, str | None]],
+        *,
+        until: datetime,
+        since: datetime | None = None,
+    ) -> list[tuple[UUID, UsageSummary]]:
+        """count, sum, min and max of the stored and staged events of the buckets
+        `get_unsynced_for_seal` returns, by bucket id. A bucket without events has
+        no row; one with both stored and staged events has two."""
+        open_ids = self._get_open_ids_for_update_statement(
+            reducer, identities, until=until, since=since
+        )
+        statement = union_all(
+            *(
+                select(ReducerBucket.id, *_statistics(model, reducer))
+                .join(
+                    model,
+                    and_(
+                        *_event_clauses(
+                            model,
+                            reducer,
+                            ReducerBucket.bucket_start,
+                            ReducerBucket.bucket_end,
+                        ),
+                        _is_customer(model, customer_id, external_customer_id),
+                    ),
+                )
+                .where(
+                    ReducerBucket.id.in_(open_ids),
+                    ReducerBucket.synced_at.is_(None),
+                    ReducerBucket.generation == 1,
+                    _is_customer(ReducerBucket, customer_id, external_customer_id),
+                )
+                .group_by(ReducerBucket.id)
+                for customer_id, external_customer_id in identities
+                for model in (Event, StagedEvent)
+            )
+        )
+        return [
+            (
+                bucket_id,
+                UsageSummary(
+                    count=count,
+                    total=Decimal(total),
+                    minimum=None if minimum is None else Decimal(minimum),
+                    maximum=None if maximum is None else Decimal(maximum),
+                ),
+            )
+            for bucket_id, count, total, minimum, maximum in await self.session.execute(
+                statement
+            )
+        ]
 
     async def get_unbilled_totals(
         self,

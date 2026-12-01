@@ -232,13 +232,14 @@ def test_cold_usage(
     benchmark(read)
 
 
-# A reset after a day of usage: splits the slot it falls in and seals the day.
-def test_seal_288_buckets(
+def _seal_288_buckets(
     benchmark: BenchmarkFixture,
     run: Run[typing.Any],
     session: AsyncSession,
     save_fixture: SaveFixture,
     organization: Organization,
+    *,
+    synced: bool,
 ) -> None:
     newest_start = get_reducer_bucket_start(utc_now()) - REDUCER_BUCKET_SIZE
     since = newest_start - 287 * REDUCER_BUCKET_SIZE
@@ -260,19 +261,21 @@ def test_seal_288_buckets(
                 sum=Decimal(100),
                 min=Decimal(1),
                 max=Decimal(50),
-                synced_at=utc_now(),
+                synced_at=utc_now() if synced else None,
             )
             for index in range(288)
         )
-        # The slot the reset splits is recomputed from its events.
+        # The slot the reset splits is recomputed from its events, like every
+        # bucket sync never reached.
         session.add_all(
             Event(
                 name=METER_TEST_EVENT,
-                timestamp=newest_start + timedelta(seconds=index),
+                timestamp=since + slot * REDUCER_BUCKET_SIZE + timedelta(seconds=index),
                 organization_id=organization.id,
                 customer_id=customer.id,
                 source=EventSource.user,
             )
+            for slot in range(288)
             for index in range(10)
         )
         await session.flush()
@@ -310,3 +313,25 @@ def test_seal_288_buckets(
     rollback()
     analyze(run, session)
     benchmark.pedantic(seal, setup=begin, teardown=rollback, rounds=20)
+
+
+# A reset after a day of usage: splits the slot it falls in and seals the day.
+def test_seal_288_buckets(
+    benchmark: BenchmarkFixture,
+    run: Run[typing.Any],
+    session: AsyncSession,
+    save_fixture: SaveFixture,
+    organization: Organization,
+) -> None:
+    _seal_288_buckets(benchmark, run, session, save_fixture, organization, synced=True)
+
+
+# The same reset after a day of backdated events: sync never reached the buckets.
+def test_seal_288_unsynced_buckets(
+    benchmark: BenchmarkFixture,
+    run: Run[typing.Any],
+    session: AsyncSession,
+    save_fixture: SaveFixture,
+    organization: Organization,
+) -> None:
+    _seal_288_buckets(benchmark, run, session, save_fixture, organization, synced=False)

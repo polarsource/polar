@@ -1301,6 +1301,35 @@ class ReducerService:
                 customer_id=str(customer.id),
                 until=until,
             ) as span:
+                # A bucket created by a late event only counts the late events until
+                # sync recomputes it. Recompute the ones sync never reached before
+                # sealing them.
+                if reducer.kind == ReducerKind.usage and (
+                    buckets := await repository.get_unsynced_for_seal(
+                        reducer, identities, since=since, until=until
+                    )
+                ):
+                    summaries: dict[UUID, list[UsageSummary]] = defaultdict(list)
+                    for (
+                        bucket_id,
+                        summary,
+                    ) in await repository.aggregate_unsynced_for_seal(
+                        reducer, identities, since=since, until=until
+                    ):
+                        summaries[bucket_id].append(summary)
+                    for bucket in buckets:
+                        if bucket.id in summaries:
+                            summary = merge_summaries(summaries[bucket.id])
+                            await repository.update(
+                                bucket,
+                                update_dict={
+                                    "count": summary.count,
+                                    "sum": summary.total,
+                                    "min": summary.minimum,
+                                    "max": summary.maximum,
+                                    "synced_at": utc_now(),
+                                },
+                            )
                 sealed = await repository.mark_as_sealed(
                     reducer, identities, since=since, until=until, sealed_at=utc_now()
                 )

@@ -1316,10 +1316,8 @@ class CheckoutService:
         if len(errors) > 0:
             raise PolarRequestValidationError(errors)
 
-        if (
-            checkout.payment_processor == PaymentProcessor.stripe
-            and checkout.is_payment_form_required
-            and isinstance(checkout_confirm, CheckoutConfirmSharedPaymentToken)
+        if checkout.payment_processor == PaymentProcessor.stripe and isinstance(
+            checkout_confirm, CheckoutConfirmSharedPaymentToken
         ):
             await self._validate_shared_payment_token(
                 checkout, checkout_confirm.shared_payment_token_id

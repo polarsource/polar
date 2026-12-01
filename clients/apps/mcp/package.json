@@ -12,7 +12,7 @@
     "test": "pnpm generate && vitest run"
   },
   "engines": {
-    "node": "=24"
+    "node": "^24.22.0"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

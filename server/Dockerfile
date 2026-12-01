@@ -16,7 +16,7 @@ RUN version="${TAILSCALE_VERSION:?Set the TAILSCALE_VERSION build argument}" \
   && rm /tmp/tailscale.tgz
 
 # Build the email renderer and backoffice assets with the same Node/pnpm setup.
-FROM node:24-slim AS node-builder
+FROM node:24.23.0-slim AS node-builder
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"

@@ -52,6 +52,33 @@ export const getAggregationLabel = (
   return property ? `${name} of ${property}` : name
 }
 
+// What an aggregation does with the events a meter matches, in detail, for
+// the property it reads.
+const AGGREGATION_DESCRIPTIONS: Record<
+  AggregationFunction,
+  (property: string) => string
+> = {
+  count: () =>
+    'Counts the events the meter matches. Each one adds 1, whatever its metadata holds. Suits things like API requests or messages sent.',
+  sum: (property) =>
+    `Adds up ${property} across the events the meter matches. An event with ${property} of 120 adds 120. Suits quantities like tokens or bytes.`,
+  max: (property) =>
+    `Takes the highest ${property} among the events in the billing period. Suits peaks, like the most storage used at once.`,
+  min: (property) =>
+    `Takes the lowest ${property} among the events in the billing period. Suits floors, like the fewest seats in use.`,
+  avg: (property) =>
+    `Averages ${property} across the events in the billing period: their sum divided by how many there are.`,
+  unique: (property) =>
+    `Counts the distinct values of ${property}. A value counts once per billing period, however many events carry it. Suits things like active users.`,
+}
+
+export const getAggregationDescription = (
+  aggregation: schemas['Meter']['aggregation'],
+): string =>
+  AGGREGATION_DESCRIPTIONS[aggregation.func](
+    getAggregationProperty(aggregation) ?? 'a property',
+  )
+
 const isClause = (
   clause: schemas['Filter'] | schemas['FilterClause'],
 ): clause is schemas['FilterClause'] => 'property' in clause

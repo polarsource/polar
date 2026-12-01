@@ -6,10 +6,14 @@ import { EventEntityLink } from '@/components/Events/EventEntityLink'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
 import { type MeterLastEvent } from '@/hooks/queries/meters'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Text, Tooltip, TooltipContent, TooltipTrigger } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { formatProperty } from './MeterFilterReadOnlyConfiguration'
-import { AGGREGATION_ICONS, getAggregationLabel } from './meterDefinition'
+import {
+  AGGREGATION_ICONS,
+  getAggregationDescription,
+  getAggregationLabel,
+} from './meterDefinition'
 import { MeterUsedBy } from './MeterUsedBy'
 import { PanelSection } from './PanelSection'
 
@@ -114,13 +118,20 @@ export const MeterProperties = ({
             />
           </Field>
         )}
-        <Field label="Measures">
-          <Box alignItems="center" gap="s" minWidth={0}>
-            <Box color="text-tertiary" flexShrink={0}>
-              <AggregationIcon className="size-3.5" />
-            </Box>
-            <Text truncate>{getAggregationLabel(meter.aggregation)}</Text>
-          </Box>
+        <Field label="Aggregation">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Box alignItems="center" gap="s" minWidth={0} tabIndex={0}>
+                <Box color="text-tertiary" flexShrink={0}>
+                  <AggregationIcon className="size-3.5" />
+                </Box>
+                <Text truncate>{getAggregationLabel(meter.aggregation)}</Text>
+              </Box>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="start" className="max-w-xs">
+              {getAggregationDescription(meter.aggregation)}
+            </TooltipContent>
+          </Tooltip>
         </Field>
         <Field label="Unit">
           <Text truncate>{unit}</Text>

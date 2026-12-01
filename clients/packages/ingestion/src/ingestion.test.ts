@@ -73,6 +73,29 @@ describe('Ingestion(polar)', () => {
     expect(track).toHaveBeenCalledTimes(2)
     expect(track).toHaveBeenCalledWith(event)
   })
+
+  it('should track through a client that also has events.ingest', async () => {
+    const polar = {
+      track: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(),
+      flush: vi.fn<() => Promise<void>>().mockResolvedValue(),
+      close: vi.fn<() => Promise<void>>().mockResolvedValue(),
+      events: { ingest: vi.fn() },
+    }
+    const ingestion = Ingestion(polar)
+    const strategy = ingestion
+      .strategy(new DeltaTimeStrategy(() => 0))
+      .ingest('elapsed')
+
+    await strategy.execute(
+      { deltaTime: 5, strategy: 'DeltaTime' },
+      { external_customer_id: 'ext_1' },
+    )
+    await ingestion.ingest([{ name: 'raw', external_customer_id: 'ext_1' }])
+
+    expect(polar.track).toHaveBeenCalledTimes(2)
+    expect(polar.events.ingest).not.toHaveBeenCalled()
+    expect(strategy.polarClient).toBeUndefined()
+  })
 })
 
 describe('Ingestion({ accessToken })', () => {

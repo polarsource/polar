@@ -3,9 +3,8 @@ import { createPolar } from '@polar-sh/sdk/2026-10'
 import { after } from 'next/server'
 
 const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! })
-const metering = polar.metering()
 
-const ingestion = Ingestion(metering)
+const ingestion = Ingestion(polar)
 
 export async function POST() {
   await ingestion.ingest([
@@ -19,7 +18,7 @@ export async function POST() {
     },
   ])
 
-  after(() => metering.flush())
+  after(() => polar.flush())
 
   return Response.json({})
 }

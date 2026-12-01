@@ -51,10 +51,11 @@ const cacheRead = (tokens: TokenCount) =>
 const decodeGatewayMetadata = Schema.decodeUnknownOption(GatewayMetadata)
 
 const cents = (usd: number | string | undefined) => {
-  const amount = Number(usd)
-
   // Polar rejects an amount with more than 12 decimals, which float math adds
-  return amount > 0 ? Number((amount * 100).toFixed(10)) : undefined
+  const amount = Number((Number(usd) * 100).toFixed(10))
+
+  // A rejected amount would drop the whole event, so leave the cost out
+  return amount > 0 && amount < 100_000 ? amount : undefined
 }
 
 const aiSdkUsage = (

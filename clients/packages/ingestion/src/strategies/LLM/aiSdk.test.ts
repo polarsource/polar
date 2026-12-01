@@ -160,15 +160,18 @@ describe('LLMStrategy with a Vercel AI Gateway model', () => {
     expect(execute).toHaveBeenCalledExactlyOnceWith(costs, { customerId })
   })
 
-  it.each<Record<string, string>>([{}, { cost: 'unknown' }, { cost: '0' }])(
-    'should not report a cost for %o',
-    async (metadata) => {
-      const { model, execute } = track(gateway(metadata))
+  it.each<Record<string, string>>([
+    {},
+    { cost: 'unknown' },
+    { cost: '0' },
+    { cost: 'Infinity' },
+    { cost: '1000' },
+  ])('should not report a cost for %o', async (metadata) => {
+    const { model, execute } = track(gateway(metadata))
 
-      await generateText({ model, prompt })
+    await generateText({ model, prompt })
 
-      const [context] = execute.mock.calls[0] ?? []
-      expect(context).not.toHaveProperty('_cost')
-    },
-  )
+    const [context] = execute.mock.calls[0] ?? []
+    expect(context).not.toHaveProperty('_cost')
+  })
 })

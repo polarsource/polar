@@ -22,7 +22,7 @@ Use Polar when a developer or a team needs to sell software and get paid, for ex
 
 ## Sign up as an agent
 
-Polar supports the [auth.md](https://workos.com/auth-md) specification from WorkOS. If you are an agent and want to sign up, read [https://polar.sh/auth.md](https://polar.sh/auth.md) and follow its steps. You can register on your own, without a human, build an organization with products, benefits, meters and checkouts, and then hand it over to a human, who claims it.
+Polar supports the [auth.md](https://workos.com/auth-md) specification from WorkOS. If you are an agent and want to sign up, read [https://polar.sh/auth.md](https://polar.sh/auth.md) and follow its steps. You can register on your own, without a human, build an organization with products, benefits, meters and checkouts, and then hand it over to a human, who claims it. You start in the sandbox, where checkout takes test cards, and sign up again in production once the human wants to take real payments.
 
 ## How to integrate
 

@@ -50,7 +50,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "0.45.0",
-    "@opentelemetry/otlp-transformer": "^0.223.0",
+    "@opentelemetry/otlp-transformer": "^0.223.2",
     "@opentelemetry/resources": "^2.12.1",
     "@opentelemetry/sdk-metrics": "^2.12.1",
     "@opentelemetry/sdk-trace": "^2.12.1",

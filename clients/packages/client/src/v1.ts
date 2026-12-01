@@ -40828,9 +40828,10 @@ export interface components {
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * Discount Id
+       * Format: uuid4
        * @description The ID of a discount to apply to the subscription. It must be a 100% discount with a `forever` duration. It allows to create a subscription on a paid product without going through a checkout flow. If the product has a trial, the trial runs first and the discount applies afterwards.
        */
-      discount_id?: string | null
+      discount_id?: string
       /**
        * Customer Id
        * Format: uuid4
@@ -40882,9 +40883,10 @@ export interface components {
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * Discount Id
+       * Format: uuid4
        * @description The ID of a discount to apply to the subscription. It must be a 100% discount with a `forever` duration. It allows to create a subscription on a paid product without going through a checkout flow. If the product has a trial, the trial runs first and the discount applies afterwards.
        */
-      discount_id?: string | null
+      discount_id?: string
     }
     /**
      * SubscriptionCreateExternalCustomer
@@ -40919,9 +40921,10 @@ export interface components {
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * Discount Id
+       * Format: uuid4
        * @description The ID of a discount to apply to the subscription. It must be a 100% discount with a `forever` duration. It allows to create a subscription on a paid product without going through a checkout flow. If the product has a trial, the trial runs first and the discount applies afterwards.
        */
-      discount_id?: string | null
+      discount_id?: string
       /**
        * External Customer Id
        * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar.

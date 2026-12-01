@@ -790,7 +790,11 @@ class SubscriptionService:
     ) -> Subscription:
         errors: list[ValidationError] = []
         is_trial = False
-        discount_id = subscription_create.discount_id if allow_discount else None
+        discount_id = (
+            subscription_create.discount_id
+            if allow_discount and subscription_create.discount_id is not MISSING
+            else None
+        )
 
         product_loc: str
         product_input: uuid.UUID | str
@@ -953,12 +957,6 @@ class SubscriptionService:
                 product=product,
                 currency=currency,
             )
-            if discount.max_redemptions_per_customer is not None:
-                await customer_repository.get_by_id(customer.id, for_update=True)
-                if await discount_service.check_per_customer_limit_reached(
-                    session, discount, customer=customer
-                ):
-                    raise self._discount_not_redeemable_error(discount.id)
 
         is_paid = is_trial or any(not price.is_free for price in currency_prices)
         if is_paid and not product.organization.allow_multiple_subscriptions:

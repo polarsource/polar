@@ -335,7 +335,7 @@ SubscriptionCreateCurrency = Annotated[
 
 
 SubscriptionCreateDiscountID = Annotated[
-    UUID4 | None,
+    Omissible[UUID4],
     Version(starting_from=V2027_01),
     Field(
         description=(
@@ -378,7 +378,7 @@ class SubscriptionCreateBase(MetadataInputMixin, Schema):
         ),
     ]
     currency: SubscriptionCreateCurrency = MISSING
-    discount_id: SubscriptionCreateDiscountID = None
+    discount_id: SubscriptionCreateDiscountID = MISSING
 
 
 class SubscriptionCreateCustomer(SubscriptionCreateBase):
@@ -439,7 +439,7 @@ class SubscriptionCreateExternal(MetadataInputMixin, Schema):
         ),
     )
     currency: SubscriptionCreateCurrency = MISSING
-    discount_id: SubscriptionCreateDiscountID = None
+    discount_id: SubscriptionCreateDiscountID = MISSING
 
 
 SubscriptionCreate = SubscriptionCreateCustomer | SubscriptionCreateExternalCustomer

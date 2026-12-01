@@ -116,11 +116,14 @@ export const update = Command.make('update', {
       withProgress(
         (progress) =>
           Effect.gen(function* () {
+            const updater = yield* Updater
+            const chosen = Option.getOrUndefined(method)
+            if (chosen === undefined || chosen === 'binary') {
+              yield* updater.binary
+            }
             yield* progress.open('Polar CLI')
             yield* progress.start(VERSION_ROW, 'checking')
-            const updater = yield* Updater
-            const detected =
-              Option.getOrUndefined(method) ?? (yield* updater.detect)
+            const detected = chosen ?? (yield* updater.detect)
             if (!detected) {
               return yield* new UpdateError({
                 message: `Could not detect how the CLI was installed. Pass --method with one of ${methods.join(', ')}.`,

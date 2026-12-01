@@ -88,12 +88,13 @@ describe('update command', () => {
   test.each([[[]], [['--method', 'binary']]])(
     'refuses to replace the runtime when run from source with %j',
     async (args) => {
-      const { promise, http } = runUpdate(args, {
+      const { cli, promise, http } = runUpdate(args, {
         ...fakeUpdater('binary'),
         binary: standaloneBinary(false, '/opt/homebrew/bin/bun'),
       })
 
       await expect(promise).rejects.toThrow('this CLI is running from source')
+      expect(cli.output()).not.toContain('Polar CLI')
       expect(http.urls()).toEqual([])
     },
   )

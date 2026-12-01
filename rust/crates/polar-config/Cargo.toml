@@ -1,0 +1,14 @@
+[package]
+name = "polar-config"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+dotenvy = "0.15.7"
+envy = "0.4.2"
+serde = "1"
+thiserror = "2.0.21"
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }

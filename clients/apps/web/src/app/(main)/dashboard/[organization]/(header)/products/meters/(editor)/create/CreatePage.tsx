@@ -1,7 +1,6 @@
 'use client'
 
 import { MeterEditor } from '@/components/Meter/MeterEditor'
-import { getMeterTemplate } from '@/components/Meter/meterTemplates'
 import { toast } from '@/components/Toast/use-toast'
 import { useCreateMeter, useMeter } from '@/hooks/queries/meters'
 import { setValidationErrors } from '@/utils/api/errors'
@@ -10,6 +9,16 @@ import { Spinner } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useForm } from 'react-hook-form'
+
+const BLANK_METER: schemas['MeterCreate'] = {
+  name: '',
+  filter: {
+    conjunction: 'and',
+    clauses: [{ property: 'name', operator: 'eq', value: '' }],
+  },
+  aggregation: { func: 'count' },
+  unit: 'scalar',
+}
 
 const MeterCreateForm = ({
   organization,
@@ -78,11 +87,11 @@ export default function CreatePage({
         custom_label: source.custom_label,
         custom_multiplier: source.custom_multiplier,
       }
-    : { ...getMeterTemplate(searchParams.get('template')) }
+    : BLANK_METER
 
   return (
     <MeterCreateForm
-      key={source?.id ?? searchParams.get('template') ?? 'blank'}
+      key={source?.id ?? 'blank'}
       organization={organization}
       defaultValues={defaultValues}
     />

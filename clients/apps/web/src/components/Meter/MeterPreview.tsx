@@ -9,7 +9,7 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
 import { MeterSentence } from './MeterSentence'
-import { formatQuantity, getAggregationProperty } from './meterDefinition'
+import { formatQuantity } from './meterDefinition'
 
 const SAMPLE_SIZE = 50
 const WINDOW_DAYS = 30
@@ -22,14 +22,16 @@ const isComplete = (filter: schemas['Filter']): boolean =>
       : isComplete(clause),
   )
 
+// Read the way the meter reads it: the event's timestamp in seconds, or a
+// number in its metadata. Strings aren't counted, even numeric ones.
 const readProperty = (event: schemas['Event'], path: string): number | null => {
+  if (path === 'timestamp') return new Date(event.timestamp).getTime() / 1000
   let value: unknown = event.metadata
-  for (const part of path.split('.')) {
+  for (const part of path.replace(/^metadata\./, '').split('.')) {
     if (value === null || typeof value !== 'object') return null
     value = (value as Record<string, unknown>)[part]
   }
-  const number = typeof value === 'string' ? parseFloat(value) : value
-  return typeof number === 'number' && !Number.isNaN(number) ? number : null
+  return typeof value === 'number' ? value : null
 }
 
 // The aggregation over the sample, for a rough idea of what the meter would
@@ -39,8 +41,8 @@ const aggregate = (
   events: schemas['Event'][],
 ): number | null => {
   if (aggregation.func === 'count') return events.length
-  const property = getAggregationProperty(aggregation)
-  if (!property || aggregation.func === 'unique') return null
+  if (aggregation.func === 'unique' || !('property' in aggregation)) return null
+  const { property } = aggregation
   const values = events
     .map((event) => readProperty(event, property))
     .filter((value): value is number => value !== null)
@@ -69,7 +71,7 @@ export const MeterPreview = ({
   const [since] = useState(
     () => new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000),
   )
-  const { data, isFetching } = useEvents(
+  const { data, isFetching, isError } = useEvents(
     organization.id,
     {
       filter: filterJson,
@@ -89,7 +91,7 @@ export const MeterPreview = ({
   const hasMore =
     !!pagination && 'has_next_page' in pagination && pagination.has_next_page
   const sampleValue = aggregate(aggregation, events)
-  const property = getAggregationProperty(aggregation)
+  const property = 'property' in aggregation ? aggregation.property : null
 
   return (
     <Box flexDirection="column">
@@ -109,6 +111,8 @@ export const MeterPreview = ({
       >
         {!complete ? (
           <Text color="muted">Finish the filter to see matching events.</Text>
+        ) : isError ? (
+          <Text color="muted">Matching events failed to load.</Text>
         ) : !data ? (
           <Text color="muted">Looking for matching events…</Text>
         ) : (

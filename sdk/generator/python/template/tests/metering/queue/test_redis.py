@@ -464,6 +464,33 @@ async def test_fails_an_enqueue_while_redis_is_down(
 
 
 @pytest.mark.anyio
+async def test_delivers_an_event_redis_queued_before_the_connection_failed(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    ingest: dict[str, typing.Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url, _ = redis_connection
+    async with RedisEventQueue(url, stream=QUEUE).open(
+        ingest=functools.partial(ingest_events, polar_client)
+    ) as queue:
+        append = queue._append
+
+        # Redis takes the event, then the connection fails before it answers.
+        async def append_then_fail(redis: Redis, event: str) -> bool:
+            await append(redis, event)
+            raise RedisConnectionError("Connection closed by server.")
+
+        monkeypatch.setattr(queue, "_append", append_then_fail)
+        with pytest.raises(RedisConnectionError):
+            await queue.enqueue(_usage("event-0", 10))
+        await queue.flush()
+        assert "event-0" in [
+            external_id for ids in _delivered(ingest) for external_id in ids
+        ]
+
+
+@pytest.mark.anyio
 async def test_sends_only_full_batches_while_another_flusher_delivers(
     redis_connection: tuple[str, Redis],
     polar_client: httpx2.AsyncClient,

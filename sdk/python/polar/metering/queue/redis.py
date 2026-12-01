@@ -230,16 +230,25 @@ class RedisEventQueue:
         return self._redis
 
     async def _enqueue_encoded(self, event: str) -> None:
+        try:
+            held = await self._append_reconnecting(event)
+        except RedisError:
+            # Redis may have queued the event before the connection failed: a drain
+            # delivers it.
+            self._undrained = True
+            raise
+        if not held:
+            self._undrained = True
+
+    async def _append_reconnecting(self, event: str) -> bool:
         redis = self._require_redis()
         try:
-            held = await self._append(redis, event)
+            return await self._append(redis, event)
         except RedisConnectionError:
             # A process that slept may wake on connections Redis closed meanwhile: the
             # pool opens new ones. While Redis is down, the second attempt fails as well.
             await redis.connection_pool.disconnect(inuse_connections=False)
-            held = await self._append(redis, event)
-        if not held:
-            self._undrained = True
+            return await self._append(redis, event)
 
     async def _append(self, redis: Redis, event: str) -> bool:
         # A flusher holding the first slot reads the stream again once it lets go: it

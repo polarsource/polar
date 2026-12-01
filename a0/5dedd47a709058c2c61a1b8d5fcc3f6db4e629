@@ -1,0 +1,40 @@
+rust/services/healthcheck/src/main.rs
+  s_d64ab2b514e552::t_5b0266835af583 92-93
+  s_d98cc639d5402e::t_b61cd3b5d29272 13,17,21,26,31,56,63,94
+  s_d98cc639d5402e::t_5e20bc547e45a2 10-12
+  s_d98cc639d5402e::t_c00444e75e5a65 14-16
+  s_d98cc639d5402e::t_858f8a3a64e072 18-20
+  s_d98cc639d5402e::t_03f1b5ef84cd7b 22-25
+  s_d98cc639d5402e::t_4d34172f3d845e 27-30
+  s_d98cc639d5402e::t_7f6ce64490f412 32-34,53-55
+  s_d98cc639d5402e::t_24ef81d4acb520 57-62
+rust/Cargo.toml
+  s_d98cc639d5402e::t_b61cd3b5d29272 2
+rust/services/healthcheck/Cargo.toml
+  s_d98cc639d5402e::t_b61cd3b5d29272 1-8
+  s_d98cc639d5402e::t_ac2038b1a233d3 9-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a05dedd47a709058c2c61a1b8d5fcc3f6db4e629",
+  "prompts": {},
+  "sessions": {
+    "s_d64ab2b514e552": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231f1-39ed-7291-8c2e-b19aeb997b9d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_d98cc639d5402e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23109-f1d3-73d1-9d86-10913cc2816a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    }
+  }
+}

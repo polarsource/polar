@@ -141,7 +141,6 @@ describe('LLMStrategy with a Vercel AI Gateway model', () => {
   }
 
   const costs = expect.objectContaining({
-    marketCost: 0.51,
     _cost: { amount: 0.007, currency: 'usd' },
   })
 
@@ -161,19 +160,7 @@ describe('LLMStrategy with a Vercel AI Gateway model', () => {
     expect(execute).toHaveBeenCalledExactlyOnceWith(costs, { customerId })
   })
 
-  it('should only report the market cost of a call the gateway did not charge for', async () => {
-    const { model, execute } = track(
-      gateway({ cost: '0', marketCost: '0.002' }),
-    )
-
-    await generateText({ model, prompt })
-
-    const [context] = execute.mock.calls[0] ?? []
-    expect(context).toMatchObject({ marketCost: 0.2 })
-    expect(context).not.toHaveProperty('_cost')
-  })
-
-  it.each<Record<string, string>>([{}, { cost: 'unknown' }])(
+  it.each<Record<string, string>>([{}, { cost: 'unknown' }, { cost: '0' }])(
     'should not report a cost for %o',
     async (metadata) => {
       const { model, execute } = track(gateway(metadata))
@@ -181,7 +168,6 @@ describe('LLMStrategy with a Vercel AI Gateway model', () => {
       await generateText({ model, prompt })
 
       const [context] = execute.mock.calls[0] ?? []
-      expect(context).not.toHaveProperty('marketCost')
       expect(context).not.toHaveProperty('_cost')
     },
   )

@@ -21,7 +21,6 @@ type AISDKUsage = {
 const GatewayMetadata = Schema.Struct({
   gateway: Schema.Struct({
     cost: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
-    marketCost: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
   }),
 })
 
@@ -68,7 +67,6 @@ const aiSdkUsage = (
     totalTokens: usage.totalTokens,
     cachedInputTokens: usage.cachedInputTokens ?? cacheRead(usage.inputTokens),
     cost: cents(metadata?.gateway.cost),
-    marketCost: cents(metadata?.gateway.marketCost),
   }
 
 export const aiSdkMethods = (model: LLMStrategyAISDK, ingest: Ingest) => {

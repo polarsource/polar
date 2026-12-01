@@ -118,14 +118,7 @@ const llmIngestion = Ingestion(polar)
 
 The cost is what the gateway charged for the call, including the tools it ran for you, like web search. `cost()` still takes precedence if you set it. This only works with an AI SDK model: an OpenAI or Anthropic client pointed at the gateway doesn't get the cost back.
 
-The context also has `marketCost`, the provider's list price in cents. The gateway charges nothing for a call made with your own provider key, so those events have no cost. Use `marketCost` to estimate one:
-
-```typescript
-const llmIngestion = Ingestion(polar)
-  .strategy(new LLMStrategy(gateway('openai/gpt-4o')))
-  .cost((ctx) => ctx._cost ?? { amount: ctx.marketCost ?? 0, currency: 'usd' })
-  .ingest('ai_usage')
-```
+The gateway charges nothing for a call made with your own provider key, so those events have no cost unless you set `cost()`.
 
 #### TanStack AI
 

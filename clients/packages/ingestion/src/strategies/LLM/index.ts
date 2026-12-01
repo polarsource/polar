@@ -30,8 +30,6 @@ export const LLMStrategyContext = Schema.toStandardSchemaV1(
     ...LLMUsage.fields,
     strategy: Schema.Literal('LLM'),
     _llm: LLMUsage,
-    // The provider's list price in cents, from the Vercel AI Gateway
-    marketCost: Schema.optionalKey(Schema.Finite),
     _cost: Schema.optionalKey(
       Schema.Struct({
         amount: Schema.Union([Schema.Finite, Schema.String]),
@@ -68,7 +66,6 @@ const context = (identity: Identity, usage: Usage): LLMStrategyContext => {
     ...(usage.cost === undefined
       ? {}
       : { _cost: { amount: usage.cost, currency: 'usd' } }),
-    ...(usage.marketCost === undefined ? {} : { marketCost: usage.marketCost }),
   }
 }
 

@@ -159,9 +159,7 @@ describe('LLMStrategy', () => {
 
     it('should send a context that LLMStrategyContext accepts', async () => {
       const llm = Ingestion()
-        .strategy(
-          new LLMStrategy(gatewayClient({ cost: '0.02', marketCost: '0.03' })),
-        )
+        .strategy(new LLMStrategy(gatewayClient({ cost: '0.02' })))
         .ingest('prompt-tokens')
 
       const execute = vi.spyOn(llm, 'execute')
@@ -169,10 +167,7 @@ describe('LLMStrategy', () => {
       await llm.client({ customerId }).doGenerate({ prompt: [] })
 
       const [context] = execute.mock.calls[0]
-      expect(context).toMatchObject({
-        marketCost: 3,
-        _cost: { amount: 2, currency: 'usd' },
-      })
+      expect(context).toMatchObject({ _cost: { amount: 2, currency: 'usd' } })
       expect(await LLMStrategyContext['~standard'].validate(context)).toEqual({
         value: context,
       })
@@ -191,15 +186,10 @@ describe('LLMStrategy', () => {
       })
     })
 
-    it('should let the cost handler fall back to the market cost', async () => {
+    it('should let the cost handler override the gateway cost', async () => {
       const llm = Ingestion()
-        .strategy(
-          new LLMStrategy(gatewayClient({ cost: '0', marketCost: '0.03' })),
-        )
-        .cost(
-          (ctx) =>
-            ctx._cost ?? { amount: ctx.marketCost ?? 0, currency: 'usd' },
-        )
+        .strategy(new LLMStrategy(gatewayClient({ cost: '0.02' })))
+        .cost(() => ({ amount: 3, currency: 'usd' }))
         .ingest('prompt-tokens')
 
       await llm.client({ customerId }).doGenerate({ prompt: [] })

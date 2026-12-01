@@ -14,4 +14,4 @@ const llmIngestion = Ingestion(polar)
 
 The cost is what the gateway charged for the call. If you already use the gateway without `cost()`, your events now carry `_cost`. A `cost()` resolver still takes precedence.
 
-The context and the event metadata also get `marketCost`, the provider's list price in cents. The gateway charges nothing for a call made with your own provider key, so use `marketCost` in `cost()` to estimate a cost for those calls.
+The gateway charges nothing for a call made with your own provider key, so those events have no cost unless you set `cost()`.

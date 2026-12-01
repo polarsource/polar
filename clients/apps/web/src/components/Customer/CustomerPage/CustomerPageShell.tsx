@@ -1,6 +1,9 @@
 'use client'
 
-import { MasterDetailLayoutContent } from '@/components/Layout/MasterDetailLayout'
+import {
+  DashboardHeader,
+  DashboardPageContent,
+} from '@/components/Layout/DashboardHeader'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -26,34 +29,37 @@ export const CustomerPageShell = ({
       customer.billing_name.toLocaleLowerCase()
 
   return (
-    <MasterDetailLayoutContent
-      header={
-        <>
-          <Box flexDirection="column">
-            <Text variant="heading-xs" as="h1">
-              {hasName ? customer.name : (customer.billing_name ?? '—')}
-              {showBillingName && (
-                <Text as="span" variant="body" color="muted">
-                  {' '}
-                  {customer.billing_name}
-                </Text>
-              )}
-            </Text>
-            {(customer.email || customer.type === 'individual') && (
-              <Text variant="heading-xs" color="muted">
-                {customer.email ?? '—'}
+    <Box flexDirection="column" width="100%" paddingBottom="3xl">
+      <DashboardHeader
+        parents={[
+          {
+            label: 'Customers',
+            href: `/dashboard/${organization.slug}/customers`,
+          },
+        ]}
+        title={
+          <Text as="h1" truncate>
+            {hasName ? customer.name : (customer.billing_name ?? '—')}
+            {showBillingName && (
+              <Text as="span" color="muted">
+                {' '}
+                {customer.billing_name}
               </Text>
             )}
-          </Box>
-
+          </Text>
+        }
+        accessory={
+          <CustomerSubnav organization={organization} customer={customer} />
+        }
+        actions={
           <CustomerHeader organization={organization} customer={customer} />
-        </>
-      }
-    >
-      <Box flexDirection="column" rowGap="3xl">
-        <CustomerSubnav organization={organization} customer={customer} />
-        {children}
-      </Box>
-    </MasterDetailLayoutContent>
+        }
+      />
+      <DashboardPageContent>
+        <Box flexDirection="column" paddingTop="2xl">
+          {children}
+        </Box>
+      </DashboardPageContent>
+    </Box>
   )
 }

@@ -2,7 +2,10 @@
 
 import { useHasPermission } from '@/hooks/permissions'
 import { schemas } from '@polar-sh/client'
-import { Subnav, SubnavItem } from '@polar-sh/orbit'
+import {
+  DashboardHeaderNav,
+  DashboardHeaderNavItem,
+} from '@/components/Layout/DashboardHeaderNav'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
@@ -25,12 +28,12 @@ export const CustomersSubnav = ({ organization }: CustomersSubnavProps) => {
   ]
 
   return (
-    <Subnav label="Customer sections">
+    <DashboardHeaderNav label="Customer sections">
       {items.map(({ label, href }) => (
-        <SubnavItem key={href} active={pathname === href}>
+        <DashboardHeaderNavItem key={href} active={pathname === href}>
           <Link href={href}>{label}</Link>
-        </SubnavItem>
+        </DashboardHeaderNavItem>
       ))}
-    </Subnav>
+    </DashboardHeaderNav>
   )
 }

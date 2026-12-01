@@ -32,6 +32,7 @@ async function CustomersLayoutShell({
 
   return (
     <MasterDetailLayout
+      flush
       listView={<CustomerListSidebar organization={organization} />}
     >
       {children}

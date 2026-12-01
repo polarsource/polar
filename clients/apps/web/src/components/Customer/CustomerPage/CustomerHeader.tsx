@@ -145,7 +145,7 @@ export const CustomerHeader = ({
     <Box columnGap="s">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="default" className="size-10" variant="secondary">
+          <Button size="default" className="size-8" variant="ghost">
             <MoreVert fontSize="small" />
           </Button>
         </DropdownMenuTrigger>

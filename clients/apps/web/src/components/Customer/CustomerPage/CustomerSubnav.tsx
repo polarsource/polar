@@ -1,7 +1,10 @@
 'use client'
 
 import { schemas } from '@polar-sh/client'
-import { Subnav, SubnavItem } from '@polar-sh/orbit'
+import {
+  DashboardHeaderNav,
+  DashboardHeaderNavItem,
+} from '@/components/Layout/DashboardHeaderNav'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useHasPermission } from '@/hooks/permissions'
@@ -47,12 +50,12 @@ export const CustomerSubnav = ({
   const query = metricsParams.size > 0 ? `?${metricsParams.toString()}` : ''
 
   return (
-    <Subnav label="Customer sections">
+    <DashboardHeaderNav label="Customer sections">
       {items.map(({ label, href, external }) => (
-        <SubnavItem key={href} active={pathname === href}>
+        <DashboardHeaderNavItem key={href} active={pathname === href}>
           <Link href={external ? href : `${href}${query}`}>{label}</Link>
-        </SubnavItem>
+        </DashboardHeaderNavItem>
       ))}
-    </Subnav>
+    </DashboardHeaderNav>
   )
 }

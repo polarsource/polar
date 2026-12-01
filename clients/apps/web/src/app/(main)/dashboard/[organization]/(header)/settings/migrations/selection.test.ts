@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  continuePayload,
   initialSelection,
   selectionAfterSubmit,
   SelectionState,
@@ -49,5 +50,15 @@ describe('selectionAfterSubmit', () => {
     const result = selectionAfterSubmit(initialSelection, initialSelection)
     expect(result.mode).toBe('all')
     expect(kept(result)).toEqual([])
+  })
+})
+
+describe('continuePayload', () => {
+  it('sends an empty selection so no new subscription is prepared', () => {
+    expect(continuePayload(3)).toEqual({ recordIds: [] })
+  })
+
+  it('sends no selection when there are no subscriptions, so discounts still import', () => {
+    expect(continuePayload(0)).toEqual({})
   })
 })

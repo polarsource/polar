@@ -13,6 +13,7 @@ import { Box } from '@polar-sh/orbit/Box'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRecordSummary } from './recordSummary'
 import {
+  continuePayload,
   selectionPayload,
   initialSelection,
   selectionAfterSubmit,
@@ -192,7 +193,7 @@ export function ReviewTable({ migrationId }: { migrationId: string }) {
         rerunPrecheck.reset()
         // Prepares nothing: the summary this button was picked from can be
         // stale, and new subscriptions shouldn't be prepared unasked.
-        importCatalog.mutate({ recordIds: [] })
+        importCatalog.mutate(continuePayload(counts.subscriptions.total))
       }}
       importing={importCatalog.isPending || importingOperation}
       importError={importError}

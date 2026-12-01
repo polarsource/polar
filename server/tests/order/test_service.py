@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import cast
+from typing import Any, cast
 from unittest.mock import ANY, AsyncMock, MagicMock, call
 
 import pytest
@@ -6496,8 +6496,40 @@ class TestTriggerPayment:
         assert params["metadata"][STRIPE_METADATA_SHARED_PAYMENT_TOKEN] == "spt_123"
         assert "payment_method" not in params
 
+    @pytest.mark.parametrize(
+        "granted_token",
+        [
+            pytest.param(
+                {
+                    "deactivated_at": None,
+                    "usage_limits": {"max_amount": 1},
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                id="over budget",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": 1796118612,
+                    "deactivated_reason": "expired",
+                    "usage_limits": {"max_amount": 1_000_000},
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                id="expired",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": 1796118616,
+                    "deactivated_reason": "revoked",
+                    "usage_limits": {"max_amount": 1_000_000},
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                id="revoked",
+            ),
+        ],
+    )
     async def test_shared_payment_token_rejected(
         self,
+        granted_token: dict[str, Any],
         stripe_service_mock: MagicMock,
         mocker: MockerFixture,
         session: AsyncSession,
@@ -6517,9 +6549,12 @@ class TestTriggerPayment:
             customer=customer,
             status=OrderStatus.pending,
         )
+        # Stripe sets neither `code` nor `param` on a rejected grant.
         stripe_service_mock.create_payment_intent_from_shared_payment_token.side_effect = stripe_lib.InvalidRequestError(
-            "The shared payment token has been deactivated.",
-            param="payment_method_data[shared_payment_granted_token]",
+            "The shared payment granted token cannot be used.", param=None
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = (
+            granted_token
         )
         delete_mock = mocker.patch(
             "polar.order.service.payment_method_service.delete", new=AsyncMock()
@@ -6534,8 +6569,17 @@ class TestTriggerPayment:
         handle_payment_failure_mock.assert_awaited_once()
         delete_mock.assert_not_called()
 
-    async def test_shared_payment_token_invalid_request(
+    @pytest.mark.parametrize(
+        ("error_message", "expected_exception"),
+        [
+            ("Invalid currency.", stripe_lib.InvalidRequestError),
+            ("The payment failed.", PaymentFailed),
+        ],
+    )
+    async def test_shared_payment_token_usable_grant_is_kept(
         self,
+        error_message: str,
+        expected_exception: type[Exception],
         stripe_service_mock: MagicMock,
         mocker: MockerFixture,
         session: AsyncSession,
@@ -6556,16 +6600,23 @@ class TestTriggerPayment:
             status=OrderStatus.pending,
         )
         stripe_service_mock.create_payment_intent_from_shared_payment_token.side_effect = stripe_lib.InvalidRequestError(
-            "Invalid currency.", param="currency"
+            error_message,
+            param=None,
+            json_body={"error": {"message": error_message}},
         )
-        handle_payment_failure_mock = mocker.patch.object(
-            order_service, "handle_payment_failure", new=AsyncMock()
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "deactivated_at": None,
+            "usage_limits": {"max_amount": 1_000_000},
+            "usage_details": {"amount_captured": {"value": 0}},
+        }
+        delete_mock = mocker.patch(
+            "polar.order.service.payment_method_service.delete", new=AsyncMock()
         )
 
-        with pytest.raises(stripe_lib.InvalidRequestError):
+        with pytest.raises(expected_exception):
             await order_service.trigger_payment(session, order, payment_method)
 
-        handle_payment_failure_mock.assert_not_called()
+        delete_mock.assert_not_called()
 
     async def test_due_amount_less_than_50(
         self,

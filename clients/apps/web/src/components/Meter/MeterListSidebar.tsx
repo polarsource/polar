@@ -33,22 +33,22 @@ const ARCHIVED_FILTERS = [
   { value: 'all', label: 'All' },
 ] as const
 
+// Spreads the rest, so a menu trigger can put its props on the button.
 const HeaderButton = ({
   label,
-  onClick,
   children,
+  ...props
 }: {
   label: string
-  onClick?: () => void
   children: React.ReactNode
-}) => (
+} & Omit<React.ComponentProps<typeof Button>, 'children'>) => (
   <Button
     size="icon"
     variant="ghost"
     className="h-7 w-7 [&_svg]:size-4!"
     aria-label={label}
     title={label}
-    onClick={onClick}
+    {...props}
   >
     {children}
   </Button>
@@ -90,7 +90,10 @@ export const MeterListSidebar = ({
         archivedFilter === 'all' ? undefined : archivedFilter === 'archived',
     })
   const meters = data?.pages.flatMap((page) => page.items) ?? []
-  const { data: activity } = useMetersActivity(meters.map(({ id }) => id))
+  const { data: activity } = useMetersActivity(
+    meters.map(({ id }) => id),
+    { keepPrevious: true },
+  )
 
   const { ref: loadingRef, inViewport } = useInViewport()
   useEffect(() => {
@@ -117,11 +120,9 @@ export const MeterListSidebar = ({
         <Box alignItems="center">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <span>
-                <HeaderButton label="Filter meters">
-                  <Funnel />
-                </HeaderButton>
-              </span>
+              <HeaderButton label="Filter meters">
+                <Funnel />
+              </HeaderButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {ARCHIVED_FILTERS.map(({ value, label }) => (

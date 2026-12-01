@@ -175,7 +175,7 @@ export const MeterRecentEvents = ({
   // Only this customer's events, without a column to say whose they are.
   customerId?: string
 }) => {
-  const { data, isLoading } = useInfiniteEvents(organization.id, {
+  const { data, isLoading, isError } = useInfiniteEvents(organization.id, {
     meter_id: meter.id,
     limit: LIMIT,
     ...(customerId ? { customer_id: customerId } : {}),
@@ -213,6 +213,8 @@ export const MeterRecentEvents = ({
         )}
         {isLoading ? (
           <CondensedTableSkeleton table={table} inset="m" expandable />
+        ) : isError ? (
+          <CondensedTableEmpty icon={ShortText} title="Events failed to load" />
         ) : events.length === 0 ? (
           <CondensedTableEmpty
             icon={ShortText}

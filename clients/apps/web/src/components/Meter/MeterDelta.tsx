@@ -1,6 +1,6 @@
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ArrowDownRight, ArrowUpRight } from '@polar-sh/orbit/icons'
+import { ArrowDownRight, ArrowUpRight, Minus } from '@polar-sh/orbit/icons'
 
 // How usage compares with the period before: an arrow for the direction and
 // the change in plain text.
@@ -21,10 +21,18 @@ export const Delta = ({
     )
   }
   const change = (current - previous) / previous
-  const Icon = change >= 0 ? ArrowUpRight : ArrowDownRight
+  const Icon = change > 0 ? ArrowUpRight : change < 0 ? ArrowDownRight : Minus
   return (
     <Box alignItems="center" gap="xs">
-      <span className={change >= 0 ? 'text-emerald-500' : 'text-red-500'}>
+      <span
+        className={
+          change > 0
+            ? 'text-emerald-500'
+            : change < 0
+              ? 'text-red-500'
+              : 'dark:text-polar-500 text-gray-400'
+        }
+      >
         <Icon className="size-4" />
       </span>
       <Text tabularNums>

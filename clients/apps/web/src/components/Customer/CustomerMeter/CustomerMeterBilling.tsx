@@ -22,7 +22,7 @@ export const CustomerMeterBilling = ({
   const reducerBilling =
     !!organization.feature_settings?.reducer_billing_enabled
   const enabled = reducerBilling && !!subscription
-  const { data, isLoading } = useSubscriptionBillingIntervals(
+  const { data, isLoading, isError } = useSubscriptionBillingIntervals(
     subscription?.id ?? '',
     { enabled },
   )
@@ -60,6 +60,8 @@ export const CustomerMeterBilling = ({
             backgroundColor="background-card"
           />
         </div>
+      ) : isError ? (
+        <CondensedTableEmpty icon={FileText} title="Billing failed to load" />
       ) : usages.length === 0 ? (
         <CondensedTableEmpty
           icon={FileText}

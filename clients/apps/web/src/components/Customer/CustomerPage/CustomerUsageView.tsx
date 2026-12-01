@@ -18,7 +18,7 @@ import {
   useCondensedTable,
 } from '@/components/Shared/CondensedTable'
 import { useHasPermission } from '@/hooks/permissions'
-import { useCustomerMeters } from '@/hooks/queries/customerMeters'
+import { useInfiniteCustomerMeters } from '@/hooks/queries/customerMeters'
 import { useSubscriptions } from '@/hooks/queries/subscriptions'
 import { isMeteredPrice, type MeteredPrice } from '@/utils/product'
 import { schemas } from '@polar-sh/client'
@@ -27,7 +27,7 @@ import { InlineModal, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Gauge } from '@polar-sh/orbit/icons'
 import { parseAsString, useQueryState } from 'nuqs'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 type Row = schemas['CustomerMeter'] & {
   subscription: schemas['Subscription'] | null
@@ -116,8 +116,12 @@ const columns = (
     id: 'overage',
     header: 'Overage',
     meta: QUANTITY,
+    // Only usage past the credits is overage; without credits it's all billed.
     cell: ({ row }) => {
-      const overage = getOverage(row.original.balance, row.original.unitPrice)
+      const overage =
+        row.original.credited_units > 0
+          ? getOverage(row.original.balance, row.original.unitPrice)
+          : null
       return overage ? (
         <Text tabularNums wrap="nowrap">
           {formatCurrency('compact')(overage.amount, overage.currency)}
@@ -144,17 +148,24 @@ export const CustomerUsageView = ({
     'meter',
     parseAsString,
   )
-  const { data: customerMeters, isLoading } = useCustomerMeters(
-    organization.id,
-    { customer_id: customer.id, sorting: ['meter_name'], limit: 100 },
-  )
+  const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useInfiniteCustomerMeters(organization.id, {
+      customer_id: customer.id,
+      sorting: ['meter_name'],
+      limit: 100,
+    })
+  // Every meter, so the table and the chart's pick are complete.
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
   const { data: subscriptions } = useSubscriptions(organization.id, {
     customer_id: customer.id,
     active: true,
     limit: 100,
   })
 
-  const rows: Row[] = (customerMeters?.items ?? []).map((customerMeter) => {
+  const customerMeters = data?.pages.flatMap((page) => page.items) ?? []
+  const rows: Row[] = customerMeters.map((customerMeter) => {
     const subscription =
       subscriptions?.items.find((item) =>
         item.meters.some((m) => m.meter_id === customerMeter.meter_id),
@@ -206,6 +217,17 @@ export const CustomerUsageView = ({
               selectedId={selected?.meter_id ?? null}
               onSelect={setSelectedMeterId}
               navigable={false}
+              renderCompact={(row) => (
+                <Box justifyContent="between" gap="m">
+                  <Box minWidth={0}>
+                    <Text truncate>{row.meter.name}</Text>
+                  </Box>
+                  <MeterQuantity
+                    value={row.consumed_units}
+                    unit={getUnitLabel(row.meter)}
+                  />
+                </Box>
+              )}
             />
           )}
         </Box>

@@ -29,7 +29,7 @@ export const CustomerMeterHeader = ({
   organization,
   customer,
   meter,
-  state: { customerMeter, subscription, period },
+  state: { customerMeter, subscription, period, isLoading },
   onAddCredits,
 }: {
   organization: schemas['Organization']
@@ -131,7 +131,7 @@ export const CustomerMeterHeader = ({
                 </>
               )}
             </>
-          ) : (
+          ) : isLoading ? null : (
             <Text color="muted">No metered plan</Text>
           )}
         </Box>

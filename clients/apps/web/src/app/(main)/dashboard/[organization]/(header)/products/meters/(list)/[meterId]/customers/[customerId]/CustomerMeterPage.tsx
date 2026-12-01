@@ -93,18 +93,20 @@ export default function CustomerMeterPage({
       />
       <Box flexDirection="column" rowGap="3xl" paddingTop="l">
         {!state.isLoading && (
-          <MeterUsageChart
-            meter={meter}
-            customerId={customer.id}
-            period={state.period}
-            periodSummary={<PeriodSummary state={state} />}
-          />
+          <>
+            <MeterUsageChart
+              meter={meter}
+              customerId={customer.id}
+              period={state.period}
+              periodSummary={<PeriodSummary state={state} />}
+            />
+            <CustomerMeterBilling
+              organization={organization}
+              meter={meter}
+              subscription={state.subscription}
+            />
+          </>
         )}
-        <CustomerMeterBilling
-          organization={organization}
-          meter={meter}
-          subscription={state.subscription}
-        />
         <CustomerMeterCredits
           organization={organization}
           customer={customer}

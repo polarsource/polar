@@ -8,7 +8,8 @@ export interface CustomerMeterState {
   // The active subscription that bills the customer for this meter.
   subscription: schemas['Subscription'] | null
   unitPrice: MeteredPrice | null
-  // The subscription's current billing period, which usage resets with.
+  // The period usage resets with: the meter's own cycle when the product
+  // has one, otherwise the billing period.
   period: { start: Date; end: Date } | null
   isLoading: boolean
 }
@@ -29,6 +30,7 @@ export const useCustomerMeterState = (
     useSubscriptions(organization.id, {
       customer_id: customer.id,
       active: true,
+      limit: 100,
     })
   const subscription =
     subscriptions?.items.find((item) =>
@@ -39,12 +41,19 @@ export const useCustomerMeterState = (
       (price): price is MeteredPrice =>
         isMeteredPrice(price) && price.meter_id === meter.id,
     ) ?? null
-  const period = subscription?.current_period_end
-    ? {
-        start: new Date(subscription.current_period_start),
-        end: new Date(subscription.current_period_end),
-      }
-    : null
+  const period =
+    subscription?.current_meter_period_start &&
+    subscription.current_meter_period_end
+      ? {
+          start: new Date(subscription.current_meter_period_start),
+          end: new Date(subscription.current_meter_period_end),
+        }
+      : subscription?.current_period_end
+        ? {
+            start: new Date(subscription.current_period_start),
+            end: new Date(subscription.current_period_end),
+          }
+        : null
 
   return {
     customerMeter: customerMeters?.items[0] ?? null,

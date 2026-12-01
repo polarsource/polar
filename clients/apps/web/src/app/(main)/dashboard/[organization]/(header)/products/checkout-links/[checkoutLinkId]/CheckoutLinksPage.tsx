@@ -15,6 +15,7 @@ import { permissionDeniedMessage } from '@/utils/permissions'
 import { usePushRouteWithoutCache } from '@/utils/router'
 import { Trash } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
+import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import React from 'react'
 
@@ -28,6 +29,8 @@ const ClientPage: React.FC<ClientPageProps> = ({
   checkoutLink,
 }) => {
   const pushRouteWithoutCache = usePushRouteWithoutCache()
+  const title =
+    (checkoutLink.label?.length ?? 0) > 0 ? checkoutLink.label : 'Untitled'
   const canManageProducts = useHasPermission(organization.id, 'products:manage')
 
   const { mutateAsync: deleteCheckoutLink } = useDeleteCheckoutLink()
@@ -70,11 +73,7 @@ const ClientPage: React.FC<ClientPageProps> = ({
             href: `/dashboard/${organization.slug}/products/checkout-links`,
           },
         ]}
-        title={
-          (checkoutLink.label?.length ?? 0) > 0
-            ? checkoutLink.label
-            : 'Untitled'
-        }
+        title={title}
         menu={[
           [
             {
@@ -97,6 +96,9 @@ const ClientPage: React.FC<ClientPageProps> = ({
       />
       <DashboardPageContent narrow>
         <Box flexDirection="column" rowGap="2xl" paddingTop="2xl">
+          <Text as="h1" variant="heading-xxs">
+            {title}
+          </Text>
           <CheckoutLinkPage checkoutLink={checkoutLink} />
         </Box>
       </DashboardPageContent>

@@ -117,6 +117,10 @@ const nextConfig = {
           destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/openapi.json`,
         },
         {
+          source: '/.well-known/ucp',
+          destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/.well-known/ucp`,
+        },
+        {
           source: '/ingest/static/:path*',
           destination: 'https://us-assets.i.posthog.com/static/:path*',
         },

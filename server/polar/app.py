@@ -77,6 +77,7 @@ from polar.postgres import (
 from polar.posthog import configure_posthog
 from polar.redis import Redis, create_redis
 from polar.sentry import configure_sentry
+from polar.ucp.endpoints import router as ucp_router
 from polar.version import CURRENT_API_VERSION, VERSIONS
 from polar.webhook.webhooks import get_webhook_routes
 
@@ -264,6 +265,7 @@ def create_app(
 
     # /.well-known
     app.include_router(well_known_router)
+    app.include_router(ucp_router)
 
     # /auth.md
     app.include_router(auth_md_router)

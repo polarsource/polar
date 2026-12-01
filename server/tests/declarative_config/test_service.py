@@ -5191,6 +5191,7 @@ class TestMeterVersioning:
 class TestProductRemoval:
     async def test_unlisted_product_without_subscriptions(
         self,
+        save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
         auth_subject: AuthSubject[Organization],
@@ -5204,6 +5205,9 @@ class TestProductRemoval:
         )
         products_repo = ProductRepository.from_session(session)
         [pack] = await products_repo.get_all_by_external_ids(organization.id, ["pack"])
+        [pro] = await products_repo.get_all_by_external_ids(organization.id, ["pro"])
+        pack_link = await create_checkout_link(save_fixture, products=[pack])
+        shared_link = await create_checkout_link(save_fixture, products=[pro, pack])
         config = Config.model_validate({"products": [MONTHLY_PRO]})
 
         plan = await declarative_config_service.plan(session, auth_subject, config)
@@ -5228,11 +5232,16 @@ class TestProductRemoval:
         assert live is not None
         assert result.catalog is not None
         assert (result.catalog.after.id, live.name) == (live.id, plan.catalog.name)
-        [pro] = await products_repo.get_all_by_external_ids(organization.id, ["pro"])
         members = await CatalogProductRepository.from_session(
             session
         ).get_all_by_catalog(live.id)
         assert [member.product_id for member in members] == [pro.id]
+
+        await session.refresh(pack_link)
+        assert pack_link.deleted_at is not None
+        await session.refresh(shared_link, ["checkout_link_products"])
+        assert shared_link.deleted_at is None
+        assert [p.product_id for p in shared_link.checkout_link_products] == [pro.id]
 
         again = await declarative_config_service.plan(session, auth_subject, config)
         assert (again.removed, again.catalog) == ([], None)

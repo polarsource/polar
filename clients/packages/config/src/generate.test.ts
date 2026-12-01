@@ -500,6 +500,24 @@ test('renders a Slack channel exported without a welcome message', async () => {
   expect(source).not.toContain('.welcome(')
 })
 
+test('renders a custom benefit exported without a note', async () => {
+  const source = await Effect.runPromise(
+    generateConfig({
+      meters: [],
+      benefits: [
+        {
+          type: 'custom',
+          external_id: 'support',
+          description: 'Priority support',
+          properties: {},
+        },
+      ],
+    }),
+  )
+  expect(source).toContain("custom('Priority support')")
+  expect(source).not.toContain('.note(')
+})
+
 test('renders free tiers with free() and included()', async () => {
   const source = await Effect.runPromise(
     generateConfig(

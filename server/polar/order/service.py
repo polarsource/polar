@@ -239,10 +239,10 @@ class ReceiptNotAllocated(OrderError):
 
 
 class OrderNotEligibleForRetry(OrderError):
-    def __init__(self, order: Order, *, status_code: int = 409) -> None:
+    def __init__(self, order: Order) -> None:
         self.order = order
         message = f"Order {order.id} is not eligible for payment retry."
-        super().__init__(message, status_code)
+        super().__init__(message, 409)
 
 
 class NoPendingBillingEntries(OrderError):

@@ -20,7 +20,7 @@ import {
   type AcceptedLocale,
   type TranslationKey,
 } from '@polar-sh/i18n'
-import Markdown from 'markdown-to-jsx'
+import Markdown from 'markdown-to-jsx/react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DownloadablesBenefitGrant from './Downloadables/DownloadablesBenefitGrant'

@@ -119,23 +119,19 @@ export const entries = (
             removal.external_id === entry.external_id,
         ),
     )
-    .map(
-      (entry): AppliedEntry => ({
-        section: SECTIONS[entry.resource],
-        id: entry.external_id,
-        action: entry.action,
-        diff: entry.diff ?? [],
-      }),
-    ),
-  ...removed.map(
-    (removal): AppliedEntry => ({
-      section: SECTIONS[removal.resource],
-      id: removal.external_id,
-      action: 'removed',
-      reason: removal.reason,
-      diff: [],
-    }),
-  ),
+    .map((entry): AppliedEntry => ({
+      section: SECTIONS[entry.resource],
+      id: entry.external_id,
+      action: entry.action,
+      diff: entry.diff ?? [],
+    })),
+  ...removed.map((removal): AppliedEntry => ({
+    section: SECTIONS[removal.resource],
+    id: removal.external_id,
+    action: 'removed',
+    reason: removal.reason,
+    diff: [],
+  })),
 ]
 
 const OrganizationCurrency = Schema.Struct({

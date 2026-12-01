@@ -1,8 +1,7 @@
-import react from '@vitejs/plugin-react'
+import babel from '@rolldown/plugin-babel'
+import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { defineConfig } from 'vitest/config'
-
-const reactCompilerBabelPlugin = ['babel-plugin-react-compiler', {}]
 
 const stylexBabelPlugin = [
   '@stylexjs/babel-plugin',
@@ -52,12 +51,10 @@ const serverProject = {
 const project = (name: string, compiled: boolean) => ({
   plugins: [
     tsconfigPaths({ projects: ['tsconfig.json'] }),
-    react({
-      babel: {
-        plugins: compiled
-          ? [reactCompilerBabelPlugin, stylexBabelPlugin]
-          : [stylexBabelPlugin],
-      },
+    react(),
+    babel({
+      presets: compiled ? [reactCompilerPreset()] : [],
+      plugins: [stylexBabelPlugin],
     }),
   ],
   test: {

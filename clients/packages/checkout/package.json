@@ -83,12 +83,14 @@
     }
   },
   "devDependencies": {
+    "@babel/core": "catalog:",
     "@polar-sh/typescript-config": "workspace:*",
     "@radix-ui/react-checkbox": "catalog:",
     "@radix-ui/react-select": "catalog:",
+    "@rolldown/plugin-babel": "catalog:",
     "@stripe/react-stripe-js": "catalog:",
     "@stripe/stripe-js": "catalog:",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "catalog:",
     "@types/node": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/react": "catalog:",

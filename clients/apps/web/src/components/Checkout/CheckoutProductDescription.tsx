@@ -3,7 +3,7 @@
 import { Modal } from '@polar-sh/orbit'
 import { markdownOptions } from '@/utils/markdown'
 import { AcceptedLocale, useTranslations } from '@polar-sh/i18n'
-import Markdown from 'markdown-to-jsx'
+import Markdown from 'markdown-to-jsx/react'
 import { useEffect, useRef, useState } from 'react'
 
 const proseClassName =

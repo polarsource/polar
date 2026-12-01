@@ -1,4 +1,23 @@
-import type { ErrorEvent } from '@sentry/nextjs'
+import type { BrowserOptions, ErrorEvent } from '@sentry/nextjs'
+
+const DENIED_KEYS = ['forwarded', '-ip', 'remote-', 'via', '-user']
+
+// Sentry 11 collects cookies, bodies, user info and GenAI payloads unless told
+// otherwise. This is the documented v10 default, which is what we had before.
+export const dataCollection: BrowserOptions['dataCollection'] = {
+  userInfo: false,
+  cookies: false,
+  httpHeaders: {
+    request: { deny: DENIED_KEYS },
+    response: { deny: DENIED_KEYS },
+  },
+  httpBodies: [],
+  urlQueryParams: { deny: DENIED_KEYS },
+  genAI: { inputs: false, outputs: false },
+  databaseQueryData: false,
+  queues: false,
+  graphQL: { document: false, variables: false },
+}
 
 const INJECTED_SCRIPTS = [
   /^app:\/\/\/executors\//,

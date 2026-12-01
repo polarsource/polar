@@ -196,14 +196,12 @@ export const detectPlugin = (
         problem: `${spec.name} did not respond within ${LIST_TIMEOUT / 60_000} minutes.`,
       }),
     ),
-    Effect.orElseSucceed(
-      (): ClientStatus => ({
-        ...base,
-        detected: true,
-        installed: false,
-        problem: `Update ${spec.name} to a version with plugin support.`,
-      }),
-    ),
+    Effect.orElseSucceed((): ClientStatus => ({
+      ...base,
+      detected: true,
+      installed: false,
+      problem: `Update ${spec.name} to a version with plugin support.`,
+    })),
   )
 }
 

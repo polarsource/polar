@@ -33,11 +33,9 @@ export const run: Run = (command, cwd) =>
     ])
     return { ok: code === 0, stdout, stderr }
   }).pipe(
-    Effect.orElseSucceed(
-      (): Ran => ({
-        ok: false,
-        stdout: '',
-        stderr: `Could not run ${command[0]}`,
-      }),
-    ),
+    Effect.orElseSucceed((): Ran => ({
+      ok: false,
+      stdout: '',
+      stderr: `Could not run ${command[0]}`,
+    })),
   )

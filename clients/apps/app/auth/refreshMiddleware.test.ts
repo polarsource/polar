@@ -52,6 +52,7 @@ const middlewareOptions = {
   parseAs: 'json' as const,
   querySerializer: () => '',
   bodySerializer: () => '',
+  pathSerializer: () => '',
   fetch: jest.fn() as jest.MockedFunction<typeof fetch>,
 }
 

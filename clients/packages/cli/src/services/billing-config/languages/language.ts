@@ -105,7 +105,7 @@ export const exists = (fs: FileSystem.FileSystem, path: string) =>
 
 export const ancestors = (from: string) => {
   const directories = [from]
-  for (let parent = dirname(from); parent !== directories.at(-1); ) {
+  for (let parent = dirname(from); parent !== directories.at(-1);) {
     directories.push(parent)
     parent = dirname(parent)
   }

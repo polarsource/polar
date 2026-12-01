@@ -131,7 +131,7 @@ const SelectItem = ({
     )}
     {...props}
   >
-    <span className="inset-s-2 absolute flex h-3.5 w-3.5 items-center justify-center">
+    <span className="absolute inset-s-2 flex h-3.5 w-3.5 items-center justify-center">
       <SelectPrimitive.ItemIndicator>
         <CheckIcon className="h-4 w-4" />
       </SelectPrimitive.ItemIndicator>
@@ -184,7 +184,7 @@ const NativeSelect = ({
       )}
       {children}
     </select>
-    <ChevronDownIcon className="peer-data-placeholder:text-muted-foreground inset-e-3.25 pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-black opacity-50 dark:text-white" />
+    <ChevronDownIcon className="peer-data-placeholder:text-muted-foreground pointer-events-none absolute inset-e-3.25 top-1/2 h-4 w-4 -translate-y-1/2 text-black opacity-50 dark:text-white" />
   </div>
 )
 

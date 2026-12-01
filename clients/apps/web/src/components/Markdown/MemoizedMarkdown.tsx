@@ -1,4 +1,4 @@
-import Markdown from 'markdown-to-jsx'
+import Markdown from 'markdown-to-jsx/react'
 import { memo } from 'react'
 
 import { markdownOptions } from '@/utils/markdown'

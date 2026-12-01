@@ -15,9 +15,9 @@ import contextlib
 import contextvars
 import functools
 import json
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 import boto3
 from botocore.config import Config
@@ -30,8 +30,8 @@ from jwt import PyJWK
 from polar.config import settings
 from polar.kit.jwk import load_jwks
 
-RS256 = "RS256"
-ES256 = "ES256"
+RS256: Final = "RS256"
+ES256: Final = "ES256"
 
 
 class Signer(Protocol):
@@ -55,6 +55,7 @@ class SigningKeys:
     current: Signer
     published: tuple[Signer, ...]
     verification_keys: dict[str, PyJWK]
+    signers_by_algorithm: dict[str, Signer]
 
 
 _signing_keys = contextvars.ContextVar[SigningKeys | None]("signing_keys", default=None)
@@ -175,9 +176,25 @@ def _get_configured_signers(current: Signer) -> Iterator[Signer]:
             yield _kms_signer(key_id)
 
 
+def _signers_by_algorithm(
+    current: Signer, published: Iterable[Signer]
+) -> dict[str, Signer]:
+    published_by_kid = {signer.kid: signer for signer in published}
+    signers: dict[str, Signer] = {}
+    # Terraform sends signing-enabled generations newest first.
+    for key_id in settings.AWS_JWKS_KMS_SIGNING_KEY_IDS:
+        if signer := published_by_kid.get(key_id.rsplit("/", 1)[-1]):
+            signers.setdefault(signer.algorithm, signer)
+    signers.setdefault(current.algorithm, current)
+    return signers
+
+
 def load_signing_keys() -> SigningKeys:
     current = _get_configured_signer()
     published = tuple(_get_configured_signers(current))
+    signers_by_algorithm = _signers_by_algorithm(current, published)
+    if RS256 not in signers_by_algorithm:
+        raise RuntimeError("An RS256 signing key is required for OIDC ID tokens")
     return SigningKeys(
         current=current,
         published=published,
@@ -185,12 +202,21 @@ def load_signing_keys() -> SigningKeys:
             signer.kid: PyJWK(signer.public_jwk(), algorithm=signer.algorithm)
             for signer in published
         },
+        signers_by_algorithm=signers_by_algorithm,
     )
 
 
 def get_signer() -> Signer:
     keys = _signing_keys.get()
     return keys.current if keys is not None else _get_configured_signer()
+
+
+def get_signers_by_algorithm() -> dict[str, Signer]:
+    keys = _signing_keys.get()
+    if keys is not None:
+        return keys.signers_by_algorithm
+    current = _get_configured_signer()
+    return _signers_by_algorithm(current, _get_configured_signers(current))
 
 
 def get_published_signers() -> Iterator[Signer]:

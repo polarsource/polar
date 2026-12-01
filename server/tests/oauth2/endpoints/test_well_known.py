@@ -42,15 +42,21 @@ async def test_authorization_server_metadata(client: AsyncClient, path: str) -> 
 
 
 @pytest.mark.anyio
-async def test_authorization_server_metadata_with_es256_signer(
+async def test_authorization_server_metadata_with_both_signers(
     client: AsyncClient, mocker: MockerFixture
 ) -> None:
-    mocker.patch("polar.oauth2.metadata.get_signer").return_value.algorithm = "ES256"
+    mocker.patch(
+        "polar.oauth2.metadata.get_signers_by_algorithm",
+        return_value={"ES256": mocker.sentinel.es256, "RS256": mocker.sentinel.rs256},
+    )
 
     response = await client.get("/.well-known/openid-configuration")
 
     assert response.status_code == 200
-    assert response.json()["id_token_signing_alg_values_supported"] == ["ES256"]
+    assert response.json()["id_token_signing_alg_values_supported"] == [
+        "RS256",
+        "ES256",
+    ]
 
 
 @pytest.mark.anyio

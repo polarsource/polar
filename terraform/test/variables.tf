@@ -114,12 +114,6 @@ variable "backend_logo_dev_publishable_key" {
   sensitive   = true
 }
 
-variable "backend_secret" {
-  description = "Backend Secret for the test Vercel service"
-  type        = string
-  sensitive   = true
-}
-
 variable "backend_sentry_dsn" {
   description = "Sentry DSN for production"
   type        = string

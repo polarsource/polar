@@ -6,6 +6,7 @@ import { BunServices } from '@effect/platform-bun'
 import { Effect, FileSystem, Layer } from 'effect'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
+import type { CatalogOptions } from '@/services/billing-config/api'
 import { plan } from '@/services/billing-config/plan'
 import { loader } from '@/services/billing-config/load'
 import { authenticatedClient } from '@/services/client'
@@ -35,7 +36,7 @@ const source = [
 
 let api: ReturnType<typeof fakeHttp>
 
-const run = (file: string) =>
+const run = (file: string, options: CatalogOptions = {}) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const clients = {
@@ -44,7 +45,7 @@ const run = (file: string) =>
         local: yield* authenticatedClient('local'),
       }
       const config = yield* loader(yield* FileSystem.FileSystem)(file)
-      return yield* plan(clients)(config, acme)
+      return yield* plan(clients)(config, acme, options)
     }).pipe(
       Effect.provide(Layer.mergeAll(BunServices.layer, api.layer)),
       Effect.provideService(Auth, fakeAuth({ environment: 'sandbox' }).auth),
@@ -428,5 +429,200 @@ describe('plan', () => {
     expect(error.hint).toBe(
       'The token needs the meters:read, organizations:read scopes.',
     )
+  })
+})
+
+describe('plan against the live catalog', () => {
+  const catalog = JSON.stringify(
+    {
+      meters: [{ external_id: 'tool-calls', name: 'Tool calls' }],
+      custom_fields: [{ slug: 'company', name: 'Company' }],
+      benefits: [
+        {
+          external_id: 'support',
+          description: 'Support',
+          properties: { meter: 'tool-calls', units: 10 },
+        },
+      ],
+      products: [
+        { external_id: 'starter', name: 'Starter' },
+        {
+          external_id: 'pro',
+          name: 'Pro',
+          prices: [
+            { amount_type: 'fixed', price_currency: 'usd', price_amount: 2500 },
+          ],
+        },
+        { external_id: 'team', name: 'Team' },
+      ],
+    },
+    null,
+    2,
+  )
+
+  const lookupUrl = (section: string, externalId: string) =>
+    `https://sandbox-api.polar.sh/v1/${section}/?organization_id=org-1&catalog_status=live&limit=100&external_id=${externalId}`
+
+  const prices = (amount: number) => [
+    { amount_type: 'fixed', price_currency: 'usd', price_amount: amount },
+  ]
+
+  const planned = {
+    changes: [
+      {
+        resource: 'meter',
+        external_id: 'tool-calls',
+        action: 'updated',
+        diff: [{ field: 'name', before: 'Tool', after: 'Tool calls' }],
+      },
+      {
+        resource: 'custom_field',
+        external_id: 'company',
+        action: 'updated',
+        diff: [{ field: 'name', before: 'Firm', after: 'Company' }],
+      },
+      {
+        resource: 'benefit',
+        external_id: 'support',
+        action: 'updated',
+        diff: [
+          {
+            field: 'properties',
+            before: { meter: 'tool-calls', units: 10 },
+            after: { meter: 'tool-calls', units: 10 },
+          },
+        ],
+      },
+      { resource: 'product', external_id: 'starter', action: 'created' },
+      {
+        resource: 'product',
+        external_id: 'pro',
+        action: 'updated',
+        diff: [
+          { field: 'prices', before: prices(2000), after: prices(2500) },
+          { field: 'name', before: 'Pro plan', after: 'Pro' },
+        ],
+      },
+      { resource: 'product', external_id: 'team', action: 'unchanged' },
+    ],
+    issues: [],
+  }
+
+  beforeEach(() => {
+    api.routes[`POST ${planUrl}`] = Response.json(planned)
+  })
+
+  const liveIds = (ids: Record<string, string>) => {
+    for (const [key, id] of Object.entries(ids)) {
+      const [section = '', externalId = ''] = key.split('.')
+      api.routes[`GET ${lookupUrl(section, externalId)}`] = Response.json({
+        items: [{ id, external_id: externalId }],
+      })
+    }
+  }
+
+  test('warns that publishing gives each changed product, benefit and meter a new ID', async () => {
+    liveIds({
+      'meters.tool-calls': 'b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e01',
+      'benefits.support': 'b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e02',
+      'products.pro': 'b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e03',
+    })
+
+    const { issues } = await run(await write(catalog))
+
+    expect(issues).toEqual([
+      {
+        severity: 'warning',
+        code: 'new_version_id',
+        path: 'meters.tool-calls',
+        message:
+          'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID reads the old meter. With API version 2027-01, use the external ID "tool-calls" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e01.',
+        got: undefined,
+        cause: 'name changed',
+        location: { line: 5, column: 15, length: 12 },
+      },
+      {
+        severity: 'warning',
+        code: 'new_version_id',
+        path: 'benefits.support',
+        message:
+          'Publishing gives benefits.support a new ID. Customers who already have it keep the current ID and new customers get the new one, so code that checks for the current ID misses them. With API version 2027-01, use the external ID "support" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e02.',
+        got: undefined,
+        cause: 'uses meter tool-calls, which changed',
+        location: { line: 19, column: 18, length: 12 },
+      },
+      {
+        severity: 'warning',
+        code: 'new_version_id',
+        path: 'products.pro',
+        message:
+          'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". With API version 2027-01, use the external ID "pro" instead of b4e3c1f2-0d0e-4a52-9a4f-6f3c2c1d0e03.',
+        got: undefined,
+        cause: 'price and 1 more field changed',
+        location: { line: 36, column: 27, length: 4 },
+      },
+    ])
+  })
+
+  test('looks up the current IDs with the API version that filters by external ID', async () => {
+    liveIds({
+      'meters.tool-calls': 'm-1',
+      'benefits.support': 'b-1',
+      'products.pro': 'p-1',
+    })
+
+    await run(await write(catalog))
+
+    const lookups = api.requests.filter(({ method }) => method === 'GET')
+    expect(lookups.map(({ url }) => url).toSorted()).toEqual(
+      [
+        lookupUrl('benefits', 'support'),
+        lookupUrl('meters', 'tool-calls'),
+        lookupUrl('products', 'pro'),
+      ].toSorted(),
+    )
+    expect(
+      lookups.map((request) => request.headers.get('Polar-Version')),
+    ).toEqual(['2027-01', '2027-01', '2027-01'])
+  })
+
+  test('ignores rows for other external IDs', async () => {
+    liveIds({ 'meters.tool-calls': 'm-1', 'benefits.support': 'b-1' })
+    api.routes[`GET ${lookupUrl('products', 'pro')}`] = Response.json({
+      items: [{ id: 'p-other', external_id: 'starter' }],
+    })
+
+    const { issues } = await run(await write(catalog))
+
+    expect(issues.find(({ path }) => path === 'products.pro')?.message).toBe(
+      'Publishing gives products.pro a new ID. Code that stores its current ID stops working: a checkout with it fails with "Product is no longer sold". With API version 2027-01, use the external ID "pro" instead.',
+    )
+  })
+
+  test('leaves the current ID out when the lookup fails', async () => {
+    api.routes[`GET ${lookupUrl('meters', 'tool-calls')}`] = new Response(
+      null,
+      { status: 500 },
+    )
+    liveIds({ 'benefits.support': 'b-1', 'products.pro': 'p-1' })
+
+    const { issues } = await run(await write(catalog))
+
+    expect(issues.map(({ message }) => message)).toEqual([
+      'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID reads the old meter. With API version 2027-01, use the external ID "tool-calls" instead.',
+      expect.stringContaining('instead of b-1.'),
+      expect.stringContaining('instead of p-1.'),
+    ])
+  })
+
+  test('does not warn when planning against a draft', async () => {
+    api.routes[`POST ${planUrl}?catalog_id=cat-draft`] = Response.json(planned)
+
+    const { issues } = await run(await write(catalog), {
+      catalogId: 'cat-draft',
+    })
+
+    expect(issues).toEqual([])
+    expect(api.urls()).toEqual([`${planUrl}?catalog_id=cat-draft`])
   })
 })

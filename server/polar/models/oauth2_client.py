@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 from polar.kit.crypto import get_token_hash, get_token_hash_candidates
 from polar.kit.db.models import RateLimitGroupMixin, RecordModel
 from polar.kit.encryption import EncryptedString, EncryptedStringType
+from polar.kit.signer import RS256
 from polar.oauth2.sub_type import SubType
 
 if TYPE_CHECKING:
@@ -76,6 +77,10 @@ class OAuth2Client(RateLimitGroupMixin, RecordModel, OAuth2ClientMixin):
             return SubType(self.client_metadata["default_sub_type"])
         except KeyError:
             return SubType.user
+
+    @property
+    def id_token_signed_response_alg(self) -> str:
+        return self.client_metadata.get("id_token_signed_response_alg") or RS256
 
     @property
     def client_info(self) -> dict[str, Any]:

@@ -38,6 +38,18 @@ updates:
         dependency-type: "development"
         patterns:
           - "*"
+  - package-ecosystem: "docker"
+    directory: "/.github/tinybird-test-image"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+  - package-ecosystem: "uv"
+    directory: "/.github/tinybird-test-image"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
   - package-ecosystem: "uv"
     directory: "/lambda/image-resizer"
     schedule:
@@ -50,6 +62,36 @@ updates:
         patterns:
           - "*"
       image-resizer-development:
+        dependency-type: "development"
+        patterns:
+          - "*"
+  - package-ecosystem: "uv"
+    directory: "/lambda/planetscale-audit-log"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      planetscale-audit-log-production:
+        dependency-type: "production"
+        patterns:
+          - "*"
+      planetscale-audit-log-development:
+        dependency-type: "development"
+        patterns:
+          - "*"
+  - package-ecosystem: "uv"
+    directory: "/lambda/render-audit-log"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      render-audit-log-production:
+        dependency-type: "production"
+        patterns:
+          - "*"
+      render-audit-log-development:
         dependency-type: "development"
         patterns:
           - "*"

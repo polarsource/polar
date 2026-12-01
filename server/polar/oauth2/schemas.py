@@ -21,6 +21,7 @@ from polar.auth.scope import (
     scope_to_list,
 )
 from polar.kit.schemas import Schema, TimestampedSchema
+from polar.kit.signer import ES256, RS256
 
 from .sub_type import SubType
 
@@ -52,6 +53,11 @@ class OAuth2ClientConfiguration(Schema):
         "refresh_token",
     ]
     response_types: list[Literal["code"]] = ["code"]
+    id_token_signed_response_alg: str = Field(
+        default_factory=lambda: RS256,
+        description="Signing algorithm for ID tokens. Defaults to RS256.",
+        json_schema_extra={"enum": [RS256, ES256]},
+    )
     scope: str = " ".join(DEFAULT_CLIENT_SCOPES)
     client_name: str
     client_uri: str | None = None
@@ -69,6 +75,9 @@ class OAuth2Client(TimestampedSchema, OAuth2ClientConfiguration):
     client_id: str
     client_id_issued_at: int
     client_secret_expires_at: int
+    id_token_signed_response_alg: Literal["RS256", "ES256"] = Field(
+        description="Signing algorithm for ID tokens."
+    )
 
 
 class OAuth2ClientPublic(TimestampedSchema):

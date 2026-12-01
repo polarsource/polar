@@ -1,4 +1,3 @@
-import asyncio
 from typing import Any
 
 from fastapi import Depends, Request
@@ -15,9 +14,7 @@ router = APIRouter(prefix="/.well-known", tags=["well_known"], include_in_schema
 
 @router.get("/jwks.json", name="well_known.jwks")
 async def well_known_jwks() -> dict[str, Any]:
-    signers = get_published_signers()
-    keys = await asyncio.to_thread(lambda: [signer.public_jwk() for signer in signers])
-    return {"keys": keys}
+    return {"keys": [signer.public_jwk() for signer in get_published_signers()]}
 
 
 @router.get("/oauth-authorization-server", name="well_known.oauth_authorization_server")

@@ -2,6 +2,7 @@ import { CustomerPortalSettings } from '@/components/CustomerPortal/CustomerPort
 import { getServerSideAPI } from '@/utils/client/serverside'
 import {
   getOrganizationOrNotFound,
+  getPortalSignInURL,
   hasBillingPermission,
 } from '@/utils/customerPortal'
 import type { Metadata } from 'next'
@@ -76,9 +77,7 @@ export default async function Page(props: {
   )
 
   if (customerResponse.status === 401) {
-    redirect(
-      `/${organization.slug}/portal/request?${new URLSearchParams(searchParams)}`,
-    )
+    redirect(getPortalSignInURL(organization.slug, 'settings', searchParams))
   }
 
   const { data: authenticatedUser } = await api.GET(

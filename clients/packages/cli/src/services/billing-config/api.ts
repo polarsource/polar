@@ -18,6 +18,7 @@ import {
 import { apiUrl, describeApiFailure, withOrganization } from '@/services/api'
 import type { ApiClient } from '@/services/client'
 import { isSet, record } from '@/utils/billing-config/describe'
+import { versionKey } from '@/utils/billing-config/versions'
 
 export type Clients = Record<PolarEnvironment, ApiClient>
 
@@ -215,6 +216,85 @@ export const eventNames = (
     )
   }).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
 
+const ExternalIds = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      external_id: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ),
+})
+
+const EXTERNAL_IDS_PER_PAGE = 100
+
+// The external_id and catalog_status filters exist from API version 2027-01 on; older versions ignore them
+const liveIdsPage = (
+  clients: Clients,
+  organization: ActiveOrganization,
+  section: string,
+  externalIds: ReadonlyArray<string>,
+) =>
+  Effect.gen(function* () {
+    const request = HttpClientRequest.get(
+      yield* apiUrl(organization.environment, `/${section}/`),
+      {
+        headers: { 'Polar-Version': '2027-01' },
+        urlParams: [
+          ['organization_id', organization.id],
+          ['catalog_status', 'live'],
+          ['limit', EXTERNAL_IDS_PER_PAGE],
+          ...externalIds.map((id) => ['external_id', id] as const),
+        ],
+      },
+    )
+    const response = yield* clients[organization.environment].execute(request)
+    const { items } =
+      yield* HttpClientResponse.schemaBodyJson(ExternalIds)(response)
+    return items.flatMap(({ id, external_id }) =>
+      external_id && externalIds.includes(external_id)
+        ? [[versionKey({ section, id: external_id }), id] as const]
+        : [],
+    )
+  }).pipe(
+    Effect.orElseSucceed((): ReadonlyArray<readonly [string, string]> => []),
+  )
+
+const externalIdPages = (
+  wanted: ReadonlyArray<Pick<AppliedEntry, 'section' | 'id'>>,
+) => {
+  const sections = new Map<string, ReadonlyArray<string>>()
+  for (const { section, id } of wanted) {
+    sections.set(section, [...(sections.get(section) ?? []), id])
+  }
+  return [...sections].flatMap(([section, ids]) =>
+    Array.from(
+      { length: Math.ceil(ids.length / EXTERNAL_IDS_PER_PAGE) },
+      (_, page) => ({
+        section,
+        externalIds: ids.slice(
+          page * EXTERNAL_IDS_PER_PAGE,
+          (page + 1) * EXTERNAL_IDS_PER_PAGE,
+        ),
+      }),
+    ),
+  )
+}
+
+export const currentIds = (
+  clients: Clients,
+  organization: ActiveOrganization,
+  wanted: ReadonlyArray<Pick<AppliedEntry, 'section' | 'id'>>,
+) =>
+  Effect.gen(function* () {
+    const found = yield* Effect.forEach(
+      externalIdPages(wanted),
+      ({ section, externalIds }) =>
+        liveIdsPage(clients, organization, section, externalIds),
+      { concurrency: 3 },
+    )
+    return new Map(found.flat())
+  })
+
 // A planned price without a currency is shown in the organization's default one
 export const withDefaultCurrency = (
   clients: Clients,
@@ -268,7 +348,7 @@ export const requiredScopes = (
 }
 
 export const importCatalogHint = (organization: ActiveOrganization) =>
-  `Move your config file aside and run polar config init to import ${organization.name}'s catalog into a new file, then bring your changes over.`
+  `Move your config file aside and run polar config init --org ${organization.id} to import ${organization.name}'s catalog into a new file, then bring your changes over.`
 
 export const unexpected = (
   response: HttpClientResponse.HttpClientResponse,
@@ -286,7 +366,7 @@ export const unexpected = (
     if (response.status === 403 && error === 'ConfigAsCodeNotEnabled') {
       return yield* new BillingConfigError({
         message: `Config is not enabled for ${organization.name}`,
-        hint: importCatalogHint(organization),
+        hint: `Run polar config init --org ${organization.id} to turn it on. If the organization already has a catalog, move your config file aside and run init again to import it.`,
       })
     }
     if (response.status === 403) {

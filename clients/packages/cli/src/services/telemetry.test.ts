@@ -726,6 +726,27 @@ describe('command details', () => {
     })
   })
 
+  test('redacts free text a command reported, in strings and in lists', async () => {
+    const { record, events } = telemetry(undefined, 'release', {
+      hidden: new Set(['Acme Inc']),
+      usage: {
+        config_status: 'conflict',
+        setup_failed: ['codex'],
+        setup_failure_reasons: [
+          'codex: could not write /Users/alice/.codex/config.toml for Acme Inc',
+        ],
+      },
+    })
+    await record()
+    expect(events[0]!.properties).toMatchObject({
+      config_status: 'conflict',
+      setup_failed: ['codex'],
+      setup_failure_reasons: [
+        'codex: could not write <redacted> for <organization>',
+      ],
+    })
+  })
+
   test('redacts the error message once, as the event is built', async () => {
     const { record, events } = telemetry(undefined, 'release', {
       hidden: new Set(['Acme Inc']),

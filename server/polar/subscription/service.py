@@ -277,16 +277,6 @@ class NotTrialEndedSubscription(SubscriptionError):
         super().__init__(message, 409)
 
 
-class MissingBillingDetails(SubscriptionError):
-    def __init__(self, subscription: Subscription) -> None:
-        self.subscription = subscription
-        message = (
-            "Add a payment method and a complete billing address "
-            "before reactivating this subscription."
-        )
-        super().__init__(message, 409)
-
-
 class CannotReinstateSubscription(SubscriptionError):
     def __init__(self, subscription: Subscription) -> None:
         self.subscription = subscription
@@ -820,6 +810,15 @@ class SubscriptionService:
                     "type": "value_error",
                     "loc": ("body", product_loc),
                     "msg": "Product does not exist.",
+                    "input": product_input,
+                }
+            )
+        elif not product.is_current:
+            errors.append(
+                {
+                    "type": "value_error",
+                    "loc": ("body", product_loc),
+                    "msg": "Product is no longer sold. Use the current version.",
                     "input": product_input,
                 }
             )
@@ -2238,21 +2237,6 @@ class SubscriptionService:
                 ]
             )
 
-        # Unit → non-unit plan changes are not yet supported.
-        old_has_unit_prices = any(is_unit_price(p) for p in subscription.prices)
-        new_has_unit_prices = any(is_unit_price(p) for p in currency_prices)
-        if old_has_unit_prices and not new_has_unit_prices:
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "value_error",
-                        "loc": ("body", loc),
-                        "msg": "Can't switch from a unit-based to a non-unit-based product.",
-                        "input": input_value,
-                    }
-                ]
-            )
-
         return product, currency_prices
 
     async def validate_units_change(
@@ -3308,31 +3292,19 @@ class SubscriptionService:
         ctx: SubscriptionUpdateContext,
         subscription: Subscription,
         *,
-        order: Order | None = None,
+        order: Order,
     ) -> Subscription:
-        """Start the first paid period, reusing the settled order when supplied."""
+        """Start the first paid period from the settled reactivation order."""
         if subscription.status != SubscriptionStatus.trial_ended:
             raise NotTrialEndedSubscription(subscription)
 
-        if order is None:
-            if not subscription.organization.can_renew_subscriptions:
-                raise PaymentNotReady(
-                    "Organization is not ready to renew subscriptions"
-                )
-
-            if not self._has_payment_method(
-                subscription
-            ) or not self._has_complete_billing_address(subscription):
-                raise MissingBillingDetails(subscription)
-
         now = utc_now()
-        if order is not None:
-            if subscription.discount_id != order.discount_id:
-                subscription.discount = order.discount
-                subscription.discount_applied_at = (
-                    now if order.discount is not None else None
-                )
-            subscription.update_net_amount_from(order)
+        if subscription.discount_id != order.discount_id:
+            subscription.discount = order.discount
+            subscription.discount_applied_at = (
+                now if order.discount is not None else None
+            )
+        subscription.update_net_amount_from(order)
 
         subscription.status = SubscriptionStatus.active
         subscription.ends_at = None
@@ -3342,14 +3314,6 @@ class SubscriptionService:
         await billing_interval_service.record_subscription(
             session, subscription, effective_at=now
         )
-
-        if order is None:
-            await self._create_subscription_update_order(
-                session,
-                subscription,
-                OrderBillingReasonInternal.subscription_cycle_after_trial,
-                cutoff=now,
-            )
 
         log.info("subscription.trial_ended.reactivated", id=subscription.id)
         return subscription

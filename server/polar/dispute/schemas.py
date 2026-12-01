@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import Path
-from pydantic import UUID4, Field
+from pydantic import UUID4, AliasChoices, Field
 
 from polar.customer.schemas.customer import CustomerBase
 from polar.exceptions import ResourceNotFound
@@ -118,7 +118,9 @@ class Dispute(DisputeBase):
     evidence_due_by: Annotated[
         datetime | None,
         Field(
-            validation_alias="merchant_evidence_due_by",
+            validation_alias=AliasChoices(
+                "merchant_evidence_due_by", "evidence_due_by"
+            ),
             description=(
                 "Deadline to submit evidence in response to the dispute. "
                 "`None` when no response is required."
@@ -128,7 +130,7 @@ class Dispute(DisputeBase):
     past_due: Annotated[
         bool,
         Field(
-            validation_alias="merchant_past_due",
+            validation_alias=AliasChoices("merchant_past_due", "past_due"),
             description="Whether the evidence submission deadline has passed.",
             examples=[False],
         ),

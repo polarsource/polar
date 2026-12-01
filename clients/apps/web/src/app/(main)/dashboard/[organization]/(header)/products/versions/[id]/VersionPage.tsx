@@ -3,6 +3,7 @@
 import { DraftGlyph } from '@/components/Layout/Dashboard/CatalogHoverCard'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { PublishDraftButton } from '@/components/Products/PublishDraftButton'
+import { DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD } from '@/components/Settings/OrganizationSubscriptionSettings'
 import { useCatalog, useCatalogConfig } from '@/hooks/queries/catalogs'
 import { schemas } from '@polar-sh/client'
 import { Grid, Text } from '@polar-sh/orbit'
@@ -16,14 +17,15 @@ import {
 } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { Fragment } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { PublishedAt } from '../PublishedAt'
-import { VersionDiff } from './VersionDiff'
+import { Expandable, ToggleChevron, VersionDiff } from './VersionDiff'
 import {
   customerEmailSettings,
   customerPortalSettings,
   fieldLabel,
   settingsFields,
+  settingsGroups,
 } from './format'
 import { VersionTitle } from './VersionTitle'
 
@@ -160,16 +162,72 @@ const VersionDetails = ({
   </PanelSection>
 )
 
-const VersionSettings = ({
-  settings,
+type SettingsGroup = ReturnType<typeof settingsGroups>[number]
+
+const SettingsGroupField = ({
+  group: { title, summary, rows },
+  first,
 }: {
-  settings: Record<string, string>
-}) => (
+  group: SettingsGroup
+  first: boolean
+}) => {
+  const [expanded, setExpanded] = useState(false)
+  const panelId = useId()
+  return (
+    <Box
+      flexDirection="column"
+      pt={first ? 'none' : 'l'}
+      borderTopWidth={first ? 0 : 1}
+      borderStyle="solid"
+      borderColor="border-primary"
+    >
+      <button
+        type="button"
+        className="w-full cursor-pointer text-left"
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={() => setExpanded((open) => !open)}
+      >
+        <Box as="span" display="flex" flexDirection="column" rowGap="xs">
+          <Box
+            as="span"
+            display="flex"
+            justifyContent="between"
+            alignItems="center"
+            columnGap="m"
+          >
+            <Text color="muted">{title}</Text>
+            <ToggleChevron expanded={expanded} />
+          </Box>
+          <Text>{summary}</Text>
+        </Box>
+      </button>
+      <Expandable expanded={expanded} id={panelId}>
+        <Box flexDirection="column" pt="s">
+          {rows.map(({ field, label, value }) => (
+            <Box
+              key={field}
+              justifyContent="between"
+              alignItems="baseline"
+              columnGap="l"
+              py="xs"
+            >
+              <Text color="muted">{label}</Text>
+              <Box flexShrink={0} maxWidth="50%" textAlign="right">
+                <Text>{value}</Text>
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      </Expandable>
+    </Box>
+  )
+}
+
+const VersionSettings = ({ groups }: { groups: SettingsGroup[] }) => (
   <PanelSection title="Settings">
-    {Object.entries(settings).map(([field, value], index) => (
-      <Field key={field} label={fieldLabel(field)} first={index === 0}>
-        {value}
-      </Field>
+    {groups.map((group, index) => (
+      <SettingsGroupField key={group.title} group={group} first={index === 0} />
     ))}
   </PanelSection>
 )
@@ -206,7 +264,11 @@ export default function VersionPage({
             currency: organization.default_presentment_currency,
             tax: organization.default_tax_behavior,
           },
-          subscriptions: organization.subscription_settings,
+          subscriptions: {
+            trial_ended_reactivation_period:
+              DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD,
+            ...organization.subscription_settings,
+          },
           customer_portal: customerPortalSettings(
             organization.customer_portal_settings,
           ),
@@ -327,9 +389,11 @@ export default function VersionPage({
             parent={parent}
             versionsPath={versionsPath}
           />
-          {settings ? (
+          {exported ? (
             <div className="animate-in fade-in duration-200 ease-out">
-              <VersionSettings settings={settings} />
+              <VersionSettings
+                groups={settingsGroups(exported.config.settings)}
+              />
             </div>
           ) : null}
         </Box>

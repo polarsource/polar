@@ -9,12 +9,7 @@ from polar.config import settings
 from polar.models import Model
 
 # Columns removed from the models but still in the database until dropped by hand.
-UNMAPPED_COLUMNS: set[tuple[str, str]] = {
-    ("discounts", "external_id"),
-    ("webhook_endpoints", "secret"),
-    ("totp_enrollments", "secret"),
-    ("customer_seats", "invitation_token"),
-}
+UNMAPPED_COLUMNS: set[tuple[str, str]] = {("discounts", "external_id")}
 
 
 def include_object(object, name, type_, reflected, compare_to):
@@ -126,11 +121,13 @@ async def run_migrations_online() -> None:
     if not configuration:
         raise ValueError("No Alembic config found")
 
+    sslmode = settings.postgres_sslmode
     connectable = async_engine_from_config(
         configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
         future=True,
+        connect_args={"ssl": sslmode} if sslmode else {},
     )
 
     async with connectable.connect() as connection:

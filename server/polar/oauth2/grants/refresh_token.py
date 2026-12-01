@@ -6,9 +6,9 @@ import structlog
 from authlib.oauth2.rfc6749.grants import RefreshTokenGrant as _RefreshTokenGrant
 from sqlalchemy import select
 
-from polar.kit.crypto import get_token_hash_candidates
 from polar.models import OAuth2Token, User, UserOrganization
 
+from ..repository import lock_refresh_token, revoke_refresh_token_family
 from ..sub_type import SubType, SubTypeValue
 
 if typing.TYPE_CHECKING:
@@ -24,16 +24,17 @@ class RefreshTokenGrant(_RefreshTokenGrant):
     TOKEN_ENDPOINT_AUTH_METHODS = ["client_secret_basic", "client_secret_post", "none"]
 
     def authenticate_refresh_token(self, refresh_token: str) -> OAuth2Token | None:
-        statement = select(OAuth2Token).where(
-            OAuth2Token.refresh_token.in_(
-                get_token_hash_candidates(refresh_token).values()
-            )
-        )
-        result = self.server.session.execute(statement)
-        token = result.unique().scalar_one_or_none()
-        if token is not None and not typing.cast(bool, token.is_revoked()):
-            return token
-        return None
+        client_id = self.request.client.client_id
+        token = lock_refresh_token(self.server.session, client_id, refresh_token)
+        if token is None:
+            return None
+        if token.is_revoked():
+            if token.refresh_token_family_id is not None:
+                revoke_refresh_token_family(
+                    self.server.session, token.refresh_token_family_id, client_id
+                )
+            return None
+        return token
 
     def authenticate_user(self, refresh_token: OAuth2Token) -> SubTypeValue | None:
         # Migrate legacy organization tokens to user tokens down-scoped to the

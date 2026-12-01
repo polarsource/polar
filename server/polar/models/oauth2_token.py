@@ -30,6 +30,7 @@ class OAuth2Token(RecordModel, OAuth2TokenMixin, SubTypeModelMixin):
     )
 
     client_id: Mapped[str] = mapped_column(String(52), nullable=False)
+    refresh_token_family_id: Mapped[UUID | None] = mapped_column(index=True)
     nonce: Mapped[str | None] = mapped_column(String, index=True, nullable=True)
 
     @declared_attr

@@ -41,6 +41,7 @@ export type {
   Prepared,
 } from '@/services/billing-config/init'
 export type { ResetPending, ResetResult } from '@/services/billing-config/reset'
+export { findDefaultConfig } from '@/services/billing-config/init'
 export {
   languageFor,
   LANGUAGES,

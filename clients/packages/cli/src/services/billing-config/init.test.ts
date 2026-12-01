@@ -24,6 +24,7 @@ import { fakeAuth } from '@/utils/test-utils/services'
 
 const exportUrl = 'https://sandbox-api.polar.sh/v1/config/'
 const initUrl = 'https://sandbox-api.polar.sh/v1/config/init'
+const draftUrl = 'https://sandbox-api.polar.sh/v1/config/draft'
 
 const acme: ActiveOrganization = {
   id: 'org-1',
@@ -33,6 +34,7 @@ const acme: ActiveOrganization = {
 }
 
 const EMPTY = { meters: [], benefits: [], products: [] }
+const PRO = '{"products":[{"external_id":"pro","name":"Pro"}]}'
 
 const exported = (
   config: object = EMPTY,
@@ -62,6 +64,12 @@ beforeEach(async () => {
       enabled = true
       return new Response(null, { status: 204 })
     },
+    [`POST ${draftUrl}`]: () =>
+      Response.json({
+        changes: [
+          { resource: 'product', external_id: 'pro', action: 'created' },
+        ],
+      }),
   })
   directory = await realpath(await mkdtemp(join(tmpdir(), 'polar-init-')))
   cwd = process.cwd()
@@ -91,6 +99,7 @@ const run = (
           directory,
           file: undefined,
           format: undefined,
+          org: undefined,
           ...target,
         },
         name,
@@ -121,6 +130,7 @@ describe('init', () => {
     const result = await run()
 
     expect(result).toEqual({
+      status: 'written',
       file: 'polar.config.ts',
       format: 'ts',
       imported: { meters: 0, benefits: 0, products: 0 },
@@ -167,11 +177,18 @@ describe('init', () => {
     await expect(read('polar.config.json')).rejects.toThrow()
   })
 
-  test('writes nothing when the organization has benefits or products config cannot manage', async () => {
-    const detail =
-      'Config can only manage feature flag and meter credit benefits, and products with fixed, metered, seat-based or unit-based prices. Unsupported: benefit Priority support, product Tip jar.'
+  test.each([
+    [
+      'ConfigUnsupportedResources',
+      'Config can only manage feature flag and meter credit benefits, and products with fixed, metered, seat-based or unit-based prices. Unsupported: benefit Priority support, product Tip jar.',
+    ],
+    [
+      'ConfigTooManyResources',
+      'This organization has 130 products. A config holds at most 100 products. Remove or archive the ones you no longer use, then try again.',
+    ],
+  ])('writes nothing when the server refuses with %s', async (name, detail) => {
     api.routes[`GET ${exportUrl}`] = Response.json(
-      { error: 'ConfigUnsupportedResources', detail },
+      { error: name, detail },
       { status: 409 },
     )
 
@@ -198,6 +215,7 @@ describe('init', () => {
     const result = await run()
 
     expect(result).toEqual({
+      status: 'written',
       file: 'polar.config.json',
       format: 'json',
       imported: { meters: 0, benefits: 0, products: 0 },
@@ -322,26 +340,134 @@ describe('init', () => {
     expect((await run({ format: 'json' })).file).toBe('polar.config.json')
   })
 
-  test('refuses when the directory already has a config file', async () => {
-    await writeFile(join(directory, 'polar.json'), '{}')
+  test('keeps an existing config file, enables config and saves the file as the draft', async () => {
+    await writeFile(join(directory, 'polar.json'), PRO)
+
+    const result = await run()
+
+    expect(result).toMatchObject({
+      status: 'kept',
+      file: 'polar.json',
+      format: 'json',
+      already_enabled: false,
+      drafted: [{ section: 'products', id: 'pro', action: 'created' }],
+    })
+    expect(await read('polar.json')).toBe(PRO)
+    expect(api.urls()).toEqual([exportUrl, initUrl, draftUrl])
+    expect(await api.requests.at(-1)?.json()).toEqual(JSON.parse(PRO))
+  })
+
+  test('refuses an existing config file when config is already on', async () => {
+    await writeFile(join(directory, 'billing.json'), PRO)
+    api.routes[`GET ${exportUrl}`] = () => exported(EMPTY, [], true)
+
+    const error = await failure(run({ file: 'billing.json' }))
+
+    expect(error.message).toBe(
+      'billing.json already exists and config is already on for Acme',
+    )
+    expect(error.hint).toBe(
+      'Run polar config draft billing.json to save billing.json to the draft.',
+    )
+    expect(api.urls()).toEqual([exportUrl])
+  })
+
+  test('does not enable config when the kept file cannot be read', async () => {
+    await writeFile(join(directory, 'polar.json'), '{ broken')
+
+    await failure(run())
+
+    expect(api.urls()).toEqual([exportUrl])
+  })
+
+  test('says config is on when the draft rejects the kept file', async () => {
+    await writeFile(join(directory, 'polar.json'), PRO)
+    api.routes[`POST ${draftUrl}`] = () =>
+      Response.json(
+        { detail: [{ loc: ['body', 'products', 0], msg: 'bad', type: 'x' }] },
+        { status: 422 },
+      )
 
     const error = await failure(run())
 
-    expect(error.message).toBe('polar.json already exists')
-    expect(error.hint).toBe(
-      "Move your config file aside and run polar config init to import Acme's catalog into a new file, then bring your changes over.",
+    expect(error.message).toBe(
+      'Config is on for Acme, but polar.json was not saved to the draft',
     )
-    expect(api.requests).toHaveLength(0)
+    expect(error.hint).toBe(
+      'Run polar config validate to see what to fix, then polar config draft.',
+    )
+    expect(api.urls()).toEqual([exportUrl, initUrl, draftUrl])
   })
 
-  test('refuses to overwrite the given file', async () => {
-    await writeFile(join(directory, 'polar.config.ts'), 'keep')
+  test('names the file and organization in the commands it suggests', async () => {
+    await writeFile(join(directory, 'billing.json'), PRO)
+    api.routes[`POST ${draftUrl}`] = () =>
+      Response.json(
+        { detail: [{ loc: ['body', 'products', 0], msg: 'bad', type: 'x' }] },
+        { status: 422 },
+      )
 
-    const error = await failure(run({ file: 'polar.config.ts' }))
+    const error = await failure(run({ file: 'billing.json', org: 'org-1' }))
 
-    expect(error.message).toBe('polar.config.ts already exists')
-    expect(await read('polar.config.ts')).toBe('keep')
-    expect(api.requests).toHaveLength(0)
+    expect(error.hint).toBe(
+      'Run polar config validate billing.json --org org-1 to see what to fix, then polar config draft billing.json --org org-1.',
+    )
+  })
+
+  test('refuses an existing config file when the organization already has a catalog', async () => {
+    await writeFile(join(directory, 'polar.json'), '{}')
+    api.routes[`GET ${exportUrl}`] = () =>
+      exported({ ...EMPTY, products: [{}, {}], meters: [{}] })
+
+    const error = await failure(run())
+
+    expect(error.message).toBe(
+      'polar.json already exists and Acme already has 2 products, 1 meter',
+    )
+    expect(error.hint).toBe(
+      "Move your config file aside and run polar config init --org org-1 to import Acme's catalog into a new file, then bring your changes over.",
+    )
+    expect(await read('polar.json')).toBe('{}')
+    expect(api.urls()).toEqual([exportUrl])
+  })
+
+  test('counts resources without an external ID as part of the catalog', async () => {
+    await writeFile(join(directory, 'polar.json'), '{}')
+    api.routes[`GET ${exportUrl}`] = () =>
+      exported(EMPTY, [
+        {
+          resource: 'product',
+          id: 'p1',
+          name: 'Legacy',
+          reason: 'missing_external_id',
+        },
+        {
+          resource: 'meter',
+          id: 'm1',
+          name: 'Old',
+          reason: 'missing_external_id',
+        },
+        { resource: 'product', id: 'p2', name: 'Gone', reason: 'archived' },
+      ])
+
+    const error = await failure(run())
+
+    expect(error.message).toBe(
+      'polar.json already exists and Acme already has 1 product, 1 meter',
+    )
+    expect(api.urls()).toEqual([exportUrl])
+  })
+
+  test('points to validate when the organization with a catalog already uses config', async () => {
+    await writeFile(join(directory, 'polar.json'), '{}')
+    api.routes[`GET ${exportUrl}`] = () =>
+      exported({ ...EMPTY, benefits: [{}] }, [], true)
+
+    const error = await failure(run())
+
+    expect(error.hint).toBe(
+      'Run polar config validate to compare polar.json with Acme.',
+    )
   })
 
   test('suggests updating or JSON when the catalog cannot be written as TypeScript', async () => {
@@ -456,6 +582,8 @@ describe('init', () => {
           { resource: 'product', id: 'p-2', external_id: 'cafe_plan' },
         ],
       })
+      expect(result.status).toBe('written')
+      if (result.status !== 'written') return
       expect(result.imported).toEqual({ meters: 0, benefits: 0, products: 3 })
       expect(result.keyed.map(({ external_id }) => external_id)).toEqual([
         'pro_2',

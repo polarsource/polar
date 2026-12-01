@@ -10,6 +10,7 @@ import {
   type Mark,
   fieldChanges,
   lineDiff,
+  planTallyText,
   updatedIds,
   valueLines,
 } from '@/utils/billing-config/entries'
@@ -21,6 +22,7 @@ import {
   unchanged,
 } from '@/utils/billing-config/review'
 import { shownDiff, usedMeters } from '@/utils/billing-config/sentences'
+import { shownIssues } from '@/utils/billing-config/versions'
 
 const HEADINGS: Record<string, string> = {
   settings: 'Settings',
@@ -173,16 +175,11 @@ const metadata = (
   organization: ActiveOrganization,
   { entries, catalog }: PlanResult,
 ) => {
-  const count = (action: AppliedEntry['action']) =>
-    entries.filter((entry) => entry.action === action).length
   const columns = [
     ['Organization', escape(organization.name)],
     ['Environment', organization.environment],
     ['Config', `\`${config.file}\``],
-    [
-      'Changes',
-      `${count('updated')} to change, ${count('created')} to add, ${count('removed') > 0 ? `${count('removed')} to remove, ` : ''}${count('unchanged')} unchanged`,
-    ],
+    ['Changes', planTallyText(entries)],
     ...(catalog
       ? [['Catalog', escape(catalogChange(catalog, (text) => text))]]
       : []),
@@ -234,10 +231,10 @@ export const planMarkdown = (
     callout(config, organization, result, catalogs),
     metadata(config, organization, result),
     ...sections,
-    ...(result.issues.length > 0
+    ...(shownIssues(result.issues).length > 0
       ? [
           '#### Problems',
-          codeBlock(plain(formatProblems(config, result.issues))),
+          codeBlock(plain(formatProblems(config, shownIssues(result.issues)))),
         ]
       : []),
   ].join('\n\n')

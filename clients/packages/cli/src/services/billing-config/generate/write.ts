@@ -79,7 +79,7 @@ const save = (
       })
     }
     if (check) return current === undefined ? 'missing' : 'outdated'
-    yield* fs.makeDirectory(dirname(target), { recursive: true }).pipe(
+    yield* fs.makeDirectory(dirname(resolve(target)), { recursive: true }).pipe(
       Effect.andThen(fs.writeFileString(target, source)),
       Effect.mapError(
         (error) =>

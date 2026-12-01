@@ -6,6 +6,8 @@ from urllib.parse import parse_qs, urlparse
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 from sqlalchemy import select
@@ -18,6 +20,7 @@ from polar.kit.crypto import generate_token_hash_pair, get_token_hash
 from polar.kit.db.postgres import Session
 from polar.kit.encryption import EncryptedString
 from polar.kit.hash_secrets import HashSecrets
+from polar.kit.signer import KMSSigner, get_signer
 from polar.kit.utils import utc_now
 from polar.models import (
     Agent,
@@ -79,6 +82,36 @@ def authorization_server_runs_off_the_event_loop(
 
 
 @pytest.fixture
+def oidc_es256_signer(
+    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> KMSSigner:
+    rsa_signer = get_signer()
+    key = ec.generate_private_key(ec.SECP256R1())
+    kms = mocker.patch("polar.kit.signer.boto3.client").return_value
+    kms.get_public_key.return_value = {
+        "PublicKey": key.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    }
+
+    def sign(
+        *, KeyId: str, Message: bytes, MessageType: str, SigningAlgorithm: str
+    ) -> dict[str, bytes]:
+        assert SigningAlgorithm == "ECDSA_SHA_256"
+        return {"Signature": key.sign(Message, ec.ECDSA(hashes.SHA256()))}
+
+    kms.sign.side_effect = sign
+    es256_signer = KMSSigner("test-oidc-es256")
+    mocker.patch("polar.kit.signer._get_configured_signer", return_value=es256_signer)
+    mocker.patch("polar.kit.signer._kms_signer", return_value=rsa_signer)
+    monkeypatch.setattr(settings, "AWS_JWKS_KMS_PUBLISHED_KEY_IDS", [rsa_signer.kid])
+    monkeypatch.setattr(
+        settings, "AWS_JWKS_KMS_SIGNING_KEY_IDS", [rsa_signer.kid, es256_signer.kid]
+    )
+    return es256_signer
+
+
+@pytest.fixture
 async def oauth2_client(save_fixture: SaveFixture, user: User) -> OAuth2Client:
     oauth2_client = OAuth2Client(client_id="polar_ci_123", user=user)
     await oauth2_client.set_client_secret("polar_cs_123")
@@ -100,7 +133,7 @@ async def oauth2_client(save_fixture: SaveFixture, user: User) -> OAuth2Client:
 
 @pytest.fixture
 async def public_oauth2_client(save_fixture: SaveFixture, user: User) -> OAuth2Client:
-    oauth2_client = OAuth2Client(client_id="polar_ci_123", user=user)
+    oauth2_client = OAuth2Client(client_id="polar_ci_public", user=user)
     await oauth2_client.set_client_secret("polar_cs_123")
     await oauth2_client.set_registration_access_token("polar_crt_123")
     oauth2_client.set_client_metadata(
@@ -237,6 +270,7 @@ class TestOAuth2Register:
 
         assert "registration_access_token" in json
         assert json["token_endpoint_auth_method"] == "client_secret_post"
+        assert json["id_token_signed_response_alg"] == "RS256"
         assert json["scope"] == "openid email"
         for value in json.values():
             assert value is not None
@@ -258,6 +292,48 @@ class TestOAuth2Register:
         assert Scope.products_write in scopes
         assert Scope.catalogs_read in scopes
         assert Scope.catalogs_write not in scopes
+
+    @pytest.mark.parametrize("algorithm", ["ES256", "PS256"])
+    async def test_unavailable_id_token_algorithm(
+        self, client: AsyncClient, algorithm: str
+    ) -> None:
+        response = await client.post(
+            "/v1/oauth2/register",
+            json={
+                "client_name": "Test Client",
+                "redirect_uris": ["https://example.com/callback"],
+                "id_token_signed_response_alg": algorithm,
+            },
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_client_metadata"
+
+    @pytest.mark.usefixtures("oidc_es256_signer")
+    async def test_register_and_update_id_token_algorithm(
+        self, client: AsyncClient
+    ) -> None:
+        configuration = {
+            "client_name": "Test Client",
+            "redirect_uris": ["https://example.com/callback"],
+        }
+        response = await client.post(
+            "/v1/oauth2/register",
+            json={**configuration, "id_token_signed_response_alg": "ES256"},
+        )
+        assert response.status_code == 201
+        registration = response.json()
+        assert registration["id_token_signed_response_alg"] == "ES256"
+
+        response = await client.put(
+            registration["registration_client_uri"],
+            headers={
+                "Authorization": f"Bearer {registration['registration_access_token']}"
+            },
+            json={**configuration, "client_id": registration["client_id"]},
+        )
+        assert response.status_code == 200
+        assert response.json()["id_token_signed_response_alg"] == "RS256"
 
     @pytest.mark.auth(AuthSubjectFixture(subject="user"))
     async def test_valid_public_client(self, client: AsyncClient) -> None:
@@ -372,6 +448,7 @@ class TestOAuth2ConfigureGet:
         assert response.status_code == 200
         json = response.json()
         assert json["client_id"] == oauth2_client.client_id
+        assert json["id_token_signed_response_alg"] == "RS256"
         for value in json.values():
             assert value is not None
 
@@ -1863,13 +1940,24 @@ class TestOAuth2Token:
         refresh_token = json["refresh_token"]
         assert refresh_token.startswith("polar_rt_o_")
 
+    @pytest.mark.parametrize("algorithm", [None, "ES256"])
     async def test_authorization_code_id_token_signed_with_published_key(
         self,
         save_fixture: SaveFixture,
         client: AsyncClient,
         user: User,
         oauth2_client: OAuth2Client,
+        oidc_es256_signer: KMSSigner,
+        algorithm: str | None,
     ) -> None:
+        if algorithm is not None:
+            oauth2_client.set_client_metadata(
+                {
+                    **oauth2_client.client_metadata,
+                    "id_token_signed_response_alg": algorithm,
+                }
+            )
+            await save_fixture(oauth2_client)
         await create_oauth2_authorization_code(
             save_fixture,
             client=oauth2_client,
@@ -1894,8 +1982,10 @@ class TestOAuth2Token:
 
         header = jwt.get_unverified_header(id_token)
         assert header["typ"] == "JWT"
-        assert header["alg"] == "RS256"
-        assert header["kid"] == settings.LOCAL_JWK_KID
+        assert header["alg"] == (algorithm or "RS256")
+        assert header["kid"] == (
+            oidc_es256_signer.kid if algorithm else settings.LOCAL_JWK_KID
+        )
 
         jwks_response = await client.get("/.well-known/jwks.json")
         signing_key = jwt.PyJWKSet.from_dict(jwks_response.json())[header["kid"]]
@@ -1949,19 +2039,29 @@ class TestOAuth2Token:
         assert "access_token" not in json
         assert "refresh_token" not in json
 
-    async def test_refresh_token_sub_user(
+    async def test_refresh_token_reuse_revokes_only_its_family(
         self,
         save_fixture: SaveFixture,
+        sync_session: Session,
         client: AsyncClient,
         user: User,
         oauth2_client: OAuth2Client,
+        public_oauth2_client: OAuth2Client,
     ) -> None:
-        await create_oauth2_token(
+        parent = await create_oauth2_token(
             save_fixture,
             client=oauth2_client,
             access_token="ACCESS_TOKEN",
             refresh_token="REFRESH_TOKEN",
             scopes=["openid", "profile", "email"],
+            user=user,
+        )
+        independent = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="INDEPENDENT_ACCESS_TOKEN",
+            refresh_token="INDEPENDENT_REFRESH_TOKEN",
+            scopes=["openid"],
             user=user,
         )
 
@@ -1981,6 +2081,41 @@ class TestOAuth2Token:
         assert access_token.startswith("polar_at_u_")
         refresh_token = json["refresh_token"]
         assert refresh_token.startswith("polar_rt_u_")
+
+        response = await client.post(
+            "/v1/oauth2/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": "REFRESH_TOKEN",
+                "client_id": public_oauth2_client.client_id,
+            },
+        )
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_grant"
+
+        response = await client.post(
+            "/v1/oauth2/token", data={**data, "refresh_token": refresh_token}
+        )
+        assert response.status_code == 200
+        grandchild = (
+            sync_session.scalars(
+                select(OAuth2Token).where(
+                    OAuth2Token.access_token
+                    == get_token_hash(response.json()["access_token"])
+                )
+            )
+            .unique()
+            .one()
+        )
+        assert grandchild.refresh_token_family_id == parent.id
+
+        response = await client.post("/v1/oauth2/token", data=data)
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_grant"
+        sync_session.refresh(grandchild)
+        assert grandchild.access_token_revoked_at
+        assert grandchild.refresh_token_revoked_at
+        assert not sync_session.get_one(OAuth2Token, independent.id).is_revoked()
 
     async def test_refresh_token_preserves_organization_down_scope(
         self,

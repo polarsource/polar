@@ -19,7 +19,6 @@ from polar.order.service import (
     PaymentAlreadyInProgress,
     PaymentError,
 )
-from polar.payment.repository import PaymentRepository
 from polar.postgres import get_db_session
 from polar.routing import APIRouter
 from polar.version import V2027_01
@@ -27,12 +26,9 @@ from polar.version import V2027_01
 from .. import auth
 from ..schemas.order import (
     CustomerOrder,
-    CustomerOrderConfirmPayment,
     CustomerOrderCreate,
     CustomerOrderInvoice,
     CustomerOrderPay,
-    CustomerOrderPaymentConfirmation,
-    CustomerOrderPaymentStatus,
     CustomerOrderReceipt,
     CustomerOrderUpdate,
     CustomerPortalOrderListParams,
@@ -92,6 +88,7 @@ async def list(
         product_billing_type=filters.product_billing_type,
         subscription_id=filters.subscription_id,
         query=filters.query,
+        status=filters.status,
         pagination=pagination,
         sorting=sorting,
     )
@@ -276,78 +273,3 @@ async def receipt(
         return Response(status_code=202)
 
     return receipt
-
-
-@router.get(
-    "/{id}/payment-status",
-    summary="Get Order Payment Status",
-    response_model=CustomerOrderPaymentStatus,
-    responses={404: OrderNotFound},
-    tags=[APITag.private],
-)
-async def get_payment_status(
-    id: OrderID,
-    auth_subject: auth.CustomerPortalUnionBillingRead,
-    session: AsyncSession = Depends(get_db_session),
-) -> CustomerOrderPaymentStatus:
-    """Get the current payment status for an order."""
-    order = await customer_order_service.get_by_id(session, auth_subject, id)
-
-    if order is None:
-        raise ResourceNotFound()
-
-    payment_repository = PaymentRepository.from_session(session)
-    payment = await payment_repository.get_latest_for_order(order.id)
-
-    if payment is None:
-        return CustomerOrderPaymentStatus(
-            status="no_payment",
-            error=None,
-        )
-
-    return CustomerOrderPaymentStatus(
-        status=payment.status,
-        error=payment.decline_message if payment.decline_message is not None else None,
-    )
-
-
-@router.post(
-    "/{id}/confirm-payment",
-    summary="Confirm Retry Payment",
-    response_model=CustomerOrderPaymentConfirmation,
-    responses={
-        404: OrderNotFound,
-        409: {
-            "description": "Payment already in progress.",
-            "model": PaymentAlreadyInProgress.schema(),
-        },
-        422: {
-            "description": "Order not eligible for retry or payment confirmation failed.",
-            "model": OrderNotEligibleForRetry.schema(),
-        },
-        429: {
-            "description": "Manual retry limit exceeded.",
-            "model": ManualRetryLimitExceeded.schema(),
-        },
-    },
-    tags=[APITag.private],
-)
-async def confirm_retry_payment(
-    id: OrderID,
-    confirm_data: CustomerOrderConfirmPayment,
-    auth_subject: auth.CustomerPortalUnionBillingWrite,
-    session: AsyncSession = Depends(get_db_session),
-) -> CustomerOrderPaymentConfirmation:
-    """Confirm a retry payment using a Stripe confirmation token."""
-    order = await customer_order_service.get_by_id(session, auth_subject, id)
-
-    if order is None:
-        raise ResourceNotFound()
-
-    return await customer_order_service.confirm_retry_payment(
-        session,
-        order,
-        confirm_data.confirmation_token_id,
-        confirm_data.payment_processor,
-        confirm_data.payment_method_id,
-    )

@@ -6,7 +6,7 @@ import type { EventQueue } from "./index";
 
 import { ClientBase } from "../../base";
 import { startRedisServer } from "../../outpost/testing";
-import { createIngest } from "../client";
+import { createIngest } from "../event";
 import { RedisEventQueue } from "./redis";
 
 it("skips periodic drains until the queue has work", async () => {
@@ -74,6 +74,61 @@ it.each([
     }
   },
 );
+
+// A serverless instance frozen while Redis dropped its connection wakes up before it sees the close.
+it("queues an event on a connection Redis closed while the instance slept", async () => {
+  const server = await startRedisServer();
+  const redis = new Redis(server.socket);
+  const queue = new RedisEventQueue(server.socket, { stream: "test:queue" });
+  try {
+    await queue.start({ ingest: vi.fn().mockResolvedValue(undefined) });
+    queue["redis"]!.stream.destroy();
+    await queue.enqueue({ name: "call", external_customer_id: "alice", external_id: "event-0" });
+    expect(await redis.xlen("test:queue")).toBe(1);
+  } finally {
+    await queue.close();
+    redis.disconnect();
+    await server.stop();
+  }
+});
+
+it("fails an enqueue at once while Redis is down", async () => {
+  const server = await startRedisServer();
+  const queue = new RedisEventQueue(server.socket, { stream: "test:queue" });
+  try {
+    await queue.start({ ingest: vi.fn().mockResolvedValue(undefined) });
+    await server.stop();
+    await vi.waitFor(() => expect(queue["redis"]!.status).not.toBe("ready"));
+    const started = Date.now();
+    await expect(queue.enqueue({ name: "call", external_customer_id: "alice" })).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(1_000);
+  } finally {
+    await queue.close();
+  }
+});
+
+it("frees its slot once Redis comes back from a drop mid-delivery", async () => {
+  const server = await startRedisServer();
+  const redis = new Redis(server.socket);
+  const queue = new RedisEventQueue(server.socket, { stream: "test:queue" });
+  try {
+    // Redis drops while Polar takes the batch: the flusher can neither acknowledge nor let go.
+    await queue.start({
+      ingest: async () => {
+        queue["redis"]!.stream.destroy();
+      },
+    });
+    await queue.enqueue({ name: "call", external_customer_id: "alice", external_id: "event-0" });
+    await queue.flush().catch(() => {});
+    await vi.waitFor(async () => expect(await redis.exists("test:queue:flusher:0")).toBe(0), {
+      timeout: 2_000,
+    });
+  } finally {
+    await queue.close();
+    redis.disconnect();
+    await server.stop();
+  }
+});
 
 it("keeps an entry until its rejection hook succeeds", async () => {
   const server = await startRedisServer();

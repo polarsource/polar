@@ -353,6 +353,18 @@ const cases: [string, PolarConfig][] = [
       .toJSON(),
   ],
   [
+    'custom benefits',
+    api
+      .defineConfig({
+        meters: () => ({}),
+        benefits: ({ custom }) => ({
+          support: custom('Priority support').note('Email support@acme.com'),
+          swag: custom('Swag').private().metadata({ tier: 2 }).deprecated(),
+        }),
+      })
+      .toJSON(),
+  ],
+  [
     'deprecated meters, benefits and products',
     api
       .defineConfig({
@@ -486,6 +498,24 @@ test('renders a Slack channel exported without a welcome message', async () => {
   )
   expect(source).toContain(".channel('acme-{customer_name}'),")
   expect(source).not.toContain('.welcome(')
+})
+
+test('renders a custom benefit exported without a note', async () => {
+  const source = await Effect.runPromise(
+    generateConfig({
+      meters: [],
+      benefits: [
+        {
+          type: 'custom',
+          external_id: 'support',
+          description: 'Priority support',
+          properties: {},
+        },
+      ],
+    }),
+  )
+  expect(source).toContain("custom('Priority support')")
+  expect(source).not.toContain('.note(')
 })
 
 test('renders free tiers with free() and included()', async () => {
@@ -744,6 +774,7 @@ test('renders the subscription settings an organization exports', async () => {
           allow_multiple_subscriptions: false,
           proration_behavior: 'prorate',
           benefit_revocation_grace_period: 7,
+          trial_ended_reactivation_period: 14,
           prevent_trial_abuse: false,
         },
       },
@@ -752,6 +783,7 @@ test('renders the subscription settings an organization exports', async () => {
   )
   expect(source).toContain("prorationBehavior: 'prorate'")
   expect(source).toContain("benefitRevocationGracePeriod: '7 days'")
+  expect(source).toContain("trialEndedReactivationPeriod: '14 days'")
 })
 
 test('renders date bounds as the UTC day they fall on', async () => {

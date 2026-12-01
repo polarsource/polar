@@ -3,7 +3,7 @@ from typing import Annotated
 import anyio.to_thread
 from fastapi import Body, Depends, Query, Response
 
-from polar.exceptions import ResourceNotFound
+from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.db.postgres import AsyncSessionMaker
 from polar.openapi import APITag
 from polar.postgres import AsyncSession, get_db_session, get_db_sessionmaker
@@ -48,7 +48,11 @@ ReducerNotFound = {
 }
 
 
-@router.get("/configuration", response_model=Configuration)
+@router.get(
+    "/configuration",
+    response_model=Configuration,
+    responses={403: {"model": NotPermitted.schema()}},
+)
 async def configuration(
     auth_subject: OutpostWrite,
     session: AsyncSession = Depends(get_db_session),

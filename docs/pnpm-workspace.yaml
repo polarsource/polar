@@ -1,4 +1,6 @@
 allowBuilds:
+  '@parcel/watcher': false
+
   '@scarf/scarf': false
   esbuild: false
   keytar: false

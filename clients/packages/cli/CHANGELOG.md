@@ -1,5 +1,29 @@
 # @polar-sh/cli
 
+## 3.4.4
+
+### Patch Changes
+
+- 85ce8d7: `polar config validate`, `draft` and the pull request comment count a deprecated meter, benefit or product as "to deprecate", apart from entries that were dropped from the file. Before, both were counted as "to remove", which read like a deletion.
+- 581bb56: `polar config validate --json` and `polar config draft --json` now include a warning with code `new_version_id` for each existing product, benefit or meter that publishing would give a new ID, which happens whenever one of its fields changes. It gives the current ID, the change that causes the new ID (`cause` and `location`) and the advice to refer to the entry by its external ID instead. The human output is unchanged.
+- 85ce8d7: After a login without a terminal, the hint now says to run `polar auth org <slug or id>` once to use an organization for every command, and that `--org` only overrides it for one command.
+- 85ce8d7: `polar config validate --json` adds a `summary` to each entry: the same readable lines the terminal output shows, such as "prices (USD) $9 → $19", so a script no longer has to parse the boxed text for them.
+- ce8f176: `polar config init` now keeps a config file that is already there. When the organization has no products, meters, benefits or custom fields yet, it turns config on and saves the file as the draft catalog, so you can reuse your sandbox `polar.config.ts` for production and run `polar config publish` when you are ready. When the organization already has some, or config is already on, it stops without changing anything. The `--json` output of `validate`, `draft` and `publish` now includes the organization.
+
+## 3.4.3
+
+### Patch Changes
+
+- 80633a5: `polar agent setup` now updates the Polar plugin for Claude Code when a newer version is out, and says which version it moved to. `polar agent setup --status` shows when an update is available. The skills check now says what it found. The command has a new look: the Polar logo, one row per agent with its status, and a prompt to give your agent next.
+- dcacf93: `polar agent setup` no longer fails when an agent is slow to list its plugins, which happened with Codex while it refreshed its plugin catalog. Setup carries on with the other agents and waits for the slow one only when you choose to set it up. When Codex is not signed in, setup says so and tells you to run `codex login`. A failed setup now also reports which step failed and why in the anonymous usage event.
+- 17126e2: Report failed API requests accurately. A server error now shows its status and the server's message instead of blaming the network, a timeout says it timed out and after how long, and only a real connection failure asks you to check your connection, naming the host it couldn't reach. `--json` errors include the HTTP `status`, and `--log-level debug` logs the failed response to stderr.
+- d40abd5: Fix the installed CLI failing to load a `polar.config.ts` that imports a package. Commands reading a TypeScript config failed with "It imports @polar-sh/config, which is not installed" even when the package was installed. Imports through the path aliases of the project's `tsconfig.json` now resolve too.
+- d40abd5: Make the hint for a `polar.config.ts` that fails to load accurate. It no longer tells you to install a path alias, names the project's package manager instead of always npm, says when an installed package does not export the imported subpath, names the dependency whose own import is missing, and says that Yarn Plug'n'Play is not supported.
+- 6171ab7: The boxed sections in `polar config` and `polar agent setup` output are now numbered in the order they appear, such as `01 / Preflight` and `02 / Summary`.
+- Updated dependencies [4a0f24f]
+- Updated dependencies [f6f684e]
+  - @polar-sh/config@0.0.3
+
 ## 3.4.2
 
 ### Patch Changes

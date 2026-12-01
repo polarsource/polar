@@ -155,7 +155,7 @@ SQL >
             )
         {% end %}
         {% if defined(customer_ids) and customer_ids != '' and defined(
-            external_customer_ids
+                external_customer_ids
         ) and external_customer_ids != '' %}
             AND (
                 argMaxMerge(o.customer_id) IN (
@@ -310,7 +310,8 @@ SQL >
                                     '2024-01-01 00:00:00',
                                     description="Bounds start datetime",
                                 )
-                            }}, {{ String(tz, 'UTC', description="Timezone") }}
+                            }},
+                            {{ String(tz, 'UTC', description="Timezone") }}
                         ),
                         toDateTime('1970-01-01 00:00:00', {{ String(tz, 'UTC') }}),
                         toStartOfDay(toDateTime(oe.event_timestamp, {{ String(tz, 'UTC') }}))
@@ -684,7 +685,7 @@ SQL >
             {{ String(tz, 'UTC') }}
         )
         {% if defined(customer_ids) and customer_ids != '' and defined(
-            external_customer_ids
+                external_customer_ids
         ) and external_customer_ids != '' %}
             AND (
                 e.customer_id IN (

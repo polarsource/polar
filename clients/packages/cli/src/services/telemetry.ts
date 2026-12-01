@@ -13,7 +13,7 @@ import {
 } from 'effect'
 import { HttpClient, HttpClientRequest } from 'effect/http'
 import { UsedEnvironments } from '@/services/api'
-import { HiddenNames, Usage } from '@/utils/usage'
+import { HiddenNames, Usage, type UsageValue } from '@/utils/usage'
 import { VERSION } from '@/version'
 
 const OPT_OUT_VARIABLE = 'POLAR_CLI_TELEMETRY_OPTOUT'
@@ -152,6 +152,19 @@ export const redact = (text: string, names: Iterable<string> = []) => {
     )
     .slice(0, 200)
 }
+
+const scrubbed = (usage: Record<string, UsageValue>, names: Iterable<string>) =>
+  Object.fromEntries(
+    Object.entries(usage).map(([key, value]) => {
+      if (typeof value === 'string') return [key, redact(value, names)]
+      return [
+        key,
+        Array.isArray(value)
+          ? value.map((item: string) => redact(item, names))
+          : value,
+      ]
+    }),
+  )
 
 const field = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null && key in value
@@ -293,7 +306,7 @@ export const layer = Layer.effect(
             distinct_id: `cli:${id}`,
             timestamp: new Date().toISOString(),
             properties: {
-              ...usage,
+              ...scrubbed(usage, hidden),
               command: result.command.join(' '),
               flags: result.flags,
               outcome: result.outcome,

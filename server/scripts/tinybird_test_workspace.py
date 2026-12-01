@@ -42,10 +42,12 @@ def request(method: str, url: str, **kwargs: Any) -> httpx2.Response:
     raise RuntimeError(f"Tinybird never served {url}")
 
 
-def create_workspace(host: str, tokens: dict[str, str]) -> tuple[str, str]:
+def create_workspace(
+    host: str, tokens: dict[str, str], workspace_name: str | None = None
+) -> tuple[str, str]:
     user_token = tokens["user_token"]
     admin_token = tokens["admin_token"]
-    workspace_name = f"test_{uuid.uuid4().hex[:8]}"
+    workspace_name = workspace_name or f"test_{uuid.uuid4().hex[:8]}"
 
     organization_response = request(
         "GET",
@@ -62,18 +64,19 @@ def create_workspace(host: str, tokens: dict[str, str]) -> tuple[str, str]:
     )
     workspace_id = ws_response.json()["id"]
 
-    workspaces_response = request(
+    return workspace_id, find_workspace_token(host, tokens, workspace_name)
+
+
+def find_workspace_token(host: str, tokens: dict[str, str], workspace_name: str) -> str:
+    response = request(
         "GET",
         f"{host}/v1/user/workspaces",
-        params={"token": user_token},
+        params={"token": tokens["user_token"]},
     )
-    workspace_token = next(
-        workspace["token"]
-        for workspace in workspaces_response.json()["workspaces"]
-        if workspace["id"] == workspace_id
-    )
-
-    return workspace_id, workspace_token
+    for workspace in response.json()["workspaces"]:
+        if workspace["name"] == workspace_name:
+            return workspace["token"]
+    raise RuntimeError(f"Tinybird workspace {workspace_name} does not exist")
 
 
 def deploy_schema(host: str, workspace_token: str) -> None:
@@ -138,12 +141,23 @@ def delete_workspace(host: str, workspace_id: str, user_token: str) -> None:
 
 
 @cli.command()
-def main(token_file: Path | None = None) -> None:
+def main(
+    token_file: Path | None = None,
+    workspace_name: str | None = None,
+    existing: bool = typer.Option(
+        False, "--existing", help="Reuse the deployed workspace named --workspace-name."
+    ),
+) -> None:
     host = settings.TINYBIRD_API_URL
     try:
         tokens = request("GET", f"{host}/tokens", timeout=2).json()
-        _, workspace_token = create_workspace(host, tokens)
-        deploy_schema(host, workspace_token)
+        if existing:
+            if workspace_name is None:
+                raise typer.BadParameter("--existing requires --workspace-name")
+            workspace_token = find_workspace_token(host, tokens, workspace_name)
+        else:
+            _, workspace_token = create_workspace(host, tokens, workspace_name)
+            deploy_schema(host, workspace_token)
         wait_for_ingestion(host, workspace_token)
 
         if token_file is None:

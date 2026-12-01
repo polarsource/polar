@@ -1,11 +1,14 @@
 import type { Redis } from "ioredis";
 
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import {
   backOff,
   connectRedis,
   createRedis,
+  reconnectDelay,
+  reconnected,
   releaseLock,
   takeLock,
 } from "../../redis";
@@ -125,13 +128,23 @@ export class RedisEventQueue implements EventQueue {
     });
     // A flusher holding the first slot reads the stream again once it lets go: it delivers the
     // event. Otherwise the instance drains the stream on its next flush.
-    const results = await this.requireRedis()
-      .pipeline()
-      .xadd(this.options.stream, "*", "event", queued)
-      .exists(`${this.options.stream}:flusher:0`)
-      .exec();
-    const failed = results?.find(([error]) => error)?.[0];
-    if (failed) throw failed;
+    const redis = this.requireRedis();
+    const append = async () => {
+      const results = await redis
+        .pipeline()
+        .xadd(this.options.stream, "*", "event", queued)
+        .exists(`${this.options.stream}:flusher:0`)
+        .exec();
+      const failed = results?.find(([error]) => error)?.[0];
+      if (failed) throw failed;
+      return results;
+    };
+    // An event that reached Redis before the connection closed goes twice: Polar keeps one per
+    // external ID.
+    const results = await append().catch(async (error: unknown) => {
+      if (!(await reconnected(redis))) throw error;
+      return append();
+    });
     if (!results?.[1]?.[1]) this.undrained = true;
   }
 
@@ -318,8 +331,18 @@ export class RedisEventQueue implements EventQueue {
         } else if (from === "0") from = ">";
       }
     } finally {
-      // Past its TTL, the slot may be another flusher's.
-      await releaseLock(redis, lockKey, token);
+      // Past its TTL, the slot may be another flusher's. One Redis dropped mid-delivery goes back
+      // once Redis does, not when its lock expires.
+      if (!(await releaseLock(redis, lockKey, token))) void this.releaseWhenBack(lockKey, token);
+    }
+  }
+
+  private async releaseWhenBack(lockKey: string, token: string): Promise<void> {
+    const until = Date.now() + FLUSHER_LOCK_TTL;
+    for (let attempt = 1; Date.now() < until; attempt++) {
+      await sleep(reconnectDelay(attempt), undefined, { ref: false });
+      const redis = this.redis;
+      if (!redis || (await releaseLock(redis, lockKey, token))) return;
     }
   }
 

@@ -2,6 +2,7 @@ import collections.abc
 import contextlib
 import dataclasses
 import datetime
+import itertools
 import json
 import math
 import time
@@ -11,11 +12,13 @@ import uuid
 import anyio
 from redis.asyncio import Redis
 from redis.commands.core import AsyncScript
+from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError
 from redis.exceptions import ResponseError as RedisResponseError
 from redis.typing import StreamIdT
 
 from polar._redis import (
+    RedisReconnectBackoff,
     back_off,
     connect_redis,
     release_lock,
@@ -227,14 +230,34 @@ class RedisEventQueue:
         return self._redis
 
     async def _enqueue_encoded(self, event: str) -> None:
+        try:
+            held = await self._append_reconnecting(event)
+        except RedisError:
+            # Redis may have queued the event before the connection failed: a drain
+            # delivers it.
+            self._undrained = True
+            raise
+        if not held:
+            self._undrained = True
+
+    async def _append_reconnecting(self, event: str) -> bool:
+        redis = self._require_redis()
+        try:
+            return await self._append(redis, event)
+        except RedisConnectionError:
+            # A process that slept may wake on connections Redis closed meanwhile: the
+            # pool opens new ones. While Redis is down, the second attempt fails as well.
+            await redis.connection_pool.disconnect(inuse_connections=False)
+            return await self._append(redis, event)
+
+    async def _append(self, redis: Redis, event: str) -> bool:
         # A flusher holding the first slot reads the stream again once it lets go: it
         # delivers the event. Otherwise the instance drains the stream on its next flush.
-        async with self._require_redis().pipeline(transaction=False) as pipeline:
+        async with redis.pipeline(transaction=False) as pipeline:
             pipeline.xadd(self._stream, {"event": event})
             pipeline.exists(f"{self._stream}:flusher:0")
             _, held = await pipeline.execute()
-        if not held:
-            self._undrained = True
+        return bool(held)
 
     async def _create_queue_group(self, redis: Redis) -> None:
         """A flusher reads the queue through the group, which tracks each batch until
@@ -422,7 +445,22 @@ class RedisEventQueue:
                 elif start == "0":
                     start = ">"
         finally:
-            await release_lock(redis, lock_key, token)
+            # One Redis dropped mid-delivery goes back once Redis does, not when its lock
+            # expires.
+            if (
+                not await release_lock(redis, lock_key, token)
+                and self._tasks is not None
+            ):
+                self._tasks.start_soon(self._release_when_back, lock_key, token)
+
+    async def _release_when_back(self, key: str, token: str) -> None:
+        backoff = RedisReconnectBackoff()
+        with anyio.move_on_after(FLUSHER_LOCK_TTL):
+            for failures in itertools.count():
+                await anyio.sleep(backoff.compute(failures))
+                redis = self._redis
+                if redis is None or await release_lock(redis, key, token):
+                    return
 
     async def _back_off_queue(self, wait: float | None) -> None:
         """As long as Polar asks, or longer after each failure in a row."""

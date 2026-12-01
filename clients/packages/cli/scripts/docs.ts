@@ -25,6 +25,7 @@ const helpOnlyServices = Layer.mergeAll(
     AgentSetup.of({
       callingAgent: undefined,
       detect: unused,
+      settle: unused,
       setUp: unused,
       skills: unused,
       installSkills: unused,
@@ -55,7 +56,12 @@ const helpOnlyServices = Layer.mergeAll(
   Layer.succeed(Deliveries, Deliveries.of({ record: unused, await: unused })),
   Layer.succeed(
     Updater,
-    Updater.of({ detect: unused(), latest: unused(), upgrade: unused }),
+    Updater.of({
+      detect: unused(),
+      binary: unused(),
+      latest: unused(),
+      upgrade: unused,
+    }),
   ),
   FetchHttpClient.layer,
 )

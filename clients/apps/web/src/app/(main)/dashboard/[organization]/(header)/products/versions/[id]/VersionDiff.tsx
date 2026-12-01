@@ -1,5 +1,6 @@
 import { schemas } from '@polar-sh/client'
-import { Grid, Status, Text } from '@polar-sh/orbit'
+import { StatusLabel } from '@/components/Shared/StatusIcon'
+import { Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowUpRight, ChevronDown } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -35,14 +36,14 @@ const signs: Partial<Record<string, { glyph: string; color: string }>> = {
 }
 
 const changeStatus = {
-  added: { status: 'Added', color: 'green' },
-  changed: { status: 'Changed', color: 'yellow' },
-  removed: { status: 'Removed', color: 'red' },
+  added: { label: 'Added', shape: 'plus', tone: 'green' },
+  changed: { label: 'Changed', shape: 'tilde', tone: 'yellow' },
+  removed: { label: 'Removed', shape: 'minus', tone: 'red' },
 } as const
 
 const ChangeStatus = ({ change }: { change: Change }) => (
   <Box flexShrink={0}>
-    <Status {...changeStatus[change]} />
+    <StatusLabel {...changeStatus[change]} />
   </Box>
 )
 
@@ -121,7 +122,7 @@ const DiffLine = ({
   )
 }
 
-const ToggleChevron = ({ expanded }: { expanded: boolean }) => (
+export const ToggleChevron = ({ expanded }: { expanded: boolean }) => (
   <span className="ml-1 inline-block align-middle">
     <Box
       as="span"
@@ -137,7 +138,7 @@ const ToggleChevron = ({ expanded }: { expanded: boolean }) => (
   </span>
 )
 
-const Expandable = ({
+export const Expandable = ({
   expanded,
   id,
   children,

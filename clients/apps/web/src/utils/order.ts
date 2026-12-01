@@ -1,4 +1,4 @@
-import { Client, schemas, unwrap } from '@polar-sh/client'
+import { Client, enums, schemas, unwrap } from '@polar-sh/client'
 import { parseISO } from 'date-fns'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
@@ -26,16 +26,29 @@ const _getOrderById = async (
 // Tell React to memoize it for the duration of the request
 export const getOrderById = cache(_getOrderById)
 
+// Drafts aren't purchases yet, so they're left out of the customer's order lists.
+export const LISTABLE_CUSTOMER_ORDER_STATUSES: schemas['OrderStatus'][] =
+  enums.orderStatusValues.filter((status) => status !== 'draft')
+
 /**
- * Determines if an order is eligible for payment retry
+ * An open order on a subscription whose trial ended reactivates it. The order
+ * turns pending once a payment starts, so the status alone doesn't identify it.
+ */
+export const isReactivationOrder = (order: schemas['CustomerOrder']): boolean =>
+  (order.status === 'draft' || order.status === 'pending') &&
+  order.subscription?.status === 'trial_ended'
+
+/**
+ * A pending subscription order can be paid until its subscription ends:
+ * paying it afterwards settles the order but doesn't restore the subscription
  */
 export const canRetryOrderPayment = (
   order: schemas['CustomerOrder'],
 ): boolean => {
   return (
     order.status === 'pending' &&
-    order.next_payment_attempt_at !== null &&
-    order.subscription !== null
+    order.subscription !== null &&
+    order.subscription.ended_at === null
   )
 }
 
@@ -101,7 +114,7 @@ const UNRECOVERABLE_DECLINE_CODES = new Set([
   'blocklist',
 ])
 
-export const isPaymentNonRecoverable = (payment: schemas['Payment']): boolean =>
+const isPaymentNonRecoverable = (payment: schemas['Payment']): boolean =>
   payment.decline_reason !== null &&
   UNRECOVERABLE_DECLINE_CODES.has(payment.decline_reason)
 

@@ -1,8 +1,11 @@
+import json
 import uuid
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
+import httpx
 import pytest
 import stripe as stripe_lib
+from dramatiq import Message
 from pytest_mock import MockerFixture
 
 from polar.config import settings
@@ -210,20 +213,29 @@ class TestEvaluateWebsiteRisk:
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
+        current_message: Message[None],
+        oauth_http_mocks: dict[tuple[str, str], Mock],
     ) -> None:
         mocker.patch.object(
             settings, "STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET", "whsec_test"
         )
         organization.website = "  https://example.com  "
         await save_fixture(organization)
-        evaluate_mock = mocker.patch(
-            "polar.organization.service.stripe_service.create_website_risk_evaluation",
-            new=AsyncMock(return_value={"id": "acctevl_123"}),
+        evaluate_mock = Mock(
+            return_value=httpx.Response(200, json={"id": "acctevl_123"})
         )
+        oauth_http_mocks[
+            "POST", "https://api.stripe.com/v2/signals/account_evaluations"
+        ] = evaluate_mock
 
         await evaluate_website_risk(organization.id)
 
-        evaluate_mock.assert_awaited_once_with("https://example.com")
+        evaluate_mock.assert_called_once()
+        request = evaluate_mock.call_args.args[0]
+        assert request.headers["Idempotency-Key"] == current_message.message_id
+        assert json.loads(request.content)["account_details"]["data"]["defaults"] == {
+            "profile": {"business_url": "https://example.com"}
+        }
         pending = await OrganizationRiskSignalRepository.from_session(
             session
         ).get_by_account_evaluation("acctevl_123")

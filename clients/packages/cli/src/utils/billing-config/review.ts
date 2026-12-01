@@ -15,6 +15,8 @@ import { record } from '@/utils/billing-config/describe'
 import { planTally } from '@/utils/billing-config/entries'
 import { formatProblems, plural } from '@/utils/billing-config/problems'
 import { formatTree } from '@/utils/billing-config/tree'
+import { shownIssues } from '@/utils/billing-config/versions'
+import { section, sectionOpen } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export const errors = (issues: ReadonlyArray<ConfigIssue>) =>
@@ -137,26 +139,23 @@ const ENVIRONMENT_COLORS: Record<PolarEnvironment, (text: string) => string> = {
   local: ui.dim,
 }
 
-export const section = (
-  title: string,
-  text: string,
-  tint?: (text: string) => string,
-) => [ui.blank, ui.heading(tint ? tint(title) : title), ui.box(text, tint)]
-
 export const conflictSection = (
   config: LoadedConfig,
   conflicts: ReadonlyArray<AppliedEntry>,
   title = 'Conflict with the draft on Polar',
 ) => section(title, conflictWarning(config, conflicts), ui.yellow)
 
-export const sections = (config: LoadedConfig, result: PlanResult) => [
-  ...(result.entries.length > 0
-    ? section('Changes', formatTree(config.input, result.entries))
-    : []),
-  ...(result.issues.length > 0
-    ? section('Issues', formatProblems(config, result.issues))
-    : []),
-]
+export const sections = (config: LoadedConfig, result: PlanResult) => {
+  const issues = shownIssues(result.issues)
+  return [
+    ...(result.entries.length > 0
+      ? section('Changes', formatTree(config.input, result.entries))
+      : []),
+    ...(issues.length > 0
+      ? section('Issues', formatProblems(config, issues))
+      : []),
+  ]
+}
 
 export const overview = (
   config: LoadedConfig,
@@ -176,7 +175,7 @@ export const overview = (
       ...(result.catalog
         ? [['Catalog', catalogChange(result.catalog)] as const]
         : []),
-      ['Issues', issueTally(result.issues)],
+      ['Issues', issueTally(shownIssues(result.issues))],
     ]),
   )
 
@@ -185,4 +184,4 @@ export const next = (text: string) => section('Next', text)
 export const conflictNext = (file: string) =>
   next(indented(conflictActions(file)))
 
-export const nextOpen = () => [ui.blank, ui.heading('Next'), ui.boxTop()]
+export const nextOpen = () => sectionOpen('Next')

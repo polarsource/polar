@@ -216,13 +216,8 @@ const reference =
     body: [],
   })
 
-export const formatTree = (
-  input: unknown,
-  raw: ReadonlyArray<AppliedEntry>,
-) => {
+const tree = (input: unknown, raw: ReadonlyArray<AppliedEntry>) => {
   const entries = raw.map((entry) => ({ ...entry, id: name(entry.id) }))
-  const bySection = (section: string) =>
-    entries.filter((entry) => entry.section === section)
   const docs = {
     meters: documents(input, 'meters'),
     custom_fields: documents(input, 'custom_fields'),
@@ -307,6 +302,21 @@ export const formatTree = (
     ]
   }
 
+  return {
+    entries,
+    width,
+    lines: (entry: AppliedEntry) =>
+      entry.section === 'products'
+        ? product(entry)
+        : plain(entry, entry.section),
+  }
+}
+
+export const formatTree = (
+  input: unknown,
+  raw: ReadonlyArray<AppliedEntry>,
+) => {
+  const { entries, width, lines: render } = tree(input, raw)
   return [
     ...new Set([
       'settings',
@@ -315,12 +325,9 @@ export const formatTree = (
     ]),
   ]
     .flatMap((section) => {
-      const own = bySection(section)
+      const own = entries.filter((entry) => entry.section === section)
       if (own.length === 0) return []
-      const rendered = own.map((entry) => ({
-        entry,
-        lines: section === 'products' ? product(entry) : plain(entry, section),
-      }))
+      const rendered = own.map((entry) => ({ entry, lines: render(entry) }))
       const lines = [
         ...rendered.flatMap(({ lines }) => lines ?? []),
         ...rendered
@@ -333,4 +340,12 @@ export const formatTree = (
       return [[`${TOP}${ui.bold(section)}`, ...lines].join('\n')]
     })
     .join('\n\n')
+}
+
+export const entryLines = (
+  input: unknown,
+  raw: ReadonlyArray<AppliedEntry>,
+) => {
+  const { entries, lines } = tree(input, raw)
+  return entries.map((entry) => lines(entry) ?? [])
 }

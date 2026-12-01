@@ -32,6 +32,7 @@ from polar.kit.extensions.sqlalchemy.types import StringEnum
 from polar.kit.metadata import MetadataMixin
 from polar.kit.utils import utc_now
 from polar.models.order_item import OrderItem
+from polar.models.subscription import SubscriptionStatus
 from polar.product.guard import has_future_charges
 from polar.tax.calculation import TaxBreakdownItem
 from polar.tax.tax_id import TaxID, TaxIDType
@@ -370,6 +371,23 @@ class Order(
             sum(price.amount for price in subscription.subscription_product_prices),
             self.discount,
         )
+
+    @property
+    def is_payable_by_customer(self) -> bool:
+        if self.status not in (OrderStatus.draft, OrderStatus.pending):
+            return False
+
+        # Drafts without a subscription come from the draft order API
+        if self.subscription_id is None:
+            return True
+
+        subscription = self.subscription
+        assert subscription is not None
+        if subscription.ended_at is not None:
+            return False
+        if self.status == OrderStatus.draft:
+            return subscription.status == SubscriptionStatus.trial_ended
+        return True
 
     @property
     def taxed(self) -> int:

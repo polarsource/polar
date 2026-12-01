@@ -53,6 +53,7 @@ from polar.declarative_config.service import (
     ConfigInvalid,
     ConfigMeterConflict,
     ConfigProductConflict,
+    ConfigTooManyResources,
     ConfigUnsupportedResources,
 )
 from polar.declarative_config.service import (
@@ -167,6 +168,13 @@ BETA_BENEFIT = {
     "type": "feature_flag",
     "external_id": "beta",
     "description": "Beta access",
+}
+
+CUSTOM_SUPPORT_BENEFIT = {
+    "type": "custom",
+    "external_id": "support",
+    "description": "Priority support",
+    "properties": {"note": "Email support@acme.com"},
 }
 
 PRO_PRODUCT = {
@@ -365,10 +373,14 @@ class TestInit:
             properties={},
         )
         await create_benefit(
-            save_fixture, organization=organization, description="Priority support"
+            save_fixture,
+            organization=organization,
+            type=BenefitType.license_keys,
+            description="License key",
+            properties={},
         )
 
-        with pytest.raises(ConfigUnsupportedResources, match="Priority support"):
+        with pytest.raises(ConfigUnsupportedResources, match="License key"):
             await declarative_config_service.init(
                 session, auth_subject, ConfigInit.model_validate({})
             )
@@ -411,6 +423,52 @@ class TestInit:
             )
 
         assert raised.value.message.endswith("Unsupported: product Tip jar.")
+
+    async def test_refuses_sections_over_the_config_limit(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.declarative_config.service.MAXIMUM_PRODUCTS", 1)
+        for _ in range(2):
+            await create_product(
+                save_fixture, organization=organization, recurring_interval=None
+            )
+
+        with pytest.raises(ConfigTooManyResources, match="has 2 products"):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+
+        assert not organization.is_config_as_code_enabled
+
+    async def test_archived_products_do_not_count_toward_the_config_limit(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.declarative_config.service.MAXIMUM_PRODUCTS", 1)
+        await create_product(
+            save_fixture, organization=organization, recurring_interval=None
+        )
+        await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            is_archived=True,
+        )
+
+        await declarative_config_service.init(
+            session, auth_subject, ConfigInit.model_validate({})
+        )
+
+        assert organization.is_config_as_code_enabled
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_allows_unsupported_resources_when_already_enabled(
@@ -1136,6 +1194,46 @@ class TestApply:
         assert benefits["beta"].type == BenefitType.feature_flag
         assert benefits["tool-call-credits"].visibility == Visibility.public
         assert benefits["beta"].visibility == Visibility.public
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_custom_benefit(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        repository = BenefitRepository.from_session(session)
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate({"benefits": [CUSTOM_SUPPORT_BENEFIT]}),
+        )
+        [created] = await repository.get_all_by_external_ids(
+            organization.id, ["support"]
+        )
+
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {
+                    "benefits": [
+                        {**CUSTOM_SUPPORT_BENEFIT, "properties": {"note": "Call us"}}
+                    ]
+                }
+            ),
+        )
+        [updated] = await repository.get_all_by_external_ids(
+            organization.id, ["support"]
+        )
+
+        assert created.type == BenefitType.custom
+        assert dict(created.properties) == {"note": "Email support@acme.com"}
+        assert updated.id != created.id
+        assert dict(updated.properties) == {"note": "Call us"}
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_update_benefit(
@@ -2303,6 +2401,7 @@ class TestApply:
             "allow_multiple_subscriptions": False,
             "proration_behavior": SubscriptionProrationBehavior.prorate,
             "benefit_revocation_grace_period": 0,
+            "trial_ended_reactivation_period": 14,
             "prevent_trial_abuse": False,
             "customer_portal_usage_show": True,
             "customer_portal_subscription_update_plan": True,
@@ -5118,6 +5217,7 @@ class TestMeterVersioning:
 class TestProductRemoval:
     async def test_unlisted_product_without_subscriptions(
         self,
+        save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
         auth_subject: AuthSubject[Organization],
@@ -5131,6 +5231,9 @@ class TestProductRemoval:
         )
         products_repo = ProductRepository.from_session(session)
         [pack] = await products_repo.get_all_by_external_ids(organization.id, ["pack"])
+        [pro] = await products_repo.get_all_by_external_ids(organization.id, ["pro"])
+        pack_link = await create_checkout_link(save_fixture, products=[pack])
+        shared_link = await create_checkout_link(save_fixture, products=[pro, pack])
         config = Config.model_validate({"products": [MONTHLY_PRO]})
 
         plan = await declarative_config_service.plan(session, auth_subject, config)
@@ -5155,11 +5258,16 @@ class TestProductRemoval:
         assert live is not None
         assert result.catalog is not None
         assert (result.catalog.after.id, live.name) == (live.id, plan.catalog.name)
-        [pro] = await products_repo.get_all_by_external_ids(organization.id, ["pro"])
         members = await CatalogProductRepository.from_session(
             session
         ).get_all_by_catalog(live.id)
         assert [member.product_id for member in members] == [pro.id]
+
+        await session.refresh(pack_link)
+        assert pack_link.deleted_at is not None
+        await session.refresh(shared_link, ["checkout_link_products"])
+        assert shared_link.deleted_at is None
+        assert [p.product_id for p in shared_link.checkout_link_products] == [pro.id]
 
         again = await declarative_config_service.plan(session, auth_subject, config)
         assert (again.removed, again.catalog) == ([], None)
@@ -5655,6 +5763,7 @@ ROUND_TRIP_CONFIG: dict[str, Any] = {
             "allow_multiple_subscriptions": True,
             "proration_behavior": "next_period",
             "benefit_revocation_grace_period": 2,
+            "trial_ended_reactivation_period": 7,
             "prevent_trial_abuse": True,
         },
         "customer_portal": {
@@ -5706,6 +5815,7 @@ ROUND_TRIP_CONFIG: dict[str, Any] = {
             "properties": {"meter": "sdk-tool-calls", "units": 1000, "rollover": True},
         },
         {**BETA_BENEFIT, "visibility": "private", "metadata": {"tier": 1}},
+        CUSTOM_SUPPORT_BENEFIT,
     ],
     "products": [
         {
@@ -6822,6 +6932,7 @@ class TestCatalogDrafts:
                             "allow_multiple_subscriptions": False,
                             "proration_behavior": "invoice",
                             "benefit_revocation_grace_period": 7,
+                            "trial_ended_reactivation_period": 21,
                         }
                     }
                 }
@@ -6834,6 +6945,7 @@ class TestCatalogDrafts:
         assert draft.settings == {
             "proration_behavior": SubscriptionProrationBehavior.invoice,
             "benefit_revocation_grace_period": 7,
+            "trial_ended_reactivation_period": 21,
         }
         assert organization.proration_behavior == SubscriptionProrationBehavior.prorate
         exported = await declarative_config_service.export(
@@ -6843,6 +6955,7 @@ class TestCatalogDrafts:
             "allow_multiple_subscriptions": False,
             "proration_behavior": SubscriptionProrationBehavior.invoice,
             "benefit_revocation_grace_period": 7,
+            "trial_ended_reactivation_period": 21,
             "prevent_trial_abuse": False,
         }
 
@@ -6853,7 +6966,7 @@ class TestCatalogDrafts:
             "allow_customer_updates": True,
             "proration_behavior": SubscriptionProrationBehavior.invoice,
             "benefit_revocation_grace_period": 7,
-            "trial_ended_reactivation_period": 14,
+            "trial_ended_reactivation_period": 21,
             "prevent_trial_abuse": False,
         }
 

@@ -11413,7 +11413,7 @@
           "public"
         ],
         "summary": "Finalize Order",
-        "description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nThe request fails with 412 if the order is not in `draft` status.\n\n**Scopes**: `orders:write`",
+        "description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.\n\n**Scopes**: `orders:write`",
         "operationId": "orders:finalize",
         "security": [
           {
@@ -25405,6 +25405,92 @@
           "metadata": {
             "title": "refund.updated",
             "sidebarTitle": "refund.updated"
+          }
+        }
+      }
+    },
+    "dispute.created": {
+      "post": {
+        "summary": "dispute_created",
+        "description": "Sent when a dispute is opened on a payment.\n\n**Discord & Slack support:** Basic",
+        "operationId": "_endpointdispute_created_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookDisputeCreatedPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-mint": {
+          "metadata": {
+            "title": "dispute.created",
+            "sidebarTitle": "dispute.created"
+          }
+        }
+      }
+    },
+    "dispute.updated": {
+      "post": {
+        "summary": "dispute_updated",
+        "description": "Sent when the status of a dispute changes.\n\n**Discord & Slack support:** Basic",
+        "operationId": "_endpointdispute_updated_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookDisputeUpdatedPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-mint": {
+          "metadata": {
+            "title": "dispute.updated",
+            "sidebarTitle": "dispute.updated"
           }
         }
       }
@@ -63300,6 +63386,15 @@
               "code"
             ]
           },
+          "id_token_signed_response_alg": {
+            "type": "string",
+            "enum": [
+              "RS256",
+              "ES256"
+            ],
+            "title": "Id Token Signed Response Alg",
+            "description": "Signing algorithm for ID tokens. Defaults to RS256."
+          },
           "scope": {
             "type": "string",
             "title": "Scope",
@@ -63420,6 +63515,15 @@
             "default": [
               "code"
             ]
+          },
+          "id_token_signed_response_alg": {
+            "type": "string",
+            "enum": [
+              "RS256",
+              "ES256"
+            ],
+            "title": "Id Token Signed Response Alg",
+            "description": "Signing algorithm for ID tokens. Defaults to RS256."
           },
           "scope": {
             "type": "string",
@@ -64116,7 +64220,10 @@
                 },
                 {
                   "type": "string",
-                  "format": "date-time"
+                  "format": "date-time",
+                  "examples": [
+                    "2026-01-01T00:00:00.000000Z"
+                  ]
                 },
                 {
                   "type": "null"
@@ -79916,6 +80023,78 @@
         "title": "WebhookDiscountUpdatedPayload",
         "description": "Sent when a discount is updated.\n\n**Discord & Slack support:** Basic"
       },
+      "WebhookDisputeCreatedPayload": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "dispute.created",
+            "title": "Type",
+            "examples": [
+              "dispute.created"
+            ]
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Dispute"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "timestamp",
+          "api_version",
+          "data"
+        ],
+        "title": "WebhookDisputeCreatedPayload",
+        "description": "Sent when a dispute is opened on a payment.\n\n**Discord & Slack support:** Basic"
+      },
+      "WebhookDisputeUpdatedPayload": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "dispute.updated",
+            "title": "Type",
+            "examples": [
+              "dispute.updated"
+            ]
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Dispute"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "timestamp",
+          "api_version",
+          "data"
+        ],
+        "title": "WebhookDisputeUpdatedPayload",
+        "description": "Sent when the status of a dispute changes.\n\n**Discord & Slack support:** Basic"
+      },
       "WebhookEndpoint": {
         "properties": {
           "created_at": {
@@ -80341,6 +80520,8 @@
           "subscription.migrated",
           "refund.created",
           "refund.updated",
+          "dispute.created",
+          "dispute.updated",
           "product.created",
           "product.updated",
           "discount.created",

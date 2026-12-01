@@ -26,12 +26,15 @@ def render_auth_md(url_for: Callable[[str], str]) -> str:
         if settings.is_sandbox()
         else _PRODUCTION_PAYMENTS.substitute(dashboard_url=dashboard_url)
     )
+    identity_endpoint = url_for("agent:create_identity")
+    api_url = identity_endpoint.removesuffix("/agent/identity")
     return _TEMPLATE.substitute(
         protected_resource_metadata=url_for("well_known.oauth_protected_resource"),
         authorization_server_metadata=url_for("well_known.oauth_authorization_server"),
-        identity_endpoint=url_for("agent:create_identity"),
+        identity_endpoint=identity_endpoint,
         claim_endpoint=url_for("agent:start_claim"),
         token_endpoint=url_for("oauth2:request_token"),
+        organizations_endpoint=f"{api_url}/organizations/",
         revocation_endpoint=url_for("oauth2:revoke_token"),
         dashboard_url=dashboard_url,
         payments=payments,

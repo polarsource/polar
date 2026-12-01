@@ -218,3 +218,17 @@ resource "cloudflare_dns_record" "worker" {
 output "private_backoffice_service_id" {
   value = module.production.private_backoffice_service_id
 }
+
+# =============================================================================
+# Audit Log Export
+# =============================================================================
+
+module "render_audit_log" {
+  source = "../modules/render_audit_log"
+
+  name                     = "polar-production-render-audit-log"
+  workspace_id             = "tea-ch0f74hjvhtkjjvvhnr0"
+  api_key                  = var.render_audit_log_api_key
+  bucket_name              = "polar-sh-render-audit-log"
+  permissions_boundary_arn = data.aws_iam_policy.permission_boundary.arn
+}

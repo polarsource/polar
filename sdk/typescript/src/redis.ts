@@ -1,5 +1,6 @@
 import { Redis } from "ioredis";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { PolarError } from "./base";
@@ -55,7 +56,7 @@ end
 return 0
 `;
 
-const reconnectDelay = (attempt: number): number =>
+export const reconnectDelay = (attempt: number): number =>
   Math.min(MAX_REDIS_RECONNECT_DELAY, REDIS_RECONNECT_DELAY * 2 ** (attempt - 1)) *
   (0.5 + Math.random() / 2);
 
@@ -99,6 +100,16 @@ export const connectRedis = async (redis: Redis): Promise<void> => {
   }
 };
 
+// A process that slept may wake on a socket Redis closed meanwhile: ioredis sees it on the next
+// write, then reconnects. While Redis is down, each attempt errors and this returns at once.
+export const reconnected = async (redis: Redis): Promise<boolean> => {
+  if (redis.status === "end" || (redis.status === "ready" && redis.stream.writable)) return false;
+  return once(redis, "ready", { signal: AbortSignal.timeout(DEFAULT_TIMEOUT) }).then(
+    () => true,
+    () => false,
+  );
+};
+
 // A lock holds its owner's token: only the owner extends or releases it. Past its TTL, it may be
 // another instance's.
 export const takeLock = async (redis: Redis, key: string, ttl: number): Promise<string | null> => {
@@ -106,9 +117,11 @@ export const takeLock = async (redis: Redis, key: string, ttl: number): Promise<
   return (await redis.set(key, token, "PX", ttl, "NX")) ? token : null;
 };
 
-export const releaseLock = async (redis: Redis, key: string, token: string): Promise<void> => {
-  await redis.eval(RELEASE_LOCK_SCRIPT, 1, key, token).catch(() => {});
-};
+export const releaseLock = async (redis: Redis, key: string, token: string): Promise<boolean> =>
+  redis.eval(RELEASE_LOCK_SCRIPT, 1, key, token).then(
+    () => true,
+    () => false,
+  );
 
 export const extendLock = async (
   redis: Redis,

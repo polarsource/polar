@@ -1,147 +1,104 @@
 # @polar-sh/ingestion
 
-This ingestion framework offers a robust SDK to work with Polar's event ingestion API.
+Send usage events to Polar from the code you already have. A strategy wraps your LLM client, S3 client, stream or timer, and ingests an event every time it's used. [Meters](https://polar.sh/docs/features/usage-based-billing/meters) then turn those events into usage per customer.
 
-## Basic Ingestion
+## Setup
 
-To do basic ingestion, you can use the Ingestion function directly.
+Requires Node 24 or later and `@polar-sh/sdk` 1.4.0 or later.
+
+```
+pnpm add @polar-sh/ingestion @polar-sh/sdk
+```
+
+Create an [Organization Access Token](https://polar.sh/docs/integrate/oat), then create one Polar client and share it across your app. It buffers events and sends them to Polar in batches.
+
+```typescript
+// polar.ts
+import { createPolar } from '@polar-sh/sdk/2026-10'
+
+export const polar = createPolar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
+})
+```
+
+Every snippet below imports `polar` from this file.
+
+## Ingest events
+
+Pass `polar` to `Ingestion()` and send events yourself.
 
 ```typescript
 import { Ingestion } from '@polar-sh/ingestion'
+import { polar } from './polar'
 
-await Ingestion({
-  accessToken: process.env.POLAR_ACCESS_TOKEN,
-}).ingest([
-  // Ingest using Polar Customer ID
+await Ingestion(polar).ingest([
   {
-    name: '<value>',
-    customerId: '<value>',
+    name: 'api_request',
+    // Your user's ID, as stored in your database. Or pass the Polar customer ID as `customer_id`
+    external_customer_id: 'user_123',
     metadata: {
-      myProp: 'value',
-    },
-  },
-  // Ingest using External Customer ID from your Database
-  {
-    name: '<value>',
-    externalCustomerId: '<id>',
-    metadata: {
-      myProp: 'value',
+      route: '/search',
     },
   },
 ])
 ```
 
-Or you can use the Polar SDK's Event API.
+Add `_cost` to the metadata to see what each event cost you in [Cost Insights](https://polar.sh/docs/features/cost-insights/introduction#cost-events). The amount is in cents.
 
 ```typescript
-import { Polar } from '@polar-sh/sdk'
-
-const polar = new Polar({
-  accessToken: process.env['POLAR_ACCESS_TOKEN'] ?? '',
-})
-
-await polar.events.ingest({
-  events: [
-    // Ingest using Polar Customer ID
-    {
-      name: '<value>',
-      customerId: '<value>',
-      metadata: {
-        myProp: 'value',
-      },
-    },
-    // Ingest using External Customer ID from your Database
-    {
-      name: '<value>',
-      externalCustomerId: '<id>',
-      metadata: {
-        myProp: 'value',
-      },
-    },
-  ],
-})
+metadata: {
+  route: '/search',
+  _cost: { amount: 2, currency: 'usd' },
+},
 ```
 
-### Associating Costs with Events
+## Send buffered events
 
-With the Polar Event Ingestion API, you can annotate arbitrary costs with events. This unlock the possibility to see Customer Costs, Margins & Cashflow in your Polar Dashboard.
+Events wait in the buffer until it sends the next batch, so make sure they leave before your process stops.
 
-This is especially powerful with LLM calls, as token consumption typically comes with a cost for your business.
+On serverless platforms like Vercel or AWS Lambda, flush before the function is frozen. In a Next.js route handler, call `after(() => polar.flush())` as the snippets below do. Elsewhere, `await polar.flush()` before you return.
 
-[Learn more about cost ingestion](https://polar.sh/docs/features/cost-insights/introduction#cost-events)
+On long-running servers like Express or Fastify, the buffer sends batches on its own. Call `await polar.close()` when the server shuts down.
 
-```typescript
-import { Polar } from '@polar-sh/sdk'
-
-const polar = new Polar({
-  accessToken: process.env['POLAR_ACCESS_TOKEN'] ?? '',
-})
-
-await polar.events.ingest({
-  events: [
-    // Ingest using Polar Customer ID
-    {
-      name: '<value>',
-      customerId: '<value>',
-      metadata: {
-        myProp: '<value>',
-        _cost: {
-          amount: 100, // Amount is expected to be in cents. $1.23 should be represented as 123
-          currency: 'usd',
-        },
-      },
-    },
-  ],
-})
-```
+See [Delivery](https://github.com/polarsource/polar/tree/main/sdk/typescript#delivery) in the SDK docs for retries, timeouts and delivery errors.
 
 ## Strategies
 
-Want to report events regarding Large Language Model usage, S3 file uploads or something else? Our Ingestion strategies are customized to make it as seamless as possible to fire ingestion events for complex needs.
+Runnable examples for every strategy, and every way to set up the LLM strategy, are in [`examples/`](./examples).
 
 ### LLM Strategy
 
-Wrap any LLM model from the `@ai-sdk/*` library, or a TanStack AI text adapter, to automatically fire prompt- & completion tokens used by every model call.
+Wrap any LLM model from the `@ai-sdk/*` library, a TanStack AI text adapter, or an OpenAI or Anthropic client, to ingest the tokens used by every model call.
 
-Works with AI SDK 5, 6 and 7, and TanStack AI 1.x.
+Works with AI SDK 5, 6 and 7, TanStack AI 1.x, the OpenAI SDK 7.x, and the Anthropic SDK 0.130 and later.
 
 ```
-pnpm add @polar-sh/ingestion ai @ai-sdk/openai
+pnpm add @polar-sh/ingestion @polar-sh/sdk ai @ai-sdk/openai
 ```
 
 ```typescript
+import { openai } from '@ai-sdk/openai'
 import { Ingestion } from '@polar-sh/ingestion'
 import { LLMStrategy } from '@polar-sh/ingestion/strategies/LLM'
 import { generateText } from 'ai'
-import { openai } from '@ai-sdk/openai'
+import { after } from 'next/server'
+import { polar } from './polar'
 
-/**
- * Setup the LLM Ingestion Strategy
- *
- * 1. We initilize the Ingestion object with a Polar Access Token
- * 2. We attach the LLM Strategy to the ingestion instance
- * 3. (Optional) - We can calculate a cost for the LLM call, and associate it with the event
- * 4. We finally declare what name the ingested event should have
- */
-const llmIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })
+const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(openai('gpt-4o')))
-  .cost((ctx) => ({ amount: ctx.totalTokens * 100, currency: 'USD' }))
-  .ingest('openai-usage')
+  // Optional: what the call cost you, in cents
+  .cost((ctx) => ({ amount: ctx.totalTokens * 0.0005, currency: 'usd' }))
+  .ingest('ai_usage')
 
 export async function POST(req: Request) {
-  const { prompt }: { prompt: string } = await req.json()
+  const { prompt } = await req.json()
 
-  // Get the wrapped LLM model with ingestion capabilities
-  // Pass Customer Id to properly annotate the ingestion events with a specific customer
-  const model = llmIngestion.client({
-    customerId: request.headers.get('X-Polar-Customer-Id') ?? '',
-  })
+  // The wrapped model. Every call made with it is ingested for this customer
+  const model = llmIngestion.client({ external_customer_id: 'user_123' })
 
-  const { text } = await generateText({
-    model,
-    system: 'You are a helpful assistant.',
-    prompt,
-  })
+  const { text } = await generateText({ model, prompt })
+
+  after(() => polar.flush())
 
   return Response.json({ text })
 }
@@ -152,7 +109,7 @@ export async function POST(req: Request) {
 Pass a TanStack AI text adapter instead of a model. `client()` returns the adapter, ready for `chat()`. Every model call in a tool loop, and structured output, is ingested as its own event.
 
 ```
-pnpm add @polar-sh/ingestion @tanstack/ai @tanstack/ai-openai
+pnpm add @polar-sh/ingestion @polar-sh/sdk @tanstack/ai @tanstack/ai-openai
 ```
 
 ```typescript
@@ -160,19 +117,142 @@ import { Ingestion } from '@polar-sh/ingestion'
 import { LLMStrategy } from '@polar-sh/ingestion/strategies/LLM'
 import { chat } from '@tanstack/ai'
 import { openaiText } from '@tanstack/ai-openai'
+import { after } from 'next/server'
+import { polar } from './polar'
 
-const llmIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })
+const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(openaiText('gpt-4o')))
-  .ingest('openai-usage')
+  .ingest('ai_usage')
 
 export async function POST(req: Request) {
   const { messages, threadId } = await req.json()
 
-  const adapter = llmIngestion.client({
-    customerId: req.headers.get('X-Polar-Customer-Id') ?? '',
-  })
+  const adapter = llmIngestion.client({ external_customer_id: 'user_123' })
 
   const { text } = await chat({ adapter, threadId, messages, stream: false })
+
+  after(() => polar.flush())
+
+  return Response.json({ text })
+}
+```
+
+#### OpenAI SDK
+
+Pass an `openai` client. `client()` returns a copy of it, and every Chat Completions or Responses call made with that copy is ingested, including `parse()`, `stream()`, `runTools()` and `responses.compact()`. OpenAI only reports the usage of a streamed chat completion when asked, so `stream_options: { include_usage: true }` is added to those requests unless you set it yourself. The stream then ends with one extra chunk whose `choices` is empty. Only the call that generates is ingested, so retrieving a response later doesn't count it again, and a background response (`background: true`) isn't ingested.
+
+```
+pnpm add @polar-sh/ingestion @polar-sh/sdk openai
+```
+
+```typescript
+import { Ingestion } from '@polar-sh/ingestion'
+import { LLMStrategy } from '@polar-sh/ingestion/strategies/LLM'
+import { after } from 'next/server'
+import OpenAI from 'openai'
+import { polar } from './polar'
+
+// Cents per million tokens
+const prices: Record<
+  string,
+  { input: number; cachedInput: number; output: number }
+> = {
+  'gpt-4o-2024-08-06': { input: 250, cachedInput: 125, output: 1000 },
+  'gpt-4o-mini-2024-07-18': { input: 15, cachedInput: 7.5, output: 60 },
+}
+
+const llmIngestion = Ingestion(polar)
+  .strategy(new LLMStrategy(new OpenAI()))
+  // The model is picked per call, and ctx.model is the dated name the API reports.
+  // ctx.inputTokens includes the cached tokens, which OpenAI bills at a lower rate
+  .cost((ctx) => {
+    const price = prices[ctx.model]
+
+    return {
+      amount: price
+        ? ((ctx.inputTokens - ctx.cachedInputTokens) * price.input +
+            ctx.cachedInputTokens * price.cachedInput +
+            ctx.outputTokens * price.output) /
+          1_000_000
+        : 0,
+      currency: 'usd',
+    }
+  })
+  .ingest('ai_usage')
+
+export async function POST(req: Request) {
+  const { prompt } = await req.json()
+
+  const openai = llmIngestion.client({ external_customer_id: 'user_123' })
+
+  const response = await openai.responses.create({
+    model: 'gpt-4o',
+    input: prompt,
+  })
+
+  after(() => polar.flush())
+
+  return Response.json({ text: response.output_text })
+}
+```
+
+#### Anthropic SDK
+
+Pass an `@anthropic-ai/sdk` client. `client()` returns a copy of it, and every Messages call made with that copy is ingested, streamed or not, including `messages.stream()`, `messages.parse()`, the tool runner and `beta.messages`. Anthropic reports cache reads and writes apart from the input tokens, so both are added to `inputTokens`, and cache reads are also reported as `cachedInputTokens`. Cache writes aren't reported on their own. Anthropic bills them above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache), so the cost example below, which prices them as plain input tokens, comes out a little low when you use prompt caching. A streamed message is ingested when it finishes, so a stream you abort isn't. Token counting and message batches aren't ingested. The Bedrock and Vertex clients are untested.
+
+```
+pnpm add @polar-sh/ingestion @polar-sh/sdk @anthropic-ai/sdk
+```
+
+```typescript
+import Anthropic from '@anthropic-ai/sdk'
+import { Ingestion } from '@polar-sh/ingestion'
+import { LLMStrategy } from '@polar-sh/ingestion/strategies/LLM'
+import { after } from 'next/server'
+import { polar } from './polar'
+
+// Cents per million tokens
+const prices: Record<
+  string,
+  { input: number; cachedInput: number; output: number }
+> = {
+  'claude-opus-5-5': { input: 400, cachedInput: 20, output: 2000 },
+  'claude-sonnet-5-5': { input: 200, cachedInput: 10, output: 1000 },
+}
+
+const llmIngestion = Ingestion(polar)
+  .strategy(new LLMStrategy(new Anthropic()))
+  // The model is picked per call, and ctx.model is the name the API reports.
+  // ctx.inputTokens includes the cached tokens, which Anthropic bills at a lower rate
+  .cost((ctx) => {
+    const price = prices[ctx.model]
+
+    return {
+      amount: price
+        ? ((ctx.inputTokens - ctx.cachedInputTokens) * price.input +
+            ctx.cachedInputTokens * price.cachedInput +
+            ctx.outputTokens * price.output) /
+          1_000_000
+        : 0,
+      currency: 'usd',
+    }
+  })
+  .ingest('ai_usage')
+
+export async function POST(req: Request) {
+  const { prompt } = await req.json()
+
+  const anthropic = llmIngestion.client({ external_customer_id: 'user_123' })
+
+  const text = await anthropic.messages
+    .stream({
+      model: 'claude-opus-5-5',
+      max_tokens: 64000,
+      messages: [{ role: 'user', content: prompt }],
+    })
+    .finalText()
+
+  after(() => polar.flush())
 
   return Response.json({ text })
 }
@@ -182,78 +262,69 @@ export async function POST(req: Request) {
 
 ```json
 {
-  "customerId": "123",
-  "name": "openai-usage",
+  "name": "ai_usage",
+  "external_customer_id": "user_123",
   "metadata": {
     "inputTokens": 100,
     "cachedInputTokens": 10,
     "outputTokens": 200,
     "totalTokens": 300,
-    "model": "gpt-4o",
-    "provider": "openai.responses",
+    "vendor": "openai",
+    "model": "gpt-4o-2024-08-06",
     "strategy": "LLM",
     "_cost": {
-      "amount": 123, // Amount is expected to be in cents. $1.23 should be represented as 123
+      "amount": 0.15,
       "currency": "usd"
     },
     "_llm": {
-      ... //
+      "input_tokens": 100,
+      "cached_input_tokens": 10,
+      "output_tokens": 200,
+      "total_tokens": 300,
+      "vendor": "openai",
+      "model": "gpt-4o-2024-08-06"
     }
   }
 }
 ```
 
+`_cost` is only sent when you set `cost()`.
+
 ### S3 Strategy
 
-Wrap the official AWS S3 Client with our S3 Ingestion Strategy to automatically ingest bytes uploaded.
+Wrap the official AWS S3 client to ingest the bytes of every upload.
 
 ```
-pnpm add @polar-sh/ingestion @aws-sdk/client-s3
+pnpm add @polar-sh/ingestion @polar-sh/sdk @aws-sdk/client-s3
 ```
 
 ```typescript
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { Ingestion } from '@polar-sh/ingestion'
 import { S3Strategy } from '@polar-sh/ingestion/strategies/S3'
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { after } from 'next/server'
+import { polar } from './polar'
 
-const s3Client = new S3Client({
-  region: process.env.AWS_REGION,
-  endpoint: process.env.AWS_ENDPOINT_URL,
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-})
+const s3Ingestion = Ingestion(polar)
+  .strategy(new S3Strategy(new S3Client({ region: process.env.AWS_REGION })))
+  .ingest('file_uploaded')
 
-// Setup the S3 Ingestion Strategy
-const s3Ingestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })
-  .strategy(new S3Strategy(s3Client))
-  .ingest('s3-uploads')
+export async function POST(req: Request) {
+  const s3 = s3Ingestion.client({ external_customer_id: 'user_123' })
 
-export async function POST(request: Request) {
-  try {
-    // Get the wrapped S3 Client
-    // Pass Customer Id to properly annotate the ingestion events with a specific customer
-    const s3 = s3Ingestion.client({
-      customerId: request.headers.get('X-Polar-Customer-Id') ?? '',
-    })
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: process.env.AWS_BUCKET_NAME,
+      Key: crypto.randomUUID(),
+      Body: new Uint8Array(await req.arrayBuffer()),
+      ContentType:
+        req.headers.get('content-type') ?? 'application/octet-stream',
+    }),
+  )
 
-    await s3.send(
-      new PutObjectCommand({
-        Bucket: process.env.AWS_BUCKET_NAME,
-        Key: 'a-random-key',
-        Body: JSON.stringify({
-          name: 'John Doe',
-          age: 30,
-        }),
-        ContentType: 'application/json',
-      }),
-    )
+  after(() => polar.flush())
 
-    return Response.json({})
-  } catch (error) {
-    return Response.json({ error: error.message })
-  }
+  return Response.json({})
 }
 ```
 
@@ -261,13 +332,13 @@ export async function POST(request: Request) {
 
 ```json
 {
-  "customerId": "123",
-  "name": "s3-uploads",
+  "name": "file_uploaded",
+  "external_customer_id": "user_123",
   "metadata": {
     "bytes": 100,
     "bucket": "my-bucket",
     "key": "my-key",
-    "contentType": "application/text",
+    "contentType": "application/json",
     "strategy": "S3"
   }
 }
@@ -275,39 +346,30 @@ export async function POST(request: Request) {
 
 ### Stream Strategy
 
-Wrap any Readable or Writable stream of choice to automatically ingest the bytes consumed.
+Wrap a Readable or Writable stream to ingest the bytes that pass through it. The event is sent when the stream ends, so your code has to read the stream to the end. The strategy doesn't read it for you.
 
 ```
-pnpm add @polar-sh/ingestion
+pnpm add @polar-sh/ingestion @polar-sh/sdk
 ```
 
 ```typescript
-import { Ingestion } from '@polar-sh/ingestion';
-import { StreamStrategy } from '@polar-sh/ingestion/strategies/Stream';
+import { createReadStream, type ReadStream } from 'node:fs'
+import { Readable } from 'node:stream'
+import { Ingestion } from '@polar-sh/ingestion'
+import { StreamStrategy } from '@polar-sh/ingestion/strategies/Stream'
+import { after } from 'next/server'
+import { polar } from './polar'
 
-const myReadstream = createReadStream(...);
+export async function GET() {
+  // A stream can only be read once, so set up the strategy for each stream
+  const stream = Ingestion(polar)
+    .strategy(new StreamStrategy<ReadStream>(createReadStream('./video.mp4')))
+    .ingest('video_streamed')
+    .client({ external_customer_id: 'user_123' })
 
-// Setup the Stream Ingestion Strategy
-const streamIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })
-  .strategy(new StreamStrategy(myReadstream))
-  .ingest("my-stream");
+  after(() => polar.flush())
 
-export async function GET(request: Request) {
-  try {
-
-    // Get the wrapped stream
-    // Pass Customer Id to properly annotate the ingestion events with a specific customer
-    const stream = streamIngestion.client({
-      customerId: request.headers.get("X-Polar-Customer-Id") ?? ""
-    });
-
-    // Consume stream...
-    stream.on('data', () => ...)
-
-    return Response.json({});
-  } catch (error) {
-    return Response.json({ error: error.message });
-  }
+  return new Response(Readable.toWeb(stream) as ReadableStream)
 }
 ```
 
@@ -315,8 +377,8 @@ export async function GET(request: Request) {
 
 ```json
 {
-  "customerId": "123",
-  "name": "my-stream",
+  "name": "video_streamed",
+  "external_customer_id": "user_123",
   "metadata": {
     "bytes": 100,
     "strategy": "Stream"
@@ -326,46 +388,35 @@ export async function GET(request: Request) {
 
 ### DeltaTime Strategy
 
-Ingest delta time of arbitrary execution. Bring your own now-resolver.
+Ingest how long a piece of code took to run. Bring your own clock.
 
 ```
-pnpm add @polar-sh/ingestion
+pnpm add @polar-sh/ingestion @polar-sh/sdk
 ```
 
 ```typescript
+import { setTimeout } from 'node:timers/promises'
 import { Ingestion } from '@polar-sh/ingestion'
 import { DeltaTimeStrategy } from '@polar-sh/ingestion/strategies/DeltaTime'
+import { after } from 'next/server'
+import { polar } from './polar'
 
-const nowResolver = () => performance.now()
-// const nowResolver = () => Number(hrtime.bigint())
-// const nowResolver = () => Date.now()
+const deltaTimeIngestion = Ingestion(polar)
+  // Or Date.now(), or Number(process.hrtime.bigint())
+  .strategy(new DeltaTimeStrategy(() => performance.now()))
+  .ingest('execution_time')
 
-// Setup the Delta Time Ingestion Strategy
-const deltaTimeIngestion = Ingestion({
-  accessToken: process.env.POLAR_ACCESS_TOKEN,
-})
-  .strategy(new DeltaTimeStrategy(nowResolver))
-  .ingest('execution-time')
+export async function POST() {
+  const start = deltaTimeIngestion.client({ external_customer_id: 'user_123' })
 
-export async function GET(request: Request) {
-  try {
-    // Get the wrapped start clock function
-    // Pass Customer Id to properly annotate the ingestion events with a specific customer
-    const start = deltaTimeIngestion.client({
-      customerId: request.headers.get('X-Polar-Customer-Id') ?? '',
-    })
+  const stop = start()
+  await setTimeout(1000)
+  // Ingests { deltaTime } for this customer
+  const deltaTime = stop()
 
-    const stop = start()
+  after(() => polar.flush())
 
-    await sleep(1000)
-
-    // { deltaTime: xxx } is automatically ingested to Polar
-    const delta = stop()
-
-    return Response.json({ delta })
-  } catch (error) {
-    return Response.json({ error: error.message })
-  }
+  return Response.json({ deltaTime })
 }
 ```
 
@@ -373,11 +424,39 @@ export async function GET(request: Request) {
 
 ```json
 {
-  "customerId": "123",
-  "name": "execution-time",
+  "name": "execution_time",
+  "external_customer_id": "user_123",
   "metadata": {
     "deltaTime": 1000,
     "strategy": "DeltaTime"
   }
 }
 ```
+
+### OpenTelemetry
+
+`PolarTraceExporter` ingests the spans you already record. Only spans with a `customerId` or `externalCustomerId` attribute are ingested. See [`examples/opentelemetry.ts`](./examples/opentelemetry.ts).
+
+```typescript
+import { SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base'
+import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node'
+import { PolarTraceExporter } from '@polar-sh/ingestion'
+import { polar } from './polar'
+
+const provider = new NodeTracerProvider({
+  spanProcessors: [new SimpleSpanProcessor(new PolarTraceExporter(polar))],
+})
+provider.register()
+```
+
+## With an access token
+
+You can also pass an access token to `Ingestion()` and `PolarTraceExporter` instead of the client. This works with `@polar-sh/sdk` 1.3.1 or later, but sends every event in its own request, right when it happens.
+
+```typescript
+const llmIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })
+  .strategy(new LLMStrategy(openai('gpt-4o')))
+  .ingest('ai_usage')
+```
+
+To switch, create the client and pass `polar` instead. The rest of your code stays the same.

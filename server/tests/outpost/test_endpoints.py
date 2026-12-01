@@ -568,6 +568,15 @@ class TestChanges:
         assert response.status_code == 422
 
 
+@pytest.fixture
+async def reducer_billing(
+    save_fixture: SaveFixture, organization: Organization
+) -> Organization:
+    organization.feature_settings = {"reducer_billing_enabled": True}
+    await save_fixture(organization)
+    return organization
+
+
 @pytest.mark.anyio
 class TestRequests:
     @pytest.mark.auth(
@@ -586,6 +595,7 @@ class TestRequests:
         self,
         save_fixture: SaveFixture,
         client: httpx2.AsyncClient,
+        reducer_billing: Organization,
         organization: Organization,
         meter: Meter,
     ) -> None:
@@ -611,10 +621,25 @@ class TestRequests:
         assert payload["meter_ids"] == [str(meter.id)]
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_configuration_legacy_metering(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        await create_reducer(save_fixture, organization=organization, meters=[meter])
+
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 403
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration_every_kind(
         self,
         save_fixture: SaveFixture,
         client: httpx2.AsyncClient,
+        reducer_billing: Organization,
         organization: Organization,
         meter: Meter,
     ) -> None:
@@ -1342,6 +1367,9 @@ class TestTelemetry:
 
         assert response.status_code == 403
         assert response.json()["error"] == "insufficient_scope"
+        assert response.json()["error_description"].endswith(
+            "Any of these scopes grants access: events:write."
+        )
         assert 'scope="events:write"' in response.headers["WWW-Authenticate"]
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))

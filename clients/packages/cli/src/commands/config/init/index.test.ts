@@ -6,7 +6,7 @@ import { Cause, Effect, Exit } from 'effect'
 import { init } from '@/commands/config/init'
 import type { ClientStatus } from '@/schemas/AgentSetup'
 import type { ActiveOrganization } from '@/schemas/Auth'
-import type { ConfigExport } from '@/schemas/BillingConfig'
+import type { AppliedEntry, ConfigExport } from '@/schemas/BillingConfig'
 import { AgentSetup } from '@/services/agent-setup/service'
 import { Auth } from '@/services/auth'
 import {
@@ -64,7 +64,13 @@ interface Setup {
   unkeyed?: Unkeyed[]
   catalog?: ConfigExport
   alreadyEnabled?: boolean
+  drafted?: AppliedEntry[]
 }
+
+const drafted: AppliedEntry[] = [
+  { section: 'meters', id: 'requests', action: 'created', diff: [] },
+  { section: 'products', id: 'pro', action: 'created', diff: [] },
+]
 
 let directory: string
 let cwd: string
@@ -114,16 +120,28 @@ const run = async (
               )
               keyed.push(...named)
               const format = target.format ?? 'ts'
-              return {
+              const file = {
                 file: target.file ?? `polar.config.${format}`,
                 format,
-                imported: { meters: 0, benefits: 0, products: named.length },
-                keyed: named,
                 skipped: [],
                 install: setup.install,
                 installDirectory: setup.install ? target.directory : undefined,
                 already_enabled: setup.alreadyEnabled ?? false,
-              } satisfies Prepared
+              }
+              return (
+                setup.drafted
+                  ? { status: 'kept', ...file, drafted: setup.drafted }
+                  : {
+                      status: 'written',
+                      ...file,
+                      imported: {
+                        meters: 0,
+                        benefits: 0,
+                        products: named.length,
+                      },
+                      keyed: named,
+                    }
+              ) satisfies Prepared
             }),
           install: (command, cwd) => {
             installed.push({ command, cwd })
@@ -141,6 +159,7 @@ const run = async (
         AgentSetup.of({
           callingAgent: setup.caller,
           detect: () => Effect.succeed(setup.agents ?? []),
+          settle: () => Effect.die('unused'),
           setUp: () => Effect.die('unused'),
           skills: () => Effect.die('unused'),
           installSkills: () => Effect.die('unused'),
@@ -359,6 +378,27 @@ describe('polar config init', () => {
     expect(calls[0]!.target.format).toBe('json')
   })
 
+  test('does not ask the format when a config file already exists', async () => {
+    await writeFile(join(directory, 'package.json'), '{}')
+    await writeFile(join(directory, 'polar.json'), '{}')
+
+    const { calls, terminal } = await run([], { interactive: true })
+
+    expect(terminal).not.toContain('Write a')
+    expect(terminal).not.toContain('Which format')
+    expect(calls[0]!.target.format).toBeUndefined()
+  })
+
+  test('passes the organization to the service when it is not the selected one', async () => {
+    const { calls } = await run(
+      ['--org', 'org-2'],
+      {},
+      { organizations: [acme, beta] },
+    )
+
+    expect(calls[0]!.target.org).toBe('org-2')
+  })
+
   test('asks an agent nothing, even in a terminal', async () => {
     await writeFile(join(directory, 'package.json'), '{}')
 
@@ -471,6 +511,31 @@ describe('polar config init', () => {
     expect(output).toContain('If another config file applies to Acme')
   })
 
+  test('says config is on and the file is the draft when it keeps an existing file', async () => {
+    const { output } = await run([], {}, { drafted, agents: [claude] })
+
+    expect(output).toContain('Config is on for Acme')
+    expect(output).toContain(
+      'polar.config.ts is saved as the draft catalog. Nothing changes for customers until you publish it.',
+    )
+    expect(output).toMatch(
+      /Draft\s+2 entries \(2 created, 0 updated, 0 unchanged\)/,
+    )
+    expect(output).not.toContain('Imported')
+    expect(output).not.toContain('Option 1')
+    expect(output).toContain('polar config publish')
+  })
+
+  test('prints a kept file as JSON with what was drafted and the step to publish', async () => {
+    const { output } = await run(['--json'], {}, { drafted })
+
+    expect(JSON.parse(output)).toMatchObject({
+      status: 'kept',
+      drafted,
+      next: ['polar config publish'],
+    })
+  })
+
   test('prints the result and the next steps as JSON', async () => {
     const { output } = await run(['--json'], {}, { install: INSTALL })
 
@@ -506,7 +571,7 @@ describe('polar config init', () => {
     )
     expect(output).not.toContain('Review its plan')
     expect(output).toMatch(
-      /1 {2}Read the docs +https:\/\/polar\.sh\/docs\/integrate\/cli\/config/,
+      /1 {2}Read the docs[\s│]+https:\/\/polar\.sh\/docs\/integrate\/cli\/config/,
     )
     expect(output).toContain('Option 2  Do it yourself')
   })

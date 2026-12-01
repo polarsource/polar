@@ -11,8 +11,9 @@ from unittest.mock import AsyncMock
 import anyio
 import httpx2
 import pytest
-from fakeredis import FakeAsyncRedis, FakeServer
+from fakeredis import FakeAsyncRedis, FakeAsyncRedisConnection, FakeServer
 from redis.asyncio import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from polar.metering.errors import DropReason, MeteringTimeoutError
 from polar.metering.events import EventInput, ingest_events
@@ -451,6 +452,66 @@ async def test_frees_its_slot_once_redis_comes_back_from_a_drop_mid_delivery(
         with anyio.fail_after(2):
             while await redis.exists(f"{QUEUE}:flusher:0"):
                 await anyio.sleep(0.01)
+
+
+@pytest.mark.anyio
+async def test_queues_an_event_on_connections_redis_closed_while_the_instance_slept(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    url, redis = redis_connection
+    async with RedisEventQueue(url, stream=QUEUE).open(ingest=AsyncMock()) as queue:
+        await queue.enqueue(_usage("event-0", 10))
+        # A serverless instance frozen while Redis closed its connections wakes up before
+        # it sees the close.
+        pool = queue._require_redis().connection_pool
+        for connection in typing.cast(
+            list[FakeAsyncRedisConnection], pool._available_connections
+        ):
+            assert connection._writer is not None
+            connection._writer.close()
+            connection._sock = None
+        await queue.enqueue(_usage("event-1", 10))
+        assert await redis.xlen(QUEUE) == 2
+
+
+@pytest.mark.anyio
+async def test_fails_an_enqueue_while_redis_is_down(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    url, redis = redis_connection
+    server: FakeServer = redis.connection_pool.connection_kwargs["server"]
+    async with RedisEventQueue(url, stream=QUEUE).open(ingest=AsyncMock()) as queue:
+        server.connected = False
+        with pytest.raises(RedisConnectionError):
+            await queue.enqueue(_usage("event-0", 10))
+        server.connected = True
+
+
+@pytest.mark.anyio
+async def test_delivers_an_event_redis_queued_before_the_connection_failed(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    ingest: dict[str, typing.Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url, _ = redis_connection
+    async with RedisEventQueue(url, stream=QUEUE).open(
+        ingest=functools.partial(ingest_events, polar_client)
+    ) as queue:
+        append = queue._append
+
+        # Redis takes the event, then the connection fails before it answers.
+        async def append_then_fail(redis: Redis, event: str) -> bool:
+            await append(redis, event)
+            raise RedisConnectionError("Connection closed by server.")
+
+        monkeypatch.setattr(queue, "_append", append_then_fail)
+        with pytest.raises(RedisConnectionError):
+            await queue.enqueue(_usage("event-0", 10))
+        await queue.flush()
+        assert "event-0" in [
+            external_id for ids in _delivered(ingest) for external_id in ids
+        ]
 
 
 @pytest.mark.anyio

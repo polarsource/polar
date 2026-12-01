@@ -117,6 +117,7 @@ variable "aws_kms_config" {
     key_id                 = string
     jwks_key_id            = string
     jwks_published_key_ids = list(string)
+    jwks_signing_key_ids   = list(string)
     role_arn               = string
   })
 }

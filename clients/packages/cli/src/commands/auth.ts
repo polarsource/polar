@@ -148,6 +148,10 @@ const Logout = Schema.Struct({
   overrideActive: Schema.Boolean,
   targets: Schema.Array(PolarEnvironment),
   deleted: Schema.Array(PolarEnvironment),
+  failed: Schema.Array(
+    Schema.Struct({ environment: PolarEnvironment, message: Schema.String }),
+  ),
+  warning: Schema.optionalKey(Schema.String),
 })
 
 const activate = (organization: ActiveOrganization) =>
@@ -485,10 +489,21 @@ const logout = Command.make('logout', {
         const auth = yield* Auth
         const overrideActive = yield* auth.override
         const targets = yield* logoutTargets(flags)
-        const deleted = yield* auth.logout(targets)
-        return { overrideActive, targets, deleted }
+        return { overrideActive, targets, ...(yield* auth.logout(targets)) }
       }),
-    render: ({ overrideActive, targets, deleted }: typeof Logout.Type) => [
+    failed: ({ failed }) =>
+      failed.length > 0
+        ? new AuthError({
+            message: failed.map(({ message }) => message).join('\n'),
+          })
+        : undefined,
+    render: ({
+      overrideActive,
+      targets,
+      deleted,
+      failed,
+      warning,
+    }: typeof Logout.Type) => [
       ui.blank,
       ...(overrideActive
         ? [
@@ -498,12 +513,19 @@ const logout = Command.make('logout', {
             ),
           ]
         : []),
-      ...targets.map((environment) =>
-        deleted.includes(environment)
-          ? ui.success(`Logged out of Polar ${ui.bold(environment)}`)
-          : ui.step(`Already logged out of ${environment}`),
-      ),
+      ...targets
+        .filter((environment) =>
+          failed.every((failure) => failure.environment !== environment),
+        )
+        .map((environment) =>
+          deleted.includes(environment)
+            ? ui.success(`Logged out of Polar ${ui.bold(environment)}`)
+            : ui.step(`Already logged out of ${environment}`),
+        ),
       ...(targets.length === 0 ? [ui.step('Already logged out')] : []),
+      ...(warning === undefined
+        ? []
+        : [ui.warning(`Could not clear the active organization: ${warning}`)]),
       ui.blank,
     ],
   }),

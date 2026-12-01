@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { Effect } from 'effect'
 import { auth as authCommand } from '@/commands/auth'
-import type { ActiveOrganization } from '@/schemas/Auth'
+import type { ActiveOrganization, PolarEnvironment } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
 import { Organizations } from '@/services/organizations'
 import { TokenHandoff } from '@/services/token-handoff'
@@ -512,5 +512,84 @@ describe('auth logout', () => {
 
     expect(output()).toContain('POLAR_ACCESS_TOKEN remains active')
     expect(output()).toContain('Logged out of Polar')
+  })
+
+  const refusing = (environment: PolarEnvironment) => {
+    const { logout } = auth.auth
+    auth = {
+      ...auth,
+      auth: Auth.of({
+        ...auth.auth,
+        logout: (targets) =>
+          Effect.map(
+            logout(targets.filter((target) => target !== environment)),
+            (result) => ({
+              ...result,
+              failed: targets.includes(environment)
+                ? [
+                    {
+                      environment,
+                      message: `Could not remove the saved ${environment} session from the OS keyring: User canceled.`,
+                    },
+                  ]
+                : [],
+            }),
+          ),
+      }),
+    }
+  }
+
+  test('removes the other sessions when the keyring refuses one, and fails with its reason', async () => {
+    refusing('sandbox')
+    const { promise, output } = run(['logout', '--all'])
+
+    await expect(promise).rejects.toThrow(
+      'Could not remove the saved sandbox session from the OS keyring: User canceled.',
+    )
+    expect(output()).toContain('Logged out of Polar production')
+    expect(output()).not.toContain('of Polar sandbox')
+    expect(output()).not.toContain('Already logged out of sandbox')
+    expect(auth.state.sessions).toEqual(['sandbox'])
+  })
+
+  test('warns, without failing, when the session is removed but the active organization is not cleared', async () => {
+    const { logout } = auth.auth
+    auth = {
+      ...auth,
+      auth: Auth.of({
+        ...auth.auth,
+        logout: (targets) =>
+          Effect.map(logout(targets), (result) => ({
+            ...result,
+            warning: 'Unable to write config.json. Check its permissions.',
+          })),
+      }),
+    }
+    const { promise, output } = run(['logout', '--sandbox'])
+    await promise
+
+    expect(output()).toContain('Logged out of Polar sandbox')
+    expect(output()).toContain(
+      'Could not clear the active organization: Unable to write config.json. Check its permissions.',
+    )
+  })
+
+  test('lists the sessions it could not remove in the JSON output', async () => {
+    refusing('sandbox')
+    const { promise, output } = run(['logout', '--sandbox', '--json'])
+
+    await expect(promise).rejects.toThrow('User canceled')
+    expect(JSON.parse(output())).toEqual({
+      overrideActive: false,
+      targets: ['sandbox'],
+      deleted: [],
+      failed: [
+        {
+          environment: 'sandbox',
+          message:
+            'Could not remove the saved sandbox session from the OS keyring: User canceled.',
+        },
+      ],
+    })
   })
 })

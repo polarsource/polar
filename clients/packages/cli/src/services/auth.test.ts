@@ -99,20 +99,67 @@ describe('saved sessions', () => {
 
   test('logout of one environment keeps the other session and an unrelated selection', async () => {
     const auth = await Effect.runPromise(authEffect())
-    expect(await Effect.runPromise(auth.logout(['production']))).toEqual([
-      'production',
-    ])
+    expect(await Effect.runPromise(auth.logout(['production']))).toEqual({
+      deleted: ['production'],
+      failed: [],
+    })
     expect(credentials.state.sessions.production).toBeUndefined()
     expect(credentials.state.sessions.sandbox).toBe(saved)
     expect(config.state.activeOrganization).toEqual(sandboxOrg)
-    expect(await Effect.runPromise(auth.logout(['production']))).toEqual([])
+    expect(await Effect.runPromise(auth.logout(['production']))).toEqual({
+      deleted: [],
+      failed: [],
+    })
+  })
+
+  test('logout keeps going when the keyring refuses a session, and leaves its selection', async () => {
+    const stored = credentials.credentials
+    credentials = {
+      ...credentials,
+      credentials: Credentials.of({
+        ...stored,
+        delete: (target) =>
+          target === 'sandbox'
+            ? Effect.fail(new AuthError({ message: 'denied' }))
+            : stored.delete(target),
+      }),
+    }
+    const auth = await Effect.runPromise(authEffect())
+
+    expect(
+      await Effect.runPromise(auth.logout(['sandbox', 'production'])),
+    ).toEqual({
+      deleted: ['production'],
+      failed: [{ environment: 'sandbox', message: 'denied' }],
+    })
+    expect(credentials.state.sessions.sandbox).toBe(saved)
+    expect(config.state.activeOrganization).toEqual(sandboxOrg)
+  })
+
+  test('logout reports a removed session even when the selection cannot be cleared', async () => {
+    config = {
+      ...config,
+      config: CLIConfig.of({
+        ...config.config,
+        setActiveOrganization: () =>
+          Effect.fail(new AuthError({ message: 'Unable to write config' })),
+      }),
+    }
+    const auth = await Effect.runPromise(authEffect())
+
+    expect(await Effect.runPromise(auth.logout(['sandbox']))).toEqual({
+      deleted: ['sandbox'],
+      failed: [],
+      warning: 'Unable to write config',
+    })
+    expect(credentials.state.sessions.sandbox).toBeUndefined()
   })
 
   test('logout clears the selection that belonged to that environment', async () => {
     const auth = await Effect.runPromise(authEffect())
     expect(
       await Effect.runPromise(auth.logout(['sandbox', 'production'])),
-    ).toEqual(['sandbox', 'production'])
+    ).toEqual({ deleted: ['sandbox', 'production'], failed: [] })
     expect(credentials.state.sessions).toEqual({})
     expect(config.state.activeOrganization).toBeUndefined()
   })
@@ -251,7 +298,7 @@ describe('token override', () => {
     ).rejects.toThrow('Unset POLAR_ACCESS_TOKEN')
     expect(
       await Effect.runPromise(auth.logout(['sandbox', 'production'])),
-    ).toEqual(['sandbox', 'production'])
+    ).toEqual({ deleted: ['sandbox', 'production'], failed: [] })
     expect(credentials.state.sessions).toEqual({})
     expect(override).toBe('ci-secret')
     expect(oauth.state.logins + oauth.state.refreshes).toBe(0)

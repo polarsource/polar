@@ -312,14 +312,25 @@ export const updateInstalled = (progress: Progress) =>
   Effect.gen(function* () {
     const setup = yield* AgentSetup
     yield* progress.start('Agents', 'checking')
-    const targets = (yield* setup.detect(clients)).filter(
-      (status) => status.installed,
-    )
-    const hasGlobalSkills = yield* setup.skills('global').pipe(
-      Effect.map(({ state }) => state !== 'missing'),
+    const detected = yield* setup.detect(clients)
+    const slow = detected.filter((status) => status.pending)
+    if (slow.length > 0) {
+      yield* progress.clear
+      yield* progress.start(
+        'Agents',
+        `${slow.map((status) => status.name).join(' and ')} ${WAITING}, can take a few minutes`,
+      )
+    }
+    const targets = (yield* Effect.forEach(detected, setup.settle, {
+      concurrency: 'unbounded',
+    })).filter((status) => status.installed)
+    const withoutGlobalSkills = yield* setup.skills('global').pipe(
+      Effect.map(({ state }) => state === 'missing'),
       Effect.orElseSucceed(() => false),
     )
-    const scopes: ReadonlyArray<SkillScope> = hasGlobalSkills ? ['global'] : []
+    const scopes: ReadonlyArray<SkillScope> = withoutGlobalSkills
+      ? []
+      : ['global']
     if (targets.length + scopes.length === 0) {
       yield* progress.finish(ui.dim('none set up'))
       return []

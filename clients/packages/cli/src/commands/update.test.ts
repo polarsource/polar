@@ -217,6 +217,53 @@ describe('update command', () => {
     expect(cli.output()).not.toContain('Restart your agent')
   })
 
+  test('waits for a slow agent and still sets up nothing new', async () => {
+    const { promise } = runUpdate(
+      [],
+      fakeUpdater('pnpm', VERSION),
+      fakeHttp(),
+      {
+        ...fakeAgents([
+          { ...claude, installed: false, pending: true },
+          { ...codex, pending: true },
+        ]),
+        settle: (status) =>
+          Effect.succeed(status.client === 'claude-code' ? claude : codex),
+      },
+    )
+    await promise
+
+    expect(setUp).toEqual(['claude-code'])
+  })
+
+  test('reports global skills that could not be checked', async () => {
+    const { cli, promise } = runUpdate(
+      ['--json'],
+      fakeUpdater('pnpm', VERSION),
+      fakeHttp(),
+      {
+        ...fakeAgents(),
+        skills: () =>
+          Effect.fail(
+            new AgentSetupError({
+              message: 'Could not fetch the Polar skills from GitHub',
+            }),
+          ),
+      },
+    )
+    await promise
+
+    expect(setUp).toEqual([])
+    expect(JSON.parse(cli.output()).agents).toEqual([
+      {
+        target: 'skills',
+        name: 'Polar skills (global)',
+        outcome: 'failed',
+        detail: 'Could not fetch the Polar skills from GitHub',
+      },
+    ])
+  })
+
   test('finishes the CLI update when a plugin update fails', async () => {
     const { cli, promise } = runUpdate(
       ['--json'],

@@ -5,6 +5,7 @@ import ProductPriceLabel from '@/components/Products/ProductPriceLabel'
 import {
   CondensedTable,
   type CondensedTableColumn,
+  type CondensedTableInset,
   CondensedTableHeader,
   useCondensedTable,
 } from '@/components/Shared/CondensedTable'
@@ -41,43 +42,32 @@ const columns = (
   organization: schemas['Organization'],
   selection: ProductsTableSelection | null,
 ): CondensedTableColumn<Product>[] => [
-  ...(selection
-    ? [
-        {
-          id: 'select',
-          header: '',
-          meta: { width: 20 },
-          cell: ({ row: { original } }) => {
-            const checked = selection.isSelected(original)
-            return (
-              // Picks the row instead of opening it.
-              <div
-                className="flex cursor-pointer items-center"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  selection.onToggle(original, event)
-                }}
-              >
-                <Checkbox
-                  aria-label={`Select ${original.name}`}
-                  checked={checked}
-                  className={twMerge(
-                    'opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=checked]:opacity-100 pointer-coarse:opacity-100',
-                    selection.anySelected && 'opacity-100',
-                  )}
-                />
-              </div>
-            )
-          },
-        } satisfies CondensedTableColumn<Product>,
-      ]
-    : []),
   {
     id: 'name',
     header: 'Product',
     meta: { grow: 2, minWidth: 200, skeleton: [140, 180, 120, 160] },
     cell: ({ row: { original } }) => (
       <>
+        {selection && (
+          // In the row's gutter, so the names line up with the page title.
+          // It picks the row instead of opening it.
+          <div
+            className="-ml-8 flex w-8 shrink-0 cursor-pointer items-center justify-center"
+            onClick={(event) => {
+              event.stopPropagation()
+              selection.onToggle(original, event)
+            }}
+          >
+            <Checkbox
+              aria-label={`Select ${original.name}`}
+              checked={selection.isSelected(original)}
+              className={twMerge(
+                'opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=checked]:opacity-100 pointer-coarse:opacity-100',
+                selection.anySelected && 'opacity-100',
+              )}
+            />
+          </div>
+        )}
         <ProductEntityLink organization={organization} product={original} />
         {original.visibility === 'private' && (
           <Text color="muted">Private</Text>
@@ -124,7 +114,10 @@ export const ProductsTable = ({
   organization,
   products,
   selection,
+  inset = 'm',
 }: {
+  // How far the rows sit from the table's sides; `page` for a flush table.
+  inset?: CondensedTableInset
   organization: schemas['Organization']
   products: Product[]
   // Left out where products can't be changed in bulk.
@@ -141,11 +134,11 @@ export const ProductsTable = ({
     <Box flexDirection="column">
       {/* Small screens get stacked rows, which the columns don't describe. */}
       <Box display={{ base: 'none', md: 'block' }}>
-        <CondensedTableHeader table={table} inset="m" />
+        <CondensedTableHeader table={table} inset={inset} />
       </Box>
       <CondensedTable
         table={table}
-        inset="m"
+        inset={inset}
         navigable={false}
         onSelect={(id) =>
           router.push(`/dashboard/${organization.slug}/products/${id}`)

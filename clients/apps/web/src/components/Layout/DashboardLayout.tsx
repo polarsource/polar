@@ -112,6 +112,7 @@ export interface DashboardBodyProps {
   onResetFilters?: DashboardHeaderProps['onResetFilters']
   search?: DashboardHeaderProps['search']
   menu?: DashboardHeaderProps['menu']
+  bulk?: DashboardHeaderProps['bulk']
 }
 
 export const DashboardBody = ({
@@ -134,6 +135,7 @@ export const DashboardBody = ({
   onResetFilters,
   search,
   menu,
+  bulk,
 }: DashboardBodyProps) => {
   const { currentRoute, currentSubRoute } = useRoute()
 
@@ -182,6 +184,7 @@ export const DashboardBody = ({
             onResetFilters={onResetFilters}
             search={search}
             menu={menu}
+            bulk={bulk}
             actions={
               (header || titleActions || contextView) && (
                 <>

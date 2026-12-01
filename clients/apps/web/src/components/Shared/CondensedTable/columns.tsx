@@ -2,7 +2,12 @@ import { Box } from '@polar-sh/orbit/Box'
 import { type ReactNode } from 'react'
 import { type CondensedTableColumnMeta } from './table'
 
-export type CondensedTableInset = 'm' | 'l'
+// `page` lines the table up with the page's compact header, for a table
+// that reaches the card's edges.
+export type CondensedTableInset = 'm' | 'l' | 'page'
+
+export const insetPadding = (inset: CondensedTableInset) =>
+  inset === 'page' ? ({ base: 'l', md: '2xl' } as const) : inset
 
 interface CondensedTableCellProps {
   column?: CondensedTableColumnMeta
@@ -67,7 +72,7 @@ export const CondensedTableLine = ({
     display={desktopOnly ? { base: 'none', md: 'flex' } : 'flex'}
     alignItems={header ? undefined : 'center'}
     gap="l"
-    paddingHorizontal={inset}
+    paddingHorizontal={insetPadding(inset)}
     paddingVertical="s"
     minHeight={minHeight}
     borderBottomWidth={borderless ? 0 : 1}

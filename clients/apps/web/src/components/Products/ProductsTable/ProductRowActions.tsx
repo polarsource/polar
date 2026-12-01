@@ -7,7 +7,7 @@ import { toast } from '@/components/Toast/use-toast'
 import { useUpdateProduct } from '@/hooks/queries/products'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
-import { Archive, CodeXml, Copy, Pencil } from '@polar-sh/orbit/icons'
+import { Archive, Copy, Pencil } from '@polar-sh/orbit/icons'
 import { useRouter } from 'next/navigation'
 
 // What a product's row offers beyond opening it: sharing it, and the menu of
@@ -72,15 +72,6 @@ export const ProductRowActions = ({
                 void navigator.clipboard.writeText(product.id)
                 toast({ title: 'Product ID copied' })
               },
-            },
-            {
-              key: 'integrate',
-              label: 'Integrate checkout',
-              icon: <CodeXml />,
-              onSelect: () =>
-                router.push(
-                  `${base}/onboarding/integrate?productId=${product.id}`,
-                ),
             },
           ],
           managedAsCode

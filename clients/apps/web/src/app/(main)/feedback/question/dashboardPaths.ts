@@ -20,7 +20,6 @@ export const ALLOWED_DASHBOARD_PATHS = [
   'finance/account',
   'finance/income',
   'finance/payouts',
-  'onboarding/integrate',
   'products',
   'products/benefits',
   'products/checkout-links',

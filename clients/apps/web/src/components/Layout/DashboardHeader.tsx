@@ -1,6 +1,10 @@
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ChevronRight } from '@polar-sh/orbit/icons'
+import {
+  BulkSelectionMenu,
+  type BulkSelectionMenuProps,
+} from '@/components/BulkActions/BulkSelectionMenu'
 import { type Filter } from '@/components/Shared/FilterPopover'
 import {
   ToolbarActionsMenu,
@@ -34,6 +38,9 @@ export interface DashboardHeaderProps {
   search?: ComponentProps<typeof ToolbarSearch>
   // A menu at the far right, one list per group.
   menu?: ToolbarAction[][]
+  // While rows are picked, the header is about them: how many, beside the
+  // title, and what can be done with them, in place of everything else.
+  bulk?: Omit<BulkSelectionMenuProps, 'size'> & { actions: ReactNode }
 }
 
 // The compact bar at the top of a page: where it sits, its title, and what
@@ -49,7 +56,18 @@ export const DashboardHeader = ({
   onResetFilters,
   search,
   menu,
+  bulk,
 }: DashboardHeaderProps) => {
+  if (bulk && bulk.count > 0) {
+    return (
+      <HeaderBar
+        title={title}
+        parents={parents}
+        accessory={<BulkSelectionMenu {...bulk} size="sm" />}
+        actions={bulk.actions}
+      />
+    )
+  }
   // The menu follows the chips, in the same place whether there are any or
   // not, so applying the first filter does not close it.
   const accessory = (givenAccessory || filters.length > 0) && (
@@ -71,6 +89,25 @@ export const DashboardHeader = ({
     </>
   )
   return (
+    <HeaderBar
+      title={title}
+      parents={parents}
+      accessory={accessory}
+      actions={actions}
+    />
+  )
+}
+
+const HeaderBar = ({
+  title,
+  parents = [],
+  accessory,
+  actions,
+}: Pick<
+  DashboardHeaderProps,
+  'title' | 'parents' | 'accessory' | 'actions'
+>) => {
+  return (
     <Box
       display={{ base: 'flex', md: 'grid' }}
       flexWrap="wrap"
@@ -82,7 +119,7 @@ export const DashboardHeader = ({
       columnGap="l"
       rowGap="s"
       width="100%"
-      px={{ base: 'l', md: 'xl' }}
+      px={{ base: 'l', md: '2xl' }}
       py="m"
       borderBottomWidth={1}
       borderStyle="solid"

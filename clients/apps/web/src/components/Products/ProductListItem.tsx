@@ -193,15 +193,6 @@ export const ProductListItem = ({
                     >
                       Copy Product ID
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={handleContextMenuCallback(() => {
-                        router.push(
-                          `/dashboard/${organization.slug}/onboarding/integrate?productId=${product.id}`,
-                        )
-                      })}
-                    >
-                      Integrate Checkout
-                    </DropdownMenuItem>
                     {!managedAsCode && (
                       <>
                         <DropdownMenuSeparator />

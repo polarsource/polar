@@ -3,6 +3,7 @@ export {
   CondensedTableCell,
   CondensedTableExpanderCell,
   CondensedTableLine,
+  type CondensedTableInset,
 } from './columns'
 export { CondensedTableEmpty } from './CondensedTableEmpty'
 export { CondensedTableHeader } from './CondensedTableHeader'

@@ -6,6 +6,7 @@ import {
   CondensedTableExpanderCell,
   CondensedTableLine,
   type CondensedTableInset,
+  insetPadding,
 } from './columns'
 import { type CondensedTableInstance } from './table'
 
@@ -46,7 +47,7 @@ export const CondensedTableSkeleton = <T extends RowData>({
               display={{ base: 'flex', md: 'none' }}
               flexDirection="column"
               gap="s"
-              paddingHorizontal={inset}
+              paddingHorizontal={insetPadding(inset)}
               paddingVertical="s"
               borderBottomWidth={1}
               borderStyle="solid"

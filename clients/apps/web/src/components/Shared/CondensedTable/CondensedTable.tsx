@@ -10,6 +10,7 @@ import {
   CondensedTableExpanderCell,
   CondensedTableLine,
   type CondensedTableInset,
+  insetPadding,
 } from './columns'
 import { type CondensedTableInstance } from './table'
 
@@ -124,7 +125,7 @@ export const CondensedTable = <T extends RowData>({
                 display={{ base: 'flex', md: 'none' }}
                 flexDirection="column"
                 gap="xs"
-                paddingHorizontal={inset}
+                paddingHorizontal={insetPadding(inset)}
                 paddingVertical="s"
                 borderBottomWidth={expanded ? 0 : 1}
                 borderStyle="solid"

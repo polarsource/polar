@@ -1,12 +1,14 @@
 'use client'
 
 import { ManagedAsCodeHint } from '@/components/Dashboard/ManagedAsCodeBadge'
-import { BulkActionBar } from '@/components/BulkActions/BulkActionBar'
 import {
   DraftContents,
   versionsHref,
 } from '@/components/Layout/Dashboard/CatalogHoverCard'
-import { DashboardHeaderAction } from '@/components/Layout/DashboardHeader'
+import {
+  DashboardHeaderAction,
+  DashboardPageContent,
+} from '@/components/Layout/DashboardHeader'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import Pagination from '@/components/Pagination/Pagination'
 import {
@@ -214,6 +216,38 @@ export default function ClientPage({
 
   return (
     <DashboardBody
+      bulk={{
+        count: selection.count,
+        pageSelectedCount: selection.pageSelectedCount,
+        pageSize: selection.pageSize,
+        onPageSelectedChange: selection.setPageSelected,
+        onClear: selection.clear,
+        actions: (
+          <>
+            {activeSelected.length > 0 && (
+              <Button
+                variant="destructive"
+                onClick={() => setConfirmingAction('archive')}
+              >
+                Archive
+                {isMixedSelection ? ` (${activeSelected.length})` : ''}
+              </Button>
+            )}
+            {archivedSelected.length > 0 && (
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmingAction('unarchive')}
+              >
+                Unarchive
+                {isMixedSelection ? ` (${archivedSelected.length})` : ''}
+              </Button>
+            )}
+          </>
+        ),
+      }}
+      flush
+      wide
+      wrapperClassName="gap-0 pt-0"
       filters={filters}
       onResetFilters={
         hasActiveFilters
@@ -239,40 +273,13 @@ export default function ClientPage({
         )
       }
     >
-      <div className="flex flex-col gap-y-8">
-        {selection.count > 0 ? (
-          <BulkActionBar
-            stretch
-            count={selection.count}
-            pageSelectedCount={selection.pageSelectedCount}
-            pageSize={selection.pageSize}
-            onPageSelectedChange={selection.setPageSelected}
-            onClear={selection.clear}
-          >
-            <Box alignItems="center" columnGap="s">
-              {activeSelected.length > 0 && (
-                <Button
-                  variant="destructive"
-                  onClick={() => setConfirmingAction('archive')}
-                >
-                  Archive
-                  {isMixedSelection ? ` (${activeSelected.length})` : ''}
-                </Button>
-              )}
-              {archivedSelected.length > 0 && (
-                <Button
-                  variant="secondary"
-                  onClick={() => setConfirmingAction('unarchive')}
-                >
-                  Unarchive
-                  {isMixedSelection ? ` (${archivedSelected.length})` : ''}
-                </Button>
-              )}
-            </Box>
-          </BulkActionBar>
-        ) : null}
+      <div className="flex flex-col">
         {show === 'removed' ? (
-          <RemovedProducts organization={org} query={query} />
+          <DashboardPageContent>
+            <div className="pt-6">
+              <RemovedProducts organization={org} query={query} />
+            </div>
+          </DashboardPageContent>
         ) : items.length > 0 ? (
           <Pagination
             currentPage={pagination.pageIndex + 1}
@@ -282,6 +289,7 @@ export default function ClientPage({
             onPageChange={onPageChange}
           >
             <ProductsTable
+              inset="page"
               organization={org}
               products={items}
               selection={
@@ -299,58 +307,68 @@ export default function ClientPage({
             />
           </Pagination>
         ) : showDraftEmptyState ? (
-          <ShadowBoxOnMd className="items-center justify-center md:flex md:flex-col md:py-48">
-            <Box flexDirection="column" alignItems="center" rowGap="xl">
-              <HiveOutlined
-                className="dark:text-polar-600 text-5xl text-gray-300"
-                fontSize="large"
-              />
-              <Box
-                flexDirection="column"
-                alignItems="center"
-                rowGap="s"
-                textAlign="center"
-              >
-                <Text as="h3" variant="heading-xs">
-                  Your products are in a draft
-                </Text>
-                <DraftContents organization={org} draft={draft} />
-                <Text color="muted">Publish the draft to make them live.</Text>
-              </Box>
-              <Link href={versionsHref(org, draft)}>
-                <Button role="link" variant="secondary">
-                  Review draft
-                </Button>
-              </Link>
-            </Box>
-          </ShadowBoxOnMd>
-        ) : (
-          <ShadowBoxOnMd className="items-center justify-center gap-y-6 md:flex md:flex-col md:py-48">
-            <HiveOutlined
-              className="dark:text-polar-600 text-5xl text-gray-300"
-              fontSize="large"
-            />
-            <div className="flex flex-col items-center gap-y-6">
-              <div className="flex flex-col items-center gap-y-2">
-                <h3 className="text-lg font-medium">No products found</h3>
-                <p className="dark:text-polar-500 text-gray-500">
-                  {query
-                    ? 'No products match your search query'
-                    : 'Start selling digital products today'}
-                </p>
-              </div>
-              {managedAsCode && !query && (
-                <ManagedAsCodeHint resource="products" />
-              )}
-              {!managedAsCode && !query && (
-                <Link href={`/dashboard/${org.slug}/products/new`}>
-                  <Button role="link" variant="secondary">
-                    <span>Create Product</span>
-                  </Button>
-                </Link>
-              )}
+          <DashboardPageContent>
+            <div className="pt-6">
+              <ShadowBoxOnMd className="items-center justify-center md:flex md:flex-col md:py-48">
+                <Box flexDirection="column" alignItems="center" rowGap="xl">
+                  <HiveOutlined
+                    className="dark:text-polar-600 text-5xl text-gray-300"
+                    fontSize="large"
+                  />
+                  <Box
+                    flexDirection="column"
+                    alignItems="center"
+                    rowGap="s"
+                    textAlign="center"
+                  >
+                    <Text as="h3" variant="heading-xs">
+                      Your products are in a draft
+                    </Text>
+                    <DraftContents organization={org} draft={draft} />
+                    <Text color="muted">
+                      Publish the draft to make them live.
+                    </Text>
+                  </Box>
+                  <Link href={versionsHref(org, draft)}>
+                    <Button role="link" variant="secondary">
+                      Review draft
+                    </Button>
+                  </Link>
+                </Box>
+              </ShadowBoxOnMd>
             </div>
-          </ShadowBoxOnMd>
+          </DashboardPageContent>
+        ) : (
+          <DashboardPageContent>
+            <div className="pt-6">
+              <ShadowBoxOnMd className="items-center justify-center gap-y-6 md:flex md:flex-col md:py-48">
+                <HiveOutlined
+                  className="dark:text-polar-600 text-5xl text-gray-300"
+                  fontSize="large"
+                />
+                <div className="flex flex-col items-center gap-y-6">
+                  <div className="flex flex-col items-center gap-y-2">
+                    <h3 className="text-lg font-medium">No products found</h3>
+                    <p className="dark:text-polar-500 text-gray-500">
+                      {query
+                        ? 'No products match your search query'
+                        : 'Start selling digital products today'}
+                    </p>
+                  </div>
+                  {managedAsCode && !query && (
+                    <ManagedAsCodeHint resource="products" />
+                  )}
+                  {!managedAsCode && !query && (
+                    <Link href={`/dashboard/${org.slug}/products/new`}>
+                      <Button role="link" variant="secondary">
+                        <span>Create Product</span>
+                      </Button>
+                    </Link>
+                  )}
+                </div>
+              </ShadowBoxOnMd>
+            </div>
+          </DashboardPageContent>
         )}
       </div>
       {confirmingAction ? (

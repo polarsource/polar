@@ -221,40 +221,22 @@ export const ProductPage = ({ organization, product }: ProductPageProps) => {
                 >
                   Copy Product ID
                 </DropdownMenuItem>
-                {!product.is_archived && (
+                {!product.is_archived && !managedAsCode && (
                   <>
-                    {product.is_current && (
-                      <DropdownMenuItem
-                        onClick={() => {
-                          router.push(
-                            `/dashboard/${organization.slug}/onboarding/integrate?productId=${product.id}`,
-                          )
-                        }}
-                      >
-                        Integrate Checkout
-                      </DropdownMenuItem>
-                    )}
-                    {!managedAsCode && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() => {
-                            router.push(
-                              `/dashboard/${organization.slug}/products/new?fromProductId=${product.id}`,
-                            )
-                          }}
-                        >
-                          Duplicate Product
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          destructive
-                          onClick={showArchiveModal}
-                        >
-                          Archive Product
-                        </DropdownMenuItem>
-                      </>
-                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => {
+                        router.push(
+                          `/dashboard/${organization.slug}/products/new?fromProductId=${product.id}`,
+                        )
+                      }}
+                    >
+                      Duplicate Product
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem destructive onClick={showArchiveModal}>
+                      Archive Product
+                    </DropdownMenuItem>
                   </>
                 )}
                 {product.is_archived && !managedAsCode && (

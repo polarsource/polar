@@ -1,0 +1,19 @@
+server/polar/merchant_migration/service.py
+  s_059a07d8d5d4ce::t_902c1fc1a3040a 1063-1072,1078
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ab0509c53a2674ad7e2f549568f3e4c505a6273",
+  "prompts": {},
+  "sessions": {
+    "s_059a07d8d5d4ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eeb208e1-9bc6-4c92-8f4a-d781a7141a8e",
+        "model": "unknown"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

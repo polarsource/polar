@@ -59,7 +59,12 @@ const context = (identity: Identity, usage: Usage): LLMStrategyContext => {
     totalTokens: usage.totalTokens ?? inputTokens + outputTokens,
   }
 
-  return { ...llm, strategy: 'LLM', _llm: llm }
+  return {
+    ...llm,
+    strategy: 'LLM',
+    _llm: llm,
+    ...(usage.cost ? { _cost: { amount: usage.cost, currency: 'usd' } } : {}),
+  }
 }
 
 type LLMStrategyModel =

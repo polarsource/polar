@@ -145,6 +145,59 @@ describe('LLMStrategy', () => {
     })
   })
 
+  describe('with costs reported by the Vercel AI Gateway', () => {
+    const gatewayClient = (gateway: Record<string, string>) => ({
+      ...mockLLMClient,
+      doGenerate: vi.fn().mockResolvedValue({
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+        providerMetadata: { gateway },
+      }),
+    })
+
+    const ingestedMetadata = () =>
+      mockEventsIngest.mock.lastCall?.[0].events[0].metadata
+
+    it('should send a context that LLMStrategyContext accepts', async () => {
+      const llm = Ingestion()
+        .strategy(new LLMStrategy(gatewayClient({ cost: '0.02' })))
+        .ingest('prompt-tokens')
+
+      const execute = vi.spyOn(llm, 'execute')
+
+      await llm.client({ customerId }).doGenerate({ prompt: [] })
+
+      const [context] = execute.mock.calls[0]
+      expect(context).toMatchObject({ _cost: { amount: 2, currency: 'usd' } })
+      expect(await LLMStrategyContext['~standard'].validate(context)).toEqual({
+        value: context,
+      })
+    })
+
+    it('should keep the cost when the metadata is resolved', async () => {
+      const llm = Ingestion()
+        .strategy(new LLMStrategy(gatewayClient({ cost: '0.02' })))
+        .ingest('prompt-tokens', (ctx) => ({ tokens: ctx.totalTokens }))
+
+      await llm.client({ customerId }).doGenerate({ prompt: [] })
+
+      expect(ingestedMetadata()).toEqual({
+        tokens: 2,
+        _cost: { amount: 2, currency: 'usd' },
+      })
+    })
+
+    it('should let the cost handler override the gateway cost', async () => {
+      const llm = Ingestion()
+        .strategy(new LLMStrategy(gatewayClient({ cost: '0.02' })))
+        .cost(() => ({ amount: 3, currency: 'usd' }))
+        .ingest('prompt-tokens')
+
+      await llm.client({ customerId }).doGenerate({ prompt: [] })
+
+      expect(ingestedMetadata()._cost).toEqual({ amount: 3, currency: 'usd' })
+    })
+  })
+
   it('should return the model result and log when ingest fails', async () => {
     mockEventsIngest.mockRejectedValueOnce(new Error('Polar is down'))
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})

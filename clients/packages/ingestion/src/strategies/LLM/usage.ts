@@ -3,6 +3,8 @@ export type Usage = {
   outputTokens?: number | undefined
   totalTokens?: number | undefined
   cachedInputTokens?: number | undefined
+  // What the provider reports the call cost, in cents
+  cost?: number | undefined
 }
 
 export type Identity = { vendor: string; model: string }

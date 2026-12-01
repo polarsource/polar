@@ -14,10 +14,6 @@ import {
 } from '@/components/Shared/CondensedTable'
 import { useHasPermission } from '@/hooks/permissions'
 import { useInfiniteCustomerMeters } from '@/hooks/queries/customerMeters'
-import { useSubscriptions } from '@/hooks/queries/subscriptions'
-import { isMeteredPrice, type MeteredPrice } from '@/utils/product'
-import { formatCurrency } from '@polar-sh/currency'
-import { getOverage } from '@/components/Customer/CustomerMeter/overage'
 import { useInViewport } from '@/hooks/utils'
 import {
   DataTableSortingState,
@@ -39,8 +35,6 @@ type CustomerMeter = schemas['CustomerMeter']
 const columns = (
   organization: schemas['Organization'],
   meter: schemas['Meter'],
-  // What each customer pays per unit on the meter, by customer ID.
-  prices: Map<string, MeteredPrice>,
   // Given to members who can manage customers.
   onCredit?: (customer: schemas['Customer']) => void,
 ): CondensedTableColumn<CustomerMeter>[] => [
@@ -112,24 +106,6 @@ const columns = (
         <Text color="muted">—</Text>
       ),
   },
-  {
-    id: 'overage',
-    header: 'Overage',
-    meta: { width: 112, align: 'end', skeleton: [48, 40] },
-    cell: ({ row }) => {
-      const overage = getOverage(
-        row.original.balance,
-        prices.get(row.original.customer_id) ?? null,
-      )
-      return overage ? (
-        <Text tabularNums wrap="nowrap">
-          {formatCurrency('compact')(overage.amount, overage.currency)}
-        </Text>
-      ) : (
-        <Text color="muted">—</Text>
-      )
-    },
-  },
 ]
 
 // The customers using the meter, heaviest first.
@@ -165,23 +141,6 @@ export const MeterCustomersTable = ({
     ).values(),
   ]
   const total = data?.pages[0]?.pagination.total_count
-  // The price each customer's active subscription bills the meter at, to
-  // cost what goes over their credits.
-  const { data: subscriptions } = useSubscriptions(organization.id, {
-    customer_id: rows.map((row) => row.customer_id),
-    active: true,
-    limit: 100,
-  })
-  const prices = new Map<string, MeteredPrice>()
-  for (const subscription of subscriptions?.items ?? []) {
-    const price = subscription.product.prices.find(
-      (price): price is MeteredPrice =>
-        isMeteredPrice(price) && price.meter_id === meter.id,
-    )
-    if (price && !prices.has(subscription.customer_id)) {
-      prices.set(subscription.customer_id, price)
-    }
-  }
   const { ref: endRef, inViewport: isEndVisible } =
     useInViewport<HTMLDivElement>()
   useEffect(() => {
@@ -193,7 +152,6 @@ export const MeterCustomersTable = ({
     columns: columns(
       organization,
       meter,
-      prices,
       canCredit ? setCreditCustomer : undefined,
     ),
     rows,

@@ -245,17 +245,24 @@ class TestCreate:
 
         assert e.value.errors()[0]["loc"] == ("body", "external_id")
 
-    @pytest.mark.parametrize("reducer_billing", [True, False])
+    @pytest.mark.parametrize(
+        ("reducer_billing", "unique_enabled"),
+        [(True, False), (True, True), (False, False)],
+    )
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_unique_aggregation(
         self,
         reducer_billing: bool,
+        unique_enabled: bool,
         save_fixture: SaveFixture,
         session: AsyncSession,
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
+        organization.feature_settings = {
+            "reducer_billing_enabled": reducer_billing,
+            "reducer_unique_meters_enabled": unique_enabled,
+        }
         await save_fixture(organization)
         meter_create = MeterCreate(
             name="Meter",
@@ -263,7 +270,7 @@ class TestCreate:
             aggregation=UniqueAggregation(property="user_id"),
         )
 
-        if not reducer_billing:
+        if not reducer_billing or unique_enabled:
             meter = await meter_service.create(session, meter_create, auth_subject)
             assert meter.aggregation == meter_create.aggregation
             return
@@ -572,25 +579,32 @@ class TestUpdate:
 
         assert e.value.errors()[0]["loc"] == ("body", "external_id")
 
-    @pytest.mark.parametrize("reducer_billing", [True, False])
+    @pytest.mark.parametrize(
+        ("reducer_billing", "unique_enabled"),
+        [(True, False), (True, True), (False, False)],
+    )
     @pytest.mark.auth
     async def test_unique_aggregation(
         self,
         reducer_billing: bool,
+        unique_enabled: bool,
         auth_subject: AuthSubject[User],
         user_organization: UserOrganization,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
+        organization.feature_settings = {
+            "reducer_billing_enabled": reducer_billing,
+            "reducer_unique_meters_enabled": unique_enabled,
+        }
         await save_fixture(organization)
         meter = await create_meter(save_fixture, organization=organization)
         meter_update = MeterUpdate(  # pyright: ignore
             aggregation=UniqueAggregation(property="user_id")
         )
 
-        if not reducer_billing:
+        if not reducer_billing or unique_enabled:
             meter = await meter_service.update(
                 session, meter, meter_update, auth_subject
             )

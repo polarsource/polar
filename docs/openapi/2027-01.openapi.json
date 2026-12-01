@@ -71253,9 +71253,17 @@
             "title": "Reducer Billing Enabled",
             "description": "If this organization's metered usage is billed from the reducer instead of the legacy billing entries.",
             "default": false
+          },
+          "reducer_unique_meters_enabled": {
+            "type": "boolean",
+            "title": "Reducer Unique Meters Enabled",
+            "description": "Whether the organization can use unique meters with reducer billing."
           }
         },
         "type": "object",
+        "required": [
+          "reducer_unique_meters_enabled"
+        ],
         "title": "OrganizationFeatureSettings"
       },
       "OrganizationFeatureSettingsUpdate": {

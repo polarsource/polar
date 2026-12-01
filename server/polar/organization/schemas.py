@@ -8,6 +8,7 @@ from pydantic import (
     MISSING,
     UUID4,
     AfterValidator,
+    AliasChoices,
     BeforeValidator,
     Field,
     StringConstraints,
@@ -272,6 +273,13 @@ class OrganizationFeatureSettings(Schema):
             ),
         ),
     ] = False
+    reducer_unique_meters_enabled: Annotated[
+        bool,
+        Version(starting_from=V2027_01),
+        Field(
+            description="Whether the organization can use unique meters with reducer billing."
+        ),
+    ]
 
 
 class OrganizationFeatureSettingsUpdate(Schema):
@@ -534,7 +542,13 @@ class OrganizationPublicBase(OrganizationBase):
     ]
 
     feature_settings: Annotated[
-        SkipJsonSchema[OrganizationFeatureSettings | None], Version(up_to=V2026_10)
+        SkipJsonSchema[OrganizationFeatureSettings | None],
+        Version(up_to=V2026_10),
+        Field(
+            validation_alias=AliasChoices(
+                "resolved_feature_settings", "feature_settings"
+            )
+        ),
     ]
     subscription_settings: Annotated[
         SkipJsonSchema[OrganizationSubscriptionSettings], Version(up_to=V2026_10)
@@ -577,6 +591,7 @@ class Organization(OrganizationBase):
         description="Default tax behavior applied on products."
     )
     feature_settings: OrganizationFeatureSettings | None = Field(
+        validation_alias=AliasChoices("resolved_feature_settings", "feature_settings"),
         description="Organization feature settings",
     )
     subscription_settings: OrganizationSubscriptionSettings = Field(

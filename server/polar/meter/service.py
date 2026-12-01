@@ -268,7 +268,7 @@ class MeterService:
         """Create a meter. A draft's meter isn't current and matches no events
         until `activate` runs when the draft is published."""
         if (
-            organization.is_reducer_billing_enabled
+            not organization.supports_unique_meters
             and meter_create.aggregation.func == AggregationFunction.unique
         ):
             raise PolarRequestValidationError(
@@ -370,18 +370,20 @@ class MeterService:
         if (
             meter_update.aggregation is not MISSING
             and meter_update.aggregation.func == AggregationFunction.unique
-            and await OrganizationRepository.from_session(session).get_ids_with_feature(
-                {meter.organization_id}, "reducer_billing_enabled"
-            )
         ):
-            errors.append(
-                {
-                    "type": "value_error",
-                    "loc": ("body", "aggregation"),
-                    "msg": UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE,
-                    "input": meter_update.aggregation,
-                }
+            organization = await OrganizationRepository.from_session(session).get_by_id(
+                meter.organization_id, include_blocked=True
             )
+            assert organization is not None
+            if not organization.supports_unique_meters:
+                errors.append(
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "aggregation"),
+                        "msg": UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE,
+                        "input": meter_update.aggregation,
+                    }
+                )
 
         if errors:
             raise PolarRequestValidationError(errors)

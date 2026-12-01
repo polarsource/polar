@@ -17,8 +17,6 @@ from polar.billing_entry.repository import BillingEntryRepository
 from polar.checkout.eventstream import CheckoutEvent
 from polar.customer_seat.repository import CustomerSeatRepository
 from polar.customer_seat.service import seat_service
-from polar.discount.service import DiscountNotRedeemableError
-from polar.discount.service import discount as discount_service
 from polar.email.schemas import (
     SubscriptionRenewalReminderEmail,
     SubscriptionRevokedEmail,
@@ -928,9 +926,8 @@ class TestCreate:
         assert errors[0]["loc"] == ("body", "discount_id")
 
     @pytest.mark.auth
-    async def test_discount_no_longer_redeemable_at_redemption(
+    async def test_valid_discount_past_its_limits(
         self,
-        mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         auth_subject: AuthSubject[User],
@@ -945,27 +942,21 @@ class TestCreate:
             basis_points=10_000,
             duration=DiscountDuration.forever,
             organization=organization,
-        )
-        mocker.patch.object(
-            discount_service,
-            "redeem_discount",
-            side_effect=DiscountNotRedeemableError(discount),
+            ends_at=utc_now() - timedelta(days=1),
+            max_redemptions=0,
         )
 
-        with pytest.raises(PolarRequestValidationError) as exc_info:
-            await subscription_service.create(
-                session,
-                SubscriptionCreateCustomer(
-                    product_id=product.id,
-                    customer_id=customer.id,
-                    discount_id=discount.id,
-                ),
-                auth_subject,
-            )
+        subscription = await subscription_service.create(
+            session,
+            SubscriptionCreateCustomer(
+                product_id=product.id,
+                customer_id=customer.id,
+                discount_id=discount.id,
+            ),
+            auth_subject,
+        )
 
-        errors = exc_info.value.errors()
-        assert len(errors) == 1
-        assert errors[0]["loc"] == ("body", "discount_id")
+        assert subscription.discount == discount
 
     @pytest.mark.auth
     async def test_discount_not_applicable_to_product(

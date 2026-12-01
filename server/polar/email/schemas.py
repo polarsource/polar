@@ -1,7 +1,7 @@
 import json
 import sys
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -9,6 +9,7 @@ from pydantic import (
     Discriminator,
     TypeAdapter,
     computed_field,
+    model_validator,
 )
 
 from polar.benefit.schemas import Benefit
@@ -97,8 +98,21 @@ EmailBenefitList = Annotated[
 ]
 
 
+EMAIL_MAX_BENEFITS = 10
+
+
 class ProductEmail(ProductBase):
     benefits: EmailBenefitList
+    additional_benefits_count: int = 0
+
+    @model_validator(mode="after")
+    def _truncate_benefits(self) -> Self:
+        # Keeps the props JSON small: it's passed to the renderer as a single
+        # argv argument, which is capped at 128 KB on Linux.
+        if len(self.benefits) > EMAIL_MAX_BENEFITS:
+            self.additional_benefits_count = len(self.benefits) - EMAIL_MAX_BENEFITS
+            self.benefits = self.benefits[:EMAIL_MAX_BENEFITS]
+        return self
 
 
 class OrderEmail(OrderBase):

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Heading, Markdown, Section } from 'react-email'
 import { schemas } from '../types'
+import { Text } from './foundation'
 import { Check, Discord, Download, Gauge, GitHub, Key } from './Icons'
 
 const BenefitNote = ({ note }: { note: string }) => {
@@ -60,7 +61,13 @@ const Benefit = ({ benefit }: { benefit: schemas['Benefit'] }) => {
   )
 }
 
-const Benefits = ({ benefits }: { benefits: schemas['Benefit'][] }) => {
+const Benefits = ({
+  benefits,
+  additionalCount,
+}: {
+  benefits: schemas['Benefit'][]
+  additionalCount: number
+}) => {
   return (
     <Section>
       <Heading as="h2" className="text-lg font-bold">
@@ -69,6 +76,12 @@ const Benefits = ({ benefits }: { benefits: schemas['Benefit'][] }) => {
       {benefits.map((benefit, index) => (
         <Benefit key={index} benefit={benefit} />
       ))}
+      {additionalCount > 0 && (
+        <Text variant="caption">
+          + {additionalCount} more{' '}
+          {additionalCount === 1 ? 'benefit' : 'benefits'}
+        </Text>
+      )}
     </Section>
   )
 }

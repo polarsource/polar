@@ -2868,6 +2868,11 @@ export interface components {
        * @description List of benefits granted by the product.
        */
       benefits: components['schemas']['Benefit'][]
+      /**
+       * Additional Benefits Count
+       * @default 0
+       */
+      additional_benefits_count: number
     }
     /**
      * Visibility

@@ -1,5 +1,22 @@
 # @polar-sh/cli
 
+## 3.5.0
+
+### Minor Changes
+
+- 620d14e: `polar update` now also updates the Polar plugins and global skills that are already set up in your coding agents. It installs nothing new.
+
+### Patch Changes
+
+- dcb16b1: `polar auth login` now asks for the `catalogs:read` and `catalogs:write` scopes, which `polar config publish` needs. If publishing fails with a missing scope, run `polar auth login` again. In CI, give the organization access token the `catalogs:write` scope alongside the scopes your config already needs, for example with `polar auth token --scope catalogs:write --scope products:write`.
+- 87122e8: `polar auth logout` no longer stops at the first session it cannot remove: it removes the others, then fails naming the one the OS keyring refused. Keyring errors now say which operation failed and include the keyring's own reason, instead of one generic "OS keyring unavailable or access denied" message.
+- e92950c: Better error messages related to publishing permissions.
+- 8a92cf0: The CLI now uses the stable `@polar-sh/sdk` 1.3.3 instead of the `1.0.3-alpha.4` prerelease.
+- 2512a64: The "new version available" notice now appears after a command finishes instead of before it, and at most once a day.
+- 8b66384: `polar update` shows its progress and result in the numbered boxes the other commands use: a version row with a spinner while it checks, downloads and installs, then a summary.
+- Updated dependencies [c089add]
+  - @polar-sh/config@0.0.4
+
 ## 3.4.4
 
 ### Patch Changes

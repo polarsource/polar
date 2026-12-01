@@ -222,6 +222,18 @@ export const useSubscriptionCancelPreview = (
     enabled: options?.enabled ?? true,
   })
 
+export const useCreateSubscription = () =>
+  useMutation({
+    mutationFn: (body: schemas['SubscriptionCreateCustomer']) =>
+      api.POST('/v1/subscriptions/', { body }),
+    onSuccess: ({ error }) => {
+      if (error) {
+        return
+      }
+      getQueryClient().invalidateQueries({ queryKey: ['subscriptions'] })
+    },
+  })
+
 export const useUpdateSubscription = (id: string) =>
   useMutation({
     mutationFn: (body: schemas['SubscriptionUpdate']) => {

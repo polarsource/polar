@@ -28,7 +28,7 @@ from polar.kit.db.postgres import (  # lint-skip: dry-run
     create_async_sessionmaker,
 )
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import PropertyAggregation, UniqueAggregation
+from polar.meter.aggregation import PropertyAggregation
 from polar.models import (
     BillingEntry,
     BillingInterval,
@@ -107,7 +107,9 @@ async def backfill_organization(
 ) -> int:
     """Rebuilds the buckets of all the organization's usage reducers starting in
     [start, end) from one pass over its events, and returns how many were written."""
-    reducers = await _get_reducers(session, organization_id)
+    reducers = await ReducerRepository.from_session(
+        session
+    ).get_all_active_by_organization_and_kinds(organization_id, (ReducerKind.usage,))
     boundaries, split_slots = await _get_boundaries(
         session, organization_id, reducers, start, end
     )
@@ -220,20 +222,6 @@ async def _get_organization_ids(
     if after is not None:
         statement = statement.where(Reducer.organization_id > after)
     return (await session.scalars(statement)).all()
-
-
-async def _get_reducers(
-    session: AsyncSession, organization_id: UUID
-) -> Sequence[Reducer]:
-    """The organization's active usage reducers with a mergeable aggregation."""
-    reducers = await ReducerRepository.from_session(
-        session
-    ).get_all_active_by_organization_and_kinds(organization_id, (ReducerKind.usage,))
-    return [
-        reducer
-        for reducer in reducers
-        if not isinstance(reducer.aggregation, UniqueAggregation)
-    ]
 
 
 async def _get_boundaries(

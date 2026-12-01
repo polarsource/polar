@@ -9,7 +9,13 @@ from sqlalchemy import select
 from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import AggregationFunction, PropertyAggregation
+from polar.meter.aggregation import (
+    Aggregation,
+    AggregationFunction,
+    CountAggregation,
+    PropertyAggregation,
+    UniqueAggregation,
+)
 from polar.models import (
     BillingInterval,
     Customer,
@@ -52,6 +58,9 @@ SUBSCRIPTION_START = START + timedelta(minutes=1)
 
 @pytest.mark.anyio
 class TestBackfillBuckets:
+    @pytest.mark.parametrize(
+        "aggregation", [CountAggregation(), UniqueAggregation(property="tokens")]
+    )
     async def test_billing_splits_generations_and_unbillable_usage(
         self,
         session: AsyncSession,
@@ -59,6 +68,7 @@ class TestBackfillBuckets:
         organization: Organization,
         customer: Customer,
         product: Product,
+        aggregation: Aggregation,
     ) -> None:
         meter = await create_meter(
             save_fixture,
@@ -76,7 +86,11 @@ class TestBackfillBuckets:
         # A second meter on the same events, billed on its own schedule: its
         # entries are all still pending.
         count_meter = await create_meter(
-            save_fixture, organization=organization, id=uuid4(), name="Count"
+            save_fixture,
+            organization=organization,
+            id=uuid4(),
+            name="Count",
+            aggregation=aggregation,
         )
         count_reducer = await create_reducer(
             save_fixture, organization=organization, meters=[count_meter]

@@ -1,6 +1,8 @@
 'use client'
 
 import { downloadExport } from '@/components/Export/utils'
+import { DashboardHeaderAction } from '@/components/Layout/DashboardHeader'
+import { type ToolbarAction } from '@/components/Shared/Toolbar/ToolbarActionsMenu'
 import AccessRestricted from '@/components/Finance/AccessRestricted'
 import { ConfirmModal } from '@/components/Modal/ConfirmModal'
 import { Modal } from '@polar-sh/orbit'
@@ -16,7 +18,7 @@ import { useHasPermission } from '@/hooks/permissions'
 import { getServerURL } from '@/utils/api'
 import { permissionDeniedMessage } from '@/utils/permissions'
 import { ALL_METRICS, toISODate } from '@/utils/metrics'
-import { AddOutlined, MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { AddOutlined, Download, MoreVertOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -28,7 +30,6 @@ import {
   DropdownMenuTrigger,
 } from '@polar-sh/ui/components/atoms/DropdownMenu'
 import { useCallback } from 'react'
-import { twMerge } from 'tailwind-merge'
 import { useMetricsFilters } from './useMetricsFilters'
 
 const ALL_METRIC_SLUGS = ALL_METRICS.map((m) => m.slug)
@@ -72,17 +73,12 @@ function useMetricsExport(
   )
 }
 
-interface DashboardViewActionsProps {
-  organization: schemas['Organization']
-  earliestDateISOString: string
-  className?: string
-}
-
-export function DashboardViewActions({
-  organization,
-  earliestDateISOString,
-  className,
-}: DashboardViewActionsProps) {
+// The metrics page's own actions: making a dashboard, beside the header's
+// search, and exporting every metric, in its menu.
+export function useDashboardViewActions(
+  organization: schemas['Organization'],
+  earliestDateISOString: string,
+): { action: React.JSX.Element; menu: ToolbarAction[][] } {
   const {
     isShown: isCreateShown,
     show: showCreate,
@@ -90,30 +86,36 @@ export function DashboardViewActions({
   } = useModal()
   const exportMetrics = useMetricsExport(organization, earliestDateISOString)
 
-  return (
-    <div className={twMerge('flex items-center gap-x-2', className)}>
-      <Button
-        size="icon"
-        variant="secondary"
-        className="h-8 w-8"
-        onClick={showCreate}
-      >
-        <AddOutlined fontSize="small" />
-      </Button>
-      <ExportMenu onExport={() => exportMetrics(ALL_METRIC_SLUGS)} />
-      <Modal
-        title="Create Dashboard"
-        isShown={isCreateShown}
-        hide={hideCreate}
-        modalContent={
-          <CreateDashboardContent
-            organization={organization}
-            onClose={hideCreate}
-          />
-        }
-      />
-    </div>
-  )
+  return {
+    action: (
+      <>
+        <DashboardHeaderAction icon={<AddOutlined />} onClick={showCreate}>
+          New dashboard
+        </DashboardHeaderAction>
+        <Modal
+          title="Create Dashboard"
+          isShown={isCreateShown}
+          hide={hideCreate}
+          modalContent={
+            <CreateDashboardContent
+              organization={organization}
+              onClose={hideCreate}
+            />
+          }
+        />
+      </>
+    ),
+    menu: [
+      [
+        {
+          key: 'export',
+          label: 'Export',
+          icon: <Download />,
+          onSelect: () => exportMetrics(ALL_METRIC_SLUGS),
+        },
+      ],
+    ],
+  }
 }
 
 export function CustomDashboardActions({
@@ -153,21 +155,6 @@ export function CustomDashboardActions({
 }
 
 // ─── Dot menu ────────────────────────────────────────────────────────────────
-
-function ExportMenu({ onExport }: { onExport: () => void }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size="icon" variant="secondary" className="h-8 w-8">
-          <MoreVertOutlined fontSize="small" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={onExport}>Export</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
 
 function DashboardDotMenu({
   organization,

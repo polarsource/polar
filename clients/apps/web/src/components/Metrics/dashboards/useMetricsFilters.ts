@@ -61,5 +61,7 @@ export function useMetricsFilters(earliestDateISOString: string) {
     setExternalProductId,
     productFilter,
     minDate,
+    defaultStartDate,
+    defaultEndDate,
   }
 }

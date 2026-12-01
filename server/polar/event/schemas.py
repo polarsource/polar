@@ -1068,6 +1068,9 @@ class EventHistogramParams(EventTypeStatisticsParams):
     name: MultipleQueryFilter[str] | None = Field(
         None, title="Name Filter", description="Filter by event name."
     )
+    meter_id: MeterID | None = Field(
+        None, title="MeterID Filter", description="Filter by a meter filter clause."
+    )
 
 
 class EventHistogramBucket(Schema):

@@ -1367,6 +1367,164 @@ class TestGetEmbedStatus:
 
 
 @pytest.mark.anyio
+class TestListEmbedHosts:
+    @pytest.mark.api_version(V2026_10)
+    @pytest.mark.auth
+    async def test_not_available_before_2027_01(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.get(f"/v1/organizations/{organization.id}/embed-hosts")
+
+        assert response.status_code == 404
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_not_member(
+        self, api_version: APIVersion, client: AsyncClient, organization: Organization
+    ) -> None:
+        response = await client.get(f"/v1/organizations/{organization.id}/embed-hosts")
+
+        assert response.status_code == 404
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+        AuthSubjectFixture(subject="agent"),
+    )
+    async def test_valid(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.embed_hosts = ["example.com", "*.example.com"]
+        await save_fixture(organization)
+
+        response = await client.get(f"/v1/organizations/{organization.id}/embed-hosts")
+
+        assert response.status_code == 200
+        assert response.json() == {"hosts": ["example.com", "*.example.com"]}
+
+
+@pytest.mark.anyio
+class TestAddEmbedHosts:
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_not_member(
+        self, api_version: APIVersion, client: AsyncClient, organization: Organization
+    ) -> None:
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/embed-hosts",
+            json={"hosts": ["example.com"]},
+        )
+
+        assert response.status_code == 404
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_invalid_host(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/embed-hosts",
+            json={"hosts": ["example.com", "https://example.com/path"]},
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_valid(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.embed_hosts = ["example.com"]
+        await save_fixture(organization)
+
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/embed-hosts",
+            json={"hosts": ["*.example.com", "example.com", "localhost:3000"]},
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "hosts": ["example.com", "*.example.com", "localhost:3000"]
+        }
+
+
+@pytest.mark.anyio
+class TestRemoveEmbedHost:
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_not_member(
+        self, api_version: APIVersion, client: AsyncClient, organization: Organization
+    ) -> None:
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/embed-hosts",
+            params={"host": "example.com"},
+        )
+
+        assert response.status_code == 404
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_unknown_host(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.embed_hosts = ["example.com"]
+        await save_fixture(organization)
+
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/embed-hosts",
+            params={"host": "other.com"},
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"hosts": ["example.com"]}
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_valid(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.embed_hosts = ["example.com", "*.example.com"]
+        await save_fixture(organization)
+
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/embed-hosts",
+            params={"host": "*.example.com"},
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"hosts": ["example.com"]}
+
+
+@pytest.mark.anyio
 class TestGetPaymentStatus:
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization

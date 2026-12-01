@@ -1,20 +1,20 @@
 'use client'
 
-import { Spinner } from '@polar-sh/orbit'
-import { useMetersInfinite } from '@/hooks/queries/meters'
+import { formatRelativeShort } from '@/components/Events/timestampFormat'
+import { useNow } from '@/components/Events/TimestampDetails'
+import { useMetersActivity, useMetersInfinite } from '@/hooks/queries/meters'
 import { useInViewport } from '@/hooks/utils'
-import {
-  AddOutlined,
-  ArrowDownward,
-  ArrowUpward,
-  CheckOutlined,
-  FilterList,
-  SearchFilled as Search,
-} from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Button } from '@polar-sh/orbit'
-import { Input } from '@polar-sh/orbit'
-import { Status } from '@polar-sh/orbit'
+import { Button, Spinner, Text } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Funnel,
+  Plus,
+  Search,
+} from '@polar-sh/orbit/icons'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,23 +22,48 @@ import {
   DropdownMenuTrigger,
 } from '@polar-sh/ui/components/ui/dropdown-menu'
 import Link from 'next/link'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import { parseAsStringLiteral, useQueryState } from 'nuqs'
-import React, { useEffect, useMemo } from 'react'
-import { twMerge } from 'tailwind-merge'
-import { METER_UNIT_DISPLAY_NAMES } from '@polar-sh/ui/lib/meterUnit'
+import { useEffect } from 'react'
+import { AGGREGATION_ICONS, getAggregationLabel } from './meterDefinition'
 
-interface MeterListSidebarProps {
-  organization: schemas['Organization']
-}
+const ARCHIVED_FILTERS = [
+  { value: 'active', label: 'Active' },
+  { value: 'archived', label: 'Archived' },
+  { value: 'all', label: 'All' },
+] as const
 
-export const MeterListSidebar: React.FC<MeterListSidebarProps> = ({
+const HeaderButton = ({
+  label,
+  onClick,
+  children,
+}: {
+  label: string
+  onClick?: () => void
+  children: React.ReactNode
+}) => (
+  <Button
+    size="icon"
+    variant="ghost"
+    className="h-7 w-7 [&_svg]:size-4!"
+    aria-label={label}
+    title={label}
+    onClick={onClick}
+  >
+    {children}
+  </Button>
+)
+
+export const MeterListSidebar = ({
   organization,
+}: {
+  organization: schemas['Organization']
 }) => {
-  const pathname = usePathname()
   const managedAsCode =
     organization.feature_settings?.config_as_code_enabled ?? false
   const searchParams = useSearchParams()
+  const { meterId: selectedMeterId } = useParams<{ meterId?: string }>()
+  const now = useNow(60_000)
 
   const [sorting, setSorting] = useQueryState(
     'sorting',
@@ -49,9 +74,7 @@ export const MeterListSidebar: React.FC<MeterListSidebarProps> = ({
       '-name',
     ] as const).withDefault('-created_at'),
   )
-  const [query, setQuery] = useQueryState('query', {
-    defaultValue: '',
-  })
+  const [query, setQuery] = useQueryState('query', { defaultValue: '' })
   const [archivedFilter, setArchivedFilter] = useQueryState(
     'filter',
     parseAsStringLiteral(['all', 'active', 'archived'] as const).withDefault(
@@ -59,156 +82,172 @@ export const MeterListSidebar: React.FC<MeterListSidebarProps> = ({
     ),
   )
 
-  const { data, hasNextPage, fetchNextPage, isFetchingNextPage } =
+  const { data, hasNextPage, fetchNextPage, isFetchingNextPage, isLoading } =
     useMetersInfinite(organization.id, {
       sorting: [sorting],
       query,
       is_archived:
         archivedFilter === 'all' ? undefined : archivedFilter === 'archived',
     })
-
-  const meters = useMemo(
-    () => data?.pages.flatMap((page) => page.items) ?? [],
-    [data],
-  )
-
-  const selectedMeterId = useMemo(() => {
-    const parts = pathname.split('/')
-    const meterIndex = parts.indexOf('meters')
-    if (meterIndex !== -1 && parts[meterIndex + 1]) {
-      return parts[meterIndex + 1]
-    }
-    return null
-  }, [pathname])
+  const meters = data?.pages.flatMap((page) => page.items) ?? []
+  const { data: activity } = useMetersActivity(meters.map(({ id }) => id))
 
   const { ref: loadingRef, inViewport } = useInViewport()
-
   useEffect(() => {
     if (inViewport && hasNextPage && !isFetchingNextPage) {
       fetchNextPage()
     }
   }, [inViewport, hasNextPage, isFetchingNextPage, fetchNextPage])
 
+  const queryString = searchParams.toString()
+  const ascending = sorting === 'created_at'
+
   return (
-    <div className="dark:divide-polar-800 flex h-full flex-col divide-y divide-gray-200">
-      <div className="flex flex-row items-center justify-between gap-6 px-4 py-4">
-        <div>Meters</div>
-        <div className="flex flex-row items-center gap-4">
+    <Box flexDirection="column" height="100%">
+      <Box
+        alignItems="center"
+        justifyContent="between"
+        gap="s"
+        paddingLeft="l"
+        paddingRight="m"
+        height={56}
+        flexShrink={0}
+      >
+        <Text>Meters</Text>
+        <Box alignItems="center">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="icon" className="h-6 w-6" variant="ghost">
-                <FilterList fontSize="small" />
-              </Button>
+              <span>
+                <HeaderButton label="Filter meters">
+                  <Funnel />
+                </HeaderButton>
+              </span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setArchivedFilter('all')}>
-                <CheckOutlined
-                  className={twMerge(
-                    'h-4 w-4',
-                    archivedFilter !== 'all' && 'invisible',
-                  )}
-                />
-                <span>All</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setArchivedFilter('active')}>
-                <CheckOutlined
-                  className={twMerge(
-                    'h-4 w-4',
-                    archivedFilter !== 'active' && 'invisible',
-                  )}
-                />
-                <span>Active</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setArchivedFilter('archived')}>
-                <CheckOutlined
-                  className={twMerge(
-                    'h-4 w-4',
-                    archivedFilter !== 'archived' && 'invisible',
-                  )}
-                />
-                <span>Archived</span>
-              </DropdownMenuItem>
+              {ARCHIVED_FILTERS.map(({ value, label }) => (
+                <DropdownMenuItem
+                  key={value}
+                  onClick={() => setArchivedFilter(value)}
+                >
+                  <Check
+                    className={
+                      archivedFilter === value ? 'size-4' : 'invisible size-4'
+                    }
+                  />
+                  {label}
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6"
-            onClick={() =>
-              setSorting(
-                sorting === '-created_at' ? 'created_at' : '-created_at',
-              )
-            }
+          <HeaderButton
+            label={ascending ? 'Oldest first' : 'Newest first'}
+            onClick={() => setSorting(ascending ? '-created_at' : 'created_at')}
           >
-            {sorting === 'created_at' ? (
-              <ArrowUpward fontSize="small" />
-            ) : (
-              <ArrowDownward fontSize="small" />
-            )}
-          </Button>
+            {ascending ? <ArrowUp /> : <ArrowDown />}
+          </HeaderButton>
           {!managedAsCode && (
             <Link
               href={`/dashboard/${organization.slug}/products/meters/create`}
             >
-              <Button size="icon" className="h-6 w-6">
-                <AddOutlined fontSize="small" />
-              </Button>
+              <HeaderButton label="New meter">
+                <Plus />
+              </HeaderButton>
             </Link>
           )}
-        </div>
-      </div>
-      <div className="flex flex-row items-center gap-3 px-4 py-2">
-        <div className="dark:bg-polar-800 flex h-8 w-8 items-center justify-center rounded-full bg-gray-100">
-          <Search
-            fontSize="inherit"
-            className="dark:text-polar-500 text-gray-500"
-          />
-        </div>
-        <Input
-          className="w-full rounded-none border-none bg-transparent p-0 shadow-none! ring-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
-          placeholder="Search Meters"
-          value={query ?? undefined}
-          onChange={(e) => setQuery(e.target.value)}
+        </Box>
+      </Box>
+      <Box
+        alignItems="center"
+        gap="s"
+        paddingHorizontal="l"
+        height={40}
+        flexShrink={0}
+        borderTopWidth={1}
+        borderBottomWidth={1}
+        borderStyle="solid"
+        borderColor="border-secondary"
+        color="text-tertiary"
+      >
+        <Search className="size-4 shrink-0" />
+        <input
+          className="dark:placeholder:text-polar-500 w-full border-0 bg-transparent p-0 text-sm text-black shadow-none ring-0 outline-none placeholder:text-gray-400 focus:ring-0 focus:outline-none dark:text-white"
+          placeholder="Search meters"
+          value={query}
+          onChange={(event) => setQuery(event.target.value || null)}
         />
-      </div>
-      <div className="dark:divide-polar-800 flex h-full grow flex-col divide-y divide-gray-50 overflow-y-auto">
-        {meters.map((meter) => {
-          const queryString = searchParams.toString()
-          const meterHref = `/dashboard/${organization.slug}/products/meters/${meter.id}${queryString ? `?${queryString}` : ''}`
-
-          return (
-            <Link
-              key={meter.id}
-              href={meterHref}
-              className={twMerge(
-                'dark:hover:bg-polar-800 cursor-pointer hover:bg-gray-100',
-                selectedMeterId === meter.id && 'dark:bg-polar-800 bg-gray-100',
-              )}
-            >
-              <div className="flex min-w-0 flex-col gap-y-1 px-6 py-2">
-                <div className="flex items-center gap-x-2">
-                  {meter.archived_at && archivedFilter === 'all' && (
-                    <Status color="red" status="Archived" size="small" />
-                  )}
-
-                  <div className="truncate text-sm">{meter.name}</div>
-                </div>
-                <div className="dark:text-polar-500 w-full truncate text-xs text-gray-500 capitalize">
-                  {METER_UNIT_DISPLAY_NAMES[meter.unit]}
-                </div>
-              </div>
-            </Link>
-          )
-        })}
-        {hasNextPage && (
-          <div
-            ref={loadingRef}
-            className="flex w-full items-center justify-center py-8"
-          >
+      </Box>
+      <Box
+        flexDirection="column"
+        flexGrow={1}
+        minHeight={0}
+        overflowY="auto"
+        paddingVertical="s"
+      >
+        {isLoading ? (
+          <Box justifyContent="center" paddingVertical="2xl">
             <Spinner />
+          </Box>
+        ) : meters.length === 0 ? (
+          <Box padding="l">
+            <Text color="muted">
+              {query || archivedFilter !== 'active'
+                ? 'No meters match'
+                : 'No meters yet'}
+            </Text>
+          </Box>
+        ) : (
+          meters.map((meter) => {
+            const lastEventAt = activity?.[meter.id]?.at
+            const href = `/dashboard/${organization.slug}/products/meters/${meter.id}${queryString ? `?${queryString}` : ''}`
+            const selected = selectedMeterId === meter.id
+            const Icon = AGGREGATION_ICONS[meter.aggregation.func]
+            return (
+              <Link
+                key={meter.id}
+                href={href}
+                className={`dark:hover:bg-polar-800 mx-2 my-px block rounded-lg hover:bg-gray-100 ${selected ? 'dark:bg-polar-800 bg-gray-100' : ''}`}
+              >
+                <Box gap="m" paddingHorizontal="m" paddingVertical="s">
+                  <Box color="text-tertiary" paddingTop="xs" flexShrink={0}>
+                    <Icon className="size-3.5" />
+                  </Box>
+                  <Box flexDirection="column" minWidth={0} flexGrow={1}>
+                    <Box alignItems="center" justifyContent="between" gap="s">
+                      <Text
+                        truncate
+                        color={meter.archived_at ? 'muted' : 'default'}
+                      >
+                        {meter.name}
+                      </Text>
+                      {activity && (
+                        <Box flexShrink={0}>
+                          <Text variant="caption" color="muted" tabularNums>
+                            {lastEventAt
+                              ? formatRelativeShort(lastEventAt, now)
+                              : 'No events'}
+                          </Text>
+                        </Box>
+                      )}
+                    </Box>
+                    <Text variant="caption" color="muted" truncate>
+                      {meter.archived_at
+                        ? 'Archived'
+                        : getAggregationLabel(meter.aggregation)}
+                    </Text>
+                  </Box>
+                </Box>
+              </Link>
+            )
+          })
+        )}
+        {hasNextPage && (
+          <div ref={loadingRef}>
+            <Box justifyContent="center" paddingVertical="l">
+              <Spinner />
+            </Box>
           </div>
         )}
-      </div>
-    </div>
+      </Box>
+    </Box>
   )
 }

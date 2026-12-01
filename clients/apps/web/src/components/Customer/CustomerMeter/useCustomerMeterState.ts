@@ -1,0 +1,56 @@
+import { useCustomerMeters } from '@/hooks/queries/customerMeters'
+import { useSubscriptions } from '@/hooks/queries/subscriptions'
+import { isMeteredPrice, MeteredPrice } from '@/utils/product'
+import { schemas } from '@polar-sh/client'
+
+export interface CustomerMeterState {
+  customerMeter: schemas['CustomerMeter'] | null
+  // The active subscription that bills the customer for this meter.
+  subscription: schemas['Subscription'] | null
+  unitPrice: MeteredPrice | null
+  // The subscription's current billing period, which usage resets with.
+  period: { start: Date; end: Date } | null
+  isLoading: boolean
+}
+
+// Where a customer stands on a meter: what they used and were credited, and
+// the subscription and period that usage belongs to.
+export const useCustomerMeterState = (
+  organization: schemas['Organization'],
+  customer: Pick<schemas['Customer'], 'id'>,
+  meter: Pick<schemas['Meter'], 'id'>,
+): CustomerMeterState => {
+  const { data: customerMeters, isPending: customerMetersPending } =
+    useCustomerMeters(organization.id, {
+      customer_id: customer.id,
+      meter_id: meter.id,
+    })
+  const { data: subscriptions, isPending: subscriptionsPending } =
+    useSubscriptions(organization.id, {
+      customer_id: customer.id,
+      active: true,
+    })
+  const subscription =
+    subscriptions?.items.find((item) =>
+      item.meters.some((m) => m.meter_id === meter.id),
+    ) ?? null
+  const unitPrice =
+    subscription?.product.prices.find(
+      (price): price is MeteredPrice =>
+        isMeteredPrice(price) && price.meter_id === meter.id,
+    ) ?? null
+  const period = subscription?.current_period_end
+    ? {
+        start: new Date(subscription.current_period_start),
+        end: new Date(subscription.current_period_end),
+      }
+    : null
+
+  return {
+    customerMeter: customerMeters?.items[0] ?? null,
+    subscription,
+    unitPrice,
+    period,
+    isLoading: customerMetersPending || subscriptionsPending,
+  }
+}

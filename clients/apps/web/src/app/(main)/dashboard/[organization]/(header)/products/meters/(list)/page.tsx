@@ -1,5 +1,5 @@
 import { MasterDetailIndex } from '@/components/Layout/MasterDetailIndex'
-import { MeterIngestionGuide } from '@/components/Meter/MeterIngestionGuide'
+import { MetersEmptyState } from '@/components/Meter/MetersEmptyState'
 import { getServerSideAPI } from '@/utils/client/serverside'
 import { getOrganizationBySlugOrNotFound } from '@/utils/organization'
 import { Metadata } from 'next'
@@ -43,6 +43,5 @@ export default async function Page(props: {
     return <MasterDetailIndex redirectTo={redirectUrl} />
   }
 
-  // Otherwise show empty state with create button
-  return <MeterIngestionGuide />
+  return <MetersEmptyState />
 }

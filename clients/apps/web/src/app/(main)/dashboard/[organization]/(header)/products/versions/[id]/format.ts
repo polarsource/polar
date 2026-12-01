@@ -162,39 +162,91 @@ export const customerEmailSettings = (
   send_subscription_revoked: emails.subscription_revoked,
 })
 
-export const settingsFields = ({
+const settingsSections = ({
   payments,
   subscriptions,
   customer_portal,
   customer_notifications,
 }: Settings) => ({
-  default_payment_currency: payments.currency.toUpperCase(),
-  default_tax_behavior: taxBehaviorOptionDisplayNames[payments.tax],
-  allow_multiple_subscriptions: yesNo(
-    subscriptions.allow_multiple_subscriptions,
-  ),
-  prevent_trial_abuse: yesNo(subscriptions.prevent_trial_abuse),
-  proration_behavior:
-    PRORATION_BEHAVIOR_LABELS[subscriptions.proration_behavior],
-  benefit_revocation_grace_period: period(
-    subscriptions.benefit_revocation_grace_period,
-  ),
-  trial_ended_reactivation_period: period(
-    subscriptions.trial_ended_reactivation_period,
-  ),
-  allow_plan_changes: yesNo(customer_portal.allow_plan_changes),
-  allow_unit_changes: yesNo(customer_portal.allow_unit_changes),
-  allow_seat_management: yesNo(customer_portal.allow_seat_management),
-  allow_pausing: yesNo(customer_portal.allow_pausing),
-  allow_email_changes: yesNo(customer_portal.allow_email_changes),
-  show_metered_usage: yesNo(customer_portal.show_metered_usage),
-  ...Object.fromEntries(
+  payments: {
+    default_payment_currency: payments.currency.toUpperCase(),
+    default_tax_behavior: taxBehaviorOptionDisplayNames[payments.tax],
+  },
+  subscriptions: {
+    allow_multiple_subscriptions: yesNo(
+      subscriptions.allow_multiple_subscriptions,
+    ),
+    prevent_trial_abuse: yesNo(subscriptions.prevent_trial_abuse),
+    proration_behavior:
+      PRORATION_BEHAVIOR_LABELS[subscriptions.proration_behavior],
+    benefit_revocation_grace_period: period(
+      subscriptions.benefit_revocation_grace_period,
+    ),
+    trial_ended_reactivation_period: period(
+      subscriptions.trial_ended_reactivation_period,
+    ),
+  },
+  customer_portal: {
+    allow_plan_changes: yesNo(customer_portal.allow_plan_changes),
+    allow_unit_changes: yesNo(customer_portal.allow_unit_changes),
+    allow_seat_management: yesNo(customer_portal.allow_seat_management),
+    allow_pausing: yesNo(customer_portal.allow_pausing),
+    allow_email_changes: yesNo(customer_portal.allow_email_changes),
+    show_metered_usage: yesNo(customer_portal.show_metered_usage),
+  },
+  customer_notifications: Object.fromEntries(
     Object.entries(customer_notifications).map(([field, send]) => [
       field,
       yesNo(send),
     ]),
   ),
 })
+
+export const settingsFields = (settings: Settings): Record<string, string> =>
+  Object.assign({}, ...Object.values(settingsSections(settings)))
+
+const countSummary = (fields: Record<string, string>, verb: string) => {
+  const values = Object.values(fields)
+  const yes = values.filter((value) => value === 'Yes').length
+  if (yes === values.length) return `All ${verb}`
+  if (yes === 0) return `None ${verb}`
+  return `${yes} of ${values.length} ${verb}`
+}
+
+// Each group folds to one line; email fields drop the "Send" their heading already says
+export const settingsGroups = (settings: Settings) => {
+  const { payments, subscriptions, customer_portal, customer_notifications } =
+    settingsSections(settings)
+  return [
+    {
+      title: 'Payments',
+      summary: `${payments.default_payment_currency} · ${payments.default_tax_behavior}`,
+      fields: payments,
+    },
+    {
+      title: 'Subscriptions',
+      summary: `${subscriptions.proration_behavior} · Benefits revoked ${subscriptions.benefit_revocation_grace_period.toLowerCase()}`,
+      fields: subscriptions,
+    },
+    {
+      title: 'Customer portal',
+      summary: countSummary(customer_portal, 'enabled'),
+      fields: customer_portal,
+    },
+    {
+      title: 'Emails',
+      summary: countSummary(customer_notifications, 'sent'),
+      fields: customer_notifications,
+    },
+  ].map(({ fields, ...group }) => ({
+    ...group,
+    rows: Object.entries(fields).map(([field, value]) => ({
+      field,
+      label: fieldLabel(field.replace(/^send_/, '')),
+      value,
+    })),
+  }))
+}
 
 const listFieldLabels: Record<string, string> = {
   prices: 'Price',

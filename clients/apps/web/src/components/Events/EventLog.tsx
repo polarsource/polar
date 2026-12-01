@@ -10,9 +10,12 @@ import { EventLogCompactRow, eventLogColumns } from './EventLogRow'
 
 type EventLogTable = CondensedTableInstance<schemas['Event']>
 
-export const useEventLogTable = (events: schemas['Event'][]): EventLogTable =>
+export const useEventLogTable = (
+  events: schemas['Event'][],
+  organization: schemas['Organization'],
+): EventLogTable =>
   useCondensedTable({
-    columns: eventLogColumns,
+    columns: eventLogColumns(organization),
     rows: events,
     getRowId: (event) => event.id,
   })

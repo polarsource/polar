@@ -1,3 +1,4 @@
+import { CustomerEntityLink } from '@/components/Customer/CustomerEntityLink'
 import { type CondensedTableColumn } from '@/components/Shared/CondensedTable'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
@@ -31,7 +32,9 @@ export const formatTokens = (tokens: number) =>
     maximumFractionDigits: 1,
   }).format(tokens)
 
-export const eventLogColumns: CondensedTableColumn<schemas['Event']>[] = [
+export const eventLogColumns = (
+  organization: schemas['Organization'],
+): CondensedTableColumn<schemas['Event']>[] => [
   {
     id: 'time',
     header: 'Time',
@@ -53,7 +56,7 @@ export const eventLogColumns: CondensedTableColumn<schemas['Event']>[] = [
     header: 'Event',
     meta: {
       grow: 2,
-      minWidth: 120,
+      minWidth: 100,
       skeleton: [140, 180, 120, 200, 160, 110, 190, 150, 130, 170],
     },
     cell: ({ row: { original: event } }) => (
@@ -71,13 +74,22 @@ export const eventLogColumns: CondensedTableColumn<schemas['Event']>[] = [
     id: 'customer',
     header: 'Customer',
     meta: {
+      grow: 1,
+      minWidth: 120,
       skeleton: [90, 70, 100, 80, 60],
     },
-    cell: ({ row: { original: event } }) => (
-      <Text color="muted" truncate>
-        {eventCustomerLabel(event) ?? '—'}
-      </Text>
-    ),
+    // An anonymous customer has no page of its own to link to.
+    cell: ({ row: { original: event } }) =>
+      event.customer ? (
+        <CustomerEntityLink
+          organization={organization}
+          customer={event.customer}
+        />
+      ) : (
+        <Text color="muted" truncate>
+          {eventCustomerLabel(event) ?? '—'}
+        </Text>
+      ),
   },
   {
     id: 'tokens',

@@ -1,10 +1,9 @@
 import { useEvent, useInfiniteEvents } from '@/hooks/queries/events'
-import { buildCustomerDashboardPath } from '@/utils/customer'
+import { CustomerEntityLink } from '@/components/Customer/CustomerEntityLink'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ChevronDown, ChevronRight, ChevronUp, X } from '@polar-sh/orbit/icons'
-import Link from 'next/link'
 import { ReactNode } from 'react'
 import {
   SyntaxHighlighterClient,
@@ -118,7 +117,7 @@ const EventDetails = ({
   onSelectEvent: (id: string) => void
 }) => {
   const { fields: detailFields, isLoading: isLoadingDetails } =
-    useEventDetailFields(event, organization.slug)
+    useEventDetailFields(event, organization)
   const customer = eventCustomerLabel(event)
   const cost = eventCost(event)
   const llm = eventLLM(event)
@@ -172,15 +171,10 @@ const EventDetails = ({
         {customer && (
           <Field label="Customer">
             {event.customer ? (
-              <Link
-                href={buildCustomerDashboardPath(
-                  organization.slug,
-                  event.customer,
-                )}
-                className="min-w-0 truncate text-sm hover:opacity-60"
-              >
-                {customer}
-              </Link>
+              <CustomerEntityLink
+                organization={organization}
+                customer={event.customer}
+              />
             ) : (
               <Text truncate>{customer}</Text>
             )}

@@ -276,7 +276,7 @@ const ClientPage = ({
   )
 
   const items = events?.pages.flatMap((page) => page.items) ?? []
-  const table = useEventLogTable(items)
+  const table = useEventLogTable(items, organization)
   const firstPagination = events?.pages[0]?.pagination
   const totalCount =
     firstPagination && 'total_count' in firstPagination

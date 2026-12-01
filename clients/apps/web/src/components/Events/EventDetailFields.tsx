@@ -1,11 +1,14 @@
 import { benefitsDisplayNames } from '@/components/Benefit/utils'
+import { OrderEntityLink } from '@/components/Orders/OrderEntityLink'
+import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
 import AmountLabel from '@/components/Shared/AmountLabel'
+import { EntityLink } from '@/components/Shared/EntityLink'
 import { useBenefit, useProduct } from '@/hooks/queries'
+import { useMeter } from '@/hooks/queries/meters'
 import { useOrder } from '@/hooks/queries/orders'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
-import Link from 'next/link'
 import { ReactNode } from 'react'
 import { BillingReasonDisplayName } from './EventCard/OrderEventCard'
 import { hasDedicatedEventCard } from './utils'
@@ -18,27 +21,54 @@ export interface EventDetailField {
 const asString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined
 
-const ResourceLink = ({
-  href,
-  children,
-}: {
-  href: string
-  children: ReactNode
-}) => (
-  <Link href={href} className="min-w-0 truncate text-sm hover:opacity-60">
-    {children}
-  </Link>
-)
+// The meter a system event is about, at the customer's usage of it when the
+// event has a customer.
+const useMeterField = (
+  event: schemas['Event'],
+  base: string,
+): { field: EventDetailField | null; isLoading: boolean } => {
+  const meterId =
+    event.source === 'system'
+      ? asString((event.metadata as Record<string, unknown>).meter_id)
+      : undefined
+  const { data: meter, isLoading } = useMeter(meterId ?? '', {
+    enabled: !!meterId,
+  })
+  if (!meterId || !meter) return { field: null, isLoading }
+  const meterHref = `${base}/products/meters/${meter.id}`
+  return {
+    isLoading,
+    field: {
+      label: 'Meter',
+      value: event.customer ? (
+        <EntityLink
+          kind="customerMeter"
+          href={`${meterHref}/customers/${event.customer.id}`}
+        >
+          {meter.name}
+        </EntityLink>
+      ) : (
+        <EntityLink kind="customerMeter" href={meterHref}>
+          {meter.name}
+        </EntityLink>
+      ),
+    },
+  }
+}
 
 export const useEventDetailFields = (
   event: schemas['Event'],
-  organizationSlug: string,
+  organization: schemas['Organization'],
 ): { fields: EventDetailField[]; isLoading: boolean } => {
   const metadata = hasDedicatedEventCard(event)
     ? (event.metadata as Record<string, unknown>)
     : {}
   const kind = hasDedicatedEventCard(event) ? event.name : null
-  const base = `/dashboard/${organizationSlug}`
+  const base = `/dashboard/${organization.slug}`
+  const { field: meterField, isLoading: isLoadingMeter } = useMeterField(
+    event,
+    base,
+  )
 
   const subscriptionId = asString(metadata.subscription_id)
   const orderId = asString(metadata.order_id)
@@ -50,15 +80,48 @@ export const useEventDetailFields = (
   const { data: oldProduct, isLoading: isLoadingOldProduct } = useProduct(
     asString(metadata.old_product_id),
   )
-  const { data: order, isLoading: isLoadingOrder } = useOrder(orderId)
+  // Not waited on: the order link loads it too, and an order that can't be
+  // read would otherwise keep the details loading as the link remounts.
+  const { data: order } = useOrder(orderId)
   const { data: benefit, isLoading: isLoadingBenefit } = useBenefit(benefitId)
 
   const isLoading =
     isLoadingProduct ||
     isLoadingOldProduct ||
-    isLoadingOrder ||
-    isLoadingBenefit
-  const subscriptionHref = `${base}/sales/subscriptions/${subscriptionId}`
+    isLoadingBenefit ||
+    isLoadingMeter
+  const subscriptionField: EventDetailField[] = subscriptionId
+    ? [
+        {
+          label: 'Subscription',
+          value: (
+            <EntityLink
+              kind="subscription"
+              href={`${base}/sales/subscriptions/${subscriptionId}`}
+            >
+              {product?.name ?? 'Subscription'}
+            </EntityLink>
+          ),
+        },
+      ]
+    : []
+  const productField = (
+    label: string,
+    linked:
+      | Pick<schemas['Product'], 'id' | 'name' | 'recurring_interval'>
+      | null
+      | undefined,
+  ): EventDetailField[] =>
+    linked
+      ? [
+          {
+            label,
+            value: (
+              <ProductEntityLink organization={organization} product={linked} />
+            ),
+          },
+        ]
+      : []
 
   switch (kind) {
     case 'subscription.cycled':
@@ -68,14 +131,8 @@ export const useEventDetailFields = (
       return {
         isLoading,
         fields: [
-          {
-            label: 'Product',
-            value: (
-              <ResourceLink href={subscriptionHref}>
-                {product?.name ?? '—'}
-              </ResourceLink>
-            ),
-          },
+          ...subscriptionField,
+          ...productField('Product', product),
           ...(typeof amount === 'number' && currency
             ? [
                 {
@@ -108,67 +165,82 @@ export const useEventDetailFields = (
       return {
         isLoading,
         fields: [
-          {
-            label: 'Product',
-            value: (
-              <ResourceLink href={subscriptionHref}>
-                {oldProduct?.name ?? '—'} → {product?.name ?? '—'}
-              </ResourceLink>
-            ),
-          },
+          ...subscriptionField,
+          ...productField('From', oldProduct),
+          ...productField('To', product),
         ],
       }
     case 'order.paid':
-    case 'order.refunded':
-      if (!order) return { isLoading, fields: [] }
+    case 'order.refunded': {
+      if (!orderId) return { isLoading, fields: [] }
+      // The event carries the amount too, for when the order can't be read.
+      const amount = metadata.amount
+      const currency = asString(metadata.currency)
+      const orderFields: EventDetailField[] = order
+        ? kind === 'order.paid'
+          ? [
+              {
+                label: 'Reason',
+                value: (
+                  <Text>{BillingReasonDisplayName[order.billing_reason]}</Text>
+                ),
+              },
+              {
+                label: 'Amount',
+                value: (
+                  <Text tabularNums>
+                    {formatCurrency('compact')(
+                      order.total_amount,
+                      order.currency,
+                    )}
+                  </Text>
+                ),
+              },
+            ]
+          : [
+              {
+                label: 'Refunded',
+                value: (
+                  <Text tabularNums>
+                    {formatCurrency('compact')(
+                      order.refunded_amount,
+                      order.currency,
+                    )}
+                  </Text>
+                ),
+              },
+            ]
+        : typeof amount === 'number' && currency
+          ? [
+              {
+                label: 'Amount',
+                value: (
+                  <Text tabularNums>
+                    {formatCurrency('compact')(amount, currency)}
+                  </Text>
+                ),
+              },
+            ]
+          : []
       return {
         isLoading,
         fields: [
           {
             label: 'Order',
             value: (
-              <ResourceLink href={`${base}/sales/${order.id}`}>
-                {order.product?.name ?? order.id}
-              </ResourceLink>
+              <OrderEntityLink
+                organization={organization}
+                orderId={orderId}
+                order={order}
+              />
             ),
           },
-          ...(kind === 'order.paid'
-            ? [
-                {
-                  label: 'Reason',
-                  value: (
-                    <Text>
-                      {BillingReasonDisplayName[order.billing_reason]}
-                    </Text>
-                  ),
-                },
-                {
-                  label: 'Amount',
-                  value: (
-                    <Text tabularNums>
-                      {formatCurrency('compact')(
-                        order.total_amount,
-                        order.currency,
-                      )}
-                    </Text>
-                  ),
-                },
-              ]
-            : [
-                {
-                  label: 'Refunded',
-                  value: (
-                    <Text tabularNums>
-                      {formatCurrency('compact')(
-                        order.refunded_amount,
-                        order.currency,
-                      )}
-                    </Text>
-                  ),
-                },
-              ]),
+          ...subscriptionField,
+          ...productField('Product', order?.product ?? product),
+          ...orderFields,
         ],
       }
+    }
     case 'benefit.granted':
     case 'benefit.cycled':
     case 'benefit.updated':
@@ -183,9 +255,12 @@ export const useEventDetailFields = (
           {
             label: 'Benefit',
             value: (
-              <ResourceLink href={`${base}/products/benefits/${benefit.id}`}>
+              <EntityLink
+                kind="benefit"
+                href={`${base}/products/benefits/${benefit.id}`}
+              >
                 {benefit.description ?? '—'}
-              </ResourceLink>
+              </EntityLink>
             ),
           },
           {
@@ -195,6 +270,6 @@ export const useEventDetailFields = (
         ],
       }
     default:
-      return { isLoading, fields: [] }
+      return { isLoading, fields: meterField ? [meterField] : [] }
   }
 }

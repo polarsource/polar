@@ -67,7 +67,7 @@ export const CustomerMeterHeader = ({
         icon: <ShortText />,
         onSelect: () =>
           router.push(
-            getEventsExplorerHref(organization.slug, meter.filter, customer.id),
+            getEventsExplorerHref(organization.slug, meter.id, customer.id),
           ),
       },
     ],

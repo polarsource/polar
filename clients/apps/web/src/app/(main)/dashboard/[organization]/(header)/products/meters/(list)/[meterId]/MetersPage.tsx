@@ -30,11 +30,7 @@ const Overview = ({
             meter={meter}
             preview
           />
-          <MeterRecentEvents
-            organization={organization}
-            meter={meter}
-            preview
-          />
+          <MeterRecentEvents organization={organization} meter={meter} />
         </>
       )}
       {/* Wide screens show these in a panel of their own beside the page. */}

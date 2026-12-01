@@ -13,18 +13,16 @@ import {
   useCondensedTable,
 } from '@/components/Shared/CondensedTable'
 import { useInfiniteEvents } from '@/hooks/queries/events'
-import { useInViewport } from '@/hooks/utils'
 import { schemas } from '@polar-sh/client'
-import { Spinner, Text } from '@polar-sh/orbit'
+import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowUpRight, ShortText } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { getEventsExplorerHref } from './meterDefinition'
 import { MeterSectionHeader } from './MeterSectionHeader'
 
-const PREVIEW_SIZE = 10
-const PAGE_SIZE = 50
+const LIMIT = 5
 
 const formatValue = (value: unknown) =>
   typeof value === 'string' ? value : JSON.stringify(value)
@@ -165,72 +163,47 @@ const columns = (
     : []),
 ]
 
-// The latest events the meter counted. A row opens in place to show them.
+// The latest events the meter counted, with the way to all of them in the
+// event explorer. A row opens in place to show the event.
 export const MeterRecentEvents = ({
   organization,
   meter,
   customerId,
-  preview = false,
 }: {
   organization: schemas['Organization']
   meter: schemas['Meter']
   // Only this customer's events, without a column to say whose they are.
   customerId?: string
-  // The latest few, with a way to the rest, in place of all.
-  preview?: boolean
 }) => {
-  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useInfiniteEvents(organization.id, {
-      meter_id: meter.id,
-      limit: preview ? PREVIEW_SIZE : PAGE_SIZE,
-      ...(customerId ? { customer_id: customerId } : {}),
-    })
-  const events = [
-    ...new Map(
-      (data?.pages ?? [])
-        .flatMap((page) => page.items)
-        .map((event) => [event.id, event]),
-    ).values(),
-  ]
+  const { data, isLoading } = useInfiniteEvents(organization.id, {
+    meter_id: meter.id,
+    limit: LIMIT,
+    ...(customerId ? { customer_id: customerId } : {}),
+  })
+  const events = data?.pages[0]?.items ?? []
   const table = useCondensedTable({
     columns: columns(organization, !customerId),
     rows: events,
     getRowId: (event) => event.id,
   })
   const [expanded, setExpanded] = useState<string | null>(null)
-  const { ref: endRef, inViewport: isEndVisible } =
-    useInViewport<HTMLDivElement>()
-  useEffect(() => {
-    if (!preview && isEndVisible && hasNextPage && !isFetchingNextPage) {
-      fetchNextPage()
-    }
-  }, [preview, isEndVisible, hasNextPage, isFetchingNextPage, fetchNextPage])
 
   return (
     <Box flexDirection="column" rowGap="m">
       <MeterSectionHeader
-        title={preview ? 'Recent events' : customerId ? 'Events' : undefined}
-        viewAll={
-          preview && hasNextPage
-            ? {
-                href: `/dashboard/${organization.slug}/products/meters/${meter.id}/events`,
-                label: 'View all',
-              }
-            : undefined
-        }
+        title="Recent events"
         aside={
           <Link
             href={getEventsExplorerHref(
               organization.slug,
-              meter.filter,
+              meter.id,
               customerId,
             )}
-            className="flex items-center gap-1"
           >
-            <Text color="muted">Event explorer</Text>
-            <Box color="text-secondary">
-              <ArrowUpRight className="size-3.5" />
-            </Box>
+            <Button variant="ghost" wrapperClassNames="gap-1.5">
+              Meter events
+              <ArrowUpRight className="size-4" />
+            </Button>
           </Link>
         }
       />
@@ -266,13 +239,6 @@ export const MeterRecentEvents = ({
           />
         )}
       </Box>
-      {!preview && hasNextPage && (
-        <div ref={endRef}>
-          <Box justifyContent="center" paddingVertical="l">
-            {isFetchingNextPage && <Spinner />}
-          </Box>
-        </div>
-      )}
     </Box>
   )
 }

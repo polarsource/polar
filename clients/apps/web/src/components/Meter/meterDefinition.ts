@@ -137,19 +137,14 @@ export const formatQuantity = (
     : fullFormatter.format(number)
 }
 
-// The event explorer, narrowed to the events the meter matches on by name
-// over the last three months. Conditions on metadata aren't carried over.
+// The event explorer, narrowed to the events the meter counts over the last
+// three months, and to one customer's when given.
 export const getEventsExplorerHref = (
   organizationSlug: string,
-  filter: schemas['Filter'],
+  meterId: string,
   customerId?: string,
 ): string => {
-  const params = new URLSearchParams({ range: 'last3Months' })
+  const params = new URLSearchParams({ range: 'last3Months', meterId })
   if (customerId) params.set('customerIds', customerId)
-  const names = getEventNames(filter)
-  if (names.length > 0) {
-    // The explorer reads its lists as one comma-separated value.
-    params.set('eventTypes', names.join(','))
-  }
   return `/dashboard/${organizationSlug}/analytics/events?${params.toString()}`
 }

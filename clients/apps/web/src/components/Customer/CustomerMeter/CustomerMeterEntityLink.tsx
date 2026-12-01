@@ -2,7 +2,7 @@
 
 import {
   formatQuantity,
-  getEventNames,
+  getEventsExplorerHref,
 } from '@/components/Meter/meterDefinition'
 import { EntityLink } from '@/components/Shared/EntityLink'
 import { type EntityMenuAction } from '@/components/Shared/EntityLinkMenu'
@@ -92,19 +92,13 @@ export const CustomerMeterEntityLink = ({
   onAddCredits?: () => void
 }) => {
   const { customer } = customerMeter
-  const eventNames = getEventNames(meter.filter)
-  const eventsQuery = new URLSearchParams({
-    range: 'last3Months',
-    customerIds: customer.id,
-    ...(eventNames.length > 0 ? { eventTypes: eventNames.join(',') } : {}),
-  })
   const menuItems: EntityMenuAction[] = [
     ...(onAddCredits
       ? [{ label: 'Add credits', icon: <Plus />, onSelect: onAddCredits }]
       : []),
     {
       label: "Customer's events",
-      href: `/dashboard/${organization.slug}/analytics/events?${eventsQuery.toString()}`,
+      href: getEventsExplorerHref(organization.slug, meter.id, customer.id),
     },
     {
       label: 'View customer',

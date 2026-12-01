@@ -5,7 +5,7 @@ import { Subnav, SubnavItem } from '@polar-sh/orbit'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 
-// The meter's sections: its overview, and everything it counted and who for.
+// The meter's sections: its overview, and who it counted usage for.
 export const MeterSubnav = ({
   organization,
   meter,
@@ -20,7 +20,6 @@ export const MeterSubnav = ({
   const items = [
     { label: 'Overview', href: base },
     { label: 'Customers', href: `${base}/customers` },
-    { label: 'Events', href: `${base}/events` },
   ]
 
   return (

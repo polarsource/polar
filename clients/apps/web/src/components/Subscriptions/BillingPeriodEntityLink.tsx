@@ -1,6 +1,5 @@
 'use client'
 
-import { getEventNames } from '@/components/Meter/meterDefinition'
 import { EntityLink } from '@/components/Shared/EntityLink'
 import { type EntityLinkMenuItem } from '@/components/Shared/EntityLinkMenu'
 import {
@@ -42,7 +41,7 @@ export const BillingPeriodEntityLink = ({
   orderId,
 }: {
   organization: schemas['Organization']
-  meter: Pick<schemas['Meter'], 'filter'>
+  meter: Pick<schemas['Meter'], 'id'>
   start: string
   end: string | null
   customerId?: string
@@ -50,7 +49,6 @@ export const BillingPeriodEntityLink = ({
 }) => {
   const from = new Date(start)
   const to = end ? new Date(end) : null
-  const names = getEventNames(meter.filter)
   const dashboard = `/dashboard/${organization.slug}`
   // The stretches of time around the period a list can be narrowed to, as
   // the timestamp menu offers them around a moment.
@@ -81,8 +79,8 @@ export const BillingPeriodEntityLink = ({
 
   // The customer's events the meter counts, the way the period is measured.
   const eventFilters = {
+    meterId: meter.id,
     ...(customerId ? { customerIds: customerId } : {}),
-    ...(names.length > 0 ? { eventTypes: names.join(',') } : {}),
   }
   const [eventsHref] = links(
     'Sent',

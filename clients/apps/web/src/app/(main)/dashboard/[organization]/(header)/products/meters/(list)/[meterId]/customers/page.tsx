@@ -22,11 +22,5 @@ export default async function Page(props: {
   if (!meter || meter.organization_id !== organization.id) {
     notFound()
   }
-  return (
-    <MeterSubpage
-      organization={organization}
-      meter={meter}
-      section="customers"
-    />
-  )
+  return <MeterSubpage organization={organization} meter={meter} />
 }

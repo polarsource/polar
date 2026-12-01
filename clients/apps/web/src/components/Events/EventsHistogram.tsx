@@ -83,6 +83,7 @@ export const EventsHistogram = ({
   endDate,
   eventNames,
   customerIds,
+  meterId,
   source,
   filter,
   query,
@@ -98,6 +99,7 @@ export const EventsHistogram = ({
   endDate: Date
   eventNames: string[] | null
   customerIds: string[] | null
+  meterId?: string | null
   source: schemas['EventSource'] | null
   filter: string | null
   query: string | null
@@ -115,6 +117,7 @@ export const EventsHistogram = ({
     end_timestamp: endDate.toISOString(),
     name: eventNames && eventNames.length > 0 ? eventNames : null,
     customer_id: customerIds,
+    meter_id: meterId ?? null,
     source,
     filter,
     query,

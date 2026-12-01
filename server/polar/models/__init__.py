@@ -149,6 +149,7 @@ from .user_notification import UserNotification
 from .user_organization import UserOrganization
 from .user_session import UserSession
 from .user_session_organization import UserSessionOrganization
+from .vercel_drain import VercelDrain
 from .wallet import Wallet
 from .wallet_transaction import WalletTransaction
 from .webhook_delivery import WebhookDelivery
@@ -302,6 +303,7 @@ __all__ = [
     "UserOrganization",
     "UserSession",
     "UserSessionOrganization",
+    "VercelDrain",
     "Wallet",
     "WalletTransaction",
     "WebhookDelivery",

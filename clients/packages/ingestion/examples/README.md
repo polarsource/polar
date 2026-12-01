@@ -91,6 +91,8 @@ Providers usually charge less for `cachedInputTokens` and more for `outputTokens
 
 With a model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) you don't need `cost()`. The gateway reports what each call cost, and the strategy adds it to the event. See [`ai-gateway.ts`](./llm/ai-gateway.ts).
 
+The gateway charges nothing for a call made with your own provider key, so those events have no cost unless you set `cost()`.
+
 ### Change the event metadata
 
 The event name is the first argument to `ingest()`. Pass a function as the second argument to send your own metadata instead.
@@ -105,7 +107,7 @@ const llmIngestion = Ingestion(polar)
   }))
 ```
 
-Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or use a Vercel AI Gateway model.
+Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or the Vercel AI Gateway reports a cost.
 
 Both functions receive the token usage of the call: `inputTokens`, `cachedInputTokens`, `outputTokens`, `totalTokens`, `vendor` and `model`. `inputTokens` includes the cached tokens.
 
@@ -139,7 +141,7 @@ Both functions receive the token usage of the call: `inputTokens`, `cachedInputT
 }
 ```
 
-`_cost` is only sent when you set `cost()` or use a Vercel AI Gateway model.
+`_cost` is only sent when you set `cost()` or the Vercel AI Gateway reports a cost.
 
 ## With an access token
 

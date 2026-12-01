@@ -1060,20 +1060,22 @@ class MerchantMigrationService:
         so the first call starts the read in a job and says it's loading."""
         migration = await self._get_manageable(session, auth_subject, migration_id)
         sources = await get_cached_sources(redis, migration.id)
-        if sources is None or sources == "failed":
-            claim = None
-            if sources is None:
-                # Raises when the source isn't connected or isn't Lemon Squeezy.
-                await self._benefits_adapter(migration)
-                claim = await claim_sources_load(redis, migration.id)
+        if sources == "failed":
+            return MerchantMigrationBenefits(
+                status=MerchantMigrationBenefitsStatus.failed,
+                items=[],
+                past_buyers_granted=None,
+            )
+        if sources is None:
+            # Raises when the source isn't connected or isn't Lemon Squeezy.
+            await self._benefits_adapter(migration)
+            claim = await claim_sources_load(redis, migration.id)
             if claim is not None:
                 enqueue_job(
                     _LOAD_BENEFITS_TASK, merchant_migration_id=migration.id, claim=claim
                 )
             return MerchantMigrationBenefits(
-                status=MerchantMigrationBenefitsStatus.loading
-                if sources is None
-                else MerchantMigrationBenefitsStatus.failed,
+                status=MerchantMigrationBenefitsStatus.loading,
                 items=[],
                 past_buyers_granted=None,
             )

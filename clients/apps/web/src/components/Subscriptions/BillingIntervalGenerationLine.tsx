@@ -8,13 +8,15 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   AMOUNT_COLUMN,
-  GEN_COLUMN,
+  ORDER_COLUMN,
   PERIOD_COLUMN,
   PRICE_COLUMN,
   STATUS_COLUMN,
   USAGE_COLUMN,
+  UsageOrder,
   UsageStatus,
   UsageUnits,
+  describeGeneration,
   formatAmount,
 } from './billingIntervalColumns'
 
@@ -37,8 +39,16 @@ export const BillingIntervalGenerationLine = ({
         borderColor="border-primary"
       />
     </CondensedTableExpanderCell>
-    <CondensedTableCell column={PERIOD_COLUMN} />
+    <CondensedTableCell column={PERIOD_COLUMN}>
+      <Text color="muted">{describeGeneration(generation.generation)}</Text>
+    </CondensedTableCell>
     <CondensedTableCell column={PRICE_COLUMN} />
+    <CondensedTableCell column={STATUS_COLUMN}>
+      <UsageStatus status={generation.status} orderId={generation.order_id} />
+    </CondensedTableCell>
+    <CondensedTableCell column={ORDER_COLUMN}>
+      <UsageOrder organization={organization} orderId={generation.order_id} />
+    </CondensedTableCell>
     <CondensedTableCell column={USAGE_COLUMN}>
       <UsageUnits units={generation.units} />
     </CondensedTableCell>
@@ -46,16 +56,6 @@ export const BillingIntervalGenerationLine = ({
       <Text color="muted" tabularNums>
         {formatAmount(generation.amount, currency)}
       </Text>
-    </CondensedTableCell>
-    <CondensedTableCell column={STATUS_COLUMN}>
-      <UsageStatus
-        organization={organization}
-        status={generation.status}
-        orderId={generation.order_id}
-      />
-    </CondensedTableCell>
-    <CondensedTableCell column={GEN_COLUMN}>
-      <Text tabularNums>{generation.generation}</Text>
     </CondensedTableCell>
   </CondensedTableLine>
 )

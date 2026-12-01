@@ -267,8 +267,8 @@ catalogs:
       specifier: ^4.4.0
       version: 4.4.0
     effect:
-      specifier: 4.0.1
-      version: 4.0.1
+      specifier: 4.1.7
+      version: 4.1.7
     event-source-plus:
       specifier: ^0.1.15
       version: 0.1.15
@@ -805,7 +805,7 @@ importers:
         version: 2.3.1
       effect:
         specifier: 'catalog:'
-        version: 4.0.1
+        version: 4.1.7
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 2.0.0-beta.sha-52b0dc0e9
@@ -1276,14 +1276,14 @@ importers:
   packages/cli:
     dependencies:
       '@effect/platform-bun':
-        specifier: 4.0.1
-        version: 4.0.1(effect@4.0.1)
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
       '@napi-rs/keyring':
         specifier: 2.1.0
         version: 2.1.0
       '@polar-sh/cli-commands':
         specifier: file:../../../sdk/cli-commands
-        version: file:../sdk/cli-commands(@polar-sh/sdk@1.0.3-alpha.4(ioredis@5.11.1(supports-color@10.2.2))(ws@8.22.0))(effect@4.0.1)
+        version: file:../sdk/cli-commands(@polar-sh/sdk@1.0.3-alpha.4(ioredis@5.11.1(supports-color@10.2.2))(ws@8.22.0))(effect@4.1.7)
       '@polar-sh/config':
         specifier: workspace:*
         version: link:../config
@@ -1292,7 +1292,7 @@ importers:
         version: 1.0.3-alpha.4(ioredis@5.11.1(supports-color@10.2.2))(ws@8.22.0)
       effect:
         specifier: 'catalog:'
-        version: 4.0.1
+        version: 4.1.7
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1
@@ -1381,7 +1381,7 @@ importers:
         version: 1.1.0
       effect:
         specifier: ^4.0.1
-        version: 4.0.1
+        version: 4.1.7
     devDependencies:
       '@polar-sh/typescript-config':
         specifier: workspace:*
@@ -1466,7 +1466,7 @@ importers:
         version: 2.12.1(@opentelemetry/api@1.9.1)
       effect:
         specifier: 'catalog:'
-        version: 4.0.1
+        version: 4.1.7
     devDependencies:
       '@anthropic-ai/sdk':
         specifier: 'catalog:'
@@ -1608,7 +1608,7 @@ importers:
         version: 1.1.0
       effect:
         specifier: ^4.0.1
-        version: 4.0.1
+        version: 4.1.7
     devDependencies:
       '@polar-sh/typescript-config':
         specifier: workspace:*
@@ -2797,16 +2797,16 @@ packages:
   '@dxup/unimport@0.1.2':
     resolution: {integrity: sha512-/B8YJGPzaYq1NbsQmwgP8EZqg40NpTw4ZB3suuI0TplbxKHeK94jeaawLmVhCv+YwUnOpiWEz9U6SeThku/8JQ==}
 
-  '@effect/platform-bun@4.0.1':
-    resolution: {integrity: sha512-m+QR4bp39ZWujCuEsUhZADIYIOFZcUHHlmrixENZqZRbEYgaPLMUWiPrRJ69CM4BuuHW8oCOxfMGUU7oSw/o5g==}
+  '@effect/platform-bun@4.1.7':
+    resolution: {integrity: sha512-UWWFcWhpjtV/A1EUBaIGqCghCIAZmKaJndjV2pHdv4M7Rz/mP+jGwaX5zApX6QYc1dz0CXLO0bkhovQGJI5Zhg==}
     peerDependencies:
-      effect: ^4.0.1
+      effect: ^4.1.7
 
-  '@effect/platform-node-shared@4.0.1':
-    resolution: {integrity: sha512-VanaejudEhKJ4mpmqnEzdncVUhN6sGSO9ZDND54mRxAlZxj+4dYAWjDTYAy9o4tJo9aALeP2U8cVcOFzEdSeLg==}
-    engines: {node: '>=18.0.0'}
+  '@effect/platform-node-shared@4.1.7':
+    resolution: {integrity: sha512-EDnlB5zL6EW0ahVAeQAUtpuMHc/0yruMLKBsX3nC4Zn3PuG4McWv2A6Rvdk2OUSFM/OFTCclt3sKWNCvk3pEUw==}
+    engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.0.1
+      effect: ^4.1.7
 
   '@effect/tsgo-darwin-arm64@0.45.0':
     resolution: {integrity: sha512-WUoiEVcm8E19QK6fl63lsssM4dkT9IFnULbmqQ6LBfv7H9uRkpE9S3thj8ZtZ+vl/QY8atwfuaTf+3A1m/kGtQ==}
@@ -5004,7 +5004,7 @@ packages:
     resolution: {directory: ../sdk/cli-commands, type: directory}
     peerDependencies:
       '@polar-sh/sdk': 1.0.3-alpha.4
-      effect: 4.0.1
+      effect: 4.1.7
 
   '@polar-sh/sdk@1.0.3-alpha.4':
     resolution: {integrity: sha512-ZHCc5PcMTxi0isFxRTd/2KleqXfW11U3CE3kNGmSRNpj9BRt6/SJYiDbSG7OxB10IidIO+8YTPYvn/308yG6Tw==}
@@ -9257,8 +9257,8 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
-  effect@4.0.1:
-    resolution: {integrity: sha512-b1VlQG9g8fwxE5QnIZuPoOP/0MsqHJSRKxUijjoM80E5q95FXrX5yWtY5XI8G+GJsBQAVSDbLS458z9a++uVvw==}
+  effect@4.1.7:
+    resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
 
   electron-to-chromium@1.5.445:
     resolution: {integrity: sha512-iX7o1nF+qNb3Bv5mLYgqfgF9Znh9e/8MKXdmbb8Gv2Q47OKIzTwEPD1oda1HrgEwYatTLJj0wQjHvIFt8Db53Q==}
@@ -15104,6 +15104,18 @@ packages:
       utf-8-validate:
         optional: true
 
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   wsl-utils@0.1.0:
     resolution: {integrity: sha512-h3Fbisa2nKGPxCpm89Hk33lBLsnaGBvctQopaBSOW/uIs6FTe1ATyAnKFJrzVs9vpGdsTe73WF3V4lIsk4Gacw==}
     engines: {node: '>=18'}
@@ -16603,19 +16615,19 @@ snapshots:
 
   '@dxup/unimport@0.1.2': {}
 
-  '@effect/platform-bun@4.0.1(effect@4.0.1)':
+  '@effect/platform-bun@4.1.7(effect@4.1.7)':
     dependencies:
-      '@effect/platform-node-shared': 4.0.1(effect@4.0.1)
-      effect: 4.0.1
+      '@effect/platform-node-shared': 4.1.7(effect@4.1.7)
+      effect: 4.1.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node-shared@4.0.1(effect@4.0.1)':
+  '@effect/platform-node-shared@4.1.7(effect@4.1.7)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.0.1
-      ws: 8.22.0
+      effect: 4.1.7
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -19270,10 +19282,10 @@ snapshots:
       '@pnpm/network.ca-file': 1.0.2
       config-chain: 1.1.13
 
-  '@polar-sh/cli-commands@file:../sdk/cli-commands(@polar-sh/sdk@1.0.3-alpha.4(ioredis@5.11.1(supports-color@10.2.2))(ws@8.22.0))(effect@4.0.1)':
+  '@polar-sh/cli-commands@file:../sdk/cli-commands(@polar-sh/sdk@1.0.3-alpha.4(ioredis@5.11.1(supports-color@10.2.2))(ws@8.22.0))(effect@4.1.7)':
     dependencies:
       '@polar-sh/sdk': 1.0.3-alpha.4(ioredis@5.11.1(supports-color@10.2.2))(ws@8.22.0)
-      effect: 4.0.1
+      effect: 4.1.7
 
   '@polar-sh/sdk@1.0.3-alpha.4(ioredis@5.11.1(supports-color@10.2.2))(ws@8.22.0)':
     optionalDependencies:
@@ -23913,7 +23925,7 @@ snapshots:
 
   ee-first@1.1.1: {}
 
-  effect@4.0.1: {}
+  effect@4.1.7: {}
 
   electron-to-chromium@1.5.445: {}
 
@@ -31459,6 +31471,8 @@ snapshots:
   ws@8.21.0: {}
 
   ws@8.22.0: {}
+
+  ws@8.23.1: {}
 
   wsl-utils@0.1.0:
     dependencies:

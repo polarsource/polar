@@ -12,6 +12,6 @@
   },
   "peerDependencies": {
     "@polar-sh/sdk": "1.0.3-alpha.4",
-    "effect": "4.0.1"
+    "effect": "4.1.7"
   }
 }

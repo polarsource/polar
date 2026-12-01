@@ -34,7 +34,7 @@ from sqlalchemy import (
     values,
 )
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from polar.event.repository import EventRepository
 from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
@@ -120,8 +120,8 @@ def _is_among_customers(
 def _event_clauses(
     model: type[Event | StagedEvent],
     reducer: Reducer,
-    bucket_start: datetime,
-    bucket_end: datetime,
+    bucket_start: datetime | InstrumentedAttribute[datetime],
+    bucket_end: datetime | InstrumentedAttribute[datetime],
 ) -> tuple[ColumnExpressionArgument[bool], ...]:
     """The reducer's events in the range: system events for a credit reducer, user
     events otherwise."""
@@ -953,6 +953,61 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             )
             .order_by(ReducerBucket.bucket_start)
         )
+
+    async def aggregate_unsynced_for_seal(
+        self,
+        reducer: Reducer,
+        identities: Sequence[tuple[UUID | None, str | None]],
+        *,
+        until: datetime,
+        since: datetime | None = None,
+    ) -> list[tuple[UUID, UsageSummary]]:
+        """count, sum, min and max of the stored and staged events of the buckets
+        `get_unsynced_for_seal` returns, by bucket id. A bucket without events has
+        no row; one with both stored and staged events has two."""
+        open_ids = self._get_open_ids_for_update_statement(
+            reducer, identities, until=until, since=since
+        )
+        statement = union_all(
+            *(
+                select(ReducerBucket.id, *_statistics(model, reducer))
+                .join(
+                    model,
+                    and_(
+                        *_event_clauses(
+                            model,
+                            reducer,
+                            ReducerBucket.bucket_start,
+                            ReducerBucket.bucket_end,
+                        ),
+                        _is_customer(model, customer_id, external_customer_id),
+                    ),
+                )
+                .where(
+                    ReducerBucket.id.in_(open_ids),
+                    ReducerBucket.synced_at.is_(None),
+                    ReducerBucket.generation == 1,
+                    _is_customer(ReducerBucket, customer_id, external_customer_id),
+                )
+                .group_by(ReducerBucket.id)
+                for customer_id, external_customer_id in identities
+                for model in (Event, StagedEvent)
+            )
+        )
+        return [
+            (
+                bucket_id,
+                UsageSummary(
+                    count=count,
+                    total=Decimal(total),
+                    minimum=None if minimum is None else Decimal(minimum),
+                    maximum=None if maximum is None else Decimal(maximum),
+                ),
+            )
+            for bucket_id, count, total, minimum, maximum in await self.session.execute(
+                statement
+            )
+        ]
 
     async def get_unbilled_totals(
         self,

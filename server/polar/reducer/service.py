@@ -1294,23 +1294,31 @@ class ReducerService:
             ) as span:
                 # Until sync reaches a bucket, it only holds the events ingested
                 # after it closed.
-                if reducer.kind == ReducerKind.usage:
-                    for bucket in await repository.get_unsynced_for_seal(
+                if reducer.kind == ReducerKind.usage and (
+                    buckets := await repository.get_unsynced_for_seal(
+                        reducer, identities, since=since, until=until
+                    )
+                ):
+                    summaries: dict[UUID, list[UsageSummary]] = defaultdict(list)
+                    for (
+                        bucket_id,
+                        summary,
+                    ) in await repository.aggregate_unsynced_for_seal(
                         reducer, identities, since=since, until=until
                     ):
-                        statistics = (
-                            await repository.aggregate_events(
-                                reducer,
-                                bucket.bucket_start,
-                                bucket.bucket_end,
-                                bucket.customer_id,
-                                bucket.external_customer_id,
-                            )
-                        )._asdict()
-                        if statistics["count"]:
+                        summaries[bucket_id].append(summary)
+                    for bucket in buckets:
+                        if bucket.id in summaries:
+                            summary = merge_summaries(summaries[bucket.id])
                             await repository.update(
                                 bucket,
-                                update_dict={**statistics, "synced_at": utc_now()},
+                                update_dict={
+                                    "count": summary.count,
+                                    "sum": summary.total,
+                                    "min": summary.minimum,
+                                    "max": summary.maximum,
+                                    "synced_at": utc_now(),
+                                },
                             )
                 sealed = await repository.mark_as_sealed(
                     reducer, identities, since=since, until=until, sealed_at=utc_now()

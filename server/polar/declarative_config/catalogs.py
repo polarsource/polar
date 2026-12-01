@@ -27,13 +27,7 @@ from .schemas import (
     ConfigRemoval,
     ConfigResource,
 )
-from .validation import ConfigChanges, Loc, ProductChange
-
-
-def _publishes_new_row(change: ProductChange) -> bool:
-    return change.existing is None or bool(
-        change.update_dict and not change.existing.is_archived
-    )
+from .validation import ConfigChanges, Loc
 
 
 def _fingerprint(config: BaseModel) -> str:
@@ -49,7 +43,7 @@ def definitions(changes: ConfigChanges) -> CatalogEntries:
         products={
             change.config.external_id: _fingerprint(change.config)
             for change in changes.products
-            if _publishes_new_row(change)
+            if change.existing is None or change.update_dict
         },
         benefits={
             change.config.external_id: _fingerprint(change.config)

@@ -403,6 +403,7 @@ async def export_config(
     deprecated_statement = await get_deprecated_products_statement(
         session, organization, catalog_external_ids
     )
+    archived_in_use = await product_repository.get_archived_ids_in_use(organization.id)
     products, _ = await _export_section(
         ConfigResource.product,
         _chain(
@@ -425,6 +426,7 @@ async def export_config(
         },
         archived=lambda product: (
             product.is_archived
+            and product.id not in archived_in_use
             and (
                 product.external_id is None
                 or product.external_id in catalog_external_ids
@@ -435,7 +437,8 @@ async def export_config(
             meter_external_ids,
             benefit_external_ids,
             custom_field_slugs,
-            deprecated=product.external_id not in catalog_external_ids,
+            deprecated=product.id in archived_in_use
+            or product.external_id not in catalog_external_ids,
         ),
     )
 

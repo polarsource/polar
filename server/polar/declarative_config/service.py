@@ -328,6 +328,15 @@ class DeclarativeConfigService:
                 )
             except IntegrityError as e:
                 raise _conflict(e) from e
+        product_repository = ProductRepository.from_session(session)
+        for product in await product_repository.get_all(
+            product_repository.get_organization_statement(organization.id).where(
+                Product.is_archived.is_(True)
+            )
+        ):
+            await product_repository.update(
+                product, update_dict={"is_current": False}, flush=True
+            )
         if not organization.is_config_as_code_enabled:
             await self._set_enabled(session, organization, True)
         # The catalog as it is now is the version disabling reverts to.
@@ -1359,7 +1368,7 @@ class DeclarativeConfigService:
                 await product_service.notify_created(session, product)
                 if change.existing is not None and not draft:
                     await product_service.notify_retired(session, change.existing)
-            if (change.existing is None or copy_on_write) and not product.is_archived:
+            if change.existing is None or copy_on_write:
                 new_products[config.external_id] = product
             results.append(
                 ConfigResult(

@@ -1327,7 +1327,6 @@ class CatalogService:
 
     def copy_product_settings(self, product: Product, new_product: Product) -> None:
         """Copy what config doesn't describe onto a product's new version."""
-        new_product.is_archived = product.is_archived
         new_product.is_tax_applicable = product.is_tax_applicable
         new_product.tax_code = product.tax_code
         new_product.product_medias = [

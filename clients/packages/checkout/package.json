@@ -96,7 +96,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "catalog:",
-    "react": "^19.3.0",
+    "react": "^19.3.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",

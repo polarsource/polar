@@ -31,6 +31,10 @@ class _TLS13Adapter(HTTPAdapter):
         kwargs["ssl_minimum_version"] = ssl.TLSVersion.TLSv1_3
         super().init_poolmanager(*args, **kwargs)
 
+    def proxy_manager_for(self, proxy: str, **proxy_kwargs: Any) -> Any:
+        proxy_kwargs["ssl_minimum_version"] = ssl.TLSVersion.TLSv1_3
+        return super().proxy_manager_for(proxy, **proxy_kwargs)
+
 
 def _create_push_session() -> requests.Session:
     session = requests.Session()

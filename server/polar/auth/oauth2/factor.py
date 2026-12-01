@@ -11,6 +11,8 @@ from polar.models import OAuthAccount
 from polar.models.user import OAuthPlatform
 from polar.postgres import AsyncSession
 
+_http_client = httpx.AsyncClient(verify=TLS13_CONTEXT)
+
 
 class OAuth2FactorProtocol(typing.Protocol):
     identifier: str
@@ -24,9 +26,8 @@ class OAuth2FactorMixin:
     SCOPE: typing.ClassVar[list[str]]
     session: AsyncSession
 
-    def __init__(self, **kwargs: typing.Any) -> None:
-        super().__init__(**kwargs)
-        self._client = httpx.AsyncClient(verify=TLS13_CONTEXT)
+    def _get_client(self) -> httpx.AsyncClient:
+        return _http_client
 
     async def get_enrollment(
         self, identity_id: uuid.UUID

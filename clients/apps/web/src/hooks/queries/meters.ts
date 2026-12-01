@@ -2,6 +2,7 @@ import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import { operations, schemas, unwrap } from '@polar-sh/client'
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQueries,
@@ -246,8 +247,12 @@ export interface MeterLastEvent {
   at: Date
 }
 
-// When each meter last received a matching event.
-export const useMetersActivity = (ids: string[]) =>
+// When each meter last received a matching event. A list that grows a page
+// at a time keeps what it knows while the longer list refetches.
+export const useMetersActivity = (
+  ids: string[],
+  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+) =>
   useQuery({
     queryKey: ['meters', 'activity', { ids }],
     queryFn: async () => {
@@ -265,4 +270,5 @@ export const useMetersActivity = (ids: string[]) =>
     },
     retry: defaultRetry,
     enabled: ids.length > 0,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   })

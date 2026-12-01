@@ -1,6 +1,6 @@
 import { CONFIG } from '@/utils/config'
 import { schemas } from '@polar-sh/client'
-import { getAggregationProperty, getEventNames } from './meterDefinition'
+import { getEventNames } from './meterDefinition'
 
 export type SnippetLanguage = 'typescript' | 'python' | 'bash'
 
@@ -22,16 +22,64 @@ const exampleValue = (property: string): number =>
       ? 42
       : 1
 
+type Metadata = { [key: string]: string | number | Metadata }
+
+// Sets a dotted metadata path, nesting as it goes.
+const setPath = (target: Metadata, path: string, value: string | number) => {
+  const parts = path.replace(/^metadata\./, '').split('.')
+  let node = target
+  for (const part of parts.slice(0, -1)) {
+    if (typeof node[part] !== 'object') node[part] = {}
+    node = node[part] as Metadata
+  }
+  node[parts[parts.length - 1]] = value
+}
+
+// A value the clause accepts, or null when any value is fine.
+const satisfying = (
+  clause: schemas['FilterClause'],
+): string | number | null => {
+  const { operator, value } = clause
+  if (typeof value === 'boolean') return null
+  if (operator === 'eq' || operator === 'like') return value
+  if (typeof value !== 'number') return null
+  if (operator === 'gt') return value + 1
+  if (operator === 'lt') return value - 1
+  if (operator === 'gte' || operator === 'lte') return value
+  return null
+}
+
+// Metadata for an event the filter lets through: every clause of an "and",
+// the first of an "or".
+const filterMetadata = (filter: schemas['Filter'], metadata: Metadata) => {
+  const clauses =
+    filter.conjunction === 'or' ? filter.clauses.slice(0, 1) : filter.clauses
+  for (const clause of clauses) {
+    if (!('property' in clause)) {
+      filterMetadata(clause, metadata)
+    } else if (clause.property !== 'name' && clause.property !== 'timestamp') {
+      const value = satisfying(clause)
+      if (value !== null) setPath(metadata, clause.property, value)
+    }
+  }
+}
+
 // An event the meter counts, as each SDK and cURL would send it.
 export const getIngestSnippet = (
   meter: Pick<schemas['Meter'], 'filter' | 'aggregation'>,
   language: SnippetLanguage,
 ): string => {
   const name = getEventNames(meter.filter)[0] ?? 'my_event'
-  const property = getAggregationProperty(meter.aggregation)
-  const metadata: Record<string, string | number> = property
-    ? { [property]: exampleValue(property) }
-    : { route: '/v1/search' }
+  const metadata: Metadata = {}
+  filterMetadata(meter.filter, metadata)
+  // The timestamp is the event's own, not metadata.
+  const property =
+    'property' in meter.aggregation &&
+    !['timestamp', 'name', 'source'].includes(meter.aggregation.property)
+      ? meter.aggregation.property
+      : null
+  if (property) setPath(metadata, property, exampleValue(property))
+  if (Object.keys(metadata).length === 0) metadata.route = '/v1/search'
   const json = (indent: number) =>
     JSON.stringify(metadata, null, 2).replace(/\n/g, `\n${' '.repeat(indent)}`)
 

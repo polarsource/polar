@@ -124,6 +124,8 @@ from .schemas import (
     OrganizationAppealResponse,
     OrganizationCreate,
     OrganizationDeletionResponse,
+    OrganizationEmbedHosts,
+    OrganizationEmbedHostsAdd,
     OrganizationEmbedStatus,
     OrganizationID,
     OrganizationKYC,
@@ -326,6 +328,71 @@ async def get_embed_status(
         wallet_hosts=entries(registered),
         pending_wallet_hosts=entries(vouched_for - registered),
     )
+
+
+@router.get(
+    "/{id}/embed-hosts",
+    summary="List Organization Embed Hosts",
+    response_model=OrganizationEmbedHosts,
+    responses={404: OrganizationNotFound},
+    tags=[APITag.public, APITag.mcp],
+)
+@version(starting_from=V2027_01)
+async def list_embed_hosts(
+    authz: auth.OrganizationsAccess,
+) -> OrganizationEmbedHosts:
+    """List the hosts allowed to embed an organization's checkout."""
+    return OrganizationEmbedHosts(hosts=authz.organization.embed_hosts)
+
+
+@router.post(
+    "/{id}/embed-hosts",
+    summary="Add Organization Embed Hosts",
+    response_model=OrganizationEmbedHosts,
+    responses={404: OrganizationNotFound},
+    tags=[APITag.public, APITag.mcp],
+)
+@version(starting_from=V2027_01)
+async def add_embed_hosts(
+    authz: auth.OrganizationsManage,
+    embed_hosts_add: OrganizationEmbedHostsAdd,
+    session: AsyncSession = Depends(get_db_session),
+) -> OrganizationEmbedHosts:
+    """
+    Allow hosts to embed an organization's checkout.
+
+    Hosts already on the list are left as they are.
+    """
+    organization = await organization_service.add_embed_hosts(
+        session, authz.organization, embed_hosts_add.hosts
+    )
+    return OrganizationEmbedHosts(hosts=organization.embed_hosts)
+
+
+@router.delete(
+    "/{id}/embed-hosts",
+    summary="Remove Organization Embed Host",
+    response_model=OrganizationEmbedHosts,
+    responses={404: OrganizationNotFound},
+    tags=[APITag.public, APITag.mcp],
+)
+@version(starting_from=V2027_01)
+async def remove_embed_host(
+    authz: auth.OrganizationsManage,
+    host: Annotated[
+        str, Query(description="The host to remove, as written on the list.")
+    ],
+    session: AsyncSession = Depends(get_db_session),
+) -> OrganizationEmbedHosts:
+    """
+    Stop a host from embedding an organization's checkout.
+
+    Embeds on that host stop working at once.
+    """
+    organization = await organization_service.remove_embed_host(
+        session, authz.organization, host
+    )
+    return OrganizationEmbedHosts(hosts=organization.embed_hosts)
 
 
 @router.post(

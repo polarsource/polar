@@ -671,6 +671,14 @@ class OrganizationEmbedStatus(Schema):
     )
 
 
+class OrganizationEmbedHosts(Schema):
+    hosts: list[str] = Field(description=_embed_hosts_description)
+
+
+class OrganizationEmbedHostsAdd(Schema):
+    hosts: EmbedHostsInput
+
+
 class OrganizationKYC(Organization):
     """Organization with compliance/KYC details. Only returned from the dedicated KYC endpoint."""
 

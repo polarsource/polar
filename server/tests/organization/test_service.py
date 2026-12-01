@@ -60,6 +60,7 @@ from polar.models.subscription import SubscriptionStatus
 from polar.models.user import IdentityVerificationStatus
 from polar.models.user_organization import OrganizationRole
 from polar.oauth2.service.oauth2_token import oauth2_token as oauth2_token_service
+from polar.organization import legacy_schemas
 from polar.organization.repository import OrganizationRepository
 from polar.organization.schemas import (
     LegacyOrganizationStatus,
@@ -820,7 +821,7 @@ class TestUpdateEmbedHosts:
         await organization_service.update(
             session,
             organization,
-            OrganizationUpdate(
+            legacy_schemas.OrganizationUpdate(
                 embed_hosts=["acme.com", "shop.acme.com", "*.acme.com", "other.com"]
             ),
         )
@@ -848,7 +849,9 @@ class TestUpdateEmbedHosts:
         enqueue_job_mock = mocker.patch("polar.organization_domain.service.enqueue_job")
 
         await organization_service.update(
-            session, organization, OrganizationUpdate(embed_hosts=["shop.acme.com"])
+            session,
+            organization,
+            legacy_schemas.OrganizationUpdate(embed_hosts=["shop.acme.com"]),
         )
 
         enqueue_job_mock.assert_not_called()
@@ -871,7 +874,9 @@ class TestUpdateEmbedHosts:
         enqueue_job_mock = mocker.patch("polar.organization_domain.service.enqueue_job")
 
         await organization_service.update(
-            session, organization, OrganizationUpdate(embed_hosts=["acme.com"])
+            session,
+            organization,
+            legacy_schemas.OrganizationUpdate(embed_hosts=["acme.com"]),
         )
 
         enqueue_job_mock.assert_called_once_with(

@@ -591,7 +591,11 @@ class Organization(OrganizationBase):
     dispute_settings: OrganizationDisputeSettings = Field(
         description="Settings related to disputes",
     )
-    embed_hosts: list[str] = Field(description=_embed_hosts_description)
+    embed_hosts: Annotated[
+        list[str],
+        Version(up_to=V2026_10),
+        Field(description=_embed_hosts_description),
+    ]
     country: CountryAlpha2 | None = Field(
         None, description="Two-letter country code (ISO 3166-1 alpha-2)."
     )
@@ -761,7 +765,6 @@ class OrganizationUpdate(Schema):
     customer_email_settings: Omissible[OrganizationCustomerEmailSettings] = MISSING
     customer_portal_settings: Omissible[OrganizationCustomerPortalSettings] = MISSING
     dispute_settings: Omissible[OrganizationDisputeSettingsUpdate] = MISSING
-    embed_hosts: Omissible[EmbedHostsInput] = MISSING
     default_presentment_currency: Omissible[PresentmentCurrency] = Field(
         MISSING, description="Default presentment currency for the organization"
     )

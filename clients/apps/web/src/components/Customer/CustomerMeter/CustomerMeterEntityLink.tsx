@@ -84,12 +84,15 @@ export const CustomerMeterEntityLink = ({
   customerMeter,
   meter,
   onAddCredits,
+  hideCustomer = false,
 }: {
   organization: schemas['Organization']
   customerMeter: schemas['CustomerMeter']
   meter: Pick<schemas['Meter'], 'id' | 'name' | 'filter'>
   // Given to members who can credit customers.
   onAddCredits?: () => void
+  // Leaves out whose usage it is, where the page already says.
+  hideCustomer?: boolean
 }) => {
   const { customer } = customerMeter
   const menuItems: EntityMenuAction[] = [
@@ -112,7 +115,7 @@ export const CustomerMeterEntityLink = ({
       kind="customerMeter"
       href={`/dashboard/${organization.slug}/products/meters/${meter.id}/customers/${customer.id}`}
       menuItems={menuItems}
-      secondary={getCustomerLabel(customer)}
+      secondary={hideCustomer ? undefined : getCustomerLabel(customer)}
       preview={
         <CustomerMeterPreview customerMeter={customerMeter} meter={meter} />
       }

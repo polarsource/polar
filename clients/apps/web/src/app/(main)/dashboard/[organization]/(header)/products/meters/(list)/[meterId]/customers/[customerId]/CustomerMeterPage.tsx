@@ -4,6 +4,7 @@ import { AddCreditsModal } from '@/components/Customer/AddCredits/AddCreditsModa
 import { CustomerMeterBilling } from '@/components/Customer/CustomerMeter/CustomerMeterBilling'
 import { CustomerMeterCredits } from '@/components/Customer/CustomerMeter/CustomerMeterCredits'
 import { CustomerMeterHeader } from '@/components/Customer/CustomerMeter/CustomerMeterHeader'
+import { getOverage } from '@/components/Customer/CustomerMeter/overage'
 import {
   type CustomerMeterState,
   useCustomerMeterState,
@@ -19,7 +20,8 @@ import { InlineModal, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
 
-// Where the period stands: credits used up so far, or what usage costs.
+// Where the period stands: credits used up so far, and what goes over them
+// costs, or what usage costs without credits.
 const PeriodSummary = ({
   state: { customerMeter, unitPrice },
 }: {
@@ -29,6 +31,7 @@ const PeriodSummary = ({
   const credited = customerMeter?.credited_units ?? 0
   if (credited > 0) {
     const left = credited - used
+    const overage = getOverage(left, unitPrice)
     return (
       <Box flexDirection="column" rowGap="xs" width={240}>
         <div className="dark:bg-polar-700 h-1 overflow-hidden rounded-full bg-gray-200">
@@ -42,6 +45,12 @@ const PeriodSummary = ({
             ? `${formatQuantity(left)} of ${formatQuantity(credited)} credits left`
             : `${formatQuantity(-left)} over ${formatQuantity(credited)} credits`}
         </Text>
+        {overage && (
+          <Text color="muted" tabularNums>
+            {formatCurrency('compact')(overage.amount, overage.currency)} in
+            overage this period
+          </Text>
+        )}
       </Box>
     )
   }

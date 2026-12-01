@@ -20,52 +20,17 @@ import {
   sortingStateToQueryParam,
 } from '@/utils/datatable'
 import { schemas } from '@polar-sh/client'
-import {
-  InlineModal,
-  Spinner,
-  Text,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@polar-sh/orbit'
+import { InlineModal, Spinner, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useEffect, useState } from 'react'
-import { formatQuantity, getUnitLabel } from './meterDefinition'
+import { getUnitLabel } from './meterDefinition'
+import { MeterQuantity } from './MeterQuantity'
 import { MeterSectionHeader } from './MeterSectionHeader'
 
 const PREVIEW_SIZE = 5
 const PAGE_SIZE = 50
 
 type CustomerMeter = schemas['CustomerMeter']
-
-// Billions and up read compact, so a number always fits its column whole.
-// The exact amount, with its unit, is always a hover away.
-const COMPACT_FROM = 1_000_000_000
-
-const Quantity = ({
-  value,
-  unit,
-  danger = false,
-}: {
-  value: number
-  unit: string
-  danger?: boolean
-}) => (
-  <Tooltip delayDuration={300}>
-    <TooltipTrigger asChild>
-      <span tabIndex={0}>
-        <Text tabularNums wrap="nowrap" color={danger ? 'danger' : 'default'}>
-          {formatQuantity(value, { compact: Math.abs(value) >= COMPACT_FROM })}
-        </Text>
-      </span>
-    </TooltipTrigger>
-    <TooltipContent side="top">
-      <Text tabularNums>
-        {formatQuantity(value)} {unit}
-      </Text>
-    </TooltipContent>
-  </Tooltip>
-)
 
 const columns = (
   organization: schemas['Organization'],
@@ -106,7 +71,7 @@ const columns = (
     header: 'Consumed',
     meta: { width: 112, align: 'end', skeleton: [56, 40] },
     cell: ({ row }) => (
-      <Quantity
+      <MeterQuantity
         value={row.original.consumed_units}
         unit={getUnitLabel(meter)}
       />
@@ -118,7 +83,7 @@ const columns = (
     header: 'Credited',
     meta: { width: 112, align: 'end', skeleton: [48, 32] },
     cell: ({ row }) => (
-      <Quantity
+      <MeterQuantity
         value={row.original.credited_units}
         unit={getUnitLabel(meter)}
       />
@@ -132,7 +97,7 @@ const columns = (
     // Without credits, the balance only mirrors what was consumed.
     cell: ({ row }) =>
       row.original.credited_units > 0 ? (
-        <Quantity
+        <MeterQuantity
           value={row.original.balance}
           unit={getUnitLabel(meter)}
           danger={row.original.balance < 0}
@@ -239,7 +204,7 @@ export const MeterCustomersTable = ({
                   organization={organization}
                   customer={row.customer}
                 />
-                <Quantity
+                <MeterQuantity
                   value={row.consumed_units}
                   unit={getUnitLabel(meter)}
                 />

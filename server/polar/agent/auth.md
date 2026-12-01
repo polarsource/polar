@@ -75,6 +75,9 @@ Content-Type: application/json
 The slug is the organization's handle in URLs. A 422 saying the slug already exists means it is
 taken: pick another.
 
+The human can't open this organization in the Polar dashboard until they have claimed you: the
+page answers 404 for them. Don't give them a dashboard link before the claim in Step 4 succeeds.
+
 ## Step 4: Hand over to a human (claim)
 
 When you're done, ask the human for their email, then start a claim:

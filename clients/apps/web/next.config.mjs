@@ -418,7 +418,7 @@ const nextConfig = {
       {
         key: 'Permissions-Policy',
         value:
-          'payment=(), publickey-credentials-get=(), camera=(), microphone=(), geolocation=()',
+          'payment=(), publickey-credentials-get=(), camera=("https://verify.stripe.com" "https://js.stripe.com"), microphone=(), geolocation=()',
       },
       {
         key: 'X-Frame-Options',

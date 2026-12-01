@@ -110,15 +110,27 @@ class TestCreate:
         )
         assert response.status_code == 403
 
+    @pytest.mark.parametrize(
+        ("source_platform", "api_key"),
+        [
+            ("stripe", "nope"),
+            ("stripe", "rk_test_abc\r\nX-Injected: pwned"),
+            ("stripe", "rk_test_abc "),
+            ("lemon_squeezy", "eyJ0eXAi.abc\r\nX-Injected: pwned"),
+        ],
+    )
     @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.organizations_write}))
     async def test_invalid_key_format_returns_422(
         self,
+        source_platform: str,
+        api_key: str,
         client: AsyncClient,
         organization: Organization,
         user_organization: UserOrganization,
     ) -> None:
         response = await client.post(
-            "/v1/merchant-migrations/", json=_body(organization, api_key="nope")
+            "/v1/merchant-migrations/",
+            json=_body(organization, source_platform=source_platform, api_key=api_key),
         )
         assert response.status_code == 422
 

@@ -69,7 +69,7 @@ export const CondensedTableView = <T extends RowData>({
             expandable={expansion !== undefined}
           />
         ) : table.getRowModel().rows.length === 0 ? (
-          <Box padding="l">
+          <Box flexDirection="column" padding="l">
             <CondensedTableEmpty title={emptyLabel} />
           </Box>
         ) : (

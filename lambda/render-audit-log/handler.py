@@ -12,6 +12,9 @@ import boto3
 # An entry can reach the API a little after it happened, so an hour is only
 # exported once it has been over for this long.
 SETTLE = timedelta(minutes=15)
+# Entries can still show up later than that, so every run rewrites this many
+# of the newest settled hours from the API.
+REWRITE = timedelta(hours=6)
 PAGE_SIZE = 100
 # The first run backfills from here. Each run walks the log one window at a
 # time and stops starting new windows once less than MIN_REMAINING_MS is left.
@@ -103,24 +106,25 @@ def newest_exported_hour() -> datetime | None:
 def hours_between(
     start: datetime, end: datetime
 ) -> dict[datetime, list[dict[str, Any]]]:
-    hours: dict[datetime, list[dict[str, Any]]] = {}
+    hours: dict[datetime, dict[str, dict[str, Any]]] = {}
     for entry in audit_log(start, end):
         hour = start_of_hour(datetime.fromisoformat(entry["timestamp"]).astimezone(UTC))
         if hour >= end:
             continue
         if hour < start:
             break
-        hours.setdefault(hour, []).append(entry)
-    return hours
+        hours.setdefault(hour, {}).setdefault(entry["id"], entry)
+    return {hour: list(entries.values()) for hour, entries in hours.items()}
 
 
-# Resume after the newest hour already in the bucket and write the hours after
-# it oldest first, one object each, a window at a time: a run that fails or
-# runs out of time part way leaves no gap for the next one to skip over.
+# Start after the newest hour already in the bucket, or at the last REWRITE
+# hours if that is earlier, and write the hours from there oldest first, one
+# object each, a window at a time: a run that fails or runs out of time part
+# way leaves no gap for the next one to skip over.
 def handler(event: Any, context: Any) -> dict[str, int]:
     end = start_of_hour(datetime.now(UTC) - SETTLE)
     newest = newest_exported_hour()
-    start = newest + timedelta(hours=1) if newest else EARLIEST
+    start = min(newest + timedelta(hours=1), end - REWRITE) if newest else EARLIEST
 
     written = {"hours": 0, "entries": 0}
     while start < end and context.get_remaining_time_in_millis() > MIN_REMAINING_MS:

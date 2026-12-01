@@ -131,23 +131,72 @@ def test_backfills_every_settled_hour_oldest_first(
     }
 
 
-def test_resumes_after_the_newest_exported_hour(
+# NOW is 15:20, so the newest settled hour is 14:00 and the hours from 09:00
+# are rewritten every run.
+def test_rewrites_the_last_settled_hours(
     s3: S3Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     for key in ["2025/12/31/23.jsonl", "2026/11/27/12.jsonl", "2026/11/27/09.jsonl"]:
         s3.put_object(Bucket=BUCKET, Key=key, Body=b"")
     requests = serve(monkeypatch, entry("b", 25), entry("a", 145), entry("c", 3000))
 
-    assert handler({}, Context()) == {"hours": 1, "entries": 1}
+    assert handler({}, Context()) == {"hours": 2, "entries": 2}
     assert objects(s3)["2026/11/27/14.jsonl"] == ["b"]
-    assert objects(s3)["2026/11/27/12.jsonl"] == []
-    assert requests == [
-        (
-            None,
-            datetime(2026, 11, 27, 13, tzinfo=UTC),
-            datetime(2026, 11, 27, 15, tzinfo=UTC),
-        )
-    ]
+    assert objects(s3)["2026/11/27/12.jsonl"] == ["a"]
+    assert objects(s3)["2026/11/27/09.jsonl"] == []
+    assert requests[0] == (
+        None,
+        datetime(2026, 11, 27, 9, tzinfo=UTC),
+        datetime(2026, 11, 27, 15, tzinfo=UTC),
+    )
+
+
+def test_backfills_after_the_newest_exported_hour_before_the_rewrite(
+    s3: S3Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s3.put_object(Bucket=BUCKET, Key="2026/11/27/05.jsonl", Body=b"")
+    requests = serve(
+        monkeypatch, entry("b", 25), entry("gap", 480), entry("exported", 600)
+    )
+
+    assert handler({}, Context()) == {"hours": 2, "entries": 2}
+    assert objects(s3) == {
+        "2026/11/27/05.jsonl": [],
+        "2026/11/27/07.jsonl": ["gap"],
+        "2026/11/27/14.jsonl": ["b"],
+    }
+    assert requests[0][1:] == (
+        datetime(2026, 11, 27, 6, tzinfo=UTC),
+        datetime(2026, 11, 27, 15, tzinfo=UTC),
+    )
+
+
+def test_picks_up_a_late_entry_until_its_hour_leaves_the_rewrite(
+    s3: S3Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve(monkeypatch, entry("b", 25))
+    handler({}, Context())
+
+    monkeypatch.setattr(FrozenDatetime, "moment", NOW + timedelta(hours=5))
+    serve(monkeypatch, entry("b", 25), entry("late", 30))
+    handler({}, Context())
+    assert objects(s3)["2026/11/27/14.jsonl"] == ["late", "b"]
+
+    # Documented loss: at 21:20 the hours from 15:00 are rewritten, not 14:00.
+    monkeypatch.setattr(FrozenDatetime, "moment", NOW + timedelta(hours=6))
+    serve(monkeypatch, entry("b", 25), entry("late", 30), entry("too-late", 35))
+    assert handler({}, Context()) == {"hours": 0, "entries": 0}
+    assert objects(s3)["2026/11/27/14.jsonl"] == ["late", "b"]
+
+
+def test_deduplicates_entries_within_an_hour(
+    s3: S3Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repeated = entry("a", 40)
+    serve(monkeypatch, entry("b", 25), repeated, {**repeated, "cursor": "again"})
+
+    assert handler({}, Context()) == {"hours": 1, "entries": 2}
+    assert objects(s3) == {"2026/11/27/14.jsonl": ["a", "b"]}
 
 
 def test_waits_for_the_last_hour_to_settle(

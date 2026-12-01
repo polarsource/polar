@@ -11,6 +11,9 @@ import boto3
 # An entry can reach the API a little after it happened, so an hour is only
 # exported once it has been over for this long.
 SETTLE = timedelta(minutes=15)
+# Entries can still show up later than that, so every run rewrites this many
+# of the newest settled hours from the API.
+WINDOW = timedelta(hours=6)
 
 s3 = boto3.client("s3")
 secretsmanager = boto3.client("secretsmanager")
@@ -35,11 +38,11 @@ def fetch_page(starting_after: str | None) -> dict[str, Any]:
         return json.load(response)
 
 
-def audit_log() -> Iterator[dict[str, Any]]:
+def audit_log() -> Iterator[list[dict[str, Any]]]:
     cursor = None
     while True:
         page = fetch_page(cursor)
-        yield from page["data"]
+        yield page["data"]
         if not page["has_next"]:
             return
         cursor = page["cursor_end"]
@@ -60,30 +63,46 @@ def exported(hour: datetime) -> bool:
     return listing["KeyCount"] > 0
 
 
-# Entries come newest first. Walk back to the newest hour that is already in
-# the bucket, then write the hours after it oldest first, one object each:
-# a run that fails part way leaves no gap for the next one to skip over.
+def created_at(entry: dict[str, Any]) -> datetime:
+    return datetime.fromisoformat(entry["created_at"]).astimezone(UTC)
+
+
+# The API gives no ordering guarantee and entries can show up after their hour
+# was exported. Rewrite the last WINDOW settled hours from the API every run,
+# and backfill the hours before the window that are newer than the newest one
+# already in the bucket. Hours are written oldest first: a run that fails part
+# way leaves no gap for the next one to skip over.
 def handler(event: Any, context: Any) -> dict[str, int]:
     end = start_of_hour(datetime.now(UTC) - SETTLE)
+    window_start = end - WINDOW
 
-    hours: dict[datetime, list[dict[str, Any]]] = {}
-    for entry in audit_log():
-        hour = start_of_hour(
-            datetime.fromisoformat(entry["created_at"]).astimezone(UTC)
-        )
-        if hour >= end:
-            continue
-        if hour not in hours:
-            if exported(hour):
-                break
-            hours[hour] = []
-        hours[hour].append(entry)
+    hours: dict[datetime, dict[str, dict[str, Any]]] = {}
+    newest_exported: datetime | None = None
+    for page in audit_log():
+        for entry in page:
+            hour = start_of_hour(created_at(entry))
+            if hour >= end:
+                continue
+            if hour < window_start:
+                if newest_exported is not None and hour <= newest_exported:
+                    continue
+                if hour not in hours and exported(hour):
+                    newest_exported = hour
+                    for older in [h for h in hours if h < hour]:
+                        del hours[older]
+                    continue
+            hours.setdefault(hour, {}).setdefault(entry["id"], entry)
+        if newest_exported is not None and all(
+            start_of_hour(created_at(entry)) <= newest_exported for entry in page
+        ):
+            break
 
-    for hour, entries in reversed(hours.items()):
+    for hour in sorted(hours):
+        entries = sorted(hours[hour].values(), key=lambda e: (created_at(e), e["id"]))
         s3.put_object(
             Bucket=os.environ["BUCKET"],
             Key=object_key(hour),
-            Body="".join(json.dumps(entry) + "\n" for entry in reversed(entries)),
+            Body="".join(json.dumps(entry) + "\n" for entry in entries),
             ContentType="application/x-ndjson",
         )
 

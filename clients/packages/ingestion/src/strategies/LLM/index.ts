@@ -63,9 +63,7 @@ const context = (identity: Identity, usage: Usage): LLMStrategyContext => {
     ...llm,
     strategy: 'LLM',
     _llm: llm,
-    ...(usage.cost === undefined
-      ? {}
-      : { _cost: { amount: usage.cost, currency: 'usd' } }),
+    ...(usage.cost ? { _cost: { amount: usage.cost, currency: 'usd' } } : {}),
   }
 }
 

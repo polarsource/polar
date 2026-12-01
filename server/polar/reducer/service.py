@@ -266,7 +266,7 @@ class ReducerService:
         )
         if reducer is None:
             return False
-        return await ReducerBucketRepository.from_session(session).has_any(reducer)
+        return await ReducerBucketRepository.from_session(session).has_usage(reducer)
 
     async def bill(
         self,

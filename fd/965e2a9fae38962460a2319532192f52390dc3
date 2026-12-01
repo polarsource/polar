@@ -1,0 +1,22 @@
+adr/0015-roll-out-new-scopes-in-two-deploys.md
+  s_eee7e2190a22ee::t_a622cdcdd59657 1-14,18-50
+  s_eee7e2190a22ee::t_953e3cf0feefaf 15-17
+adr/README.md
+  s_eee7e2190a22ee::t_a622cdcdd59657 111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fd965e2a9fae38962460a2319532192f52390dc3",
+  "prompts": {},
+  "sessions": {
+    "s_eee7e2190a22ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23139-6d7e-70a0-8ad3-b7b28a63627c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -529,6 +529,9 @@ class DisputeService:
                         await subscription_service.revoke(session, ctx, subscription)
                     else:
                         await subscription_service.cancel(session, ctx, subscription)
+        # The merchant keeps the funds of a won dispute: one-time access stays.
+        elif dispute.status == DisputeStatus.won:
+            return
         elif dispute.order.seats is not None:
             await customer_seat_service.revoke_all_seats_for_order(
                 session, dispute.order

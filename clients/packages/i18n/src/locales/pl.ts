@@ -261,6 +261,7 @@ export default {
       paymentNotCompleted: 'Płatność nie została zakończona. Spróbuj ponownie.',
       paymentFormNotLoaded:
         'Nie udało się załadować formularza płatności. Odśwież stronę i spróbuj ponownie.',
+      confirmFailed: 'Coś poszło nie tak. Spróbuj ponownie.',
     },
     cta: {
       startTrial: 'Rozpocznij okres próbny',

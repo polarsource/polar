@@ -54,7 +54,13 @@ from polar.worker import can_retry, enqueue_job
 
 from . import pan_transfer
 from .adapters import LemonSqueezyAdapter, PaginatedSourceAdapter, StripeAdapter
-from .benefits import MigrationBenefits, list_proposals
+from .benefits import (
+    MigrationBenefits,
+    claim_sources_load,
+    get_cached_sources,
+    list_proposals,
+    load_sources,
+)
 from .canonical import (
     CanonicalCustomer,
     CanonicalPaymentMethod,
@@ -106,6 +112,7 @@ from .schemas import (
     MerchantMigrationBenefitProduct,
     MerchantMigrationBenefits,
     MerchantMigrationBenefitsCreate,
+    MerchantMigrationBenefitsStatus,
     MerchantMigrationCardStatusCount,
     MerchantMigrationCreate,
     MerchantMigrationCutoverReport,
@@ -136,6 +143,7 @@ IMPORTABLE_STEPS = {
 
 _IMPORT_TASK = "merchant_migration.import_catalog"
 _BENEFITS_TASK = "merchant_migration.set_up_benefits"
+_LOAD_BENEFITS_TASK = "merchant_migration.load_benefit_sources"
 # The set-up actor's time limit: a run copies all of one benefit's files.
 BENEFITS_RUN_LIMIT = timedelta(hours=1)
 _BENEFITS_FAILURE = (
@@ -1043,14 +1051,26 @@ class MerchantMigrationService:
     async def get_benefits(
         self,
         session: AsyncReadSession,
+        redis: Redis,
         auth_subject: AuthSubject[User | Organization],
         migration_id: UUID,
     ) -> MerchantMigrationBenefits:
-        """What the source gives buyers, read live from the source."""
+        """What the source gives buyers. Reading the source can take minutes,
+        so the first call starts the read in a job and says it's loading."""
         migration = await self._get_manageable(session, auth_subject, migration_id)
-        proposals = await list_proposals(
-            session, migration.organization_id, await self._benefits_adapter(migration)
-        )
+        await self._benefits_adapter(migration)
+        sources = await get_cached_sources(redis, migration.id)
+        if sources is None or sources == "failed":
+            if sources is None and await claim_sources_load(redis, migration.id):
+                enqueue_job(_LOAD_BENEFITS_TASK, merchant_migration_id=migration.id)
+            return MerchantMigrationBenefits(
+                status=MerchantMigrationBenefitsStatus.loading
+                if sources is None
+                else MerchantMigrationBenefitsStatus.failed,
+                items=[],
+                past_buyers_granted=None,
+            )
+        proposals = await list_proposals(session, migration.organization_id, sources)
         product_ids = {
             product_id for proposal in proposals for product_id in proposal.product_ids
         }
@@ -1072,6 +1092,7 @@ class MerchantMigrationService:
                 granted_before=operation.last_progress_at or utc_now(),
             )
         return MerchantMigrationBenefits(
+            status=MerchantMigrationBenefitsStatus.ready,
             past_buyers_granted=past_buyers_granted,
             items=[
                 MerchantMigrationBenefit(
@@ -1100,6 +1121,16 @@ class MerchantMigrationService:
                 for settings in [proposal.source.license_keys]
             ],
         )
+
+    async def load_benefit_sources(
+        self, session: AsyncReadSession, redis: Redis, migration_id: UUID
+    ) -> None:
+        migration = await MerchantMigrationRepository.from_session(session).get_by_id(
+            migration_id
+        )
+        if migration is None:
+            return
+        await load_sources(redis, migration.id, await self._benefits_adapter(migration))
 
     async def set_up_benefits(
         self,

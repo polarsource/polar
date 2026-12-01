@@ -72,6 +72,7 @@ from polar.merchant_migration.repository import (
 )
 from polar.merchant_migration.schemas import (
     MerchantMigrationBenefitsCreate,
+    MerchantMigrationBenefitsStatus,
     MerchantMigrationImportReport,
     MerchantMigrationLemonSqueezyCreate,
     MerchantMigrationStripeCreate,
@@ -6130,6 +6131,93 @@ class TestFinishWithoutSubscriptions:
 
 
 @pytest.mark.anyio
+class TestGetBenefits:
+    @pytest.mark.auth
+    async def test_first_read_runs_in_a_job(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        _benefits_adapter(mocker)
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+
+        first = await service.get_benefits(session, redis, auth_subject, migration.id)
+        second = await service.get_benefits(session, redis, auth_subject, migration.id)
+
+        assert first.status == MerchantMigrationBenefitsStatus.loading
+        assert first.items == []
+        assert second.status == MerchantMigrationBenefitsStatus.loading
+        enqueue_job.assert_called_once_with(
+            "merchant_migration.load_benefit_sources",
+            merchant_migration_id=migration.id,
+        )
+
+    @pytest.mark.auth
+    async def test_ready_once_loaded(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        _benefits_adapter(mocker)
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+
+        await service.load_benefit_sources(session, redis, migration.id)
+        listed = await service.get_benefits(session, redis, auth_subject, migration.id)
+
+        assert listed.status == MerchantMigrationBenefitsStatus.ready
+        assert [item.id for item in listed.items] == ["license_keys:3:1:year"]
+        assert listed.items[0].activation_limit == 3
+        enqueue_job.assert_not_called()
+
+    @pytest.mark.auth
+    async def test_failed_read_is_reported_once_then_retried(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        adapter = mocker.Mock(spec=LemonSqueezyAdapter)
+        adapter.list_benefits = mocker.AsyncMock(side_effect=httpx2.ReadTimeout(""))
+        mocker.patch.object(
+            service, "_benefits_adapter", new=mocker.AsyncMock(return_value=adapter)
+        )
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        await service.get_benefits(session, redis, auth_subject, migration.id)
+
+        with pytest.raises(httpx2.ReadTimeout):
+            await service.load_benefit_sources(session, redis, migration.id)
+        failed = await service.get_benefits(session, redis, auth_subject, migration.id)
+        retried = await service.get_benefits(session, redis, auth_subject, migration.id)
+
+        assert failed.status == MerchantMigrationBenefitsStatus.failed
+        assert retried.status == MerchantMigrationBenefitsStatus.loading
+        assert enqueue_job.call_count == 2
+
+
+@pytest.mark.anyio
 class TestSetUpBenefits:
     @pytest.mark.auth
     async def test_stripe_migration_has_none(
@@ -6358,7 +6446,8 @@ class TestExecuteBenefits:
                 session, redis, migration.id, _run(migration)
             )
 
-        listed = await service.get_benefits(session, auth_subject, migration.id)
+        await service.load_benefit_sources(session, redis, migration.id)
+        listed = await service.get_benefits(session, redis, auth_subject, migration.id)
         assert listed.past_buyers_granted == 1
         benefit = await BenefitRepository.from_session(
             session
@@ -6395,5 +6484,5 @@ class TestExecuteBenefits:
             save_fixture, organization=organization, email="dan@example.com"
         )
         await create_benefit_grant(save_fixture, late_buyer, benefit)
-        listed = await service.get_benefits(session, auth_subject, migration.id)
+        listed = await service.get_benefits(session, redis, auth_subject, migration.id)
         assert listed.past_buyers_granted == 0

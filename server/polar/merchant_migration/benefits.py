@@ -12,12 +12,13 @@ import mimetypes
 import tempfile
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from datetime import datetime
-from typing import IO, cast
+from datetime import datetime, timedelta
+from typing import IO, Literal, cast
 from uuid import UUID
 
 import httpx2
 import structlog
+from pydantic import TypeAdapter
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
@@ -87,8 +88,75 @@ PURCHASE_PAGES_PER_RUN = 50
 DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 
 
+# The source read takes minutes on a large store, so it runs in a job and the
+# list page reads its result. Long enough to set up benefits from one read.
+SOURCES_CACHE_TTL = timedelta(hours=1)
+SOURCES_LOAD_LIMIT = timedelta(minutes=10)
+# null marks a failed read.
+_sources_adapter = TypeAdapter(list[CanonicalBenefit] | None)
+
+
 def benefit_external_id(benefit: CanonicalBenefit) -> str:
     return f"{EXTERNAL_ID_PREFIX}{benefit.source_id}"
+
+
+def _sources_key(migration_id: UUID) -> str:
+    return f"merchant_migration:{migration_id}:benefit_sources"
+
+
+def _sources_loading_key(migration_id: UUID) -> str:
+    return f"merchant_migration:{migration_id}:benefit_sources:loading"
+
+
+async def get_cached_sources(
+    redis: Redis, migration_id: UUID
+) -> list[CanonicalBenefit] | Literal["failed"] | None:
+    """The last source read. "failed" is returned once, so the next call starts
+    a new read. None while there's no read yet."""
+    key = _sources_key(migration_id)
+    value = await redis.get(key)
+    if value is None:
+        return None
+    sources = _sources_adapter.validate_json(value)
+    if sources is None:
+        await redis.delete(key)
+        return "failed"
+    return sources
+
+
+async def claim_sources_load(redis: Redis, migration_id: UUID) -> bool:
+    """True when no read is running, so the caller starts one. The claim ends
+    on its own, in case the job never runs."""
+    return bool(
+        await redis.set(
+            _sources_loading_key(migration_id),
+            "1",
+            nx=True,
+            ex=int(SOURCES_LOAD_LIMIT.total_seconds()),
+        )
+    )
+
+
+async def load_sources(
+    redis: Redis, migration_id: UUID, adapter: LemonSqueezyAdapter
+) -> None:
+    try:
+        sources = await adapter.list_benefits()
+    except Exception:
+        await redis.set(
+            _sources_key(migration_id),
+            _sources_adapter.dump_json(None),
+            ex=int(SOURCES_CACHE_TTL.total_seconds()),
+        )
+        raise
+    else:
+        await redis.set(
+            _sources_key(migration_id),
+            _sources_adapter.dump_json(sources),
+            ex=int(SOURCES_CACHE_TTL.total_seconds()),
+        )
+    finally:
+        await redis.delete(_sources_loading_key(migration_id))
 
 
 @dataclass
@@ -100,9 +168,10 @@ class BenefitProposal:
 
 
 async def list_proposals(
-    session: AsyncReadSession, organization_id: UUID, adapter: LemonSqueezyAdapter
+    session: AsyncReadSession,
+    organization_id: UUID,
+    sources: Sequence[CanonicalBenefit],
 ) -> list[BenefitProposal]:
-    sources = await adapter.list_benefits()
     created = {
         benefit.external_id: benefit
         for benefit in await BenefitRepository.from_session(
@@ -162,7 +231,7 @@ class MigrationBenefits:
         """Read once per run. Creating a benefit refreshes it."""
         if self._proposals is None:
             self._proposals = await list_proposals(
-                self.session, self.organization.id, self.adapter
+                self.session, self.organization.id, await self.adapter.list_benefits()
             )
         return self._proposals
 

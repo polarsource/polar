@@ -69,7 +69,13 @@ export function BenefitsStep({
         <Box padding="2xl" justifyContent="center">
           <Spinner />
         </Box>
-      ) : benefits.isError ? (
+      ) : benefits.data?.status === 'loading' ? (
+        <Alert
+          loading
+          title="Reading your Lemon Squeezy store"
+          description="Polar is reading your products and files. This can take a few minutes for a large store."
+        />
+      ) : benefits.isError || benefits.data?.status === 'failed' ? (
         <Alert
           variant="danger"
           title="We couldn't read your Lemon Squeezy store"

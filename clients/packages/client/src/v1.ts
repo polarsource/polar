@@ -29013,6 +29013,8 @@ export interface components {
     }
     /** MerchantMigrationBenefits */
     MerchantMigrationBenefits: {
+      /** @description loading while Polar reads the source, ready once `items` holds what it found, failed when the read failed. Ask again to retry. */
+      status: components['schemas']['MerchantMigrationBenefitsStatus']
       /**
        * Items
        * @description What the source gives buyers, as Polar benefits.
@@ -29038,6 +29040,11 @@ export interface components {
        */
       grant_past_purchases: boolean
     }
+    /**
+     * MerchantMigrationBenefitsStatus
+     * @enum {string}
+     */
+    MerchantMigrationBenefitsStatus: 'loading' | 'ready' | 'failed'
     /**
      * MerchantMigrationCardStatus
      * @enum {string}
@@ -77146,6 +77153,9 @@ export const merchantMigrationBenefitTypeValues: ReadonlyArray<
 export const merchantMigrationBenefitExpires_timeframeAnyOf0Values: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MerchantMigrationBenefit']['expires_timeframe']
 > = ['day', 'month', 'year']
+export const merchantMigrationBenefitsStatusValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['MerchantMigrationBenefitsStatus']
+> = ['loading', 'ready', 'failed']
 export const merchantMigrationCardStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MerchantMigrationCardStatus']
 > = ['ready', 'india_card', 'expired_card', 'no_card']

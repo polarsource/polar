@@ -1,5 +1,6 @@
 //! Polar helpers to work with PostgreSQL.
 
+pub use deadpool_postgres::Pool;
 pub use deadpool_postgres::SslMode;
 
 /// An error while setting up the PostgreSQL pool.
@@ -61,8 +62,11 @@ pub async fn connect(
         config.create_pool(runtime, connector)
     }?;
 
-    // Try to acquire a connection
+    tracing::info!("Created PostgreSQL pool");
+
+    tracing::debug!("Acquiring PostgreSQL connection");
     drop(pool.get().await?);
+    tracing::debug!("Successfully connected to PostgreSQL");
 
     Ok(pool)
 }

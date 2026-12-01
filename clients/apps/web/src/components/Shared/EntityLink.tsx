@@ -1,3 +1,4 @@
+import { usePopupSide } from '@/components/Shared/PopupSide'
 import { Text, Tooltip, TooltipContent, TooltipTrigger } from '@polar-sh/orbit'
 import {
   BadgeCheck,
@@ -141,6 +142,7 @@ export const EntityLink = ({
 }) => {
   const { icon: kindIcon, hover } = ENTITIES[kind]
   const Icon = icon ?? kindIcon
+  const popupSide = usePopupSide()
   const hasMenu = menuItems != null && menuItems.length > 0
   const link = (
     <Link
@@ -170,7 +172,7 @@ export const EntityLink = ({
         <Tooltip delayDuration={PREVIEW_DELAY}>
           <TooltipTrigger asChild>{link}</TooltipTrigger>
           <TooltipContent
-            side="bottom"
+            side={popupSide ?? 'bottom'}
             align="start"
             sideOffset={8}
             className={PREVIEW_CLASS}

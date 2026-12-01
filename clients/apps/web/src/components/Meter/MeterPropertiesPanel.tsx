@@ -1,5 +1,6 @@
 'use client'
 
+import { PopupSideProvider } from '@/components/Shared/PopupSide'
 import { useMeter } from '@/hooks/queries/meters'
 import { schemas } from '@polar-sh/client'
 import { MeterProperties } from './MeterProperties'
@@ -20,11 +21,13 @@ export const MeterPropertiesPanel = ({
   const lastEvent = useMeterLastEvent(meter)
   return (
     <aside className="dark:bg-polar-900 dark:border-polar-800 hidden w-[296px] shrink-0 flex-col overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-xs 2xl:flex">
-      <MeterProperties
-        organization={organization}
-        meter={meter}
-        lastEvent={lastEvent}
-      />
+      <PopupSideProvider side="left">
+        <MeterProperties
+          organization={organization}
+          meter={meter}
+          lastEvent={lastEvent}
+        />
+      </PopupSideProvider>
     </aside>
   )
 }

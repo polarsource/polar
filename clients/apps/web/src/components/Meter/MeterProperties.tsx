@@ -4,6 +4,7 @@ import { CopyButton } from '@/components/Events/CopyButton'
 import { Field } from '@/components/Events/EventDetailField'
 import { EventEntityLink } from '@/components/Events/EventEntityLink'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
+import { usePopupSide } from '@/components/Shared/PopupSide'
 import { type MeterLastEvent } from '@/hooks/queries/meters'
 import { schemas } from '@polar-sh/client'
 import { Text, Tooltip, TooltipContent, TooltipTrigger } from '@polar-sh/orbit'
@@ -79,6 +80,7 @@ export const MeterProperties = ({
 }) => {
   const AggregationIcon = AGGREGATION_ICONS[meter.aggregation.func]
   const UnitIcon = UNIT_ICONS[meter.unit]
+  const popupSide = usePopupSide()
   const unit =
     meter.unit === 'custom' && meter.custom_label
       ? `${meter.custom_label}${meter.custom_multiplier && meter.custom_multiplier > 1 ? ` per ${meter.custom_multiplier.toLocaleString('en-US')}` : ''}`
@@ -133,7 +135,11 @@ export const MeterProperties = ({
                 <Text truncate>{getAggregationLabel(meter.aggregation)}</Text>
               </Box>
             </TooltipTrigger>
-            <TooltipContent side="bottom" align="start" className="max-w-xs">
+            <TooltipContent
+              side={popupSide ?? 'bottom'}
+              align="start"
+              className="max-w-xs"
+            >
               {getAggregationDescription(meter.aggregation)}
             </TooltipContent>
           </Tooltip>
@@ -148,7 +154,11 @@ export const MeterProperties = ({
                 <Text truncate>{unit}</Text>
               </Box>
             </TooltipTrigger>
-            <TooltipContent side="bottom" align="start" className="max-w-xs">
+            <TooltipContent
+              side={popupSide ?? 'bottom'}
+              align="start"
+              className="max-w-xs"
+            >
               {getUnitDescription(meter)}
             </TooltipContent>
           </Tooltip>

@@ -1,3 +1,4 @@
+import { usePopupSide } from '@/components/Shared/PopupSide'
 import { toast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
 import {
@@ -31,6 +32,7 @@ export const CopyButton = ({
 
   // Stays open after a click, to say it worked.
   const [hovered, setHovered] = useState(false)
+  const popupSide = usePopupSide()
 
   return (
     <Tooltip open={hovered || copied} onOpenChange={setHovered}>
@@ -52,7 +54,7 @@ export const CopyButton = ({
           )}
         </Button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-xs">
+      <TooltipContent side={popupSide ?? undefined} className="max-w-xs">
         {copied ? (
           <Text>Copied</Text>
         ) : (

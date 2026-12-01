@@ -1,0 +1,21 @@
+server/polar/auth/oauth2/factor.py
+  s_ee91fbae1f7ec7::t_2d9ea0090b0880 14-15,29-30
+server/polar/notifications/tasks/push.py
+  s_ee91fbae1f7ec7::t_2d9ea0090b0880 34-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc50e52ca3ec4db100ec45d35686dfb09661676d",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

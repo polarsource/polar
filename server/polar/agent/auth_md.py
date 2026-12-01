@@ -44,6 +44,9 @@ can do it.""")
 _GOING_LIVE = f"""\
 ## Step 6: Go live
 
+When you finish testing here, remind the human that the sandbox can't take real payments and that
+going live is a separate step: a new sign-up, a second claim and Polar's account review.
+
 When the human has tested the integration and wants to take real payments, follow
 {PRODUCTION_AUTH_MD} from Step 1. Sign up there, recreate the products, benefits, meters and
 checkouts, and start a claim with the human's email. They claim it on polar.sh, signing in or

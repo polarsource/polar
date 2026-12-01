@@ -468,9 +468,10 @@ class TestAuthMd:
                     "This is Polar's sandbox",
                     "POLAR_ENVIRONMENT=sandbox POLAR_ACCESS_TOKEN=",
                     "## Step 6: Go live",
+                    "When you finish testing here, remind the human",
                     f"{PRODUCTION_AUTH_MD} from Step 1",
                 ],
-                ["account review", "Step 0", SANDBOX_AUTH_MD],
+                ["/finance/account", "Step 0", SANDBOX_AUTH_MD],
             ),
             (
                 Environment.production,

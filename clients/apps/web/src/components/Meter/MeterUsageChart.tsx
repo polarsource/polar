@@ -12,6 +12,9 @@ import { type ReactNode, useState } from 'react'
 import { Delta } from './MeterDelta'
 import { formatQuantity, getUnitLabel } from './meterDefinition'
 
+const formatAxisQuantity = (value: number) =>
+  formatQuantity(value, { compact: true })
+
 const RANGES = {
   '24h': {
     interval: 'hour',
@@ -168,6 +171,7 @@ export const MeterUsageChart = ({
           }}
           chartType={ADDITIVE.includes(meter.aggregation.func) ? 'bar' : 'line'}
           maxBarSize={4}
+          yAxisFormatter={formatAxisQuantity}
         />
       )}
     </Box>

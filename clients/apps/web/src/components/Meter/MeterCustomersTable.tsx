@@ -31,6 +31,10 @@ const PAGE_SIZE = 50
 
 type CustomerMeter = schemas['CustomerMeter']
 
+// Billions and up read compact, so a number always fits its column whole.
+// The exact amount is a hover away.
+const COMPACT_FROM = 1_000_000_000
+
 const Quantity = ({
   value,
   danger = false,
@@ -38,9 +42,11 @@ const Quantity = ({
   value: number
   danger?: boolean
 }) => (
-  <Text tabularNums truncate color={danger ? 'danger' : 'default'}>
-    {formatQuantity(value)}
-  </Text>
+  <span title={formatQuantity(value)}>
+    <Text tabularNums wrap="nowrap" color={danger ? 'danger' : 'default'}>
+      {formatQuantity(value, { compact: Math.abs(value) >= COMPACT_FROM })}
+    </Text>
+  </span>
 )
 
 const columns = (
@@ -80,21 +86,21 @@ const columns = (
     id: 'consumed_units',
     accessorKey: 'consumed_units',
     header: 'Consumed',
-    meta: { width: 96, align: 'end', skeleton: [56, 40] },
+    meta: { width: 112, align: 'end', skeleton: [56, 40] },
     cell: ({ row }) => <Quantity value={row.original.consumed_units} />,
   },
   {
     id: 'credited_units',
     accessorKey: 'credited_units',
     header: 'Credited',
-    meta: { width: 80, align: 'end', skeleton: [48, 32] },
+    meta: { width: 112, align: 'end', skeleton: [48, 32] },
     cell: ({ row }) => <Quantity value={row.original.credited_units} />,
   },
   {
     id: 'balance',
     accessorKey: 'balance',
     header: 'Balance',
-    meta: { width: 96, align: 'end', skeleton: [56, 48] },
+    meta: { width: 112, align: 'end', skeleton: [56, 48] },
     // Without credits, the balance only mirrors what was consumed.
     cell: ({ row }) =>
       row.original.credited_units > 0 ? (

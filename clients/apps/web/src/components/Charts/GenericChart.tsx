@@ -82,6 +82,8 @@ interface GenericChartProps<T extends Record<string, unknown>> {
   height?: number
   width?: number
   showYAxis?: boolean
+  // How the y-axis labels its ticks. Without it they're plain numbers.
+  yAxisFormatter?: (value: number) => string
   showLegend?: boolean
   chartType?: 'line' | 'bar'
   // The widest a bar gets, in pixels.
@@ -140,6 +142,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
   height,
   width,
   showYAxis = false,
+  yAxisFormatter,
   showLegend = false,
   chartType = 'line',
   maxBarSize = 8,
@@ -352,6 +355,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
         allowDecimals={hasDecimalValues}
         tickMargin={4}
         width="auto"
+        tickFormatter={yAxisFormatter}
       />
     ) : undefined
 
@@ -535,6 +539,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
     series,
     primarySeries,
     showYAxis,
+    yAxisFormatter,
     showLegend,
     hasDecimalValues,
     gradientInfo,

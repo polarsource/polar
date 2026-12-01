@@ -1,6 +1,10 @@
-.dark\:bg-background-dark:is(.dark *),
-.chat-assistant-floating-input:is(.dark *)::before {
+.dark\:bg-background-dark:is(.dark *) {
   background-color: #070708;
+}
+
+.chat-assistant-floating-input::before,
+.chat-assistant-floating-input:is(.dark *)::before {
+  background-color: transparent;
 }
 
 #content-area {

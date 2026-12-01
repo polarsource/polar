@@ -16,7 +16,7 @@ interface LinkedCustomer {
 }
 
 export const getCustomerLabel = (customer: LinkedCustomer) =>
-  customer.name || customer.email || '—'
+  customer.name || customer.email || customer.external_id || '—'
 
 // The billing name, when it says more than the customer's own name.
 const getBillingName = ({ name, billing_name }: LinkedCustomer) =>

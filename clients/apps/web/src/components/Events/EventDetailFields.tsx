@@ -174,7 +174,8 @@ export const useEventDetailFields = (
     case 'order.refunded': {
       if (!orderId) return { isLoading, fields: [] }
       // The event carries the amount too, for when the order can't be read.
-      const amount = metadata.amount
+      const amount =
+        kind === 'order.paid' ? metadata.amount : metadata.refunded_amount
       const currency = asString(metadata.currency)
       const orderFields: EventDetailField[] = order
         ? kind === 'order.paid'
@@ -213,7 +214,7 @@ export const useEventDetailFields = (
         : typeof amount === 'number' && currency
           ? [
               {
-                label: 'Amount',
+                label: kind === 'order.paid' ? 'Amount' : 'Refunded',
                 value: (
                   <Text tabularNums>
                     {formatCurrency('compact')(amount, currency)}

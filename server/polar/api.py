@@ -46,6 +46,7 @@ from polar.integrations.polar.endpoints import router as polar_self_router
 from polar.integrations.resend.endpoints import router as resend_router
 from polar.integrations.slack.endpoints import router as slack_router
 from polar.integrations.stripe.endpoints import router as stripe_router
+from polar.integrations.vercel.endpoints import router as vercel_router
 from polar.license_key.endpoints import router as license_key_router
 from polar.mcp_event.endpoints import router as mcp_event_router
 from polar.member.endpoints import customer_members_router
@@ -204,6 +205,8 @@ router.include_router(declarative_config_router)
 router.include_router(agent_router)
 # /integrations/slack
 router.include_router(slack_router)
+# /integrations/vercel
+router.include_router(vercel_router)
 # /organizations/{id}/sso-connections
 router.include_router(sso_router)
 # /organizations/{id}/federation-policies

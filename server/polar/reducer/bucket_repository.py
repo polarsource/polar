@@ -143,6 +143,30 @@ def _event_clauses(
     )
 
 
+def _statistics(model: type[Event | StagedEvent], reducer: Reducer) -> Totals:
+    aggregation = reducer.aggregation
+    statistics: tuple[Any, Any, Any]
+    if isinstance(aggregation, PropertyAggregation):
+        value = aggregation.get_sql_value(model)
+        statistics = (
+            func.coalesce(func.sum(value), 0),
+            func.min(value),
+            func.max(value),
+        )
+    else:
+        statistics = (
+            literal(0).cast(Numeric),
+            null().cast(Numeric),
+            null().cast(Numeric),
+        )
+    return (
+        func.count().label("count"),
+        statistics[0].label("sum"),
+        statistics[1].label("min"),
+        statistics[2].label("max"),
+    )
+
+
 def _starts_within(
     reducer: Reducer,
     start: datetime,
@@ -302,27 +326,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             )
             .scalar_subquery()
         )
-        aggregation = reducer.aggregation
-        statistics: tuple[Any, Any, Any]
-        if isinstance(aggregation, PropertyAggregation):
-            value = aggregation.get_sql_value(model)
-            statistics = (
-                func.coalesce(func.sum(value), 0),
-                func.min(value),
-                func.max(value),
-            )
-        else:
-            statistics = (
-                literal(0).cast(Numeric),
-                null().cast(Numeric),
-                null().cast(Numeric),
-            )
-        return select(
-            func.count().label("count"),
-            statistics[0].label("sum"),
-            statistics[1].label("min"),
-            statistics[2].label("max"),
-        ).where(
+        return select(*_statistics(model, reducer)).where(
             *_event_clauses(model, reducer, bucket_start, bucket_end),
             _is_customer(model, customer_id, external_customer_id),
             or_(sealed_at.is_(None), model.ingested_at > sealed_at),

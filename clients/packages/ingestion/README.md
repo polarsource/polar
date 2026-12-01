@@ -109,7 +109,10 @@ export async function POST(req: Request) {
 Pass a model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) and you don't need `cost()`. The gateway reports what each call cost, and the strategy adds it to the event.
 
 ```typescript
+import { Ingestion } from '@polar-sh/ingestion'
+import { LLMStrategy } from '@polar-sh/ingestion/strategies/LLM'
 import { gateway } from 'ai'
+import { polar } from './polar'
 
 const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(gateway('openai/gpt-4o')))

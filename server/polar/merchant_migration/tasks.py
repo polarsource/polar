@@ -89,12 +89,12 @@ async def merchant_migration_set_up_benefits(
     max_retries=0,
 )
 async def merchant_migration_load_benefit_sources(
-    merchant_migration_id: Annotated[UUID, LoggableField],
+    merchant_migration_id: Annotated[UUID, LoggableField], claim: str
 ) -> None:
     """Read what the source gives buyers for the benefits page."""
     async with AsyncSessionMaker() as session:
         await merchant_migration_service.load_benefit_sources(
-            session, RedisMiddleware.get(), merchant_migration_id
+            session, RedisMiddleware.get(), merchant_migration_id, claim
         )
 
 

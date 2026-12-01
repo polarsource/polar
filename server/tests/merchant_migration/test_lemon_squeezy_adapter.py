@@ -34,12 +34,15 @@ STORE = {
 
 
 def _page(
-    data: list[dict[str, Any]], included: list[dict[str, Any]] | None = None
+    data: list[dict[str, Any]],
+    included: list[dict[str, Any]] | None = None,
+    *,
+    last_page: int = 1,
 ) -> dict[str, Any]:
     return {
         "data": data,
         "included": included or [],
-        "meta": {"page": {"currentPage": 1, "lastPage": 1}},
+        "meta": {"page": {"currentPage": 1, "lastPage": last_page}},
     }
 
 
@@ -959,15 +962,6 @@ class TestListBenefits:
         assert files_request.url.params["page[size]"] == "10"
 
     async def test_files_pages_are_all_read(self) -> None:
-        def files_page(*files: dict[str, Any]) -> httpx2.Response:
-            return httpx2.Response(
-                200,
-                json={
-                    "data": list(files),
-                    "meta": {"page": {"currentPage": 1, "lastPage": 3}},
-                },
-            )
-
         adapter, requests = _adapter(
             {
                 "/v1/variants": _page(
@@ -981,9 +975,9 @@ class TestListBenefits:
                     ],
                 ),
                 "/v1/files": [
-                    files_page(_file("1", 10)),
-                    files_page(_file("2", 10)),
-                    files_page(_file("3", 11)),
+                    httpx2.Response(200, json=_page([_file("1", 10)], last_page=3)),
+                    httpx2.Response(200, json=_page([_file("2", 10)], last_page=3)),
+                    httpx2.Response(200, json=_page([_file("3", 11)], last_page=3)),
                 ],
             },
             store_id="1",

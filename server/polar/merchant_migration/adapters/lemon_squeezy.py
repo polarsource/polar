@@ -161,7 +161,6 @@ class LemonSqueezyAdapter:
     async def _list_all_concurrently(
         self, path: str, *, page_size: int, concurrency: int
     ) -> list[dict[str, Any]]:
-        """Every item, reading the pages after the first a few at a time."""
         first = await self._get_page(path, 1, page_size=page_size)
         semaphore = asyncio.Semaphore(concurrency)
 

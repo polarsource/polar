@@ -92,6 +92,8 @@ DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 # list page reads its result. Long enough to set up benefits from one read.
 SOURCES_CACHE_TTL = timedelta(hours=1)
 SOURCES_LOAD_LIMIT = timedelta(minutes=10)
+# Outlasts the job, time in the queue included, so a slow read isn't doubled.
+_SOURCES_CLAIM_TTL = SOURCES_LOAD_LIMIT + timedelta(minutes=5)
 # null marks a failed read.
 _sources_adapter = TypeAdapter(list[CanonicalBenefit] | None)
 
@@ -124,21 +126,30 @@ async def get_cached_sources(
     return sources
 
 
-async def claim_sources_load(redis: Redis, migration_id: UUID) -> bool:
-    """True when no read is running, so the caller starts one. The claim ends
-    on its own, in case the job never runs."""
-    return bool(
-        await redis.set(
-            _sources_loading_key(migration_id),
-            "1",
-            nx=True,
-            ex=int(SOURCES_LOAD_LIMIT.total_seconds()),
-        )
+async def claim_sources_load(redis: Redis, migration_id: UUID) -> str | None:
+    """A claim token when no read is running, so the caller starts one and
+    hands it the token. The claim ends on its own, in case the job never runs."""
+    claim = generate_uuid().hex
+    claimed = await redis.set(
+        _sources_loading_key(migration_id),
+        claim,
+        nx=True,
+        ex=int(_SOURCES_CLAIM_TTL.total_seconds()),
     )
+    return claim if claimed else None
+
+
+async def _release_claim(redis: Redis, migration_id: UUID, claim: str) -> None:
+    key = _sources_loading_key(migration_id)
+    held = await redis.get(key)
+    if isinstance(held, bytes):
+        held = held.decode()
+    if held == claim:
+        await redis.delete(key)
 
 
 async def load_sources(
-    redis: Redis, migration_id: UUID, adapter: LemonSqueezyAdapter
+    redis: Redis, migration_id: UUID, adapter: LemonSqueezyAdapter, claim: str
 ) -> None:
     try:
         sources = await adapter.list_benefits()
@@ -156,7 +167,7 @@ async def load_sources(
             ex=int(SOURCES_CACHE_TTL.total_seconds()),
         )
     finally:
-        await redis.delete(_sources_loading_key(migration_id))
+        await _release_claim(redis, migration_id, claim)
 
 
 @dataclass

@@ -1061,8 +1061,15 @@ class MerchantMigrationService:
         await self._benefits_adapter(migration)
         sources = await get_cached_sources(redis, migration.id)
         if sources is None or sources == "failed":
-            if sources is None and await claim_sources_load(redis, migration.id):
-                enqueue_job(_LOAD_BENEFITS_TASK, merchant_migration_id=migration.id)
+            claim = (
+                await claim_sources_load(redis, migration.id)
+                if sources is None
+                else None
+            )
+            if claim is not None:
+                enqueue_job(
+                    _LOAD_BENEFITS_TASK, merchant_migration_id=migration.id, claim=claim
+                )
             return MerchantMigrationBenefits(
                 status=MerchantMigrationBenefitsStatus.loading
                 if sources is None
@@ -1123,14 +1130,16 @@ class MerchantMigrationService:
         )
 
     async def load_benefit_sources(
-        self, session: AsyncReadSession, redis: Redis, migration_id: UUID
+        self, session: AsyncReadSession, redis: Redis, migration_id: UUID, claim: str
     ) -> None:
         migration = await MerchantMigrationRepository.from_session(session).get_by_id(
             migration_id
         )
         if migration is None:
             return
-        await load_sources(redis, migration.id, await self._benefits_adapter(migration))
+        await load_sources(
+            redis, migration.id, await self._benefits_adapter(migration), claim
+        )
 
     async def set_up_benefits(
         self,

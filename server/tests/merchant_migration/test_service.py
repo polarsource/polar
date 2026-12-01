@@ -6158,6 +6158,7 @@ class TestGetBenefits:
         enqueue_job.assert_called_once_with(
             "merchant_migration.load_benefit_sources",
             merchant_migration_id=migration.id,
+            claim=mocker.ANY,
         )
 
     @pytest.mark.auth
@@ -6177,7 +6178,7 @@ class TestGetBenefits:
         _benefits_adapter(mocker)
         enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
 
-        await service.load_benefit_sources(session, redis, migration.id)
+        await service.load_benefit_sources(session, redis, migration.id, "claim")
         listed = await service.get_benefits(session, redis, auth_subject, migration.id)
 
         assert listed.status == MerchantMigrationBenefitsStatus.ready
@@ -6206,15 +6207,47 @@ class TestGetBenefits:
         )
         enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
         await service.get_benefits(session, redis, auth_subject, migration.id)
+        claim = enqueue_job.call_args.kwargs["claim"]
 
         with pytest.raises(httpx2.ReadTimeout):
-            await service.load_benefit_sources(session, redis, migration.id)
+            await service.load_benefit_sources(session, redis, migration.id, claim)
         failed = await service.get_benefits(session, redis, auth_subject, migration.id)
         retried = await service.get_benefits(session, redis, auth_subject, migration.id)
 
         assert failed.status == MerchantMigrationBenefitsStatus.failed
         assert retried.status == MerchantMigrationBenefitsStatus.loading
         assert enqueue_job.call_count == 2
+
+    @pytest.mark.auth
+    async def test_stale_job_keeps_the_running_claim(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        adapter = mocker.Mock(spec=LemonSqueezyAdapter)
+        adapter.list_benefits = mocker.AsyncMock(side_effect=httpx2.ReadTimeout(""))
+        mocker.patch.object(
+            service, "_benefits_adapter", new=mocker.AsyncMock(return_value=adapter)
+        )
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        await service.get_benefits(session, redis, auth_subject, migration.id)
+
+        with pytest.raises(httpx2.ReadTimeout):
+            await service.load_benefit_sources(
+                session, redis, migration.id, "stale-claim"
+            )
+        await service.get_benefits(session, redis, auth_subject, migration.id)
+        await service.get_benefits(session, redis, auth_subject, migration.id)
+
+        enqueue_job.assert_called_once()
 
 
 @pytest.mark.anyio
@@ -6446,7 +6479,7 @@ class TestExecuteBenefits:
                 session, redis, migration.id, _run(migration)
             )
 
-        await service.load_benefit_sources(session, redis, migration.id)
+        await service.load_benefit_sources(session, redis, migration.id, "claim")
         listed = await service.get_benefits(session, redis, auth_subject, migration.id)
         assert listed.past_buyers_granted == 1
         benefit = await BenefitRepository.from_session(

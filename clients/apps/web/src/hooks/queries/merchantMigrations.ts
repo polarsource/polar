@@ -197,7 +197,6 @@ export const useMigrationBenefits = (
       ),
     retry: defaultRetry,
     enabled: enabled && !!id,
-    // A large store takes a while to read, so Polar reads it in the background.
     refetchInterval: (query) =>
       query.state.data?.status === 'loading' ? 3000 : false,
   })

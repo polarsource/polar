@@ -16,7 +16,7 @@ A **verified domain** is a domain your organization has proven it owns, by addin
 1. Open [**Settings → Domains**](https://polar.sh/to/dashboard/settings/domains).
 2. Enter the domain, such as `example.com`, without `https://` or a path.
 3. Click **Add**. The domain shows as **Pending verification**, with a TXT record **Name** and **Value**.
-4. In your DNS provider, add a TXT record with that name and value. The name is `_polar-challenge.` followed by your domain, for example `_polar-challenge.example.com`.
+4. In your DNS provider, add a TXT record with that name and value. The name is `_polar-challenge.` followed by your domain, for example `_polar-challenge.example.com`. The record must resolve at exactly that name. Be aware: some DNS providers automatically add your domain to the name. If yours does, leave it out.
 5. Back in Polar, click **Verify**.
 
 Once Polar finds the record, the domain shows **Verified on** and the date. If it doesn't find it yet, wait a few minutes for DNS to propagate and click **Verify** again.

@@ -24,7 +24,7 @@ export const MeterQuantity = ({
     </TooltipTrigger>
     <TooltipContent side="top">
       <Text tabularNums>
-        {formatQuantity(value)} {unit}
+        {formatQuantity(value, { exact: true })} {unit}
       </Text>
     </TooltipContent>
   </Tooltip>

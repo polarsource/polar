@@ -246,12 +246,8 @@ export interface MeterLastEvent {
   at: Date
 }
 
-// When each meter last received a matching event. With `pollUntilEvent`, it
-// checks again every few seconds while none of the meters has one.
-export const useMetersActivity = (
-  ids: string[],
-  { pollUntilEvent = false }: { pollUntilEvent?: boolean } = {},
-) =>
+// When each meter last received a matching event.
+export const useMetersActivity = (ids: string[]) =>
   useQuery({
     queryKey: ['meters', 'activity', { ids }],
     queryFn: async () => {
@@ -269,9 +265,4 @@ export const useMetersActivity = (
     },
     retry: defaultRetry,
     enabled: ids.length > 0,
-    refetchInterval: (query) =>
-      pollUntilEvent &&
-      Object.values(query.state.data ?? {}).every((value) => value === null)
-        ? 5_000
-        : false,
   })

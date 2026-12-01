@@ -178,13 +178,20 @@ const compactFormatter = new Intl.NumberFormat('en-US', {
 const fullFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 2,
 })
+const exactFormatter = new Intl.NumberFormat('en-US', {
+  maximumSignificantDigits: 15,
+})
 
 export const formatQuantity = (
   value: number | string,
-  { compact = false }: { compact?: boolean } = {},
+  {
+    compact = false,
+    exact = false,
+  }: { compact?: boolean; exact?: boolean } = {},
 ): string => {
   const number = typeof value === 'string' ? parseFloat(value) : value
   if (Number.isNaN(number)) return String(value)
+  if (exact) return exactFormatter.format(number)
   return compact && Math.abs(number) >= 10_000
     ? compactFormatter.format(number)
     : fullFormatter.format(number)

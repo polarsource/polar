@@ -13,7 +13,7 @@ import {
   BulkArchiveAction,
   BulkArchiveProductsModal,
 } from '@/components/Products/BulkArchiveProductsModal'
-import { ProductListItem } from '@/components/Products/ProductListItem'
+import { ProductsTable } from '@/components/Products/ProductsTable/ProductsTable'
 import { useCatalogs } from '@/hooks/queries/catalogs'
 import { useProducts } from '@/hooks/queries/products'
 import { useDataTableQueryState } from '@/hooks/useDataTableQueryState'
@@ -31,13 +31,12 @@ import {
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
-import { List } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ShadowBoxOnMd } from '@polar-sh/ui/components/atoms/ShadowBox'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
-import { type MouseEvent, useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 const showValues = ['all', 'active', 'archived', 'removed'] as const
 type ShowValue = (typeof showValues)[number]
@@ -213,10 +212,6 @@ export default function ClientPage({
   ]
   const hasActiveFilters = show !== 'active' || currentSortingValue !== 'name'
 
-  const toggleProduct =
-    (product: schemas['Product']) => (_: boolean, event: MouseEvent) =>
-      selection.toggle(product, { shiftKey: event.shiftKey })
-
   return (
     <DashboardBody
       filters={filters}
@@ -286,21 +281,22 @@ export default function ClientPage({
             currentURL={searchParams}
             onPageChange={onPageChange}
           >
-            <List size="small">
-              {items.map((product) => (
-                <ProductListItem
-                  key={product.id}
-                  organization={org}
-                  product={product}
-                  currency={org.default_presentment_currency}
-                  checked={selection.isSelected(product)}
-                  onCheckedChange={
-                    managedAsCode ? undefined : toggleProduct(product)
-                  }
-                  checkboxVisible={selection.count > 0}
-                />
-              ))}
-            </List>
+            <ProductsTable
+              organization={org}
+              products={items}
+              selection={
+                managedAsCode
+                  ? null
+                  : {
+                      isSelected: selection.isSelected,
+                      onToggle: (product, event) =>
+                        selection.toggle(product, {
+                          shiftKey: event.shiftKey,
+                        }),
+                      anySelected: selection.count > 0,
+                    }
+              }
+            />
           </Pagination>
         ) : showDraftEmptyState ? (
           <ShadowBoxOnMd className="items-center justify-center md:flex md:flex-col md:py-48">

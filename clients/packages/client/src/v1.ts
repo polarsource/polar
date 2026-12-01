@@ -1751,7 +1751,8 @@ export interface paths {
      *
      *     Supports free products and paid products with a trial that does not require
      *     upfront payment setup. Paid subscriptions start with the product's configured
-     *     trial period. For other paid products, use the checkout flow.
+     *     trial period. Other paid products require a 100% discount with a forever
+     *     duration, passed as `discount_id`. Otherwise, use the checkout flow.
      *
      *     Reference the customer by Polar ID or external ID. Reference the product by
      *     Polar ID, or by external ID together with an external customer ID.
@@ -40819,12 +40820,17 @@ export interface components {
       /**
        * Product Id
        * Format: uuid4
-       * @description The ID of the recurring product to subscribe to. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.
+       * @description The ID of the recurring product to subscribe to. Must be a free product, have a trial with no upfront payment setup required, or be combined with a 100% forever discount. Otherwise, the customer should go through a checkout flow.
        * @example d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23
        */
       product_id: string
       /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
+      /**
+       * Discount Id
+       * @description The ID of a discount to apply to the subscription. It must be a 100% discount with a `forever` duration. It allows to create a subscription on a paid product without going through a checkout flow. If the product has a trial, the trial runs first and the discount applies afterwards.
+       */
+      discount_id?: string | null
       /**
        * Customer Id
        * Format: uuid4
@@ -40863,7 +40869,7 @@ export interface components {
       external_customer_id: string
       /**
        * External Product Id
-       * @description The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.
+       * @description The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product, have a trial with no upfront payment setup required, or be combined with a 100% forever discount. Otherwise, the customer should go through a checkout flow.
        * @example ext_1337
        */
       external_product_id: string
@@ -40874,6 +40880,11 @@ export interface components {
       organization_id?: string | null
       /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
+      /**
+       * Discount Id
+       * @description The ID of a discount to apply to the subscription. It must be a 100% discount with a `forever` duration. It allows to create a subscription on a paid product without going through a checkout flow. If the product has a trial, the trial runs first and the discount applies afterwards.
+       */
+      discount_id?: string | null
     }
     /**
      * SubscriptionCreateExternalCustomer
@@ -40900,12 +40911,17 @@ export interface components {
       /**
        * Product Id
        * Format: uuid4
-       * @description The ID of the recurring product to subscribe to. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.
+       * @description The ID of the recurring product to subscribe to. Must be a free product, have a trial with no upfront payment setup required, or be combined with a 100% forever discount. Otherwise, the customer should go through a checkout flow.
        * @example d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23
        */
       product_id: string
       /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
+      /**
+       * Discount Id
+       * @description The ID of a discount to apply to the subscription. It must be a 100% discount with a `forever` duration. It allows to create a subscription on a paid product without going through a checkout flow. If the product has a trial, the trial runs first and the discount applies afterwards.
+       */
+      discount_id?: string | null
       /**
        * External Customer Id
        * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar.

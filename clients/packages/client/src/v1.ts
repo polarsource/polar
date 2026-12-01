@@ -30698,6 +30698,12 @@ export interface components {
        */
       response_types: 'code'[]
       /**
+       * Id Token Signed Response Alg
+       * @description Signing algorithm for ID tokens.
+       * @enum {string}
+       */
+      id_token_signed_response_alg: 'RS256' | 'ES256'
+      /**
        * Scope
        * @default openid profile email user:read user:write organizations:read organizations:write custom_fields:read custom_fields:write discounts:read discounts:write checkout_links:read checkout_links:write checkouts:read checkouts:write transactions:read transactions:write payouts:read payouts:write products:read products:write benefits:read benefits:write events:read events:write meters:read meters:write files:read files:write subscriptions:read subscriptions:write customers:read customers:write members:read members:write wallets:read wallets:write disputes:read disputes:write customer_meters:read customer_sessions:write member_sessions:write customer_seats:read customer_seats:write orders:read orders:write refunds:read refunds:write payments:read metrics:read metrics:write webhooks:read webhooks:write license_keys:read license_keys:write customer_portal:read customer_portal:write notifications:read notifications:write notification_recipients:read notification_recipients:write
        */
@@ -30762,6 +30768,12 @@ export interface components {
        */
       response_types: 'code'[]
       /**
+       * Id Token Signed Response Alg
+       * @description Signing algorithm for ID tokens. Defaults to RS256.
+       * @enum {string}
+       */
+      id_token_signed_response_alg?: 'RS256' | 'ES256'
+      /**
        * Scope
        * @default openid profile email user:read user:write organizations:read organizations:write custom_fields:read custom_fields:write discounts:read discounts:write checkout_links:read checkout_links:write checkouts:read checkouts:write transactions:read transactions:write payouts:read payouts:write products:read products:write benefits:read benefits:write events:read events:write meters:read meters:write files:read files:write subscriptions:read subscriptions:write customers:read customers:write members:read members:write wallets:read wallets:write disputes:read disputes:write customer_meters:read customer_sessions:write member_sessions:write customer_seats:read customer_seats:write orders:read orders:write refunds:read refunds:write payments:read metrics:read metrics:write webhooks:read webhooks:write license_keys:read license_keys:write customer_portal:read customer_portal:write notifications:read notifications:write notification_recipients:read notification_recipients:write
        */
@@ -30807,6 +30819,12 @@ export interface components {
        *     ]
        */
       response_types: 'code'[]
+      /**
+       * Id Token Signed Response Alg
+       * @description Signing algorithm for ID tokens. Defaults to RS256.
+       * @enum {string}
+       */
+      id_token_signed_response_alg?: 'RS256' | 'ES256'
       /**
        * Scope
        * @default openid profile email user:read user:write organizations:read organizations:write custom_fields:read custom_fields:write discounts:read discounts:write checkout_links:read checkout_links:write checkouts:read checkouts:write transactions:read transactions:write payouts:read payouts:write products:read products:write benefits:read benefits:write events:read events:write meters:read meters:write files:read files:write subscriptions:read subscriptions:write customers:read customers:write members:read members:write wallets:read wallets:write disputes:read disputes:write customer_meters:read customer_sessions:write member_sessions:write customer_seats:read customer_seats:write orders:read orders:write refunds:read refunds:write payments:read metrics:read metrics:write webhooks:read webhooks:write license_keys:read license_keys:write customer_portal:read customer_portal:write notifications:read notifications:write notification_recipients:read notification_recipients:write
@@ -77339,18 +77357,27 @@ export const oAuth2ClientToken_endpoint_auth_methodValues: ReadonlyArray<
 export const oAuth2ClientGrant_typesValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2Client']['grant_types']
 > = ['authorization_code', 'refresh_token']
+export const oAuth2ClientId_token_signed_response_algValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OAuth2Client']['id_token_signed_response_alg']
+> = ['RS256', 'ES256']
 export const oAuth2ClientConfigurationToken_endpoint_auth_methodValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfiguration']['token_endpoint_auth_method']
 > = ['client_secret_basic', 'client_secret_post', 'none']
 export const oAuth2ClientConfigurationGrant_typesValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfiguration']['grant_types']
 > = ['authorization_code', 'refresh_token']
+export const oAuth2ClientConfigurationId_token_signed_response_algValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfiguration']['id_token_signed_response_alg']
+> = ['RS256', 'ES256']
 export const oAuth2ClientConfigurationUpdateToken_endpoint_auth_methodValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfigurationUpdate']['token_endpoint_auth_method']
 > = ['client_secret_basic', 'client_secret_post', 'none']
 export const oAuth2ClientConfigurationUpdateGrant_typesValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfigurationUpdate']['grant_types']
 > = ['authorization_code', 'refresh_token']
+export const oAuth2ClientConfigurationUpdateId_token_signed_response_algValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfigurationUpdate']['id_token_signed_response_alg']
+> = ['RS256', 'ES256']
 export const oAuthPlatformValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuthPlatform']
 > = ['github', 'github_repository_benefit', 'google', 'apple']

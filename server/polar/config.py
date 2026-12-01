@@ -9,7 +9,13 @@ from typing import Annotated, Any, Literal, get_args
 from urllib.parse import parse_qs, unquote, urlparse
 
 from annotated_types import Ge
-from pydantic import AfterValidator, DirectoryPath, SecretStr, model_validator
+from pydantic import (
+    AfterValidator,
+    DirectoryPath,
+    PositiveFloat,
+    SecretStr,
+    model_validator,
+)
 from pydantic_ai.models import Model, infer_model, parse_model_id
 from pydantic_ai.providers.gateway import gateway_provider
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -242,6 +248,7 @@ class Settings(BaseSettings):
     # Dedicated role for migrations
     POSTGRES_MIGRATION_USER: str | None = None
     POSTGRES_MIGRATION_PWD: str | None = None
+    DATABASE_POOL_TIMEOUT_SECONDS: PositiveFloat = 1.0
     DATABASE_POOL_SIZE: int = 5
     DATABASE_SYNC_POOL_SIZE: int = 1  # Specific pool size for sync connection: since we only use it in OAuth2 router, don't waste resources.
     DATABASE_POOL_RECYCLE_SECONDS: int = 600  # 10 minutes
@@ -453,6 +460,7 @@ class Settings(BaseSettings):
     # (AWS_JWKS_KMS_KEY_ID); elsewhere the key set in JWKS signs in process.
     AWS_JWKS_KMS_KEY_ID: str | None = None
     AWS_JWKS_KMS_PUBLISHED_KEY_IDS: list[str] = []
+    AWS_JWKS_KMS_SIGNING_KEY_IDS: list[str] = []
 
     # Token hashing. Unset, HASH_SECRETS and CURRENT_HASH_SECRET_ID are read
     # instead.

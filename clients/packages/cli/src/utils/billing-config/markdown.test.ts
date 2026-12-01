@@ -225,6 +225,18 @@ describe('planMarkdown', () => {
     expect(output).toMatch(/#### Problems\n\n```\n.*Error:.*\n```$/s)
   })
 
+  test('leaves new IDs out of the comment', () => {
+    const newId = {
+      severity: 'warning' as const,
+      code: 'new_version_id',
+      path: 'products.pro',
+      message: 'Publishing gives products.pro a new ID.',
+    }
+    expect(planMarkdown(config, acme, { entries, issues: [newId] })).toBe(
+      planMarkdown(config, acme, { entries, issues: [] }),
+    )
+  })
+
   test('fences a block with more backticks than it contains', () => {
     const output = planMarkdown(config, acme, {
       entries: [

@@ -12,6 +12,8 @@ import {
   Updater,
   methods,
 } from '@/services/updater'
+import { updateInstalled } from '@/commands/agent/setup'
+import { SetupStep } from '@/schemas/AgentSetup'
 import { output } from '@/utils/command'
 import { type Progress, withProgress } from '@/utils/progress'
 import { section } from '@/utils/sections'
@@ -23,6 +25,7 @@ const Outcome = Schema.Struct({
   current: Schema.String,
   latest: Schema.String,
   updated: Schema.Boolean,
+  agents: Schema.Array(SetupStep),
 })
 type Outcome = typeof Outcome.Type
 
@@ -55,7 +58,7 @@ const outcome = (
   method: Method,
   latest: string,
   updated: boolean,
-): Outcome => ({ method, current: VERSION, latest, updated })
+): Omit<Outcome, 'agents'> => ({ method, current: VERSION, latest, updated })
 
 const change = (latest: string) =>
   `${ui.dim(VERSION)} ${ui.dim('→')} ${ui.bold(ui.cyan(latest))}`
@@ -99,7 +102,9 @@ export const update = Command.make('update', {
     ),
   ),
 }).pipe(
-  Command.withDescription('Update the CLI to the latest release'),
+  Command.withDescription(
+    'Update the CLI, and the Polar plugins and skills already set up in your coding agents',
+  ),
   Command.withExamples([
     {
       command: 'polar update',
@@ -129,18 +134,37 @@ export const update = Command.make('update', {
                 message: `Could not detect how the CLI was installed. Pass --method with one of ${methods.join(', ')}.`,
               })
             }
-            return yield* detected === 'binary'
+            const release = yield* detected === 'binary'
               ? updateBinary(progress)
               : updateWithPackageManager(detected, progress)
+            yield* progress.open('Coding agents')
+            return { ...release, agents: yield* updateInstalled(progress) }
           }),
         'columns',
       ),
-    render: ({ latest, updated }: Outcome) => [
-      ...section(
-        'Summary',
-        `${ui.INDENT}${updated ? `Updated the Polar CLI to ${latest}` : 'The Polar CLI is up to date'}`,
-      ),
-      ui.blank,
-    ],
+    render: ({ latest, updated, agents }: Outcome) => {
+      const refreshed = agents
+        .filter((step) => step.outcome === 'updated')
+        .map((step) => step.name)
+      return [
+        ...section(
+          'Summary',
+          [
+            updated
+              ? `Updated the Polar CLI to ${latest}`
+              : 'The Polar CLI is up to date',
+            ...(refreshed.length > 0
+              ? [
+                  `Updated ${refreshed.join(', ')}`,
+                  'Restart your agent so it loads the update',
+                ]
+              : []),
+          ]
+            .map((line) => `${ui.INDENT}${line}`)
+            .join('\n'),
+        ),
+        ui.blank,
+      ]
+    },
   }),
 )

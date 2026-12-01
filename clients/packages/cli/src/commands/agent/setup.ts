@@ -259,7 +259,11 @@ const setUpSkills = (
         return step('skills', name, 'unchanged', before.directory)
       }
       const after = yield* setup.installSkills(scope)
-      yield* progress.finish(skillsPath(scope))
+      yield* progress.finish(
+        before.state === 'missing'
+          ? skillsPath(scope)
+          : `updated · ${skillsPath(scope)}`,
+      )
       return step(
         'skills',
         name,
@@ -283,6 +287,46 @@ const installedSkills = findSkills.pipe(
     ),
   ),
 )
+
+const apply = (
+  progress: Progress,
+  { targets, scopes }: Selection,
+  force: boolean,
+) =>
+  Effect.gen(function* () {
+    const row = padded([
+      ...targets.map((target) => target.name),
+      ...scopes.map(skillsName),
+    ])
+    return [
+      ...(yield* Effect.forEach(targets, (target) =>
+        setUpClient(progress, row(target.name), target, force),
+      )),
+      ...(yield* Effect.forEach(scopes, (scope) =>
+        setUpSkills(progress, row(skillsName(scope)), scope, force),
+      )),
+    ]
+  })
+
+export const updateInstalled = (progress: Progress) =>
+  Effect.gen(function* () {
+    const setup = yield* AgentSetup
+    yield* progress.start('Agents', 'checking')
+    const targets = (yield* setup.detect(clients)).filter(
+      (status) => status.installed,
+    )
+    const hasGlobalSkills = yield* setup.skills('global').pipe(
+      Effect.map(({ state }) => state !== 'missing'),
+      Effect.orElseSucceed(() => false),
+    )
+    const scopes: ReadonlyArray<SkillScope> = hasGlobalSkills ? ['global'] : []
+    if (targets.length + scopes.length === 0) {
+      yield* progress.finish(ui.dim('none set up'))
+      return []
+    }
+    yield* progress.clear
+    return yield* apply(progress, { targets, scopes }, false)
+  })
 
 interface Input {
   readonly status: boolean
@@ -344,21 +388,11 @@ const execute = (progress: Progress, input: Input) =>
       Option.getOrUndefined(input.skills),
       input.confirm,
     )
-    const names = [
-      ...selection.targets.map((target) => target.name),
-      ...selection.scopes.map(skillsName),
-    ]
-    if (names.length === 0) return { clients: statuses, skills: [], steps: [] }
-    const row = padded(names)
+    if (selection.targets.length + selection.scopes.length === 0) {
+      return { clients: statuses, skills: [], steps: [] }
+    }
     yield* progress.open('Setup')
-    const steps = [
-      ...(yield* Effect.forEach(selection.targets, (target) =>
-        setUpClient(progress, row(target.name), target, input.force),
-      )),
-      ...(yield* Effect.forEach(selection.scopes, (scope) =>
-        setUpSkills(progress, row(skillsName(scope)), scope, input.force),
-      )),
-    ]
+    const steps = yield* apply(progress, selection, input.force)
     return { clients: statuses, skills: [], steps }
   })
 

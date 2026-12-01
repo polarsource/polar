@@ -16,6 +16,13 @@ import { join } from 'node:path'
 import { BunFileSystem } from '@effect/platform-bun'
 import { Effect, Layer } from 'effect'
 import { downloadAndUpdate, update } from '@/commands/update'
+import {
+  AgentSetupError,
+  type ClientStatus,
+  type SkillScope,
+  type SkillsStatus,
+} from '@/schemas/AgentSetup'
+import { AgentSetup } from '@/services/agent-setup/service'
 import { getReleaseArchiveName } from '@/services/update'
 import {
   type Method,
@@ -44,18 +51,62 @@ describe('update command', () => {
         return failure ? Effect.fail(failure) : Effect.void
       },
     })
+  const setUp: string[] = []
+  const fakeAgents = (
+    statuses: ReadonlyArray<ClientStatus> = [],
+    globalSkills: SkillsStatus['state'] = 'missing',
+    failure?: AgentSetupError,
+  ) => {
+    const skills = (scope: SkillScope, state = globalSkills): SkillsStatus => ({
+      scope,
+      directory: `/${scope}/.agents/skills`,
+      state: scope === 'global' ? state : 'missing',
+      skills: ['setup-polar'],
+    })
+    return AgentSetup.of({
+      callingAgent: undefined,
+      detect: () => Effect.succeed(statuses),
+      settle: Effect.succeed,
+      setUp: (status) => {
+        if (failure) return Effect.fail(failure)
+        setUp.push(status.client)
+        return Effect.succeed(status.update)
+      },
+      skills: (scope) => Effect.succeed(skills(scope)),
+      installSkills: (scope) => {
+        setUp.push(`skills:${scope}`)
+        return Effect.succeed(skills(scope, 'current'))
+      },
+    })
+  }
+  const claude: ClientStatus = {
+    client: 'claude-code',
+    name: 'Claude Code',
+    detected: true,
+    installed: true,
+    version: '0.3.2',
+    update: '0.3.3',
+  }
+  const codex: ClientStatus = {
+    client: 'codex',
+    name: 'Codex',
+    detected: true,
+    installed: false,
+  }
   const releases =
     'https://api.github.com/repos/polarsource/polar/releases?per_page=100&page=1'
   const runUpdate = (
     args: string[],
     updater: ReturnType<typeof fakeUpdater>,
     http = fakeHttp(),
+    agents = fakeAgents(),
   ) => {
     const cli = runCli(update, args)
     const promise = Effect.runPromise(
       cli.effect.pipe(
         Effect.provide(http.layer),
         Effect.provideService(Updater, updater),
+        Effect.provideService(AgentSetup, agents),
       ),
     )
     return { cli, promise, http }
@@ -63,6 +114,7 @@ describe('update command', () => {
 
   beforeEach(() => {
     upgrades.length = 0
+    setUp.length = 0
   })
 
   test('reports when the standalone binary is already up to date', async () => {
@@ -131,6 +183,61 @@ describe('update command', () => {
       'Could not detect how the CLI was installed. Pass --method',
     )
     expect(upgrades).toEqual([])
+  })
+
+  test('updates the plugins and global skills that are already set up', async () => {
+    const { cli, promise } = runUpdate(
+      [],
+      fakeUpdater('pnpm', VERSION),
+      fakeHttp(),
+      fakeAgents([claude, codex], 'outdated'),
+    )
+    await promise
+
+    expect(setUp).toEqual(['claude-code', 'skills:global'])
+    expect(cli.output()).toContain('02 / Coding agents')
+    expect(cli.output()).toContain('updated from 0.3.2 to 0.3.3')
+    expect(cli.output()).not.toContain('Codex')
+    expect(cli.output()).toContain('updated · ~/.agents/skills')
+    expect(cli.output()).toContain('Updated Claude Code, Polar skills (global)')
+    expect(cli.output()).toContain('Restart your agent so it loads the update')
+  })
+
+  test('sets nothing up that was not there before', async () => {
+    const { cli, promise } = runUpdate(
+      [],
+      fakeUpdater('pnpm', VERSION),
+      fakeHttp(),
+      fakeAgents([codex]),
+    )
+    await promise
+
+    expect(setUp).toEqual([])
+    expect(cli.output()).toContain('none set up')
+    expect(cli.output()).not.toContain('Restart your agent')
+  })
+
+  test('finishes the CLI update when a plugin update fails', async () => {
+    const { cli, promise } = runUpdate(
+      ['--json'],
+      fakeUpdater('npm'),
+      fakeHttp(),
+      fakeAgents(
+        [claude],
+        'current',
+        new AgentSetupError({ message: 'plugin update exited with code 1' }),
+      ),
+    )
+    await promise
+
+    expect(upgrades).toEqual([['npm', 'v9.9.9']])
+    expect(JSON.parse(cli.output())).toMatchObject({
+      updated: true,
+      agents: [
+        { target: 'claude-code', outcome: 'failed' },
+        { target: 'skills', outcome: 'unchanged' },
+      ],
+    })
   })
 
   test('surfaces package manager failures', async () => {

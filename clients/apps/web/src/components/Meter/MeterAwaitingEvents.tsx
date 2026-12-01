@@ -17,8 +17,7 @@ import {
   type SnippetLanguage,
 } from './meterSnippets'
 
-// Shown until the meter's first event arrives. The page polls, so it moves on
-// by itself once one does.
+// Shown until the meter's first event arrives.
 export const MeterAwaitingEvents = ({ meter }: { meter: schemas['Meter'] }) => {
   const [language, setLanguage] = useState<SnippetLanguage>('typescript')
   const snippet = getIngestSnippet(meter, language)
@@ -34,13 +33,6 @@ export const MeterAwaitingEvents = ({ meter }: { meter: schemas['Meter'] }) => {
       overflow="hidden"
     >
       <Box flexDirection="column" rowGap="s" padding="xl">
-        <Box alignItems="center" gap="s">
-          <span className="relative flex size-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-            <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-          </span>
-          <Text color="muted">Listening for events</Text>
-        </Box>
         <Text variant="heading-xxs" as="h2">
           Send your first{' '}
           {eventName ? (
@@ -54,7 +46,7 @@ export const MeterAwaitingEvents = ({ meter }: { meter: schemas['Meter'] }) => {
         </Text>
         <Text color="muted" wrap="pretty">
           Report usage from your backend as it happens. Usage, customers and
-          events show up here within seconds.
+          events show up here as they arrive.
         </Text>
       </Box>
       <Box

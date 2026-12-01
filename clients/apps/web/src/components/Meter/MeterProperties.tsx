@@ -13,6 +13,8 @@ import {
   AGGREGATION_ICONS,
   getAggregationDescription,
   getAggregationLabel,
+  getUnitDescription,
+  UNIT_ICONS,
 } from './meterDefinition'
 import { MeterUsedBy } from './MeterUsedBy'
 import { PanelSection } from './PanelSection'
@@ -76,6 +78,7 @@ export const MeterProperties = ({
   lastEvent: MeterLastEvent | null | undefined
 }) => {
   const AggregationIcon = AGGREGATION_ICONS[meter.aggregation.func]
+  const UnitIcon = UNIT_ICONS[meter.unit]
   const unit =
     meter.unit === 'custom' && meter.custom_label
       ? `${meter.custom_label}${meter.custom_multiplier && meter.custom_multiplier > 1 ? ` per ${meter.custom_multiplier.toLocaleString('en-US')}` : ''}`
@@ -90,7 +93,7 @@ export const MeterProperties = ({
         paddingRight="m"
         paddingTop="m"
       >
-        <Text>Details</Text>
+        <Text truncate>{meter.name}</Text>
         <CopyButton value={meter.id} label="Copy meter ID" />
       </Box>
       <Box flexDirection="column" paddingHorizontal="l" paddingVertical="m">
@@ -134,7 +137,19 @@ export const MeterProperties = ({
           </Tooltip>
         </Field>
         <Field label="Unit">
-          <Text truncate>{unit}</Text>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Box alignItems="center" gap="s" minWidth={0} tabIndex={0}>
+                <Box color="text-tertiary" flexShrink={0}>
+                  <UnitIcon className="size-3.5" />
+                </Box>
+                <Text truncate>{unit}</Text>
+              </Box>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="start" className="max-w-xs">
+              {getUnitDescription(meter)}
+            </TooltipContent>
+          </Tooltip>
         </Field>
         <Field label="Created">
           <EventTimestamp timestamp={meter.created_at} />

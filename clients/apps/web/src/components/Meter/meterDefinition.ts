@@ -2,10 +2,13 @@ import { schemas } from '@polar-sh/client'
 import {
   ArrowDownToLine,
   ArrowUpToLine,
+  Coins,
   Divide,
   Hash,
+  Ruler,
   Shapes,
   Sigma,
+  Tag,
 } from '@polar-sh/orbit/icons'
 import { formatProperty } from './MeterFilterReadOnlyConfiguration'
 
@@ -135,6 +138,29 @@ export const describeMeter = (meter: {
     eventNames,
     hasMoreConditions: countClauses(meter.filter) > eventNames.length,
   }
+}
+
+export const UNIT_ICONS: Record<schemas['Meter']['unit'], typeof Hash> = {
+  scalar: Ruler,
+  token: Coins,
+  custom: Tag,
+}
+
+// What a meter's unit changes: only how its prices and usage read, never
+// what's counted or charged.
+export const getUnitDescription = (
+  meter: Pick<schemas['Meter'], 'unit' | 'custom_label' | 'custom_multiplier'>,
+): string => {
+  if (meter.unit === 'token') {
+    return 'Usage reads as tokens, and prices per million tokens, like $20 / 1M tokens, instead of a tiny per-token amount. It changes how prices read, not what customers are charged.'
+  }
+  if (meter.unit === 'custom' && meter.custom_label) {
+    const multiplier = meter.custom_multiplier ?? 1
+    return multiplier > 1
+      ? `Usage reads as ${meter.custom_label}, and prices per ${multiplier.toLocaleString('en-US')} of them instead of per single one. It changes how prices read, not what customers are charged.`
+      : `Usage reads as ${meter.custom_label}, and prices as an amount per ${meter.custom_label}, like $0.023 / ${meter.custom_label}. It changes how prices read, not what customers are charged.`
+  }
+  return 'A plain number, with prices per single unit. Pick tokens or a custom unit to have prices read in those instead.'
 }
 
 export const getUnitLabel = (

@@ -3,15 +3,8 @@
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ArrowUpRight, ChevronRight, Plus } from '@polar-sh/orbit/icons'
+import { ArrowUpRight, Plus } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
-import { Fragment } from 'react'
-import {
-  AGGREGATION_ICONS,
-  getAggregationLabel,
-  getEventNames,
-} from './meterDefinition'
-import { METER_TEMPLATES } from './meterTemplates'
 
 const GUIDE_URL = 'https://polar.sh/docs/features/usage-based-billing/meters'
 
@@ -93,70 +86,11 @@ export const MetersEmptyState = () => {
         </Box>
       </Box>
 
-      <Box flexDirection="column" rowGap="s">
+      {managedAsCode && (
         <Text variant="caption" color="muted">
-          {managedAsCode
-            ? 'Meters are managed as code for this organization'
-            : 'Or start from a template'}
+          Meters are managed as code for this organization
         </Text>
-        <Box
-          flexDirection="column"
-          borderRadius="l"
-          borderWidth={1}
-          borderStyle="solid"
-          borderColor="border-primary"
-          overflow="hidden"
-        >
-          {METER_TEMPLATES.map(({ key, name, meter }, index) => {
-            const Icon = AGGREGATION_ICONS[meter.aggregation.func]
-            const row = (
-              <Box
-                alignItems="center"
-                gap="m"
-                paddingHorizontal="l"
-                paddingVertical="m"
-              >
-                <Box color="text-tertiary" flexShrink={0}>
-                  <Icon className="size-4" />
-                </Box>
-                <Box flexDirection="column" minWidth={0} flexGrow={1}>
-                  <Text>{name}</Text>
-                  <Text variant="caption" color="muted" truncate>
-                    {getAggregationLabel(meter.aggregation)} on{' '}
-                    {getEventNames(meter.filter).join(', ')}
-                  </Text>
-                </Box>
-                {!managedAsCode && (
-                  <Box color="text-tertiary" flexShrink={0}>
-                    <ChevronRight className="size-4" />
-                  </Box>
-                )}
-              </Box>
-            )
-            return (
-              <Fragment key={key}>
-                {index > 0 && (
-                  <Box
-                    borderTopWidth={1}
-                    borderStyle="solid"
-                    borderColor="border-secondary"
-                  />
-                )}
-                {managedAsCode ? (
-                  row
-                ) : (
-                  <Link
-                    href={`${createHref}?template=${key}`}
-                    className="dark:hover:bg-polar-800/50 block transition-colors hover:bg-gray-50"
-                  >
-                    {row}
-                  </Link>
-                )}
-              </Fragment>
-            )
-          })}
-        </Box>
-      </Box>
+      )}
     </Box>
   )
 }

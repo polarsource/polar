@@ -8286,6 +8286,25 @@ class TestConfirm:
 
         stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_called()
 
+    async def test_shared_payment_token_free(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        checkout_one_time_free: Checkout,
+    ) -> None:
+        with pytest.raises(SharedPaymentTokenError):
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout_one_time_free,
+                CheckoutConfirmSharedPaymentToken.model_validate(
+                    {
+                        "shared_payment_token_id": "spt_123",
+                        "customer_email": "customer@example.com",
+                    }
+                ),
+            )
+
     async def test_shared_payment_token_trial(
         self,
         save_fixture: SaveFixture,

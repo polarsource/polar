@@ -41,7 +41,10 @@ export function OrderConfirmation({
       {product && (
         <>
           {product.benefits.length > 0 && (
-            <Benefits benefits={product.benefits} />
+            <Benefits
+              benefits={product.benefits}
+              additionalCount={product.additional_benefits_count}
+            />
           )}
           <Button href={url}>Access purchase</Button>
         </>

@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -16,7 +17,9 @@ from polar.billing_entry.repository import BillingEntryRepository
 from polar.checkout.eventstream import CheckoutEvent
 from polar.checkout.repository import CheckoutRepository
 from polar.config import settings
+from polar.email.react import serialize_email_props
 from polar.email.schemas import (
+    EMAIL_MAX_BENEFITS,
     OrderConfirmationEmail,
     SubscriptionConfirmationEmail,
     SubscriptionCycledEmail,
@@ -3548,6 +3551,52 @@ class TestSendConfirmationEmail:
         assert [benefit.description for benefit in email.props.product.benefits] == [
             "Public benefit"
         ]
+
+    @pytest.mark.parametrize(
+        ("benefit_count", "shown_count", "additional_count"),
+        [
+            (EMAIL_MAX_BENEFITS + 1, EMAIL_MAX_BENEFITS + 1, 0),
+            (EMAIL_MAX_BENEFITS + 2, EMAIL_MAX_BENEFITS, 2),
+        ],
+    )
+    async def test_truncates_benefits(
+        self,
+        benefit_count: int,
+        shown_count: int,
+        additional_count: int,
+        mocker: MockerFixture,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        mocker.patch(
+            "polar.order.service.invoice_service.create_order_invoice",
+            new_callable=AsyncMock,
+        )
+        benefits = [
+            await create_benefit(
+                save_fixture, organization=organization, description=f"Benefit {i}"
+            )
+            for i in range(benefit_count)
+        ]
+        product = await create_product(
+            save_fixture, organization=organization, recurring_interval=None
+        )
+        product = await set_product_benefits(
+            save_fixture, product=product, benefits=benefits
+        )
+        order = await create_order(save_fixture, product=product, customer=customer)
+
+        await order_service.send_confirmation_email(session, order)
+
+        email = enqueue_email_mock.call_args[0][0]
+        props = json.loads(serialize_email_props(email))
+        assert [benefit["description"] for benefit in props["product"]["benefits"]] == [
+            f"Benefit {i}" for i in range(shown_count)
+        ]
+        assert props["product"]["additional_benefits_count"] == additional_count
 
     async def test_cycle_mentions_stripe_migration(
         self,

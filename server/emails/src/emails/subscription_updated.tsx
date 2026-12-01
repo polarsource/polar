@@ -38,7 +38,12 @@ export function SubscriptionUpdated({
           previousBillingProvider={previous_billing_provider}
         />
       )}
-      {product.benefits.length > 0 && <Benefits benefits={product.benefits} />}
+      {product.benefits.length > 0 && (
+        <Benefits
+          benefits={product.benefits}
+          additionalCount={product.additional_benefits_count}
+        />
+      )}
       <Button href={url}>View subscription</Button>
       <Divider />
       {order ? <OrderSummary order={order} /> : null}

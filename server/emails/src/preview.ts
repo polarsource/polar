@@ -62,7 +62,32 @@ I'm a dense thank you note with:
       description: 'Get meter credits for additional usage',
       properties: {},
     },
+    {
+      id: 'benefit-7',
+      type: 'custom',
+      description: 'Priority support',
+      properties: {},
+    },
+    {
+      id: 'benefit-8',
+      type: 'custom',
+      description: 'Early access to new releases',
+      properties: {},
+    },
+    {
+      id: 'benefit-9',
+      type: 'custom',
+      description: 'Monthly community call',
+      properties: {},
+    },
+    {
+      id: 'benefit-10',
+      type: 'custom',
+      description: 'Exclusive member newsletter',
+      properties: {},
+    },
   ],
+  additional_benefits_count: 3,
 }
 
 export const order: DeepPartial<schemas['OrderEmail']> = {

@@ -3035,7 +3035,7 @@ requires-dist = [
     { name = "makefun", specifier = ">=1.15.6" },
     { name = "markdown-it-py", specifier = ">=4.2.0" },
     { name = "plain-client", specifier = ">=0.1.0" },
-    { name = "polar-sdk", specifier = "==1.3.2" },
+    { name = "polar-sdk", specifier = "==1.3.3" },
     { name = "posthog", specifier = ">=7.21.1" },
     { name = "prometheus-client", specifier = ">=0.25.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.6" },
@@ -3095,7 +3095,7 @@ dev = [
 
 [[package]]
 name = "polar-sdk"
-version = "1.3.2"
+version = "1.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "adaptix" },
@@ -3103,9 +3103,9 @@ dependencies = [
     { name = "httpx2" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8e/56/d657d87df1a5f43254315ef3be24031662b01ac97ba6fc221213ca319055/polar_sdk-1.3.2.tar.gz", hash = "sha256:be70a3e3ae8480cab933bdf8607a02e1eb08371b2225744412ca04532334961c", size = 446031, upload-time = "2026-11-20T13:45:33.133Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ec/dd/add5ec3c85ac1b85e05073889cdbe4d5ccbc9b73ccbe703d46af28912646/polar_sdk-1.3.3.tar.gz", hash = "sha256:162ddf15c7faff8e6d373a3a3e28ccac906a9fbd8fcc1f1245085f0b38e4e073", size = 446371, upload-time = "2026-11-24T08:52:58.111Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b7/49/2802a90bc70d67492ee373b53d8192ec46e07f1d0662817f2a6361b49a6e/polar_sdk-1.3.2-py3-none-any.whl", hash = "sha256:786379ad5dcca69015830437b7ac12a46ef0bfe1c9e636715351c03739dda517", size = 512808, upload-time = "2026-11-20T13:45:31.771Z" },
+    { url = "https://files.pythonhosted.org/packages/3b/43/f24514954ad61ac5c8b267ee4c6a7448178bc54236310e867cb8beac4f3b/polar_sdk-1.3.3-py3-none-any.whl", hash = "sha256:37c0a9bb1f88c8f85497592b01182dd93d3dd9467a363e2977c222c9fb75ba8c", size = 513097, upload-time = "2026-11-24T08:52:56.529Z" },
 ]
 
 [[package]]

@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { Effect } from 'effect'
 import { auth as authCommand } from '@/commands/auth'
-import type { ActiveOrganization } from '@/schemas/Auth'
+import {
+  type ActiveOrganization,
+  AuthError,
+  type PolarEnvironment,
+} from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
 import { Organizations } from '@/services/organizations'
 import { TokenHandoff } from '@/services/token-handoff'
@@ -512,5 +516,55 @@ describe('auth logout', () => {
 
     expect(output()).toContain('POLAR_ACCESS_TOKEN remains active')
     expect(output()).toContain('Logged out of Polar')
+  })
+
+  const refusing = (environment: PolarEnvironment) => {
+    const { logout } = auth.auth
+    auth = {
+      ...auth,
+      auth: Auth.of({
+        ...auth.auth,
+        logout: (targets) =>
+          targets.includes(environment)
+            ? Effect.fail(
+                new AuthError({
+                  message: `Could not remove the saved ${environment} session from the OS keyring: User canceled.`,
+                }),
+              )
+            : logout(targets),
+      }),
+    }
+  }
+
+  test('removes the other sessions when the keyring refuses one, and fails with its reason', async () => {
+    refusing('sandbox')
+    const { promise, output } = run(['logout', '--all'])
+
+    await expect(promise).rejects.toThrow(
+      'Could not remove the saved sandbox session from the OS keyring: User canceled.',
+    )
+    expect(output()).toContain('Logged out of Polar production')
+    expect(output()).not.toContain('of Polar sandbox')
+    expect(output()).not.toContain('Already logged out of sandbox')
+    expect(auth.state.sessions).toEqual(['sandbox'])
+  })
+
+  test('lists the sessions it could not remove in the JSON output', async () => {
+    refusing('sandbox')
+    const { promise, output } = run(['logout', '--sandbox', '--json'])
+
+    await expect(promise).rejects.toThrow('User canceled')
+    expect(JSON.parse(output())).toEqual({
+      overrideActive: false,
+      targets: ['sandbox'],
+      deleted: [],
+      failed: [
+        {
+          environment: 'sandbox',
+          message:
+            'Could not remove the saved sandbox session from the OS keyring: User canceled.',
+        },
+      ],
+    })
   })
 })

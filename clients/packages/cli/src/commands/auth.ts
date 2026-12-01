@@ -148,6 +148,9 @@ const Logout = Schema.Struct({
   overrideActive: Schema.Boolean,
   targets: Schema.Array(PolarEnvironment),
   deleted: Schema.Array(PolarEnvironment),
+  failed: Schema.Array(
+    Schema.Struct({ environment: PolarEnvironment, message: Schema.String }),
+  ),
 })
 
 const activate = (organization: ActiveOrganization) =>
@@ -485,10 +488,36 @@ const logout = Command.make('logout', {
         const auth = yield* Auth
         const overrideActive = yield* auth.override
         const targets = yield* logoutTargets(flags)
-        const deleted = yield* auth.logout(targets)
-        return { overrideActive, targets, deleted }
+        const attempts = yield* Effect.forEach(targets, (environment) =>
+          auth.logout([environment]).pipe(
+            Effect.map((deleted) => ({ deleted, failed: [] })),
+            Effect.catch(({ message }) =>
+              Effect.succeed({
+                deleted: [],
+                failed: [{ environment, message }],
+              }),
+            ),
+          ),
+        )
+        return {
+          overrideActive,
+          targets,
+          deleted: attempts.flatMap((attempt) => attempt.deleted),
+          failed: attempts.flatMap((attempt) => attempt.failed),
+        }
       }),
-    render: ({ overrideActive, targets, deleted }: typeof Logout.Type) => [
+    failed: ({ failed }) =>
+      failed.length > 0
+        ? new AuthError({
+            message: failed.map(({ message }) => message).join('\n'),
+          })
+        : undefined,
+    render: ({
+      overrideActive,
+      targets,
+      deleted,
+      failed,
+    }: typeof Logout.Type) => [
       ui.blank,
       ...(overrideActive
         ? [
@@ -498,11 +527,15 @@ const logout = Command.make('logout', {
             ),
           ]
         : []),
-      ...targets.map((environment) =>
-        deleted.includes(environment)
-          ? ui.success(`Logged out of Polar ${ui.bold(environment)}`)
-          : ui.step(`Already logged out of ${environment}`),
-      ),
+      ...targets
+        .filter((environment) =>
+          failed.every((failure) => failure.environment !== environment),
+        )
+        .map((environment) =>
+          deleted.includes(environment)
+            ? ui.success(`Logged out of Polar ${ui.bold(environment)}`)
+            : ui.step(`Already logged out of ${environment}`),
+        ),
       ...(targets.length === 0 ? [ui.step('Already logged out')] : []),
       ui.blank,
     ],

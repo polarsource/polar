@@ -498,3 +498,11 @@ class TestEndpointRules:
             assert rule.block_time is None
         if expected_zone == "invitations":
             assert (rule.minute, rule.hour, rule.block_time) == (6, 12, 900)
+        if expected_zone in {
+            "customer-license-key",
+            "checkout-confirm",
+            "agent-sign-up",
+        }:
+            assert (rule.block_time is not None) == (group == RateLimitGroup.default)
+        if expected_zone == "feedback-submit":
+            assert rule.block_time is None

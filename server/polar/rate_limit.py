@@ -49,6 +49,13 @@ _AUTHENTICATION_RULES: dict[str, Sequence[Rule]] = {
     ],
 }
 
+
+def _default_only(group: RateLimitGroup, block_time: int) -> int | None:
+    # The library blocks the user on every path, so a block would lock a
+    # dashboard session or an integration token out of the whole API.
+    return block_time if group == RateLimitGroup.default else None
+
+
 _BASE_RULES: dict[str, Sequence[Rule]] = {
     (
         "^/v1/(organizations/[^/]+/members/invite|"
@@ -88,14 +95,25 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
         Rule(minute=6, hour=12, block_time=900, zone="customer-email-update"),
     ],
     "^/v1/customer-portal/license-keys/(validate|activate|deactivate)": [
-        Rule(group=group, second=3, block_time=60, zone="customer-license-key")
+        Rule(
+            group=group,
+            second=3,
+            block_time=_default_only(group, 60),
+            zone="customer-license-key",
+        )
         for group in RateLimitGroup
     ],
     "^/v1/customer-seats/claim/.+/stream": [
         Rule(minute=10, block_time=300, zone="seat-claim-stream"),
     ],
     "^/v1/checkouts/.+/confirm": [
-        Rule(group=group, minute=6, hour=20, block_time=1800, zone="checkout-confirm")
+        Rule(
+            group=group,
+            minute=6,
+            hour=20,
+            block_time=_default_only(group, 1800),
+            zone="checkout-confirm",
+        )
         for group in RateLimitGroup
     ],
     # Caps refund creation well below the catch-all. Elevated is omitted so it
@@ -128,9 +146,9 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
             zone="organization-domain-verify",
         ),
     ],
+    # Only web users can submit feedback, so no `block_time`.
     "^/v1/feedbacks/": [
-        Rule(group=group, hour=5, block_time=3600, zone="feedback-submit")
-        for group in RateLimitGroup
+        Rule(group=group, hour=5, zone="feedback-submit") for group in RateLimitGroup
     ],
     # Product name check validation in the dashboard product creation flow
     "^/v1/products/name-check": [
@@ -151,7 +169,13 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
     ],
     # Each sign-up creates an OAuth client and an agent.
     "^/v1/agent/identity/?$": [
-        Rule(group=group, minute=5, hour=20, block_time=3600, zone="agent-sign-up")
+        Rule(
+            group=group,
+            minute=5,
+            hour=20,
+            block_time=_default_only(group, 3600),
+            zone="agent-sign-up",
+        )
         for group in RateLimitGroup
     ],
     # The claim code is three words, so wrong guesses are capped like login codes.

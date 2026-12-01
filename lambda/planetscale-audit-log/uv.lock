@@ -760,8 +760,8 @@ requires-dist = [{ name = "boto3", specifier = ">=1.43.64" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "boto3-stubs", extras = ["s3", "secretsmanager"], specifier = ">=1.43.64" },
-    { name = "moto", extras = ["s3", "secretsmanager"], specifier = ">=5.2.2" },
+    { name = "boto3-stubs", extras = ["s3", "secretsmanager"], specifier = ">=1.44.10" },
+    { name = "moto", extras = ["s3", "secretsmanager"], specifier = ">=5.2.6" },
     { name = "mypy", specifier = ">=2.3.0" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "ruff", specifier = ">=0.16.1" },

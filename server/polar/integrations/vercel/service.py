@@ -24,12 +24,7 @@ class VercelDrainService:
         auth_subject: AuthSubject[User | Organization],
         organization_id: UUID,
     ) -> VercelDrain | None:
-        await assert_organization_permission(
-            session,
-            auth_subject,
-            organization_id,
-            OrganizationPermission.organization_manage,
-        )
+        await self._get_organization(session, auth_subject, organization_id)
         repository = VercelDrainRepository.from_session(session)
         return await repository.get_by_organization_id(organization_id)
 
@@ -39,17 +34,15 @@ class VercelDrainService:
         auth_subject: AuthSubject[User | Organization],
         organization_id: UUID,
     ) -> tuple[VercelDrain, str]:
-        if await self.get(session, auth_subject, organization_id) is not None:
-            raise VercelDrainAlreadyExists()
-        organization = await OrganizationRepository.from_session(session).get_by_id(
-            organization_id
+        organization = await self._get_organization(
+            session, auth_subject, organization_id
         )
-        if organization is None:
-            raise ResourceNotFound()
+        repository = VercelDrainRepository.from_session(session)
+        if await repository.get_by_organization_id(organization_id) is not None:
+            raise VercelDrainAlreadyExists()
 
         id = VercelDrain.generate_id()
         secret = secrets.token_urlsafe(32)
-        repository = VercelDrainRepository.from_session(session)
         drain = await repository.create(
             VercelDrain(
                 id=id,
@@ -71,6 +64,25 @@ class VercelDrainService:
             raise ResourceNotFound()
         repository = VercelDrainRepository.from_session(session)
         await repository.soft_delete(drain)
+
+    async def _get_organization(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User | Organization],
+        organization_id: UUID,
+    ) -> Organization:
+        await assert_organization_permission(
+            session,
+            auth_subject,
+            organization_id,
+            OrganizationPermission.organization_manage,
+        )
+        organization = await OrganizationRepository.from_session(session).get_by_id(
+            organization_id
+        )
+        if organization is None or not organization.is_vercel_drain_enabled:
+            raise ResourceNotFound()
+        return organization
 
 
 vercel_drain = VercelDrainService()

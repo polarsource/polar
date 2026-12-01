@@ -362,6 +362,15 @@ class OrganizationFeatureSettings(Schema):
             ),
         ),
     ] = False
+    vercel_drain_enabled: Annotated[
+        bool,
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "If this organization can connect a Vercel AI Gateway trace drain."
+            ),
+        ),
+    ] = False
 
 
 class OrganizationFeatureSettingsUpdate(Schema):

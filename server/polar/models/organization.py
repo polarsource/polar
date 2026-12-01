@@ -865,6 +865,10 @@ class Organization(RateLimitGroupMixin, RecordModel):
             not self.is_reducer_billing_enabled or self.is_reducer_unique_meters_enabled
         )
 
+    @property
+    def is_vercel_drain_enabled(self) -> bool:
+        return self.feature_settings.get("vercel_drain_enabled", False)
+
     products_limit: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

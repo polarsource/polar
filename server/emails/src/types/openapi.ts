@@ -2618,6 +2618,12 @@ export interface components {
        * @default false
        */
       reducer_unique_meters_enabled: boolean
+      /**
+       * Vercel Drain Enabled
+       * @description If this organization can connect a Vercel AI Gateway trace drain.
+       * @default false
+       */
+      vercel_drain_enabled: boolean
     }
     /** OrganizationInviteEmail */
     OrganizationInviteEmail: {

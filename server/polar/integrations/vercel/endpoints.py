@@ -24,7 +24,9 @@ router = APIRouter(
 )
 
 DrainNotFound = {
-    "description": "The organization has no Vercel drain.",
+    "description": (
+        "The organization has no Vercel drain, or Vercel drains are not enabled for it."
+    ),
     "model": ResourceNotFound.schema(),
 }
 
@@ -47,7 +49,13 @@ async def get_drain(
     "/drain",
     response_model=VercelDrainWithSecret,
     status_code=201,
-    responses={409: {"model": VercelDrainAlreadyExists.schema()}},
+    responses={
+        404: {
+            "description": "Vercel drains are not enabled for the organization.",
+            "model": ResourceNotFound.schema(),
+        },
+        409: {"model": VercelDrainAlreadyExists.schema()},
+    },
 )
 async def create_drain(
     drain_create: VercelDrainCreate,

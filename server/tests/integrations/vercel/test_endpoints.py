@@ -24,7 +24,37 @@ async def create_drain(
     return drain
 
 
+@pytest.fixture
+async def vercel_drain_enabled(
+    save_fixture: SaveFixture, organization: Organization
+) -> None:
+    organization.feature_settings = {
+        **organization.feature_settings,
+        "vercel_drain_enabled": True,
+    }
+    await save_fixture(organization)
+
+
 @pytest.mark.anyio
+class TestFeatureFlagDisabled:
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.organizations_write}))
+    async def test_every_endpoint_is_not_found(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        await create_drain(save_fixture, organization)
+        params = {"organization_id": str(organization.id)}
+
+        assert (await client.get(URL, params=params)).status_code == 404
+        assert (await client.post(URL, json=params)).status_code == 404
+        assert (await client.delete(URL, params=params)).status_code == 404
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("vercel_drain_enabled")
 class TestGetDrain:
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization
@@ -88,6 +118,7 @@ class TestGetDrain:
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("vercel_drain_enabled")
 class TestCreateDrain:
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization
@@ -166,6 +197,7 @@ class TestCreateDrain:
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("vercel_drain_enabled")
 class TestDeleteDrain:
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization

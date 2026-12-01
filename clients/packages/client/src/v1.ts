@@ -7364,6 +7364,34 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/integrations/vercel/drain': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Drain
+     * @description **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['integrations_vercel:get_drain']
+    put?: never
+    /**
+     * Create Drain
+     * @description **Scopes**: `organizations:write`
+     */
+    post: operations['integrations_vercel:create_drain']
+    /**
+     * Delete Drain
+     * @description **Scopes**: `organizations:write`
+     */
+    delete: operations['integrations_vercel:delete_drain']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/organizations/{id}/sso-connections/': {
     parameters: {
       query?: never
@@ -34762,6 +34790,12 @@ export interface components {
        * @default false
        */
       reducer_unique_meters_enabled: boolean
+      /**
+       * Vercel Drain Enabled
+       * @description If this organization can connect a Vercel AI Gateway trace drain.
+       * @default false
+       */
+      vercel_drain_enabled: boolean
     }
     /**
      * OrganizationFeatureSettingsUpdate
@@ -45435,6 +45469,108 @@ export interface components {
       p99?: {
         [key: string]: string
       }
+    }
+    /** VercelDrain */
+    VercelDrain: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Organization Id
+       * Format: uuid4
+       * @description The organization ID.
+       * @example 1dbfc517-0bbf-4301-9ba8-555ca42b9737
+       */
+      organization_id: string
+      /**
+       * Last Delivery At
+       * @description When Vercel last delivered traces to this drain.
+       */
+      last_delivery_at: string | null
+      /**
+       * Url
+       * @description The endpoint URL to set on the trace drain in Vercel.
+       */
+      readonly url: string
+    }
+    /** VercelDrainAlreadyExists */
+    VercelDrainAlreadyExists: {
+      /**
+       * Error
+       * @example VercelDrainAlreadyExists
+       * @constant
+       */
+      error: 'VercelDrainAlreadyExists'
+      /** Detail */
+      detail: string
+    }
+    /** VercelDrainCreate */
+    VercelDrainCreate: {
+      /**
+       * Organization Id
+       * Format: uuid4
+       * @description The organization ID.
+       * @example 1dbfc517-0bbf-4301-9ba8-555ca42b9737
+       */
+      organization_id: string
+    }
+    /** VercelDrainWithSecret */
+    VercelDrainWithSecret: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Organization Id
+       * Format: uuid4
+       * @description The organization ID.
+       * @example 1dbfc517-0bbf-4301-9ba8-555ca42b9737
+       */
+      organization_id: string
+      /**
+       * Last Delivery At
+       * @description When Vercel last delivered traces to this drain.
+       */
+      last_delivery_at: string | null
+      /**
+       * Secret
+       * @description The signature secret to set on the trace drain in Vercel. It is only returned when the drain is created.
+       */
+      secret: string
+      /**
+       * Url
+       * @description The endpoint URL to set on the trace drain in Vercel.
+       */
+      readonly url: string
     }
     /**
      * Visibility
@@ -70505,6 +70641,135 @@ export interface operations {
           [name: string]: unknown
         }
         content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'integrations_vercel:get_drain': {
+    parameters: {
+      query: {
+        organization_id: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VercelDrain']
+        }
+      }
+      /** @description The organization has no Vercel drain, or Vercel drains are not enabled for it. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'integrations_vercel:create_drain': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VercelDrainCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VercelDrainWithSecret']
+        }
+      }
+      /** @description Vercel drains are not enabled for the organization. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VercelDrainAlreadyExists']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'integrations_vercel:delete_drain': {
+    parameters: {
+      query: {
+        organization_id: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The organization has no Vercel drain, or Vercel drains are not enabled for it. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
       }
       /** @description Validation Error */
       422: {

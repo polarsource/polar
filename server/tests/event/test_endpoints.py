@@ -13,7 +13,7 @@ from polar.models import Event, Organization, UserOrganization
 from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_event, create_event_type
+from tests.fixtures.random_objects import create_event, create_event_type, create_meter
 
 
 @pytest.fixture
@@ -737,6 +737,52 @@ class TestGetHistogram:
         assert counts[2] == 2
         assert counts[29] == 1
         assert sum(counts) == 4
+
+    @pytest.mark.auth
+    async def test_meter_id(
+        self,
+        save_fixture: SaveFixture,
+        buffered_save_fixture: SaveFixture,
+        flush_tinybird_events: Callable[[], Awaitable[None]],
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            filter=Filter(
+                conjunction=FilterConjunction.and_,
+                clauses=[
+                    FilterClause(
+                        property="name", operator=FilterOperator.eq, value="inference"
+                    )
+                ],
+            ),
+        )
+        start = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+        for name in ("inference", "inference", "upload"):
+            await create_event(
+                buffered_save_fixture,
+                organization=organization,
+                name=name,
+                timestamp=start + timedelta(minutes=1),
+            )
+
+        await flush_tinybird_events()
+
+        response = await client.get(
+            "/v1/events/statistics/histogram",
+            params={
+                "organization_id": str(organization.id),
+                "start_timestamp": start.isoformat(),
+                "end_timestamp": (start + timedelta(minutes=30)).isoformat(),
+                "meter_id": str(meter.id),
+            },
+        )
+
+        assert response.status_code == 200
+        assert sum(bucket["count"] for bucket in response.json()["buckets"]) == 2
 
 
 @pytest.mark.anyio

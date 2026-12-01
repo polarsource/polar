@@ -57,13 +57,17 @@ class PolarMiddleware(typing.Generic[_P]):
             raise RuntimeError("PolarMiddleware requires ASGI lifespan state")
 
         opened = False
-        shutdown_complete = False
+        shutdown_message: ASGISendEvent | None = None
 
         async def send_lifespan(message: ASGISendEvent) -> None:
-            nonlocal shutdown_complete
-            if message["type"] == "lifespan.shutdown.complete":
+            nonlocal shutdown_message
+            if message["type"] in (
+                "lifespan.shutdown.complete",
+                "lifespan.shutdown.failed",
+            ):
                 # Acknowledge shutdown after the client drains and closes.
-                shutdown_complete = True
+                if shutdown_message is None:
+                    shutdown_message = message
             else:
                 await send(message)
 
@@ -78,12 +82,17 @@ class PolarMiddleware(typing.Generic[_P]):
         except Exception as error:
             if not opened:
                 await send({"type": "lifespan.startup.failed", "message": str(error)})
-            elif shutdown_complete:
-                await send({"type": "lifespan.shutdown.failed", "message": str(error)})
+            elif shutdown_message is not None:
+                if shutdown_message["type"] != "lifespan.shutdown.failed":
+                    shutdown_message = {
+                        "type": "lifespan.shutdown.failed",
+                        "message": str(error),
+                    }
+                await send(shutdown_message)
             raise
 
-        if shutdown_complete:
-            await send({"type": "lifespan.shutdown.complete"})
+        if shutdown_message is not None:
+            await send(shutdown_message)
 
     async def _flush_after_request(self, polar: PolarAsyncBase) -> None:
         try:

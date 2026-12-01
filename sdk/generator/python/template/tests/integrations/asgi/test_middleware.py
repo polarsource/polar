@@ -148,3 +148,56 @@ async def test_flushes_events_after_vercel_http_requests(
         assert len(pending) == 1
         await pending[0]
     assert calls == ["app finished", "flush"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_reports_failed_shutdown_after_the_client_closes() -> None:
+    calls: list[str] = []
+
+    class DrainingPolarAsync(PolarAsync):
+        async def __aexit__(
+            self,
+            exc_type: type[BaseException] | None = None,
+            exc_val: BaseException | None = None,
+            exc_tb: types.TracebackType | None = None,
+        ) -> None:
+            calls.append("drain started")
+            await super().__aexit__(exc_type, exc_val, exc_tb)
+            calls.append("drain finished")
+
+    async def app(
+        scope: Scope, receive: ASGIReceiveCallable, send: ASGISendCallable
+    ) -> None:
+        assert await receive() == {"type": "lifespan.startup"}
+        await send({"type": "lifespan.startup.complete"})
+        assert await receive() == {"type": "lifespan.shutdown"}
+        await send({"type": "lifespan.shutdown.failed", "message": "traceback"})
+        raise RuntimeError("shutdown failed")
+
+    incoming = iter([{"type": "lifespan.startup"}, {"type": "lifespan.shutdown"}])
+
+    async def receive() -> typing.Any:
+        return next(incoming)
+
+    async def send(message: ASGISendEvent) -> None:
+        calls.append(message["type"])
+        if message["type"] == "lifespan.shutdown.failed":
+            assert message["message"] == "traceback"
+
+    scope: LifespanScope = {
+        "type": "lifespan",
+        "asgi": {"version": "3.0", "spec_version": "2.0"},
+        "state": {},
+    }
+    with pytest.raises(RuntimeError, match="shutdown failed"):
+        await PolarMiddleware(app, DrainingPolarAsync, "test-token")(
+            scope, receive, send
+        )
+
+    assert calls == [
+        "lifespan.startup.complete",
+        "drain started",
+        "drain finished",
+        "lifespan.shutdown.failed",
+    ]

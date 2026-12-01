@@ -17,6 +17,7 @@ export default async function Layout(
 
   return (
     <MasterDetailLayout
+      flush
       listView={<MeterListSidebar organization={organization} />}
       detailView={props.properties}
     >

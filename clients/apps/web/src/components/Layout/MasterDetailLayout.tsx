@@ -10,6 +10,7 @@ export const MasterDetailLayout = ({
   listView,
   detailView,
   placement = 'left',
+  flush = false,
 }: {
   children?: React.ReactNode
   wrapperClassName?: string
@@ -17,6 +18,9 @@ export const MasterDetailLayout = ({
   // A surface of its own beside the main card, on the far side from the list.
   detailView?: React.ReactNode
   placement?: 'left' | 'right'
+  // Without padding or a width limit, so a page's compact header reaches the
+  // card's edges and the page lays out what's below it.
+  flush?: boolean
 }) => {
   const isIndexPage = !useSelectedLayoutSegment()
 
@@ -49,12 +53,14 @@ export const MasterDetailLayout = ({
       <div
         className={twMerge(
           'dark:md:bg-polar-900 dark:border-polar-800 relative flex w-full flex-col items-center rounded-2xl border-gray-200 px-4 md:overflow-y-auto md:border md:bg-white md:px-8 md:shadow-xs',
+          flush && 'px-0 md:px-0',
           isIndexPage && 'hidden md:flex',
         )}
       >
         <m.div
           className={twMerge(
             'flex h-full w-full max-w-(--breakpoint-xl) flex-col',
+            flush && 'max-w-none',
             wrapperClassName,
           )}
           variants={{

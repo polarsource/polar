@@ -4,7 +4,9 @@ import { useMeter } from '@/hooks/queries/meters'
 import { schemas } from '@polar-sh/client'
 import { Box } from '@polar-sh/orbit/Box'
 import { type ReactNode } from 'react'
+import { DashboardPageContent } from '@/components/Layout/DashboardHeader'
 import { MeterHeader } from './MeterHeader'
+import { MeterSentence } from './MeterSentence'
 import { MeterSubnav } from './MeterSubnav'
 import { MeterVersionBanner } from './MeterVersionBanner'
 
@@ -25,11 +27,14 @@ export const MeterPageShell = ({
   return (
     <Box flexDirection="column" width="100%" paddingBottom="3xl">
       <MeterHeader organization={organization} meter={meter} />
-      <Box flexDirection="column" rowGap="xl">
-        <MeterSubnav organization={organization} meter={meter} />
-        <MeterVersionBanner organization={organization} meter={meter} />
-        {children(meter)}
-      </Box>
+      <DashboardPageContent>
+        <Box flexDirection="column" rowGap="xl" paddingTop="l">
+          <MeterSentence meter={meter} />
+          <MeterSubnav organization={organization} meter={meter} />
+          <MeterVersionBanner organization={organization} meter={meter} />
+          {children(meter)}
+        </Box>
+      </DashboardPageContent>
     </Box>
   )
 }

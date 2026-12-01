@@ -17,30 +17,16 @@ export interface DashboardHeaderProps {
   accessory?: ReactNode
   // At the far right: what the page does.
   actions?: ReactNode
-  // Inside a card with the dashboard's padding, reaches out to its edges.
-  bleed?: boolean
 }
 
 // The compact bar at the top of a page: where it sits, its title, and what
-// goes with it, in one row along the top edge.
+// goes with it, in one row along the card's top edge.
 export const DashboardHeader = ({
-  bleed = false,
-  ...props
-}: DashboardHeaderProps) =>
-  bleed ? (
-    <div className="-mx-4 md:-mx-8">
-      <HeaderBar {...props} />
-    </div>
-  ) : (
-    <HeaderBar {...props} />
-  )
-
-const HeaderBar = ({
   title,
   parents = [],
   accessory,
   actions,
-}: Omit<DashboardHeaderProps, 'bleed'>) => (
+}: DashboardHeaderProps) => (
   <Box
     alignItems="center"
     justifyContent="between"
@@ -69,7 +55,7 @@ const HeaderBar = ({
           </Fragment>
         ))}
         {typeof title === 'string' ? (
-          <Text as="h1" variant="body" truncate>
+          <Text as="h1" truncate>
             {title}
           </Text>
         ) : (
@@ -88,4 +74,12 @@ const HeaderBar = ({
       </Box>
     )}
   </Box>
+)
+
+// What sits below a compact header in a card without padding of its own:
+// the dashboard's usual padding and width.
+export const DashboardPageContent = ({ children }: { children: ReactNode }) => (
+  <div className="mx-auto flex w-full max-w-(--breakpoint-xl) flex-col px-4 md:px-8">
+    {children}
+  </div>
 )

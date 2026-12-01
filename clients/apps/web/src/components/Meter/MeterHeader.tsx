@@ -11,10 +11,8 @@ import { apiErrorToast } from '@/utils/api/errors'
 import { permissionDeniedMessage } from '@/utils/permissions'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
 import { Archive, Copy, Pencil, RotateCcw } from '@polar-sh/orbit/icons'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { MeterSentence } from './MeterSentence'
 import { MeterVersionSelect } from './MeterVersionSelect'
 
 export const MeterHeader = ({
@@ -107,31 +105,27 @@ export const MeterHeader = ({
       ]
 
   return (
-    <Box flexDirection="column" rowGap="l" paddingBottom="xl">
-      <DashboardHeader
-        bleed
-        parents={[{ label: 'Meters', href: metersPath }]}
-        title={meter.name}
-        accessory={
-          <>
-            <CatalogVersionLabel organization={organization} version={meter} />
-            {meter.archived_at && (
-              <Text variant="caption" color="muted">
-                Archived
-              </Text>
-            )}
-          </>
-        }
-        actions={
-          <>
-            <MeterVersionSelect organization={organization} meter={meter} />
-            <ToolbarActionsMenu
-              groups={[editActions, copyActions, manageActions]}
-            />
-          </>
-        }
-      />
-      <MeterSentence meter={meter} />
-    </Box>
+    <DashboardHeader
+      parents={[{ label: 'Meters', href: metersPath }]}
+      title={meter.name}
+      accessory={
+        <>
+          <CatalogVersionLabel organization={organization} version={meter} />
+          {meter.archived_at && (
+            <Text variant="caption" color="muted">
+              Archived
+            </Text>
+          )}
+        </>
+      }
+      actions={
+        <>
+          <MeterVersionSelect organization={organization} meter={meter} />
+          <ToolbarActionsMenu
+            groups={[editActions, copyActions, manageActions]}
+          />
+        </>
+      }
+    />
   )
 }

@@ -1,6 +1,9 @@
 'use client'
 
-import { DashboardHeader } from '@/components/Layout/DashboardHeader'
+import {
+  DashboardHeader,
+  DashboardPageContent,
+} from '@/components/Layout/DashboardHeader'
 import { getCustomerLabel } from '@/components/Customer/CustomerEntityLink'
 import { getEventsExplorerHref } from '@/components/Meter/meterDefinition'
 import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
@@ -83,9 +86,8 @@ export const CustomerMeterHeader = ({
   const metersPath = `/dashboard/${organization.slug}/products/meters`
 
   return (
-    <Box flexDirection="column" rowGap="l" paddingBottom="xl">
+    <>
       <DashboardHeader
-        bleed
         parents={[
           { label: 'Meters', href: metersPath },
           { label: meter.name, href: `${metersPath}/${meter.id}` },
@@ -93,30 +95,38 @@ export const CustomerMeterHeader = ({
         title={getCustomerLabel(customer)}
         actions={<ToolbarActionsMenu groups={actions} />}
       />
-      <Box alignItems="center" columnGap="l" rowGap="xs" flexWrap="wrap">
-        {subscription ? (
-          <>
-            <ProductEntityLink
-              organization={organization}
-              product={subscription.product}
-            />
-            {period && (
-              <>
-                <BillingPeriodEntityLink
-                  organization={organization}
-                  meter={meter}
-                  start={period.start.toISOString()}
-                  end={period.end.toISOString()}
-                  customerId={customer.id}
-                />
-                <Text color="muted">Resets {formatDay(period.end)}</Text>
-              </>
-            )}
-          </>
-        ) : isLoading ? null : (
-          <Text color="muted">No metered plan</Text>
-        )}
-      </Box>
-    </Box>
+      <DashboardPageContent>
+        <Box
+          alignItems="center"
+          columnGap="l"
+          rowGap="xs"
+          flexWrap="wrap"
+          paddingTop="l"
+        >
+          {subscription ? (
+            <>
+              <ProductEntityLink
+                organization={organization}
+                product={subscription.product}
+              />
+              {period && (
+                <>
+                  <BillingPeriodEntityLink
+                    organization={organization}
+                    meter={meter}
+                    start={period.start.toISOString()}
+                    end={period.end.toISOString()}
+                    customerId={customer.id}
+                  />
+                  <Text color="muted">Resets {formatDay(period.end)}</Text>
+                </>
+              )}
+            </>
+          ) : isLoading ? null : (
+            <Text color="muted">No metered plan</Text>
+          )}
+        </Box>
+      </DashboardPageContent>
+    </>
   )
 }

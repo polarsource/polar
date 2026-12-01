@@ -1,5 +1,6 @@
 'use client'
 
+import { DashboardPageContent } from '@/components/Layout/DashboardHeader'
 import { AddCreditsModal } from '@/components/Customer/AddCredits/AddCreditsModal'
 import { CustomerMeterBilling } from '@/components/Customer/CustomerMeter/CustomerMeterBilling'
 import { CustomerMeterCredits } from '@/components/Customer/CustomerMeter/CustomerMeterCredits'
@@ -91,35 +92,37 @@ export default function CustomerMeterPage({
         state={state}
         onAddCredits={onAddCredits}
       />
-      <Box flexDirection="column" rowGap="3xl" paddingTop="l">
-        {!state.isLoading && (
-          <>
-            <MeterUsageChart
-              meter={meter}
-              customerId={customer.id}
-              period={state.period}
-              periodSummary={<PeriodSummary state={state} />}
-            />
-            <CustomerMeterBilling
-              organization={organization}
-              meter={meter}
-              subscription={state.subscription}
-            />
-          </>
-        )}
-        <CustomerMeterCredits
-          organization={organization}
-          customer={customer}
-          meter={meter}
-          periodStart={state.period?.start ?? null}
-          onAddCredits={onAddCredits}
-        />
-        <MeterRecentEvents
-          organization={organization}
-          meter={meter}
-          customerId={customer.id}
-        />
-      </Box>
+      <DashboardPageContent>
+        <Box flexDirection="column" rowGap="3xl" paddingTop="l">
+          {!state.isLoading && (
+            <>
+              <MeterUsageChart
+                meter={meter}
+                customerId={customer.id}
+                period={state.period}
+                periodSummary={<PeriodSummary state={state} />}
+              />
+              <CustomerMeterBilling
+                organization={organization}
+                meter={meter}
+                subscription={state.subscription}
+              />
+            </>
+          )}
+          <CustomerMeterCredits
+            organization={organization}
+            customer={customer}
+            meter={meter}
+            periodStart={state.period?.start ?? null}
+            onAddCredits={onAddCredits}
+          />
+          <MeterRecentEvents
+            organization={organization}
+            meter={meter}
+            customerId={customer.id}
+          />
+        </Box>
+      </DashboardPageContent>
       {creditOpen && (
         <InlineModal
           isShown

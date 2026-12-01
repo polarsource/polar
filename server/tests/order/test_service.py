@@ -3552,8 +3552,18 @@ class TestSendConfirmationEmail:
             "Public benefit"
         ]
 
+    @pytest.mark.parametrize(
+        ("benefit_count", "shown_count", "additional_count"),
+        [
+            (EMAIL_MAX_BENEFITS + 1, EMAIL_MAX_BENEFITS + 1, 0),
+            (EMAIL_MAX_BENEFITS + 2, EMAIL_MAX_BENEFITS, 2),
+        ],
+    )
     async def test_truncates_benefits(
         self,
+        benefit_count: int,
+        shown_count: int,
+        additional_count: int,
         mocker: MockerFixture,
         enqueue_email_mock: MagicMock,
         save_fixture: SaveFixture,
@@ -3569,7 +3579,7 @@ class TestSendConfirmationEmail:
             await create_benefit(
                 save_fixture, organization=organization, description=f"Benefit {i}"
             )
-            for i in range(EMAIL_MAX_BENEFITS + 3)
+            for i in range(benefit_count)
         ]
         product = await create_product(
             save_fixture, organization=organization, recurring_interval=None
@@ -3584,9 +3594,9 @@ class TestSendConfirmationEmail:
         email = enqueue_email_mock.call_args[0][0]
         props = json.loads(serialize_email_props(email))
         assert [benefit["description"] for benefit in props["product"]["benefits"]] == [
-            f"Benefit {i}" for i in range(EMAIL_MAX_BENEFITS)
+            f"Benefit {i}" for i in range(shown_count)
         ]
-        assert props["product"]["additional_benefits_count"] == 3
+        assert props["product"]["additional_benefits_count"] == additional_count
 
     async def test_cycle_mentions_stripe_migration(
         self,

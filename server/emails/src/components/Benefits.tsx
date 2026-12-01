@@ -77,10 +77,7 @@ const Benefits = ({
         <Benefit key={index} benefit={benefit} />
       ))}
       {additionalCount > 0 && (
-        <Text variant="caption">
-          + {additionalCount} more{' '}
-          {additionalCount === 1 ? 'benefit' : 'benefits'}
-        </Text>
+        <Text variant="caption">+ {additionalCount} more benefits</Text>
       )}
     </Section>
   )

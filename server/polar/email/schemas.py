@@ -108,8 +108,9 @@ class ProductEmail(ProductBase):
     @model_validator(mode="after")
     def _truncate_benefits(self) -> Self:
         # Keeps the props JSON small: it's passed to the renderer as a single
-        # argv argument, which is capped at 128 KB on Linux.
-        if len(self.benefits) > EMAIL_MAX_BENEFITS:
+        # argv argument, which is capped at 128 KB on Linux. One benefit over the
+        # limit is shown in full rather than as "+1 more".
+        if len(self.benefits) > EMAIL_MAX_BENEFITS + 1:
             self.additional_benefits_count = len(self.benefits) - EMAIL_MAX_BENEFITS
             self.benefits = self.benefits[:EMAIL_MAX_BENEFITS]
         return self

@@ -101,12 +101,21 @@ export const publish =
           hint: 'Publishing needs permission to manage products in this organization.',
         })
       }
+      if (
+        response.status === 403 &&
+        (yield* errorName(response)) === 'NotPermitted'
+      ) {
+        return yield* new BillingConfigError({
+          message: `You don't have permission to publish the catalog of ${organization.name}`,
+          hint: 'An owner or admin of the organization has to publish it, with polar config publish or in the dashboard.',
+        })
+      }
       // Benefit, meter and settings changes need their own scope: the API names the missing one
       const scope =
         response.headers['www-authenticate']?.match(/scope="([^"]+)"/)?.[1]
       return yield* unexpected(
         response,
         organization,
-        scope?.split(' ') ?? ['products:write'],
+        scope?.split(' ') ?? ['products:write', 'catalogs:write'],
       )
     }).pipe(Effect.scoped, Effect.catchTags(requestErrors))

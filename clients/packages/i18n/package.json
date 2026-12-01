@@ -42,7 +42,7 @@
     "@polar-sh/typescript-config": "workspace:*",
     "@types/react": "^19.3.0",
     "@typescript/native": "catalog:",
-    "dotenv": "^16.6.1",
+    "dotenv": "^18.0.10",
     "react": "^19.3.0",
     "tsdown": "catalog:",
     "tsx": "^4.23.15",

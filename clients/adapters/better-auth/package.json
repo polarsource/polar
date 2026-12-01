@@ -63,7 +63,7 @@
     "@polar-sh/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
-    "better-auth": "^1.7.0",
+    "better-auth": "^1.7.27",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
@@ -71,7 +71,7 @@
   },
   "peerDependencies": {
     "@polar-sh/sdk": "^1.3.1",
-    "better-auth": "^1.7.0",
+    "better-auth": "^1.7.27",
     "zod": "^3.25.0 || ^4.0.0"
   },
   "dependencies": {

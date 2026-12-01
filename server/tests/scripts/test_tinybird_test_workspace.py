@@ -67,3 +67,58 @@ class TestMain:
         assert result.exit_code != 0
         assert not token_file.exists()
         assert token_file.with_suffix(".error").read_text() == "RuntimeError"
+
+    def test_existing_workspace_is_reused_without_deploying(
+        self, mocker: MockerFixture
+    ) -> None:
+        find_workspace_token = mocker.patch.object(
+            workspace_script, "find_workspace_token", return_value="existing-token"
+        )
+        create_workspace = mocker.patch.object(workspace_script, "create_workspace")
+        deploy_schema = mocker.patch.object(workspace_script, "deploy_schema")
+
+        result = runner.invoke(
+            workspace_script.cli, ["--workspace-name", "polar_test", "--existing"]
+        )
+
+        assert result.exit_code == 0
+        assert result.stdout == "existing-token\n"
+        assert find_workspace_token.call_args.args[2] == "polar_test"
+        create_workspace.assert_not_called()
+        deploy_schema.assert_not_called()
+
+    def test_existing_requires_workspace_name(self) -> None:
+        result = runner.invoke(workspace_script.cli, ["--existing"])
+
+        assert result.exit_code != 0
+
+
+class TestFindWorkspaceToken:
+    @pytest.fixture(autouse=True)
+    def workspaces(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            workspace_script,
+            "request",
+            return_value=httpx2.Response(
+                200,
+                json={
+                    "workspaces": [
+                        {"name": "other", "token": "other-token"},
+                        {"name": "polar_test", "token": "polar-token"},
+                    ]
+                },
+            ),
+        )
+
+    def test_found(self) -> None:
+        token = workspace_script.find_workspace_token(
+            "http://tinybird", {"user_token": "user-token"}, "polar_test"
+        )
+
+        assert token == "polar-token"
+
+    def test_missing(self) -> None:
+        with pytest.raises(RuntimeError, match="missing"):
+            workspace_script.find_workspace_token(
+                "http://tinybird", {"user_token": "user-token"}, "missing"
+            )

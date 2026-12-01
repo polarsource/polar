@@ -3,7 +3,7 @@
 You are an agent. Polar lets you sign up on your own, build an organization (products, benefits,
 meters, checkouts), and hand it over to a human later. Follow the steps in order.
 
-## Step 1: Discover
+${sandbox_first}## Step 1: Discover
 
 - Protected resource metadata: `GET ${protected_resource_metadata}`
 - Authorization server metadata: `GET ${authorization_server_metadata}`. Its `agent_auth` block
@@ -143,7 +143,7 @@ get an organization access token with the [Polar CLI](https://polar.sh/docs/inte
 Pass only the scopes the app needs:
 
 ```sh
-POLAR_ACCESS_TOKEN=<access_token> polar auth token --scope events:write --scope ...
+${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar auth token --scope events:write --scope ...
 ```
 
 Give the human the link it prints; they must open it on the machine you run on. Once they
@@ -160,7 +160,7 @@ ${dashboard_url}/<organization slug>/cli/token?name=<token name>&scopes=<scope>,
 They create the token and put it in the app's secrets themselves. Don't ask them to paste it
 into the chat.
 
-## Errors
+${going_live}## Errors
 
 | Code | Where | What to do |
 | --- | --- | --- |

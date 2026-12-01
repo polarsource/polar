@@ -11,16 +11,19 @@ The agent follows the instructions at [`polar.sh/auth.md`](https://polar.sh/auth
 Sign up for Polar following https://polar.sh/auth.md, then add a Pro plan and a checkout to this app.
 ```
 
+The agent starts in the [sandbox](/integrate/sandbox), where you test the integration with test cards. When you're ready to take real payments, it does the same in production.
+
 ```mermaid
 flowchart LR
-  A[Agent signs up] --> B[Builds organization]
-  B --> C[Asks for your email]
-  C --> D[You claim it]
-  D --> E[Agent acts as you]
+  A[Agent signs up in sandbox] --> B[Builds organization]
+  B --> C[You claim it]
+  C --> D[You test]
+  D --> E[Agent signs up in production]
+  E --> F[You claim it]
 ```
 
 <Visibility for="agents">
-  The flow: anonymous registration at the identity endpoint, a one-hour access token from the token endpoint with the JWT bearer grant, then a claim started with the user's email and polled at the token endpoint. Read https://polar.sh/auth.md for the exact requests, error codes and polling rules. It is the source of truth.
+  The flow: anonymous registration at the identity endpoint, a one-hour access token from the token endpoint with the JWT bearer grant, then a claim started with the user's email and polled at the token endpoint. Do it in the sandbox first (https://sandbox.polar.sh/auth.md), then again in production (https://polar.sh/auth.md) when the user wants to take real payments. Read https://polar.sh/auth.md for the exact requests, error codes and polling rules. It is the source of truth.
 </Visibility>
 
 ## How it works
@@ -38,7 +41,12 @@ flowchart LR
   <Step title="You claim it">
     You open the link, sign in or create an account with that email, and enter the code. The organization becomes yours.
   </Step>
+  <Step title="You go live">
+    When you've tested in the sandbox, the agent repeats these steps in production and you claim that organization too. See [Go live](#go-live).
+  </Step>
 </Steps>
+
+If you've already tested in the sandbox, or want to skip it, tell the agent to go straight to production.
 
 ## What the agent can do before you claim it
 
@@ -52,7 +60,7 @@ An agent can create **one** organization. Until you claim it, it can only set up
 | Checkout Sessions and Checkout Links | Webhook endpoints |
 | Read custom fields | Organization access tokens |
 
-The organization can't take payments until you claim it and pass the [account review](/merchant-of-record/account-reviews).
+In the sandbox, checkout works right away with test cards. In production, the organization can't take payments until you claim it and pass the [account review](/merchant-of-record/account-reviews).
 
 ## Claim the agent
 
@@ -78,11 +86,22 @@ The agent receives a new identity assertion and an access token for your account
 
 If the agent loses access, connect it another way: the [MCP server](/integrate/mcp) or the [Polar CLI](/integrate/cli/authentication).
 
+## Go live
+
+The sandbox and production are separate: agents, organizations, products, access tokens and accounts don't carry over. When you're ready to take real payments, ask the agent to go live. It:
+
+1. Signs up again in production and recreates the products, benefits and meters.
+2. Asks for your email and gives you a new link and code. Claim it with your production Polar account, the same way as in the sandbox.
+3. Switches the app to production credentials and the production API.
+
+Then complete the [account review](/merchant-of-record/account-reviews) so the organization can take payments.
+
 ## Learn more
 
 | Resource | Description |
 | --- | --- |
 | [`auth.md`](https://polar.sh/auth.md) | The exact requests, responses and error codes, written for agents |
+| [Sandbox](/integrate/sandbox) | Test without real money before going live |
 | [Build with agents](/agents/overview) | Other ways to connect an agent to Polar |
 | [Account reviews](/merchant-of-record/account-reviews) | What happens before the organization can take payments |
 | [Access tokens](/integrate/oat) | Give an agent access to one organization only |

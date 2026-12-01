@@ -8,6 +8,7 @@ from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 from sqlalchemy.orm import joinedload
 
+from polar.agent.auth_md import PRODUCTION_AUTH_MD, SANDBOX_AUTH_MD
 from polar.agent.identity_assertion import (
     IDENTITY_ASSERTION_TTL,
     decode_identity_assertion,
@@ -461,19 +462,33 @@ class TestAuthMd:
     @pytest.mark.parametrize(
         ("environment", "expected", "unexpected"),
         [
-            (Environment.sandbox, "This is Polar's sandbox", "account review"),
+            (
+                Environment.sandbox,
+                [
+                    "This is Polar's sandbox",
+                    "POLAR_ENVIRONMENT=sandbox POLAR_ACCESS_TOKEN=",
+                    "## Step 6: Go live",
+                    f"{PRODUCTION_AUTH_MD} from Step 1",
+                ],
+                ["account review", "Step 0", SANDBOX_AUTH_MD],
+            ),
             (
                 Environment.production,
-                "/dashboard/<organization slug>/finance/account",
-                "sandbox",
+                [
+                    "/dashboard/<organization slug>/finance/account",
+                    "## Step 0: Start in the sandbox",
+                    f"Follow {SANDBOX_AUTH_MD} now",
+                    "```sh\nPOLAR_ACCESS_TOKEN=",
+                ],
+                ["This is Polar's sandbox", "POLAR_ENVIRONMENT=sandbox", "Step 6"],
             ),
         ],
     )
-    async def test_payments_per_environment(
+    async def test_per_environment(
         self,
         environment: Environment,
-        expected: str,
-        unexpected: str,
+        expected: list[str],
+        unexpected: list[str],
         client: AsyncClient,
         mocker: MockerFixture,
     ) -> None:
@@ -481,5 +496,7 @@ class TestAuthMd:
 
         response = await client.get("/auth.md")
 
-        assert expected in response.text
-        assert unexpected not in response.text
+        for text in expected:
+            assert text in response.text
+        for text in unexpected:
+            assert text not in response.text

@@ -11,13 +11,15 @@ import { twMerge } from 'tailwind-merge'
 type Metadata = Record<string, string | number | boolean>
 type EventSource = schemas['EventSource']
 
-type ChipKind = 'time' | 'event' | 'customer' | 'source' | 'metadata'
+type ChipKind = 'time' | 'meter' | 'event' | 'customer' | 'source' | 'metadata'
 
 interface Chip {
   kind: ChipKind
   value: string
   token: string
-  edit: string
+  // What the input holds while the chip is edited. Without it, the chip can
+  // only be removed.
+  edit?: string
   remove?: () => void
 }
 
@@ -144,6 +146,8 @@ export const EventSearch = ({
   onEventTypesChange,
   selectedCustomerIds,
   onCustomerIdsChange,
+  meterName,
+  onClearMeter,
   source,
   onSourceChange,
   metadata,
@@ -161,6 +165,8 @@ export const EventSearch = ({
   onEventTypesChange: (names: string[] | null) => void
   selectedCustomerIds: string[]
   onCustomerIdsChange: (ids: string[] | null) => void
+  meterName?: string | null
+  onClearMeter?: () => void
   source: EventSource | null
   onSourceChange: (source: EventSource | null) => void
   metadata: Metadata
@@ -359,6 +365,16 @@ export const EventSearch = ({
           } satisfies Chip,
         ]
       : []),
+    ...(meterName
+      ? [
+          {
+            kind: 'meter',
+            value: meterName,
+            token: `meter:${meterName}`,
+            remove: onClearMeter,
+          } satisfies Chip,
+        ]
+      : []),
     ...selectedEventTypes.map(
       (name): Chip => ({
         kind: 'event',
@@ -410,6 +426,10 @@ export const EventSearch = ({
   )
 
   const startEditing = (chip: Chip) => {
+    if (chip.edit === undefined) {
+      chip.remove?.()
+      return
+    }
     setEditing(chip)
     setInput(chip.edit)
     setHighlighted(-1)
@@ -494,7 +514,9 @@ export const EventSearch = ({
         {visibleChips.map((chip) => (
           <Token
             key={chip.token}
-            onEdit={() => startEditing(chip)}
+            onEdit={
+              chip.edit === undefined ? undefined : () => startEditing(chip)
+            }
             onRemove={chip.remove}
           >
             {chip.token}

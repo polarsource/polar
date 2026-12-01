@@ -54,7 +54,9 @@ export const BenefitConfig = Schema.Union([
   Schema.Struct({
     ...benefitFields,
     type: Schema.Literal('custom'),
-    properties: Schema.Struct({ note: Schema.NullOr(Schema.String) }),
+    properties: Schema.Struct({
+      note: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    }),
   }),
 ])
 

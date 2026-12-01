@@ -1,0 +1,21 @@
+rust/crates/polar-postgres/tests/connect.rs
+  s_538e1dbeb9d4cb::t_787f4927cc3f56 3-56,59
+  s_538e1dbeb9d4cb::t_812b74e56c49be 1-2
+  s_538e1dbeb9d4cb::t_f01273466957a2 57-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e763d0918703da49fca7fa0273483633b122557",
+  "prompts": {},
+  "sessions": {
+    "s_538e1dbeb9d4cb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23120-c85d-79b1-acce-9e74db807e98",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

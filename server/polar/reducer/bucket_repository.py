@@ -1091,3 +1091,15 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .limit(1)
         )
         return bool((await self.session.execute(statement)).scalar_one_or_none())
+
+    async def has_usage(self, reducer: Reducer) -> bool:
+        statement = select(
+            select(ReducerBucket.id)
+            .where(
+                ReducerBucket.organization_id == reducer.organization_id,
+                ReducerBucket.reducer_id == reducer.id,
+                ReducerBucket.count > 0,
+            )
+            .exists()
+        )
+        return bool(await self.session.scalar(statement))

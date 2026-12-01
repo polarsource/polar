@@ -259,6 +259,15 @@ class ReducerService:
             reducer, customer, credit, bucket_size=REDUCER_BUCKET_SIZE
         )
 
+    async def has_usage(self, session: AsyncReadSession, meter: Meter) -> bool:
+        """Whether the meter's usage reducer aggregated events into buckets."""
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter.id, ReducerKind.usage
+        )
+        if reducer is None:
+            return False
+        return await ReducerBucketRepository.from_session(session).has_usage(reducer)
+
     async def bill(
         self,
         session: AsyncSession,

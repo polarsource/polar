@@ -312,7 +312,9 @@ class MeterService:
         repository = MeterRepository.from_session(session)
 
         errors: list[ValidationError] = []
-        if meter.last_billed_event is not None:
+        if meter.last_billed_event is not None or await reducer_service.has_usage(
+            session, meter
+        ):
             for sensitive_field in METER_LOCKED_FIELDS:
                 value = getattr(meter_update, sensitive_field)
                 if value is not MISSING:

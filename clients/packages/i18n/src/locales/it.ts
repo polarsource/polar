@@ -242,6 +242,8 @@ export default {
       failedDescription: "Riprova o contatta l'assistenza.",
       successTitle: 'Grazie per il tuo ordine!',
       successDescription: 'Ora hai accesso a {product}.',
+      completeInPayingApp:
+        "Completa l'autenticazione nell'app che hai usato per pagare.",
     },
     loading: {
       processingOrder: 'Elaborazione ordine...',

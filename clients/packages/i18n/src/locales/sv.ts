@@ -239,6 +239,8 @@ export default {
       failedDescription: 'Försök igen eller kontakta supporten.',
       successTitle: 'Tack för din order!',
       successDescription: 'Du har nu tillgång till {product}.',
+      completeInPayingApp:
+        'Slutför autentiseringen i appen som du använde för att betala.',
     },
     loading: {
       processingOrder: 'Behandlar beställning...',

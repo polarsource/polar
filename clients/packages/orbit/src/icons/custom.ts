@@ -11,3 +11,10 @@ export const Layer = createLucideIcon('layer', [
     },
   ],
 ])
+
+// Material's Short Text drawn as Lucide strokes: a line and a shorter one, for
+// an event in a log.
+export const ShortText = createLucideIcon('short-text', [
+  ['path', { d: 'M4 10h16', key: 'long' }],
+  ['path', { d: 'M4 14h10', key: 'short' }],
+])

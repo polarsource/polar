@@ -1,7 +1,7 @@
 import { api } from '@/utils/client'
 import { getQueryClient } from '@/utils/api/query'
 import { operations, schemas, unwrap } from '@polar-sh/client'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { defaultRetry } from './retry'
 
 export const useCustomerMeters = (
@@ -21,6 +21,36 @@ export const useCustomerMeters = (
           },
         }),
       ),
+    retry: defaultRetry,
+  })
+
+export const useInfiniteCustomerMeters = (
+  organizationId: string,
+  parameters?: Omit<
+    NonNullable<operations['customer_meters:list']['parameters']['query']>,
+    'organization_id' | 'page'
+  >,
+) =>
+  useInfiniteQuery({
+    queryKey: ['customer_meters', 'infinite', { organizationId, parameters }],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/v1/customer-meters/', {
+          params: {
+            query: {
+              organization_id: organizationId,
+              ...(parameters || {}),
+              page: pageParam,
+            },
+          },
+        }),
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      lastPageParam >= lastPage.pagination.max_page ||
+      lastPage.items.length === 0
+        ? null
+        : lastPageParam + 1,
     retry: defaultRetry,
   })
 

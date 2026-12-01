@@ -240,3 +240,29 @@ export const useUpdateMeter = (id: string) =>
       })
     },
   })
+
+export interface MeterLastEvent {
+  id: string
+  at: Date
+}
+
+// When each meter last received a matching event.
+export const useMetersActivity = (ids: string[]) =>
+  useQuery({
+    queryKey: ['meters', 'activity', { ids }],
+    queryFn: async () => {
+      const activity = await unwrap(
+        api.GET('/v1/meters/activity', { params: { query: { id: ids } } }),
+      )
+      return Object.fromEntries(
+        activity.map(({ meter_id, last_event_id, last_event_at }) => [
+          meter_id,
+          last_event_id && last_event_at
+            ? { id: last_event_id, at: new Date(last_event_at) }
+            : null,
+        ]),
+      ) as Record<string, MeterLastEvent | null>
+    },
+    retry: defaultRetry,
+    enabled: ids.length > 0,
+  })

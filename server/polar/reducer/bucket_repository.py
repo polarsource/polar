@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Uuid,
     and_,
+    any_,
     bindparam,
     case,
     cast,
@@ -954,9 +955,13 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
     ) -> int:
         """Marks the buckets not billed yet as billed by the order, and returns
         how many it marked."""
+        bucket_ids_parameter = bindparam("bucket_ids", bucket_ids, type_=ARRAY(Uuid()))
         result = await self.session.execute(
             update(ReducerBucket)
-            .where(ReducerBucket.id.in_(bucket_ids), ReducerBucket.billed_at.is_(None))
+            .where(
+                ReducerBucket.id == any_(bucket_ids_parameter),
+                ReducerBucket.billed_at.is_(None),
+            )
             .values(billed_at=billed_at, order_id=order_id, modified_at=billed_at)
             .returning(ReducerBucket.id)
         )

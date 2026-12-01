@@ -362,3 +362,17 @@ class TestIsCreditBilled:
             )
             is False
         )
+
+
+@pytest.mark.anyio
+class TestMarkIdsAsBilled:
+    async def test_more_ids_than_driver_arguments(self, session: AsyncSession) -> None:
+        repo = ReducerBucketRepository.from_session(session)
+
+        billed = await repo.mark_ids_as_billed(
+            [uuid.uuid4() for _ in range(32_765)],
+            uuid.uuid4(),
+            billed_at=BUCKET_END,
+        )
+
+        assert billed == 0

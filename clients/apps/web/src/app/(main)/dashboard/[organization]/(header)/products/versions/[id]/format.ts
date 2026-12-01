@@ -225,7 +225,7 @@ export const settingsGroups = (settings: Settings) => {
     },
     {
       title: 'Customer portal',
-      summary: countSummary(customer_portal, 'allowed'),
+      summary: countSummary(customer_portal, 'enabled'),
       fields: customer_portal,
     },
     {

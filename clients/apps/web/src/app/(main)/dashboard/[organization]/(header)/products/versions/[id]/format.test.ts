@@ -214,7 +214,7 @@ it('folds each settings group to a one-line summary', () => {
       'Subscriptions',
       'Schedule for next cycle · Benefits revoked after 7 days',
     ],
-    ['Customer portal', '3 of 6 allowed'],
+    ['Customer portal', '3 of 6 enabled'],
     ['Emails', '11 of 14 sent'],
   ])
   expect(settingsGroups(settings)[3].rows[0]).toEqual({

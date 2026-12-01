@@ -56,3 +56,11 @@ module "vercel" {
     { key = "MCP_OAUTH2_CLIENT_SECRET", value = var.mcp_oauth2_client_secret, target = ["production", "preview"], sensitive = true },
   ]
 }
+
+removed {
+  from = module.vercel_services
+
+  lifecycle {
+    destroy = false
+  }
+}

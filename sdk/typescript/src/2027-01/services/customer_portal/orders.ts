@@ -8,6 +8,7 @@ import type {
   CustomerOrderSortProperty,
   CustomerOrderUpdate,
   ListResourceCustomerOrder,
+  OrderStatus,
   ProductBillingType,
 } from "../../models";
 
@@ -39,6 +40,7 @@ export const listOrders = (client: ClientBase) => {
       product_billing_type?: ProductBillingType | ProductBillingType[] | null;
       subscription_id?: string | string[] | null;
       query?: string | null;
+      status?: OrderStatus | OrderStatus[] | null;
       page?: number;
       limit?: number;
       sorting?: CustomerOrderSortProperty[] | null;
@@ -51,6 +53,7 @@ export const listOrders = (client: ClientBase) => {
       product_billing_type: query?.product_billing_type,
       subscription_id: query?.subscription_id,
       query: query?.query,
+      status: query?.status,
       page: query?.page ?? 1,
       limit: query?.limit ?? 10,
       sorting: query?.sorting ?? ["-created_at"],
@@ -86,6 +89,7 @@ export const iterListOrders = (client: ClientBase) => {
       product_billing_type?: ProductBillingType | ProductBillingType[] | null;
       subscription_id?: string | string[] | null;
       query?: string | null;
+      status?: OrderStatus | OrderStatus[] | null;
       page?: number;
       limit?: number;
       sorting?: CustomerOrderSortProperty[] | null;

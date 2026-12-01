@@ -1,5 +1,12 @@
 # @polar-sh/config
 
+## 0.0.3
+
+### Patch Changes
+
+- 4a0f24f: Benefits can be custom benefits, with `custom('Priority support').note('Email support@acme.com')`. The note is shown to customers who have the benefit. `generateConfig` writes existing custom benefits with `custom()`.
+- f6f684e: Add `trialEndedReactivationPeriod` to `settings.subscriptions`: how long a customer can add a payment method after a trial ends without one, before the subscription is canceled. It takes the same options as `benefitRevocationGracePeriod`, like `'14 days'`, and defaults to 14 days.
+
 ## 0.0.2
 
 ### Patch Changes

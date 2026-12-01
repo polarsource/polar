@@ -18,6 +18,7 @@ from polar.benefit.strategies.base.schemas import (
     BENEFIT_DESCRIPTION_MAX_LENGTH,
     BENEFIT_DESCRIPTION_MIN_LENGTH,
 )
+from polar.benefit.strategies.custom.schemas import BenefitCustomCreateProperties
 from polar.benefit.strategies.slack_shared_channel.schemas import (
     BenefitSlackSharedChannelCreateProperties,
 )
@@ -58,6 +59,7 @@ from polar.models.custom_field import (
     CustomFieldTextProperties,
     CustomFieldType,
 )
+from polar.models.organization import DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD
 from polar.models.product import ProductVisibility
 from polar.models.product_price import ProductPriceAmountType
 from polar.organization.schemas import OrganizationID
@@ -178,6 +180,17 @@ class ConfigBenefitMeterCredit(ConfigBenefitBase):
     properties: ConfigBenefitMeterCreditProperties
 
 
+class ConfigBenefitCustomProperties(BenefitCustomCreateProperties):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConfigBenefitCustom(ConfigBenefitBase):
+    type: Literal[BenefitType.custom]
+    properties: ConfigBenefitCustomProperties = Field(
+        default_factory=ConfigBenefitCustomProperties
+    )
+
+
 class ConfigBenefitSlackSharedChannelProperties(
     BenefitSlackSharedChannelCreateProperties
 ):
@@ -198,7 +211,8 @@ class ConfigBenefitSlackSharedChannel(ConfigBenefitBase):
 ConfigBenefit = Annotated[
     ConfigBenefitFeatureFlag
     | ConfigBenefitMeterCredit
-    | ConfigBenefitSlackSharedChannel,
+    | ConfigBenefitSlackSharedChannel
+    | ConfigBenefitCustom,
     Discriminator("type"),
     SetSchemaReference("ConfigBenefit"),
 ]
@@ -207,6 +221,7 @@ CONFIG_BENEFIT_TYPES = (
     BenefitType.feature_flag,
     BenefitType.meter_credit,
     BenefitType.slack_shared_channel,
+    BenefitType.custom,
 )
 
 
@@ -521,6 +536,15 @@ class ConfigSettingsSubscriptions(Schema):
         description=(
             "Days to wait before revoking benefits while a failed payment is "
             "retried. Defaults to `0`."
+        ),
+    )
+    trial_ended_reactivation_period: int = Field(
+        default=DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD,
+        ge=0,
+        description=(
+            "Days a customer can add a payment method to reactivate a "
+            "subscription whose trial ended without one, before it's canceled. "
+            f"Defaults to `{DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD}`."
         ),
     )
     prevent_trial_abuse: bool = Field(
@@ -1028,10 +1052,24 @@ class ConfigBenefitSlackSharedChannelRead(_ConfigRead):
     properties: ConfigBenefitSlackSharedChannelPropertiesRead
 
 
+class ConfigBenefitCustomPropertiesRead(_ConfigRead):
+    note: str | None
+
+
+class ConfigBenefitCustomRead(_ConfigRead):
+    type: Literal[BenefitType.custom]
+    external_id: str
+    description: str
+    visibility: BenefitVisibility
+    metadata: MetadataOutputType
+    properties: ConfigBenefitCustomPropertiesRead
+
+
 ConfigBenefitRead = Annotated[
     ConfigBenefitFeatureFlagRead
     | ConfigBenefitMeterCreditRead
-    | ConfigBenefitSlackSharedChannelRead,
+    | ConfigBenefitSlackSharedChannelRead
+    | ConfigBenefitCustomRead,
     Discriminator("type"),
     SetSchemaReference("ConfigBenefitRead"),
 ]
@@ -1188,6 +1226,7 @@ class ConfigSettingsSubscriptionsRead(_ConfigRead):
     allow_multiple_subscriptions: bool
     proration_behavior: ProrationBehaviorSetting
     benefit_revocation_grace_period: int
+    trial_ended_reactivation_period: int
     prevent_trial_abuse: bool
 
 

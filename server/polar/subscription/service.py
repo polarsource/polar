@@ -823,6 +823,15 @@ class SubscriptionService:
                     "input": product_input,
                 }
             )
+        elif not product.is_current:
+            errors.append(
+                {
+                    "type": "value_error",
+                    "loc": ("body", product_loc),
+                    "msg": "Product is no longer sold. Use the current version.",
+                    "input": product_input,
+                }
+            )
         elif not product.is_recurring:
             errors.append(
                 {
@@ -2233,21 +2242,6 @@ class SubscriptionService:
                         "type": "value_error",
                         "loc": ("body", loc),
                         "msg": "Can't switch from a seat-based to a non-seat-based product.",
-                        "input": input_value,
-                    }
-                ]
-            )
-
-        # Unit → non-unit plan changes are not yet supported.
-        old_has_unit_prices = any(is_unit_price(p) for p in subscription.prices)
-        new_has_unit_prices = any(is_unit_price(p) for p in currency_prices)
-        if old_has_unit_prices and not new_has_unit_prices:
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "value_error",
-                        "loc": ("body", loc),
-                        "msg": "Can't switch from a unit-based to a non-unit-based product.",
                         "input": input_value,
                     }
                 ]

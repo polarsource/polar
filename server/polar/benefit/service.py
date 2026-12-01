@@ -346,10 +346,14 @@ class BenefitService:
         properties_update: BaseModel | MISSING = benefit_update.properties
         if properties_update is not MISSING:
             benefit_strategy = get_benefit_strategy(benefit.type, session, redis)
+            properties = properties_update.model_dump(mode="json", by_alias=True)
+            if (
+                benefit.type == BenefitType.downloadables
+                and "archived" not in properties_update.model_fields_set
+            ):
+                properties["archived"] = benefit.properties.get("archived", {})
             update_dict["properties"] = await benefit_strategy.validate_properties(
-                auth_subject,
-                benefit.organization,
-                properties_update.model_dump(mode="json", by_alias=True),
+                auth_subject, benefit.organization, properties
             )
 
         previous_properties = benefit.properties

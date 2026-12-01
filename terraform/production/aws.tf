@@ -14,9 +14,13 @@ module "secrets_kms" {
 module "jwks_signing_key" {
   source = "../modules/jwks_signing_key"
 
-  environment        = "production"
-  role_name          = module.secrets_kms.role_name
-  generations        = ["2026-09"]
+  environment = "production"
+  role_name   = module.secrets_kms.role_name
+  generations = {
+    "2026-09"     = { key_spec = "RSA_2048", can_sign = true }
+    "2026-12"     = { key_spec = "ECC_NIST_P256", can_sign = true }
+    "2026-12-rsa" = { key_spec = "RSA_3072", can_sign = false }
+  }
   current_generation = "2026-09"
 }
 
@@ -309,6 +313,18 @@ data "aws_iam_policy_document" "lambda_worker_deploy" {
       ) :
       "arn:aws:lambda:us-east-2:${data.aws_caller_identity.current.account_id}:function:${function_name}"
     ]
+  }
+
+  statement {
+    sid       = "UpdatePlanetScaleAuditLogCode"
+    actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunction"]
+    resources = [module.planetscale_audit_log.function_arn]
+  }
+
+  statement {
+    sid       = "UpdateRenderAuditLogCode"
+    actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunction"]
+    resources = [module.render_audit_log.function_arn]
   }
 }
 

@@ -207,8 +207,14 @@ def get_middleware(app: ASGIApp, redis: Redis) -> RateLimitMiddleware:
 def get_ip_middleware(app: ASGIApp, redis: Redis) -> RateLimitMiddleware:
     rules: dict[str, Sequence[Rule]] = {}
     if settings.ENV in {Environment.production, Environment.sandbox}:
-        # Allow shared IPs ten times the highest per-identity rate.
-        rules = {"^/v1": [Rule(second=1000, zone="ip")]}
+        rules = {
+            # Each hit creates a checkout. No `block_time`: it would block every path.
+            "^/(polar_cl_[^/]+|v1/checkout-links/[^/]+/redirect)$": [
+                Rule(minute=30, hour=300, zone="checkout-link-redirect")
+            ],
+            # Allow shared IPs ten times the highest per-identity rate.
+            "^/v1": [Rule(second=1000, zone="ip")],
+        }
     return RateLimitMiddleware(app, _authenticate_ip, RedisBackend(redis), rules)
 
 

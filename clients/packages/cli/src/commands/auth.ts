@@ -200,7 +200,10 @@ const selectionLines = (selection: Selection) => {
       return [
         ui.warning('Organization selection requires an interactive terminal'),
         ui.step(
-          `Run ${ui.command('polar auth list')} to see them, then ${ui.command(`${orgCommand} <id>`)} or pass ${ui.command('--org <id>')} on a command`,
+          `Run ${ui.command('polar auth list')} to see them, then ${ui.command(`${orgCommand} <slug or id>`)} once to use one for every command`,
+        ),
+        ui.step(
+          `${ui.command('--org <slug or id>')} on a command overrides it for that command only`,
         ),
         ui.blank,
       ]

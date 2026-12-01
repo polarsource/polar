@@ -19,9 +19,11 @@ from polar.account.service import account as account_service
 from polar.agent.repository import AgentRepository
 from polar.auth.models import AuthSubject, is_agent, is_user
 from polar.authz.service import get_accessible_org_ids
+from polar.catalog.service import catalog as catalog_service
 from polar.checkout_link.repository import CheckoutLinkRepository
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
+from polar.declarative_config.guard import DeclarativeConfigManaged
 from polar.enums import InvoiceNumbering, SubscriptionProrationBehavior
 from polar.exceptions import (
     PolarError,
@@ -633,6 +635,10 @@ class OrganizationService:
         update_schema: OrganizationUpdate,
     ) -> Organization:
         repository = OrganizationRepository.from_session(session)
+        config_settings = None
+        if organization.is_config_as_code_enabled:
+            await session.refresh(organization, with_for_update=True)
+            config_settings = catalog_service.get_settings(organization, None)
 
         if organization.onboarded_at is None:
             organization.onboarded_at = datetime.now(UTC)
@@ -730,6 +736,11 @@ class OrganizationService:
         previous_embed_hosts = organization.embed_hosts
 
         organization = await repository.update(organization, update_dict=update_dict)
+
+        if config_settings is not None and config_settings != (
+            catalog_service.get_settings(organization, None)
+        ):
+            raise DeclarativeConfigManaged()
 
         if organization.email != previous_email:
             await organization_email_service.track_change(session, organization)
@@ -1979,7 +1990,11 @@ class OrganizationService:
         return payout_account.stripe_id
 
     async def evaluate_website_risk(
-        self, session: AsyncSession, organization: Organization
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        *,
+        idempotency_key: str,
     ) -> None:
         # Gate the whole feature on the receiving side being configured.
         if not settings.STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET:
@@ -2000,7 +2015,9 @@ class OrganizationService:
             return
 
         try:
-            result = await stripe_service.create_website_risk_evaluation(website)
+            result = await stripe_service.create_website_risk_evaluation(
+                website, idempotency_key=idempotency_key
+            )
         except stripe_lib.InvalidRequestError as e:
             log.warning(
                 "organization.evaluate_website_risk.rejected",

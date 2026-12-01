@@ -1,5 +1,9 @@
 import { getServerSideAPI } from '@/utils/client/serverside'
-import { getOrganizationOrNotFound } from '@/utils/customerPortal'
+import { LISTABLE_CUSTOMER_ORDER_STATUSES } from '@/utils/order'
+import {
+  getOrganizationOrNotFound,
+  getPortalSignInURL,
+} from '@/utils/customerPortal'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { CustomerPortalPage } from '../CustomerPortalPage'
@@ -74,6 +78,7 @@ export default async function Page(props: {
     params: {
       query: {
         limit: 100,
+        status: LISTABLE_CUSTOMER_ORDER_STATUSES,
       },
     },
     cache: 'no-cache',
@@ -83,9 +88,7 @@ export default async function Page(props: {
   })
 
   if (response.status === 401) {
-    redirect(
-      `/${organization.slug}/portal/request?${new URLSearchParams(searchParams)}`,
-    )
+    redirect(getPortalSignInURL(organization.slug, 'orders', searchParams))
   }
 
   if (response.status === 403) {

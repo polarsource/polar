@@ -699,48 +699,42 @@ export const useCustomerCustomerMeters = (
     retry: defaultRetry,
   })
 
-export const useCustomerOrderConfirmPayment = (api: Client) =>
+export const useCustomerOrderUpdate = (api: Client) =>
   useMutation({
-    mutationFn: async (variables: {
-      orderId: string
-      confirmation_token_id?: string
-      payment_method_id?: string
-      payment_processor?: schemas['PaymentProcessor']
+    mutationFn: (variables: {
+      id: string
+      body: schemas['CustomerOrderUpdate']
     }) =>
-      api.POST('/v1/customer-portal/orders/{id}/confirm-payment', {
-        params: { path: { id: variables.orderId } },
-        body: {
-          ...(variables.confirmation_token_id && {
-            confirmation_token_id: variables.confirmation_token_id,
-          }),
-          ...(variables.payment_method_id && {
-            payment_method_id: variables.payment_method_id,
-          }),
-          payment_processor: variables.payment_processor || 'stripe',
-        } as schemas['CustomerOrderConfirmPayment'],
+      api.PATCH('/v1/customer-portal/orders/{id}', {
+        params: { path: { id: variables.id } },
+        body: variables.body,
       }),
-    onSuccess: async (result, variables) => {
-      if (result.error) {
-        return
-      }
-      // Invalidate order queries to refresh data
-      const queryClient = getQueryClient()
-      queryClient.invalidateQueries({
-        queryKey: ['customer_order', { id: variables.orderId }],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_orders'],
-      })
-    },
   })
 
-export const useCustomerOrderPaymentStatus = (api: Client) =>
+export const useCustomerOrderPay = (api: Client) =>
   useMutation({
-    mutationFn: async (variables: { orderId: string }) =>
-      api.GET('/v1/customer-portal/orders/{id}/payment-status', {
-        params: { path: { id: variables.orderId } },
+    mutationFn: (variables: {
+      id: string
+      body: schemas['CustomerOrderPay']
+    }) =>
+      api.PATCH('/v1/customer-portal/orders/{id}/pay', {
+        params: { path: { id: variables.id } },
+        body: variables.body,
       }),
   })
+
+export const invalidatePaidOrder = () => {
+  const queryClient = getQueryClient()
+  for (const queryKey of [
+    ['customer_order'],
+    ['customer_orders'],
+    ['customer-portal', 'customer'],
+    ['customer_subscriptions'],
+    ['customer_benefit_grants'],
+  ]) {
+    queryClient.invalidateQueries({ queryKey })
+  }
+}
 
 export const useCustomerSeats = (
   api: Client,

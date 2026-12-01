@@ -475,6 +475,59 @@ class TestGetLatestMeterReset:
 
 
 @pytest.mark.anyio
+class TestGetLatestMeterResetTimestampsByCustomerMeter:
+    async def test_latest_reset_of_each_customer_meter(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        customer_second = await create_customer(
+            save_fixture, organization=organization_second
+        )
+        customer_without_reset = await create_customer(
+            save_fixture, organization=organization, email="other@example.com"
+        )
+        meter_id, meter_second_id = uuid.uuid4(), uuid.uuid4()
+        now = utc_now()
+
+        for reset_customer, timestamp, reset_meter_id, name in [
+            (customer, now - timedelta(days=2), meter_id, SystemEvent.meter_reset),
+            (customer, now - timedelta(days=1), meter_id, SystemEvent.meter_reset),
+            (customer, now, meter_second_id, SystemEvent.meter_reset),
+            (customer, now, meter_id, SystemEvent.meter_credited),
+            (customer_second, now, meter_id, SystemEvent.meter_reset),
+        ]:
+            await _create_event(
+                save_fixture,
+                organization=reset_customer.organization,
+                ingested_at=timestamp,
+                source=EventSource.system,
+                name=name,
+                user_metadata={"meter_id": str(reset_meter_id)},
+                customer_id=reset_customer.id,
+            )
+
+        repository = EventRepository.from_session(session)
+        resets = await repository.get_latest_meter_reset_timestamps_by_customer_meter(
+            [
+                (customer, meter_id),
+                (customer, meter_second_id),
+                (customer_second, meter_id),
+                (customer_without_reset, meter_id),
+            ]
+        )
+
+        assert resets == {
+            (customer.id, str(meter_id)): now - timedelta(days=1),
+            (customer.id, str(meter_second_id)): now,
+            (customer_second.id, str(meter_id)): now,
+        }
+
+
+@pytest.mark.anyio
 class TestGetMetersMatchingCustomers:
     async def test_meters_with_the_same_constant_clause(
         self,

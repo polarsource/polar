@@ -43,6 +43,11 @@ const entries = [
   { section: 'meters', id: 'tool-calls', action: 'created' as const, diff: [] },
 ]
 
+const summarized = entries.map((entry) => ({
+  ...entry,
+  summary: ['+ tool-calls', 'events  all events', 'aggregation  count'],
+}))
+
 const warning = {
   severity: 'warning' as const,
   code: 'unknown_event',
@@ -61,6 +66,25 @@ const locked = {
 }
 
 const draft = { id: 'cat-draft', name: 'v1' }
+
+const renamed = [
+  {
+    section: 'meters',
+    id: 'tool-calls',
+    action: 'updated' as const,
+    diff: [{ field: 'name', before: 'Calls', after: 'Tool calls' }],
+  },
+]
+
+const newId = {
+  severity: 'warning' as const,
+  code: 'new_version_id',
+  path: 'meters.tool-calls',
+  message:
+    'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID reads the old meter. With API version 2027-01, use the external ID "tool-calls" instead of m-1.',
+  cause: 'name changed',
+  location: { line: 3, column: 23, length: 12 },
+}
 
 const run = async (
   result: PlanResult,
@@ -126,7 +150,7 @@ describe('polar config validate', () => {
     const { output, failed } = await run({ entries, issues: [warning] })
     expect(failed).toBe(false)
     expect(output).toMatch(
-      /Summary\n {2}╭─+╮\n *│ {2}Organization {2}Acme *│\n *│ {2}Environment {3}sandbox *│\n *│ {2}File {10}polar\.json *│\n *│ {2}Changes {7}0 to change, 1 to add, 0 unchanged *│\n *│ {2}Issues {8}1 warning *│\n {2}╰─+╯\n\n {2}Next\n {2}╭─+╮\n *│ {2}Run polar config draft to save it to the draft\. *│\n {2}╰─+╯\n$/,
+      /04 \/ Summary\n {2}╭─+╮\n *│ {2}Organization {2}Acme *│\n *│ {2}Environment {3}sandbox *│\n *│ {2}File {10}polar\.json *│\n *│ {2}Changes {7}0 to change, 1 to add, 0 unchanged *│\n *│ {2}Issues {8}1 warning *│\n {2}╰─+╯\n\n {2}05 \/ Next\n {2}╭─+╮\n *│ {2}Run polar config draft to save it to the draft\. *│\n {2}╰─+╯\n$/,
     )
     expect(output).toMatch(TREE)
     expect(output).toContain(
@@ -134,7 +158,7 @@ describe('polar config validate', () => {
     )
     expect(output).toContain('Issues        1 warning')
     expect(output).toMatch(
-      /^ {2}Preflight\n {2}╭─+╮\n {2}│ {2}Reading {4}polar\.json *│\n {2}│ {2}Found {6}1 meter *│\n {2}│ {2}Comparing {2}\d+ms *│\n {2}╰─+╯$/m,
+      /^ {2}01 \/ Preflight\n {2}╭─+╮\n {2}│ {2}Reading {4}polar\.json *│\n {2}│ {2}Found {6}1 meter *│\n {2}│ {2}Comparing {2}\d+ms *│\n {2}╰─+╯$/m,
     )
   })
 
@@ -231,7 +255,8 @@ describe('polar config validate', () => {
     )
     expect(JSON.parse(output)).toEqual({
       file: 'polar.json',
-      entries,
+      organization: acme,
+      entries: summarized,
       catalog: { before: null, name: 'v1' },
       issues: [],
       live: null,
@@ -250,6 +275,34 @@ describe('polar config validate', () => {
         conflicts: [],
       },
     })
+  })
+
+  test('adds the lines the terminal shows to each entry in the JSON', async () => {
+    const price = (amount: number) => [
+      { amount_type: 'fixed', price_currency: 'usd', price_amount: amount },
+    ]
+    const { output } = await run(
+      {
+        entries: [
+          {
+            section: 'products',
+            id: 'pro',
+            action: 'updated',
+            diff: [
+              { field: 'prices', before: price(900), after: price(1900) },
+              { field: 'name', before: 'Pro', after: 'Pro plan' },
+            ],
+          },
+        ],
+        issues: [],
+      },
+      ['--json'],
+    )
+    expect(JSON.parse(output).entries[0].summary).toEqual([
+      '~ pro',
+      'prices (USD)  $9 → $19',
+      'name  "Pro" → "Pro plan"',
+    ])
   })
 
   test('claims nothing about a draft it cannot compare', async () => {
@@ -286,7 +339,8 @@ describe('polar config validate', () => {
     expect(planned).toEqual([undefined])
     expect(JSON.parse(output)).toEqual({
       file: 'polar.json',
-      entries,
+      organization: acme,
+      entries: summarized,
       issues: [],
     })
   })
@@ -304,6 +358,23 @@ describe('polar config validate', () => {
     expect(output).toContain(
       'Fix the error above, then run polar config validate again.',
     )
+  })
+
+  test('leaves new IDs out of the human output', async () => {
+    const withNewId = await run({ entries: renamed, issues: [newId] })
+    const without = await run({ entries: renamed, issues: [] })
+    expect(withNewId.failed).toBe(false)
+    expect(withNewId.output.replace(/\d+ms/, '')).toBe(
+      without.output.replace(/\d+ms/, ''),
+    )
+    expect(withNewId.output).toContain('Issues        none')
+  })
+
+  test('keeps every new ID issue in --json', async () => {
+    const { output } = await run({ entries: renamed, issues: [newId] }, [
+      '--json',
+    ])
+    expect(JSON.parse(output).issues).toEqual([newId])
   })
 
   test('skips --pr-comment outside a pull request', async () => {

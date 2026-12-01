@@ -190,7 +190,7 @@ def _default_headers(
     headers = {
         "Polar-Version": version,
         "Authorization": f"Bearer {access_token}",
-        "User-Agent": "polar-sdk-python/1.3.3",
+        "User-Agent": "polar-sdk-python/1.4.0",
     }
     if organization_id is not None:
         headers["Polar-Organization"] = organization_id
@@ -338,7 +338,6 @@ class _DefaultEventQueue(enum.Enum):
 
 class OutpostOptions(typing.TypedDict):
     redis: "str | Redis"
-    telemetry: typing.NotRequired[bool]
     snapshot_timeout: typing.NotRequired[float]
 
 

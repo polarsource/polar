@@ -736,6 +736,13 @@
                             ]
                           },
                           {
+                            "group": "Disputes",
+                            "pages": [
+                              "webhook dispute.created",
+                              "webhook dispute.updated"
+                            ]
+                          },
+                          {
                             "group": "Benefit Grants",
                             "pages": [
                               "webhook benefit_grant.created",
@@ -1251,6 +1258,13 @@
                             "pages": [
                               "webhook refund.created",
                               "webhook refund.updated"
+                            ]
+                          },
+                          {
+                            "group": "Disputes",
+                            "pages": [
+                              "webhook dispute.created",
+                              "webhook dispute.updated"
                             ]
                           },
                           {
@@ -1776,6 +1790,13 @@
                             "pages": [
                               "webhook refund.created",
                               "webhook refund.updated"
+                            ]
+                          },
+                          {
+                            "group": "Disputes",
+                            "pages": [
+                              "webhook dispute.created",
+                              "webhook dispute.updated"
                             ]
                           },
                           {

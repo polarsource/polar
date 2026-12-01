@@ -36,6 +36,18 @@ variable "planetscale_metrics_token" {
   sensitive   = true
 }
 
+variable "planetscale_audit_log_token" {
+  description = "PlanetScale service token with read_audit_logs."
+  type        = string
+  sensitive   = true
+}
+
+variable "render_audit_log_api_key" {
+  description = "Render API key with read access to the workspace audit log."
+  type        = string
+  sensitive   = true
+}
+
 variable "ghcr_auth_token" {
   description = "GitHub Container Registry auth token (Personal Access Token with read:packages scope)"
   type        = string

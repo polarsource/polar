@@ -2555,6 +2555,11 @@ export interface paths {
      *     before the response returns. On failure (decline, missing payment method,
      *     SCA challenge), the order stays in `draft` and a 4xx error is returned.
      *
+     *     If the charge requires customer authentication (`PaymentActionRequired`),
+     *     send the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`
+     *     (`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in
+     *     the customer portal.
+     *
      *     The request fails with 412 if the order is not in `draft` status.
      *
      *     **Scopes**: `orders:write`
@@ -8102,6 +8107,50 @@ export interface webhooks {
      *     **Discord & Slack support:** Full
      */
     post: operations['_endpointrefund_updated_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  'dispute.created': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * dispute_created
+     * @description Sent when a dispute is opened on a payment.
+     *
+     *     **Discord & Slack support:** Basic
+     */
+    post: operations['_endpointdispute_created_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  'dispute.updated': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * dispute_updated
+     * @description Sent when the status of a dispute changes.
+     *
+     *     **Discord & Slack support:** Basic
+     */
+    post: operations['_endpointdispute_updated_post']
     delete?: never
     options?: never
     head?: never
@@ -17313,6 +17362,7 @@ export interface components {
       | components['schemas']['ConfigBenefitFeatureFlag']
       | components['schemas']['ConfigBenefitMeterCredit']
       | components['schemas']['ConfigBenefitSlackSharedChannel']
+      | components['schemas']['ConfigBenefitCustom']
     /** ConfigBenefitConflict */
     ConfigBenefitConflict: {
       /**
@@ -17323,6 +17373,78 @@ export interface components {
       error: 'ConfigBenefitConflict'
       /** Detail */
       detail: string
+    }
+    /** ConfigBenefitCustom */
+    ConfigBenefitCustom: {
+      /**
+       * Metadata
+       * @description Key-value object allowing you to store additional information.
+       *
+       *     The key must be a string with a maximum length of **40 characters**.
+       *     The value must be either:
+       *
+       *     * A string with a maximum length of **500 characters**
+       *     * An integer
+       *     * A floating-point number
+       *     * A boolean
+       *
+       *     You can store up to **50 key-value pairs**.
+       */
+      metadata?: {
+        [key: string]: string | number | boolean
+      }
+      /**
+       * Deprecated
+       * @description Keeps the resource for customers who still use it, but active products and benefits can't reference it. Leaving it empty is the same as `false`.
+       * @default false
+       */
+      deprecated: boolean | null
+      /**
+       * External Id
+       * @description Your identifier for the benefit, used to match it.
+       */
+      external_id: string
+      /**
+       * Description
+       * @description The description of the benefit. Will be displayed on products having this benefit.
+       */
+      description: string
+      /**
+       * @description The visibility of the benefit.
+       * @default public
+       */
+      visibility: components['schemas']['BenefitVisibility']
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'custom'
+      properties?: components['schemas']['ConfigBenefitCustomProperties']
+    }
+    /** ConfigBenefitCustomProperties */
+    ConfigBenefitCustomProperties: {
+      /** Note */
+      note?: (string | null) | null
+    }
+    /** ConfigBenefitCustomPropertiesRead */
+    ConfigBenefitCustomPropertiesRead: {
+      /** Note */
+      note: string | null
+    }
+    /** ConfigBenefitCustomRead */
+    ConfigBenefitCustomRead: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'custom'
+      /** External Id */
+      external_id: string
+      /** Description */
+      description: string
+      visibility: components['schemas']['BenefitVisibility']
+      metadata: components['schemas']['MetadataOutputType']
+      properties: components['schemas']['ConfigBenefitCustomPropertiesRead']
     }
     /** ConfigBenefitFeatureFlag */
     ConfigBenefitFeatureFlag: {
@@ -17478,6 +17600,7 @@ export interface components {
       | components['schemas']['ConfigBenefitFeatureFlagRead']
       | components['schemas']['ConfigBenefitMeterCreditRead']
       | components['schemas']['ConfigBenefitSlackSharedChannelRead']
+      | components['schemas']['ConfigBenefitCustomRead']
     /** ConfigBenefitSlackSharedChannel */
     ConfigBenefitSlackSharedChannel: {
       /**
@@ -18889,6 +19012,12 @@ export interface components {
        */
       benefit_revocation_grace_period: number
       /**
+       * Trial Ended Reactivation Period
+       * @description Days a customer can add a payment method to reactivate a subscription whose trial ended without one, before it's canceled. Defaults to `14`.
+       * @default 14
+       */
+      trial_ended_reactivation_period: number
+      /**
        * Prevent Trial Abuse
        * @description Whether a customer who already had a trial is refused another one. Defaults to `false`.
        * @default false
@@ -18905,6 +19034,8 @@ export interface components {
         | 'auto'
       /** Benefit Revocation Grace Period */
       benefit_revocation_grace_period: number
+      /** Trial Ended Reactivation Period */
+      trial_ended_reactivation_period: number
       /** Prevent Trial Abuse */
       prevent_trial_abuse: boolean
     }
@@ -18954,6 +19085,17 @@ export interface components {
       type: components['schemas']['TierType']
       /** Tiers */
       tiers: components['schemas']['ConfigTierRead'][]
+    }
+    /** ConfigTooManyResources */
+    ConfigTooManyResources: {
+      /**
+       * Error
+       * @example ConfigTooManyResources
+       * @constant
+       */
+      error: 'ConfigTooManyResources'
+      /** Detail */
+      detail: string
     }
     /** ConfigUnsupportedResources */
     ConfigUnsupportedResources: {
@@ -21725,6 +21867,8 @@ export interface components {
        * @example 720
        */
       tax_amount: number
+      /** @description Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated. */
+      tax_behavior: components['schemas']['TaxBehavior'] | null
       /**
        * Total Amount
        * @description Amount in cents, after discounts and taxes.
@@ -21767,6 +21911,8 @@ export interface components {
        */
       billing_name: string | null
       billing_address: components['schemas']['Address'] | null
+      /** Tax Id */
+      tax_id: [string, components['schemas']['TaxIDFormat']] | null
       /**
        * Invoice Number
        * @description The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize.
@@ -21810,8 +21956,6 @@ export interface components {
        * @description When the next automatic payment retry is scheduled. `null` if the order is not in dunning or all retries have been exhausted.
        */
       next_payment_attempt_at?: string | null
-      /** Tax Id */
-      tax_id: [string, components['schemas']['TaxIDFormat']] | null
       product: components['schemas']['CustomerOrderProduct'] | null
       subscription: components['schemas']['CustomerOrderSubscription'] | null
       /**
@@ -30554,6 +30698,12 @@ export interface components {
        */
       response_types: 'code'[]
       /**
+       * Id Token Signed Response Alg
+       * @description Signing algorithm for ID tokens.
+       * @enum {string}
+       */
+      id_token_signed_response_alg: 'RS256' | 'ES256'
+      /**
        * Scope
        * @default openid profile email user:read user:write organizations:read organizations:write custom_fields:read custom_fields:write discounts:read discounts:write checkout_links:read checkout_links:write checkouts:read checkouts:write transactions:read transactions:write payouts:read payouts:write products:read products:write benefits:read benefits:write events:read events:write meters:read meters:write files:read files:write subscriptions:read subscriptions:write customers:read customers:write members:read members:write wallets:read wallets:write disputes:read disputes:write customer_meters:read customer_sessions:write member_sessions:write customer_seats:read customer_seats:write orders:read orders:write refunds:read refunds:write payments:read metrics:read metrics:write webhooks:read webhooks:write license_keys:read license_keys:write customer_portal:read customer_portal:write notifications:read notifications:write notification_recipients:read notification_recipients:write
        */
@@ -30618,6 +30768,12 @@ export interface components {
        */
       response_types: 'code'[]
       /**
+       * Id Token Signed Response Alg
+       * @description Signing algorithm for ID tokens. Defaults to RS256.
+       * @enum {string}
+       */
+      id_token_signed_response_alg?: 'RS256' | 'ES256'
+      /**
        * Scope
        * @default openid profile email user:read user:write organizations:read organizations:write custom_fields:read custom_fields:write discounts:read discounts:write checkout_links:read checkout_links:write checkouts:read checkouts:write transactions:read transactions:write payouts:read payouts:write products:read products:write benefits:read benefits:write events:read events:write meters:read meters:write files:read files:write subscriptions:read subscriptions:write customers:read customers:write members:read members:write wallets:read wallets:write disputes:read disputes:write customer_meters:read customer_sessions:write member_sessions:write customer_seats:read customer_seats:write orders:read orders:write refunds:read refunds:write payments:read metrics:read metrics:write webhooks:read webhooks:write license_keys:read license_keys:write customer_portal:read customer_portal:write notifications:read notifications:write notification_recipients:read notification_recipients:write
        */
@@ -30663,6 +30819,12 @@ export interface components {
        *     ]
        */
       response_types: 'code'[]
+      /**
+       * Id Token Signed Response Alg
+       * @description Signing algorithm for ID tokens. Defaults to RS256.
+       * @enum {string}
+       */
+      id_token_signed_response_alg?: 'RS256' | 'ES256'
       /**
        * Scope
        * @default openid profile email user:read user:write organizations:read organizations:write custom_fields:read custom_fields:write discounts:read discounts:write checkout_links:read checkout_links:write checkouts:read checkouts:write transactions:read transactions:write payouts:read payouts:write products:read products:write benefits:read benefits:write events:read events:write meters:read meters:write files:read files:write subscriptions:read subscriptions:write customers:read customers:write members:read members:write wallets:read wallets:write disputes:read disputes:write customer_meters:read customer_sessions:write member_sessions:write customer_seats:read customer_seats:write orders:read orders:write refunds:read refunds:write payments:read metrics:read metrics:write webhooks:read webhooks:write license_keys:read license_keys:write customer_portal:read customer_portal:write notifications:read notifications:write notification_recipients:read notification_recipients:write
@@ -30884,6 +31046,8 @@ export interface components {
        * @example 720
        */
       tax_amount: number
+      /** @description Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated. */
+      tax_behavior: components['schemas']['TaxBehavior'] | null
       /**
        * Total Amount
        * @description Amount in cents, after discounts and taxes.
@@ -30926,6 +31090,8 @@ export interface components {
        */
       billing_name: string | null
       billing_address: components['schemas']['Address'] | null
+      /** Tax Id */
+      tax_id: [string, components['schemas']['TaxIDFormat']] | null
       /**
        * Invoice Number
        * @description The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize.
@@ -44715,6 +44881,64 @@ export interface components {
       data: components['schemas']['Discount']
     }
     /**
+     * WebhookDisputeCreatedPayload
+     * @description Sent when a dispute is opened on a payment.
+     *
+     *     **Discord & Slack support:** Basic
+     */
+    WebhookDisputeCreatedPayload: {
+      /**
+       * Event Id
+       * Format: uuid
+       * @description The ID of the event. Use it to discard duplicate deliveries.
+       */
+      event_id?: string
+      /**
+       * Type
+       * @example dispute.created
+       * @constant
+       */
+      type: 'dispute.created'
+      /**
+       * Timestamp
+       * Format: date-time
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      timestamp: string
+      /** Api Version */
+      api_version: string
+      data: components['schemas']['Dispute']
+    }
+    /**
+     * WebhookDisputeUpdatedPayload
+     * @description Sent when the status of a dispute changes.
+     *
+     *     **Discord & Slack support:** Basic
+     */
+    WebhookDisputeUpdatedPayload: {
+      /**
+       * Event Id
+       * Format: uuid
+       * @description The ID of the event. Use it to discard duplicate deliveries.
+       */
+      event_id?: string
+      /**
+       * Type
+       * @example dispute.updated
+       * @constant
+       */
+      type: 'dispute.updated'
+      /**
+       * Timestamp
+       * Format: date-time
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      timestamp: string
+      /** Api Version */
+      api_version: string
+      data: components['schemas']['Dispute']
+    }
+    /**
      * WebhookEndpoint
      * @description A webhook endpoint.
      */
@@ -44967,6 +45191,8 @@ export interface components {
       | 'subscription.migrated'
       | 'refund.created'
       | 'refund.updated'
+      | 'dispute.created'
+      | 'dispute.updated'
       | 'product.created'
       | 'product.updated'
       | 'discount.created'
@@ -50453,6 +50679,11 @@ export interface operations {
         subscription_id?: string | string[] | null
         /** @description Search by product or organization name. */
         query?: string | null
+        /** @description Filter by order status. */
+        status?:
+          | components['schemas']['OrderStatus']
+          | components['schemas']['OrderStatus'][]
+          | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -67730,13 +67961,15 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description Config as code isn't enabled and config can't manage some of the organization's benefits or products. */
+      /** @description Config as code isn't enabled and config can't manage some of the organization's benefits or products, or a section has more resources than a config holds. */
       409: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['ConfigUnsupportedResources']
+          'application/json':
+            | components['schemas']['ConfigUnsupportedResources']
+            | components['schemas']['ConfigTooManyResources']
         }
       }
       /** @description Validation Error */
@@ -67779,7 +68012,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, a section has more resources than a config holds, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -67787,6 +68020,7 @@ export interface operations {
         content: {
           'application/json':
             | components['schemas']['ConfigUnsupportedResources']
+            | components['schemas']['ConfigTooManyResources']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
             | components['schemas']['ConfigProductConflict']
@@ -68844,6 +69078,15 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['Configuration']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
         }
       }
     }
@@ -69925,6 +70168,72 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['WebhookRefundUpdatedPayload']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  _endpointdispute_created_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WebhookDisputeCreatedPayload']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  _endpointdispute_updated_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WebhookDisputeUpdatedPayload']
       }
     }
     responses: {
@@ -75970,6 +76279,12 @@ export const checkoutStatusValues: ReadonlyArray<
 export const configActionValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['ConfigAction']
 > = ['created', 'updated', 'unchanged']
+export const configBenefitCustomTypeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['ConfigBenefitCustom']['type']
+> = ['custom']
+export const configBenefitCustomReadTypeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['ConfigBenefitCustomRead']['type']
+> = ['custom']
 export const configBenefitFeatureFlagTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['ConfigBenefitFeatureFlag']['type']
 > = ['feature_flag']
@@ -77042,18 +77357,27 @@ export const oAuth2ClientToken_endpoint_auth_methodValues: ReadonlyArray<
 export const oAuth2ClientGrant_typesValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2Client']['grant_types']
 > = ['authorization_code', 'refresh_token']
+export const oAuth2ClientId_token_signed_response_algValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OAuth2Client']['id_token_signed_response_alg']
+> = ['RS256', 'ES256']
 export const oAuth2ClientConfigurationToken_endpoint_auth_methodValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfiguration']['token_endpoint_auth_method']
 > = ['client_secret_basic', 'client_secret_post', 'none']
 export const oAuth2ClientConfigurationGrant_typesValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfiguration']['grant_types']
 > = ['authorization_code', 'refresh_token']
+export const oAuth2ClientConfigurationId_token_signed_response_algValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfiguration']['id_token_signed_response_alg']
+> = ['RS256', 'ES256']
 export const oAuth2ClientConfigurationUpdateToken_endpoint_auth_methodValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfigurationUpdate']['token_endpoint_auth_method']
 > = ['client_secret_basic', 'client_secret_post', 'none']
 export const oAuth2ClientConfigurationUpdateGrant_typesValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfigurationUpdate']['grant_types']
 > = ['authorization_code', 'refresh_token']
+export const oAuth2ClientConfigurationUpdateId_token_signed_response_algValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OAuth2ClientConfigurationUpdate']['id_token_signed_response_alg']
+> = ['RS256', 'ES256']
 export const oAuthPlatformValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuthPlatform']
 > = ['github', 'github_repository_benefit', 'google', 'apple']
@@ -79716,6 +80040,8 @@ export const webhookEventTypeValues: ReadonlyArray<
   'subscription.migrated',
   'refund.created',
   'refund.updated',
+  'dispute.created',
+  'dispute.updated',
   'product.created',
   'product.updated',
   'discount.created',

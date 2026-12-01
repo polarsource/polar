@@ -24,6 +24,7 @@ describe('formatErrors', () => {
     [['polar'], 'login', 'auth login'],
     [['polar'], 'whoami', 'auth whoami'],
     [['polar', 'auth'], 'status', 'auth whoami'],
+    [['polar', 'events'], 'list', 'events list_names'],
     [['polar', 'webhooks'], 'list', 'webhooks list_webhook_endpoints'],
     [['polar', 'webhooks'], 'listen', 'webhook listen'],
   ])('suggests the real command for %j %s', (parent, subcommand, intended) => {

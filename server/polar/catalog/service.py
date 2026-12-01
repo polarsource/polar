@@ -154,6 +154,7 @@ SUBSCRIPTION_SETTINGS = (
     "allow_multiple_subscriptions",
     "proration_behavior",
     "benefit_revocation_grace_period",
+    "trial_ended_reactivation_period",
     "prevent_trial_abuse",
 )
 PORTAL_SETTINGS = {
@@ -1136,7 +1137,8 @@ class CatalogService:
         members: CatalogMembers,
     ) -> Sequence[tuple[Product, Product]]:
         """Stop selling the live rows the next catalog replaces or leaves out.
-        Return the replaced products with their replacement.
+        Return the replaced products with their replacement, and take the
+        products it leaves out off checkout links, as archiving does.
 
         Send `product.updated` and `benefit.updated` for the rows this retires.
         Apply already retired, and announced, the rows it replaced."""
@@ -1158,6 +1160,10 @@ class CatalogService:
                 await product_service.notify_retired(session, member.product)
             if product is not None:
                 replaced.append((member.product, product))
+            else:
+                await CheckoutLinkRepository.from_session(session).archive_product(
+                    member.product_id
+                )
         benefit_repository = BenefitRepository.from_session(session)
         for external_id, benefit in (
             await self.get_catalog_benefits(session, organization, live)

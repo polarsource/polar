@@ -21,6 +21,7 @@
     "polar-cli/no-process-env": "error",
     "polar-cli/no-yes-flag": "error",
     "polar-cli/schemas-are-pure": "error",
+    "polar-cli/section-helpers": "error",
     "polar-cli/service-facade": "error",
     "polar-cli/service-boundaries": "error",
     "polar-cli/shared-flags": "error",

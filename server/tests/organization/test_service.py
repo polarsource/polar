@@ -9,12 +9,14 @@ from sqlalchemy import update
 
 from polar.auth.models import AuthSubject
 from polar.config import settings
+from polar.declarative_config.guard import DeclarativeConfigManaged
 from polar.dispute.dispute_case import dispute_case as dispute_case_service
 from polar.enums import (
     InvoiceNumbering,
     PayoutAccountType,
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
+    TaxBehaviorOption,
 )
 from polar.exceptions import PolarRequestValidationError
 from polar.integrations.stripe.account_risk import (
@@ -924,6 +926,43 @@ class TestUpdateWebsite:
             if call.args and call.args[0] == "organization.sync_payout_account_website"
         ]
         assert sync_calls == []
+
+
+@pytest.mark.anyio
+class TestUpdateConfigAsCode:
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_managed_setting_changed(
+        self, session: AsyncSession, organization: Organization
+    ) -> None:
+        tax_behavior = (
+            TaxBehaviorOption.inclusive
+            if organization.default_tax_behavior != TaxBehaviorOption.inclusive
+            else TaxBehaviorOption.exclusive
+        )
+        with pytest.raises(DeclarativeConfigManaged):
+            await organization_service.update(
+                session,
+                organization,
+                OrganizationUpdate(default_tax_behavior=tax_behavior),
+            )
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_managed_settings_unchanged(
+        self, session: AsyncSession, organization: Organization
+    ) -> None:
+        result = await organization_service.update(
+            session,
+            organization,
+            OrganizationUpdate(
+                name="Renamed",
+                subscription_settings=organization.subscription_settings,
+                default_tax_behavior=organization.default_tax_behavior,
+            ),
+        )
+
+        assert result.name == "Renamed"
 
 
 @pytest.mark.anyio

@@ -50,6 +50,8 @@ class WebhookEventType(StrEnum):
     subscription_migrated = "subscription.migrated"
     refund_created = "refund.created"
     refund_updated = "refund.updated"
+    dispute_created = "dispute.created"
+    dispute_updated = "dispute.updated"
     product_created = "product.created"
     product_updated = "product.updated"
     discount_created = "discount.created"

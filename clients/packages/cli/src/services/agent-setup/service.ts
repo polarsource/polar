@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { Context, Effect, FileSystem, Layer } from 'effect'
+import { Context, Effect, Fiber, FileSystem, Layer, Option } from 'effect'
 import { HttpClient } from 'effect/http'
 import type { ChildProcessSpawner } from 'effect/process'
 import type {
@@ -20,6 +20,7 @@ import {
   codex,
   detectPlugin,
   installPlugin,
+  latestVersion,
 } from '@/services/agent-setup/plugins'
 import {
   checkSkills,
@@ -41,9 +42,10 @@ export class AgentSetup extends Context.Service<
     readonly detect: (
       clients: ReadonlyArray<Client>,
     ) => Effect.Effect<ReadonlyArray<ClientStatus>>
+    readonly settle: (status: ClientStatus) => Effect.Effect<ClientStatus>
     readonly setUp: (
       status: ClientStatus,
-    ) => Effect.Effect<void, AgentSetupError>
+    ) => Effect.Effect<string | undefined, AgentSetupError>
     readonly skills: (
       scope: SkillScope,
     ) => Effect.Effect<SkillsStatus, AgentSetupError>
@@ -57,6 +59,8 @@ const plugins: Partial<Record<Client, PluginClient>> = {
   'claude-code': claude,
   codex,
 }
+
+const PATIENCE = '15 seconds'
 
 export const layer = Layer.effect(
   AgentSetup,
@@ -85,13 +89,34 @@ export const layer = Layer.effect(
         Effect.provideContext(services),
       )
 
+    const scope = yield* Effect.scope
+    const slow = new Map<Client, Fiber.Fiber<ClientStatus>>()
+
+    const detectPluginClient = (plugin: PluginClient) =>
+      Effect.gen(function* () {
+        const fiber = yield* detectPlugin(
+          plugin,
+          exec,
+          Bun.which(plugin.binary),
+          latestVersion(plugin).pipe(Effect.provideContext(services)),
+        ).pipe(Effect.provideContext(services), Effect.forkIn(scope))
+        const status = yield* Fiber.join(fiber).pipe(
+          Effect.timeoutOption(PATIENCE),
+        )
+        if (Option.isSome(status)) return status.value
+        slow.set(plugin.client, fiber)
+        return {
+          client: plugin.client,
+          name: plugin.name,
+          detected: true,
+          installed: false,
+          pending: true,
+        } satisfies ClientStatus
+      })
+
     const detectClient = (client: Client) => {
       const plugin = plugins[client]
-      if (plugin) {
-        return detectPlugin(plugin, exec, Bun.which(plugin.binary)).pipe(
-          Effect.provideContext(services),
-        )
-      }
+      if (plugin) return detectPluginClient(plugin)
       return detectCursor(
         paths.home,
         Bun.which('cursor'),
@@ -106,6 +131,10 @@ export const layer = Layer.effect(
       callingAgent: detectCallingAgent(env),
       detect: (clients) =>
         Effect.forEach(clients, detectClient, { concurrency: 'unbounded' }),
+      settle: (status) => {
+        const fiber = slow.get(status.client)
+        return fiber ? Fiber.join(fiber) : Effect.succeed(status)
+      },
       setUp: (status) => {
         const plugin = plugins[status.client]
         if (plugin) {
@@ -116,7 +145,7 @@ export const layer = Layer.effect(
         return configureCursorMcp(paths.home).pipe(
           Effect.andThen(installSkillsAt(cursorSkills)),
           Effect.provideContext(services),
-          Effect.asVoid,
+          Effect.as(undefined),
         )
       },
       skills: (scope) =>

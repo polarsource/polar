@@ -1,14 +1,16 @@
 import { Effect, Schema, SchemaGetter } from 'effect'
+import { HttpClient, HttpClientResponse } from 'effect/http'
 import type { ChildProcessSpawner } from 'effect/process'
 import {
   AgentSetupError,
   type Client,
   type ClientStatus,
 } from '@/schemas/AgentSetup'
-import type { Exec } from '@/services/updater'
-import { TOOLKIT_REPOSITORY } from '@/services/agent-setup/skills'
+import type { Exec, ExecTimeoutError } from '@/services/updater'
+import { TOOLKIT_REPOSITORY, fileUrl } from '@/services/agent-setup/skills'
 
-const LIST_TIMEOUT = 15_000
+const LIST_TIMEOUT = 5 * 60_000
+const FETCH_TIMEOUT = 15_000
 const INSTALL_TIMEOUT = 3 * 60_000
 
 const Plugins = Schema.Array(
@@ -43,6 +45,8 @@ export interface PluginClient {
   readonly binary: string
   readonly plugin: string
   readonly marketplace?: string
+  readonly manifest?: string
+  readonly login?: string
   readonly plugins: Schema.Codec<typeof Plugins.Type, unknown>
   readonly install: (installed: boolean) => 'install' | 'update' | 'add'
 }
@@ -53,6 +57,7 @@ export const claude: PluginClient = {
   binary: 'claude',
   plugin: 'polar@polar',
   marketplace: 'polar',
+  manifest: '.claude-plugin/plugin.json',
   plugins: Plugins,
   install: (installed) => (installed ? 'update' : 'install'),
 }
@@ -62,6 +67,7 @@ export const codex: PluginClient = {
   name: 'Codex',
   binary: 'codex',
   plugin: 'polar@openai-curated-remote',
+  login: 'codex login',
   plugins: CodexPlugins,
   install: () => 'add',
 }
@@ -123,10 +129,43 @@ const installedPlugin = (spec: PluginClient, exec: Exec) =>
     ),
   )
 
+const Manifest = Schema.Struct({ version: Schema.String })
+const RELEASE = /^\d+\.\d+\.\d+$/
+
+export const latestVersion = (spec: PluginClient) => {
+  const { manifest } = spec
+  if (manifest === undefined) return Effect.succeed(undefined)
+  return Effect.gen(function* () {
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.filterStatusOk,
+    )
+    const response = yield* client.get(fileUrl(manifest))
+    const { version } =
+      yield* HttpClientResponse.schemaBodyJson(Manifest)(response)
+    return version
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: FETCH_TIMEOUT,
+      orElse: () => Effect.succeed(undefined),
+    }),
+    Effect.orElseSucceed(() => undefined),
+  )
+}
+
+const newerThan = (installed: string | undefined, latest: string | undefined) =>
+  installed !== undefined &&
+  latest !== undefined &&
+  RELEASE.test(installed) &&
+  RELEASE.test(latest) &&
+  Bun.semver.order(latest, installed) === 1
+    ? latest
+    : undefined
+
 export const detectPlugin = (
   spec: PluginClient,
   exec: Exec,
   executable: string | null,
+  latest: Effect.Effect<string | undefined> = Effect.succeed(undefined),
 ): Effect.Effect<
   ClientStatus,
   never,
@@ -136,21 +175,25 @@ export const detectPlugin = (
   if (!executable) {
     return Effect.succeed({ ...base, detected: false, installed: false })
   }
-  return installedPlugin(spec, exec).pipe(
-    Effect.map(
-      (plugin): ClientStatus => ({
+  return Effect.all([installedPlugin(spec, exec), latest], {
+    concurrency: 2,
+  }).pipe(
+    Effect.map(([plugin, newest]): ClientStatus => {
+      const update = newerThan(plugin?.version, newest)
+      return {
         ...base,
         detected: true,
         installed: plugin !== undefined,
         ...(plugin?.version ? { version: plugin.version } : {}),
-      }),
-    ),
+        ...(update ? { update } : {}),
+      }
+    }),
     Effect.catchTag('ExecTimeoutError', () =>
       Effect.succeed<ClientStatus>({
         ...base,
         detected: true,
         installed: false,
-        problem: `${spec.name} did not respond within ${LIST_TIMEOUT / 1000}s.`,
+        problem: `${spec.name} did not respond within ${LIST_TIMEOUT / 60_000} minutes.`,
       }),
     ),
     Effect.orElseSucceed(
@@ -163,6 +206,21 @@ export const detectPlugin = (
     ),
   )
 }
+
+const SIGNED_OUT = /authentication required/i
+
+const signedOut = (
+  spec: PluginClient,
+  error: AgentSetupError | ExecTimeoutError,
+) =>
+  spec.login &&
+  error._tag === 'AgentSetupError' &&
+  SIGNED_OUT.test(error.hint ?? '')
+    ? new AgentSetupError({
+        message: `${spec.name} is not signed in`,
+        hint: `Run ${spec.login}, then run polar agent setup again.`,
+      })
+    : undefined
 
 export const installPlugin = (
   spec: PluginClient,
@@ -186,7 +244,9 @@ export const installPlugin = (
       )
     }
     const install = pluginCommand(spec, spec.install(installed), spec.plugin)
-    yield* run(exec, install, INSTALL_TIMEOUT)
+    yield* run(exec, install, INSTALL_TIMEOUT).pipe(
+      Effect.mapError((error) => signedOut(spec, error) ?? error),
+    )
     const plugin = yield* installedPlugin(spec, exec).pipe(
       Effect.orElseSucceed(() => undefined),
     )
@@ -196,6 +256,7 @@ export const installPlugin = (
         hint: `Run ${install.join(' ')} to see the underlying error.`,
       })
     }
+    return plugin.version
   }).pipe(
     Effect.catchTag(
       'ExecTimeoutError',

@@ -304,8 +304,8 @@ class PaymentError(OrderError):
 class PaymentActionRequired(OrderError):
     """
     Off-session charge needs customer interaction (typically 3DS / SCA).
-    The merchant should redirect the customer to the portal to reauthenticate
-    the card.
+    The order goes back to draft, and the customer can pay it on-session in
+    the customer portal.
     """
 
     def __init__(self, order: Order, payment_intent_id: str) -> None:
@@ -869,27 +869,11 @@ class OrderService:
             session, checkout, OrderBillingReasonInternal.purchase, payment
         )
 
-        # Key the decision off the seats actually purchased on this order, not the
-        # product's price catalog: a product may compose a fixed price with a seat
-        # price, so only `order.seats` reflects whether seats were really bought.
-        if order.seats is None:
-            # Non-seat orders grant benefits immediately
-            enqueue_job(
-                "benefit.enqueue_benefits_grants",
-                task="grant",
-                customer_id=order.customer.id,
-                product_id=product.id,
-                order_id=order.id,
-            )
-        else:
-            # Seat-based orders grant benefits when seats are claimed; upgrade the
-            # buyer to a 'team' customer so they can manage and claim their seats
-            # (mirrors the subscription flow)
+        # Seat-based orders grant benefits when seats are claimed; upgrade the
+        # buyer to a 'team' customer so they can manage and claim their seats
+        # (mirrors the subscription flow)
+        if order.seats is not None:
             await customer_service.upgrade_to_team(session, order.customer)
-
-        # Trigger notifications
-        organization = checkout.organization
-        await self.send_admin_notification(session, organization, order)
 
         return order
 
@@ -1564,11 +1548,11 @@ class OrderService:
         """
         Finalize a draft order: resolve the payment method, atomically claim the
         draft, and synchronously attempt an off-session charge. On success the
-        order transitions to paid, gets an invoice number, and benefit grants
-        fire before this method returns. On any failure the order is reverted to
-        draft so the merchant can fix the situation and retry against the same
-        order ID. The invoice number is assigned only on success, so failed
-        attempts don't burn invoice numbers.
+        order transitions to paid, gets an invoice number, and the order-paid
+        hook (which grants benefits) fires before this method returns. On any
+        failure the order is reverted to draft so the merchant can fix the
+        situation and retry against the same order ID. The invoice number is
+        assigned only on success, so failed attempts don't burn invoice numbers.
         """
         if order.status != OrderStatus.draft:
             raise OrderNotDraft(order)
@@ -1633,18 +1617,6 @@ class OrderService:
                 session, charge, organization, None, None, order
             )
             order = await self.handle_payment(session, order, payment)
-
-        if order.paid:
-            # Draft orders reject seat-based and recurring products, so benefits
-            # are granted as soon as the order is paid, like a one-time checkout.
-            enqueue_job(
-                "benefit.enqueue_benefits_grants",
-                task="grant",
-                customer_id=order.customer_id,
-                product_id=order.product_id,
-                order_id=order.id,
-            )
-            enqueue_job("order.admin_notification", order.id)
 
         return order
 
@@ -2288,6 +2260,15 @@ class OrderService:
                     )
                     if payment_mode == PaymentMode.sync:
                         await self._mark_intent_as_failed_sync(e)
+                        # Stripe declines an off-session 3DS challenge with
+                        # `authentication_required` instead of returning a
+                        # `requires_action` intent.
+                        failed_intent = e.error.payment_intent if e.error else None
+                        if (
+                            e.code == "authentication_required"
+                            and failed_intent is not None
+                        ):
+                            raise PaymentActionRequired(order, failed_intent.id) from e
                     raise PaymentFailed(PaymentFailedReason.card_error) from e
                 except stripe_lib.InvalidRequestError as e:
                     error = e.error
@@ -3037,6 +3018,7 @@ class OrderService:
             .join(Order.customer)
             .where(
                 Order.product_id == product.id,
+                Order.paid,
                 ~Order.is_deleted,
                 Order.subscription_id.is_(None),
                 Order.seats.is_(None),
@@ -3419,6 +3401,21 @@ class OrderService:
                 subscription_id=order.subscription_id,
             )
             enqueue_job("order.subscription_renewal_notification", order.id)
+
+        if order.subscription_id is None and order.product_id is not None:
+            # Key the decision off the seats actually purchased on this order, not
+            # the product's price catalog: a product may compose a fixed price with
+            # a seat price, so only `order.seats` reflects whether seats were really
+            # bought. Seat-based orders grant benefits when seats are claimed.
+            if order.seats is None:
+                enqueue_job(
+                    "benefit.enqueue_benefits_grants",
+                    task="grant",
+                    customer_id=order.customer_id,
+                    product_id=order.product_id,
+                    order_id=order.id,
+                )
+            enqueue_job("order.admin_notification", order.id)
 
     async def _emit_balance_credit_order_event(
         self,

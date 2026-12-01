@@ -6,6 +6,7 @@ from pydantic.json_schema import SkipJsonSchema
 from polar.enums import PaymentProcessor
 from polar.kit.schemas import MultipleQueryFilter, Schema, SetSchemaReference
 from polar.kit.versioning import QuerySchema, Version
+from polar.models.order import OrderStatus
 from polar.models.product import ProductBillingType
 from polar.order.schemas import OrderBase, OrderItemSchema, OrderUpdateBase
 from polar.product.schemas import (
@@ -17,7 +18,6 @@ from polar.product.schemas import (
     ProductPriceList,
 )
 from polar.subscription.schemas import SubscriptionBase, SubscriptionID
-from polar.tax.tax_id import TaxID
 from polar.version import V2026_10, V2027_01
 
 from .organization import CustomerOrganization
@@ -34,7 +34,6 @@ class CustomerOrderSubscription(SubscriptionBase): ...
 
 
 class CustomerOrder(OrderBase):
-    tax_id: Annotated[TaxID | None, Version(starting_from=V2027_01)]
     user_id: Annotated[SkipJsonSchema[UUID4], Version(up_to=V2026_10)] = Field(
         validation_alias=AliasChoices(
             # Validate from stored webhook payload
@@ -191,3 +190,6 @@ class CustomerPortalOrderListParams(QuerySchema):
     query: str | None = Field(
         None, description="Search by product or organization name."
     )
+    status: Annotated[
+        MultipleQueryFilter[OrderStatus] | None, Version(starting_from=V2027_01)
+    ] = Field(None, title="Status Filter", description="Filter by order status.")

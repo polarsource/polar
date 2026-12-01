@@ -1,0 +1,22 @@
+terraform/test/terraform.tf
+  s_e0b281c8921d07::t_184d45bc4996d1 41
+terraform/test/vercel.tf
+  s_e0b281c8921d07::t_184d45bc4996d1 60-66
+  s_e0b281c8921d07::t_610566fcbbba57 59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "77d1c52c171fb747ddc2186514ddb6b0aa9f5052",
+  "prompts": {},
+  "sessions": {
+    "s_e0b281c8921d07": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23085-fae2-7d42-9a3d-349c79f3dfce",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

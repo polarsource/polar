@@ -10,7 +10,8 @@ export const DashboardHeaderNav = ({
   label: string
   children: ReactNode
 }) => (
-  <Box as="nav" aria-label={label} minWidth={0}>
+  // Set further off the title than other things beside it, as its own group.
+  <Box as="nav" aria-label={label} minWidth={0} marginLeft="m">
     <Box as="ul" alignItems="center" gap="xs">
       {children}
     </Box>

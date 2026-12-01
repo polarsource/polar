@@ -1,5 +1,4 @@
-import ssl
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, TypedDict
 from uuid import UUID
 
 import requests
@@ -12,6 +11,7 @@ from exponent_server_sdk import (
 )
 from requests.adapters import HTTPAdapter
 
+from polar.kit.http import require_tls13
 from polar.notification_recipient.service import (
     notification_recipient as notification_recipient_service,
 )
@@ -26,14 +26,10 @@ class PushMessageExtra(TypedDict, total=False):
     notification_id: str
 
 
-class _TLS13Adapter(HTTPAdapter):
-    def init_poolmanager(self, *args: Any, **kwargs: Any) -> None:
-        kwargs["ssl_minimum_version"] = ssl.TLSVersion.TLSv1_3
-        super().init_poolmanager(*args, **kwargs)
+class _TLS13Adapter(HTTPAdapter): ...
 
-    def proxy_manager_for(self, proxy: str, **proxy_kwargs: Any) -> Any:
-        proxy_kwargs["ssl_minimum_version"] = ssl.TLSVersion.TLSv1_3
-        return super().proxy_manager_for(proxy, **proxy_kwargs)
+
+require_tls13(_TLS13Adapter)
 
 
 def _create_push_session() -> requests.Session:

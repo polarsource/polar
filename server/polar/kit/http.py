@@ -4,7 +4,7 @@ import ssl
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import parse_qs, quote, urlencode, urlparse, urlunparse
 
 import anyio
@@ -12,6 +12,7 @@ import httpcore2
 import httpx2
 from fastapi import Depends, Query, Request
 from pydantic import AfterValidator, HttpUrl, PlainSerializer
+from requests.adapters import HTTPAdapter
 from safe_redirect_url import url_has_allowed_host_and_scheme
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -20,6 +21,28 @@ from polar.config import settings
 
 TLS13_CONTEXT = httpx2.create_ssl_context()
 TLS13_CONTEXT.minimum_version = ssl.TLSVersion.TLSv1_3
+
+
+def require_tls13(adapter_class: type[HTTPAdapter]) -> None:
+    """Make every connection pool built by a `requests` adapter class require TLS 1.3.
+
+    For SDKs that mount their own adapter on sessions we cannot reach.
+    """
+    init_poolmanager = adapter_class.init_poolmanager
+    proxy_manager_for = adapter_class.proxy_manager_for
+
+    def init_tls13_poolmanager(self: HTTPAdapter, *args: Any, **kwargs: Any) -> None:
+        kwargs["ssl_minimum_version"] = ssl.TLSVersion.TLSv1_3
+        init_poolmanager(self, *args, **kwargs)
+
+    def tls13_proxy_manager_for(
+        self: HTTPAdapter, proxy: str, **proxy_kwargs: Any
+    ) -> Any:
+        proxy_kwargs["ssl_minimum_version"] = ssl.TLSVersion.TLSv1_3
+        return proxy_manager_for(self, proxy, **proxy_kwargs)
+
+    adapter_class.init_poolmanager = init_tls13_poolmanager  # type: ignore[method-assign]
+    adapter_class.proxy_manager_for = tls13_proxy_manager_for  # type: ignore[method-assign]
 
 
 def get_content_disposition(filename: str) -> str:

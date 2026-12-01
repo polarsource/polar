@@ -1,6 +1,12 @@
 import pytest
 
-from polar.tax.tax_id import InvalidTaxID, TaxID, TaxIDFormat, validate_tax_id
+from polar.tax.tax_id import (
+    InvalidTaxID,
+    TaxID,
+    TaxIDFormat,
+    to_stripe_tax_id,
+    validate_tax_id,
+)
 
 
 @pytest.mark.parametrize(
@@ -145,3 +151,15 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
 def test_validate_tax_id_invalid(number: str, country: str) -> None:
     with pytest.raises(InvalidTaxID):
         validate_tax_id(number, country)
+
+
+@pytest.mark.parametrize(
+    ("tax_id", "expected"),
+    [
+        (("4030000375897", TaxIDFormat.mk_vat), "MK4030000375897"),
+        (("MK4030000375897", TaxIDFormat.mk_vat), "MK4030000375897"),
+        (("FR61954506077", TaxIDFormat.eu_vat), "FR61954506077"),
+    ],
+)
+def test_to_stripe_tax_id(tax_id: TaxID, expected: str) -> None:
+    assert to_stripe_tax_id(tax_id) == {"type": str(tax_id[1]), "value": expected}

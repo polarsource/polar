@@ -13,6 +13,7 @@ from polar.billing_interval.service import (
     ReducerUsageUnavailable,
     get_meter_charge,
     get_usage_period_start,
+    get_windows_by_price,
     split_windows,
 )
 from polar.billing_interval.service import billing_interval as billing_interval_service
@@ -243,11 +244,17 @@ class TestGetMeterCharge:
             UsageSummary(2, Decimal(total), Decimal(1), Decimal(total)),
         )
 
+    def charge(self, usage: MeterUsage, prices: dict[UUID, UUID]) -> MeterCharge:
+        windows = get_windows_by_price(usage, prices, PERIOD_START)
+        return get_meter_charge(
+            usage, windows, period_start=PERIOD_START, cutoff=CUTOFF
+        )
+
     def test_groups_usage_by_interval_price(self) -> None:
         old_price_id, new_price_id = uuid4(), uuid4()
         old_interval_id, new_interval_id = uuid4(), uuid4()
 
-        charge = get_meter_charge(
+        charge = self.charge(
             MeterUsage(
                 function=AggregationFunction.sum,
                 windows=(
@@ -257,8 +264,6 @@ class TestGetMeterCharge:
                 credits=Decimal(3),
             ),
             {old_interval_id: old_price_id, new_interval_id: new_price_id},
-            period_start=PERIOD_START,
-            cutoff=CUTOFF,
         )
 
         assert charge == MeterCharge(
@@ -273,7 +278,7 @@ class TestGetMeterCharge:
         old_price_id, new_price_id = uuid4(), uuid4()
         old_interval_id, new_interval_id = uuid4(), uuid4()
 
-        charge = get_meter_charge(
+        charge = self.charge(
             MeterUsage(
                 function=AggregationFunction.avg,
                 windows=(
@@ -283,8 +288,6 @@ class TestGetMeterCharge:
                 credits=Decimal(0),
             ),
             {old_interval_id: old_price_id, new_interval_id: new_price_id},
-            period_start=PERIOD_START,
-            cutoff=CUTOFF,
         )
 
         assert charge.units_by_price == {
@@ -308,15 +311,13 @@ class TestGetMeterCharge:
     ) -> None:
         price_id, interval_id = uuid4(), uuid4()
 
-        charge = get_meter_charge(
+        charge = self.charge(
             MeterUsage(
                 function=function,
                 windows=(self.usage(interval_id, EARLIER, PERIOD_START, 5),),
                 credits=Decimal(0),
             ),
             {interval_id: price_id},
-            period_start=PERIOD_START,
-            cutoff=CUTOFF,
         )
 
         assert list(charge.units_by_price.values()) == list(expected_units.values())

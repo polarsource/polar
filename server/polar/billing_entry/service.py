@@ -106,10 +106,7 @@ class BillingEntryService:
         meter_order_item_ids: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
         async for line_item, selector in line_items:
             order_item_id = uuid.uuid4()
-            if (
-                isinstance(line_item, MeteredLineItem)
-                and line_item.price.meter.aggregation.func != AggregationFunction.unique
-            ):
+            if isinstance(line_item, MeteredLineItem):
                 meter_id = line_item.price.meter_id
                 units = Decimal(str(line_item.consumed_units))
                 consumed_units[meter_id] += units
@@ -490,7 +487,7 @@ class BillingEntryService:
                 amount = polar_round(amount * period_share)
                 amount_label += f" — {period_share:.0%} of the period"
             priced.append((price, amount, amount_label))
-            if price.meter.aggregation.is_summable():
+            if not price.meter.aggregation.func.prorates_by_time():
                 credited_units = max(Decimal(0), credited_units - units)
         return priced
 

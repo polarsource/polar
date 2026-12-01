@@ -1,3 +1,4 @@
+import asyncio
 import contextlib
 import os
 import pathlib
@@ -15,7 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy_utils import create_database, database_exists, drop_database
 
 from polar.config import settings
-from polar.kit.db.postgres import create_async_engine
+from polar.kit.db.postgres import (
+    AsyncSessionMaker,
+    create_async_engine,
+    create_async_sessionmaker,
+)
 from polar.models import Model
 
 _active_session: AsyncSession | None = None
@@ -32,6 +37,11 @@ def _ensure_database_initialized(worker_id: str) -> None:
     global _initialized_worker_id
     if _initialized_worker_id == worker_id:
         return
+    create_test_database(worker_id)
+    _initialized_worker_id = worker_id
+
+
+def create_test_database(worker_id: str) -> None:
     sync_database_url = get_database_url(worker_id, "psycopg")
     if database_exists(sync_database_url):
         drop_database(sync_database_url)
@@ -40,7 +50,6 @@ def _ensure_database_initialized(worker_id: str) -> None:
     else:
         create_database(sync_database_url)
         apply_migrations(get_database_url(worker_id))
-    _initialized_worker_id = worker_id
 
 
 def _get_or_create_engine(worker_id: str) -> AsyncEngine:
@@ -169,6 +178,21 @@ async def database_engine(
     yield engine
     await engine.dispose()
     _active_engine = None
+
+
+@pytest.fixture
+async def isolated_sessionmaker(worker_id: str) -> AsyncIterator[AsyncSessionMaker]:
+    """A disposable database for tests whose transactions have to commit independently."""
+    name = f"{worker_id}_isolated"
+    await asyncio.to_thread(create_test_database, name)
+    engine = create_async_engine(
+        dsn=get_database_url(name), pool_size=2, pool_recycle=300
+    )
+    try:
+        yield create_async_sessionmaker(engine)
+    finally:
+        await engine.dispose()
+        drop_database(get_database_url(name, "psycopg"))
 
 
 @pytest.fixture

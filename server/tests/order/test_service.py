@@ -146,6 +146,7 @@ from tests.fixtures.random_objects import (
     create_dispute,
     create_event,
     create_meter,
+    create_meter_cycle_product,
     create_order,
     create_payment,
     create_payment_method,
@@ -2965,13 +2966,7 @@ class TestSettleMeterCycleOrder:
         payment_method: PaymentMethod | None = None,
     ) -> Subscription:
         meter = await create_meter(save_fixture, organization=organization)
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.year,
-            meter_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, unit_amount, None, "usd")],
-        )
+        product = await create_meter_cycle_product(save_fixture, meter, unit_amount)
         return await create_active_subscription(
             save_fixture,
             product=product,

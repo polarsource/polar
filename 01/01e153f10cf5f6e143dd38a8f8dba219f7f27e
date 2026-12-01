@@ -1,0 +1,22 @@
+server/polar/oauth2/repository.py
+  s_108aea82081d80::t_08af0029f450d7 79-80
+  s_108aea82081d80::t_8a588b71b085b5 76-78,110-137,202
+server/polar/observability/invariants/rules/expired_records_not_deleted.py
+  s_108aea82081d80::t_8a588b71b085b5 33,96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0101e153f10cf5f6e143dd38a8f8dba219f7f27e",
+  "prompts": {},
+  "sessions": {
+    "s_108aea82081d80": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22cdb-b7fe-7e71-a94a-d7031ce7f14b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

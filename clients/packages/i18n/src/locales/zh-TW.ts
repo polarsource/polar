@@ -249,6 +249,7 @@ export default {
       confirmationTokenFailed: '無法建立確認權杖，請稍後再試。',
       paymentNotCompleted: '付款未完成，請再試一次。',
       paymentFormNotLoaded: '付款表單載入失敗，請重新整理頁面後再試一次。',
+      confirmFailed: '發生錯誤，請再試一次。',
     },
     cta: {
       startTrial: '開始試用',

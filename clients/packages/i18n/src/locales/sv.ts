@@ -251,6 +251,7 @@ export default {
       paymentNotCompleted: 'Betalningen genomfördes inte. Försök igen.',
       paymentFormNotLoaded:
         'Betalningsformuläret kunde inte laddas. Uppdatera sidan och försök igen.',
+      confirmFailed: 'Något gick fel. Försök igen.',
     },
     cta: {
       startTrial: 'Starta testperiod',

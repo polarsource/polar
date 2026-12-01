@@ -745,6 +745,42 @@ class TestUpsertFromStripe:
         dispute_transaction_service_mock.create_dispute.assert_awaited_once()
         assert subscription.status == "canceled"
 
+    async def test_won_cancels_subscription_at_period_end(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+        product: Product,
+        dispute_transaction_service_mock: MagicMock,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+        )
+        order = await create_order(
+            save_fixture, customer=customer, product=product, subscription=subscription
+        )
+        charge_id = "STRIPE_CHARGE_ID"
+        await create_payment(
+            save_fixture, organization, order=order, processor_id=charge_id
+        )
+        stripe_dispute = build_stripe_dispute(
+            status="won",
+            charge_id=charge_id,
+            amount=order.subtotal_amount + order.tax_amount,
+            balance_transactions=[],
+        )
+
+        await dispute_service.upsert_from_stripe(session, stripe_dispute)
+
+        dispute_transaction_service_mock.create_dispute.assert_awaited_once()
+        assert subscription.status == "active"
+        assert subscription.cancel_at_period_end is True
+        assert subscription.ends_at == subscription.current_period_end
+        assert subscription.ended_at is None
+
 
 @pytest.mark.anyio
 class TestUpsertFromStripeDisputeCase:

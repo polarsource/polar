@@ -2289,12 +2289,11 @@ class OrderService:
                             raise PaymentActionRequired(order, failed_intent.id) from e
                     raise PaymentFailed(PaymentFailedReason.card_error) from e
                 except stripe_lib.InvalidRequestError as e:
-                    # A token over its limit, expired or revoked is rejected
-                    # on the token param. Dunning retries it.
                     if (
                         payment_method.is_shared_payment_token
-                        and e.param
-                        == "payment_method_data[shared_payment_granted_token]"
+                        and await self._is_shared_payment_token_unusable(
+                            payment_method.processor_id, order.due_amount
+                        )
                     ):
                         log.warning(
                             "Shared payment token charge rejected",
@@ -2327,9 +2326,10 @@ class OrderService:
                             )
 
                             # Delete the payment method as it's no longer valid
-                            await payment_method_service.delete(
-                                session, payment_method, force=True
-                            )
+                            if not payment_method.is_shared_payment_token:
+                                await payment_method_service.delete(
+                                    session, payment_method, force=True
+                                )
 
                             # Mark the payment as failed to trigger dunning
                             await self.handle_payment_failure(session, order)
@@ -2364,6 +2364,24 @@ class OrderService:
                 return payment_intent
 
         return None
+
+    async def _is_shared_payment_token_unusable(
+        self, shared_payment_token_id: str, amount: int
+    ) -> bool:
+        """
+        Stripe rejects a deactivated or exhausted token with a bare
+        `invalid_request_error`, so the token's own state tells them apart.
+        """
+        granted_token = await stripe_service.get_shared_payment_granted_token(
+            shared_payment_token_id
+        )
+        if granted_token["deactivated_at"] is not None:
+            return True
+        max_amount = granted_token["usage_limits"].get("max_amount")
+        if max_amount is None:
+            return False
+        captured = granted_token["usage_details"]["amount_captured"]["value"]
+        return amount > max_amount - captured
 
     async def _mark_intent_as_failed_sync(self, error: stripe_lib.StripeError) -> None:
         payment_intent = getattr(error.error, "payment_intent", None)

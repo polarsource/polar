@@ -12694,6 +12694,46 @@ class TestUpdateBillingPeriod:
         assert [entry.direction for entry in billing_entries] == [direction]
         assert create_order_mock.await_count == (1 if invoiced else 0)
 
+    @time_machine.travel("2026-02-28T12:00:00Z", tick=False)
+    async def test_prorate_uses_anchor_day_for_month_end_period(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            current_period_start=datetime(2026, 2, 28, tzinfo=UTC),
+            current_period_end=datetime(2026, 3, 31, tzinfo=UTC),
+        )
+        subscription.anchor_day = 31
+        await save_fixture(subscription)
+        price = product.prices[0]
+        assert is_fixed_price(price)
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update_currrent_billing_period_end(
+                session,
+                ctx,
+                subscription,
+                new_period_end=datetime(2026, 3, 16, tzinfo=UTC),
+                proration_behavior=SubscriptionProrationBehavior.prorate,
+            )
+
+        billing_entry_repository = BillingEntryRepository.from_session(session)
+        billing_entries = await billing_entry_repository.get_pending_by_subscription(
+            subscription.id
+        )
+        assert len(billing_entries) == 1
+        assert billing_entries[0].amount == round(
+            price.price_amount * Decimal(15) / Decimal(31)
+        )
+
     async def test_no_proration_by_default(
         self,
         session: AsyncSession,

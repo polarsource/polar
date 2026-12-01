@@ -1952,6 +1952,7 @@ class TestSubscriptionUpdateBillingPeriod:
         assert response.status_code == 404
 
     @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
     async def test_prorate(
         self,
         save_fixture: SaveFixture,
@@ -1983,6 +1984,7 @@ class TestSubscriptionUpdateBillingPeriod:
         ]
 
     @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
     async def test_invoice_payment_failure_returns_402(
         self,
         client: AsyncClient,

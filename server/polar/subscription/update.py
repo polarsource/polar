@@ -1,5 +1,6 @@
+import calendar
 import typing
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from parse import Decimal
 
@@ -151,11 +152,22 @@ def generate_billing_period_proration_billing_entries(
     """
     period_start = subscription.current_period_start
     old_period_end = subscription.current_period_end
-    regular_period_end = subscription.recurring_interval.get_next_period(
-        period_start, period_start.day, subscription.recurring_interval_count
+    # A previous move overwrites the anchor, so it only stands in for the start
+    # day when that day was clamped to a shorter month.
+    _, start_month_days = calendar.monthrange(period_start.year, period_start.month)
+    anchor_day = (
+        subscription.anchor_day
+        if period_start.day == start_month_days
+        else period_start.day
     )
-    regular_period = (regular_period_end - period_start).total_seconds()
-    shift = (new_period_end - old_period_end).total_seconds()
+    regular_period_end = subscription.recurring_interval.get_next_period(
+        period_start,
+        max(anchor_day, period_start.day),
+        subscription.recurring_interval_count,
+    )
+    microsecond = timedelta(microseconds=1)
+    regular_period = (regular_period_end - period_start) // microsecond
+    shift = (new_period_end - old_period_end) // microsecond
     if shift == 0:
         return []
 

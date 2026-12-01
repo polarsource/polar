@@ -119,7 +119,7 @@ const session = await polar.customerSessions.create({
 });
 
 redirect(
-  `https://polar.sh/${orgSlug}/portal/orders/${order.id}/pay?customer_session_token=${session.token}`,
+  `https://sandbox.polar.sh/${orgSlug}/portal/orders/${order.id}/pay?customer_session_token=${session.token}`,
 );
 ```
 
@@ -127,7 +127,7 @@ redirect(
 session = polar.customer_sessions.create(external_customer_id="user_123")
 
 return redirect(
-    f"https://polar.sh/{org_slug}/portal/orders/{order.id}/pay"
+    f"https://sandbox.polar.sh/{org_slug}/portal/orders/{order.id}/pay"
     f"?customer_session_token={session.token}"
 )
 ```

@@ -39,7 +39,7 @@ export const DashboardHeader = ({
     borderColor="border-secondary"
   >
     <Box alignItems="center" columnGap="l" minWidth={0} minHeight={32}>
-      <Box as="nav" alignItems="center" gap="s" minWidth={0}>
+      <Box as="nav" alignItems="center" gap="xs" minWidth={0}>
         {parents.map((parent) => (
           <Fragment key={parent.href}>
             <Link href={parent.href} className="shrink-0">
@@ -50,7 +50,7 @@ export const DashboardHeader = ({
               </Box>
             </Link>
             <Box color="text-tertiary" flexShrink={0}>
-              <ChevronRight className="size-4" />
+              <ChevronRight className="size-3.5" />
             </Box>
           </Fragment>
         ))}

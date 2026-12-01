@@ -26,11 +26,11 @@
     "only-allow": "1.2.2",
     "oxfmt": "^0.41.0",
     "oxlint": "^1.85.0",
-    "oxlint-tsgolint": "^7.0.2002",
-    "turbo": "^2.11.2",
+    "oxlint-tsgolint": "^7.0.2009",
+    "turbo": "^2.11.13",
     "typescript": "catalog:"
   },
-  "packageManager": "pnpm@12.8.0",
+  "packageManager": "pnpm@12.25.1",
   "manypkg": {
     "ignoredRules": [
       "INTERNAL_MISMATCH"

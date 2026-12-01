@@ -94,35 +94,29 @@ interface GenericChartProps<T extends Record<string, unknown>> {
   activeCursorIndex?: number | null
 }
 
-interface EdgeTickProps {
+interface AxisTickProps {
   x?: number | string
   y?: number | string
-  index?: number
-  visibleTicksCount?: number
   payload?: { value: unknown }
   fill?: string
 }
 
-// The axis runs edge to edge, so the first and last labels hang inward
-// instead of being cut off at the chart's edges.
-const EdgeAlignedTick = ({
+// Centered on its tick. Recharts moves the first and last ticks inward so
+// their labels fit within the axis, sized by the axis' `tickFormatter`.
+const XAxisTick = ({
   x,
   y,
-  index = 0,
-  visibleTicksCount = 0,
   payload,
   fill,
   format,
-}: EdgeTickProps & { format?: (value: unknown) => string }) => {
+}: AxisTickProps & { format?: (value: unknown) => string }) => {
   const value = payload?.value
-  const anchor =
-    index === 0 ? 'start' : index === visibleTicksCount - 1 ? 'end' : 'middle'
   return (
     <text
       x={x}
       y={y}
       dy={12}
-      textAnchor={anchor}
+      textAnchor="middle"
       fill={fill}
       className="dark:fill-polar-500 fill-gray-500 text-xs"
     >
@@ -337,8 +331,11 @@ export const GenericChart = <T extends Record<string, unknown>>({
         tickMargin={8}
         interval="equidistantPreserveStart"
         ticks={ticks}
-        tick={(props: EdgeTickProps) => (
-          <EdgeAlignedTick
+        // Recharts sizes each label with this to fit and space the ticks, so
+        // it has to match what the tick shows.
+        tickFormatter={xAxisFormatter}
+        tick={(props: AxisTickProps) => (
+          <XAxisTick
             {...props}
             format={
               xAxisFormatter ? (value) => xAxisFormatter(value) : undefined

@@ -1518,7 +1518,7 @@ class CheckoutService:
         return checkout
 
     def _validate_shared_payment_token(self, checkout: Checkout) -> None:
-        if not checkout.is_payment_required or checkout.should_save_payment_method:
+        if not checkout.accepts_shared_payment_token:
             raise SharedPaymentTokenError(
                 checkout,
                 "Shared payment tokens are only supported for one-time payments.",

@@ -43256,6 +43256,9 @@
             "type": "array",
             "title": "Payment Method Types",
             "description": "Payment method types to offer in the payment form."
+          },
+          "ucp": {
+            "$ref": "#/components/schemas/UCP"
           }
         },
         "type": "object",
@@ -43313,7 +43316,8 @@
           "discount",
           "organization",
           "attached_custom_fields",
-          "payment_method_types"
+          "payment_method_types",
+          "ucp"
         ],
         "title": "CheckoutPublic",
         "description": "Checkout session data retrieved using the client secret."
@@ -43905,6 +43909,9 @@
             "title": "Payment Method Types",
             "description": "Payment method types to offer in the payment form."
           },
+          "ucp": {
+            "$ref": "#/components/schemas/UCP"
+          },
           "customer_session_token": {
             "anyOf": [
               {
@@ -43973,6 +43980,7 @@
           "organization",
           "attached_custom_fields",
           "payment_method_types",
+          "ucp",
           "customer_session_token"
         ],
         "title": "CheckoutPublicConfirmed",
@@ -81675,6 +81683,148 @@
           "year"
         ],
         "title": "TrialInterval"
+      },
+      "UCP": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Version of the Universal Commerce Protocol."
+          },
+          "payment_handlers": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/UCPPaymentHandler"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Payment Handlers",
+            "description": "Payment handlers an agent can pay with, keyed by handler name."
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "payment_handlers"
+        ],
+        "title": "UCP",
+        "description": "Universal Commerce Protocol metadata."
+      },
+      "UCPCardInstrument": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "card",
+            "title": "Type",
+            "default": "card"
+          }
+        },
+        "type": "object",
+        "title": "UCPCardInstrument"
+      },
+      "UCPLinkInstrument": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "link",
+            "title": "Type",
+            "default": "link"
+          },
+          "config": {
+            "$ref": "#/components/schemas/UCPStripeBusinessProfile"
+          }
+        },
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "title": "UCPLinkInstrument"
+      },
+      "UCPPaymentHandler": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "spec": {
+            "type": "string",
+            "title": "Spec"
+          },
+          "schema": {
+            "type": "string",
+            "title": "Schema"
+          },
+          "available_instruments": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/UCPCardInstrument"
+                },
+                {
+                  "$ref": "#/components/schemas/UCPLinkInstrument"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Available Instruments"
+          },
+          "config": {
+            "$ref": "#/components/schemas/UCPStripePaymentHandlerConfig"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "spec",
+          "schema",
+          "available_instruments",
+          "config"
+        ],
+        "title": "UCPPaymentHandler",
+        "description": "A payment handler, as defined by the Universal Commerce Protocol."
+      },
+      "UCPStripeBusinessProfile": {
+        "properties": {
+          "business_profile": {
+            "type": "string",
+            "title": "Business Profile",
+            "description": "ID of the Stripe business profile."
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_profile"
+        ],
+        "title": "UCPStripeBusinessProfile"
+      },
+      "UCPStripePaymentHandlerConfig": {
+        "properties": {
+          "business_profile": {
+            "type": "string",
+            "title": "Business Profile",
+            "description": "ID of the Stripe business profile."
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "testmode",
+              "livemode"
+            ],
+            "title": "Environment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_profile",
+          "environment"
+        ],
+        "title": "UCPStripePaymentHandlerConfig"
       },
       "Unauthorized": {
         "properties": {

@@ -1,11 +1,24 @@
-import type { SpanExporter, ReadableSpan } from '@opentelemetry/sdk-trace-base'
-import { ExportResultCode, type ExportResult } from '@opentelemetry/core'
 import type { EventInput } from '@polar-sh/sdk/metering'
 import {
   Ingestion,
   type IngestionEvent,
   type IngestionTokenConfig,
 } from '../ingestion'
+
+type ReadableSpan = {
+  name: string
+  attributes: Record<string, unknown>
+  parentSpanContext?: { spanId: string }
+  spanContext(): { spanId: string }
+}
+
+// Same values as ExportResultCode in @opentelemetry/core
+const ExportResultCode = { SUCCESS: 0, FAILED: 1 } as const
+
+type ExportResult = {
+  code: (typeof ExportResultCode)[keyof typeof ExportResultCode]
+  error?: Error
+}
 
 const convertAttributesToMetadata = (
   attributes: ReadableSpan['attributes'],
@@ -63,7 +76,7 @@ type EventDelivery = {
   flush(): Promise<void>
 }
 
-export class PolarTraceExporter implements SpanExporter {
+export class PolarTraceExporter {
   private ingest: (events: IngestionEvent[]) => Promise<unknown>
   private delivery?: EventDelivery
 

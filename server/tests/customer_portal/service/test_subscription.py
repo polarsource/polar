@@ -35,6 +35,7 @@ from polar.models import (
     ProductPriceFixed,
     Subscription,
 )
+from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
 from polar.notifications.notification import NotificationType
 from polar.postgres import AsyncSession
@@ -757,6 +758,44 @@ class TestUpdatePause:
             save_fixture,
             product=product,
             customer=customer,
+            status=SubscriptionStatus.paused,
+        )
+
+        updated = await customer_subscription_service.update(
+            session,
+            subscription,
+            updates=CustomerSubscriptionResume(resume=True),
+        )
+
+        assert updated.status == SubscriptionStatus.active
+
+    async def test_resume_with_shared_payment_token(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        organization.customer_portal_settings = {
+            **organization.customer_portal_settings,
+            "subscription": {
+                **organization.customer_portal_settings["subscription"],
+                "pause": True,
+            },
+        }
+        await save_fixture(organization)
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
             status=SubscriptionStatus.paused,
         )
 

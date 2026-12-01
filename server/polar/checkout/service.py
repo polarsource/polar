@@ -59,7 +59,10 @@ from polar.integrations.stripe.service import (
     STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
 )
 from polar.integrations.stripe.service import stripe as stripe_service
-from polar.integrations.stripe.utils import get_fingerprint
+from polar.integrations.stripe.utils import (
+    get_fingerprint,
+    get_shared_payment_token_mismatch,
+)
 from polar.kit.address import STATE_REQUIRED_COUNTRIES, AddressInput
 from polar.kit.crypto import generate_token
 from polar.kit.currency import (
@@ -1549,25 +1552,15 @@ class CheckoutService:
             ) from e
 
         assert checkout.product is not None
-        recurring_interval = checkout.product.recurring_interval
-        recurring_interval_count = checkout.product.recurring_interval_count or 1
-        usage_limits = granted_token.get("usage_limits") or {}
-        # Not the flat `recurring_interval`: it drops the interval count.
-        recurring = usage_limits.get("recurring") or {}
-        if (
-            recurring.get("interval") != recurring_interval
-            or recurring.get("interval_count", 1) != recurring_interval_count
-        ):
-            raise SharedPaymentTokenError(
-                checkout,
-                "Shared payment token must allow recurring charges every "
-                f"{recurring_interval_count} {recurring_interval}.",
-            )
-        if usage_limits.get("currency") != checkout.currency:
-            raise SharedPaymentTokenError(
-                checkout,
-                f"Shared payment token must be granted in {checkout.currency}.",
-            )
+        assert checkout.product.recurring_interval is not None
+        mismatch = get_shared_payment_token_mismatch(
+            granted_token,
+            currency=checkout.currency,
+            recurring_interval=checkout.product.recurring_interval,
+            recurring_interval_count=checkout.product.recurring_interval_count or 1,
+        )
+        if mismatch is not None:
+            raise SharedPaymentTokenError(checkout, mismatch)
 
     async def handle_success(
         self,

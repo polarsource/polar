@@ -88,13 +88,15 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
         Rule(minute=6, hour=12, block_time=900, zone="customer-email-update"),
     ],
     "^/v1/customer-portal/license-keys/(validate|activate|deactivate)": [
-        Rule(second=3, block_time=60, zone="customer-license-key"),
+        Rule(group=group, second=3, block_time=60, zone="customer-license-key")
+        for group in RateLimitGroup
     ],
     "^/v1/customer-seats/claim/.+/stream": [
         Rule(minute=10, block_time=300, zone="seat-claim-stream"),
     ],
     "^/v1/checkouts/.+/confirm": [
-        Rule(minute=6, hour=20, block_time=1800, zone="checkout-confirm"),
+        Rule(group=group, minute=6, hour=20, block_time=1800, zone="checkout-confirm")
+        for group in RateLimitGroup
     ],
     # Caps refund creation well below the catch-all. Elevated is omitted so it
     # falls through to `^/v1`. POST-only so GET listing is unaffected.
@@ -127,7 +129,8 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
         ),
     ],
     "^/v1/feedbacks/": [
-        Rule(hour=5, block_time=3600, zone="feedback-submit"),
+        Rule(group=group, hour=5, block_time=3600, zone="feedback-submit")
+        for group in RateLimitGroup
     ],
     # Product name check validation in the dashboard product creation flow
     "^/v1/products/name-check": [
@@ -148,7 +151,8 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
     ],
     # Each sign-up creates an OAuth client and an agent.
     "^/v1/agent/identity/?$": [
-        Rule(minute=5, hour=20, block_time=3600, zone="agent-sign-up"),
+        Rule(group=group, minute=5, hour=20, block_time=3600, zone="agent-sign-up")
+        for group in RateLimitGroup
     ],
     # The claim code is three words, so wrong guesses are capped like login codes.
     # Only confirming counts: loading the claim page is `/v1/agent/claim/{token}`.

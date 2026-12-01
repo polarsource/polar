@@ -1,3 +1,4 @@
+import { isReactivationOrder } from '@/utils/order'
 import { type schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
@@ -21,7 +22,7 @@ export const OrderPaymentSummary = ({
   const isTaxCalculated =
     order.status !== 'draft' || hasCompleteBillingAddress(order.billing_address)
   const caption =
-    order.status === 'pending'
+    order.status === 'pending' && !isReactivationOrder(order)
       ? `Overdue since ${new Date(order.created_at).toLocaleDateString('en-US', { dateStyle: 'medium' })}`
       : isTaxCalculated
         ? 'Amount due'

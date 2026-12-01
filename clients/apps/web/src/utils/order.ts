@@ -31,6 +31,14 @@ export const LISTABLE_CUSTOMER_ORDER_STATUSES: schemas['OrderStatus'][] =
   enums.orderStatusValues.filter((status) => status !== 'draft')
 
 /**
+ * An open order on a subscription whose trial ended reactivates it. The order
+ * turns pending once a payment starts, so the status alone doesn't identify it.
+ */
+export const isReactivationOrder = (order: schemas['CustomerOrder']): boolean =>
+  (order.status === 'draft' || order.status === 'pending') &&
+  order.subscription?.status === 'trial_ended'
+
+/**
  * A pending subscription order can be paid until its subscription ends:
  * paying it afterwards settles the order but doesn't restore the subscription
  */

@@ -1,5 +1,6 @@
 'use client'
 
+import { isReactivationOrder } from '@/utils/order'
 import { MandateText } from '@polar-sh/checkout/components'
 import { type Client, type schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
@@ -76,7 +77,15 @@ export const OrderPaymentForm = ({
           : { paymentMethodId: savedCardId as string },
     )
 
-  const submitLabel = `Pay ${formatCurrency('compact')(order.due_amount, order.currency)}`
+  const formattedDueAmount = formatCurrency('compact')(
+    order.due_amount,
+    order.currency,
+  )
+  const submitLabel = !isReactivationOrder(order)
+    ? `Pay ${formattedDueAmount}`
+    : order.is_payment_required
+      ? `Pay ${formattedDueAmount} and subscribe`
+      : 'Reactivate subscription'
 
   return (
     <Form {...form}>

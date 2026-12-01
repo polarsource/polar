@@ -109,6 +109,17 @@ class CustomerOrderPayConfirmationToken(CustomerOrderUpdate):
     confirmation_token_id: str
 
 
+class CustomerOrderPaySharedPaymentToken(CustomerOrderUpdate):
+    """Pay an order with a Stripe shared payment token granted by an agent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    shared_payment_token_id: str = Field(
+        pattern=r"^spt_[A-Za-z0-9_]+$",
+        description="ID of the Stripe shared payment token (`spt_...`).",
+    )
+
+
 class CustomerOrderPayWithoutCredentials(CustomerOrderUpdate):
     """Pay a zero-due order that needs no payment method for future charges."""
 
@@ -118,6 +129,7 @@ class CustomerOrderPayWithoutCredentials(CustomerOrderUpdate):
 CustomerOrderPay = Annotated[
     CustomerOrderPayPaymentMethod
     | CustomerOrderPayConfirmationToken
+    | CustomerOrderPaySharedPaymentToken
     | CustomerOrderPayWithoutCredentials,
     SetSchemaReference("CustomerOrderPay"),
 ]

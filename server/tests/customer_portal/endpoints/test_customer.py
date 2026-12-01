@@ -420,6 +420,25 @@ class TestUpdateDefaultPaymentMethod:
 
     @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
     @pytest.mark.keep_session_state
+    async def test_shared_payment_token(
+        self, client: AsyncClient, save_fixture: SaveFixture, customer: Customer
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+
+        response = await client.patch(
+            "/v1/customer-portal/customers/me",
+            json={"default_payment_method_id": str(payment_method.id)},
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
+    @pytest.mark.keep_session_state
     @pytest.mark.api_version(V2026_04, V2026_10, V2027_01)
     async def test_null_default_payment_method_id(
         self,

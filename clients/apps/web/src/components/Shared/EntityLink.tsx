@@ -1,12 +1,16 @@
+import { usePopupSide } from '@/components/Shared/PopupSide'
 import { Text, Tooltip, TooltipContent, TooltipTrigger } from '@polar-sh/orbit'
 import {
+  BadgeCheck,
+  CalendarDays,
   CircleUserRound,
   FileText,
-  Gift,
+  Gauge,
   MessageCircle,
   Package,
   Percent,
   RefreshCw,
+  ShortText,
 } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { type ReactNode } from 'react'
@@ -25,6 +29,11 @@ export type EntityKind =
   | 'subscription'
   | 'order'
   | 'benefit'
+  | 'event'
+  // A customer's usage of one meter.
+  | 'customerMeter'
+  // A stretch of time something was billed or measured over.
+  | 'period'
   // Not a page of its own: the list narrowed down to what was cancelled for
   // the same reason.
   | 'reason'
@@ -64,9 +73,24 @@ const ENTITIES: Record<EntityKind, { icon: EntityIcon; hover: string }> = {
       'group-hover/entity:text-gray-950 dark:group-hover/entity:text-white',
   },
   benefit: {
-    icon: Gift,
+    icon: BadgeCheck,
     hover:
       'group-hover/entity:text-purple-500 dark:group-hover/entity:text-purple-400',
+  },
+  period: {
+    icon: CalendarDays,
+    hover:
+      'group-hover/entity:text-sky-500 dark:group-hover/entity:text-sky-400',
+  },
+  customerMeter: {
+    icon: Gauge,
+    hover:
+      'group-hover/entity:text-teal-500 dark:group-hover/entity:text-teal-400',
+  },
+  event: {
+    icon: ShortText,
+    hover:
+      'group-hover/entity:text-orange-500 dark:group-hover/entity:text-orange-400',
   },
 }
 
@@ -118,6 +142,7 @@ export const EntityLink = ({
 }) => {
   const { icon: kindIcon, hover } = ENTITIES[kind]
   const Icon = icon ?? kindIcon
+  const popupSide = usePopupSide()
   const hasMenu = menuItems != null && menuItems.length > 0
   const link = (
     <Link
@@ -147,7 +172,7 @@ export const EntityLink = ({
         <Tooltip delayDuration={PREVIEW_DELAY}>
           <TooltipTrigger asChild>{link}</TooltipTrigger>
           <TooltipContent
-            side="bottom"
+            side={popupSide ?? 'bottom'}
             align="start"
             sideOffset={8}
             className={PREVIEW_CLASS}

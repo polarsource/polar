@@ -176,7 +176,7 @@ export const CondensedTable = <T extends RowData>({
                 aria-expanded={canExpand ? expanded : undefined}
                 data-condensed-row={id}
                 className={twMerge(
-                  'w-full cursor-pointer text-left',
+                  'group/row w-full cursor-pointer text-left',
                   selected
                     ? 'dark:bg-polar-800 bg-gray-100'
                     : 'dark:hover:bg-polar-800/50 hover:bg-gray-50',
@@ -185,7 +185,10 @@ export const CondensedTable = <T extends RowData>({
                 {content}
               </div>
             ) : (
-              <div data-condensed-row={id}>{content}</div>
+              // A cell can reveal actions on hover through the row's group.
+              <div data-condensed-row={id} className="group/row">
+                {content}
+              </div>
             )}
             {expanded && (
               <Box

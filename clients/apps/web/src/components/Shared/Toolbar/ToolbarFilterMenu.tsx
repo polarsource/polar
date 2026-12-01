@@ -1,5 +1,6 @@
 'use client'
 
+import { usePopupSide } from '@/components/Shared/PopupSide'
 import {
   isFilterActive,
   isFilterDefaulted,
@@ -276,12 +277,13 @@ export const ToolbarFilterMenu = ({
   const [open, setOpen] = useState(false)
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const isInline = variant === 'inline'
+  const popupSide = usePopupSide()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [isInLeftHalf, setIsInLeftHalf] = useState(false)
   const hasApplied = filters.some(
     (filter) => isFilterActive(filter) && !isFilterDefaulted(filter),
   )
-  const opensRight = !isInline || isInLeftHalf
+  const opensRight = popupSide !== 'left' && (!isInline || isInLeftHalf)
   const isAdd = !isInline && hasApplied
   // Leaving a property clears what was typed into its search.
   const activate = (key: string | null) => {
@@ -385,6 +387,7 @@ export const ToolbarFilterMenu = ({
         )}
       </PopoverTrigger>
       <PopoverContent
+        side={popupSide ?? undefined}
         align="start"
         sideOffset={8}
         className={twMerge(PANEL_CLASS, 'w-60 overflow-visible p-0')}

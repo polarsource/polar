@@ -1,10 +1,12 @@
 import typing
 import uuid
 
+import httpx
 from reauth.factors.oauth2.base import OAuth2Account
 from reauth.factors.oauth2.base import OAuth2Enrollment as OAuth2EnrollmentDataclass
 from sqlalchemy import select, update
 
+from polar.kit.http import TLS13_CONTEXT
 from polar.models import OAuthAccount
 from polar.models.user import OAuthPlatform
 from polar.postgres import AsyncSession
@@ -21,6 +23,10 @@ class OAuth2FactorMixin:
     IDENTIFIER: typing.ClassVar[str]
     SCOPE: typing.ClassVar[list[str]]
     session: AsyncSession
+
+    def __init__(self, **kwargs: typing.Any) -> None:
+        super().__init__(**kwargs)
+        self._client = httpx.AsyncClient(verify=TLS13_CONTEXT)
 
     async def get_enrollment(
         self, identity_id: uuid.UUID

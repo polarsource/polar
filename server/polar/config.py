@@ -1,6 +1,7 @@
 import functools
 import json
 import os
+import ssl
 import tempfile
 from datetime import timedelta
 from enum import StrEnum
@@ -8,6 +9,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
 from urllib.parse import parse_qs, unquote, urlparse
 
+import httpx2
 from annotated_types import Ge
 from pydantic import (
     AfterValidator,
@@ -16,7 +18,12 @@ from pydantic import (
     SecretStr,
     model_validator,
 )
-from pydantic_ai.models import Model, infer_model, parse_model_id
+from pydantic_ai.models import (
+    Model,
+    create_async_httpx2_client,
+    infer_model,
+    parse_model_id,
+)
 from pydantic_ai.providers.gateway import gateway_provider
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
@@ -51,6 +58,19 @@ DEVELOPMENT_JWKS = json.dumps(
         ]
     }
 )
+
+
+@functools.cache
+def _get_gateway_http_client() -> httpx2.AsyncClient:
+    # polar.kit.http imports this module, so its TLS 1.3 context is out of reach here.
+    ssl_context = httpx2.create_ssl_context()
+    ssl_context.minimum_version = ssl.TLSVersion.TLSv1_3
+    return create_async_httpx2_client(
+        transport=httpx2.AsyncHTTPTransport(
+            verify=ssl_context,
+            limits=httpx2.Limits(max_connections=1000, max_keepalive_connections=100),
+        )
+    )
 
 
 class Environment(StrEnum):
@@ -972,7 +992,9 @@ class Settings(BaseSettings):
             infer_model(
                 model,
                 provider_factory=functools.partial(
-                    gateway_provider, api_key=self.PYDANTIC_AI_GATEWAY_API_KEY
+                    gateway_provider,
+                    api_key=self.PYDANTIC_AI_GATEWAY_API_KEY,
+                    http_client=_get_gateway_http_client(),
                 ),
             ),
             model_provider,

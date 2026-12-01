@@ -1,0 +1,37 @@
+rust/crates/polar-config/src/lib.rs
+  s_d98cc639d5402e::t_2ea93f92154d82 1-17,20-25,38,49,58
+  s_d64ab2b514e552::t_b5cb7de607a4c3 28-36,55
+  s_d98cc639d5402e::t_9bbaee4f2f8d34 18-19
+  s_d98cc639d5402e::t_19df0a8c0b188b 39-41,59
+  s_d98cc639d5402e::t_45434771ff73d6 26-27,37
+  s_d98cc639d5402e::t_c65c6f5d4f0ac0 42-44,46-48
+  s_d64ab2b514e552::t_409f2728525ea9 45,50-54,56-57
+rust/crates/polar-config/Cargo.toml
+  s_d98cc639d5402e::t_2ea93f92154d82 1-14
+rust/Cargo.lock
+  s_d98cc639d5402e::t_e0ec8968e426af 182-196,531-540,708
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "164e0850ef33bd4e35a827bb305c79ecb49d09af",
+  "prompts": {},
+  "sessions": {
+    "s_d64ab2b514e552": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231f1-39ed-7291-8c2e-b19aeb997b9d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    },
+    "s_d98cc639d5402e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23109-f1d3-73d1-9d86-10913cc2816a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    }
+  }
+}

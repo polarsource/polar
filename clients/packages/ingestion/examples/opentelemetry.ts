@@ -6,10 +6,9 @@ import { createPolar } from '@polar-sh/sdk/2026-10'
 import { after } from 'next/server'
 
 const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! })
-const metering = polar.metering()
 
 const provider = new NodeTracerProvider({
-  spanProcessors: [new SimpleSpanProcessor(new PolarTraceExporter(metering))],
+  spanProcessors: [new SimpleSpanProcessor(new PolarTraceExporter(polar))],
 })
 provider.register()
 

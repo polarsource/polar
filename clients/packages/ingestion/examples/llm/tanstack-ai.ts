@@ -6,9 +6,8 @@ import { openaiText } from '@tanstack/ai-openai'
 import { after } from 'next/server'
 
 const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! })
-const metering = polar.metering()
 
-const llmIngestion = Ingestion(metering)
+const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(openaiText('gpt-4o')))
   .ingest('ai_usage')
 
@@ -17,7 +16,7 @@ export async function POST(req: Request) {
 
   const adapter = llmIngestion.client({ external_customer_id: 'user_123' })
 
-  after(() => metering.flush())
+  after(() => polar.flush())
 
   return toServerSentEventsResponse(chat({ adapter, threadId, messages }))
 }

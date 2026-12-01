@@ -5,9 +5,8 @@ import { after } from 'next/server'
 import OpenAI from 'openai'
 
 const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! })
-const metering = polar.metering()
 
-const llmIngestion = Ingestion(metering)
+const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(new OpenAI()))
   .ingest('ai_usage')
 
@@ -29,7 +28,7 @@ export async function POST(req: Request) {
     text += chunk.choices[0]?.delta.content ?? ''
   }
 
-  after(() => metering.flush())
+  after(() => polar.flush())
 
   return Response.json({ text })
 }

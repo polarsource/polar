@@ -5,9 +5,8 @@ import { createPolar } from '@polar-sh/sdk/2026-10'
 import { after } from 'next/server'
 
 const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! })
-const metering = polar.metering()
 
-const deltaTimeIngestion = Ingestion(metering)
+const deltaTimeIngestion = Ingestion(polar)
   .strategy(new DeltaTimeStrategy(() => performance.now()))
   .ingest('execution_time')
 
@@ -18,7 +17,7 @@ export async function POST() {
   await setTimeout(1000)
   const deltaTime = stop()
 
-  after(() => metering.flush())
+  after(() => polar.flush())
 
   return Response.json({ deltaTime })
 }

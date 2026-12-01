@@ -13,16 +13,17 @@ Each example is a Next.js route handler.
    pnpm add @polar-sh/ingestion @polar-sh/sdk
    ```
 
-3. Create one metering helper and share it across your app. It buffers events and sends them to Polar in batches:
+   The examples need `@polar-sh/sdk` 1.4.0 or later.
+
+3. Create one Polar client and share it across your app. It buffers events and sends them to Polar in batches:
 
    ```typescript
    import { Ingestion } from '@polar-sh/ingestion'
    import { createPolar } from '@polar-sh/sdk/2026-10'
 
    const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! })
-   const metering = polar.metering()
 
-   const ingestion = Ingestion(metering)
+   const ingestion = Ingestion(polar)
    ```
 
 4. [Create a meter](https://polar.sh/docs/features/usage-based-billing/meters) that filters on the event name used in the example, for example `ai_usage`.
@@ -53,10 +54,10 @@ A strategy wraps something you already use, like an LLM client or an S3 client, 
 
 Events wait in the buffer until it sends the next batch, so make sure they leave before your process stops:
 
-- **Serverless**, like Vercel or AWS Lambda: flush before the function is frozen. In a Next.js route handler, call `after(() => metering.flush())` as the examples do. Elsewhere, `await metering.flush()` before you return.
-- **Long-running servers**, like Express or Fastify: the buffer sends batches on its own. Call `await metering.close()` when the server shuts down.
+- **Serverless**, like Vercel or AWS Lambda: flush before the function is frozen. In a Next.js route handler, call `after(() => polar.flush())` as the examples do. Elsewhere, `await polar.flush()` before you return.
+- **Long-running servers**, like Express or Fastify: the buffer sends batches on its own. Call `await polar.close()` when the server shuts down.
 
-See [Metering](https://github.com/polarsource/polar/tree/main/sdk/typescript#metering) in the SDK docs for retries, timeouts and delivery errors.
+See [Delivery](https://github.com/polarsource/polar/tree/main/sdk/typescript#delivery) in the SDK docs for retries, timeouts and delivery errors.
 
 ## LLM Strategy
 
@@ -80,7 +81,7 @@ Every model call is ingested as its own event, including each step of a tool loo
 Use `cost()` to attach what each call cost you, so it shows up in Cost Insights. The amount is in cents and can have decimals.
 
 ```typescript
-const llmIngestion = Ingestion(metering)
+const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(openai('gpt-4o')))
   .cost((ctx) => ({ amount: ctx.totalTokens * 0.0005, currency: 'usd' }))
   .ingest('ai_usage')
@@ -93,7 +94,7 @@ Providers usually charge less for `cachedInputTokens` and more for `outputTokens
 The event name is the first argument to `ingest()`. Pass a function as the second argument to send your own metadata instead.
 
 ```typescript
-const llmIngestion = Ingestion(metering)
+const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(openai('gpt-4o')))
   .ingest('ai_usage', (ctx) => ({
     model: ctx.model,
@@ -138,9 +139,9 @@ Both functions receive the token usage of the call: `inputTokens`, `cachedInputT
 
 `_cost` is only sent when you set `cost()`.
 
-## Without the metering helper
+## With an access token
 
-Before `polar.metering()`, you passed an access token to `Ingestion()`. This still works, but sends every event in its own request, right when it happens:
+You can also pass an access token to `Ingestion()` instead of the client. This works with `@polar-sh/sdk` 1.3.1 or later, but sends every event in its own request, right when it happens:
 
 ```typescript
 const llmIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })
@@ -148,4 +149,4 @@ const llmIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })
   .ingest('ai_usage')
 ```
 
-To switch, create the helper and pass `metering` instead. The rest of your code stays the same.
+To switch, create the client and pass `polar` instead. The rest of your code stays the same.

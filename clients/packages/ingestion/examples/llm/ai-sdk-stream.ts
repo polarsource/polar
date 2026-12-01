@@ -6,9 +6,8 @@ import { streamText } from 'ai'
 import { after } from 'next/server'
 
 const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! })
-const metering = polar.metering()
 
-const llmIngestion = Ingestion(metering)
+const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(openai('gpt-4o')))
   .ingest('ai_usage')
 
@@ -18,7 +17,7 @@ export async function POST(req: Request) {
   const model = llmIngestion.client({ external_customer_id: 'user_123' })
 
   // The usage is ingested when the stream finishes
-  after(() => metering.flush())
+  after(() => polar.flush())
 
   return streamText({ model, prompt }).toTextStreamResponse()
 }

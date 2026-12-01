@@ -1,6 +1,6 @@
 import type { SpanExporter, ReadableSpan } from '@opentelemetry/sdk-trace-base'
 import { ExportResultCode, type ExportResult } from '@opentelemetry/core'
-import type { Metering } from '@polar-sh/sdk/metering'
+import type { EventInput } from '@polar-sh/sdk/metering'
 import {
   Ingestion,
   type IngestionEvent,
@@ -58,13 +58,18 @@ const convertSpanToPolarEvent = (span: ReadableSpan): IngestionEvent | null => {
   return null
 }
 
+type EventDelivery = {
+  track(event: EventInput): Promise<void>
+  flush(): Promise<void>
+}
+
 export class PolarTraceExporter implements SpanExporter {
   private ingest: (events: IngestionEvent[]) => Promise<unknown>
-  private metering?: Metering
+  private delivery?: EventDelivery
 
-  constructor(options: IngestionTokenConfig | Metering) {
+  constructor(options: IngestionTokenConfig | EventDelivery) {
     if ('track' in options) {
-      this.metering = options
+      this.delivery = options
       this.ingest = Ingestion(options).ingest
     } else {
       this.ingest = Ingestion(options).ingest
@@ -95,7 +100,7 @@ export class PolarTraceExporter implements SpanExporter {
   }
 
   async forceFlush() {
-    await this.metering?.flush()
+    await this.delivery?.flush()
   }
 
   shutdown() {

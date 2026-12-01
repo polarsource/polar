@@ -5,9 +5,8 @@ import { createPolar } from '@polar-sh/sdk/2026-10'
 import { after } from 'next/server'
 
 const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! })
-const metering = polar.metering()
 
-const s3Ingestion = Ingestion(metering)
+const s3Ingestion = Ingestion(polar)
   .strategy(new S3Strategy(new S3Client({ region: process.env.AWS_REGION })))
   .ingest('file_uploaded')
 
@@ -24,7 +23,7 @@ export async function POST(req: Request) {
     }),
   )
 
-  after(() => metering.flush())
+  after(() => polar.flush())
 
   return Response.json({})
 }

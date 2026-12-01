@@ -6,7 +6,7 @@ import {
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base'
 import { ExportResultCode } from '@opentelemetry/core'
-import type { Metering } from '@polar-sh/sdk/metering'
+import type { EventInput } from '@polar-sh/sdk/metering'
 
 const mockEventsIngest = vi.fn()
 
@@ -408,14 +408,21 @@ describe('PolarTraceExporter', () => {
     })
   })
 
-  describe('with polar.metering()', () => {
+  describe('with a Polar client', () => {
     it('should track spans with a customer and flush on shutdown', async () => {
-      const metering = { track: vi.fn(), flush: vi.fn() }
-      const exporter = new PolarTraceExporter(metering as unknown as Metering)
-      const meteringProvider = new NodeTracerProvider({
+      const polar = {
+        track: vi
+          .fn<(event: EventInput) => Promise<void>>()
+          .mockResolvedValue(),
+        flush: vi.fn<() => Promise<void>>().mockResolvedValue(),
+        close: vi.fn<() => Promise<void>>().mockResolvedValue(),
+        events: { ingest: mockEventsIngest },
+      }
+      const exporter = new PolarTraceExporter(polar)
+      const clientProvider = new NodeTracerProvider({
         spanProcessors: [new SimpleSpanProcessor(exporter)],
       })
-      const tracer = meteringProvider.getTracer('test-tracer')
+      const tracer = clientProvider.getTracer('test-tracer')
 
       const parent = tracer.startSpan('report_generated', {
         attributes: { externalCustomerId: 'external-123', pages: 12 },
@@ -423,16 +430,16 @@ describe('PolarTraceExporter', () => {
       parent.end()
       tracer.startSpan('no-customer').end()
 
-      await meteringProvider.shutdown()
+      await clientProvider.shutdown()
 
-      expect(metering.track).toHaveBeenCalledExactlyOnceWith({
+      expect(polar.track).toHaveBeenCalledExactlyOnceWith({
         name: 'report_generated',
         external_customer_id: 'external-123',
         metadata: { externalCustomerId: 'external-123', pages: 12 },
         parent_id: undefined,
         external_id: parent.spanContext().spanId,
       })
-      expect(metering.flush).toHaveBeenCalledOnce()
+      expect(polar.flush).toHaveBeenCalledOnce()
       expect(mockEventsIngest).not.toHaveBeenCalled()
     })
   })

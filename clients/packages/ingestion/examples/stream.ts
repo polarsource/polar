@@ -6,17 +6,16 @@ import { createPolar } from '@polar-sh/sdk/2026-10'
 import { after } from 'next/server'
 
 const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! })
-const metering = polar.metering()
 
 export async function GET() {
   // A stream can only be read once, so set up the strategy for each stream
-  const stream = Ingestion(metering)
+  const stream = Ingestion(polar)
     .strategy(new StreamStrategy<ReadStream>(createReadStream('./video.mp4')))
     .ingest('video_streamed')
     .client({ external_customer_id: 'user_123' })
 
   // The bytes read are ingested when the stream ends
-  after(() => metering.flush())
+  after(() => polar.flush())
 
   return new Response(Readable.toWeb(stream) as ReadableStream)
 }

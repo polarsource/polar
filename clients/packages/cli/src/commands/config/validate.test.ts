@@ -255,6 +255,7 @@ describe('polar config validate', () => {
     )
     expect(JSON.parse(output)).toEqual({
       file: 'polar.json',
+      organization: acme,
       entries: summarized,
       catalog: { before: null, name: 'v1' },
       issues: [],
@@ -338,6 +339,7 @@ describe('polar config validate', () => {
     expect(planned).toEqual([undefined])
     expect(JSON.parse(output)).toEqual({
       file: 'polar.json',
+      organization: acme,
       entries: summarized,
       issues: [],
     })

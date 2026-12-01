@@ -76,6 +76,6 @@ export const fileStatusUsage = (
 })
 
 export const initUsage = (result: InitOutput): UsageDetails =>
-  result.status === 'written'
-    ? { config_format: result.format, config_status: result.status }
-    : { config_status: result.status }
+  result.status === 'external_ids_required'
+    ? { config_status: result.status }
+    : { config_format: result.format, config_status: result.status }

@@ -1,8 +1,9 @@
 import { Effect, type FileSystem } from 'effect'
 import { clients } from '@/schemas/AgentSetup'
-import type { InitWritten } from '@/schemas/BillingConfig'
+import type { Format, InitWritten } from '@/schemas/BillingConfig'
 import type { AgentSetup } from '@/services/agent-setup/service'
 import {
+  findDefaultConfig,
   languageFor,
   LANGUAGES,
   MANIFESTS,
@@ -73,4 +74,23 @@ export const detectAgents = (setup: (typeof AgentSetup)['Service']) =>
       names: (ready.length > 0 ? ready : found).map((status) => status.name),
       ready: ready.length > 0,
     } satisfies InitWritten['agents']
+  })
+
+export const chooseFormat = (
+  fs: FileSystem.FileSystem,
+  directory: string,
+  given: {
+    readonly file: string | undefined
+    readonly format: Format | undefined
+  },
+  prompt: boolean,
+  progress: Progress,
+) =>
+  Effect.gen(function* () {
+    if (given.format !== undefined || given.file !== undefined) {
+      return given.format
+    }
+    if ((yield* findDefaultConfig(fs, directory)) !== undefined)
+      return undefined
+    return yield* detectFormat(fs, directory, prompt, progress)
   })

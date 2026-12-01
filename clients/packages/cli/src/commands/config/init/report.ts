@@ -1,32 +1,23 @@
 import {
-  DEFAULT_CONFIG_FILES,
+  type InitKept,
   type InitOutput,
   type InitRequired,
   type InitWritten,
 } from '@/schemas/BillingConfig'
 import { SKIP_REASONS } from '@/utils/billing-config/catalog'
+import { configCommand } from '@/utils/billing-config/command'
+import { tally } from '@/utils/billing-config/entries'
 import { plural } from '@/utils/billing-config/problems'
 import { heading, section } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export const packageOf = (command: ReadonlyArray<string>) => command.at(-1)!
 
-const configCommand = (
-  command: 'validate' | 'draft' | 'publish',
-  { file, org }: Pick<InitWritten, 'file' | 'org'>,
-) =>
-  [
-    `polar config ${command}`,
-    ...((DEFAULT_CONFIG_FILES as ReadonlyArray<string>).includes(file)
-      ? []
-      : [file]),
-    ...(org === undefined ? [] : [`--org ${org}`]),
-  ].join(' ')
-
 const imported = ({ imported }: Pick<InitWritten, 'imported'>) =>
   imported.meters + imported.benefits + imported.products
 
-type Outcome = Omit<InitWritten, 'next' | 'status'>
+type Finished = InitWritten | InitKept
+type Outcome = Omit<InitWritten, 'next'> | Omit<InitKept, 'next'>
 
 interface Style {
   readonly command: (text: string) => string
@@ -36,28 +27,46 @@ interface Style {
 const PLAIN: Style = { command: (text) => text, file: (text) => text }
 const HIGHLIGHTED: Style = { command: ui.command, file: ui.bold }
 
-const agentSteps = (result: Outcome, { command, file }: Style) => [
-  `If you don't have the polar-config skill, run ${command('polar agent setup --skills project')} and read ${file('.agents/skills/polar-config/SKILL.md')}. It sets up Polar for this agent and adds the Polar skills to this project, so tell the user before you run it.`,
-  ...(imported(result) > 0
+const skillStep = ({ command, file }: Style) =>
+  `If you don't have the polar-config skill, run ${command('polar agent setup --skills project')} and read ${file('.agents/skills/polar-config/SKILL.md')}. It sets up Polar for this agent and adds the Polar skills to this project, so tell the user before you run it.`
+
+const agentFillStep = (
+  result: Omit<InitWritten, 'next'>,
+  { command, file }: Style,
+) =>
+  imported(result) > 0
     ? [
         `${file(result.file)} matches the catalog on Polar, so the config is set up. If the user asked for no change, run ${command(configCommand('validate', result))} to confirm nothing would change, tell them it is ready and stop.`,
         `Otherwise make their change in ${file(result.file)}. Ask the user for any price you cannot find, never invent one.`,
       ]
     : [
         `Write the meters, benefits and products into ${file(result.file)} from this app's pricing. Ask the user for any price you cannot find, never invent one.`,
-      ]),
-  `Run ${command(`${configCommand('validate', result)} --json`)} and fix every error it reports in the file.`,
-  'Tell the user what would change and wait for their go-ahead.',
-  `Run ${command(`${configCommand('draft', result)} --confirm`)}. If it saves a draft, ask before running ${command(`${configCommand('publish', result)} --confirm`)}.`,
-]
+      ]
 
-const manualSteps = (result: Outcome) => [
-  imported(result) > 0
-    ? `Review the meters, benefits and products in ${result.file}`
-    : `Describe your meters, benefits and products in ${result.file}`,
-  configCommand('validate', result),
-  configCommand('draft', result),
-]
+const agentSteps = (result: Outcome, style: Style) =>
+  result.status === 'kept'
+    ? [
+        skillStep(style),
+        `${style.file(result.file)} is saved as the draft catalog. Tell the user what it contains and ask before running ${style.command(`${configCommand('publish', result)} --confirm`)}.`,
+      ]
+    : [
+        skillStep(style),
+        ...agentFillStep(result, style),
+        `Run ${style.command(`${configCommand('validate', result)} --json`)} and fix every error it reports in the file.`,
+        'Tell the user what would change and wait for their go-ahead.',
+        `Run ${style.command(`${configCommand('draft', result)} --confirm`)}. If it saves a draft, ask before running ${style.command(`${configCommand('publish', result)} --confirm`)}.`,
+      ]
+
+const manualSteps = (result: Outcome) => {
+  if (result.status === 'kept') return [configCommand('publish', result)]
+  return [
+    imported(result) > 0
+      ? `Review the meters, benefits and products in ${result.file}`
+      : `Describe your meters, benefits and products in ${result.file}`,
+    configCommand('validate', result),
+    configCommand('draft', result),
+  ]
+}
 
 const pendingInstall = ({ install }: Pick<InitWritten, 'install'>) =>
   install && install.status !== 'installed' ? [install.command] : []
@@ -111,8 +120,8 @@ const installLines = (install: InitWritten['install']) => {
   ]
 }
 
-const alreadyEnabledLines = (result: InitWritten) =>
-  result.already_enabled
+const alreadyEnabledLines = (result: Finished) =>
+  result.already_enabled && result.status === 'written'
     ? [
         ui.blank,
         ui.warning(
@@ -199,7 +208,21 @@ const guideLines = (result: InitWritten) => {
   )
 }
 
-const agentLines = (result: InitWritten) =>
+const keptLines = (result: InitKept) =>
+  section(
+    'Next',
+    ui.keyValue([
+      ...installStep(result).map((line) => ['Install', line] as const),
+      ['Make it live', ui.command(configCommand('publish', result))],
+    ]),
+  )
+
+const nextLines = (result: Finished) => {
+  if (result.caller !== undefined) return agentLines(result)
+  return result.status === 'kept' ? keptLines(result) : guideLines(result)
+}
+
+const agentLines = (result: Finished) =>
   section(
     'Next',
     [...installStep(result), ...agentSteps(result, HIGHLIGHTED)]
@@ -207,9 +230,19 @@ const agentLines = (result: InitWritten) =>
       .join('\n'),
   )
 
-const renderWritten = (result: InitWritten) => [
-  ui.success('Your billing config is ready'),
-  `${ui.INDENT}${ui.INDENT}${ui.dim('Nice work, your billing now lives in code')}`,
+const headline = (result: Finished) =>
+  result.status === 'kept'
+    ? [
+        ui.success(`Config is on for ${result.organization.name}`),
+        `${ui.INDENT}${ui.INDENT}${ui.dim(`${result.file} is saved as the draft catalog. Nothing changes for customers until you publish it.`)}`,
+      ]
+    : [
+        ui.success('Your billing config is ready'),
+        `${ui.INDENT}${ui.INDENT}${ui.dim('Nice work, your billing now lives in code')}`,
+      ]
+
+const renderWritten = (result: Finished) => [
+  ...headline(result),
   ...alreadyEnabledLines(result),
   ...section(
     'Summary',
@@ -217,13 +250,18 @@ const renderWritten = (result: InitWritten) => [
       ['Organization', result.organization.name],
       ['Environment', result.organization.environment],
       ['File', result.file],
-      ['Imported', importedSummary(result)],
+      result.status === 'kept'
+        ? [
+            'Draft',
+            `${plural(result.drafted.length, 'entry', 'entries')} (${tally(result.drafted)})`,
+          ]
+        : ['Imported', importedSummary(result)],
       ...installLines(result.install),
     ]),
   ),
-  ...keyedLines(result.keyed),
+  ...(result.status === 'written' ? keyedLines(result.keyed) : []),
   ...skippedLines(result.skipped),
-  ...(result.caller === undefined ? guideLines(result) : agentLines(result)),
+  ...nextLines(result),
   ui.blank,
 ]
 
@@ -252,4 +290,6 @@ const renderRequired = (result: InitRequired) => [
 ]
 
 export const renderInit = (result: InitOutput) =>
-  result.status === 'written' ? renderWritten(result) : renderRequired(result)
+  result.status === 'external_ids_required'
+    ? renderRequired(result)
+    : renderWritten(result)

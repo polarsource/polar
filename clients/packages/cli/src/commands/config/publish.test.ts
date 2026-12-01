@@ -233,6 +233,7 @@ describe('polar config publish', () => {
   test('prints the catalogs as JSON', async () => {
     const { output } = await run(withDraft, ['--confirm', '--json'])
     expect(JSON.parse(output)).toEqual({
+      organization: acme,
       live: { id: 'cat-draft', name: 'v4' },
       draft: null,
       published: true,

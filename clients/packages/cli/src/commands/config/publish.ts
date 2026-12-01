@@ -228,7 +228,8 @@ export const publish = Command.make('publish', { file, org, confirmed }).pipe(
       }),
     render: ({ organization, catalogs, published }) =>
       render(organization, catalogs, published),
-    json: ({ catalogs, published, drift }) => ({
+    json: ({ organization, catalogs, published, drift }) => ({
+      organization,
       ...catalogs,
       published,
       drift: drift?.entries ?? null,

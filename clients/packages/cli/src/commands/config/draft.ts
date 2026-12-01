@@ -319,7 +319,11 @@ export const draft = Command.make('draft', {
       ),
     render: ({ config, organization, result, revertedDraft }) =>
       render(config, organization, result, revertedDraft),
-    json: ({ config, result }) => ({ file: config.file, ...result }),
+    json: ({ config, organization, result }) => ({
+      file: config.file,
+      organization,
+      ...result,
+    }),
     failed: ({ config, organization, result }) => {
       if (result.status === 'rejected') {
         return new BillingConfigError({

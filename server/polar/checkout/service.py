@@ -92,6 +92,7 @@ from polar.models.checkout import (
 from polar.models.checkout_product import CheckoutProduct
 from polar.models.customer import CustomerType
 from polar.models.order import OrderBillingReasonInternal
+from polar.models.organization import OrganizationStatus
 from polar.models.product_price import ProductPriceSource
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.observability.checkout_metrics import (
@@ -1178,6 +1179,9 @@ class CheckoutService:
                     "input": checkout.product_price_id,
                 }
             )
+
+        if checkout.organization.status == OrganizationStatus.DENIED:
+            raise PaymentNotReady()
 
         if not checkout.organization.can_accept_payments:
             if checkout.is_payment_required:

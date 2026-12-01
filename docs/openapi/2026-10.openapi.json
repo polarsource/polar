@@ -36627,6 +36627,14 @@
             "type": "object",
             "title": "Payment Processor Metadata"
           },
+          "payment_handlers": {
+            "items": {
+              "$ref": "#/components/schemas/StripePaymentsHandler"
+            },
+            "type": "array",
+            "title": "Payment Handlers",
+            "description": "[UCP payment handlers](https://ucp.dev/2026-01-23/specification/payment-handler-guide/) an agent can use to pay this checkout with a Stripe shared payment token. Empty when the checkout doesn't accept shared payment tokens."
+          },
           "billing_address_fields": {
             "$ref": "#/components/schemas/CheckoutBillingAddressFields",
             "description": "Determine which billing address fields should be disabled, optional or required in the checkout form."
@@ -36853,6 +36861,7 @@
           "customer_tax_id",
           "payment_method_type",
           "payment_processor_metadata",
+          "payment_handlers",
           "billing_address_fields",
           "trial_interval",
           "trial_interval_count",
@@ -40902,6 +40911,14 @@
             "type": "object",
             "title": "Payment Processor Metadata"
           },
+          "payment_handlers": {
+            "items": {
+              "$ref": "#/components/schemas/StripePaymentsHandler"
+            },
+            "type": "array",
+            "title": "Payment Handlers",
+            "description": "[UCP payment handlers](https://ucp.dev/2026-01-23/specification/payment-handler-guide/) an agent can use to pay this checkout with a Stripe shared payment token. Empty when the checkout doesn't accept shared payment tokens."
+          },
           "billing_address_fields": {
             "$ref": "#/components/schemas/CheckoutBillingAddressFields",
             "description": "Determine which billing address fields should be disabled, optional or required in the checkout form."
@@ -41064,6 +41081,7 @@
           "customer_tax_id",
           "payment_method_type",
           "payment_processor_metadata",
+          "payment_handlers",
           "billing_address_fields",
           "products",
           "product",
@@ -41562,6 +41580,14 @@
             "type": "object",
             "title": "Payment Processor Metadata"
           },
+          "payment_handlers": {
+            "items": {
+              "$ref": "#/components/schemas/StripePaymentsHandler"
+            },
+            "type": "array",
+            "title": "Payment Handlers",
+            "description": "[UCP payment handlers](https://ucp.dev/2026-01-23/specification/payment-handler-guide/) an agent can use to pay this checkout with a Stripe shared payment token. Empty when the checkout doesn't accept shared payment tokens."
+          },
           "billing_address_fields": {
             "$ref": "#/components/schemas/CheckoutBillingAddressFields",
             "description": "Determine which billing address fields should be disabled, optional or required in the checkout form."
@@ -41735,6 +41761,7 @@
           "customer_tax_id",
           "payment_method_type",
           "payment_processor_metadata",
+          "payment_handlers",
           "billing_address_fields",
           "products",
           "product",
@@ -73720,6 +73747,108 @@
           "total_seats"
         ],
         "title": "SeatsList"
+      },
+      "StripePaymentsHandler": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "const": "stripe_payments",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "const": "com.stripe.payments",
+            "title": "Type"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "spec": {
+            "type": "string",
+            "title": "Spec"
+          },
+          "schema": {
+            "type": "string",
+            "title": "Schema"
+          },
+          "available_instruments": {
+            "items": {
+              "$ref": "#/components/schemas/StripePaymentsInstrument"
+            },
+            "type": "array",
+            "title": "Available Instruments"
+          },
+          "config": {
+            "$ref": "#/components/schemas/StripePaymentsHandlerConfig"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "version",
+          "spec",
+          "schema",
+          "available_instruments",
+          "config"
+        ],
+        "title": "StripePaymentsHandler"
+      },
+      "StripePaymentsHandlerConfig": {
+        "properties": {
+          "environment": {
+            "type": "string",
+            "enum": [
+              "livemode",
+              "testmode"
+            ],
+            "title": "Environment"
+          },
+          "business_profile": {
+            "type": "string",
+            "title": "Business Profile"
+          }
+        },
+        "type": "object",
+        "required": [
+          "environment",
+          "business_profile"
+        ],
+        "title": "StripePaymentsHandlerConfig"
+      },
+      "StripePaymentsInstrument": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "card",
+              "link"
+            ],
+            "title": "Type"
+          },
+          "config": {
+            "$ref": "#/components/schemas/StripePaymentsInstrumentConfig"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "StripePaymentsInstrument"
+      },
+      "StripePaymentsInstrumentConfig": {
+        "properties": {
+          "business_profile": {
+            "type": "string",
+            "title": "Business Profile"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_profile"
+        ],
+        "title": "StripePaymentsInstrumentConfig"
       },
       "SubType": {
         "type": "string",

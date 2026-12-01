@@ -12,6 +12,7 @@ from polar.auth.scope import Scope
 from polar.checkout.repository import CheckoutRepository
 from polar.checkout.schemas import CheckoutProductCreate
 from polar.checkout.service import checkout as checkout_service
+from polar.config import settings
 from polar.enums import SubscriptionRecurringInterval, TaxBehavior, TaxProcessor
 from polar.integrations.stripe.service import StripeService
 from polar.kit.utils import utc_now
@@ -1337,6 +1338,70 @@ class TestClientGet:
         json = response.json()
         assert json["id"] == str(checkout_open.id)
         assert "metadata" not in json
+
+    async def test_payment_handlers(
+        self,
+        api_prefix: str,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        product_one_time: Product,
+    ) -> None:
+        mocker.patch.object(settings, "STRIPE_BUSINESS_PROFILE_ID", "profile_123")
+        checkout = await create_checkout(save_fixture, products=[product_one_time])
+
+        response = await client.get(f"{api_prefix}/client/{checkout.client_secret}")
+
+        assert response.status_code == 200
+        assert response.json()["payment_handlers"] == [
+            {
+                "id": "stripe_payments",
+                "type": "com.stripe.payments",
+                "version": "2026-06-25",
+                "spec": "https://docs.stripe.com/agentic-commerce/ucp/stripe-payments-handler",
+                "schema": "https://ucp.stripe.com/payments/2026-06-25/schema.json",
+                "available_instruments": [
+                    {"type": "card"},
+                    {"type": "link", "config": {"business_profile": "profile_123"}},
+                ],
+                "config": {
+                    "environment": "testmode",
+                    "business_profile": "profile_123",
+                },
+            }
+        ]
+
+    async def test_payment_handlers_without_business_profile(
+        self,
+        api_prefix: str,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        product_one_time: Product,
+    ) -> None:
+        mocker.patch.object(settings, "STRIPE_BUSINESS_PROFILE_ID", "")
+        checkout = await create_checkout(save_fixture, products=[product_one_time])
+
+        response = await client.get(f"{api_prefix}/client/{checkout.client_secret}")
+
+        assert response.status_code == 200
+        assert response.json()["payment_handlers"] == []
+
+    async def test_payment_handlers_recurring(
+        self,
+        api_prefix: str,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        product: Product,
+    ) -> None:
+        mocker.patch.object(settings, "STRIPE_BUSINESS_PROFILE_ID", "profile_123")
+        checkout = await create_checkout(save_fixture, products=[product])
+
+        response = await client.get(f"{api_prefix}/client/{checkout.client_secret}")
+
+        assert response.status_code == 200
+        assert response.json()["payment_handlers"] == []
 
     @pytest.mark.api_version(V2027_01)
     async def test_no_product_price_id_2027_01(

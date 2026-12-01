@@ -15187,6 +15187,11 @@ export interface components {
       payment_processor_metadata: {
         [key: string]: string
       }
+      /**
+       * Payment Handlers
+       * @description [UCP payment handlers](https://ucp.dev/2026-01-23/specification/payment-handler-guide/) an agent can use to pay this checkout with a Stripe shared payment token. Empty when the checkout doesn't accept shared payment tokens.
+       */
+      payment_handlers: components['schemas']['StripePaymentsHandler'][]
       /** @description Determine which billing address fields should be disabled, optional or required in the checkout form. */
       billing_address_fields: components['schemas']['CheckoutBillingAddressFields']
       /** @description The interval unit for the trial period. */
@@ -16736,6 +16741,11 @@ export interface components {
       payment_processor_metadata: {
         [key: string]: string
       }
+      /**
+       * Payment Handlers
+       * @description [UCP payment handlers](https://ucp.dev/2026-01-23/specification/payment-handler-guide/) an agent can use to pay this checkout with a Stripe shared payment token. Empty when the checkout doesn't accept shared payment tokens.
+       */
+      payment_handlers: components['schemas']['StripePaymentsHandler'][]
       /** @description Determine which billing address fields should be disabled, optional or required in the checkout form. */
       billing_address_fields: components['schemas']['CheckoutBillingAddressFields']
       /**
@@ -17015,6 +17025,11 @@ export interface components {
       payment_processor_metadata: {
         [key: string]: string
       }
+      /**
+       * Payment Handlers
+       * @description [UCP payment handlers](https://ucp.dev/2026-01-23/specification/payment-handler-guide/) an agent can use to pay this checkout with a Stripe shared payment token. Empty when the checkout doesn't accept shared payment tokens.
+       */
+      payment_handlers: components['schemas']['StripePaymentsHandler'][]
       /** @description Determine which billing address fields should be disabled, optional or required in the checkout form. */
       billing_address_fields: components['schemas']['CheckoutBillingAddressFields']
       /**
@@ -39697,6 +39712,52 @@ export interface components {
       | 'PK'
       | 'SM'
       | 'TW'
+    /** StripePaymentsHandler */
+    StripePaymentsHandler: {
+      /**
+       * Id
+       * @constant
+       */
+      id: 'stripe_payments'
+      /**
+       * Type
+       * @constant
+       */
+      type: 'com.stripe.payments'
+      /** Version */
+      version: string
+      /** Spec */
+      spec: string
+      /** Schema */
+      schema: string
+      /** Available Instruments */
+      available_instruments: components['schemas']['StripePaymentsInstrument'][]
+      config: components['schemas']['StripePaymentsHandlerConfig']
+    }
+    /** StripePaymentsHandlerConfig */
+    StripePaymentsHandlerConfig: {
+      /**
+       * Environment
+       * @enum {string}
+       */
+      environment: 'livemode' | 'testmode'
+      /** Business Profile */
+      business_profile: string
+    }
+    /** StripePaymentsInstrument */
+    StripePaymentsInstrument: {
+      /**
+       * Type
+       * @enum {string}
+       */
+      type: 'card' | 'link'
+      config?: components['schemas']['StripePaymentsInstrumentConfig']
+    }
+    /** StripePaymentsInstrumentConfig */
+    StripePaymentsInstrumentConfig: {
+      /** Business Profile */
+      business_profile: string
+    }
     /**
      * SubType
      * @enum {string}
@@ -79290,6 +79351,12 @@ export const stripeAccountCountryValues: ReadonlyArray<
   'SM',
   'TW',
 ]
+export const stripePaymentsHandlerConfigEnvironmentValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['StripePaymentsHandlerConfig']['environment']
+> = ['livemode', 'testmode']
+export const stripePaymentsInstrumentTypeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['StripePaymentsInstrument']['type']
+> = ['card', 'link']
 export const subTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['SubType']
 > = ['user', 'organization']

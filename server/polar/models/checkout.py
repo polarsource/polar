@@ -24,6 +24,10 @@ from sqlalchemy.ext.associationproxy import AssociationProxy, association_proxy
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, Mapper, declared_attr, mapped_column, relationship
 
+from polar.checkout.payment_handlers import (
+    StripePaymentsHandler,
+    get_stripe_payments_handler,
+)
 from polar.checkout.payment_methods import get_payment_method_types, get_payment_mode
 from polar.config import settings
 from polar.custom_field.data import CustomFieldDataMixin
@@ -442,6 +446,21 @@ class Checkout(
     @property
     def is_payment_form_required(self) -> bool:
         return self.is_payment_required or self.is_payment_setup_required
+
+    @property
+    def is_shared_payment_token_supported(self) -> bool:
+        return self.is_payment_required and not self.should_save_payment_method
+
+    @property
+    def payment_handlers(self) -> list[StripePaymentsHandler]:
+        if (
+            self.status != CheckoutStatus.open
+            or self.payment_processor != PaymentProcessor.stripe
+            or not self.is_shared_payment_token_supported
+        ):
+            return []
+        handler = get_stripe_payments_handler()
+        return [handler] if handler is not None else []
 
     @property
     def payment_method_types(self) -> list[str]:

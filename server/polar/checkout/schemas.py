@@ -16,6 +16,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from polar.checkout.payment_handlers import StripePaymentsHandler
 from polar.custom_field.data import (
     CustomFieldDataInputMixin,
     CustomFieldDataOutputMixin,
@@ -771,6 +772,13 @@ class CheckoutBase(CustomFieldDataOutputMixin, TimestampedSchema, IDSchema):
     )
 
     payment_processor_metadata: dict[str, str]
+    payment_handlers: list[StripePaymentsHandler] = Field(
+        description=(
+            "[UCP payment handlers](https://ucp.dev/2026-01-23/specification/payment-handler-guide/) "
+            "an agent can use to pay this checkout with a Stripe shared payment token. "
+            "Empty when the checkout doesn't accept shared payment tokens."
+        )
+    )
 
     customer_billing_address_fields: Annotated[
         SkipJsonSchema[CheckoutCustomerBillingAddressFields], Version(up_to=V2026_10)

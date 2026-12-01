@@ -387,6 +387,9 @@ class Settings(BaseSettings):
     # Account risk signals (preview). Empty disables the endpoint.
     STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET: str = ""
     STRIPE_STATEMENT_DESCRIPTOR: str = "POLAR"
+    # Stripe profile (`profile_...`) agents issue shared payment tokens to.
+    # Empty hides the UCP payment handlers from checkouts.
+    STRIPE_BUSINESS_PROFILE_ID: str = ""
     # The Stripe account merchants copy or import their saved cards into. Shown to
     # the merchant so they can address the transfer to us.
     MERCHANT_MIGRATION_DESTINATION_STRIPE_ACCOUNT_ID: str = ""

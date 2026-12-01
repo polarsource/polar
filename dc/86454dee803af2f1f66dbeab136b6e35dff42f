@@ -1,0 +1,29 @@
+rust/crates/polar-postgres/Cargo.toml
+  s_d98cc639d5402e::t_8dea3513bc3464 1-5
+rust/crates/polar-postgres/src/lib.rs
+  s_d98cc639d5402e::t_8dea3513bc3464 1
+.github/workflows/test_rust.yaml
+  s_d98cc639d5402e::t_33cb5b9bb982d0 25,29-30
+  s_d98cc639d5402e::t_90c04f1611b4c9 26,31-40
+  s_d98cc639d5402e::t_4cbe5109fe1ffe 1-24,27-28
+rust/Cargo.toml
+  s_d98cc639d5402e::t_8dea3513bc3464 1-3
+rust/Cargo.lock
+  s_d98cc639d5402e::t_a9e9e7a811664c 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc86454dee803af2f1f66dbeab136b6e35dff42f",
+  "prompts": {},
+  "sessions": {
+    "s_d98cc639d5402e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23109-f1d3-73d1-9d86-10913cc2816a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

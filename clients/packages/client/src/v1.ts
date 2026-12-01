@@ -40824,7 +40824,7 @@ export interface components {
        * @example d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23
        */
       product_id: string
-      /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
+      /** @description The currency of the subscription. The product must have a free price in this currency, have a trial with no upfront payment setup required, or be combined with a 100% forever discount. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * Discount Id
@@ -40878,7 +40878,7 @@ export interface components {
        * @description The ID of the organization owning the customer and product. **Required unless your credential identifies one organization.** Omit this field when using an organization token.
        */
       organization_id?: string | null
-      /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
+      /** @description The currency of the subscription. The product must have a free price in this currency, have a trial with no upfront payment setup required, or be combined with a 100% forever discount. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * Discount Id
@@ -40915,7 +40915,7 @@ export interface components {
        * @example d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23
        */
       product_id: string
-      /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
+      /** @description The currency of the subscription. The product must have a free price in this currency, have a trial with no upfront payment setup required, or be combined with a 100% forever discount. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * Discount Id

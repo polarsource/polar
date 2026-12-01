@@ -39,6 +39,7 @@ from polar.customer.service import customer as customer_service
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.customer_seat.service import seat_service
 from polar.discount.repository import DiscountRedemptionRepository, DiscountRepository
+from polar.discount.service import DiscountNotRedeemableError
 from polar.discount.service import discount as discount_service
 from polar.email.billing_migration import previous_billing_provider_for_notice
 from polar.email.deduplication import (
@@ -952,6 +953,12 @@ class SubscriptionService:
                 product=product,
                 currency=currency,
             )
+            if discount.max_redemptions_per_customer is not None:
+                await customer_repository.get_by_id(customer.id, for_update=True)
+                if await discount_service.check_per_customer_limit_reached(
+                    session, discount, customer=customer
+                ):
+                    raise self._discount_not_redeemable_error(discount.id)
 
         is_paid = is_trial or any(not price.is_free for price in currency_prices)
         if is_paid and not product.organization.allow_multiple_subscriptions:
@@ -1035,10 +1042,13 @@ class SubscriptionService:
                 session, customer=customer, product=product
             )
         if discount is not None:
-            async with discount_service.redeem_discount(
-                session, discount
-            ) as redemption:
-                redemption.subscription = subscription
+            try:
+                async with discount_service.redeem_discount(
+                    session, discount
+                ) as redemption:
+                    redemption.subscription = subscription
+            except DiscountNotRedeemableError as e:
+                raise self._discount_not_redeemable_error(discount.id) from e
         await billing_interval_service.record_subscription(
             session, subscription, effective_at=current_period_start
         )
@@ -1059,6 +1069,20 @@ class SubscriptionService:
         await self.enqueue_benefits_grants(session, subscription)
 
         return subscription
+
+    def _discount_not_redeemable_error(
+        self, discount_id: uuid.UUID
+    ) -> PolarRequestValidationError:
+        return PolarRequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "discount_id"),
+                    "msg": "Discount is no longer redeemable.",
+                    "input": discount_id,
+                }
+            ]
+        )
 
     async def _get_full_forever_discount(
         self,

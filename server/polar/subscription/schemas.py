@@ -325,8 +325,9 @@ SubscriptionCreateCurrency = Annotated[
     Field(
         description=(
             "The currency of the subscription. "
-            "The product must have a free price in this currency or have a trial "
-            "with no upfront payment setup required. "
+            "The product must have a free price in this currency, have a trial "
+            "with no upfront payment setup required, "
+            "or be combined with a 100% forever discount. "
             "If not set, the organization's default currency is used."
         ),
     ),

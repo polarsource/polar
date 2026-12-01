@@ -17,6 +17,8 @@ from polar.billing_entry.repository import BillingEntryRepository
 from polar.checkout.eventstream import CheckoutEvent
 from polar.customer_seat.repository import CustomerSeatRepository
 from polar.customer_seat.service import seat_service
+from polar.discount.service import DiscountNotRedeemableError
+from polar.discount.service import discount as discount_service
 from polar.email.schemas import (
     SubscriptionRenewalReminderEmail,
     SubscriptionRevokedEmail,
@@ -908,6 +910,87 @@ class TestCreate:
             duration=duration,
             duration_in_months=duration_in_months,
             organization=organization,
+        )
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product.id,
+                    customer_id=customer.id,
+                    discount_id=discount.id,
+                ),
+                auth_subject,
+            )
+
+        errors = exc_info.value.errors()
+        assert len(errors) == 1
+        assert errors[0]["loc"] == ("body", "discount_id")
+
+    @pytest.mark.auth
+    async def test_discount_per_customer_limit_reached(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=10_000,
+            duration=DiscountDuration.forever,
+            organization=organization,
+            max_redemptions_per_customer=1,
+        )
+        subscription_create = SubscriptionCreateCustomer(
+            product_id=product.id,
+            customer_id=customer.id,
+            discount_id=discount.id,
+        )
+        await subscription_service.create(session, subscription_create, auth_subject)
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await subscription_service.create(
+                session, subscription_create, auth_subject
+            )
+
+        errors = exc_info.value.errors()
+        assert len(errors) == 1
+        assert errors[0]["loc"] == ("body", "discount_id")
+        assert errors[0]["msg"] == "Discount is no longer redeemable."
+
+    @pytest.mark.auth
+    async def test_discount_no_longer_redeemable_at_redemption(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=10_000,
+            duration=DiscountDuration.forever,
+            organization=organization,
+        )
+        mocker.patch.object(
+            discount_service,
+            "redeem_discount",
+            side_effect=DiscountNotRedeemableError(discount),
         )
 
         with pytest.raises(PolarRequestValidationError) as exc_info:

@@ -1,0 +1,23 @@
+server/polar/merchant_migration/benefits.py
+  s_059a07d8d5d4ce::t_4ef6a24a99ef84 13,160-163,165-166,169
+server/polar/merchant_migration/service.py
+  s_059a07d8d5d4ce::t_ec2edc5b77924e 65,1066,1140-1145
+server/tests/merchant_migration/test_service.py
+  s_059a07d8d5d4ce::t_250c3b618cb810 6257-6286
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c3b51c02bcc3a4f615a07d4ccd6407ca4ce6cacf",
+  "prompts": {},
+  "sessions": {
+    "s_059a07d8d5d4ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eeb208e1-9bc6-4c92-8f4a-d781a7141a8e",
+        "model": "unknown"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

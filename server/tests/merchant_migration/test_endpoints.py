@@ -114,8 +114,8 @@ class TestCreate:
         ("source_platform", "api_key"),
         [
             ("stripe", "nope"),
-            ("stripe", "rk_test_abc\r\nX-Injected: pwned"),
-            ("lemon_squeezy", "eyJ0eXAi.abc\r\nX-Injected: pwned"),
+            ("stripe", "rk_test_abc\r\ndef"),
+            ("lemon_squeezy", "eyJ0eXAi.abc\r\ndef"),
         ],
     )
     @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.organizations_write}))

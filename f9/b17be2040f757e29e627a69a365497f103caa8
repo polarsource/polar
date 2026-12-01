@@ -1,0 +1,62 @@
+server/polar/integrations/plain/service.py
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 1821
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 61
+server/polar/organization_review/policy.py
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 13
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 72
+server/polar/email/sender.py
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 13
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 110
+server/polar/integrations/resend/client.py
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 8
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 48
+server/polar/merchant_migration/adapters/lemon_squeezy.py
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 115
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 23
+server/polar/integrations/discord/client.py
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 7
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 27
+server/polar/auth/turnstile.py
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 8
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 5
+server/tests/kit/test_http.py
+  s_ee91fbae1f7ec7::t_d1658e5fc4b19e 2,15,26-29
+  s_ee91fbae1f7ec7::t_fa8d258ef9b032 30-31
+server/polar/integrations/payment_retry_alert/client.py
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 29
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 7
+server/polar/kit/http.py
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 3,21-22
+  s_ee91fbae1f7ec7::t_ae89d039012a95 23
+server/polar/integrations/slack/client.py
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 30
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 8
+server/polar/integrations/linear/client.py
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 39
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 7
+server/polar/integrations/tinybird/client.py
+  s_ee91fbae1f7ec7::t_817be14ec5b53d 122,134
+  s_ee91fbae1f7ec7::t_c9cb7229b237ac 14
+server/polar/observability/remote_write.py
+  s_ee91fbae1f7ec7::t_f2c680dc3c6009 30
+  s_ee91fbae1f7ec7::t_028d29f1b05f51 237-239
+server/polar/observability/slo_report/client.py
+  s_ee91fbae1f7ec7::t_88685d1bff0eb1 46
+  s_ee91fbae1f7ec7::t_92ac8401240f82 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f9b17be2040f757e29e627a69a365497f103caa8",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

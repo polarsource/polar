@@ -65,7 +65,6 @@ const columns = (
         organization={organization}
         customerMeter={row.original}
         meter={meter}
-        hideCustomer
         onAddCredits={
           onCredit ? () => onCredit(row.original.customer) : undefined
         }

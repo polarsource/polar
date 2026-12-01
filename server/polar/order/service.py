@@ -2212,6 +2212,26 @@ class OrderService:
             await self._on_order_updated(session, order, previous_status)
             return None
 
+        subscription = order.subscription
+        if payment_method.is_shared_payment_token and subscription is not None:
+            granted_token = await stripe_service.get_shared_payment_granted_token(
+                payment_method.processor_id
+            )
+            mismatch = get_shared_payment_token_mismatch(
+                granted_token,
+                currency=order.currency,
+                recurring_interval=subscription.recurring_interval,
+                recurring_interval_count=subscription.recurring_interval_count,
+            )
+            if mismatch is not None:
+                log.info(
+                    "Shared payment token does not cover the order",
+                    order_id=order.id,
+                    reason=mismatch,
+                )
+                await self.handle_payment_failure(session, order)
+                raise PaymentFailed(PaymentFailedReason.card_error)
+
         async with self.acquire_payment_lock(session, order):
             if payment_method.processor == PaymentProcessor.stripe:
                 metadata: dict[str, Any] = {

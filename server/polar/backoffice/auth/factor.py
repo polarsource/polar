@@ -1,7 +1,9 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 from uuid import UUID
 
+import httpx
 from fastapi import Depends, HTTPException
 from reauth.crypto import get_token_hash
 from reauth.factors.oauth2.base import OAuth2Enrollment
@@ -9,6 +11,7 @@ from reauth.factors.oauth2.oidc import OIDCFactor
 
 from polar.auth.oauth2.state import OAuth2StateService
 from polar.config import settings
+from polar.kit.http import TLS13_CONTEXT
 from polar.postgres import AsyncSession, get_db_session
 
 GOOGLE_DISCOVERY_ENDPOINT = (
@@ -30,6 +33,10 @@ async def get_backoffice_oauth2_state_service(
 
 
 class BackofficeGoogleFactor(OIDCFactor):
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._client = httpx.AsyncClient(verify=TLS13_CONTEXT)
+
     async def get_enrollment(self, identity_id: UUID) -> OAuth2Enrollment | None:
         return None
 

@@ -5,6 +5,7 @@ import httpx2
 import structlog
 
 from polar.exceptions import PolarError
+from polar.kit.http import TLS13_CONTEXT
 
 from .payload import SlackPayload
 
@@ -26,7 +27,7 @@ class SlackClientResponseError(SlackClientError):
 
 class SlackClient:
     def __init__(self) -> None:
-        self.client = httpx2.AsyncClient(base_url=BASE_URL)
+        self.client = httpx2.AsyncClient(base_url=BASE_URL, verify=TLS13_CONTEXT)
 
     async def oauth_v2_access(
         self,

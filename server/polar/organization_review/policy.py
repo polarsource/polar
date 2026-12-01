@@ -1,15 +1,18 @@
 import asyncio
 import functools
 import json
+import ssl
 import time
 from pathlib import Path
 
 import httpx2
 import structlog
-from google.auth.transport.requests import Request as GoogleAuthRequest
+import urllib3
+from google.auth.transport.urllib3 import Request as GoogleAuthRequest
 from google.oauth2 import service_account
 
 from polar.config import settings
+from polar.kit.http import TLS13_CONTEXT
 
 log = structlog.get_logger(__name__)
 
@@ -52,8 +55,9 @@ async def _get_access_token() -> str:
         credentials = service_account.Credentials.from_service_account_info(
             info, scopes=_SCOPES
         )
-        # google-auth refresh is sync (uses `requests`).
-        await asyncio.to_thread(credentials.refresh, GoogleAuthRequest())
+        # google-auth refresh is sync.
+        http = urllib3.PoolManager(ssl_minimum_version=ssl.TLSVersion.TLSv1_3)
+        await asyncio.to_thread(credentials.refresh, GoogleAuthRequest(http))
     except Exception:
         # `from None`: google-auth errors may carry key-adjacent detail.
         raise AUPPolicyError(
@@ -68,7 +72,7 @@ async def _get_access_token() -> str:
 async def _download_policy() -> str:
     token = await _get_access_token()
     url = _DRIVE_EXPORT_URL.format(file_id=settings.ORGANIZATION_REVIEW_AUP_DOCUMENT_ID)
-    async with httpx2.AsyncClient(timeout=30.0) as client:
+    async with httpx2.AsyncClient(timeout=30.0, verify=TLS13_CONTEXT) as client:
         response = await client.get(
             url,
             params={"mimeType": "text/markdown"},

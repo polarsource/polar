@@ -10,6 +10,7 @@ from githubkit import (
 )
 
 from polar.config import settings
+from polar.kit.http import TLS13_CONTEXT
 
 
 class UnexpectedStatusCode(Exception): ...
@@ -62,7 +63,7 @@ def ensure_expected_response(
 
 
 def get_client(access_token: str) -> GitHub[TokenAuthStrategy]:
-    return GitHub(access_token, http_cache=False)
+    return GitHub(access_token, http_cache=False, ssl_verify=TLS13_CONTEXT)
 
 
 def get_app_client(
@@ -76,6 +77,7 @@ def get_app_client(
             client_secret=settings.GITHUB_REPOSITORY_BENEFITS_CLIENT_SECRET,
         ),
         http_cache=False,
+        ssl_verify=TLS13_CONTEXT,
     )
 
 
@@ -96,6 +98,7 @@ def get_app_installation_client(
             installation_id=installation_id,
         ),
         http_cache=False,
+        ssl_verify=TLS13_CONTEXT,
     )
 
 

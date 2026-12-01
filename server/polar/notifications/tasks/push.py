@@ -1,6 +1,7 @@
 from typing import Annotated, TypedDict
 from uuid import UUID
 
+import requests
 import structlog
 from exponent_server_sdk import (
     DeviceNotRegisteredError,
@@ -8,7 +9,9 @@ from exponent_server_sdk import (
     PushMessage,
     PushServerError,
 )
+from requests.adapters import HTTPAdapter
 
+from polar.kit.http import require_tls13
 from polar.notification_recipient.service import (
     notification_recipient as notification_recipient_service,
 )
@@ -23,7 +26,27 @@ class PushMessageExtra(TypedDict, total=False):
     notification_id: str
 
 
-_push_client = PushClient()
+class _TLS13Adapter(HTTPAdapter): ...
+
+
+require_tls13(_TLS13Adapter)
+
+
+def _create_push_session() -> requests.Session:
+    session = requests.Session()
+    session.mount("https://", _TLS13Adapter())
+    # PushClient only sets its default headers on a session it creates itself.
+    session.headers.update(
+        {
+            "accept": "application/json",
+            "accept-encoding": "gzip, deflate",
+            "content-type": "application/json",
+        }
+    )
+    return session
+
+
+_push_client = PushClient(session=_create_push_session())
 
 
 def send_push_message(

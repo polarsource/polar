@@ -3,13 +3,13 @@ from typing import TYPE_CHECKING
 import logfire
 import structlog
 from githubkit.exception import GitHubException, RequestFailed
-from httpx_oauth.clients.github import GitHubOAuth2
 from httpx_oauth.oauth2 import OAuth2Token, RefreshTokenError
 from sqlalchemy.exc import IntegrityError
 
 import polar.integrations.github.client as github
 from polar.config import settings
 from polar.exceptions import PolarError, ResourceAlreadyExists
+from polar.integrations.github.oauth import GitHubOAuth2TLS13
 from polar.integrations.github.service.user import github_user as github_user_service
 from polar.integrations.github_repository_benefit.schemas import (
     GitHubInvitesBenefitOrganization,
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 log: Logger = structlog.get_logger()
 
-github_oauth_client = GitHubOAuth2(
+github_oauth_client = GitHubOAuth2TLS13(
     settings.GITHUB_REPOSITORY_BENEFITS_CLIENT_ID,
     settings.GITHUB_REPOSITORY_BENEFITS_CLIENT_SECRET,
 )

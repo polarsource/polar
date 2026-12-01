@@ -1,10 +1,16 @@
 from typing import Any, Literal
 
 from posthog import Posthog
+from posthog import request as posthog_request
 
 from polar.config import settings
+from polar.kit.http import require_tls13
 from polar.logging import ClientContext
 from polar.models import Agent, User
+
+# The PostHog SDK builds its sessions at import and takes no TLS option.
+require_tls13(posthog_request.HTTPAdapterWithSocketOptions)
+posthog_request.reset_sessions()
 
 EventCategory = Literal[
     "agent",

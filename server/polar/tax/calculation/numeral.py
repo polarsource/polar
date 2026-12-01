@@ -174,6 +174,7 @@ def _build_numeral_tax_breakdown(
 
 class NumeralTaxService(TaxServiceProtocol):
     def __init__(self) -> None:
+        # Numeral's API negotiates TLS 1.2 at most.
         self.client = httpx2.AsyncClient(
             base_url="https://api.numeralhq.com",
             limits=httpx2.Limits(

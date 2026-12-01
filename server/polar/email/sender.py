@@ -10,6 +10,7 @@ from email_validator import validate_email
 from polar.config import settings
 from polar.enums import EmailSender as EmailSenderType
 from polar.exceptions import PolarError
+from polar.kit.http import TLS13_CONTEXT
 from polar.logging import Logger
 from polar.worker import enqueue_job
 
@@ -106,6 +107,7 @@ class LoggingEmailSender(EmailSender):
 class ResendEmailSender(EmailSender):
     def __init__(self) -> None:
         self.client = httpx2.AsyncClient(
+            verify=TLS13_CONTEXT,
             base_url=settings.RESEND_API_BASE_URL,
             headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}"},
         )

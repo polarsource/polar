@@ -1,4 +1,5 @@
 import socket
+import ssl
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from typing import Any, cast
@@ -11,6 +12,7 @@ import pytest
 from pydantic import TypeAdapter
 
 from polar.kit.http import (
+    TLS13_CONTEXT,
     SSRFBlockedError,
     SSRFSafeTransport,
     SuccessUrl,
@@ -19,6 +21,12 @@ from polar.kit.http import (
     get_safe_return_url,
     resolve_and_validate_ip,
 )
+
+
+def test_tls13_context_rejects_older_protocols() -> None:
+    assert TLS13_CONTEXT.minimum_version == ssl.TLSVersion.TLSv1_3
+    assert TLS13_CONTEXT.verify_mode == ssl.CERT_REQUIRED
+    assert TLS13_CONTEXT.check_hostname
 
 
 @pytest.mark.anyio

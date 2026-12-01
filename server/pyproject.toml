@@ -71,7 +71,7 @@ dependencies = [
   "reauth==0.5.0",
   "langcodes>=3.5.1",
   "pypdf>=6.21.4",
-  "google-auth[requests]>=2.38.0",
+  "google-auth[urllib3]>=2.38.0",
   "tld>=0.13.2",
   "joserfc>=1.7.4",
   "py-svg-hush>=0.3.0",

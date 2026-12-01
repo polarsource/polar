@@ -4,6 +4,7 @@ import httpx2
 
 from polar.config import settings
 from polar.exceptions import PolarError
+from polar.kit.http import TLS13_CONTEXT
 
 from .schemas import Issue, IssueCreateFromTemplateInput, IssueCreatePayload
 
@@ -35,6 +36,7 @@ class LinearClient:
         """Create an issue with template overrides; return None when unconfigured."""
         api_key = settings.LINEAR_API_KEY
         async with httpx2.AsyncClient(
+            verify=TLS13_CONTEXT,
             headers={"Authorization": api_key} if api_key else {},
             timeout=httpx2.Timeout(10.0, connect=5.0),
             transport=(

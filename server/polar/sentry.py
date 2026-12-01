@@ -1,6 +1,7 @@
 import logging
 import os
-from typing import TYPE_CHECKING, cast
+import ssl
+from typing import TYPE_CHECKING, Any, cast
 
 import sentry_sdk
 from dramatiq import get_broker
@@ -16,6 +17,7 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.modules import ModulesIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 from sentry_sdk.integrations.threading import ThreadingIntegration
+from sentry_sdk.transport import HttpTransport
 
 from polar.auth.models import AuthSubject, Subject, is_user
 from polar.config import settings
@@ -151,9 +153,17 @@ def before_send(event: Event, hint: Hint) -> Event | None:
     return event
 
 
+class _TLS13HttpTransport(HttpTransport):
+    def _get_pool_options(self) -> dict[str, Any]:
+        options = super()._get_pool_options()
+        options["ssl_minimum_version"] = ssl.TLSVersion.TLSv1_3
+        return options
+
+
 def configure_sentry(*, aws_lambda: bool = False) -> None:
     sentry_sdk.init(
         dsn=settings.SENTRY_DSN,
+        transport=_TLS13HttpTransport,
         traces_sample_rate=None,  # `0` still opts in to trace continuation
         profiles_sample_rate=None,
         release=os.environ.get("RELEASE_VERSION", "development"),

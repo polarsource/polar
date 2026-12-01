@@ -1,9 +1,11 @@
 import json
+import ssl
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from typing import TYPE_CHECKING, Any, Final, Literal, Unpack, cast, overload
 from urllib.parse import urlencode
 
+import httpx
 import structlog
 from stripe.params._customer_create_params import (
     CustomerCreateParams,
@@ -52,7 +54,13 @@ SEPA_PAYMENT_METHOD_TYPES: Final = ("bancontact", "ideal", "sepa_debit", "sofort
 stripe_lib.api_key = settings.STRIPE_SECRET_KEY
 stripe_lib.api_version = "2026-01-28.clover"
 
+# HTTPXClient takes no SSL context: swap in clients that require TLS 1.3 and
+# keep Stripe's bundled roots.
+_stripe_ssl_context = ssl.create_default_context(cafile=stripe_lib.ca_bundle_path)
+_stripe_ssl_context.minimum_version = ssl.TLSVersion.TLSv1_3
 stripe_http_client = stripe_lib.HTTPXClient(allow_sync_methods=True)
+stripe_http_client._client_async = httpx.AsyncClient(verify=_stripe_ssl_context)
+stripe_http_client._client = httpx.Client(verify=_stripe_ssl_context)
 instrument_httpx(stripe_http_client._client_async)
 stripe_lib.default_http_client = stripe_http_client
 

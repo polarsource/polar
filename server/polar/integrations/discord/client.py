@@ -4,6 +4,7 @@ import httpx2
 import structlog
 
 from polar.config import settings
+from polar.kit.http import TLS13_CONTEXT
 
 log = structlog.get_logger()
 
@@ -23,6 +24,7 @@ def is_everyone_role(guild_id: str, role_id: str) -> bool:
 class DiscordClient:
     def __init__(self, scheme: Literal["Bot", "Bearer"], token: str) -> None:
         self.client = httpx2.AsyncClient(
+            verify=TLS13_CONTEXT,
             base_url=BASE_URL,
             headers={"Authorization": f"{scheme} {token}"},
             proxy=settings.DISCORD_PROXY_URL or None,

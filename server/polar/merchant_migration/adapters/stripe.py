@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from polar.enums import TaxBehavior
 from polar.integrations.stripe import stripe_lib
+from polar.integrations.stripe.service import stripe_http_client
 from polar.kit.address import Address
 from polar.kit.schemas import Schema
 from polar.kit.utils import utc_now
@@ -183,7 +184,9 @@ class MappedSubscriptionDiscounts:
 class StripeAdapter:
     def __init__(self, access_token: str) -> None:
         self._client = stripe_lib.StripeClient(
-            access_token, stripe_version=STRIPE_API_VERSION
+            access_token,
+            stripe_version=STRIPE_API_VERSION,
+            http_client=stripe_http_client,
         )
         self._account: stripe_lib.Account | None = None
         self._coupon_products: dict[str, list[str] | None] = {}

@@ -45,14 +45,15 @@ const columns = (
   {
     id: 'name',
     header: 'Product',
-    meta: { grow: 2, minWidth: 200, skeleton: [140, 180, 120, 160] },
+    meta: { grow: 3, minWidth: 200, skeleton: [140, 180, 120, 160] },
     cell: ({ row: { original } }) => (
       <>
         {selection && (
-          // In the row's gutter, so the names line up with the page title.
+          // In the row's gutter, taking back the cell's gap, so the names line
+          // up with the page title.
           // It picks the row instead of opening it.
           <div
-            className="-ml-8 flex w-8 shrink-0 cursor-pointer items-center justify-center"
+            className="-mr-2 -ml-8 flex w-8 shrink-0 cursor-pointer items-center justify-center"
             onClick={(event) => {
               event.stopPropagation()
               selection.onToggle(original, event)
@@ -79,7 +80,7 @@ const columns = (
   {
     id: 'pricing',
     header: 'Pricing',
-    meta: { width: 140, skeleton: [64, 48] },
+    meta: { grow: 1, minWidth: 96, skeleton: [64, 48] },
     cell: ({ row: { original } }) => (
       <Text color="muted" truncate>
         {getPricingKinds(original).join(', ') || 'Fixed'}
@@ -89,7 +90,7 @@ const columns = (
   {
     id: 'price',
     header: 'Price',
-    meta: { width: 160, align: 'end', skeleton: [72, 56] },
+    meta: { grow: 1, minWidth: 120, align: 'end', skeleton: [72, 56] },
     cell: ({ row: { original } }) => (
       <Text tabularNums wrap="nowrap">
         <ProductPriceLabel
@@ -102,7 +103,7 @@ const columns = (
   {
     id: 'actions',
     header: '',
-    meta: { width: 112, align: 'end' },
+    meta: { width: 32, align: 'end' },
     cell: ({ row: { original } }) => (
       <ProductRowActions organization={organization} product={original} />
     ),

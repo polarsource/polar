@@ -6,12 +6,10 @@ import { ToolbarActionsMenu } from '@/components/Shared/Toolbar/ToolbarActionsMe
 import { toast } from '@/components/Toast/use-toast'
 import { useUpdateProduct } from '@/hooks/queries/products'
 import { schemas } from '@polar-sh/client'
-import { Button } from '@polar-sh/orbit'
 import { Archive, Copy, Pencil } from '@polar-sh/orbit/icons'
 import { useRouter } from 'next/navigation'
 
-// What a product's row offers beyond opening it: sharing it, and the menu of
-// what can be done with it.
+// The menu of what can be done with a product, beside its row.
 export const ProductRowActions = ({
   organization,
   product,
@@ -47,20 +45,6 @@ export const ProductRowActions = ({
       className="flex items-center gap-x-2"
       onClick={(event) => event.stopPropagation()}
     >
-      {!product.is_archived && (
-        <Button
-          size="sm"
-          variant="secondary"
-          className="hidden md:inline-flex"
-          onClick={() =>
-            router.push(
-              `${base}/products/checkout-links?productId=${product.id}`,
-            )
-          }
-        >
-          Share
-        </Button>
-      )}
       <ToolbarActionsMenu
         groups={[
           [

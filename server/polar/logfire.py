@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 import httpx
 import logfire
 from fastapi import FastAPI, Request, WebSocket
+from logfire._internal.http_transport import LogfireHTTPAdapter
 from logfire.sampling import SpanLevel
 from opentelemetry.instrumentation.httpx import (
     HTTPX2ClientInstrumentor,
@@ -34,8 +35,12 @@ if TYPE_CHECKING:
 from polar.config import settings
 from polar.kit.aws import get_credentials
 from polar.kit.db.postgres import Engine
+from polar.kit.http import require_tls13
 from polar.observability.otel_prometheus import PrometheusMeterProvider
 from polar.redis import Redis
+
+# Logfire builds its export sessions itself and takes no TLS option.
+require_tls13(LogfireHTTPAdapter)
 
 Matcher = Callable[[str, "Attributes | None"], bool]
 

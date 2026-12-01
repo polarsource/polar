@@ -109,7 +109,7 @@
   "devDependencies": {
     "@anthropic-ai/sdk": "catalog:",
     "@aws-sdk/client-s3": "^3.1181.0",
-    "@opentelemetry/api": "^1.9.1",
+    "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/sdk-trace-node": "^2.12.1",
     "@polar-sh/sdk": "1.3.3",
     "@polar-sh/typescript-config": "workspace:*",

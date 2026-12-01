@@ -1,5 +1,14 @@
 import { BunRuntime, BunServices } from '@effect/platform-bun'
-import { Cause, Console, Effect, Layer, Logger, Runtime, Stdio } from 'effect'
+import {
+  Cause,
+  Console,
+  Effect,
+  Exit,
+  Layer,
+  Logger,
+  Runtime,
+  Stdio,
+} from 'effect'
 import { CliConfig, CliOutput, Command } from 'effect/cli'
 import { FetchHttpClient } from 'effect/http'
 import { builtIns, program } from '@/program'
@@ -21,7 +30,11 @@ import * as Telemetry from '@/services/telemetry'
 import * as TokenHandoff from '@/services/token-handoff'
 import * as Trigger from '@/services/trigger'
 import { removeRetiredBinary } from '@/services/update'
-import { availableUpdate, checkForUpdate } from '@/services/update-check'
+import {
+  checkForUpdate,
+  dueNotice,
+  recordNotice,
+} from '@/services/update-check'
 import * as Updater from '@/services/updater'
 import * as ui from '@/utils/ui'
 import { VERSION } from '@/version'
@@ -110,6 +123,13 @@ const instrumented = Effect.gen(function* () {
   )
 })
 
+const announceUpdate = () => {
+  const latestVersion = isJsonFlag(process.argv) ? undefined : dueNotice()
+  if (latestVersion === undefined) return
+  process.stderr.write(ui.updateNotice(VERSION, latestVersion))
+  recordNotice()
+}
+
 if (process.argv[2] === Telemetry.SENDER_COMMAND) {
   Telemetry.sendFromStdin.pipe(
     Effect.provide(FetchHttpClient.layer),
@@ -117,12 +137,11 @@ if (process.argv[2] === Telemetry.SENDER_COMMAND) {
   )
 } else {
   removeRetiredBinary()
-  const latestVersion = availableUpdate()
-  if (latestVersion && !isJsonFlag(process.argv)) {
-    process.stderr.write(ui.updateNotice(VERSION, latestVersion))
-  }
   Effect.runFork(checkForUpdate().pipe(Effect.provide(FetchHttpClient.layer)))
   instrumented.pipe(
+    Effect.onExit((exit) =>
+      Exit.hasInterrupts(exit) ? Effect.void : Effect.sync(announceUpdate),
+    ),
     Effect.provide(services),
     BunRuntime.runMain({ disableErrorReporting: true }),
   )

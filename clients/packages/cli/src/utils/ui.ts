@@ -197,11 +197,8 @@ export const duration = (milliseconds: number) =>
 export const updateNotice = (current: string, latest: string) =>
   [
     blank,
-    warning(
-      `Update available ${pc.dim(current)} ${pc.dim('→')} ${pc.bold(pc.cyan(latest))}`,
-    ),
+    `${INDENT}A new version of the Polar CLI is available: ${pc.dim(current)} ${pc.dim('→')} ${pc.bold(pc.cyan(latest))}`,
     step(`Run ${command('polar update')} to install it`),
-    blank,
     blank,
   ].join('\n')
 

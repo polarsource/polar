@@ -4,7 +4,11 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Effect } from 'effect'
-import { availableUpdate, checkForUpdate } from '@/services/update-check'
+import {
+  checkForUpdate,
+  dueNotice,
+  recordNotice,
+} from '@/services/update-check'
 import { fakeHttp } from '@/utils/test-utils/http'
 import { VERSION } from '@/version'
 
@@ -34,6 +38,10 @@ const release = (version: string) => () =>
     },
   ])
 
+const HOUR = 60 * 60 * 1000
+const ago = (milliseconds: number) =>
+  new Date(Date.now() - milliseconds).toISOString()
+
 const check = () =>
   Effect.runPromise(checkForUpdate({ home }).pipe(Effect.provide(http.layer)))
 
@@ -46,30 +54,34 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true })
 })
 
-describe('availableUpdate', () => {
+describe('dueNotice', () => {
   test('finds nothing without a cached check', () => {
-    expect(availableUpdate({ home })).toBeUndefined()
+    expect(dueNotice({ home })).toBeUndefined()
   })
 
   test('returns a newer cached release', async () => {
-    await writeState({
-      lastChecked: new Date().toISOString(),
-      latestVersion: 'v99.0.0',
-    })
-    expect(availableUpdate({ home })).toBe('v99.0.0')
+    await writeState({ lastChecked: ago(0), latestVersion: 'v99.0.0' })
+    expect(dueNotice({ home })).toBe('v99.0.0')
   })
 
   test('finds nothing when the cached release is not newer', async () => {
-    await writeState({
-      lastChecked: new Date().toISOString(),
-      latestVersion: VERSION,
-    })
-    expect(availableUpdate({ home })).toBeUndefined()
+    await writeState({ lastChecked: ago(0), latestVersion: VERSION })
+    expect(dueNotice({ home })).toBeUndefined()
+  })
+
+  test('shows the notice once a day', async () => {
+    await writeState({ lastChecked: ago(0), latestVersion: 'v99.0.0' })
+    recordNotice({ home })
+
+    expect(dueNotice({ home })).toBeUndefined()
+    expect(dueNotice({ home, now: Date.now() + 25 * HOUR })).toBe('v99.0.0')
   })
 
   test('ignores a corrupt cache', async () => {
     await writeState('not json')
-    expect(availableUpdate({ home })).toBeUndefined()
+    expect(dueNotice({ home })).toBeUndefined()
+    recordNotice({ home })
+    expect(await readFile(stateFile(), 'utf8')).toBe('not json')
   })
 })
 
@@ -124,5 +136,21 @@ describe('checkForUpdate', () => {
 
     expect(http.requests).toHaveLength(1)
     expect(existsSync(stateFile())).toBe(false)
+  })
+
+  test('keeps the time of the last notice when it checks again', async () => {
+    const notifiedAt = ago(2 * HOUR)
+    await writeState({
+      lastChecked: ago(25 * HOUR),
+      latestVersion: 'v1.0.0',
+      notifiedAt,
+    })
+    http.routes[releasesUrl] = release('2.0.0')
+    await check()
+
+    expect(JSON.parse(await readFile(stateFile(), 'utf8'))).toMatchObject({
+      latestVersion: 'v2.0.0',
+      notifiedAt,
+    })
   })
 })

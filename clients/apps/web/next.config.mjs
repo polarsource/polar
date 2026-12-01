@@ -418,7 +418,7 @@ const nextConfig = {
       {
         key: 'Permissions-Policy',
         value:
-          'payment=(), publickey-credentials-get=(), camera=("https://verify.stripe.com" "https://js.stripe.com"), microphone=(), geolocation=()',
+          'payment=(), publickey-credentials-get=(), camera=(), microphone=(), geolocation=()',
       },
       {
         key: 'X-Frame-Options',
@@ -438,6 +438,17 @@ const nextConfig = {
       {
         source: '/((?!checkout|embed|oauth2|docs|perspectives).*)',
         headers: baseHeaders,
+      },
+      // Stripe Identity captures the ID and selfie inside its iframe
+      {
+        source: '/dashboard/:path*',
+        headers: [
+          {
+            key: 'Permissions-Policy',
+            value:
+              'payment=(), publickey-credentials-get=(), camera=("https://verify.stripe.com" "https://js.stripe.com"), microphone=(), geolocation=()',
+          },
+        ],
       },
       {
         source: '/oauth2/:path*',

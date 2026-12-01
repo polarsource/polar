@@ -33,7 +33,6 @@ import { removeRetiredBinary } from '@/services/update'
 import {
   checkForUpdate,
   dueNotice,
-  mayNotify,
   recordNotice,
 } from '@/services/update-check'
 import * as Updater from '@/services/updater'
@@ -125,16 +124,7 @@ const instrumented = Effect.gen(function* () {
 })
 
 const announceUpdate = () => {
-  const allowed = mayNotify({
-    args: process.argv.slice(2),
-    release: Telemetry.isCompiledBinary(),
-    terminal: process.stdout.isTTY && process.stderr.isTTY,
-    json: isJsonFlag(process.argv),
-    ci: Telemetry.isCI(process.env),
-    agent: Telemetry.detectAgent(process.env) !== undefined,
-    optOut: process.env['POLAR_NO_UPDATE_NOTIFIER'],
-  })
-  const latestVersion = allowed ? dueNotice() : undefined
+  const latestVersion = isJsonFlag(process.argv) ? undefined : dueNotice()
   if (latestVersion === undefined) return
   process.stderr.write(ui.updateNotice(VERSION, latestVersion))
   recordNotice()

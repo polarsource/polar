@@ -138,11 +138,6 @@ export const polar = Command.make('polar', {}).pipe(
       description:
         'Set to 1 to turn off anonymous telemetry. DO_NOT_TRACK=1 works too',
     },
-    {
-      name: 'POLAR_NO_UPDATE_NOTIFIER',
-      description:
-        'Set to 1 to stop the CLI telling you when a new version is available',
-    },
   ]),
   output({
     result: Home,

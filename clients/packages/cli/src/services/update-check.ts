@@ -8,28 +8,16 @@ import { getLatestRelease, isNewerVersion } from '@/services/github-releases'
 const DAY_MS = 24 * 60 * 60 * 1000
 const CHECK_INTERVAL_MS = DAY_MS
 const NOTICE_INTERVAL_MS = DAY_MS
-const SETTLE_MS = 60 * 60 * 1000
 
 interface UpdateCheckState {
   lastChecked: string
   latestVersion: string
-  publishedAt?: string | null
   notifiedAt?: string
 }
 
 interface UpdateCheckOptions {
   home?: string
   now?: number
-}
-
-export interface NoticeContext {
-  readonly args: ReadonlyArray<string>
-  readonly release: boolean
-  readonly terminal: boolean
-  readonly json: boolean
-  readonly ci: boolean
-  readonly agent: boolean
-  readonly optOut: string | undefined
 }
 
 const stateFile = (home: string) => join(home, '.polar', 'update-check.json')
@@ -49,26 +37,8 @@ const writeState = (file: string, state: UpdateCheckState) => {
   writeFileSync(file, JSON.stringify(state, null, 2))
 }
 
-const within = (since: string | null | undefined, span: number, now: number) =>
+const within = (since: string | undefined, span: number, now: number) =>
   typeof since === 'string' && now - new Date(since).getTime() < span
-
-export const mayNotify = ({
-  args,
-  release,
-  terminal,
-  json,
-  ci,
-  agent,
-  optOut,
-}: NoticeContext) =>
-  release &&
-  terminal &&
-  !json &&
-  !ci &&
-  !agent &&
-  !optOut &&
-  args[0] !== 'update' &&
-  !args.some((arg) => arg.startsWith('--completions'))
 
 export const dueNotice = ({
   home = homedir(),
@@ -79,9 +49,9 @@ export const dueNotice = ({
     if (state === undefined || !isNewerVersion(state.latestVersion, VERSION)) {
       return undefined
     }
-    if (within(state.publishedAt, SETTLE_MS, now)) return undefined
-    if (within(state.notifiedAt, NOTICE_INTERVAL_MS, now)) return undefined
-    return state.latestVersion
+    return within(state.notifiedAt, NOTICE_INTERVAL_MS, now)
+      ? undefined
+      : state.latestVersion
   } catch {
     return undefined
   }
@@ -114,7 +84,6 @@ export const checkForUpdate = ({
       writeState(file, {
         lastChecked: new Date(now).toISOString(),
         latestVersion: release.version,
-        publishedAt: release.published_at ?? null,
         ...(notifiedAt === undefined ? {} : { notifiedAt }),
       }),
     )

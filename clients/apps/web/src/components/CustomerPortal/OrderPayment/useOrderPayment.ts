@@ -35,6 +35,10 @@ const EMPTY_BILLING_DETAILS = {
   },
 }
 
+// The intent can't succeed without a new payment method, so no webhook will mark
+// the order as paid. A pending order stays pending, so polling can't tell.
+const FAILED_INTENT_STATUSES = ['requires_payment_method', 'canceled']
+
 const getPayBody = async (
   stripe: Stripe | null,
   source: OrderPaymentSource,
@@ -149,16 +153,29 @@ export const useOrderPayment = ({
       }
 
       const metadata = order.payment_processor_metadata
+      if (FAILED_INTENT_STATUSES.includes(metadata.intent_status)) {
+        fail(PAYMENT_FAILED)
+        return
+      }
       if (metadata.intent_status === 'requires_action') {
         if (!stripe || !metadata.intent_client_secret) {
           fail('Your card needs to be authenticated. Refresh and try again.')
           return
         }
-        const { error: actionError } = await stripe.handleNextAction({
+        const result = await stripe.handleNextAction({
           clientSecret: metadata.intent_client_secret,
         })
-        if (actionError) {
-          fail(actionError.message || PAYMENT_FAILED)
+        if (result.error) {
+          fail(result.error.message || PAYMENT_FAILED)
+          return
+        }
+        const intentError = result.paymentIntent
+          ? result.paymentIntent.last_payment_error
+          : result.setupIntent?.last_setup_error
+        const intentStatus = (result.paymentIntent ?? result.setupIntent)
+          ?.status
+        if (intentStatus && FAILED_INTENT_STATUSES.includes(intentStatus)) {
+          fail(intentError?.message || PAYMENT_FAILED)
           return
         }
       }

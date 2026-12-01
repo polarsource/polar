@@ -20,6 +20,12 @@ export const OrderPaymentSummary = ({
     formatCurrency('compact')(amount, order.currency)
   const isTaxCalculated =
     order.status !== 'draft' || hasCompleteBillingAddress(order.billing_address)
+  const caption =
+    order.status === 'pending'
+      ? `Overdue since ${new Date(order.created_at).toLocaleDateString('en-US', { dateStyle: 'medium' })}`
+      : isTaxCalculated
+        ? 'Amount due'
+        : 'Amount due, plus tax'
 
   return (
     <OrderPaymentCard rowGap="2xl">
@@ -27,9 +33,7 @@ export const OrderPaymentSummary = ({
         <Text variant="heading-l" as="h1">
           {format(order.due_amount)}
         </Text>
-        <PortalText tone="secondary">
-          {isTaxCalculated ? 'Due today' : 'Due today, plus tax'}
-        </PortalText>
+        <PortalText tone="secondary">{caption}</PortalText>
       </Box>
 
       <Box flexDirection="column" rowGap="l">
@@ -78,7 +82,7 @@ export const OrderPaymentSummary = ({
         </PortalRows>
         {isTaxCalculated ? (
           <PortalRow
-            label="Total due today"
+            label="Total due"
             value={format(order.due_amount)}
             emphasis
             numeric

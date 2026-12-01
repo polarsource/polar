@@ -16,6 +16,8 @@ import { Text, type TextColor } from './Text'
 
 export type AlertVariant = 'info' | 'warning' | 'danger' | 'success'
 
+export type AlertSurface = 'secondary' | 'primary'
+
 // The variant is the only styling lever: it picks the icon and its accent
 // color so callers never reach for an icon or a color token.
 const variantStyles: Record<
@@ -49,6 +51,11 @@ export interface AlertProps {
    * alert to its meaning rather than styling icon and colors by hand.
    */
   variant?: AlertVariant
+  /**
+   * The background the alert is drawn on. Use `primary` when the alert sits
+   * between cards on a secondary page background, so it matches them.
+   */
+  surface?: AlertSurface
   /**
    * The headline of the alert, in the default text color.
    */
@@ -93,9 +100,10 @@ const dismissResetStyle: CSSProperties = {
 const iconBoxStyle: CSSProperties = { display: 'flex' }
 
 // Styling is intentionally closed: no `className` escape hatch. The variant
-// abstracts away the icon and every color decision.
+// picks the icon and accent color, the surface picks the background.
 export const Alert = ({
   variant = 'info',
+  surface = 'secondary',
   title,
   description,
   loading,
@@ -111,7 +119,7 @@ export const Alert = ({
       columnGap="m"
       rowGap="xs"
       alignItems="center"
-      backgroundColor="background-secondary"
+      backgroundColor={`background-${surface}`}
       borderWidth={1}
       borderStyle="solid"
       borderColor="border-secondary"

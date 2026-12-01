@@ -17,6 +17,15 @@ describe('canRetryOrderPayment', () => {
     expect(canRetryOrderPayment(order({}))).toBe(true)
   })
 
+  it('allows a pending order with no retry scheduled', () => {
+    expect(
+      canRetryOrderPayment({
+        ...order({}),
+        next_payment_attempt_at: null,
+      }),
+    ).toBe(true)
+  })
+
   it('refuses a pending order whose subscription has ended', () => {
     expect(
       canRetryOrderPayment(order({ ended_at: '2026-11-20T00:00:00Z' })),

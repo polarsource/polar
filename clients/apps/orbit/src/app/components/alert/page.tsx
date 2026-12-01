@@ -95,6 +95,13 @@ const alertProps: PropRow[] = [
       'Picks the icon and its accent color in one go, mapping the alert to its meaning.',
   },
   {
+    name: 'surface',
+    type: "'secondary' | 'primary'",
+    default: "'secondary'",
+    description:
+      'The background the alert is drawn on. Use primary when it sits between cards on a secondary page background.',
+  },
+  {
     name: 'title',
     type: 'string',
     required: true,
@@ -233,7 +240,7 @@ export default function AlertPage() {
 
       <Section
         title="Props"
-        description="Alert has no className prop. The variant controls the icon and all colors."
+        description="Alert has no className prop. The variant controls the icon and accent color; surface picks the background."
       >
         <PropsTable rows={alertProps} slug="alert" />
       </Section>

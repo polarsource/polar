@@ -110,6 +110,7 @@ export const OrderPaymentForm = ({
         {state.status === 'failed' && (
           <Alert
             variant="danger"
+            surface="primary"
             title="Payment failed"
             description={state.error}
           />
@@ -117,6 +118,7 @@ export const OrderPaymentForm = ({
         {state.status === 'confirming' && (
           <Alert
             variant="info"
+            surface="primary"
             loading
             title="Confirming your payment…"
             description="This can take a few moments. Keep this page open."
@@ -134,7 +136,7 @@ export const OrderPaymentForm = ({
         <MandateText
           isPaymentRequired={order.is_payment_required}
           isTrial={false}
-          isRecurring={false}
+          isRecurring={order.subscription !== null}
           buttonLabel={submitLabel}
         />
       </Box>

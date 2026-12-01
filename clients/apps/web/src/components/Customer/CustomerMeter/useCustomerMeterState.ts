@@ -14,6 +14,26 @@ export interface CustomerMeterState {
   isLoading: boolean
 }
 
+// The subscription that bills the meter now, with its price for it. A
+// subscription keeps meters its plan used to price, so only a current
+// metered price counts.
+export const findMeterSubscription = (
+  subscriptions: schemas['Subscription'][],
+  meterId: string,
+): {
+  subscription: schemas['Subscription']
+  unitPrice: MeteredPrice
+} | null => {
+  for (const subscription of subscriptions) {
+    const unitPrice = subscription.prices.find(
+      (price): price is MeteredPrice =>
+        isMeteredPrice(price) && price.meter_id === meterId,
+    )
+    if (unitPrice) return { subscription, unitPrice }
+  }
+  return null
+}
+
 // Where a customer stands on a meter: what they used and were credited, and
 // the subscription and period that usage belongs to.
 export const useCustomerMeterState = (
@@ -32,15 +52,9 @@ export const useCustomerMeterState = (
       active: true,
       limit: 100,
     })
-  const subscription =
-    subscriptions?.items.find((item) =>
-      item.meters.some((m) => m.meter_id === meter.id),
-    ) ?? null
-  const unitPrice =
-    subscription?.prices.find(
-      (price): price is MeteredPrice =>
-        isMeteredPrice(price) && price.meter_id === meter.id,
-    ) ?? null
+  const match = findMeterSubscription(subscriptions?.items ?? [], meter.id)
+  const subscription = match?.subscription ?? null
+  const unitPrice = match?.unitPrice ?? null
   const period =
     subscription?.current_meter_period_start &&
     subscription.current_meter_period_end

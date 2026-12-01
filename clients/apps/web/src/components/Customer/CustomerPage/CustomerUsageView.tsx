@@ -3,6 +3,7 @@
 import { AddCreditsModal } from '@/components/Customer/AddCredits/AddCreditsModal'
 import { CustomerMeterEntityLink } from '@/components/Customer/CustomerMeter/CustomerMeterEntityLink'
 import { getOverage } from '@/components/Customer/CustomerMeter/overage'
+import { findMeterSubscription } from '@/components/Customer/CustomerMeter/useCustomerMeterState'
 import { getUnitLabel } from '@/components/Meter/meterDefinition'
 import { MeterQuantity } from '@/components/Meter/MeterQuantity'
 import { MeterSectionHeader } from '@/components/Meter/MeterSectionHeader'
@@ -20,7 +21,7 @@ import {
 import { useHasPermission } from '@/hooks/permissions'
 import { useInfiniteCustomerMeters } from '@/hooks/queries/customerMeters'
 import { useSubscriptions } from '@/hooks/queries/subscriptions'
-import { isMeteredPrice, type MeteredPrice } from '@/utils/product'
+import { type MeteredPrice } from '@/utils/product'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { InlineModal, Text } from '@polar-sh/orbit'
@@ -166,16 +167,15 @@ export const CustomerUsageView = ({
 
   const customerMeters = data?.pages.flatMap((page) => page.items) ?? []
   const rows: Row[] = customerMeters.map((customerMeter) => {
-    const subscription =
-      subscriptions?.items.find((item) =>
-        item.meters.some((m) => m.meter_id === customerMeter.meter_id),
-      ) ?? null
-    const unitPrice =
-      subscription?.prices.find(
-        (price): price is MeteredPrice =>
-          isMeteredPrice(price) && price.meter_id === customerMeter.meter_id,
-      ) ?? null
-    return { ...customerMeter, subscription, unitPrice }
+    const match = findMeterSubscription(
+      subscriptions?.items ?? [],
+      customerMeter.meter_id,
+    )
+    return {
+      ...customerMeter,
+      subscription: match?.subscription ?? null,
+      unitPrice: match?.unitPrice ?? null,
+    }
   })
   const selected =
     rows.find((row) => row.meter_id === selectedMeterId) ??

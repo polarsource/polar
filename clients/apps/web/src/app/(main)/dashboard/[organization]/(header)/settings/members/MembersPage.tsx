@@ -1,5 +1,6 @@
 'use client'
 
+import { DashboardHeaderAction } from '@/components/Layout/DashboardHeader'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { Modal } from '@polar-sh/orbit'
 import { ConfirmModal } from '@/components/Modal/ConfirmModal'
@@ -239,10 +240,9 @@ export default function ClientPage({
       className="flex flex-col gap-y-8"
       header={
         canManageMembers ? (
-          <Button onClick={openInviteMemberModal} variant="default">
-            <Add className="mr-2" fontSize="small" />
-            <span>Invite</span>
-          </Button>
+          <DashboardHeaderAction icon={<Add />} onClick={openInviteMemberModal}>
+            Invite
+          </DashboardHeaderAction>
         ) : undefined
       }
     >

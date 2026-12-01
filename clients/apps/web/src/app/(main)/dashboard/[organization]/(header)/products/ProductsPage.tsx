@@ -6,6 +6,7 @@ import {
   DraftContents,
   versionsHref,
 } from '@/components/Layout/Dashboard/CatalogHoverCard'
+import { DashboardHeaderAction } from '@/components/Layout/DashboardHeader'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import Pagination from '@/components/Pagination/Pagination'
 import {
@@ -165,7 +166,18 @@ export default function ClientPage({
       selection.toggle(product, { shiftKey: event.shiftKey })
 
   return (
-    <DashboardBody>
+    <DashboardBody
+      header={
+        managedAsCode ? undefined : (
+          <DashboardHeaderAction
+            icon={<AddOutlined />}
+            href={`/dashboard/${org.slug}/products/new`}
+          >
+            New Product
+          </DashboardHeaderAction>
+        )
+      }
+    >
       <div className="flex flex-col gap-y-8">
         {selection.count > 0 ? (
           <BulkActionBar
@@ -258,21 +270,6 @@ export default function ClientPage({
                   </Select>
                 )}
             </div>
-            {!managedAsCode && (
-              <Link
-                href={`/dashboard/${org.slug}/products/new`}
-                className="w-full md:w-fit"
-              >
-                <Button
-                  role="link"
-                  wrapperClassNames="gap-x-2 md:w-fit"
-                  className="w-full"
-                >
-                  <AddOutlined className="h-4 w-4" />
-                  <span>New Product</span>
-                </Button>
-              </Link>
-            )}
           </div>
         )}
         {show === 'removed' ? (

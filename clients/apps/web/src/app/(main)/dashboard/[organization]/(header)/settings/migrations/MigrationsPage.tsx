@@ -1,17 +1,18 @@
 'use client'
 
+import { DashboardHeaderAction } from '@/components/Layout/DashboardHeader'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { useModal } from '@/components/Modal/useModal'
 import { useMerchantMigrations } from '@/hooks/queries/merchantMigrations'
 import { schemas } from '@polar-sh/client'
-import { Alert, Button, InlineModal, SpinnerNoMargin } from '@polar-sh/orbit'
+import { Alert, InlineModal, SpinnerNoMargin } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useRouter } from 'next/navigation'
 import { useCallback } from 'react'
 import { CreateMigrationModal } from './CreateMigrationModal'
 import { SettingsGroup } from '@/components/Settings/SettingsGroup'
 import { EmptyState } from '@/components/Shared/EmptyState'
-import { Download } from '@polar-sh/orbit/icons'
+import { Download, Plus } from '@polar-sh/orbit/icons'
 import { MigrationRow } from './MigrationRow'
 
 // Mirrors the server's create guard: only organizations that finished
@@ -47,9 +48,13 @@ export default function MigrationsPage({ organization }: Props) {
       wrapperClassName="max-w-(--breakpoint-md)!"
       title="Migrations"
       header={
-        <Button onClick={show} disabled={!canCreate}>
+        <DashboardHeaderAction
+          icon={<Plus />}
+          onClick={show}
+          disabled={!canCreate}
+        >
           New migration
-        </Button>
+        </DashboardHeaderAction>
       }
     >
       <Box flexDirection="column" rowGap="l">

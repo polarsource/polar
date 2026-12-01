@@ -1,13 +1,14 @@
 'use client'
 
+import { DashboardHeaderAction } from '@/components/Layout/DashboardHeader'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { useModal } from '@/components/Modal/useModal'
 import NewWebhookModal from '@/components/Settings/Webhook/NewWebhookModal'
 import WebhookSettings from '@/components/Settings/Webhook/WebhookSettings'
 import { schemas } from '@polar-sh/client'
-import { Button, InlineModal } from '@polar-sh/orbit'
+import { InlineModal } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ArrowUpRight } from '@polar-sh/orbit/icons'
+import { ArrowUpRight, Plus } from '@polar-sh/orbit/icons'
 
 export default function ClientPage({
   organization: org,
@@ -22,17 +23,16 @@ export default function ClientPage({
       title="Webhooks"
       header={
         <Box alignItems="center" columnGap="s">
-          <a
+          <DashboardHeaderAction
+            icon={<ArrowUpRight />}
             href="https://polar.sh/docs/integrate/webhooks/endpoints"
-            target="_blank"
-            rel="noopener noreferrer"
+            external
           >
-            <Button variant="ghost" className="gap-x-2" asChild>
-              <span>Documentation</span>
-              <ArrowUpRight className="h-4 w-4" />
-            </Button>
-          </a>
-          <Button onClick={show}>Add Endpoint</Button>
+            Documentation
+          </DashboardHeaderAction>
+          <DashboardHeaderAction icon={<Plus />} onClick={show}>
+            Add Endpoint
+          </DashboardHeaderAction>
         </Box>
       }
     >

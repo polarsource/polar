@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ChevronRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -120,3 +120,47 @@ export const DashboardPageContent = ({ children }: { children: ReactNode }) => (
     {children}
   </div>
 )
+
+// An action in the header's far corner: a mark and a few words, quiet until
+// hovered, the way a page offers what it creates.
+export const DashboardHeaderAction = ({
+  icon,
+  href,
+  external = false,
+  onClick,
+  disabled,
+  loading,
+  children,
+}: {
+  icon?: ReactNode
+  href?: string
+  // Opens in a new tab, for a link away from the dashboard.
+  external?: boolean
+  onClick?: () => void
+  disabled?: boolean
+  loading?: boolean
+  children: ReactNode
+}) => {
+  const button = (
+    <Button
+      type="button"
+      variant="ghost"
+      className="dark:text-polar-400 dark:hover:text-polar-50 h-8 px-3 text-gray-500 hover:text-gray-900"
+      wrapperClassNames="gap-x-2 [&_svg]:size-4"
+      onClick={onClick}
+      disabled={disabled}
+      loading={loading}
+    >
+      {icon}
+      {children}
+    </Button>
+  )
+  if (!href) return button
+  return external ? (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {button}
+    </a>
+  ) : (
+    <Link href={href}>{button}</Link>
+  )
+}

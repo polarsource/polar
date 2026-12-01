@@ -3,6 +3,7 @@
 import { BulkActionBar } from '@/components/BulkActions/BulkActionBar'
 import CreateDiscountModalContent from '@/components/Discounts/CreateDiscountModalContent'
 import UpdateDiscountModalContent from '@/components/Discounts/UpdateDiscountModalContent'
+import { DashboardHeaderAction } from '@/components/Layout/DashboardHeader'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { ConfirmModal } from '@/components/Modal/ConfirmModal'
 import { InlineModal } from '@polar-sh/orbit'
@@ -299,7 +300,17 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
   }
 
   return (
-    <DashboardBody wide>
+    <DashboardBody
+      wide
+      header={
+        <DashboardHeaderAction
+          icon={<AddOutlined />}
+          onClick={() => setShowNewModal(true)}
+        >
+          New Discount
+        </DashboardHeaderAction>
+      }
+    >
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <Input
@@ -309,7 +320,7 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
             defaultValue={query ?? ''}
             onChange={(e) => onQueryChange(e.target.value)}
           />
-          {selection.count > 0 ? (
+          {selection.count > 0 && (
             <BulkActionBar
               count={selection.count}
               pageSelectedCount={selection.pageSelectedCount}
@@ -325,15 +336,6 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
                 Delete
               </Button>
             </BulkActionBar>
-          ) : (
-            <Button
-              type="button"
-              wrapperClassNames="flex flex-row items-center gap-x-2"
-              onClick={() => setShowNewModal(true)}
-            >
-              <AddOutlined fontSize="small" />
-              <span>New Discount</span>
-            </Button>
           )}
         </div>
         {discounts && pageCount !== undefined && (

@@ -4,6 +4,7 @@ import CreateCustomFieldModalContent from '@/components/CustomFields/CreateCusto
 import CustomFieldTypeLabel from '@/components/CustomFields/CustomFieldTypeLabel'
 import UpdateCustomFieldModalContent from '@/components/CustomFields/UpdateCustomFieldModalContent'
 import { ManagedAsCodeBadge } from '@/components/Dashboard/ManagedAsCodeBadge'
+import { DashboardHeaderAction } from '@/components/Layout/DashboardHeader'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { InlineModal } from '@polar-sh/orbit'
 import { toast } from '@/components/Toast/use-toast'
@@ -11,7 +12,7 @@ import { useCustomFields, useDeleteCustomField } from '@/hooks/queries'
 import { useDataTableQueryState } from '@/hooks/useDataTableQueryState'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { getAPIParams } from '@/utils/datatable'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { AddOutlined, MoreVertOutlined } from '@polar-sh/orbit/icons'
 import { enums, schemas } from '@polar-sh/client'
 import { Button, Truncated } from '@polar-sh/orbit'
 import {
@@ -166,9 +167,12 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
         managedAsCode ? (
           <ManagedAsCodeBadge />
         ) : (
-          <Button type="button" onClick={() => setShowNewModal(true)}>
-            New
-          </Button>
+          <DashboardHeaderAction
+            icon={<AddOutlined />}
+            onClick={() => setShowNewModal(true)}
+          >
+            New Field
+          </DashboardHeaderAction>
         )
       }
     >

@@ -67,6 +67,25 @@ const locked = {
 
 const draft = { id: 'cat-draft', name: 'v1' }
 
+const renamed = [
+  {
+    section: 'meters',
+    id: 'tool-calls',
+    action: 'updated' as const,
+    diff: [{ field: 'name', before: 'Calls', after: 'Tool calls' }],
+  },
+]
+
+const newId = {
+  severity: 'warning' as const,
+  code: 'new_version_id',
+  path: 'meters.tool-calls',
+  message:
+    'Publishing gives meters.tool-calls a new ID. Code that reads usage with its current ID reads the old meter. With API version 2027-01, use the external ID "tool-calls" instead of m-1.',
+  cause: 'name changed',
+  location: { line: 3, column: 23, length: 12 },
+}
+
 const run = async (
   result: PlanResult,
   args: string[] = [],
@@ -337,6 +356,23 @@ describe('polar config validate', () => {
     expect(output).toContain(
       'Fix the error above, then run polar config validate again.',
     )
+  })
+
+  test('leaves new IDs out of the human output', async () => {
+    const withNewId = await run({ entries: renamed, issues: [newId] })
+    const without = await run({ entries: renamed, issues: [] })
+    expect(withNewId.failed).toBe(false)
+    expect(withNewId.output.replace(/\d+ms/, '')).toBe(
+      without.output.replace(/\d+ms/, ''),
+    )
+    expect(withNewId.output).toContain('Issues        none')
+  })
+
+  test('keeps every new ID issue in --json', async () => {
+    const { output } = await run({ entries: renamed, issues: [newId] }, [
+      '--json',
+    ])
+    expect(JSON.parse(output).issues).toEqual([newId])
   })
 
   test('skips --pr-comment outside a pull request', async () => {

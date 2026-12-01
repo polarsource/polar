@@ -224,7 +224,45 @@ describe('locateInScript with destructured helpers', () => {
   test('anchors a product on its entry, not on a helper with the same name', () => {
     expect(
       locateInScript(config, input, ['products', 0, 'prices'], undefined),
-    ).toEqual({ line: 5, column: 5, length: 4 })
+    ).toEqual({ line: 5, column: 26, length: 8 })
+  })
+
+  test('finds an amount written in the major unit', () => {
+    expect(
+      locateInScript(
+        config,
+        input,
+        ['products', 1, 'prices', 0, 'price_amount'],
+        900,
+      ),
+    ).toEqual({ line: 6, column: 53, length: 1 })
+  })
+
+  test('points at the prices call when the amount appears twice', () => {
+    const twice = config.replace('usd(9)', 'usd(9), eur(9)')
+    expect(
+      locateInScript(
+        twice,
+        input,
+        ['products', 1, 'prices', 1, 'price_amount'],
+        900,
+      ),
+    ).toEqual({ line: 6, column: 26, length: 8 })
+  })
+
+  test('points at the granted benefit', () => {
+    const granting = config.replace(
+      '.prices(fixed().amount(usd(9))),',
+      ".prices(fixed().amount(usd(9))).grants(['support']),",
+    )
+    expect(
+      locateInScript(
+        granting,
+        input,
+        ['products', 1, 'benefits', 0],
+        'support',
+      ),
+    ).toEqual({ line: 6, column: 66, length: 9 })
   })
 })
 

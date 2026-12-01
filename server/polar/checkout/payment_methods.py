@@ -12,6 +12,7 @@ class PaymentMethodRule:
     currencies: frozenset[str] | None = None
     reusable: bool = True
     amount_limits: dict[str, tuple[int, int]] = field(default_factory=dict)
+    recurring_amount_limits: dict[str, tuple[int, int]] = field(default_factory=dict)
 
     def is_available(
         self,
@@ -27,8 +28,15 @@ class PaymentMethodRule:
             return False
         if mode != "payment" and not self.reusable:
             return False
-        if mode != "setup" and currency in self.amount_limits:
-            minimum, maximum = self.amount_limits[currency]
+        if mode == "setup":
+            return True
+        amount_limits = (
+            self.recurring_amount_limits
+            if mode == "subscription" and currency in self.recurring_amount_limits
+            else self.amount_limits
+        )
+        if currency in amount_limits:
+            minimum, maximum = amount_limits[currency]
             if not minimum <= amount <= maximum:
                 return False
         return True
@@ -78,7 +86,9 @@ PAYMENT_METHOD_RULES: dict[str, PaymentMethodRule] = {
         amount_limits=USD_WALLET_AMOUNT_LIMITS,
     ),
     "upi": PaymentMethodRule(
-        currencies=frozenset({"inr"}), amount_limits={"inr": (5000, 10_000_000)}
+        currencies=frozenset({"inr"}),
+        amount_limits={"inr": (5000, 10_000_000)},
+        recurring_amount_limits={"inr": (5000, 1_500_000)},
     ),
     "bancontact": PaymentMethodRule(
         countries=frozenset({"BE"}),

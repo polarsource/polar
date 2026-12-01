@@ -148,6 +148,26 @@ def test_get_payment_method_types_amount_limits(
 
 
 @pytest.mark.parametrize(
+    ("amount", "expected"),
+    [
+        (1_000_000, ["card", "link", "upi"]),
+        (1_500_000, ["card", "link", "upi"]),
+        (1_500_001, ["card", "link"]),
+        (3_700_000, ["card", "link"]),
+    ],
+)
+def test_get_payment_method_types_upi_subscription_amount_limits(
+    amount: int, expected: list[str]
+) -> None:
+    assert (
+        get_payment_method_types(
+            mode="subscription", country="IN", currency="inr", amount=amount
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
     ("payment_method_preview", "expected"),
     [
         pytest.param(

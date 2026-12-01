@@ -14,7 +14,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BunFileSystem } from '@effect/platform-bun'
-import { Console, Effect, Layer } from 'effect'
+import { Effect, Layer } from 'effect'
 import { downloadAndUpdate, update } from '@/commands/update'
 import { getReleaseArchiveName } from '@/services/update'
 import {
@@ -23,7 +23,8 @@ import {
   UpdaterError,
   standaloneBinary,
 } from '@/services/updater'
-import { captureConsole, runCli } from '@/utils/test-utils/cli'
+import type { Progress } from '@/utils/progress'
+import { runCli } from '@/utils/test-utils/cli'
 import { fakeHttp } from '@/utils/test-utils/http'
 import { VERSION } from '@/version'
 
@@ -78,20 +79,22 @@ describe('update command', () => {
     const { cli, promise } = runUpdate([], fakeUpdater('binary'), http)
     await promise
 
-    expect(cli.output()).toContain('Checking for updates...')
-    expect(cli.output()).toContain(`Already up to date ${VERSION}`)
+    expect(cli.output()).toContain('01 / Polar CLI')
+    expect(cli.output()).toContain(`up to date · ${VERSION}`)
+    expect(cli.output()).toContain('The Polar CLI is up to date')
     expect(http.urls()).toEqual([releases])
   })
 
   test.each([[[]], [['--method', 'binary']]])(
     'refuses to replace the runtime when run from source with %j',
     async (args) => {
-      const { promise, http } = runUpdate(args, {
+      const { cli, promise, http } = runUpdate(args, {
         ...fakeUpdater('binary'),
         binary: standaloneBinary(false, '/opt/homebrew/bin/bun'),
       })
 
       await expect(promise).rejects.toThrow('this CLI is running from source')
+      expect(cli.output()).not.toContain('Polar CLI')
       expect(http.urls()).toEqual([])
     },
   )
@@ -101,8 +104,8 @@ describe('update command', () => {
     await promise
 
     expect(upgrades).toEqual([['npm', 'v9.9.9']])
-    expect(cli.output()).toContain('Updating with npm...')
-    expect(cli.output()).toContain(`Updated ${VERSION} → v9.9.9`)
+    expect(cli.output()).toContain(`${VERSION} → v9.9.9 · updating with npm`)
+    expect(cli.output()).toContain('Updated the Polar CLI to v9.9.9')
     expect(http.urls()).toEqual([])
   })
 
@@ -111,7 +114,7 @@ describe('update command', () => {
     await promise
 
     expect(upgrades).toEqual([])
-    expect(cli.output()).toContain(`Already up to date ${VERSION}`)
+    expect(cli.output()).toContain(`up to date · ${VERSION}`)
   })
 
   test('honours --method instead of detecting the installation', async () => {
@@ -173,13 +176,21 @@ describe('downloadAndUpdate', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  test('prints each step and the installed version', async () => {
+  test('replaces the binary and reports each step on the version row', async () => {
     const http = fakeHttp({
       [`https://example.test/${archiveName}`]: () => new Response(archive),
       'https://example.test/checksums.txt': () =>
         new Response(`${checksum}  ${archiveName}`),
     })
-    const { lines, console } = captureConsole()
+    const hints: (string | undefined)[] = []
+    const progress: Progress = {
+      open: () => Effect.void,
+      start: (_text, hint) => Effect.sync(() => void hints.push(hint)),
+      finish: () => Effect.void,
+      fail: () => Effect.void,
+      clear: Effect.void,
+      close: Effect.void,
+    }
 
     await Effect.runPromise(
       downloadAndUpdate(
@@ -195,16 +206,16 @@ describe('downloadAndUpdate', () => {
         },
         'v9.9.9',
         binaryPath,
-      ).pipe(
-        Effect.provide(Layer.mergeAll(BunFileSystem.layer, http.layer)),
-        Effect.provideService(Console.Console, console),
-      ),
+        progress,
+      ).pipe(Effect.provide(Layer.mergeAll(BunFileSystem.layer, http.layer))),
     )
 
     await expect(readFile(binaryPath, 'utf8')).resolves.toBe('new binary')
-    expect(lines.join('\n')).toContain('Downloading v9.9.9...')
-    expect(lines.join('\n')).toContain('Verifying checksum...')
-    expect(lines.join('\n')).toContain('Extracting...')
-    expect(lines.join('\n')).toContain('Replacing binary...')
+    expect(hints).toEqual([
+      'downloading v9.9.9',
+      'verifying the checksum',
+      'extracting',
+      'replacing the binary',
+    ])
   })
 })

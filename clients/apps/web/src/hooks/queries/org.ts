@@ -322,6 +322,36 @@ export const useOrganizationEmbedStatus = (id: string, enabled = true) =>
     enabled: !!id && enabled,
   })
 
+const invalidateOrganization = (id: string) =>
+  getQueryClient().invalidateQueries({ queryKey: ['organizations', id] })
+
+export const useAddOrganizationEmbedHosts = (id: string) =>
+  useMutation({
+    mutationFn: (hosts: string[]) =>
+      api.POST('/v1/organizations/{id}/embed-hosts', {
+        params: { path: { id } },
+        body: { hosts },
+      }),
+    onSuccess: async ({ error }) => {
+      if (!error) {
+        await invalidateOrganization(id)
+      }
+    },
+  })
+
+export const useRemoveOrganizationEmbedHost = (id: string) =>
+  useMutation({
+    mutationFn: (host: string) =>
+      api.DELETE('/v1/organizations/{id}/embed-hosts', {
+        params: { path: { id }, query: { host } },
+      }),
+    onSuccess: async ({ error }) => {
+      if (!error) {
+        await invalidateOrganization(id)
+      }
+    },
+  })
+
 export const useOrganizationPaymentStatus = (id: string) =>
   useQuery({
     queryKey: ['organizations', 'payment-status', id],

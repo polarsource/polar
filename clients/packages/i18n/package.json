@@ -40,10 +40,10 @@
   "devDependencies": {
     "@anthropic-ai/sdk": "catalog:",
     "@polar-sh/typescript-config": "workspace:*",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@typescript/native": "catalog:",
     "dotenv": "^16.6.1",
-    "react": "^19.3.0",
+    "react": "^19.3.1",
     "tsdown": "catalog:",
     "tsx": "^4.23.15",
     "typescript": "catalog:",

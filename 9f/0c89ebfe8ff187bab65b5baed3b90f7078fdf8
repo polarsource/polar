@@ -1,0 +1,30 @@
+clients/pnpm-workspace.yaml
+  s_b849640864e499::t_da87b121c80e95 109-110
+.github/tinybird-test-image/pyproject.toml
+  s_b849640864e499::t_da87b121c80e95 10-12,14-17
+  s_b849640864e499::t_dd835553529bf8 9,13
+server/emails/pnpm-workspace.yaml
+  s_b849640864e499::t_da87b121c80e95 6
+.github/tinybird-test-image/uv.lock
+  s_b849640864e499::t_ba9d6022d00cac 5-14,312,315,317,319-352,383,388,390,513,515,517,641,643,645,674,676,678,915,955,957,959-972,1066,1068-1071,1073
+clients/pnpm-lock.yaml
+  s_b849640864e499::t_39d4d726103525 333-334,3766-3768,8822-8823,10111-10112,11662-11665,15290,16176,16964,17015,17033,17052,17066,17120,17209,17242,17390,17632-17633,17960,20300,20859,20872,21997,23447,24153,24165,24498,24905,24907,27313-27317,30077
+server/emails/pnpm-lock.yaml
+  s_b849640864e499::t_f2b73bcb43fea7 166,1510-1511,2257-2268,3231,3241,3815,4059-4060
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f0c89ebfe8ff187bab65b5baed3b90f7078fdf8",
+  "prompts": {},
+  "sessions": {
+    "s_b849640864e499": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a230b1-5a0c-76e3-a467-40e0c00a67bf",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

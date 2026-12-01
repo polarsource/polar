@@ -1,0 +1,31 @@
+terraform/modules/backend_environment/main.tf
+  s_0b6fe9707cf5be::t_298e030155211f 134
+terraform/modules/backend_environment/variables.tf
+  s_0b6fe9707cf5be::t_b0095d64e852e5 120
+terraform/modules/jwks_signing_key/main.tf
+  s_0b6fe9707cf5be::t_c26b429f723579 62-67,70-72,104-108
+terraform/modules/render_service/variables.tf
+  s_0b6fe9707cf5be::t_d3db4ebe2ddae5 203
+terraform/production/environment.tf
+  s_0b6fe9707cf5be::t_7b7ae2e442cf5d 194
+terraform/sandbox/environment.tf
+  s_0b6fe9707cf5be::t_5a5c7ade217a22 141
+terraform/test/environment.tf
+  s_0b6fe9707cf5be::t_1591be43c6e912 145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0bd03d0818d04b7f77b655312bc6eaf77a416c0b",
+  "prompts": {},
+  "sessions": {
+    "s_0b6fe9707cf5be": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22de7-de6b-7132-821a-b87ace897e34",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

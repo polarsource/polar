@@ -1,0 +1,21 @@
+server/polar/checkout/ip_geolocation.py
+  s_ee91fbae1f7ec7::t_cee994e8cbbd46 12,42
+server/docker/download_ipinfo.sh
+  s_ee91fbae1f7ec7::t_cee994e8cbbd46 6-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1bd5e0a728de29e79a1e7ff0a530084a167d6f6e",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

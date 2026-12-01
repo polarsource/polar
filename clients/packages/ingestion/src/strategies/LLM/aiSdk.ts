@@ -50,12 +50,15 @@ const cacheRead = (tokens: TokenCount) =>
 
 const decodeGatewayMetadata = Schema.decodeUnknownOption(GatewayMetadata)
 
+// Polar's cost amount has at most 5 digits before the decimal point
+const MAX_COST_CENTS = 100_000
+
 const cents = (usd: number | string | undefined) => {
   // Polar rejects an amount with more than 12 decimals, which float math adds
   const amount = Number((Number(usd) * 100).toFixed(10))
 
   // A rejected amount would drop the whole event, so leave the cost out
-  return amount > 0 && amount < 100_000 ? amount : undefined
+  return amount > 0 && amount < MAX_COST_CENTS ? amount : undefined
 }
 
 const aiSdkUsage = (

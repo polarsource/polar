@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -6217,6 +6218,41 @@ class TestGetBenefits:
         assert failed.status == MerchantMigrationBenefitsStatus.failed
         assert retried.status == MerchantMigrationBenefitsStatus.loading
         assert enqueue_job.call_count == 2
+
+    @pytest.mark.auth
+    async def test_slow_read_is_reported_as_failed(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        adapter = mocker.Mock(spec=LemonSqueezyAdapter)
+
+        async def slow_read() -> None:
+            await asyncio.sleep(1)
+
+        adapter.list_benefits = mocker.AsyncMock(side_effect=slow_read)
+        mocker.patch.object(
+            service, "_benefits_adapter", new=mocker.AsyncMock(return_value=adapter)
+        )
+        mocker.patch(
+            "polar.merchant_migration.benefits._SOURCES_READ_TIMEOUT",
+            timedelta(milliseconds=10),
+        )
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+
+        with pytest.raises(TimeoutError):
+            await service.load_benefit_sources(session, redis, migration.id, "claim")
+        listed = await service.get_benefits(session, redis, auth_subject, migration.id)
+
+        assert listed.status == MerchantMigrationBenefitsStatus.failed
 
     @pytest.mark.auth
     async def test_stale_job_keeps_the_running_claim(

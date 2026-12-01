@@ -1058,14 +1058,15 @@ class MerchantMigrationService:
         """What the source gives buyers. Reading the source can take minutes,
         so the first call starts the read in a job and says it's loading."""
         migration = await self._get_manageable(session, auth_subject, migration_id)
-        await self._benefits_adapter(migration)
+        if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
+            raise BenefitsUnavailable()
         sources = await get_cached_sources(redis, migration.id)
         if sources is None or sources == "failed":
-            claim = (
-                await claim_sources_load(redis, migration.id)
-                if sources is None
-                else None
-            )
+            claim = None
+            if sources is None:
+                # Raises when the source isn't connected, before a read starts.
+                await self._benefits_adapter(migration)
+                claim = await claim_sources_load(redis, migration.id)
             if claim is not None:
                 enqueue_job(
                     _LOAD_BENEFITS_TASK, merchant_migration_id=migration.id, claim=claim

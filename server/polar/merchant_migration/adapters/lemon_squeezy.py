@@ -20,6 +20,7 @@ import httpx2
 
 from polar.benefit.strategies.base.schemas import BENEFIT_DESCRIPTION_MAX_LENGTH
 from polar.enums import RecurringInterval, TaxBehavior
+from polar.kit.concurrency import create_task_group
 from polar.kit.http import TLS13_CONTEXT
 from polar.kit.schemas import Schema
 
@@ -162,17 +163,20 @@ class LemonSqueezyAdapter:
         self, path: str, *, page_size: int, concurrency: int
     ) -> list[dict[str, Any]]:
         first = await self._get_page(path, 1, page_size=page_size)
+        last_page = _last_page(first, 1)
+        pages: list[list[dict[str, Any]]] = [first["data"], *([[]] * (last_page - 1))]
         semaphore = asyncio.Semaphore(concurrency)
 
-        async def read(page: int) -> list[dict[str, Any]]:
+        async def read(page: int) -> None:
             async with semaphore:
                 body = await self._get_page(path, page, page_size=page_size)
-                return body["data"]
+                pages[page - 1] = body["data"]
 
-        rest = await asyncio.gather(
-            *(read(page) for page in range(2, _last_page(first, 1) + 1))
-        )
-        return [*first["data"], *(item for data in rest for item in data)]
+        # A failed page stops the others, so they don't keep using the rate limit.
+        async with create_task_group() as task_group:
+            for page in range(2, last_page + 1):
+                task_group.start_soon(read, page)
+        return [item for data in pages for item in data]
 
     async def _get_page(
         self,

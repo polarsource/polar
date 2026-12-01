@@ -19,6 +19,8 @@ from uuid import UUID
 import httpx2
 import structlog
 from pydantic import TypeAdapter
+from redis.asyncio.lock import Lock
+from redis.exceptions import LockNotOwnedError
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
@@ -92,6 +94,8 @@ DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 # list page reads its result. Long enough to set up benefits from one read.
 SOURCES_CACHE_TTL = timedelta(hours=1)
 SOURCES_LOAD_LIMIT = timedelta(minutes=10)
+# Ends the read before the job's limit cancels it, so the failure is recorded.
+_SOURCES_READ_TIMEOUT = SOURCES_LOAD_LIMIT - timedelta(minutes=1)
 # Outlasts the job, time in the queue included, so a slow read isn't doubled.
 _SOURCES_CLAIM_TTL = SOURCES_LOAD_LIMIT + timedelta(minutes=5)
 # null marks a failed read.
@@ -126,33 +130,38 @@ async def get_cached_sources(
     return sources
 
 
+def _sources_lock(redis: Redis, migration_id: UUID) -> Lock:
+    return Lock(
+        redis,
+        _sources_loading_key(migration_id),
+        timeout=_SOURCES_CLAIM_TTL.total_seconds(),
+        thread_local=False,
+    )
+
+
 async def claim_sources_load(redis: Redis, migration_id: UUID) -> str | None:
     """A claim token when no read is running, so the caller starts one and
     hands it the token. The claim ends on its own, in case the job never runs."""
     claim = generate_uuid().hex
-    claimed = await redis.set(
-        _sources_loading_key(migration_id),
-        claim,
-        nx=True,
-        ex=int(_SOURCES_CLAIM_TTL.total_seconds()),
+    acquired = await _sources_lock(redis, migration_id).acquire(
+        blocking=False, token=claim
     )
-    return claim if claimed else None
+    return claim if acquired else None
 
 
 async def _release_claim(redis: Redis, migration_id: UUID, claim: str) -> None:
-    key = _sources_loading_key(migration_id)
-    held = await redis.get(key)
-    if isinstance(held, bytes):
-        held = held.decode()
-    if held == claim:
-        await redis.delete(key)
+    try:
+        await _sources_lock(redis, migration_id).do_release(claim.encode())
+    except LockNotOwnedError:
+        pass
 
 
 async def load_sources(
     redis: Redis, migration_id: UUID, adapter: LemonSqueezyAdapter, claim: str
 ) -> None:
     try:
-        sources = await adapter.list_benefits()
+        async with asyncio.timeout(_SOURCES_READ_TIMEOUT.total_seconds()):
+            sources = await adapter.list_benefits()
     except Exception:
         await redis.set(
             _sources_key(migration_id),

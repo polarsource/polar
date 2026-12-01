@@ -6,6 +6,7 @@ import uuid
 import structlog
 from authlib.oauth2 import AuthorizationServer as _AuthorizationServer
 from authlib.oauth2 import OAuth2Error
+from authlib.oauth2.claims import BaseClaims, ClaimsOption
 from authlib.oauth2.rfc6749.errors import (
     InvalidRequestError,
     UnsupportedResponseTypeError,
@@ -14,6 +15,7 @@ from authlib.oauth2.rfc6749.hooks import hooked
 from authlib.oauth2.rfc6749.util import extract_basic_authorization
 from authlib.oauth2.rfc6750 import BearerTokenGenerator
 from authlib.oauth2.rfc7009 import RevocationEndpoint as _RevocationEndpoint
+from authlib.oauth2.rfc7591 import ClientMetadataClaims
 from authlib.oauth2.rfc7591 import (
     ClientRegistrationEndpoint as _ClientRegistrationEndpoint,
 )
@@ -79,6 +81,20 @@ def _get_server_metadata(server: "AuthorizationServer") -> dict[str, typing.Any]
         return name
 
     return get_server_metadata(server, _dummy_url_for).model_dump(exclude_unset=True)
+
+
+class IDTokenClientMetadataClaims(BaseClaims):
+    REGISTERED_CLAIMS = ["id_token_signed_response_alg"]
+
+    @classmethod
+    def get_claims_options(
+        cls, metadata: dict[str, typing.Any]
+    ) -> dict[str, ClaimsOption]:
+        return {
+            "id_token_signed_response_alg": {
+                "values": metadata["id_token_signing_alg_values_supported"]
+            }
+        }
 
 
 class ClientRegistrationEndpoint(_ClientRegistrationEndpoint):
@@ -183,6 +199,7 @@ class ClientConfigurationEndpoint(_ClientConfigurationEndpoint):
 
         # Check if this is a public client (token_endpoint_auth_method = none)
         if isinstance(body, dict):
+            body["id_token_signed_response_alg"] = client.id_token_signed_response_alg
             token_endpoint_auth_method = body.get("token_endpoint_auth_method")
             if token_endpoint_auth_method == "none":
                 # Remove client_secret fields for public clients as a temporary workaround
@@ -387,8 +404,13 @@ class AuthorizationServer(_AuthorizationServer):
         authorization_server = cls(session, error_uris=error_uris)
         authorization_server.register_endpoint(RevocationEndpoint)
         authorization_server.register_endpoint(IntrospectionEndpoint)
-        authorization_server.register_endpoint(ClientRegistrationEndpoint)
-        authorization_server.register_endpoint(ClientConfigurationEndpoint)
+        client_metadata_claims = [ClientMetadataClaims, IDTokenClientMetadataClaims]
+        authorization_server.register_endpoint(
+            ClientRegistrationEndpoint(claims_classes=client_metadata_claims)
+        )
+        authorization_server.register_endpoint(
+            ClientConfigurationEndpoint(claims_classes=client_metadata_claims)
+        )
         register_grants(authorization_server)
         return authorization_server
 

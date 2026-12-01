@@ -3,6 +3,7 @@ allowBuilds:
   sharp: true
 minimumReleaseAge: 1440
 overrides:
+  'engine.io@<6.6.12': '^6.6.12'
   'glob@>=9 <14.0.2': '^14.0.2'
   'minimatch@>=9 <11.0.1': '^11.0.1'
   'js-yaml@>=4 <4.3.2': '^4.3.2'

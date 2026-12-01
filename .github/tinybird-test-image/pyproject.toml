@@ -6,3 +6,12 @@ dependencies = ["tinybird==5.0.4"]
 
 [tool.uv]
 package = false
+# Tinybird 5.0.4 pins older dependencies, including packaging, which patched wheel requires.
+override-dependencies = [
+    "cryptography>=48.0.1",
+    "gitpython>=3.2.1",
+    "packaging>=24",
+    "pyjwt>=2.15.0",
+    "python-dotenv>=1.2.2",
+    "tornado>=6.6.1",
+]

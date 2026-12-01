@@ -222,24 +222,27 @@ class PaymentMethodService:
         if payment_intent.payment_method is None:
             return None
 
-        # Payments made with a shared payment token come back with a single-use
-        # PaymentMethod Stripe derived from the token. Saving it would replace the
-        # subscription's token with something that can't be charged on renewal.
-        if (payment_intent.get("metadata") or {}).get(
-            STRIPE_METADATA_SHARED_PAYMENT_TOKEN
-        ) is not None:
-            return None
-
         if order.product and not order.product.is_recurring:
             return None
-
-        stripe_payment_method = await self.resolve_from_stripe_intent(payment_intent)
 
         customer_repository = CustomerRepository.from_session(session)
         customer = await customer_repository.get_by_id(
             order.customer_id, include_deleted=True
         )
         assert customer is not None
+
+        # Payments made with a shared payment token come back with a single-use
+        # PaymentMethod Stripe derived from the token, which can't be charged on
+        # renewal: the token itself is saved.
+        shared_payment_token_id = (payment_intent.get("metadata") or {}).get(
+            STRIPE_METADATA_SHARED_PAYMENT_TOKEN
+        )
+        if shared_payment_token_id is not None:
+            return await self.upsert_from_shared_payment_token(
+                session, customer, shared_payment_token_id
+            )
+
+        stripe_payment_method = await self.resolve_from_stripe_intent(payment_intent)
 
         return await self.upsert_from_stripe(session, customer, stripe_payment_method)
 

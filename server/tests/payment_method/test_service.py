@@ -380,11 +380,15 @@ class TestSharedPaymentToken:
         assert saved.is_shared_payment_token
         assert saved.method_metadata == {}
 
-    async def test_order_payment_intent_keeps_token(
+    async def test_order_payment_intent_saves_token(
         self,
         session: AsyncSession,
         customer: Customer,
+        mocker: MockerFixture,
     ) -> None:
+        resolve = mocker.patch.object(
+            payment_method_service, "resolve_from_stripe_intent"
+        )
         payment_intent = stripe_lib.PaymentIntent.construct_from(
             {
                 "id": "pi_test",
@@ -400,7 +404,10 @@ class TestSharedPaymentToken:
             )
         )
 
-        assert saved is None
+        resolve.assert_not_called()
+        assert saved is not None
+        assert saved.processor_id == "spt_123"
+        assert saved.is_shared_payment_token
 
     async def test_not_a_customer_fallback(
         self,

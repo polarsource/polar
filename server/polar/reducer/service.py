@@ -1292,8 +1292,9 @@ class ReducerService:
                 customer_id=str(customer.id),
                 until=until,
             ) as span:
-                # Until sync reaches a bucket, it only holds the events ingested
-                # after it closed.
+                # A bucket created by a late event only counts the late events until
+                # sync recomputes it. Recompute the ones sync never reached before
+                # sealing them.
                 if reducer.kind == ReducerKind.usage and (
                     buckets := await repository.get_unsynced_for_seal(
                         reducer, identities, since=since, until=until

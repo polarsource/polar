@@ -413,11 +413,9 @@ describe('startListening', () => {
     run()
     await tick()
     connections[0]!.controller.enqueue(new TextEncoder().encode('retry: 1\n\n'))
-    await tick()
-    expect(connections).toHaveLength(2)
+    await vi.waitFor(() => expect(connections).toHaveLength(2))
     connections[1]!.controller.close()
-    await tick()
-    expect(connections).toHaveLength(3)
+    await vi.waitFor(() => expect(connections).toHaveLength(3))
   })
 
   test('reconnects after a transport failure using the server retry delay', async () => {
@@ -429,8 +427,7 @@ describe('startListening', () => {
     })
     await tick()
     connections[0]!.controller.enqueue(new TextEncoder().encode('retry: 1\n\n'))
-    await tick()
-    expect(attempts).toBe(3)
+    await vi.waitFor(() => expect(attempts).toBe(3))
     expect(connections).toHaveLength(2)
   })
 

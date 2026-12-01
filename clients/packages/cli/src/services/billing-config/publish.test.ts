@@ -150,15 +150,34 @@ describe('publish', () => {
     expect(error.hint).toContain('manage products')
   })
 
-  test('asks for the products:write scope on 403', async () => {
+  test('names the role or token publishing needs when the role lacks permission', async () => {
     api.routes[`POST ${publishUrl}`] = Response.json(
-      { error: 'NotPermitted', detail: 'Not permitted' },
+      {
+        error: 'NotPermitted',
+        detail: "You don't have permission to publish the catalog",
+      },
       { status: 403 },
     )
 
     const error = await failure(run((clients) => publish(clients)(acme, draft)))
 
-    expect(error.hint).toBe('The token needs the products:write scope.')
+    expect(error.message).toBe(
+      "You don't have permission to publish the catalog of Acme",
+    )
+    expect(error.hint).toContain('owner or admin role')
+  })
+
+  test('asks for the publishing scopes on a 403 that names none', async () => {
+    api.routes[`POST ${publishUrl}`] = Response.json(
+      { error: 'Forbidden' },
+      { status: 403 },
+    )
+
+    const error = await failure(run((clients) => publish(clients)(acme, draft)))
+
+    expect(error.hint).toBe(
+      'The token needs the products:write, catalogs:write scopes.',
+    )
   })
 
   test('asks for the scope the API says is missing', async () => {

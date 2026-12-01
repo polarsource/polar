@@ -12,6 +12,8 @@ from opentelemetry.sdk.trace import ReadableSpan
 from pytest_mock import MockerFixture
 from sqlalchemy import select
 
+from polar.customer_meter.service import customer_meter as customer_meter_service
+from polar.event.repository import EventRepository
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
@@ -57,6 +59,7 @@ from polar.reducer.types import (
 )
 from polar.worker import JobQueueManager
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.events import stage_event
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
     create_customer,
@@ -335,18 +338,10 @@ class TestRollup:
 
     async def test_skips_organizations_without_syncable_reducers(
         self,
-        save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
         organization: Organization,
     ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=UniqueAggregation(property="user_id"),
-        )
-        await create_reducer(save_fixture, organization=organization, meters=[meter])
-
         bucket_count = await reducer_service.rollup(
             session, redis, organization.id, [build_event(organization)]
         )
@@ -358,6 +353,11 @@ class TestRollup:
         ("aggregation", "read", "expected"),
         [
             (CountAggregation(), lambda redis, key: redis.get(key), b"6"),
+            (
+                UniqueAggregation(property="tokens"),
+                lambda redis, key: redis.get(key),
+                b"6",
+            ),
             (
                 PropertyAggregation(func=AggregationFunction.sum, property="tokens"),
                 lambda redis, key: redis.get(key),
@@ -379,7 +379,7 @@ class TestRollup:
                 5.0,
             ),
         ],
-        ids=["count", "sum", "avg", "min", "max"],
+        ids=["count", "unique", "sum", "avg", "min", "max"],
     )
     async def test_accumulates_across_calls(
         self,
@@ -407,32 +407,6 @@ class TestRollup:
 
         key = get_reducer_bucket_key(reducer.id, BUCKET_START, None, "external")
         assert await read(redis, key) == expected
-
-    async def test_ignores_unique(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        organization: Organization,
-    ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=UniqueAggregation(property="user_id"),
-        )
-        reducer = await create_reducer(
-            save_fixture, organization=organization, meters=[meter]
-        )
-
-        await reducer_service.rollup(
-            session,
-            redis,
-            organization.id,
-            [build_event(organization, metadata={"user_id": "a"})],
-        )
-
-        key = get_reducer_bucket_key(reducer.id, BUCKET_START, None, "external")
-        assert await redis.exists(key) == 0
 
     async def test_sets_ttl_once(
         self,
@@ -1970,7 +1944,13 @@ async def rollup_tokens(
     )
     await create_reducer(save_fixture, organization=organization, meters=[meter])
     events = [
-        build_event(organization, timestamp=timestamp, metadata={"tokens": tokens})
+        await stage_event(
+            session,
+            organization.id,
+            timestamp,
+            {"tokens": tokens},
+            external_customer_id="external",
+        )
         for timestamp, tokens in (
             (BUCKET_START - 2 * REDUCER_BUCKET_SIZE, 2),
             (BUCKET_START - REDUCER_BUCKET_SIZE, 3),
@@ -2044,7 +2024,7 @@ class TestBillUsageWindows:
         ]
         assert span.attributes is not None
         assert span.attributes["meter_id"] == str(tokens_meter.id)
-        assert span.attributes["quantity"] == "5"
+        assert span.attributes["bucket_quantity"] == "5"
 
     async def test_billed_usage_is_not_billed_again(
         self,
@@ -2074,10 +2054,8 @@ class TestBillUsageWindows:
             {tokens_meter.id: (Decimal(0), Decimal(0))},
         ]
 
-    @pytest.mark.parametrize("unique_reducer", [False, True])
     async def test_skips_meters_without_a_billable_usage_reducer(
         self,
-        unique_reducer: bool,
         session: AsyncSession,
         external_customer: Customer,
         save_fixture: SaveFixture,
@@ -2091,10 +2069,6 @@ class TestBillUsageWindows:
             organization=organization,
             aggregation=UniqueAggregation(property="user_id"),
         )
-        if unique_reducer:
-            await create_reducer(
-                save_fixture, organization=organization, meters=[meter]
-            )
 
         quantities = await reducer_service.bill(
             session,
@@ -2448,30 +2422,6 @@ class TestGetCustomerMeterUnits:
 
         assert consumed_units == 0
 
-    async def test_unique_aggregation(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        organization: Organization,
-        customer: Customer,
-    ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=UniqueAggregation(property="user_id"),
-        )
-        await create_reducer(save_fixture, organization=organization, meters=[meter])
-
-        [
-            (consumed_units, credited_units)
-        ] = await reducer_service.get_customer_meter_units(
-            session, redis, [(customer, meter.id)]
-        )
-
-        assert consumed_units is None
-        assert credited_units is None
-
     async def test_unique_aggregation_with_credits(
         self,
         save_fixture: SaveFixture,
@@ -2508,7 +2458,7 @@ class TestGetCustomerMeterUnits:
             session, redis, [(customer, meter.id)]
         )
 
-        assert consumed_units is None
+        assert consumed_units == 0
         assert credited_units == 15
 
     async def test_many_meters_with_post_reset_usage_in_slot(
@@ -2647,8 +2597,9 @@ class TestLogCustomerMeterComparison:
     @pytest.mark.parametrize(
         ("aggregation", "legacy_consumed_units"),
         [
-            (CountAggregation(), Decimal(5)),
-            (SUM_TOKENS, Decimal(20)),
+            (CountAggregation(), Decimal(6)),
+            (UniqueAggregation(property="tokens"), Decimal(5)),
+            (SUM_TOKENS, Decimal(24)),
             (
                 PropertyAggregation(func=AggregationFunction.avg, property="tokens"),
                 Decimal(4),
@@ -2659,7 +2610,7 @@ class TestLogCustomerMeterComparison:
             ),
             (
                 PropertyAggregation(func=AggregationFunction.max, property="tokens"),
-                Decimal(10),
+                Decimal(12),
             ),
         ],
     )
@@ -2694,9 +2645,20 @@ class TestLogCustomerMeterComparison:
         )
         await save_fixture(customer_meter)
 
+        await EventRepository.from_session(session).move_staged_events(3)
+        reset = BUCKET_START - 2 * REDUCER_BUCKET_SIZE
+        await create_reset_event(save_fixture, customer, meter, reset)
+        for tokens in (1, 2, 12):
+            await create_tokens_event(
+                save_fixture,
+                organization,
+                tokens,
+                timestamp=reset - REDUCER_BUCKET_SIZE,
+            )
+
         async def get_late_usage() -> UsageSummary:
-            return UsageSummary(
-                count=2, total=Decimal(11), minimum=Decimal(1), maximum=Decimal(10)
+            return await customer_meter_service._get_late_usage(
+                session, customer, meter
             )
 
         async def get_legacy_usage() -> Decimal:
@@ -2717,7 +2679,9 @@ class TestLogCustomerMeterComparison:
         span = get_comparison_span(capfire)
         assert span.attributes is not None
         assert span.attributes["match"] is True
-        assert json.loads(cast(str, span.attributes["reducer"]))["late_events"] == 2
+        assert json.loads(cast(str, span.attributes["reducer"]))[
+            "consumed_units_with_late_usage"
+        ] == str(legacy_consumed_units)
 
     @pytest.mark.parametrize(
         ("legacy_usage_after", "match"),

@@ -4,14 +4,9 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-import structlog
-
-from polar.logging import Logger
 from polar.meter.aggregation import AggregationFunction
 from polar.models import Reducer
 from polar.redis import Redis
-
-log: Logger = structlog.get_logger()
 
 REDUCER_BUCKET_TTL = timedelta(days=1)
 
@@ -36,7 +31,7 @@ def get_reducer_bucket_key(
 async def add_to_buckets(
     redis: Redis, contributions: Mapping[BucketId, Sequence[Decimal]]
 ) -> None:
-    """Adds the values to their buckets, skipping unique aggregations."""
+    """Add event contributions to their numeric rollups."""
     ttl = int(REDUCER_BUCKET_TTL.total_seconds())
     async with redis.pipeline(transaction=False) as pipe:
         for bucket_id, values in contributions.items():
@@ -45,7 +40,7 @@ async def add_to_buckets(
                 reducer.id, bucket_start, customer_id, external_customer_id
             )
             match reducer.aggregation.func:
-                case AggregationFunction.cnt:
+                case AggregationFunction.cnt | AggregationFunction.unique:
                     await pipe.incrby(key, len(values))
                 case AggregationFunction.sum:
                     await pipe.incrbyfloat(key, float(sum(values)))
@@ -56,14 +51,6 @@ async def add_to_buckets(
                     await pipe.zadd(key, {"min": float(min(values))}, lt=True)
                 case AggregationFunction.max:
                     await pipe.zadd(key, {"max": float(max(values))}, gt=True)
-                case AggregationFunction.unique:
-                    log.info(
-                        "Ignoring reducer bucket of unique aggregation",
-                        reducer_id=reducer.id,
-                        bucket_start=bucket_start.isoformat(),
-                        event_count=len(values),
-                    )
-                    continue
             await pipe.expire(key, ttl, nx=True)
         await pipe.execute()
 
@@ -103,7 +90,11 @@ async def get_many_bucket_totals(
                         reducer_id, bucket_start, customer_id, external_customer_id
                     )
                     match func:
-                        case AggregationFunction.cnt | AggregationFunction.sum:
+                        case (
+                            AggregationFunction.cnt
+                            | AggregationFunction.unique
+                            | AggregationFunction.sum
+                        ):
                             await pipe.get(key)
                         case AggregationFunction.avg:
                             await pipe.hmget(key, ["count", "sum"])
@@ -119,7 +110,7 @@ async def get_many_bucket_totals(
         for _ in range(len(bucket_starts) * len(identities)):
             result = next(results)
             match func:
-                case AggregationFunction.cnt:
+                case AggregationFunction.cnt | AggregationFunction.unique:
                     totals.append((int(result or 0), Decimal(0), None, None))
                 case AggregationFunction.sum:
                     totals.append((0, _to_decimal(result) or Decimal(0), None, None))

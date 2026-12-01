@@ -1086,7 +1086,7 @@ class TestIngest:
 
         assert cast(bytes | None, await redis.get(key(count_reducer))) == b"2"
         assert cast(bytes | None, await redis.get(key(sum_reducer))) == b"7"
-        assert await redis.exists(key(unique_reducer)) == 0
+        assert await redis.get(key(unique_reducer)) == b"2"
         assert await redis.exists(key(archived_reducer)) == 0
         assert await redis.exists(key(count_reducer, late_timestamp)) == 0
         assert await redis.exists(key(sum_reducer, late_timestamp)) == 0

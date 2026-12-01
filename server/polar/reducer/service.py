@@ -1,6 +1,7 @@
 import math
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, assert_never
@@ -19,7 +20,6 @@ from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
     PropertyAggregation,
-    UniqueAggregation,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import (
@@ -281,7 +281,7 @@ class ReducerService:
         """Marks the customer's usage in `windows` and its credits since the latest
         reset as billed by the order, and returns their quantities per meter.
         Raises on failure: the caller rolls it back."""
-        usage, _ = await self._settle(
+        usage, bucket_ids = await self._settle(
             session,
             customer,
             meter_ids,
@@ -289,16 +289,24 @@ class ReducerService:
             windows=windows,
             cutoff=cutoff,
         )
-        return {
-            meter_id: (
-                finalize_quantity(
-                    merge_summaries([window.summary for window in meter.windows]),
-                    meter.function,
-                ),
+        quantities = {}
+        for meter_id, meter in usage.items():
+            summary = merge_summaries([w.summary for w in meter.windows])
+            counts = await self.resolve_bucket_counts(
+                session,
+                meter_id,
+                meter.function,
+                [
+                    (meter_id, customer, w.window.start, w.window.end)
+                    for w in meter.windows
+                ],
+                bucket_ids=bucket_ids,
+            )
+            quantities[meter_id] = (
+                finalize_quantity(summary, meter.function, counts.get(meter_id)),
                 meter.credits,
             )
-            for meter_id, meter in usage.items()
-        }
+        return quantities
 
     async def seal_usage(
         self,
@@ -536,7 +544,7 @@ class ReducerService:
                 summary = merge_summaries([UsageSummary(*row[1:]) for row in billed])
                 span.set_attribute("billed_buckets", len(billed))
                 span.set_attribute(
-                    "quantity",
+                    "bucket_quantity",
                     str(finalize_quantity(summary, reducer.aggregation.func)),
                 )
             usage.append(WindowUsage(window, summary))
@@ -588,13 +596,7 @@ class ReducerService:
         events: Sequence[Event],
     ) -> int:
         """Returns the number of reducer buckets the events contributed to."""
-        reducers = [
-            reducer
-            for reducer in await cache.get_active_reducers(
-                session, redis, organization_id
-            )
-            if not isinstance(reducer.aggregation, UniqueAggregation)
-        ]
+        reducers = await cache.get_active_reducers(session, redis, organization_id)
         if not reducers:
             return 0
 
@@ -648,8 +650,6 @@ class ReducerService:
             for reducer in await reducer_repository.get_all_active_with_events(
                 (ReducerKind.usage,), bucket_start, bucket_end
             ):
-                if isinstance(reducer.aggregation, UniqueAggregation):
-                    continue
                 for (
                     customer_id,
                     external_customer_id,
@@ -795,6 +795,41 @@ class ReducerService:
     async def get_database_now(self, session: AsyncReadSession) -> datetime:
         return await ReducerBucketRepository.from_session(session).get_database_now()
 
+    async def resolve_bucket_counts[K](
+        self,
+        session: AsyncReadSession,
+        meter_id: UUID,
+        function: AggregationFunction,
+        windows: Sequence[tuple[K, Customer, datetime | None, datetime]]
+        | Mapping[K, Sequence[UUID]]
+        | Callable[[bool], Awaitable[Mapping[K, Sequence[UUID]]]],
+        *,
+        bucket_ids: Sequence[UUID] | None = None,
+        as_of: datetime | None = None,
+        pending: bool = False,
+    ) -> dict[K, int]:
+        distinct = function == AggregationFunction.unique
+        if callable(windows):
+            windows = await windows(distinct)
+        if not distinct or not windows:
+            return {}
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.usage
+        )
+        assert reducer is not None
+        return await ReducerBucketRepository.from_session(
+            session
+        ).count_unique_meter_values(
+            reducer,
+            windows,
+            bucket_size=REDUCER_BUCKET_SIZE,
+            bucket_ids=bucket_ids,
+            hot_since=get_reducer_bucket_start(as_of or utc_now()) - REDUCER_BUCKET_SIZE
+            if bucket_ids is None and not isinstance(windows, Mapping)
+            else None,
+            pending=pending,
+        )
+
     async def get_customer_meter_units(
         self,
         session: AsyncReadSession,
@@ -820,8 +855,7 @@ class ReducerService:
         customer_meters: Sequence[tuple[Customer, UUID]],
     ) -> list[tuple[tuple[AggregationFunction, UsageSummary] | None, Decimal | None]]:
         """The aggregation function and summary of each customer's usage since the
-        meter's latest reset, and its credited units, in one query and one Redis
-        round trip."""
+        meter's latest reset, and its credited units."""
         if not customer_meters:
             return []
         now = utc_now()
@@ -849,7 +883,11 @@ class ReducerService:
                 list[tuple[UUID | None, str | None]],
             ]
         ] = []
-        for (customer, _), rows in zip(
+        ranges: dict[
+            tuple[UUID, AggregationFunction],
+            list[tuple[UUID, Customer, datetime | None, datetime]],
+        ] = defaultdict(list)
+        for (customer, meter_id), rows in zip(
             customer_meters, rows_by_customer_meter, strict=True
         ):
             usage: tuple[UUID, Aggregation, datetime | None] | None = None
@@ -879,6 +917,9 @@ class ReducerService:
                             )
             if usage is not None:
                 reducer_id, aggregation, since = usage
+                ranges[meter_id, aggregation.func].append(
+                    (customer.id, customer, since, now)
+                )
                 hot_requests.append(
                     (
                         reducer_id,
@@ -967,6 +1008,12 @@ class ReducerService:
                 item_index = post_reset_requests[request_index][0]
                 post_reset_usage_by_item[item_index].append(post_reset_summary)
 
+        counts = {
+            meter_id: await self.resolve_bucket_counts(
+                session, meter_id, function, windows, as_of=now
+            )
+            for (meter_id, function), windows in ranges.items()
+        }
         results: list[
             tuple[tuple[AggregationFunction, UsageSummary] | None, Decimal | None]
         ] = []
@@ -990,6 +1037,10 @@ class ReducerService:
                     *post_reset_usage_by_item[index],
                 ]
             )
+            customer, meter_id = customer_meters[index]
+            count = counts[meter_id].get(customer.id)
+            if count is not None:
+                summary = replace(summary, count=count)
             results.append(((aggregation.func, summary), credited_units))
         return results
 
@@ -1002,8 +1053,6 @@ class ReducerService:
         get_legacy_usage: Callable[[], Awaitable[Decimal]],
         get_usage_ingested_before: Callable[[datetime], Awaitable[UsageSummary]],
     ) -> None:
-        if isinstance(customer_meter.meter.aggregation, UniqueAggregation):
-            return
         customer = customer_meter.customer
         with logfire.span(
             "Compare customer meter with reducer",
@@ -1242,9 +1291,7 @@ class ReducerService:
         reducers: dict[UUID, Reducer] = {}
         for meter_id in meter_ids:
             reducer = await repository.get_by_meter_and_kind(meter_id, kind)
-            if reducer is not None and not isinstance(
-                reducer.aggregation, UniqueAggregation
-            ):
+            if reducer is not None:
                 reducers[meter_id] = reducer
         return reducers
 
@@ -1695,10 +1742,12 @@ def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
     )
 
 
-def finalize_quantity(summary: UsageSummary, function: AggregationFunction) -> Decimal:
+def finalize_quantity(
+    summary: UsageSummary, function: AggregationFunction, count: int | None = None
+) -> Decimal:
     match function:
-        case AggregationFunction.cnt:
-            return Decimal(summary.count)
+        case AggregationFunction.cnt | AggregationFunction.unique:
+            return Decimal(summary.count if count is None else count)
         case AggregationFunction.sum:
             return summary.total
         case AggregationFunction.avg:
@@ -1707,8 +1756,6 @@ def finalize_quantity(summary: UsageSummary, function: AggregationFunction) -> D
             return summary.minimum if summary.minimum is not None else Decimal(0)
         case AggregationFunction.max:
             return summary.maximum if summary.maximum is not None else Decimal(0)
-        case AggregationFunction.unique:
-            raise ValueError("Unique aggregations have no reducer buckets")
 
 
 def _reduce_events_to_bucket_contributions(

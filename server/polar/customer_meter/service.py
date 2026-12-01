@@ -7,7 +7,7 @@ from typing import Any
 
 import logfire
 from redis import RedisError
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select, union_all
+from sqlalchemy import ColumnElement, Select, func, or_, select, union_all
 from sqlalchemy.exc import DBAPIError, IntegrityError, MultipleResultsFound
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -30,14 +30,12 @@ from polar.event.system import (
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
 from polar.kit.db.locking import is_lock_not_available_error
 from polar.kit.math import non_negative_running_sum
-from polar.kit.metadata import get_nested_metadata_attr
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
-    AggregationFunction,
+    CountAggregation,
     PropertyAggregation,
-    UniqueAggregation,
 )
 from polar.meter.repository import MeterRepository
 from polar.models import Customer, CustomerMeter, Event, Meter, StagedEvent
@@ -900,7 +898,7 @@ class CustomerMeterService:
             )
         ).subquery()
 
-        outer_agg = self._get_outer_aggregation(meter, union_subquery.c.value)
+        outer_agg = meter.aggregation.func.get_sql_function(union_subquery.c.value)
         result = await session.scalar(select(func.coalesce(outer_agg, 0)))
         return Decimal(result or 0)
 
@@ -933,11 +931,13 @@ class CustomerMeterService:
         meter_reset_event = await event_repository.get_latest_meter_reset(
             customer, meter.id
         )
-        clause = Event.ingested_at < before
-        if meter_reset_event is not None:
-            clause = and_(clause, Event.timestamp >= meter_reset_event.timestamp)
         return await self._get_usage_summary(
-            session, customer, meter, meter_reset_event, clause
+            session,
+            customer,
+            meter,
+            meter_reset_event,
+            Event.ingested_at < before,
+            since_reset=True,
         )
 
     async def _get_usage_summary(
@@ -947,9 +947,14 @@ class CustomerMeterService:
         meter: Meter,
         meter_reset_event: Event | None,
         clause: ColumnElement[bool],
+        *,
+        since_reset: bool = False,
     ) -> UsageSummary:
         event_repository = EventRepository.from_session(session)
         value_column = self._get_raw_aggregation_column(meter)
+        scope = [Event.source == EventSource.user]
+        if since_reset and meter_reset_event is not None:
+            scope.append(Event.timestamp >= meter_reset_event.timestamp)
         values = union_all(
             *(
                 self._build_events_statement(
@@ -960,17 +965,19 @@ class CustomerMeterService:
                     by_external_id=by_external_id,
                     include_system_events=False,
                 )
-                .where(Event.source == EventSource.user, clause)
-                .with_only_columns(value_column.label("value"))
+                .where(*scope)
+                .with_only_columns(
+                    value_column.label("value"), clause.label("included")
+                )
                 for by_external_id in (False, True)
                 if not by_external_id or customer.external_id is not None
             )
         ).subquery()
 
         if not isinstance(meter.aggregation, PropertyAggregation):
-            count = await session.scalar(select(func.count()).select_from(values))
+            count = await event_repository.get_marginal_count(meter, values)
             return UsageSummary(
-                count=count or 0, total=Decimal(0), minimum=None, maximum=None
+                count=count, total=Decimal(0), minimum=None, maximum=None
             )
 
         count, total, minimum, maximum = (
@@ -980,7 +987,7 @@ class CustomerMeterService:
                     func.coalesce(func.sum(values.c.value), 0),
                     func.min(values.c.value),
                     func.max(values.c.value),
-                )
+                ).where(values.c.included)
             )
         ).one()
         return UsageSummary(
@@ -993,24 +1000,9 @@ class CustomerMeterService:
     def _get_raw_aggregation_column(
         self, meter: Meter, model: type[Event | StagedEvent] = Event
     ) -> Any:
-        if isinstance(meter.aggregation, PropertyAggregation):
-            return meter.aggregation.get_sql_value(model)
-        elif isinstance(meter.aggregation, UniqueAggregation):
-            return get_nested_metadata_attr(model, meter.aggregation.property)
-        return model.id
-
-    def _get_outer_aggregation(self, meter: Meter, column: Any) -> Any:
-        if isinstance(meter.aggregation, PropertyAggregation):
-            match meter.aggregation.func:
-                case AggregationFunction.max:
-                    return func.max(column)
-                case AggregationFunction.min:
-                    return func.min(column)
-                case AggregationFunction.avg:
-                    return func.avg(column)
-        elif isinstance(meter.aggregation, UniqueAggregation):
-            return func.count(func.distinct(column))
-        return func.sum(column)
+        if isinstance(meter.aggregation, CountAggregation):
+            return model.id
+        return meter.aggregation.get_sql_value(model)
 
     async def _get_credit_events(
         self,

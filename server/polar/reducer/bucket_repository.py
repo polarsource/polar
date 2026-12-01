@@ -11,6 +11,7 @@ from sqlalchemy import (
     BigInteger,
     ColumnElement,
     ColumnExpressionArgument,
+    Integer,
     Numeric,
     Row,
     Select,
@@ -37,13 +38,17 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import InstrumentedAttribute, aliased
+from sqlalchemy.sql.selectable import FromClause, ScalarSelect
 
 from polar.event.repository import EventRepository
 from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
 from polar.kit.db.locking import pg_advisory_xact_locks
 from polar.kit.repository import RepositoryBase
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import AggregationFunction, PropertyAggregation
+from polar.meter.aggregation import (
+    PropertyAggregation,
+    UniqueAggregation,
+)
 from polar.models import (
     Customer,
     Event,
@@ -69,8 +74,8 @@ type ReducerIdentity = tuple[UUID, CustomerIdentity]
 
 def _is_customer(
     model: type[Event | StagedEvent | ReducerBucket],
-    customer_id: UUID | None,
-    external_customer_id: str | None,
+    customer_id: UUID | ColumnExpressionArgument[UUID | None] | None,
+    external_customer_id: str | ColumnExpressionArgument[str | None] | None,
 ) -> ColumnElement[bool]:
     return and_(
         model.customer_id == customer_id,
@@ -119,11 +124,39 @@ def _is_among_customers(
     )
 
 
+def _event_bucket_value(
+    model: type[Event | StagedEvent],
+    reducer: Reducer,
+    bucket_size: timedelta,
+    value: ColumnElement[bool],
+    identity: ColumnElement[bool],
+) -> ScalarSelect[bool]:
+    """Read from the first generation still open at the time of ingestion."""
+    return (
+        select(value)
+        .where(
+            ReducerBucket.organization_id == reducer.organization_id,
+            ReducerBucket.reducer_id == reducer.id,
+            identity,
+            ReducerBucket.bucket_start <= model.timestamp,
+            ReducerBucket.bucket_start > model.timestamp - bucket_size,
+            ReducerBucket.bucket_end > model.timestamp,
+            or_(
+                ReducerBucket.sealed_at.is_(None),
+                ReducerBucket.sealed_at >= model.ingested_at,
+            ),
+        )
+        .order_by(ReducerBucket.generation)
+        .limit(1)
+        .scalar_subquery()
+    )
+
+
 def _event_clauses(
     model: type[Event | StagedEvent],
     reducer: Reducer,
-    bucket_start: datetime | InstrumentedAttribute[datetime],
-    bucket_end: datetime | InstrumentedAttribute[datetime],
+    bucket_start: datetime | InstrumentedAttribute[datetime] | ColumnElement[datetime],
+    bucket_end: datetime | InstrumentedAttribute[datetime] | ColumnElement[datetime],
 ) -> tuple[ColumnExpressionArgument[bool], ...]:
     """The reducer's events in the range: system events for a credit reducer, user
     events otherwise."""
@@ -369,6 +402,8 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         reducer: Reducer,
         identities: Sequence[CustomerIdentity],
         windows: Sequence[tuple[datetime, datetime]],
+        *,
+        include_ids: bool,
     ) -> dict[tuple[int, UUID | None, bool, int, UUID | None], BucketTotals]:
         root = aliased(ReducerBucket)
         window = case(
@@ -398,6 +433,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 func.max(ReducerBucket.bucket_end),
                 func.bool_or(ReducerBucket.sealed_at.is_(None)),
                 func.bool_or(ReducerBucket.billed_at.is_(None)),
+                func.array_agg(ReducerBucket.id) if include_ids else null(),
             )
             .outerjoin(
                 root,
@@ -436,6 +472,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 end,
                 has_open,
                 has_unbilled,
+                tuple(bucket_ids or ()),
             )
             for (
                 index,
@@ -451,6 +488,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 end,
                 has_open,
                 has_unbilled,
+                bucket_ids,
             ) in result.tuples().all()
             if index is not None
         }
@@ -755,10 +793,6 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .select_from(targets.join(totals, true()))
             .where(
                 targets.c.kind == kind,
-                true()
-                if kind == ReducerKind.credit
-                else targets.c.aggregation["func"].astext
-                != AggregationFunction.unique.value,
                 targets.c.external_customer_id.is_not(None)
                 if by_external_id
                 else true(),
@@ -1113,6 +1147,125 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             clauses.append(ReducerBucket.bucket_start >= since)
         return clauses
 
+    async def count_unique_meter_values[K](
+        self,
+        reducer: Reducer,
+        windows: Sequence[tuple[K, Customer, datetime | None, datetime]]
+        | Mapping[K, Sequence[UUID]],
+        *,
+        bucket_size: timedelta,
+        bucket_ids: Sequence[UUID] | None = None,
+        hot_since: datetime | None = None,
+        pending: bool = False,
+    ) -> dict[K, int]:
+        """Count distinct JSONB values per group across the selected event-time windows.
+        Use the selected generations, with the two hot slots included in live reads."""
+        aggregation = reducer.aggregation
+        assert isinstance(aggregation, UniqueAggregation)
+        ranges: FromClause
+        selected: ColumnElement[bool] = true()
+        if isinstance(windows, Mapping):
+            indexes = {key: i for i, key in enumerate(windows)}
+            members = [
+                (indexes[key], bucket_id)
+                for key, ids in windows.items()
+                for bucket_id in ids
+            ]
+            ids = (
+                func.unnest(
+                    cast([i for i, _ in members], ARRAY(Integer)),
+                    cast([bucket_id for _, bucket_id in members], ARRAY(Uuid)),
+                )
+                .table_valued("group_id", "bucket_id")
+                .render_derived("ids")
+            )
+            ranges = (
+                select(
+                    ids.c.group_id,
+                    ReducerBucket.id.label("bucket_id"),
+                    ReducerBucket.customer_id.label("id"),
+                    ReducerBucket.external_customer_id.label("external_id"),
+                    ReducerBucket.bucket_start.label("start_at"),
+                    ReducerBucket.bucket_end.label("end_at"),
+                )
+                .join_from(ids, ReducerBucket, ReducerBucket.id == ids.c.bucket_id)
+                .where(
+                    ReducerBucket.reducer_id == reducer.id,
+                    ReducerBucket.organization_id == reducer.organization_id,
+                )
+                .subquery("ranges")
+            )
+            selected = ReducerBucket.id == ranges.c.bucket_id
+        else:
+            groups, customers, starts, ends = zip(*windows, strict=True)
+            indexes = {key: i for i, key in enumerate(dict.fromkeys(groups))}
+            timestamp = TIMESTAMP(timezone=True)
+            ranges = (
+                func.unnest(
+                    cast([indexes[key] for key in groups], ARRAY(Integer)),
+                    cast([c.id for c in customers], ARRAY(Uuid)),
+                    cast([c.external_id for c in customers], ARRAY(String)),
+                    cast(starts, ARRAY(timestamp)),
+                    cast(ends, ARRAY(timestamp)),
+                )
+                .table_valued("group_id", "id", "external_id", "start_at", "end_at")
+                .render_derived("ranges")
+            )
+        start = func.coalesce(
+            ranges.c.start_at, literal_column("'-infinity'::timestamptz")
+        )
+        end = ranges.c.end_at
+        if bucket_ids is not None:
+            selected = ReducerBucket.id == any_(cast(bucket_ids, ARRAY(Uuid)))
+        elif pending:
+            # Previews assign a whole unsplit bucket to the window in which it starts.
+            assert hot_since is not None
+            selected = and_(
+                ReducerBucket.billed_at.is_(None),
+                ReducerBucket.bucket_start >= start,
+                ReducerBucket.bucket_start < func.least(end, hot_since),
+            )
+        event_end = end + bucket_size if pending else end
+        observations = []
+        for model in (Event, StagedEvent):
+            hot: ColumnElement[bool] = false()
+            if hot_since is not None:
+                hot = and_(
+                    model.timestamp >= hot_since,
+                    model.timestamp < hot_since + 2 * bucket_size,
+                )
+                if pending:
+                    slot = func.date_bin(bucket_size, model.timestamp, hot_since)
+                    hot = and_(hot, slot >= start, slot < end)
+            for internal, external in ((True, False), (False, True), (True, True)):
+                customer_id = ranges.c.id if internal else None
+                external_id = ranges.c.external_id if external else None
+                owner = _event_bucket_value(
+                    model,
+                    reducer,
+                    bucket_size,
+                    selected,
+                    _is_customer(ReducerBucket, customer_id, external_id),
+                )
+                observations.append(
+                    select(
+                        ranges.c.group_id,
+                        aggregation.get_sql_value(model).label("value"),
+                    ).where(
+                        _is_customer(model, customer_id, external_id),
+                        *_event_clauses(model, reducer, start, event_end),
+                        or_(owner, hot),
+                    )
+                )
+        values = union_all(*observations).subquery()
+        counts = await self.session.execute(
+            select(
+                values.c.group_id, aggregation.func.get_sql_function(values.c.value)
+            ).group_by(values.c.group_id)
+        )
+        by_index: dict[int, int] = dict(counts.all())
+        return {key: by_index.get(index, 0) for key, index in indexes.items()}
+
     def get_event_billed_by_other_order_clause(
         self,
         reducer: Reducer,
@@ -1121,9 +1274,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         *,
         bucket_size: timedelta,
     ) -> ColumnElement[bool]:
-        """Whether the reducer billed the event, of one of `identities`, in an order
-        other than `order_id`: the first generation still open at its ingestion
-        holds it."""
+        """Whether an order other than `order_id` billed the event's generation."""
         # One subquery per identity, bounded by the bucket size: Postgres won't
         # serve a correlated identity or an open-ended start from the identity index.
         return or_(
@@ -1131,28 +1282,16 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             *(
                 and_(
                     _is_customer(Event, customer_id, external_customer_id),
-                    select(
+                    _event_bucket_value(
+                        Event,
+                        reducer,
+                        bucket_size,
                         and_(
                             ReducerBucket.billed_at.is_not(None),
                             ReducerBucket.order_id.is_distinct_from(order_id),
-                        )
-                    )
-                    .where(
-                        ReducerBucket.organization_id == reducer.organization_id,
-                        ReducerBucket.reducer_id == reducer.id,
-                        _is_customer(ReducerBucket, customer_id, external_customer_id),
-                        ReducerBucket.bucket_start <= Event.timestamp,
-                        ReducerBucket.bucket_start > Event.timestamp - bucket_size,
-                        ReducerBucket.bucket_end > Event.timestamp,
-                        or_(
-                            ReducerBucket.sealed_at.is_(None),
-                            ReducerBucket.sealed_at >= Event.ingested_at,
                         ),
-                    )
-                    .order_by(ReducerBucket.generation)
-                    .limit(1)
-                    .scalar_subquery()
-                    .is_(True),
+                        _is_customer(ReducerBucket, customer_id, external_customer_id),
+                    ).is_(True),
                 )
                 for customer_id, external_customer_id in identities
             ),

@@ -12,6 +12,7 @@ from sqlalchemy import (
     NotNullable,
     Select,
     String,
+    Subquery,
     Uuid,
     and_,
     any_,
@@ -702,6 +703,16 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             Event.source == EventSource.system,
             Event.name.in_((SystemEvent.meter_credited, SystemEvent.meter_reset)),
             Event.user_metadata["meter_id"].as_string() == str(meter.id),
+        )
+
+    async def get_marginal_count(self, meter: Meter, values: Subquery) -> int:
+        """What the included rows add to the count when values overlap the other rows."""
+        counted = meter.aggregation.func.get_sql_function(values.c.value)
+        return (
+            await self.session.scalar(
+                select(counted - counted.filter(~values.c.included))
+            )
+            or 0
         )
 
     def get_meter_statement(self, meter: Meter) -> Select[Event]:

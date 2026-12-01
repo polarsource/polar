@@ -9,6 +9,9 @@ from polar.auth.models import AuthSubject
 from polar.enums import SubscriptionRecurringInterval
 from polar.exceptions import PolarRequestValidationError
 from polar.integrations.tinybird.client import TinybirdClient
+from polar.kit.utils import utc_now
+from polar.meter.aggregation import UniqueAggregation
+from polar.meter.service import UniqueAggregationUnsupported
 from polar.meter.service import meter as meter_service
 from polar.models import Benefit, Customer, Meter, Organization, Product, Subscription
 from polar.models.benefit import BenefitType
@@ -20,6 +23,7 @@ from tests.fixtures.random_objects import (
     create_active_subscription,
     create_customer,
     create_event,
+    create_meter,
     create_product,
     create_product_price_metered_tiers,
     create_subscription,
@@ -222,6 +226,26 @@ class TestMeterArchive:
 
         assert result.archived_at is None
         assert meter.archived_at is None
+
+    async def test_unarchive_unique_aggregation(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {"reducer_billing_enabled": True}
+        await save_fixture(organization)
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+            archived_at=utc_now(),
+        )
+
+        with pytest.raises(UniqueAggregationUnsupported):
+            await meter_service.unarchive(session, meter)
+
+        assert meter.archived_at is not None
 
     async def test_unarchive_queues_customer_meter_updates(
         self,

@@ -24,7 +24,12 @@ from .schemas import (
     RemovedCatalogItem,
     RemovedCatalogItemsParams,
 )
-from .service import CatalogMissingCurrency, CatalogNotDraft, CatalogNotFound
+from .service import (
+    CatalogMissingCurrency,
+    CatalogNotDraft,
+    CatalogNotFound,
+    CatalogUniqueAggregationUnsupported,
+)
 from .service import catalog as catalog_service
 
 router = APIRouter(prefix="/catalogs", tags=["catalogs", APITag.private])
@@ -144,10 +149,13 @@ async def update(
         },
         409: {
             "description": (
-                "The catalog isn't a draft, or publishing it would leave an "
-                "active product without a price in the default currency."
+                "The catalog isn't a draft, publishing it would leave an "
+                "active product without a price in the default currency, or it "
+                "adds a meter with an unsupported aggregation."
             ),
-            "model": CatalogNotDraft.schema() | CatalogMissingCurrency.schema(),
+            "model": CatalogNotDraft.schema()
+            | CatalogMissingCurrency.schema()
+            | CatalogUniqueAggregationUnsupported.schema(),
         },
     },
 )

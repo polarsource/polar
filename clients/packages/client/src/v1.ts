@@ -14806,6 +14806,17 @@ export interface components {
      * @enum {string}
      */
     CatalogStatus: 'draft' | 'live' | 'archived'
+    /** CatalogUniqueAggregationUnsupported */
+    CatalogUniqueAggregationUnsupported: {
+      /**
+       * Error
+       * @example CatalogUniqueAggregationUnsupported
+       * @constant
+       */
+      error: 'CatalogUniqueAggregationUnsupported'
+      /** Detail */
+      detail: string
+    }
     /** CatalogUpdate */
     CatalogUpdate: {
       /**
@@ -67739,7 +67750,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description The catalog isn't a draft, or publishing it would leave an active product without a price in the default currency. */
+      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, or it adds a meter with an unsupported aggregation. */
       409: {
         headers: {
           [name: string]: unknown
@@ -67748,6 +67759,7 @@ export interface operations {
           'application/json':
             | components['schemas']['CatalogNotDraft']
             | components['schemas']['CatalogMissingCurrency']
+            | components['schemas']['CatalogUniqueAggregationUnsupported']
         }
       }
       /** @description Validation Error */

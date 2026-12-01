@@ -23,6 +23,7 @@ from polar.exceptions import PolarError, PolarRequestValidationError
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
+from polar.meter.service import UniqueAggregationUnsupported
 from polar.meter.service import meter as meter_service
 from polar.models import (
     Benefit,
@@ -310,6 +311,14 @@ class CatalogMissingCurrency(PolarError):
         super().__init__(
             f"Every active product must have a price in {currency.upper()}. "
             f"Missing on: {', '.join(product.name for product in products)}.",
+            409,
+        )
+
+
+class CatalogUniqueAggregationUnsupported(PolarError):
+    def __init__(self, meter: Meter) -> None:
+        super().__init__(
+            f"The meter {meter.name} uses a unique aggregation, which isn't supported.",
             409,
         )
 
@@ -1085,7 +1094,10 @@ class CatalogService:
                 await meter_repository.update(
                     meter, update_dict={"is_current": True}, flush=True
                 )
-                await meter_service.activate(session, meter)
+                try:
+                    await meter_service.activate(session, meter)
+                except UniqueAggregationUnsupported as e:
+                    raise CatalogUniqueAggregationUnsupported(meter) from e
         custom_field_repository = CustomFieldRepository.from_session(session)
         for custom_field in members.custom_fields.values():
             if custom_field.catalog_id == draft.id:

@@ -39,15 +39,13 @@ router = APIRouter(
     prefix="/meters", tags=["meters", APITag.public, APITag.mcp, APITag.cli]
 )
 
-# Dashboard-only routes. Included before `router`, so `/meters/{id}` doesn't
-# catch their paths.
-private_router = APIRouter(prefix="/meters", tags=["meters", APITag.private])
 
-
-@private_router.get(
+# Declared before `/{id}`, so it doesn't catch this path.
+@router.get(
     "/activity",
     summary="Get Meters Activity",
     response_model=builtins.list[MeterActivity],
+    tags=[APITag.private],
 )
 async def activity(
     auth_subject: auth.MeterRead,

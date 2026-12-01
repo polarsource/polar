@@ -20,24 +20,17 @@ export default async function Layout(props: {
   return (
     <DashboardBody
       title="Metrics"
-      titleActions={
-        <DashboardViewActions
+      titleAccessory={
+        <MetricsHeader
           organization={organization}
           earliestDateISOString={limits.min_date}
         />
       }
       header={
-        <div className="flex w-full flex-col gap-4 md:w-auto md:flex-row md:items-center md:gap-x-6">
-          <MetricsHeader
-            organization={organization}
-            earliestDateISOString={limits.min_date}
-          />
-          <DashboardViewActions
-            organization={organization}
-            earliestDateISOString={limits.min_date}
-            className="hidden md:flex"
-          />
-        </div>
+        <DashboardViewActions
+          organization={organization}
+          earliestDateISOString={limits.min_date}
+        />
       }
     >
       {props.children}

@@ -99,11 +99,9 @@ export interface DashboardBodyProps {
   /** Removes the horizontal padding so the content reaches the card edges. */
   flush?: boolean
   detailView?: React.ReactNode
-  /** `compact` puts the title in a bar along the top, `header` at its right. */
-  variant?: 'default' | 'compact'
-  /** Compact only: the pages above this one, shown ahead of the title. */
+  /** The pages above this one, shown ahead of the title. */
   parents?: DashboardBreadcrumb[]
-  /** Compact only: shown right beside the title. */
+  /** Shown right beside the title. */
   titleAccessory?: React.ReactNode
 }
 
@@ -121,16 +119,14 @@ export const DashboardBody = ({
   wide = false,
   flush = false,
   detailView,
-  variant = 'default',
   parents,
   titleAccessory,
 }: DashboardBodyProps) => {
-  const compact = variant === 'compact'
   const { currentRoute, currentSubRoute } = useRoute()
 
   const current = currentSubRoute ?? currentRoute
-
-  const parsedTitle = title ?? current?.title
+  // A page with a bar of its own passes a null title and no header.
+  const showHeader = title !== null || !!header || !!titleActions
 
   const pathname = usePathname()
   const {
@@ -161,18 +157,18 @@ export const DashboardBody = ({
       <div
         className={twMerge(
           'dark:bg-polar-900 dark:border-polar-800 relative flex min-w-0 flex-2 flex-col items-center rounded-2xl border-gray-200 bg-white md:overflow-y-auto md:border md:shadow-xs',
-          flush || compact ? '' : 'px-4 md:px-8',
         )}
       >
-        {compact && (
+        {showHeader && (
           <DashboardHeader
-            title={title ?? current?.title}
+            title={title === null ? null : (title ?? current?.title)}
             parents={parents}
             accessory={titleAccessory}
             actions={
-              (header || contextView) && (
+              (header || titleActions || contextView) && (
                 <>
                   {header}
+                  {titleActions}
                   {contextView && (
                     <Button
                       size="icon"
@@ -191,56 +187,12 @@ export const DashboardBody = ({
         )}
         <div
           className={twMerge(
-            'flex h-full w-full flex-col gap-8 pt-8',
-            compact && 'pt-6',
-            compact && !flush && 'px-4 md:px-8',
+            'flex h-full w-full flex-col gap-8 pt-6',
+            !flush && 'px-4 md:px-8',
             wrapperClassName,
             wide ? '' : 'max-w-(--breakpoint-xl)',
           )}
         >
-          {!compact && (title !== null || !!header || contextView) && (
-            <div
-              className={twMerge(
-                'flex flex-col gap-y-4 md:flex-row md:items-center md:justify-between md:gap-x-4',
-                flush ? 'px-4 md:px-8' : '',
-              )}
-            >
-              {(title !== null || contextView || titleActions) && (
-                <div className="flex items-center gap-x-2 md:contents">
-                  {title !== null &&
-                    (!title || typeof parsedTitle === 'string' ? (
-                      <h4 className="text-2xl font-medium whitespace-nowrap dark:text-white">
-                        {title ?? current?.title}
-                      </h4>
-                    ) : (
-                      parsedTitle
-                    ))}
-                  {titleActions && (
-                    <div className="ml-auto flex items-center gap-x-2 md:hidden">
-                      {titleActions}
-                    </div>
-                  )}
-                  {contextView && (
-                    <Button
-                      size="icon"
-                      variant="secondary"
-                      className={twMerge(
-                        'h-8 w-8 md:hidden',
-                        titleActions ? '' : 'ml-auto',
-                      )}
-                      onClick={showContext}
-                      aria-label={`Open ${contextViewTitle}`}
-                    >
-                      <ViewSidebarOutlined fontSize="small" />
-                    </Button>
-                  )}
-                </div>
-              )}
-
-              {header}
-            </div>
-          )}
-
           <m.div
             className={twMerge('flex w-full flex-col pb-8', className)}
             variants={{

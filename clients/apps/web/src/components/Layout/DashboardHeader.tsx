@@ -2,7 +2,7 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ChevronRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
-import { Fragment, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 
 export interface DashboardBreadcrumb {
   label: string
@@ -20,7 +20,9 @@ export interface DashboardHeaderProps {
 }
 
 // The compact bar at the top of a page: where it sits, its title, and what
-// goes with it, in one row along the card's top edge.
+// goes with it, in one row along the card's top edge. On a phone the row
+// wraps: actions that don't fit beside the title go below it, what goes
+// beside the title gets a row of its own, and only the nearest parent shows.
 export const DashboardHeader = ({
   title,
   parents = [],
@@ -28,9 +30,15 @@ export const DashboardHeader = ({
   actions,
 }: DashboardHeaderProps) => (
   <Box
+    display={{ base: 'flex', md: 'grid' }}
+    flexWrap="wrap"
+    gridTemplateColumns={{
+      md: 'minmax(0, max-content) minmax(0, 1fr) auto',
+    }}
+    gridTemplateAreas={{ md: '"title accessory actions"' }}
     alignItems="center"
-    justifyContent="between"
-    gap="l"
+    columnGap="l"
+    rowGap="s"
     width="100%"
     px="l"
     py="m"
@@ -38,21 +46,38 @@ export const DashboardHeader = ({
     borderStyle="solid"
     borderColor="border-secondary"
   >
-    <Box alignItems="center" columnGap="l" minWidth={0} minHeight={32}>
+    {/* Sized by its content on a phone, so the actions wrap rather than
+        squeeze it. */}
+    <Box
+      gridArea={{ md: 'title' }}
+      flexGrow={1}
+      alignItems="center"
+      minWidth={{ base: 'auto', md: 0 }}
+      maxWidth="100%"
+      minHeight={32}
+    >
       <Box as="nav" alignItems="center" gap="xs" minWidth={0}>
-        {parents.map((parent) => (
-          <Fragment key={parent.href}>
-            <Link href={parent.href} className="shrink-0">
+        {parents.map((parent, index) => (
+          <Box
+            key={parent.href}
+            display={
+              index < parents.length - 1 ? { base: 'none', md: 'flex' } : 'flex'
+            }
+            alignItems="center"
+            gap="xs"
+            flexShrink={0}
+          >
+            <Link href={parent.href}>
               <Box color={{ base: 'text-secondary', hover: 'text-primary' }}>
                 <Text color="inherit" wrap="nowrap">
                   {parent.label}
                 </Text>
               </Box>
             </Link>
-            <Box color="text-tertiary" flexShrink={0}>
+            <Box color="text-tertiary">
               <ChevronRight className="size-3.5" />
             </Box>
-          </Fragment>
+          </Box>
         ))}
         {typeof title === 'string' ? (
           <Text as="h1" truncate>
@@ -62,15 +87,27 @@ export const DashboardHeader = ({
           title
         )}
       </Box>
-      {accessory && (
-        <Box alignItems="center" gap="s" minWidth={0}>
-          {accessory}
-        </Box>
-      )}
     </Box>
     {actions && (
-      <Box alignItems="center" gap="s" flexShrink={0}>
-        {actions}
+      <Box gridArea={{ md: 'actions' }} marginLeft="auto" maxWidth="100%">
+        {/* Full-size controls come down to the bar's height, so every page's
+            bar is as tall as the next. */}
+        <div className="flex flex-wrap items-center justify-end gap-2 [&_.h-10]:h-8">
+          {actions}
+        </div>
+      </Box>
+    )}
+    {accessory && (
+      // A row of its own on a phone, scrolling sideways rather than wrapping.
+      <Box
+        gridArea={{ md: 'accessory' }}
+        flexBasis={{ base: '100%', md: 'auto' }}
+        alignItems="center"
+        gap="s"
+        minWidth={0}
+        overflowX={{ base: 'auto', md: 'visible' }}
+      >
+        {accessory}
       </Box>
     )}
   </Box>

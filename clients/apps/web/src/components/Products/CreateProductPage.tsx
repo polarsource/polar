@@ -264,6 +264,9 @@ export const CreateProductPage = ({
 
   return (
     <DashboardBody
+      parents={[
+        { label: 'Products', href: `/dashboard/${organization.slug}/products` },
+      ]}
       title={sourceProduct ? 'Duplicate Product' : 'Create Product'}
       wrapperClassName="max-w-(--breakpoint-md)!"
       className="gap-y-16"

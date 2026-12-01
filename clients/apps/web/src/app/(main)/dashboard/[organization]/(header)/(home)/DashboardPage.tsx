@@ -33,20 +33,14 @@ const OverviewTitle = ({
 }: {
   organization: schemas['Organization']
 }) => (
-  <Box flexDirection="column" rowGap="2xl" flexGrow={1}>
-    <Box alignItems="center" justifyContent="between" columnGap="m">
-      <Box alignItems="center" columnGap="m" minWidth={0}>
-        <Avatar
-          className="h-8 w-8"
-          avatar_url={organization.avatar_url}
-          name={organization.name}
-        />
-        <Text variant="body">{organization.name}</Text>
-      </Box>
-      <OverviewQuickActions organization={organization} />
-    </Box>
-    <Text as="h1" variant="heading-xs" weight="medium">
-      Overview
+  <Box alignItems="center" columnGap="s" minWidth={0}>
+    <Avatar
+      className="h-5 w-5"
+      avatar_url={organization.avatar_url}
+      name={organization.name}
+    />
+    <Text as="h1" truncate>
+      {organization.name}
     </Text>
   </Box>
 )
@@ -60,6 +54,7 @@ export default function OverviewPage({ organization }: OverviewPageProps) {
     <DashboardBody
       className="gap-y-8 md:gap-y-16"
       title={<OverviewTitle organization={organization} />}
+      header={<OverviewQuickActions organization={organization} />}
     >
       <PlanUpsell organization={organization} />
       <OrganizationStatusBanner organization={organization} />

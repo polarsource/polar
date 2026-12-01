@@ -231,11 +231,15 @@ export const EditProductPage = ({
 
   return (
     <DashboardBody
+      parents={[
+        { label: 'Products', href: `/dashboard/${organization.slug}/products` },
+      ]}
       title="Edit Product"
       wrapperClassName="max-w-(--breakpoint-md)!"
       className="gap-y-16"
       header={
         <Button
+          className="h-8"
           onClick={handleSubmit(onSubmit, onInvalid)}
           loading={isLoading}
           disabled={isLoading}

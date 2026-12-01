@@ -321,7 +321,6 @@ const ClientPage = ({
 
   return (
     <DashboardBody
-      variant="compact"
       title="Events"
       titleAccessory={
         totalCount !== null && (

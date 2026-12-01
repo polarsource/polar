@@ -8,7 +8,7 @@ import { apiErrorToast, extractApiErrorMessage } from '@/utils/api/errors'
 import { getChartRangeParams } from '@/utils/metrics'
 import { MoreVert } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Button } from '@polar-sh/orbit'
+import { Button, Text } from '@polar-sh/orbit'
 import { Status } from '@polar-sh/orbit'
 import { Subnav, SubnavItem } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -167,22 +167,21 @@ export const ProductPage = ({ organization, product }: ProductPageProps) => {
 
   return (
     <DashboardBody
-      title={
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex min-w-0 flex-row items-center gap-4">
-            <h1 className="truncate text-2xl">{product.name}</h1>
-            <div className="flex shrink-0 flex-row items-center gap-4">
-              {product.is_archived && <Status status="Archived" color="gray" />}
-            </div>
-          </div>
-          <span className="dark:text-polar-500 text-xl text-gray-400 [&_*]:!text-current">
+      parents={[
+        { label: 'Products', href: `/dashboard/${organization.slug}/products` },
+      ]}
+      title={product.name}
+      titleAccessory={
+        <>
+          {product.is_archived && <Status status="Archived" color="gray" />}
+          <Text color="muted" wrap="nowrap">
             <ProductPriceLabel
               product={product}
               currency={organization.default_presentment_currency}
               verbose
             />
-          </span>
-        </div>
+          </Text>
+        </>
       }
       header={
         <div className="flex flex-row items-center justify-between gap-2">
@@ -191,6 +190,7 @@ export const ProductPage = ({ organization, product }: ProductPageProps) => {
             <div>
               <Button
                 variant="secondary"
+                className="h-8"
                 onClick={() => {
                   router.push(
                     `/dashboard/${organization.slug}/products/${product.id}/edit`,
@@ -204,7 +204,7 @@ export const ProductPage = ({ organization, product }: ProductPageProps) => {
           <div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="aspect-square h-10 w-10" variant="secondary">
+                <Button className="aspect-square h-8 w-8" variant="ghost">
                   <MoreVert fontSize="small" />
                 </Button>
               </DropdownMenuTrigger>

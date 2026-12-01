@@ -90,14 +90,11 @@ const ClientPage: React.FC<ClientPageProps> = ({
 
   return (
     <DashboardBody
-      title={
-        <Box alignItems="center" columnGap="l">
-          <Text variant="heading-xs" as="h2">
-            Order
-          </Text>
-          <OrderStatus status={order.status} />
-        </Box>
-      }
+      parents={[
+        { label: 'Orders', href: `/dashboard/${organization.slug}/sales` },
+      ]}
+      title="Order"
+      titleAccessory={<OrderStatus status={order.status} />}
       header={
         <Box alignItems="center" columnGap="l">
           {/* the invoice and receipt actions live in the menu; these keep their modal and download logic */}

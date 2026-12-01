@@ -1,6 +1,7 @@
 'use client'
 
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
+import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import {
   useMerchantMigration,
   usePanTransfer,
@@ -29,6 +30,7 @@ interface Props {
 }
 
 export default function MigrationDetailPage({ migrationId }: Props) {
+  const organization = useDashboardOrganization()
   const {
     data: migration,
     isLoading,
@@ -37,6 +39,12 @@ export default function MigrationDetailPage({ migrationId }: Props) {
 
   return (
     <DashboardBody
+      parents={[
+        {
+          label: 'Migrations',
+          href: `/dashboard/${organization.slug}/settings/migrations`,
+        },
+      ]}
       title={migration ? SOURCE_LABELS[migration.source_platform] : 'Migration'}
       header={migration ? <SourceMeta migration={migration} /> : undefined}
     >

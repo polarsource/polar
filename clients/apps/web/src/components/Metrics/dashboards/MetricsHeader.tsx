@@ -71,8 +71,10 @@ export function MetricsHeader({
   }
 
   return (
-    <div className="flex flex-col items-center gap-2 lg:flex-row">
-      <div className="w-full lg:w-auto">
+    // One row, in the page header beside the title or, on a phone, in a row
+    // of its own that scrolls sideways.
+    <div className="flex flex-row items-center gap-2">
+      <div className="shrink-0">
         <IntervalPicker
           interval={interval}
           onChange={onIntervalChange}
@@ -80,7 +82,7 @@ export function MetricsHeader({
           endDate={endDate}
         />
       </div>
-      <div className="w-full lg:w-auto">
+      <div className="shrink-0">
         <DateRangePicker
           date={dateRange}
           onDateChange={onDateChange}
@@ -88,7 +90,7 @@ export function MetricsHeader({
           className="w-full"
         />
       </div>
-      <div className="w-full lg:w-auto">
+      <div className="shrink-0">
         <ProductSelect
           organization={organization}
           value={(filterByExternalId ? externalProductId : productId) ?? []}

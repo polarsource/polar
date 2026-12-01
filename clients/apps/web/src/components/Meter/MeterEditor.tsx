@@ -51,7 +51,6 @@ export const MeterEditor = ({
     <DashboardBody
       wide
       detailView={<SidePanel persistent>{preview}</SidePanel>}
-      variant="compact"
       title={title}
       parents={[{ label: 'Meters', href: backHref }]}
       header={

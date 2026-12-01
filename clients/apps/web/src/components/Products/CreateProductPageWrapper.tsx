@@ -19,6 +19,12 @@ export const CreateProductPageWrapper = ({
   if (fromProductId && isLoading) {
     return (
       <DashboardBody
+        parents={[
+          {
+            label: 'Products',
+            href: `/dashboard/${organization.slug}/products`,
+          },
+        ]}
         title="Duplicate Product"
         wrapperClassName="max-w-(--breakpoint-md)!"
         className="gap-y-16"

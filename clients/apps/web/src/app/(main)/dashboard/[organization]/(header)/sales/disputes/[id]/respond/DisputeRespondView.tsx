@@ -94,16 +94,14 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
 
   return (
     <DashboardBody
-      title={
-        <Box flexDirection="column" rowGap="xs">
-          <Text variant="heading-xs" as="h2">
-            Counter dispute
-          </Text>
-          <Text color="muted">
-            {getDisputeReasonExplanation(dispute.reason)}
-          </Text>
-        </Box>
-      }
+      parents={[
+        {
+          label: 'Disputes',
+          href: `/dashboard/${organization.slug}/sales/disputes`,
+        },
+        { label: 'Dispute', href: disputePath },
+      ]}
+      title="Counter dispute"
       contextViewTitle="Details"
       contextViewClassName="bg-transparent dark:bg-transparent border-none rounded-none md:shadow-none"
       contextView={
@@ -115,6 +113,9 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
       <div className="w-full">
         <form onSubmit={handleSubmit}>
           <Box flexDirection="column" rowGap="xl">
+            <Text color="muted">
+              {getDisputeReasonExplanation(dispute.reason)}
+            </Text>
             <Box flexDirection="column" rowGap="xs">
               <Box flexDirection="column" rowGap="xs" marginBottom="s">
                 <Text variant="heading-xxs" as="h3">

@@ -9,7 +9,7 @@ import { ProductListItem } from '@/components/Products/ProductListItem'
 import { useCustomer } from '@/hooks/queries/customers'
 import { usePayments } from '@/hooks/queries/payments'
 import { schemas } from '@polar-sh/client'
-import { DataTable } from '@polar-sh/orbit'
+import { DataTable, Text } from '@polar-sh/orbit'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { List } from '@polar-sh/orbit'
 import React from 'react'
@@ -29,15 +29,17 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization, checkout }) => {
 
   return (
     <DashboardBody
-      title={
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-row items-center gap-4">
-            <h2 className="text-xl">Checkout</h2>
-          </div>
-          <span className="dark:text-polar-500 font-mono text-sm text-gray-500">
-            {checkout.id}
-          </span>
-        </div>
+      parents={[
+        {
+          label: 'Checkouts',
+          href: `/dashboard/${organization.slug}/sales/checkouts`,
+        },
+      ]}
+      title="Checkout"
+      titleAccessory={
+        <Text monospace color="muted" truncate>
+          {checkout.id}
+        </Text>
       }
       className="gap-y-8"
       contextViewClassName="bg-transparent dark:bg-transparent border-none rounded-none"

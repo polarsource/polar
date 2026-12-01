@@ -6255,6 +6255,36 @@ class TestGetBenefits:
         assert listed.status == MerchantMigrationBenefitsStatus.failed
 
     @pytest.mark.auth
+    async def test_disconnected_source_in_the_job_is_reported_as_failed(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        _benefits_adapter(mocker)
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        await service.get_benefits(session, redis, auth_subject, migration.id)
+        claim = enqueue_job.call_args.kwargs["claim"]
+        mocker.patch.object(
+            service,
+            "_benefits_adapter",
+            new=mocker.AsyncMock(side_effect=SourceNotConnected()),
+        )
+
+        with pytest.raises(SourceNotConnected):
+            await service.load_benefit_sources(session, redis, migration.id, claim)
+        listed = await service.get_benefits(session, redis, auth_subject, migration.id)
+
+        assert listed.status == MerchantMigrationBenefitsStatus.failed
+
+    @pytest.mark.auth
     async def test_stale_job_keeps_the_running_claim(
         self,
         mocker: MockerFixture,

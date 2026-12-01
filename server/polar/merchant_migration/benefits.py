@@ -10,7 +10,7 @@ import asyncio
 import hashlib
 import mimetypes
 import tempfile
-from collections.abc import Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import IO, Literal, cast
@@ -157,11 +157,16 @@ async def _release_claim(redis: Redis, migration_id: UUID, claim: str) -> None:
 
 
 async def load_sources(
-    redis: Redis, migration_id: UUID, adapter: LemonSqueezyAdapter, claim: str
+    redis: Redis,
+    migration_id: UUID,
+    claim: str,
+    read: Callable[[], Awaitable[list[CanonicalBenefit]]],
 ) -> None:
+    """Run ``read`` and keep what it returns. Any failure, building the adapter
+    included, is recorded, so the page stops loading."""
     try:
         async with asyncio.timeout(_SOURCES_READ_TIMEOUT.total_seconds()):
-            sources = await adapter.list_benefits()
+            sources = await read()
     except Exception:
         await redis.set(
             _sources_key(migration_id),

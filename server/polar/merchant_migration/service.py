@@ -62,6 +62,7 @@ from .benefits import (
     load_sources,
 )
 from .canonical import (
+    CanonicalBenefit,
     CanonicalCustomer,
     CanonicalPaymentMethod,
     CanonicalProduct,
@@ -1058,13 +1059,11 @@ class MerchantMigrationService:
         """What the source gives buyers. Reading the source can take minutes,
         so the first call starts the read in a job and says it's loading."""
         migration = await self._get_manageable(session, auth_subject, migration_id)
-        if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
-            raise BenefitsUnavailable()
         sources = await get_cached_sources(redis, migration.id)
         if sources is None or sources == "failed":
             claim = None
             if sources is None:
-                # Raises when the source isn't connected, before a read starts.
+                # Raises when the source isn't connected or isn't Lemon Squeezy.
                 await self._benefits_adapter(migration)
                 claim = await claim_sources_load(redis, migration.id)
             if claim is not None:
@@ -1138,9 +1137,12 @@ class MerchantMigrationService:
         )
         if migration is None:
             return
-        await load_sources(
-            redis, migration.id, await self._benefits_adapter(migration), claim
-        )
+
+        async def read() -> list[CanonicalBenefit]:
+            adapter = await self._benefits_adapter(migration)
+            return await adapter.list_benefits()
+
+        await load_sources(redis, migration.id, claim, read)
 
     async def set_up_benefits(
         self,

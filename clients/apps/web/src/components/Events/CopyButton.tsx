@@ -1,6 +1,13 @@
 import { toast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
-import { Button } from '@polar-sh/orbit'
+import {
+  Button,
+  Text,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
 import { Check, Copy } from '@polar-sh/orbit/icons'
 import { useEffect, useState } from 'react'
 
@@ -22,23 +29,41 @@ export const CopyButton = ({
     return () => clearTimeout(timeout)
   }, [copied])
 
+  // Stays open after a click, to say it worked.
+  const [hovered, setHovered] = useState(false)
+
   return (
-    <Button
-      size="icon"
-      variant="ghost"
-      className="h-6 w-6 [&_svg]:size-3!"
-      aria-label={copied ? 'Copied' : label}
-      title={copied ? 'Copied' : label}
-      onClick={async () => {
-        await safeCopy(value)
-        setCopied(true)
-      }}
-    >
-      {copied ? (
-        <Check className="dark:text-polar-500 text-gray-400" />
-      ) : (
-        <Copy />
-      )}
-    </Button>
+    <Tooltip open={hovered || copied} onOpenChange={setHovered}>
+      <TooltipTrigger asChild>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="h-6 w-6 [&_svg]:size-3!"
+          aria-label={copied ? 'Copied' : label}
+          onClick={async () => {
+            await safeCopy(value)
+            setCopied(true)
+          }}
+        >
+          {copied ? (
+            <Check className="dark:text-polar-500 text-gray-400" />
+          ) : (
+            <Copy />
+          )}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs">
+        {copied ? (
+          <Text>Copied</Text>
+        ) : (
+          <Box flexDirection="column" minWidth={0}>
+            <Text>{label}</Text>
+            <Text monospace color="muted" variant="caption" truncate>
+              {value}
+            </Text>
+          </Box>
+        )}
+      </TooltipContent>
+    </Tooltip>
   )
 }

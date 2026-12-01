@@ -93,7 +93,9 @@ export const MeterProperties = ({
         paddingRight="m"
         paddingTop="m"
       >
-        <Text truncate>{meter.name}</Text>
+        <Text variant="body" truncate>
+          {meter.name}
+        </Text>
         <CopyButton value={meter.id} label="Copy meter ID" />
       </Box>
       <Box flexDirection="column" paddingHorizontal="l" paddingVertical="m">

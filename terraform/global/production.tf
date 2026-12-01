@@ -869,6 +869,18 @@ resource "tfe_variable" "merchant_migration_destination_stripe_account_id_produc
   }
 }
 
+resource "tfe_variable" "stripe_business_profile_id_production" {
+  key             = "stripe_business_profile_id"
+  category        = "terraform"
+  description     = "Stripe business profile ID agents mint shared payment tokens for in production"
+  sensitive       = false
+  variable_set_id = tfe_variable_set.production.id
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 resource "tfe_variable" "private_backoffice_enabled_production" {
   key             = "private_backoffice_enabled"
   category        = "terraform"

@@ -25,6 +25,7 @@ locals {
     protected_oauth2_client_ids                      = var.protected_oauth2_client_ids
     plain_default_tier_external_id                   = var.plain_default_tier_external_id
     merchant_migration_destination_stripe_account_id = var.merchant_migration_destination_stripe_account_id
+    stripe_business_profile_id                       = var.stripe_business_profile_id
   }
 
   backend_secrets = {

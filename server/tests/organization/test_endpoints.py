@@ -364,6 +364,31 @@ class TestUpdateOrganization:
         assert ("about" in details) is (api_version == V2026_10)
         assert ("previous_annual_revenue" in details) is (api_version == V2026_10)
 
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    async def test_embed_hosts_are_removed_in_january(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        session: AsyncSession,
+    ) -> None:
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}",
+            json={"embed_hosts": ["example.com"]},
+        )
+
+        assert response.status_code == 200
+        assert ("embed_hosts" in response.json()) is (api_version == V2026_10)
+
+        repository = OrganizationRepository.from_session(session)
+        updated_organization = await repository.get_by_id(organization.id)
+        assert updated_organization is not None
+        assert updated_organization.embed_hosts == (
+            ["example.com"] if api_version == V2026_10 else []
+        )
+
     @pytest.mark.auth
     async def test_not_existing(self, client: AsyncClient) -> None:
         response = await client.patch(f"/v1/organizations/{uuid.uuid4()}", json={})

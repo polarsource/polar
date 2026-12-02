@@ -2,6 +2,7 @@
 
 import { DraftGlyph } from '@/components/Layout/Dashboard/CatalogHoverCard'
 import {
+  uniqueCatalogs,
   useInfiniteCatalogs,
   useRemovedCatalogItems,
 } from '@/hooks/queries/catalogs'
@@ -26,9 +27,18 @@ export const VersionsListSidebar = ({
   const segment = useSelectedLayoutSegment()
   const { id: selectedId } = useParams<{ id?: string }>()
   const [query, setQuery] = useState('')
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } =
-    useInfiniteCatalogs(organization.id)
-  const { data: removed } = useRemovedCatalogItems(organization.id)
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isLoading,
+    isError,
+    refetch,
+  } = useInfiniteCatalogs(organization.id)
+  const { data: removed, isError: isRemovedError } = useRemovedCatalogItems(
+    organization.id,
+  )
   const { ref: loadingRef, inViewport } = useInViewport<HTMLDivElement>()
 
   useEffect(() => {
@@ -38,8 +48,8 @@ export const VersionsListSidebar = ({
   // Versions are searched by name among those loaded. A short result leaves
   // the end of the list in view, which loads the rest.
   const search = query.trim().toLowerCase()
-  const catalogs = (data?.pages.flatMap((page) => page.items) ?? []).filter(
-    (catalog) => (catalog.name ?? 'Untitled').toLowerCase().includes(search),
+  const catalogs = uniqueCatalogs(data?.pages ?? []).filter((catalog) =>
+    (catalog.name ?? 'Untitled').toLowerCase().includes(search),
   )
   const versionsPath = `/dashboard/${organization.slug}/products/versions`
 
@@ -81,6 +91,17 @@ export const VersionsListSidebar = ({
           <Box justifyContent="center" paddingVertical="2xl">
             <Spinner />
           </Box>
+        ) : isError && !data ? (
+          <Box alignItems="center" gap="s" padding="l">
+            <Text color="muted">Could not load versions.</Text>
+            <button
+              type="button"
+              className="cursor-pointer"
+              onClick={() => refetch()}
+            >
+              <Text>Try again</Text>
+            </button>
+          </Box>
         ) : catalogs.length === 0 && !hasNextPage ? (
           <Box padding="l">
             <Text color="muted">
@@ -109,7 +130,8 @@ export const VersionsListSidebar = ({
         )}
       </Box>
 
-      {removed?.length ? (
+      {/* Kept when the count fails to load, so its page can ask again. */}
+      {removed?.length || isRemovedError ? (
         <Box
           flexDirection="column"
           flexShrink={0}
@@ -126,7 +148,9 @@ export const VersionsListSidebar = ({
             <Box as="span" display="flex" alignItems="center" columnGap="xs">
               <Trash size={12} aria-hidden />
               <Text as="span" color="inherit" variant="caption">
-                {removed.length} {removed.length === 1 ? 'item' : 'items'}
+                {removed
+                  ? `${removed.length} ${removed.length === 1 ? 'item' : 'items'}`
+                  : 'Could not load'}
               </Text>
             </Box>
           </VersionRow>

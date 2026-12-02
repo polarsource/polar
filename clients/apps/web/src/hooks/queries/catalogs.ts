@@ -93,6 +93,16 @@ export const useCatalogs = (
     staleTime: 0,
   })
 
+// A publish puts a version at the front while pages load, so one can come
+// back twice.
+export const uniqueCatalogs = (
+  pages: schemas['ListResource_Catalog_'][],
+): schemas['Catalog'][] => [
+  ...new Map(
+    pages.flatMap((page) => page.items.map((item) => [item.id, item])),
+  ).values(),
+]
+
 // Every version, newest first, a page at a time as the list scrolls.
 export const useInfiniteCatalogs = (organizationId: string, limit = 30) =>
   useInfiniteQuery({

@@ -53,20 +53,20 @@ A TypeScript config can also declare the events your app sends, with a schema fo
 
 The examples on this page are small. For every option, read the types of `@polar-sh/config` in TypeScript. In JSON, `polar config validate` names the field and the values it accepts when something is wrong.
 
-**Not covered yet:**
+**Not covered:**
 
-- License key, file download, Discord and GitHub repository benefits, and pay-what-you-want prices. If your organization has any of these, `init` stops and names them.
+- License key, file download, Discord and GitHub repository benefits, and pay-what-you-want prices. If your organization has any of these, `init` stops and lists them.
 - Discounts and checkout links. They aren't part of a config, so you keep managing them in the dashboard.
 
 A config holds at most 100 meters, 100 benefits, 100 products and 100 custom fields.
 
 ## Before you start
 
-<Warning>
-  `polar config init` turns config on for the organization. From then on, products, benefits, meters and custom fields change through the file only: the dashboard and the API refuse to create, edit or delete them. `polar config disable` undoes this, but only until a second catalog version is published. Try it in the sandbox first.
-</Warning>
+All you need is the [Polar CLI](/integrate/cli/introduction#installation). Start in the [sandbox](/integrate/sandbox): it's a separate organization with its own catalog, so you can try the whole flow without touching what you sell today.
 
-You need the [Polar CLI](/integrate/cli/introduction), signed in to the organization.
+<Note>
+  Once an organization uses a config, the file is the one place to change products, benefits, meters and custom fields. The dashboard and the API become read-only for those. You can switch back with `polar config disable` until you publish a second catalog version.
+</Note>
 
 ## Create the config
 
@@ -225,7 +225,7 @@ An optional `settings` section holds organization-wide settings: payments, subsc
 
 Sandbox and production are separate organizations with separate catalogs. The file does not record which organization it belongs to, so the same file works for both. Check the active one with `polar auth whoami`, or pass `--org` for a single command.
 
-## Use external IDs in your code
+## Use external IDs in your app
 
 <Note>Available from API version 2027-01.</Note>
 
@@ -283,15 +283,21 @@ Keep `catalog_status=live` when you list. Without it the list also returns draft
 
 Subscriptions, orders and benefit grants keep the version the customer bought, so their Polar IDs can be old. Compare `subscription.product.external_id`, not the product ID.
 
-## Generate names for your code
+## Generate types
 
-A typo in an external ID fails at run time. With a JSON config, generate the names instead:
+Supported languages: <Badge color="blue">Python</Badge>
+
+<Info>
+  Using a TypeScript config? Skip this section. `generate` writes Python only, so it's for a JSON config in a Python project. A TypeScript config is type-checked as you write it, and your app passes the external IDs as plain strings.
+</Info>
+
+Your app refers to products, benefits and meters by external ID, and a typo in one of those strings only fails at run time. With a JSON config, generate them as constants and types your app imports:
 
 ```bash Terminal
 polar config generate
 ```
 
-It writes one file next to the config with the external IDs and event names as constants and types. For a Python project that is `polar_types.py`:
+It writes one file next to the config, with every external ID and event name in it. For a Python project that is `polar_types.py`:
 
 ```python
 from polar_types import Benefits, Events, Meters, Products
@@ -398,7 +404,7 @@ What it does:
 
 To adapt it:
 
-- **JSON config:** drop `npm ci` and point `paths` at `polar.config.json`. Add `polar config generate --check` to the `validate` job if you generate names.
+- **JSON config:** drop `npm ci` and point `paths` at `polar.config.json`. Add `polar config generate --check` to the `validate` job if you generate types.
 - **Sandbox organization:** set `POLAR_ENVIRONMENT: sandbox` on the steps that run `polar`.
 - **Approval before release:** `environment: production` is a GitHub environment. Give it a required reviewer and a pricing change needs a person's approval after the merge.
 - **Other CI systems:** `--pr-comment` also works in Buildkite for a repository on GitHub. Elsewhere, run the same commands without it.

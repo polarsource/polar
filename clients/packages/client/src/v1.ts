@@ -14718,8 +14718,8 @@ export interface components {
        * @description When the catalog was published. Null for drafts.
        */
       published_at: string | null
-      /** @description What changed since the parent catalog. Null for the first one. */
-      changes: components['schemas']['CatalogChanges'] | null
+      /** @description What changed since the parent catalog. The first one adds everything it lists. */
+      changes: components['schemas']['CatalogChanges']
     }
     /** CatalogBenefit */
     CatalogBenefit: {
@@ -14910,8 +14910,8 @@ export interface components {
        * @description When the catalog was published. Null for drafts.
        */
       published_at: string | null
-      /** @description What changed since the parent catalog. Null for the first one. */
-      changes: components['schemas']['CatalogChanges'] | null
+      /** @description What changed since the parent catalog. The first one adds everything it lists. */
+      changes: components['schemas']['CatalogChanges']
       /**
        * Products
        * @description The products in this version, ordered by key.

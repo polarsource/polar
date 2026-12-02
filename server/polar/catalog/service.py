@@ -280,12 +280,10 @@ CatalogKeys = Mapping[tuple[RemovedCatalogItemResource, str], uuid.UUID]
 def _catalog_changes(
     catalog: Catalog,
     members: Mapping[uuid.UUID, CatalogKeys],
-) -> CatalogChanges | None:
+) -> CatalogChanges:
     """Compare a catalog's keys with its parent's: a key listing another item
-    is a new version of it."""
-    if catalog.parent_id is None:
-        return None
-    before = members.get(catalog.parent_id, {})
+    is a new version of it. The first catalog adds every key."""
+    before = members.get(catalog.parent_id, {}) if catalog.parent_id else {}
     after = members.get(catalog.id, {})
     return CatalogChanges(
         added_count=len(after.keys() - before.keys()),
@@ -374,7 +372,7 @@ class CatalogService:
 
     async def get_changes(
         self, session: AsyncReadSession, catalogs: Sequence[Catalog]
-    ) -> dict[uuid.UUID, CatalogChanges | None]:
+    ) -> dict[uuid.UUID, CatalogChanges]:
         catalog_ids = builtins.list(
             {catalog.id for catalog in catalogs}
             | {catalog.parent_id for catalog in catalogs if catalog.parent_id}

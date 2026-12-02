@@ -7,7 +7,7 @@ import { ChevronRight, CircleCheck } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { PublishedAt } from './PublishedAt'
 
-const columns = 'minmax(0, 1fr) 96px 128px repeat(3, 32px) 16px'
+const columns = 'minmax(0, 1fr) 96px 128px 96px 40px'
 
 export const kinds = [
   { change: 'added', glyph: '+', color: 'text-success' },
@@ -15,28 +15,30 @@ export const kinds = [
   { change: 'removed', glyph: '-', color: 'text-danger' },
 ] as const
 
-const Counts = ({ catalog }: { catalog: schemas['Catalog'] }) =>
-  kinds.map(({ change, glyph, color }) => {
-    const count = catalog.changes?.[`${change}_count`]
-    return (
-      <Box
-        key={change}
-        as="span"
-        color={color}
-        justifyContent="end"
-        title={count ? `${count} ${change}` : undefined}
-      >
-        <Text as="span" color="inherit" tabularNums>
-          {count ? (
-            <span className="font-mono">
-              {glyph}
-              {count}
-            </span>
-          ) : null}
-        </Text>
-      </Box>
-    )
-  })
+const Counts = ({ catalog }: { catalog: schemas['Catalog'] }) => (
+  <Box columnGap="s" justifyContent="end">
+    {kinds
+      .filter(({ change }) => catalog.changes[`${change}_count`])
+      .map(({ change, glyph, color }) => {
+        const count = catalog.changes[`${change}_count`]
+        return (
+          <Box
+            key={change}
+            as="span"
+            color={color}
+            title={`${count} ${change}`}
+          >
+            <Text as="span" color="inherit" tabularNums>
+              <span className="font-mono">
+                {glyph}
+                {count}
+              </span>
+            </Text>
+          </Box>
+        )
+      })}
+  </Box>
+)
 
 export const VersionsTab = ({
   organization,
@@ -81,9 +83,11 @@ export const VersionsTab = ({
                 <PublishedAt catalog={catalog} />
               </Text>
               <Counts catalog={catalog} />
-              <Text color="muted">
-                <ChevronRight size={16} aria-hidden="true" />
-              </Text>
+              <Box justifyContent="end">
+                <Text color="muted">
+                  <ChevronRight size={16} aria-hidden="true" />
+                </Text>
+              </Box>
             </Grid>
           </ListItem>
         </Link>

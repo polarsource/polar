@@ -65,7 +65,7 @@ A config holds at most 100 meters, 100 benefits, 100 products and 100 custom fie
 All you need is the [Polar CLI](/integrate/cli/introduction#installation). Start in the [sandbox](/integrate/sandbox): it's a separate organization with its own catalog, so you can try the whole flow without touching what you sell today.
 
 <Note>
-  Once an organization uses a config, the file is the one place to change products, benefits, meters and custom fields. The dashboard and the API become read-only for those. You can switch back with `polar config disable` until you publish a second catalog version.
+  `polar config init` turns config on for the organization. From then on, the file is the one place to change products, benefits, meters and custom fields. The dashboard and the API become read-only for those. `polar config disable` undoes this, but only until a second catalog version is published.
 </Note>
 
 ## Create the config

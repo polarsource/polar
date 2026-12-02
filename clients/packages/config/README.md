@@ -48,16 +48,17 @@ polar config publish
 ## Syntax reference
 
 - [`defineConfig`](#defineconfig)
-- [Settings](#settings)
 - [Events](#events)
 - [Meters](#meters)
-- [Filters](#filters)
-- [Custom fields](#custom-fields)
+  - [Filters](#filters)
 - [Benefits](#benefits)
 - [Products](#products)
-- [Prices](#prices)
-- [Money](#money)
-- [Shared modifiers](#shared-modifiers)
+  - [Prices](#prices)
+- [Custom fields](#custom-fields)
+- [Settings](#settings)
+- [Utilities](#utilities)
+  - [Money](#money)
+  - [Shared modifiers](#shared-modifiers)
 - [Keys and names](#keys-and-names)
 
 Every builder is immutable: each method returns a new builder, so you can store a partial chain in a variable and reuse it.
@@ -68,12 +69,12 @@ Every builder is immutable: each method returns a new builder, so you can store 
 import { defineConfig } from '@polar-sh/config'
 
 export default defineConfig({
-  settings: { ... },                         // optional
   events: ({ event }) => ({ ... }),
   meters: ({ meter, events }) => ({ ... }),
-  customFields: ({ text, number, date, checkbox, select }) => ({ ... }),
   benefits: ({ flag, credits, slackChannel, custom }) => ({ ... }),
   products: ({ product, free, fixed, seats, units, tier, meter }) => ({ ... }),
+  customFields: ({ text, number, date, checkbox, select }) => ({ ... }),
+  settings: { ... },
 })
 ```
 
@@ -86,55 +87,9 @@ benefits: ({ flag }) => [
 ],
 ```
 
-Later sections can reference earlier ones by key, and TypeScript checks the references: a benefit's meter, a product's prices, benefits and custom fields.
+Sections reference each other by key, and TypeScript checks the references: a benefit's meter, and a product's prices, benefits and custom fields.
 
 `defineConfig` returns a config whose `toJSON()` gives the payload the Polar CLI sends to the API.
-
-### Settings
-
-Organization settings. A setting you leave out is set to its default, the value a new organization gets. Leave out `settings` entirely to keep the organization's current settings.
-
-```ts
-settings: {
-  payments: {
-    currency: 'eur',      // default currency, used by products with only free() prices
-    tax: 'location',      // 'location' | 'inclusive' | 'exclusive'
-  },
-  subscriptions: {
-    allowMultipleSubscriptions: false,
-    prorationBehavior: 'prorate', // 'invoice' | 'prorate' | 'next_period' | 'reset' | 'auto'
-    benefitRevocationGracePeriod: '7 days',
-    trialEndedReactivationPeriod: '14 days',
-    preventTrialAbuse: true,
-  },
-  customerPortal: {
-    allowPlanChanges: true,
-    allowUnitChanges: true,
-    allowSeatManagement: true,
-    allowPausing: false,
-    allowEmailChanges: true,
-    showMeteredUsage: true,
-  },
-  customerNotifications: {
-    sendOrderConfirmation: true,
-    sendSubscriptionConfirmation: true,
-    sendTrialConversionReminder: true,
-    sendTrialConverted: true,
-    sendRenewalReminder: true,
-    sendSubscriptionCycled: true,
-    sendCardExpiring: true,
-    sendSubscriptionPastDue: true,
-    sendSubscriptionUpdated: true,
-    sendSubscriptionPaused: true,
-    sendSubscriptionResumed: true,
-    sendSubscriptionCanceled: true,
-    sendSubscriptionUncanceled: true,
-    sendSubscriptionRevoked: true,
-  },
-}
-```
-
-`benefitRevocationGracePeriod` and `trialEndedReactivationPeriod` take `'immediately'`, `'2 days'`, `'7 days'`, `'14 days'` or `'21 days'`.
 
 ### Events
 
@@ -204,7 +159,7 @@ Properties are paths into the event's metadata, like `'duration_ms'` or `'_llm.t
 
 Without `.on()`, a meter matches every event, so filter by name yourself with plain string properties: `meter().where(eq('name', 'api_call')).count()`.
 
-### Filters
+#### Filters
 
 Import filter helpers from the package:
 
@@ -246,30 +201,6 @@ meter('Input tokens')
   .where(or(eq(events.completion.streamed, true), events.embedding))
   .sum('input_tokens')
 ```
-
-### Custom fields
-
-Questions checkout asks, keyed by slug. Products choose which to ask with [`.customFields()`](#products).
-
-```ts
-customFields: ({ text, number, date, checkbox, select }) => ({
-  company: text('Company name').placeholder('Acme Inc.').maxLength(100),
-  team_size: number('Team size').min(1).max(10_000),
-  start_date: date('Start date').min('2026-01-01'),
-  terms: checkbox('I accept the terms'),
-  plan_type: select('Plan type', { personal: 'Personal', business: 'Business' }),
-}),
-```
-
-| Helper                                       | Extra methods                                                                                                                                     |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `text(name?)`                                | `.textarea()`, `.minLength(n)`, `.maxLength(n)`, `.placeholder(text)`                                                                             |
-| `number(name?)`                              | `.min(n)`, `.max(n)`, `.placeholder(text)`                                                                                                        |
-| `date(name?)`                                | `.min('YYYY-MM-DD')`, `.max('YYYY-MM-DD')`, `.placeholder(text)`                                                                                  |
-| `checkbox(name?)`                            | A required checkbox must be ticked.                                                                                                               |
-| `select(options)` or `select(name, options)` | `.placeholder(text)`. Options are `{ value: label }` or `[value, label]` tuples, in display order. Use tuples when a value looks like an integer. |
-
-Every field also has `.label(text)` (the label on the checkout form, instead of the name), `.help(text)` (help text) and `.metadata()`.
 
 ### Benefits
 
@@ -328,7 +259,7 @@ products: ({ product, free, fixed, seats, units, tier, meter }) => ({
 
 Products also support `.private()`, `.public()`, `.metadata()` and `.deprecated()`.
 
-### Prices
+#### Prices
 
 Price helpers are passed to the `products` section. Each price lists one amount per currency, and every price in a product must use the same currencies.
 
@@ -382,7 +313,79 @@ Tier bounds must increase. A metered price's last tier must be unbounded.
 
 **Combining prices.** In each currency, a product can have at most one fixed or free price, at most one seat-based or unit-based price (not both), and any number of metered prices on different meters. Metered prices stack on top of the others.
 
-### Money
+### Custom fields
+
+Questions checkout asks, keyed by slug. Products choose which to ask with [`.customFields()`](#products).
+
+```ts
+customFields: ({ text, number, date, checkbox, select }) => ({
+  company: text('Company name').placeholder('Acme Inc.').maxLength(100),
+  team_size: number('Team size').min(1).max(10_000),
+  start_date: date('Start date').min('2026-01-01'),
+  terms: checkbox('I accept the terms'),
+  plan_type: select('Plan type', { personal: 'Personal', business: 'Business' }),
+}),
+```
+
+| Helper                                       | Extra methods                                                                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text(name?)`                                | `.textarea()`, `.minLength(n)`, `.maxLength(n)`, `.placeholder(text)`                                                                             |
+| `number(name?)`                              | `.min(n)`, `.max(n)`, `.placeholder(text)`                                                                                                        |
+| `date(name?)`                                | `.min('YYYY-MM-DD')`, `.max('YYYY-MM-DD')`, `.placeholder(text)`                                                                                  |
+| `checkbox(name?)`                            | A required checkbox must be ticked.                                                                                                               |
+| `select(options)` or `select(name, options)` | `.placeholder(text)`. Options are `{ value: label }` or `[value, label]` tuples, in display order. Use tuples when a value looks like an integer. |
+
+Every field also has `.label(text)` (the label on the checkout form, instead of the name), `.help(text)` (help text) and `.metadata()`.
+
+### Settings
+
+Organization settings. A setting you leave out is set to its default, the value a new organization gets. Leave out `settings` entirely to keep the organization's current settings.
+
+```ts
+settings: {
+  payments: {
+    currency: 'eur',      // default currency, used by products with only free() prices
+    tax: 'location',      // 'location' | 'inclusive' | 'exclusive'
+  },
+  subscriptions: {
+    allowMultipleSubscriptions: false,
+    prorationBehavior: 'prorate', // 'invoice' | 'prorate' | 'next_period' | 'reset' | 'auto'
+    benefitRevocationGracePeriod: '7 days',
+    trialEndedReactivationPeriod: '14 days',
+    preventTrialAbuse: true,
+  },
+  customerPortal: {
+    allowPlanChanges: true,
+    allowUnitChanges: true,
+    allowSeatManagement: true,
+    allowPausing: false,
+    allowEmailChanges: true,
+    showMeteredUsage: true,
+  },
+  customerNotifications: {
+    sendOrderConfirmation: true,
+    sendSubscriptionConfirmation: true,
+    sendTrialConversionReminder: true,
+    sendTrialConverted: true,
+    sendRenewalReminder: true,
+    sendSubscriptionCycled: true,
+    sendCardExpiring: true,
+    sendSubscriptionPastDue: true,
+    sendSubscriptionUpdated: true,
+    sendSubscriptionPaused: true,
+    sendSubscriptionResumed: true,
+    sendSubscriptionCanceled: true,
+    sendSubscriptionUncanceled: true,
+    sendSubscriptionRevoked: true,
+  },
+}
+```
+
+`benefitRevocationGracePeriod` and `trialEndedReactivationPeriod` take `'immediately'`, `'2 days'`, `'7 days'`, `'14 days'` or `'21 days'`.
+
+### Utilities
+
+#### Money
 
 ```ts
 import {
@@ -408,7 +411,7 @@ Amounts are in the currency's major unit: `usd(20)` is $20.00, `usd(0.5)` is $0.
 
 `per`, `perThousand` and `perMillion` are only accepted by metered prices.
 
-### Shared modifiers
+#### Shared modifiers
 
 | Modifier                    | Available on                               | Meaning                                                                                                                                                                                                                     |
 | --------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -20,10 +20,8 @@ describe('ui', () => {
   })
 
   test('announces an available update with the command to install it', () => {
-    const notice = stripAnsi(ui.updateNotice('v1.0.0', 'v2.0.0'))
-    expect(notice).toContain(
-      'A new version of the Polar CLI is available: v1.0.0 → v2.0.0',
-    )
+    const notice = stripAnsi(ui.updateNotice())
+    expect(notice).toContain('A new version of the Polar CLI is available\n')
     expect(notice).toContain('Run polar update to install it')
   })
 

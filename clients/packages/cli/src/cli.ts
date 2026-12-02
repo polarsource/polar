@@ -124,9 +124,8 @@ const instrumented = Effect.gen(function* () {
 })
 
 const announceUpdate = () => {
-  const latestVersion = isJsonFlag(process.argv) ? undefined : dueNotice()
-  if (latestVersion === undefined) return
-  process.stderr.write(ui.updateNotice(VERSION, latestVersion))
+  if (isJsonFlag(process.argv) || dueNotice() === undefined) return
+  process.stderr.write(ui.updateNotice())
   recordNotice()
 }
 

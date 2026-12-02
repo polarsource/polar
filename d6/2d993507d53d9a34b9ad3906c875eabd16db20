@@ -1,0 +1,37 @@
+server/polar/event/mover.py
+  s_fbcaa4a62da70e::t_aa4fa33ba0fc53 12,58-60,62-63,65-66,68-74,82
+  s_fbcaa4a62da70e::t_28ed875ab47cd0 64,67
+server/pyproject.toml
+  s_fbcaa4a62da70e::t_aa4fa33ba0fc53 9,230,234
+server/Dockerfile
+  s_fbcaa4a62da70e::t_aa4fa33ba0fc53 95,157
+server/justfile
+  s_fbcaa4a62da70e::t_aa4fa33ba0fc53 18,24
+.github/workflows/test_server.yaml
+  s_fbcaa4a62da70e::t_aa4fa33ba0fc53 142-146
+server/services/event-mover/src/polar_event_mover/__init__.py
+  s_fbcaa4a62da70e::t_aa4fa33ba0fc53 1-40
+server/services/event-mover/pyproject.toml
+  s_fbcaa4a62da70e::t_aa4fa33ba0fc53 1-12
+server/services/event-mover/tests/test_polling.py
+  s_fbcaa4a62da70e::t_aa4fa33ba0fc53 1-33,35
+  s_fbcaa4a62da70e::t_e8edf2fd51c0db 34
+server/uv.lock
+  s_fbcaa4a62da70e::t_e98c96b86118c8 25,2947,3047,3124-3146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d62d993507d53d9a34b9ad3906c875eabd16db20",
+  "prompts": {},
+  "sessions": {
+    "s_fbcaa4a62da70e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23702-06d9-7f92-8662-c21219096b36",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

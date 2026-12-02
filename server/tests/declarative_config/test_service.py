@@ -1077,7 +1077,7 @@ class TestApply:
         assert version.unit == MeterUnit.custom
         assert version.custom_label == "call"
         assert version.filter.model_dump() == TOOL_CALLS_METER["filter"]
-        assert version.user_metadata == {"team": "sdk"}
+        assert version.user_metadata == {}
         assert version.catalog_id == result.catalog.after.id
 
     @pytest.mark.usefixtures("config_as_code_enabled")
@@ -1151,8 +1151,9 @@ class TestApply:
         assert version.aggregation.func == AggregationFunction.sum
 
     @pytest.mark.usefixtures("config_as_code_enabled")
-    async def test_omitted_metadata_keeps_existing(
+    async def test_omitted_metadata_clears_existing(
         self,
+        mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
@@ -1165,6 +1166,7 @@ class TestApply:
             external_id="my-meter",
             user_metadata={"team": "sdk"},
         )
+        mocker.patch("polar.meter.service.enqueue_job")
 
         result = await declarative_config_service.apply(
             session,
@@ -1173,8 +1175,13 @@ class TestApply:
             Config.model_validate({"meters": [FIXTURE_METER]}),
         )
 
-        assert result.changes[0].action == ConfigAction.unchanged
+        assert result.changes[0].action == ConfigAction.updated
         assert meter.user_metadata == {"team": "sdk"}
+        version = await MeterRepository.from_session(
+            session
+        ).get_by_external_id_and_organization("my-meter", organization.id)
+        assert version is not None
+        assert (version.id != meter.id, version.user_metadata) == (True, {})
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_metadata_update(
@@ -1395,7 +1402,10 @@ class TestApply:
         assert [
             (change.field, change.before, change.after)
             for change in plan.changes[0].diff
-        ] == [("visibility", Visibility.private, Visibility.public)]
+        ] == [
+            ("visibility", Visibility.private, Visibility.public),
+            ("metadata", {"tier": 1}, {}),
+        ]
         assert plan.issues == []
 
         await declarative_config_service.apply(session, redis, auth_subject, default)
@@ -1406,7 +1416,7 @@ class TestApply:
             True,
             Visibility.public,
         )
-        assert current.user_metadata == {"tier": 1}
+        assert current.user_metadata == {}
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_concurrent_benefit_create(
@@ -2301,6 +2311,51 @@ class TestApply:
             (field.custom_field.slug, field.required)
             for field in first.attached_custom_fields
         ] == [("company", False)]
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_omitted_metadata_clears_product_and_custom_field(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        metadata = {"metadata": {"team": "sdk"}}
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {
+                    "custom_fields": [{**COMPANY_FIELD, **metadata}],
+                    "products": [{**PACK_PRODUCT, **metadata}],
+                }
+            ),
+        )
+        omitted = Config.model_validate(
+            {"custom_fields": [COMPANY_FIELD], "products": [PACK_PRODUCT]}
+        )
+
+        plan = await declarative_config_service.plan(session, auth_subject, omitted)
+        await declarative_config_service.apply(session, redis, auth_subject, omitted)
+
+        assert {
+            change.resource: [
+                (field.field, field.before, field.after) for field in change.diff
+            ]
+            for change in plan.changes
+        } == {
+            ConfigResource.custom_field: [("metadata", {"team": "sdk"}, {})],
+            ConfigResource.product: [("metadata", {"team": "sdk"}, {})],
+        }
+        [product] = await ProductRepository.from_session(
+            session
+        ).get_all_by_external_ids(organization.id, ["pack"])
+        custom_field = await CustomFieldRepository.from_session(
+            session
+        ).get_by_organization_and_slug(organization.id, "company")
+        assert custom_field is not None
+        assert (product.user_metadata, custom_field.user_metadata) == ({}, {})
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_unlisted_custom_field_leaves_catalog(
@@ -5598,7 +5653,7 @@ class TestProductRemoval:
         [benefit] = await benefits.get_all_by_external_ids(organization.id, ["beta"])
         assert (product.id, benefit.id) != (old_product.id, old_benefit.id)
         assert product.is_tax_applicable is False
-        assert benefit.user_metadata == {"tier": "gold"}
+        assert benefit.user_metadata == {}
 
 
 @pytest.fixture

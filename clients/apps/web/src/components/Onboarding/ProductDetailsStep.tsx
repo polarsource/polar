@@ -1,5 +1,6 @@
 'use client'
 
+import * as Sentry from '@sentry/nextjs'
 import { useCreateOrganization } from '@/hooks/queries'
 import { AupVerdict, useAupValidation } from '@/hooks/useAupValidation'
 import { schemas } from '@polar-sh/client'
@@ -227,14 +228,15 @@ export function ProductDetailsStep() {
     return true
   }
 
-  // Launches as the organization is requested; any failure, the request
-  // itself included, brings the form back with what went wrong.
+  // Launches as the organization is requested; any failure, a request that
+  // never got through included, brings the form back with what went wrong.
   const launchOrg = async (
     formData: FormSchema,
     verdict: AupVerdict | null,
   ) => {
     setLaunch('creating')
-    const success = await submitOrg(formData, verdict).catch(() => {
+    const success = await submitOrg(formData, verdict).catch((error) => {
+      Sentry.captureException(error)
       form.setError('root', {
         message: 'Something went wrong, please try again.',
       })

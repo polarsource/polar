@@ -157,7 +157,7 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
         rows.add_column(style="dim")
         rows.add_column()
         rows.add_row("Link", f"[bold cyan]{link.group()}[/bold cyan]")
-        rows.add_row("Local", f"http://localhost:{port}")
+        rows.add_row("Local", f"http://{'localhost' if ':' in host else host}:{port}")
         rows.add_row("Stop", "[bold]dev share --stop[/bold]")
         console.print()
         console.print(

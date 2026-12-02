@@ -1419,6 +1419,12 @@
                     ]
                   },
                   {
+                    "group": "Shared Payment Tokens",
+                    "pages": [
+                      "POST /v1/shared-payment-tokens/orders/{id}/pay"
+                    ]
+                  },
+                  {
                     "group": "Checkout Links",
                     "pages": [
                       "POST /v1/checkout-links/",

@@ -132,6 +132,7 @@ class ExampleGenerator:
             "example-slug",
             "rk_example",
             "sk_example",
+            "spt_example",
             "A123",
             "1.0",
             "1",

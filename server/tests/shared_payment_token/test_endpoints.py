@@ -18,6 +18,7 @@ from polar.kit.utils import utc_now
 from polar.models import Customer, Order, Product
 from polar.models.order import OrderStatus
 from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
+from polar.version import V2027_01
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_order,
@@ -99,6 +100,7 @@ async def order(
 
 
 @pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
 class TestPayOrder:
     async def test_valid(
         self, client: AsyncClient, order: Order, stripe_service_mock: MagicMock

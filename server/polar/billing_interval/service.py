@@ -638,11 +638,12 @@ def get_meter_charge(
 ) -> MeterCharge:
     """The meter's usage by the price of the interval each window is in, for an
     order billing the period from `period_start` to `cutoff`.
-    `price_ids` are the price ids by interval id.
+    `windows_by_price` are its windows from `get_windows_by_price`.
 
-    A max, min or average only counts the usage of the billed period. Usage
-    arriving late for an earlier period is left out: that period's value is
-    already billed, and a late reading can't be added to it like a sum can."""
+    A max, min, average or unique count only counts the usage of the billed
+    period. Usage arriving late for an earlier period is left out: that period's
+    value is already billed, and a late reading can't be added to it like a sum
+    can. Legacy billing charges a late unique value in the next order."""
     return MeterCharge(
         units=finalize_quantity(
             dataclasses.replace(

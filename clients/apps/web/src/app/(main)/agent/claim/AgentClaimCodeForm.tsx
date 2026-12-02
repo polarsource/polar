@@ -40,7 +40,7 @@ const AgentClaimCodeForm = ({
       }}
     >
       <Input
-        className="font-mono text-lg"
+        className="font-mono"
         aria-label="Claim code"
         placeholder="amber-river-lemon"
         autoComplete="off"

@@ -36,6 +36,7 @@ import { ConfirmModal } from '../Modal/ConfirmModal'
 import { toast, useToast } from '../Toast/use-toast'
 import { CreateAccessTokenModal } from './CreateAccessTokenModal'
 import { SettingsGroup, SettingsGroupRow } from './SettingsGroup'
+import { CollapsibleScopes } from './CollapsibleScopes'
 import { TreeMultiSelect } from './TreeMultiSelect'
 import { useResumeOrganizationAccessTokenCreation } from './useResumeOrganizationAccessTokenCreation'
 import { extractApiErrorMessage } from '@/utils/api/errors'
@@ -51,7 +52,15 @@ interface AccessTokenUpdate {
   scopes: Array<schemas['AvailableScope']>
 }
 
-export const AccessTokenForm = ({ update }: { update?: boolean }) => {
+export const AccessTokenForm = ({
+  update,
+  collapsedScopes = false,
+}: {
+  update?: boolean
+  // Sums the scopes up rather than listing every one, for scopes chosen
+  // ahead of time.
+  collapsedScopes?: boolean
+}) => {
   const { control } = useFormContext<AccessTokenCreate | AccessTokenUpdate>()
 
   return (
@@ -113,12 +122,20 @@ export const AccessTokenForm = ({ update }: { update?: boolean }) => {
         render={({ field }) => (
           <FormItem>
             <FormControl>
-              <TreeMultiSelect
-                title="Scopes"
-                options={enums.availableScopeValues}
-                value={field.value ?? []}
-                onChange={field.onChange}
-              />
+              {collapsedScopes ? (
+                <CollapsibleScopes
+                  options={enums.availableScopeValues}
+                  value={field.value ?? []}
+                  onChange={field.onChange}
+                />
+              ) : (
+                <TreeMultiSelect
+                  title="Scopes"
+                  options={enums.availableScopeValues}
+                  value={field.value ?? []}
+                  onChange={field.onChange}
+                />
+              )}
             </FormControl>
             <FormMessage />
           </FormItem>

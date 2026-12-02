@@ -1,13 +1,10 @@
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import type { ReactNode, Ref } from 'react'
+import { OnboardingPanel } from './OnboardingPanel'
 import { OnboardingStepper, type OnboardingStep } from './OnboardingStepper'
 
 const EMPTY_STEPS: readonly OnboardingStep<never>[] = []
-
-// Keeps the actions bar above the fold: viewport minus the page padding (2 × 2xl),
-// the card padding (2 × s) and the card border (2 × 1px).
-const DESKTOP_MAIN_MAX_HEIGHT = 'calc(100dvh - 82px)'
 
 interface OnboardingLayoutProps<StepId extends string> {
   branding: ReactNode
@@ -22,9 +19,15 @@ interface OnboardingLayoutProps<StepId extends string> {
   subtitle?: ReactNode
   actions?: ReactNode
   actionsContainerRef?: Ref<HTMLElement>
+  // Set while the flow launches what it built: the image takes the window
+  // and shows it.
+  launch?: ReactNode
+  // The launch is over: the panel takes the window for the next page.
+  launchEnding?: boolean
   children?: ReactNode
 }
 
+// The flow on the left, and a Polar image on the right with the steps over it.
 export function OnboardingLayout<StepId extends string>({
   branding,
   introduction,
@@ -38,157 +41,175 @@ export function OnboardingLayout<StepId extends string>({
   subtitle,
   actions,
   actionsContainerRef,
+  launch,
+  launchEnding,
   children,
 }: OnboardingLayoutProps<StepId>) {
   return (
     <Box
+      display={{ base: 'flex', lg: 'grid' }}
+      flexDirection="column"
+      gridTemplateColumns={{ lg: 'minmax(0, 1fr) minmax(0, 1fr)' }}
       minHeight="100dvh"
-      alignItems={{ base: undefined, lg: 'center' }}
-      justifyContent="center"
-      backgroundColor={{ base: undefined, lg: 'background-primary' }}
-      overflowX="hidden"
-      padding={{ base: 'none', lg: '2xl' }}
+      backgroundColor="background-primary"
     >
+      {/* The logo at the top and the footer at the bottom stay put; the flow
+        between them scrolls when it's long, and sits in the middle when it's
+        not. All three share one column and one edge. */}
       <Box
-        width="100%"
-        maxWidth={{ base: undefined, lg: '80rem' }}
-        alignItems="stretch"
-        columnGap="2xl"
-        backgroundColor={{ base: undefined, lg: 'background-secondary' }}
-        borderRadius="l"
-        padding={{ base: 'none', lg: 's' }}
-        borderWidth={{ base: 0, lg: 1 }}
-        borderStyle="solid"
-        borderColor="border-secondary"
+        flexDirection="column"
+        minHeight={{ base: '100dvh', lg: 0 }}
+        height={{ lg: '100dvh' }}
+        position={{ lg: 'sticky' }}
+        top={0}
       >
-        <Box
-          as="aside"
-          display={{ base: 'none', lg: 'flex' }}
-          width={320}
-          flexShrink={0}
-          flexDirection="column"
-          justifyContent="between"
-          rowGap="2xl"
-          padding="2xl"
-          paddingBottom="l"
-        >
-          <Box flexDirection="column" rowGap="3xl">
+        <Box justifyContent="center" paddingHorizontal="l" flexShrink={0}>
+          <Box
+            width="100%"
+            maxWidth="28rem"
+            minHeight={40}
+            alignItems="center"
+            paddingTop={{ base: 'xl', lg: '3xl' }}
+            paddingBottom={{ lg: 'l' }}
+          >
             {branding}
-            {introduction}
-            {steps.length > 0 && (
-              <OnboardingStepper
-                steps={steps}
-                currentStepIndex={currentStepIndex}
-                onStepSelect={onStepSelect}
-                stepDescriptions={stepDescriptions}
-              />
-            )}
           </Box>
-          {footer && (
-            <Box minHeight={40} alignItems="center">
-              {footer}
-            </Box>
-          )}
         </Box>
 
         <Box
-          as="main"
           flex={1}
-          alignSelf={{ base: 'stretch', lg: 'center' }}
+          minHeight={0}
           flexDirection="column"
-          alignItems="center"
-          backgroundColor={{ base: undefined, lg: 'background-primary' }}
-          borderRadius={{ base: 'none', lg: 'm' }}
-          borderWidth={{ base: 0, lg: 1 }}
-          borderStyle="solid"
-          borderColor="border-secondary"
-          height={{ base: undefined, lg: '50rem' }}
-          maxHeight={{ base: undefined, lg: DESKTOP_MAIN_MAX_HEIGHT }}
-          overflow={{ base: 'visible', lg: 'hidden' }}
+          // Positioned, so what's absolutely placed inside (like the hidden
+          // inputs behind checkboxes) scrolls with it rather than stretching
+          // the page.
+          position="relative"
+          overflowY={{ lg: 'auto' }}
+          paddingHorizontal="l"
         >
           <Box
+            as="main"
             width="100%"
-            flex={{ base: undefined, lg: 1 }}
+            maxWidth="28rem"
+            marginHorizontal="auto"
+            marginVertical={{ lg: 'auto' }}
+            flexDirection="column"
+            rowGap="2xl"
+            paddingTop={{ base: 'xl', lg: '2xl' }}
+            paddingBottom={{ base: '5xl', lg: '2xl' }}
+          >
+            {steps.length > 0 && (
+              <Box
+                display={{ base: 'flex', lg: 'none' }}
+                width="100%"
+                alignItems="center"
+                gap="s"
+              >
+                {steps.map((flowStep, index) => (
+                  <Box key={flowStep.id} flex={1}>
+                    <Box
+                      display="block"
+                      height={2}
+                      width="100%"
+                      borderRadius="full"
+                      backgroundColor={
+                        index <= currentStepIndex
+                          ? 'background-inverse'
+                          : 'background-card'
+                      }
+                    />
+                  </Box>
+                ))}
+              </Box>
+            )}
+
+            {introduction}
+
+            {(title || subtitle) && (
+              <Box flexDirection="column" rowGap="m">
+                {title && <Text variant="heading-xs">{title}</Text>}
+                {subtitle && (
+                  <Text variant="body" color="muted">
+                    {subtitle}
+                  </Text>
+                )}
+              </Box>
+            )}
+
+            {children}
+
+            {(actions || actionsContainerRef) && (
+              // A bar along the bottom of a phone's screen, under the form
+              // otherwise.
+              <Box
+                width="100%"
+                position={{ base: 'fixed', lg: 'static' }}
+                bottom={0}
+                left={0}
+                right={0}
+                zIndex={10}
+                borderTopWidth={{ base: 1, lg: 0 }}
+                borderStyle="solid"
+                borderColor="border-secondary"
+                backgroundColor={{ base: 'background-primary' }}
+                padding={{ base: 'l', lg: 'none' }}
+              >
+                <Box
+                  ref={actionsContainerRef}
+                  width="100%"
+                  justifyContent="end"
+                >
+                  {actions}
+                </Box>
+              </Box>
+            )}
+
+            {mobileFooter}
+          </Box>
+        </Box>
+
+        {footer && (
+          <Box
+            display={{ base: 'none', lg: 'flex' }}
             justifyContent="center"
-            position="relative"
-            overflowY={{ base: 'visible', lg: 'auto' }}
-            paddingTop={{ base: 'xl', lg: '3xl' }}
-            paddingBottom={{ base: '5xl', lg: '3xl' }}
             paddingHorizontal="l"
+            flexShrink={0}
           >
             <Box
               width="100%"
               maxWidth="28rem"
-              flexDirection="column"
-              rowGap="2xl"
+              minHeight={40}
+              alignItems="center"
+              paddingTop="l"
+              paddingBottom="3xl"
             >
-              <Box
-                display={{ base: 'flex', lg: 'none' }}
-                flexDirection="column"
-                rowGap="xl"
-              >
-                {branding}
-                {introduction}
-                {steps.length > 0 && (
-                  <Box width="100%" alignItems="center" gap="s">
-                    {steps.map((flowStep, index) => (
-                      <Box key={flowStep.id} flex={1}>
-                        <Box
-                          display="block"
-                          height={2}
-                          width="100%"
-                          borderRadius="full"
-                          backgroundColor={
-                            index <= currentStepIndex
-                              ? 'background-inverse'
-                              : 'background-card'
-                          }
-                        />
-                      </Box>
-                    ))}
-                  </Box>
-                )}
-              </Box>
-
-              {(title || subtitle) && (
-                <Box flexDirection="column" rowGap="m">
-                  {title && <Text variant="heading-xs">{title}</Text>}
-                  {subtitle && (
-                    <Text variant="body" color="muted">
-                      {subtitle}
-                    </Text>
-                  )}
-                </Box>
-              )}
-
-              {children}
-              {mobileFooter}
+              {footer}
             </Box>
           </Box>
-
-          {(actions || actionsContainerRef) && (
-            <Box
-              width="100%"
-              flexShrink={0}
-              justifyContent="center"
-              position={{ base: 'fixed', lg: 'static' }}
-              bottom={0}
-              left={0}
-              right={0}
-              zIndex={10}
-              borderTopWidth={1}
-              borderStyle="solid"
-              borderColor="border-secondary"
-              backgroundColor="background-primary"
-              padding="l"
-            >
-              <Box ref={actionsContainerRef} width="100%" justifyContent="end">
-                {actions}
-              </Box>
-            </Box>
-          )}
-        </Box>
+        )}
       </Box>
+
+      {/* Holds the right half; the panel itself is fixed so it can grow. */}
+      <Box as="aside" display={{ base: 'none', lg: 'block' }} />
+      <OnboardingPanel launch={launch} launchEnding={launchEnding}>
+        {steps.length > 0 && (
+          <Box
+            position="relative"
+            alignSelf="start"
+            maxWidth="24rem"
+            backgroundColor="background-primary"
+            borderRadius="l"
+            padding="xl"
+          >
+            <OnboardingStepper
+              steps={steps}
+              currentStepIndex={currentStepIndex}
+              onStepSelect={onStepSelect}
+              stepDescriptions={stepDescriptions}
+            />
+          </Box>
+        )}
+      </OnboardingPanel>
     </Box>
   )
 }

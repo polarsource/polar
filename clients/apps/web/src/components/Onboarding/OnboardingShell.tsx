@@ -15,6 +15,8 @@ interface OnboardingShellProps {
   subtitle?: string
   step?: OnboardingStepId
   actions?: ReactNode
+  launch?: ReactNode
+  launchEnding?: boolean
   children: ReactNode
 }
 
@@ -53,6 +55,8 @@ export function OnboardingShell({
   subtitle,
   step,
   actions,
+  launch,
+  launchEnding,
   children,
 }: OnboardingShellProps) {
   const router = useRouter()
@@ -69,7 +73,7 @@ export function OnboardingShell({
           <PolarLogotype
             logoVariant="logotype"
             logoClassName="ml-0"
-            size={89}
+            size={84}
           />
         </Box>
       }
@@ -92,6 +96,8 @@ export function OnboardingShell({
       }}
       title={title}
       subtitle={subtitle}
+      launch={launch}
+      launchEnding={launchEnding}
       actions={
         actions ? (
           <Box

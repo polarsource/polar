@@ -16,12 +16,14 @@ import {
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
 import { useOnboardingV2Tracking } from '@/hooks/onboardingV2'
+import { setOnboardingLaunched } from '@/utils/cookies'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch, useFormState } from 'react-hook-form'
 import { ChipSelect } from '@/components/Form/ChipSelect'
 import { PRICING_MODELS, SELLING_CATEGORIES } from '@/utils/productCategories'
 import { AUPBlocker } from './AUPBlocker'
+import { LaunchSequence } from './LaunchSequence'
 import { useOnboardingData } from './OnboardingContext'
 import { OnboardingShell } from './OnboardingShell'
 
@@ -46,6 +48,16 @@ interface FormSchema {
 }
 
 const MIN_LENGTH = 30
+
+// How long the panel takes to fill the window before the dashboard.
+export const LAUNCH_END_MS = 800
+
+export const LAUNCH_STATUSES = [
+  'Initializing organization',
+  'Configuring payments',
+  'Preparing your dashboard',
+  'Ready',
+]
 const MAX_LENGTH = 3000
 
 export function ProductDetailsStep() {
@@ -57,6 +69,20 @@ export function ProductDetailsStep() {
   const [loading, setLoading] = useState<
     'submitting' | 'submitting-anyway' | null
   >(null)
+  // Starts with the request to create the organization, and plays on once
+  // it's made.
+  const [launch, setLaunch] = useState<
+    'idle' | 'creating' | 'created' | 'ending'
+  >('idle')
+  // Once the panel has filled the window, the dashboard takes over.
+  useEffect(() => {
+    if (launch !== 'ending') return
+    const timeout = setTimeout(() => {
+      setOnboardingLaunched()
+      router.push('/onboarding/complete')
+    }, LAUNCH_END_MS)
+    return () => clearTimeout(timeout)
+  }, [launch, router])
   trackStepViewed('product')
   const aup = useAupValidation()
 
@@ -192,7 +218,7 @@ export function ProductDetailsStep() {
       ...(verdict && { aup_verdict: verdict }),
     })
     await showApiResponse(201, 'Created')
-    router.push('/onboarding/complete')
+    setLaunch('created')
     return true
   }
 
@@ -213,18 +239,22 @@ export function ProductDetailsStep() {
     if (result.verdict === 'DENY' || result.verdict === 'CLARIFY') return
 
     setLoading('submitting')
+    setLaunch('creating')
     const success = await submitOrg(formData, result.verdict)
     if (!success) {
       setLoading(null)
+      setLaunch('idle')
     }
   }
 
   const onContinueAnyway = async () => {
     setLoading('submitting-anyway')
+    setLaunch('creating')
     const formData = form.getValues()
     const success = await submitOrg(formData, aup.verdict)
     if (!success) {
       setLoading(null)
+      setLaunch('idle')
     }
   }
 
@@ -247,6 +277,16 @@ export function ProductDetailsStep() {
         title="Product Details"
         subtitle="Help us understand what you're building so we can tailor your experience."
         step="product"
+        launchEnding={launch === 'ending'}
+        launch={
+          launch === 'idle' ? undefined : (
+            <LaunchSequence
+              statuses={LAUNCH_STATUSES}
+              ready={launch === 'created' || launch === 'ending'}
+              onDone={() => setLaunch('ending')}
+            />
+          )
+        }
         actions={
           <Box alignItems="center" justifyContent="end" flexWrap="wrap" gap="s">
             <Box alignSelf="end">

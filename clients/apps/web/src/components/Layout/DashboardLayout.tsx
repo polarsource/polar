@@ -6,7 +6,11 @@ import { useModal } from '@/components/Modal/useModal'
 import { useAuth } from '@/hooks/auth'
 import { useOptionalDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { CONFIG } from '@/utils/config'
-import { setLastVisitedEnv, setLastVisitedOrg } from '@/utils/cookies'
+import {
+  clearOnboardingLaunched,
+  setLastVisitedEnv,
+  setLastVisitedOrg,
+} from '@/utils/cookies'
 import { ViewSidebarOutlined } from '@polar-sh/orbit/icons'
 import { Button } from '@polar-sh/orbit'
 import { SidebarTrigger } from '@polar-sh/ui/components/atoms/Sidebar'
@@ -22,6 +26,8 @@ const DashboardLayout = (
   props: PropsWithChildren<{
     type?: 'organization' | 'account'
     className?: string
+    // Arriving straight from onboarding: fades in from its launch.
+    arriving?: boolean
   }>,
 ) => {
   const organization = useOptionalDashboardOrganization()
@@ -33,8 +39,17 @@ const DashboardLayout = (
     }
   }, [organization])
 
+  useEffect(() => {
+    if (props.arriving) clearOnboardingLaunched()
+  }, [props.arriving])
+
   return (
-    <div className="relative flex h-full w-full flex-col bg-white md:flex-row md:bg-gray-100 md:p-2 dark:bg-transparent">
+    <div
+      className={twMerge(
+        'relative flex h-full w-full flex-col bg-white md:flex-row md:bg-gray-100 md:p-2 dark:bg-transparent',
+        props.arriving && 'animate-in fade-in duration-700 ease-out',
+      )}
+    >
       <MobileNav />
       <div className="hidden md:flex">
         <DashboardSidebar organization={organization} type={props.type} />

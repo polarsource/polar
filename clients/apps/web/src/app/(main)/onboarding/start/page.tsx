@@ -1,19 +1,18 @@
 'use client'
 
-import LogoIcon from '@/components/Brand/logos/LogoIcon'
 import { useOnboardingData } from '@/components/Onboarding/OnboardingContext'
+import { OnboardingShell } from '@/components/Onboarding/OnboardingShell'
 import { CONFIG } from '@/utils/config'
-import Link from 'next/link'
 import { Box } from '@polar-sh/orbit/Box'
-import { Button } from '@polar-sh/orbit'
-import { useLogout } from '@/hooks/auth'
+import { Text } from '@polar-sh/orbit'
+import { ArrowRight, ArrowUpRight } from '@polar-sh/orbit/icons'
+import { type ReactNode } from 'react'
 import { usePostHog } from '@/hooks/posthog'
 import { redirect, useRouter } from 'next/navigation'
 
 export default function Page() {
   const router = useRouter()
   const posthog = usePostHog()
-  const logout = useLogout()
   const { updateData } = useOnboardingData()
 
   if (CONFIG.IS_SANDBOX) {
@@ -41,121 +40,73 @@ export default function Page() {
   }
 
   return (
-    <Box
-      backgroundColor="background-primary"
-      minHeight="100vh"
-      alignItems="center"
-      justifyContent="center"
-      paddingHorizontal="l"
-      position="relative"
+    <OnboardingShell
+      title="Welcome to Polar"
+      subtitle="What are you looking to do?"
     >
+      {/* The two ways in, as a list to pick from rather than a form. */}
       <Box
-        position="absolute"
-        bottom={24}
-        left={24}
-        gap="l"
-        color="text-tertiary"
-      >
-        <Link
-          href="/dashboard/account/preferences"
-          className="dark:hover:text-polar-200 text-sm hover:text-gray-900"
-        >
-          User settings
-        </Link>
-        <button
-          type="button"
-          onClick={logout}
-          className="dark:hover:text-polar-200 cursor-pointer text-sm hover:text-gray-900"
-        >
-          Log out
-        </button>
-      </Box>
-      <Box
-        width="100%"
-        maxWidth="48rem"
+        as="ul"
         flexDirection="column"
-        alignItems="center"
-        rowGap="2xl"
+        borderTopWidth={1}
+        borderStyle="solid"
+        borderColor="border-secondary"
       >
-        <LogoIcon size={40} />
-
-        <Box
-          flexDirection="column"
-          alignItems="center"
-          rowGap="s"
-          textAlign="center"
-        >
-          <h1 className="text-2xl font-medium text-gray-900 dark:text-white">
-            Welcome to Polar
-          </h1>
-          <p className="dark:text-polar-400 text-gray-500">
-            What are you looking to do?
-          </p>
-        </Box>
-
-        <Box
-          display="grid"
-          width="100%"
-          gridTemplateColumns={{
-            base: 'repeat(1, minmax(0, 1fr))',
-            md: 'repeat(2, minmax(0, 1fr))',
-          }}
-          gap="l"
-        >
-          {/* Left card — Sandbox */}
-          <Box
-            backgroundColor="background-card"
-            borderColor="border-primary"
-            borderWidth={1}
-            borderStyle="solid"
-            borderRadius="l"
-            flexDirection="column"
-            justifyContent="between"
-            padding="xl"
-          >
-            <Box flexDirection="column" rowGap="s">
-              <h2 className="text-lg font-medium text-gray-900 dark:text-white">
-                I&apos;m just exploring
-              </h2>
-              <p className="dark:text-polar-400 text-sm text-gray-500">
-                Jump into a sandbox environment with test data and mock
-                payments. No real money, no setup required.
-              </p>
-            </Box>
-            <Box display="block" marginTop="xl">
-              <Button fullWidth onClick={handleSandbox}>
-                Launch sandbox
-              </Button>
-            </Box>
-          </Box>
-
-          {/* Right card — Business setup */}
-          <Box
-            backgroundColor="background-card"
-            borderColor="border-primary"
-            borderWidth={1}
-            borderStyle="solid"
-            borderRadius="l"
-            flexDirection="column"
-            justifyContent="between"
-            padding="xl"
-          >
-            <Box flexDirection="column" rowGap="s">
-              <h2 className="text-lg font-medium text-gray-900 dark:text-white">
-                I&apos;m setting up my business
-              </h2>
-              <p className="dark:text-polar-400 text-sm text-gray-500">
-                Set up your organization and start accepting payments.
-              </p>
-            </Box>
-            <Box display="block" marginTop="xl">
-              <Button fullWidth onClick={handleGetStarted}>
-                Get started
-              </Button>
-            </Box>
-          </Box>
-        </Box>
+        <ModeOption
+          title="Set up my business"
+          description="Create your organization and start accepting payments."
+          icon={<ArrowRight size={18} />}
+          onClick={handleGetStarted}
+        />
+        <ModeOption
+          title="Just explore"
+          description="Try Polar in a sandbox with test data. No real money."
+          icon={<ArrowUpRight size={18} />}
+          onClick={handleSandbox}
+        />
       </Box>
-    </Box>
+    </OnboardingShell>
   )
 }
+
+const ModeOption = ({
+  title,
+  description,
+  icon,
+  onClick,
+}: {
+  title: string
+  description: string
+  icon: ReactNode
+  onClick: () => void
+}) => (
+  <Box
+    as="li"
+    display="block"
+    borderBottomWidth={1}
+    borderStyle="solid"
+    borderColor="border-secondary"
+  >
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full cursor-pointer text-left"
+    >
+      <Box
+        alignItems="center"
+        justifyContent="between"
+        gap="l"
+        paddingVertical="xl"
+        color={{ base: 'text-tertiary', hover: 'text-primary' }}
+        transitionProperty="colors"
+        transitionDuration="fast"
+      >
+        <Box flexDirection="column" rowGap="xs">
+          <Text variant="title">{title}</Text>
+          <Text color="muted">{description}</Text>
+        </Box>
+        {icon}
+      </Box>
+    </button>
+  </Box>
+)

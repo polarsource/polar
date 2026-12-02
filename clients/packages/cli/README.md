@@ -80,7 +80,8 @@ and templates live in `sdk/generator/cli_commands`; the CLI supplies the Effect
 runtime implementation in `src/api-runtime.ts`.
 
 Regenerate the commands after an API change with `pnpm generate`. Generation is
-explicit, and the generated files are committed. See
+explicit, and the generated files are committed. After each stable SDK release,
+the SDK dependency update PR also regenerates them from the released API. See
 [the package README](../../../sdk/cli-commands/README.md) for the generated
 files, setup, and limitations.
 

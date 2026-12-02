@@ -152,10 +152,13 @@ jobs:
     needs: [detect-release, publish-typescript]
     if: needs.detect-release.outputs.version != '' && !contains(needs.detect-release.outputs.version, '-')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: write
       pull-requests: write
+    env:
+      POLAR_EMAIL_RENDERER_BINARY_PATH: "/tmp/email-renderer"
+      POLAR_PYDANTIC_AI_GATEWAY_API_KEY: "POLAR_PYDANTIC_AI_GATEWAY_API_KEY"
     defaults:
       run:
         working-directory: clients
@@ -179,6 +182,39 @@ jobs:
           node-version-file: .nvmrc
           cache: "pnpm"
           cache-dependency-path: "clients/pnpm-lock.yaml"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+
+      - name: Install just
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+
+      # The generator formats its output with the workspace's oxfmt. Install it
+      # before anything below changes a package.json, while the lockfile still matches.
+      - name: Install workspace root dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter polar
+
+      - name: Export OpenAPI specs at the release tag
+        env:
+          RELEASE_VERSION: ${{ needs.detect-release.outputs.version }}
+        run: |
+          release_dir="$RUNNER_TEMP/sdk-release"
+          git fetch --no-tags --depth 1 origin "refs/tags/sdk/${RELEASE_VERSION}:refs/tags/sdk/${RELEASE_VERSION}"
+          git worktree add --detach "$release_dir" "sdk/$RELEASE_VERSION"
+          touch "$POLAR_EMAIL_RENDERER_BINARY_PATH"
+          uv sync --frozen --directory "$release_dir/server"
+          uv sync --frozen --directory "$release_dir/sdk/generator"
+          (cd "$release_dir/sdk/generator" && just openapi)
+          rm -rf ../sdk/generator/openapi
+          cp -R "$release_dir/sdk/generator/openapi" ../sdk/generator/openapi
+
+      - name: Regenerate CLI commands for the released SDK
+        working-directory: sdk/generator
+        env:
+          RELEASE_VERSION: ${{ needs.detect-release.outputs.version }}
+        run: |
+          uv sync --frozen
+          just generate-cli "$RELEASE_VERSION"
 
       - name: Update adapter and CLI SDK dependencies and add patch changeset
         env:
@@ -215,7 +251,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_VERSION: ${{ needs.detect-release.outputs.version }}
         run: |
-          git add adapters/*/package.json packages/cli/package.json pnpm-lock.yaml .changeset/
+          git add adapters/*/package.json packages/cli/package.json pnpm-lock.yaml .changeset/ ../sdk/cli-commands
           if git diff --cached --quiet; then
             exit 0
           fi
@@ -240,6 +276,8 @@ jobs:
             "Update all adapters and the CLI to @polar-sh/sdk@$RELEASE_VERSION after its successful npm release." \
             "" \
             "Includes updated SDK dependencies and peer dependencies, the pnpm lockfile, and a patch changeset for every adapter and polar-cli." \
+            "" \
+            "The CLI's API commands in sdk/cli-commands are regenerated from the OpenAPI specs at sdk/$RELEASE_VERSION, so they match the released SDK." \
             > "$body_file"
           gh pr create --base main --head "$branch" --draft --title "$title" --body-file "$body_file"
 

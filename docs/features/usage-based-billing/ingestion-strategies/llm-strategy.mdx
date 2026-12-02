@@ -38,7 +38,7 @@ If sending fails, the strategy logs the error and your call still succeeds. Your
 ### AI SDK
 
 ```bash
-pnpm add @polar-sh/ingestion @polar-sh/sdk ai @ai-sdk/openai
+pnpm add @polar-sh/ingestion @polar-sh/sdk@^1.4.0 ai @ai-sdk/openai
 ```
 
 ```typescript
@@ -88,7 +88,7 @@ This only works with an AI SDK model. An OpenAI or Anthropic client pointed at t
 Wrap a TanStack AI text adapter. `.client()` returns the adapter, ready for `chat()`. Every model call in a tool loop, and structured output, sends its own event.
 
 ```bash
-pnpm add @polar-sh/ingestion @polar-sh/sdk @tanstack/ai @tanstack/ai-openai
+pnpm add @polar-sh/ingestion @polar-sh/sdk@^1.4.0 @tanstack/ai @tanstack/ai-openai
 ```
 
 ```typescript
@@ -120,7 +120,7 @@ export async function POST(request: Request) {
 Wrap an `OpenAI` client. `.client()` returns a copy of it, and every Chat Completions or Responses call made with that copy sends an event, including `parse()`, `stream()`, `runTools()` and `responses.compact()`.
 
 ```bash
-pnpm add @polar-sh/ingestion @polar-sh/sdk openai
+pnpm add @polar-sh/ingestion @polar-sh/sdk@^1.4.0 openai
 ```
 
 ```typescript
@@ -155,7 +155,7 @@ Only the call that generates sends an event, so retrieving a response later does
 Wrap an `Anthropic` client. `.client()` returns a copy of it, and every Messages call made with that copy sends an event, streamed or not, including `messages.stream()`, `messages.parse()`, the tool runner and `beta.messages`.
 
 ```bash
-pnpm add @polar-sh/ingestion @polar-sh/sdk @anthropic-ai/sdk
+pnpm add @polar-sh/ingestion @polar-sh/sdk@^1.4.0 @anthropic-ai/sdk
 ```
 
 ```typescript

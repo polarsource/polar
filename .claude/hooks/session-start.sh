@@ -57,21 +57,20 @@ reap() {
 # setup script normally installs this already; this repairs drift from .nvmrc.
 NODE_VERSION=$(tr -d '[:space:]v' < "$ROOT/.nvmrc" 2>/dev/null)
 ensure_node() {
-  local dir="$HOME/.local/share/polar-node/v$NODE_VERSION" arch tarball bin
+  local dir="$HOME/.local/share/polar-node/v$NODE_VERSION" arch tarball bin tmp rc
   [ -n "$NODE_VERSION" ] || return 1
   if [ ! -x "$dir/bin/node" ]; then
     case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) return 1 ;; esac
     tarball="node-v$NODE_VERSION-linux-$arch.tar.xz"
-    (
-      set -e
-      tmp=$(mktemp -d)
-      trap 'rm -rf "$tmp"' EXIT
-      curl -fsSL -o "$tmp/$tarball" "https://nodejs.org/dist/v$NODE_VERSION/$tarball"
+    tmp=$(mktemp -d)
+    curl -fsSL -o "$tmp/$tarball" "https://nodejs.org/dist/v$NODE_VERSION/$tarball" &&
       curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" |
-        grep " $tarball\$" | (cd "$tmp" && sha256sum -c -)
-      mkdir -p "$dir"
+      grep " $tarball\$" | (cd "$tmp" && sha256sum -c -) &&
+      mkdir -p "$dir" &&
       tar -xJf "$tmp/$tarball" -C "$dir" --strip-components=1
-    ) || { rm -rf "$dir"; return 1; }
+    rc=$?
+    rm -rf "$tmp"
+    [ $rc -eq 0 ] || { rm -rf "$dir"; return 1; }
   fi
   mkdir -p "$HOME/.local/bin"
   for bin in node npm npx corepack; do ln -sf "$dir/bin/$bin" "$HOME/.local/bin/$bin"; done

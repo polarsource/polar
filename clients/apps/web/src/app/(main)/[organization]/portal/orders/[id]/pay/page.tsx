@@ -14,7 +14,6 @@ export default async function Page(props: {
   searchParams: Promise<{
     customer_session_token?: string
     member_session_token?: string
-    locale?: string
   }>
 }) {
   const resolvedSearchParams = await props.searchParams

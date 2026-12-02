@@ -7,7 +7,6 @@ import {
 import { createClientSideAPI } from '@/utils/client'
 import { hasBillingPermission } from '@/utils/customerPortal'
 import { Client, schemas } from '@polar-sh/client'
-import { type AcceptedLocale } from '@polar-sh/i18n'
 import { Box } from '@polar-sh/orbit/Box'
 import { PortalText } from '@/components/CustomerPortal/PortalPrimitives'
 import Link from 'next/link'
@@ -167,8 +166,6 @@ export const Navigation = ({
   organization,
 }: {
   organization: schemas['CustomerOrganization']
-  locale?: AcceptedLocale
-  localizationEnabled?: boolean
 }) => {
   const currentPath = usePathname()
   const searchParams = useSearchParams()

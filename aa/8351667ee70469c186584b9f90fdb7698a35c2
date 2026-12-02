@@ -1,0 +1,27 @@
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/review/ReviewTable.tsx
+  s_97bb0ed914c2e1::t_06d82461331136 72,193,195-201
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/review/recordSummary.ts
+  s_97bb0ed914c2e1::t_e23aa40c0cc8b2 70
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/selection.test.ts
+  s_97bb0ed914c2e1::t_88109b11d7961a 64-67
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/selection.ts
+  s_97bb0ed914c2e1::t_463c9c481a8220 98-103
+server/tests/merchant_migration/test_service.py
+  s_97bb0ed914c2e1::t_ed01d5a59d653e 2431-2432
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa8351667ee70469c186584b9f90fdb7698a35c2",
+  "prompts": {},
+  "sessions": {
+    "s_97bb0ed914c2e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "54c5c93e-f4ff-4e50-a7e8-addd243e9b07",
+        "model": "unknown"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

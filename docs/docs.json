@@ -190,7 +190,14 @@
                   "features/benefits/discord-access"
                 ]
               },
-              "features/discounts"
+              "features/discounts",
+              {
+                "group": "Pricing as Code",
+                "pages": [
+                  "features/pricing-as-code/overview",
+                  "features/pricing-as-code/versioning"
+                ]
+              }
             ]
           },
           {

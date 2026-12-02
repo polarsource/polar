@@ -33697,6 +33697,7 @@ export interface components {
       /**
        * Reducer Unique Meters Enabled
        * @description Whether the organization can use unique meters with reducer billing.
+       * @default false
        */
       reducer_unique_meters_enabled: boolean
     }

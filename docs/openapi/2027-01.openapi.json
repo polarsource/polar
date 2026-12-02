@@ -71257,13 +71257,11 @@
           "reducer_unique_meters_enabled": {
             "type": "boolean",
             "title": "Reducer Unique Meters Enabled",
-            "description": "Whether the organization can use unique meters with reducer billing."
+            "description": "Whether the organization can use unique meters with reducer billing.",
+            "default": false
           }
         },
         "type": "object",
-        "required": [
-          "reducer_unique_meters_enabled"
-        ],
         "title": "OrganizationFeatureSettings"
       },
       "OrganizationFeatureSettingsUpdate": {

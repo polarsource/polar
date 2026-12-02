@@ -131,11 +131,15 @@ def _event_bucket_value(
     value: ColumnElement[bool],
     identity: ColumnElement[bool],
 ) -> ScalarSelect[bool]:
-    """Read from the first generation still open at the time of ingestion.
+    """Find the event's bucket and return `value` for it.
 
-    Ownership is inferred from `ingested_at` against `sealed_at`, not recorded. An
-    event ingested before a seal but rolled up after it is read from the sealed
-    generation while its count is in the next one, so no unique count includes it."""
+    The event doesn't store its bucket, so we work it out: it is the first
+    generation that was still open when the event was ingested.
+
+    Known gap: an event ingested right before a seal can be rolled up right after
+    it. The order that sealed the bucket has already run, so it missed the event.
+    The next order skips it too, because this lookup says the event belongs to the
+    sealed bucket. No order bills it."""
     return (
         select(value)
         .where(

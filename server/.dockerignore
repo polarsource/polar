@@ -4,7 +4,6 @@
 .venv/
 .vscode/
 
-.minio/
 polar_backoffice/
 tests/
 emails/node_modules/

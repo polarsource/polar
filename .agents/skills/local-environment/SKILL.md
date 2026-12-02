@@ -17,25 +17,19 @@ CLI. Use it to start, stop, debug, or reason about the local stack.
 `dev docker` deliberately splits the stack so many worktrees can share one set
 of heavy infra:
 
-- **Shared infra** — one copy per machine, Docker project `polar-shared`:
-  postgres, redis, minio, tinybird, and optional prometheus/grafana. Postgres
-  and redis publish no host ports; MinIO exposes 9000/9001 for browser
-  uploads. Use `dev docker exec <service> ...` for services without host ports.
+- **Shared infra** — one copy per machine in the root Compose project `polar`:
+  Postgres, Redis, MinIO, Tinybird, plus optional monitoring and LocalStack.
+  The root `docker compose` command manages these same containers for host development.
 - **Per-instance app stack** — one per worktree, project `polar-app-<N>`: api,
   worker, web. Only **api and web** publish host ports, offset per instance so
   worktrees don't collide.
-
-Knowing this prevents the most common confusion: there is no `localhost:5432`
-for the database (it lives in the shared stack and is reached through
-`dev docker exec db ...`). MinIO does expose ports 9000/9001 for browser
-uploads and console access.
 
 ## Instance auto-detection
 
 `dev docker` auto-detects the instance for the current worktree, so `-i` is
 rarely needed. Priority:
 
-1. `POLAR_DOCKER_INSTANCE` pinned in `dev/docker/.env.docker` (`dev docker set-instance N`)
+1. `POLAR_DOCKER_INSTANCE` pinned in `docker/.env.docker` (`dev docker set-instance N`)
 2. The cross-worktree registry (`~/.config/polar/docker-instances.json`)
 3. Otherwise the lowest free number, then registered
 
@@ -71,7 +65,7 @@ the correct ports (it's gitignored, so regenerate after `set-instance`).
 | Shell into a service | `dev docker shell <service>` |
 | One-off command in a service | `dev docker exec <service> <cmd>` |
 | Reset this instance | `dev docker cleanup -f` |
-| Wipe ALL shared data | `dev docker cleanup --all -f` |
+| Wipe shared infrastructure data and this worktree's app volumes | `dev docker cleanup --all -f` |
 | List every instance | `dev docker list` |
 | With monitoring | `dev docker up --monitoring -d` |
 
@@ -82,11 +76,11 @@ the correct ports (it's gitignored, so regenerate after `set-instance`).
 | api | `polar-app-<N>` | 8000 / 8100+N | FastAPI; `/healthz` healthcheck |
 | web | `polar-app-<N>` | 3000 / 3100+N | Next.js; healthchecked |
 | worker | `polar-app-<N>` | none | Background jobs |
-| db | `polar-shared` | none (`exec`) | PostgreSQL; DB `polar_dev_<N>` |
-| redis | `polar-shared` | none (`exec`) | Redis DB index = N |
-| minio | `polar-shared` | 9000, 9001 | S3; buckets `polar-s3-<N>`; console at 9001 |
-| tinybird | `polar-shared` | none (`exec`) | Analytics |
-| prometheus / grafana | `polar-shared` | none (`exec`) | `--monitoring` only |
+| db | `polar` | 5432 | PostgreSQL DB `polar_dev_<N>` |
+| redis | `polar` | 6379 | DB index N (100 for instance 0) |
+| minio | `polar` | 9000, 9001 | S3 buckets `polar-s3-<N>` and console |
+| tinybird | `polar` | 7181, 7182 | Analytics |
+| prometheus / grafana | `polar` | 9090, 3001 | `--monitoring` |
 
 Discover the exact host ports for the current worktree with `dev docker ports`.
 
@@ -102,9 +96,10 @@ Only api and web get host ports: `Port = Base + Instance` (Base 8100 for api,
 | 2 | 8102 | 3102 |
 | 5 | 8105 | 3105 |
 
-Everything else is per-instance but not on a host port: database `polar_dev_<N>`,
-redis DB index `<N>`, buckets `polar-s3-<N>` / `polar-s3-public-<N>`. Reach them
-via `dev docker exec <service>` or `docker exec polar-shared-<service>-1`.
+The shared services use one set of host ports. Per-instance data lives in
+database `polar_dev_<N>`, Redis index `<N>` (100 for instance 0), and buckets
+`polar-s3-<N>` / `polar-s3-public-<N>`. Use `dev docker exec <service>` to
+run commands in a shared container.
 
 ## Rules index
 

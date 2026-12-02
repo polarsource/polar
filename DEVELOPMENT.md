@@ -216,10 +216,7 @@ Setting up the backend consists of basically three things:
 This will start PostgreSQL, Redis and Minio (S3 storage) containers. You'll need to have [Docker](https://docs.docker.com/get-started/) installed.
 
 ```sh
-cd server
-```
-
-```sh
+./dev/setup-environment
 docker compose up -d
 ```
 
@@ -228,6 +225,7 @@ docker compose up -d
 We use [uv](https://docs.astral.sh/uv/) to manage our Python dependencies. Make sure it's installed on your system.
 
 ```sh
+cd server
 uv sync
 ```
 
@@ -358,6 +356,9 @@ For a fully containerized development environment with hot-reloading, you can us
 - Consistent environments across different machines
 - AI agents that need isolated development environments
 
+Both development workflows use the root infrastructure project. It requires
+Docker Compose 2.20.3 or later.
+
 ### Quick Start
 
 ```sh
@@ -367,7 +368,7 @@ dev docker up
 This single command will:
 
 1. Build the necessary Docker images
-2. Start PostgreSQL, Redis, and MinIO
+2. Ensure the root Compose infrastructure is running
 3. Install Python and Node.js dependencies
 4. Run database migrations
 5. Start the API server, worker, and web frontend with hot-reloading
@@ -393,7 +394,7 @@ dev docker logs
 # View logs for specific service
 dev docker logs api
 
-# Stop all services
+# Stop this worktree's app containers
 dev docker down
 
 # Rebuild images
@@ -411,27 +412,27 @@ dev docker up --monitoring
 For parallel development or testing, you can run multiple isolated instances:
 
 ```sh
-# Instance 0 (default): API on 8000, Web on 3000
-dev docker up -d
+# Instance 0: API on 8000, Web on 3000
+dev docker -i 0 up -d
 
 # Instance 1: API on 8101, Web on 3101
-dev docker up -i 1 -d
+dev docker -i 1 up -d
 
 # Instance 2: API on 8102, Web on 3102
-dev docker up -i 2 -d
+dev docker -i 2 up -d
 ```
 
 Each instance has its own:
 
 - Docker containers and networks
 - PostgreSQL database (`polar_dev_<N>`)
-- Redis database index (`<N>`)
+- Redis database index (`<N>`, or `100` for instance 0)
 - MinIO buckets (`polar-s3-<N>`)
 
 ### Port Mapping
 
-Only API and Web have host ports. PostgreSQL, Redis, and MinIO run in a shared
-project with no host ports — reach them via `dev docker exec <service>`.
+API and web publish ports per worktree. PostgreSQL, Redis, MinIO, and Tinybird
+publish one set of ports for the shared root project.
 
 | Service | Instance 0 | Instance 1 | Instance 2 |
 | ------- | ---------- | ---------- | ---------- |
@@ -452,18 +453,20 @@ Code changes on your host machine are immediately reflected in the running conta
 
 ### Configuration
 
-The Docker environment uses `dev/docker/.env.docker` for configuration. To customize:
+The root `.env` controls shared service ports and credentials. Use the same
+values in worktrees on the same machine. The host app uses Redis DB 0 by default.
+Per-worktree settings live in `docker/.env.docker`.
 
 ```sh
 # Copy template (done automatically on first run)
-cp dev/docker/.env.docker.template dev/docker/.env.docker
+cp docker/.env.docker.template docker/.env.docker
 
 # Edit as needed
-vim dev/docker/.env.docker
+vim docker/.env.docker
 ```
 
 > [!NOTE]
-> The Docker-based setup is additive. The traditional host-based development workflow (`docker compose up -d` + `uv run task api`) continues to work as before.
+> For host-based development, run `docker compose up -d` at the workspace root, then run `uv run task api` from `server/`.
 
 ## Visual Regression Testing
 

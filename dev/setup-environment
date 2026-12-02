@@ -248,11 +248,16 @@ def _write_env_file(
     template_file_path: pathlib.Path,
     env_file_path: pathlib.Path,
     replacements: dict[str, str],
+    *,
+    existing_env: dict[str, str | None] | None = None,
 ) -> None:
-    existing_env = dotenv_values(env_file_path) if env_file_path.exists() else {}
+    template_env = dotenv_values(template_file_path)
+    if existing_env is None:
+        existing_env = dotenv_values(env_file_path) if env_file_path.exists() else {}
+    else:
+        template_env = existing_env | template_env
 
     with open(env_file_path, "w") as env_file:
-        template_env = dotenv_values(template_file_path)
         for key, value in template_env.items():
             if key in replacements:
                 output_value = replacements[key]
@@ -260,25 +265,44 @@ def _write_env_file(
                 output_value = existing_env[key]
             else:
                 output_value = value
+            if output_value is None:
+                env_file.write(f"{key}\n")
+                continue
             delimiter = "'" if '"' in str(output_value) else '"'
             env_file.write(f"{key}={delimiter}{output_value}{delimiter}\n")
 
 
-def _write_server_env_file(
-    github_app: dict[str, typing.Any] | None = None,
-    database_name: str | None = None,
+def _write_workspace_env_file(
+    server_env: dict[str, str | None], database_name: str | None
 ) -> None:
-    template_file_path = ROOT_PATH / "server" / ".env.template"
-    env_file_path = ROOT_PATH / "server" / ".env"
+    template_file_path = ROOT_PATH / ".env.template"
+    env_file_path = ROOT_PATH / ".env"
+    legacy_env = {
+        key: server_env.pop(key)
+        for key in dotenv_values(template_file_path)
+        if key in server_env
+    }
+    existing_env = dotenv_values(env_file_path) if env_file_path.exists() else {}
     replacements: dict[str, str] = {}
-
     if database_name is not None:
         replacements["POLAR_POSTGRES_DATABASE"] = database_name
         replacements["POLAR_POSTGRES_READ_DATABASE"] = database_name
+    _write_env_file(
+        template_file_path,
+        env_file_path,
+        replacements,
+        existing_env=legacy_env | existing_env,
+    )
 
+
+def _write_server_env_file(
+    existing_env: dict[str, str | None],
+    github_app: dict[str, typing.Any] | None = None,
+) -> None:
+    template_file_path = ROOT_PATH / "server" / ".env.template"
+    env_file_path = ROOT_PATH / "server" / ".env"
     # Load central secrets first (can be overridden by explicit values below)
-    central_secrets = _load_central_secrets()
-    replacements = {**replacements, **central_secrets}
+    replacements = _load_central_secrets()
 
     # Map backend secrets to frontend env vars (used by Docker web container)
     if "POLAR_STRIPE_PUBLISHABLE_KEY" in replacements:
@@ -309,7 +333,9 @@ def _write_server_env_file(
             # Also set frontend env vars
             "NEXT_PUBLIC_GITHUB_APP_NAMESPACE": github_app["slug"],
         }
-    _write_env_file(template_file_path, env_file_path, replacements)
+    _write_env_file(
+        template_file_path, env_file_path, replacements, existing_env=existing_env
+    )
 
 
 def _write_apps_web_env_file(github_app: dict[str, typing.Any] | None = None) -> None:
@@ -420,6 +446,9 @@ if __name__ == "__main__":
             spinner.write(f"✅ GitHub App credentials saved to {SECRETS_FILE_PATH}")
 
         spinner.text = "Writing environment files..."
-        _write_server_env_file(github_app, options.database_name)
+        server_env_file = ROOT_PATH / "server" / ".env"
+        server_env = dotenv_values(server_env_file) if server_env_file.exists() else {}
+        _write_workspace_env_file(server_env, options.database_name)
+        _write_server_env_file(server_env, github_app)
         _write_apps_web_env_file(github_app)
         spinner.ok("Environment files have been successfully setup")

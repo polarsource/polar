@@ -15,7 +15,7 @@ LOG="$TMP/polar-session-start.log"
 CONTAINERD_PIDFILE=/run/docker/containerd/containerd.pid
 DOCKERD_PIDFILE=/var/run/docker.pid
 DOCKERD_LOG="$TMP/polar-dockerd.log"
-COMPOSE=(docker compose --project-directory "$ROOT/server")
+COMPOSE=(docker compose --project-directory "$ROOT" --env-file "$ROOT/.env")
 # uv needs ~/.local/bin first; /usr/local/bin is appended because its node symlink is
 # older than the one already on PATH and the workspace does not support it.
 export PATH="$HOME/.local/bin:$PATH:/usr/local/bin"
@@ -132,9 +132,8 @@ ensure_dockerd() {
 DOCKER_LAUNCHED=0
 step "docker daemon" launch_dockerd && DOCKER_LAUNCHED=1
 
-# Must precede compose, which interpolates the Postgres credentials and MinIO bucket
-# names from server/.env and silently starts dead containers without them.
-if [ ! -f "$ROOT/server/.env" ] ||
+# Compose needs the workspace .env for PostgreSQL and MinIO.
+if [ ! -f "$ROOT/.env" ] || [ ! -f "$ROOT/server/.env" ] ||
   [ ! -f "$ROOT/clients/apps/web/.env.local" ]; then
   step "env files" "$ROOT/dev/setup-environment"
 fi

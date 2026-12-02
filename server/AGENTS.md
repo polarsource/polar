@@ -2,6 +2,10 @@
 
 Python/FastAPI backend with PostgreSQL, Redis, and S3 storage.
 
+Run `./dev/setup-environment` and `docker compose up -d` from the workspace root.
+Development settings load the root `.env` first, then `server/.env`. Environment
+variables take precedence over both. Tests use `server/.env.testing`.
+
 ## Quick Commands
 
 ```bash

@@ -6,7 +6,6 @@ import urllib.request
 
 from shared import (
     ROOT_DIR,
-    SERVER_DIR,
     Context,
     console,
     print_output_tail,
@@ -25,7 +24,7 @@ def wait_for_postgres(timeout: int = 60) -> bool:
     while time.time() - start_time < timeout:
         result = run_command(
             ["docker", "compose", "exec", "-T", "db", "pg_isready", "-U", "polar"],
-            cwd=SERVER_DIR,
+            cwd=ROOT_DIR,
             capture=True,
         )
         if result and result.returncode == 0:
@@ -40,7 +39,7 @@ def wait_for_redis(timeout: int = 60) -> bool:
     while time.time() - start_time < timeout:
         result = run_command(
             ["docker", "compose", "exec", "-T", "redis", "redis-cli", "ping"],
-            cwd=SERVER_DIR,
+            cwd=ROOT_DIR,
             capture=True,
         )
         if result and result.returncode == 0 and "PONG" in result.stdout:
@@ -59,7 +58,7 @@ def wait_for_tinybird_and_get_token(timeout: int = 90) -> str | None:
     port = 7181
     result = run_command(
         ["docker", "compose", "port", "tinybird", "7181"],
-        cwd=SERVER_DIR,
+        cwd=ROOT_DIR,
         capture=True,
     )
     if result and result.returncode == 0 and result.stdout.strip():
@@ -84,25 +83,25 @@ def _report_service_timeout(label: str, service: str, timeout: int) -> None:
     step_status(False, label, f"not ready after {timeout}s")
     status = run_command(
         ["docker", "compose", "ps", "-a", service, "--format", "{{.Name}}: {{.Status}}"],
-        cwd=SERVER_DIR,
+        cwd=ROOT_DIR,
         capture=True,
     )
     if status and status.stdout.strip():
         console.print(f"    [dim]{status.stdout.strip()}[/dim]")
     logs = run_command(
         ["docker", "compose", "logs", "--no-color", "--tail", "10", service],
-        cwd=SERVER_DIR,
+        cwd=ROOT_DIR,
         capture=True,
     )
     console.print(f"  [bold]Last log lines from the {service} container:[/bold]")
     print_output_tail(logs, lines=10)
     console.print("  [bold]To fix:[/bold]")
     console.print(
-        "    • A container that exited right away usually means server/.env is missing or incomplete:"
+        "    • A container that exited right away usually means the workspace .env is missing or incomplete:"
         " run [bold]./dev/setup-environment[/bold], then [bold]dev up[/bold] again"
     )
     console.print(
-        f"    • Otherwise restart it with [bold]docker compose restart {service}[/bold] in server/"
+        f"    • Otherwise restart it with [bold]docker compose restart {service}[/bold] at the workspace root"
         f" and check [bold]docker compose logs {service}[/bold]"
     )
 

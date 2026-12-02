@@ -5,6 +5,7 @@ import httpx2
 import pytest
 
 from polar.enums import TaxBehavior
+from polar.merchant_migration.adapters import lemon_squeezy
 from polar.merchant_migration.adapters.lemon_squeezy import (
     API_BASE_URL,
     LemonSqueezyAdapter,
@@ -564,6 +565,37 @@ class TestGetSourceAccount:
         )
 
         await adapter.get_source_account()
+
+        assert len(requests) == 2
+
+    async def test_retries_reads_on_server_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lemon_squeezy, "SERVER_ERROR_RETRY_DELAYS", (0, 0))
+        adapter, requests = _adapter(
+            {
+                "/v1/stores": [
+                    httpx2.Response(500),
+                    httpx2.Response(502),
+                    httpx2.Response(200, json=_page([STORE])),
+                ]
+            }
+        )
+
+        await adapter.get_source_account()
+
+        assert len(requests) == 3
+
+    async def test_gives_up_after_server_error_retries(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lemon_squeezy, "SERVER_ERROR_RETRY_DELAYS", (0,))
+        adapter, requests = _adapter(
+            {"/v1/stores": [httpx2.Response(500), httpx2.Response(500)]}
+        )
+
+        with pytest.raises(httpx2.HTTPStatusError):
+            await adapter.get_source_account()
 
         assert len(requests) == 2
 

@@ -62,7 +62,9 @@ FILES_PAGE_SIZE = 10
 # under the rate limit.
 FILES_CONCURRENCY = 5
 # The API allows 300 calls a minute; a large store's full read goes over it.
-RATE_LIMIT_RETRY_DELAYS = (2, 5, 15, 30, 60)
+RATE_LIMIT_RETRY_DELAYS: tuple[float, ...] = (2, 5, 15, 30, 60)
+# Lemon Squeezy answers slow or flaky reads with a 500. Only reads are retried.
+SERVER_ERROR_RETRY_DELAYS: tuple[float, ...] = (2, 5, 15)
 
 # `expired` is over; `cancelled` still runs until `ends_at` and is taken over
 # as a pending cancellation.
@@ -139,13 +141,22 @@ class LemonSqueezyAdapter:
     async def _request(
         self, method: str, path: str, params: dict[str, Any] | None = None
     ) -> httpx2.Response:
-        for delay in RATE_LIMIT_RETRY_DELAYS:
+        rate_limit_delays = iter(RATE_LIMIT_RETRY_DELAYS)
+        server_error_delays = iter(SERVER_ERROR_RETRY_DELAYS if method == "GET" else ())
+        while True:
             response = await self._client.request(method, path, params=params)
-            if response.status_code != 429:
+            if response.status_code == 429:
+                delay = next(rate_limit_delays, None)
+                retry_after = response.headers.get("Retry-After")
+                if delay is not None and retry_after:
+                    delay = float(retry_after)
+            elif response.is_server_error:
+                delay = next(server_error_delays, None)
+            else:
                 return response
-            retry_after = response.headers.get("Retry-After")
-            await asyncio.sleep(float(retry_after) if retry_after else delay)
-        return await self._client.request(method, path, params=params)
+            if delay is None:
+                return response
+            await asyncio.sleep(delay)
 
     async def _list(
         self,

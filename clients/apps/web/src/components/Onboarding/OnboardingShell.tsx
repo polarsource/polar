@@ -3,6 +3,7 @@
 import { useAuth, useLogout } from '@/hooks'
 import { Button } from '@polar-sh/orbit'
 import { OnboardingLayout } from '../Layout/OnboardingLayout'
+import { type OnboardingImage } from '../Layout/OnboardingPanel'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -11,6 +12,8 @@ import { PolarLogotype } from '../Layout/Public/PolarLogotype'
 import { ONBOARDING_STEPS, type OnboardingStepId } from './OnboardingStepper'
 
 interface OnboardingShellProps {
+  // Beside the flow; each step has its own unless set.
+  image?: OnboardingImage
   title: string
   subtitle?: string
   step?: OnboardingStepId
@@ -51,6 +54,7 @@ function FooterLinks({ hadOrgs }: { hadOrgs: boolean }) {
 }
 
 export function OnboardingShell({
+  image,
   title,
   subtitle,
   step,
@@ -68,6 +72,7 @@ export function OnboardingShell({
 
   return (
     <OnboardingLayout
+      image={image ?? step ?? 'welcome'}
       branding={
         <Box color="text-primary">
           <PolarLogotype

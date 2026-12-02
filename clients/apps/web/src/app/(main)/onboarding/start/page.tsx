@@ -41,6 +41,7 @@ export default function Page() {
 
   return (
     <OnboardingShell
+      image="welcome"
       title="Welcome to Polar"
       subtitle="What are you looking to do?"
     >

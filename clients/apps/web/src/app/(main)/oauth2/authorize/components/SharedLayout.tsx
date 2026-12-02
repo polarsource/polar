@@ -93,6 +93,7 @@ export default function SharedLayout({
 
   return (
     <OnboardingLayout
+      image="authorize"
       branding={branding}
       introduction={introduction}
       footer={footer}

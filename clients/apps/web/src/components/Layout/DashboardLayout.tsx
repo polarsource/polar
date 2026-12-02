@@ -44,11 +44,11 @@ const DashboardLayout = (
   }, [props.arriving])
 
   return (
-    <div
-      className={twMerge(
-        'relative flex h-full w-full flex-col bg-white md:flex-row md:bg-gray-100 md:p-2 dark:bg-transparent',
-        props.arriving && 'animate-in fade-in duration-700 ease-out',
-      )}
+    <m.div
+      className="relative flex h-full w-full flex-col bg-white md:flex-row md:bg-gray-100 md:p-2 dark:bg-transparent"
+      initial={props.arriving ? { opacity: 0 } : false}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.7, ease: [0, 0, 0, 1] }}
     >
       <MobileNav />
       <div className="hidden md:flex">
@@ -65,7 +65,7 @@ const DashboardLayout = (
           {props.children}
         </main>
       </div>
-    </div>
+    </m.div>
   )
 }
 

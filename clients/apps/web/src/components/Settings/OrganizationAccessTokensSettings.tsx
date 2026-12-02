@@ -36,7 +36,7 @@ import { ConfirmModal } from '../Modal/ConfirmModal'
 import { toast, useToast } from '../Toast/use-toast'
 import { CreateAccessTokenModal } from './CreateAccessTokenModal'
 import { SettingsGroup, SettingsGroupRow } from './SettingsGroup'
-import { CollapsibleScopes } from './CollapsibleScopes'
+import { ScopePicker } from './ScopePicker'
 import { TreeMultiSelect } from './TreeMultiSelect'
 import { useResumeOrganizationAccessTokenCreation } from './useResumeOrganizationAccessTokenCreation'
 import { extractApiErrorMessage } from '@/utils/api/errors'
@@ -123,7 +123,7 @@ export const AccessTokenForm = ({
           <FormItem>
             <FormControl>
               {collapsedScopes ? (
-                <CollapsibleScopes
+                <ScopePicker
                   options={enums.availableScopeValues}
                   value={field.value ?? []}
                   onChange={field.onChange}

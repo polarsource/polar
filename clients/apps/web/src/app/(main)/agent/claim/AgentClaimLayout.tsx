@@ -37,6 +37,7 @@ const AgentClaimLayout = ({
 
   return (
     <OnboardingLayout
+      image="claim"
       branding={
         <Box color="text-primary">
           <PolarLogotype

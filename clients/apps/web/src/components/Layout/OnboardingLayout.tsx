@@ -1,12 +1,14 @@
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import type { ReactNode, Ref } from 'react'
-import { OnboardingPanel } from './OnboardingPanel'
+import { OnboardingPanel, type OnboardingImage } from './OnboardingPanel'
 import { OnboardingStepper, type OnboardingStep } from './OnboardingStepper'
 
 const EMPTY_STEPS: readonly OnboardingStep<never>[] = []
 
 interface OnboardingLayoutProps<StepId extends string> {
+  // The image beside the flow, one of the set rendered for these pages.
+  image: OnboardingImage
   branding: ReactNode
   introduction?: ReactNode
   footer?: ReactNode
@@ -29,6 +31,7 @@ interface OnboardingLayoutProps<StepId extends string> {
 
 // The flow on the left, and a Polar image on the right with the steps over it.
 export function OnboardingLayout<StepId extends string>({
+  image,
   branding,
   introduction,
   footer,
@@ -51,18 +54,15 @@ export function OnboardingLayout<StepId extends string>({
       flexDirection="column"
       gridTemplateColumns={{ lg: 'minmax(0, 1fr) minmax(0, 1fr)' }}
       minHeight="100dvh"
+      // Grows with a long flow rather than shrinking to the window inside a
+      // flex parent.
+      flexShrink={0}
       backgroundColor="background-primary"
     >
-      {/* The logo at the top and the footer at the bottom stay put; the flow
-        between them scrolls when it's long, and sits in the middle when it's
-        not. All three share one column and one edge. */}
-      <Box
-        flexDirection="column"
-        minHeight={{ base: '100dvh', lg: 0 }}
-        height={{ lg: '100dvh' }}
-        position={{ lg: 'sticky' }}
-        top={0}
-      >
+      {/* The logo at the top, the footer at the bottom and the flow between
+        them, in the middle when it's short. All three share one column and
+        one edge, and scroll with the page when the flow is long. */}
+      <Box flexDirection="column" minHeight="100dvh">
         <Box justifyContent="center" paddingHorizontal="l" flexShrink={0}>
           <Box
             width="100%"
@@ -78,13 +78,11 @@ export function OnboardingLayout<StepId extends string>({
 
         <Box
           flex={1}
-          minHeight={0}
           flexDirection="column"
           // Positioned, so what's absolutely placed inside (like the hidden
-          // inputs behind checkboxes) scrolls with it rather than stretching
+          // inputs behind checkboxes) stays with it rather than stretching
           // the page.
           position="relative"
-          overflowY={{ lg: 'auto' }}
           paddingHorizontal="l"
         >
           <Box
@@ -191,7 +189,11 @@ export function OnboardingLayout<StepId extends string>({
 
       {/* Holds the right half; the panel itself is fixed so it can grow. */}
       <Box as="aside" display={{ base: 'none', lg: 'block' }} />
-      <OnboardingPanel launch={launch} launchEnding={launchEnding}>
+      <OnboardingPanel
+        image={image}
+        launch={launch}
+        launchEnding={launchEnding}
+      >
         {steps.length > 0 && (
           <Box
             position="relative"

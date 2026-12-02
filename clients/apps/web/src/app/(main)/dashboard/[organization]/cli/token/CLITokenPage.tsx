@@ -105,6 +105,7 @@ export default function CLITokenPage() {
 
   return (
     <OnboardingLayout
+      image="token"
       branding={
         <Box color="text-primary">
           <PolarLogotype

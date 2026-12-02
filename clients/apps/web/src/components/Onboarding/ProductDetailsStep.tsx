@@ -50,9 +50,9 @@ interface FormSchema {
 const MIN_LENGTH = 30
 
 // How long the panel takes to fill the window before the dashboard.
-export const LAUNCH_END_MS = 800
+const LAUNCH_END_MS = 800
 
-export const LAUNCH_STATUSES = [
+const LAUNCH_STATUSES = [
   'Initializing organization',
   'Configuring payments',
   'Preparing your dashboard',

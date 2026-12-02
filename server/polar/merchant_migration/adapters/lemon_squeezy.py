@@ -432,7 +432,7 @@ class LemonSqueezyAdapter:
                 )
             except httpx2.HTTPStatusError as e:
                 # Lemon Squeezy answers 403 for some discounts' variants.
-                if e.response.status_code in (403, 404):
+                if e.response.status_code == 403:
                     return None
                 raise
             variant_ids.extend(variant["id"] for variant in variants)

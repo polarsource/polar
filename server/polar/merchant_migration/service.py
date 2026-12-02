@@ -169,6 +169,17 @@ _STALLED_OPERATION_ERROR = (
 _CARDS_ALREADY_ON_POLAR = "Every card was already on Polar, so nothing had to move."
 
 
+def _is_precheck_at(
+    operation: MerchantMigrationOperation, cursor: dict[str, Any] | None
+) -> bool:
+    """Whether this is still the active precheck the job read the page for."""
+    return (
+        operation.is_active
+        and operation.kind in _PRECHECK_KINDS
+        and operation.cursor == cursor
+    )
+
+
 def _import_failure_log_fields(error: BaseException) -> dict[str, object]:
     """Operational facts only. Constraint detail can include a customer email."""
     fields: dict[str, object] = {"error_type": type(error).__name__}
@@ -814,7 +825,6 @@ class MerchantMigrationService:
                 "merchant_migration.precheck_failed",
                 merchant_migration_id=migration_id,
                 status_code=status_code,
-                path=e.request.url.path,
             )
             # A 4xx other than 429 gives the same answer on every retry.
             if (status_code >= 500 or status_code == 429) and can_retry():
@@ -840,12 +850,7 @@ class MerchantMigrationService:
         repository = MerchantMigrationRepository.from_session(session)
         await repository.refresh_for_update(migration)
         current_operation = migration.operation
-        if (
-            current_operation is None
-            or not current_operation.is_active
-            or current_operation.kind not in _PRECHECK_KINDS
-            or current_operation.cursor != cursor
-        ):
+        if current_operation is None or not _is_precheck_at(current_operation, cursor):
             return
         running_operation = current_operation.model_copy(
             update={
@@ -1989,12 +1994,7 @@ class MerchantMigrationService:
         repository = MerchantMigrationRepository.from_session(session)
         await repository.refresh_for_update(migration)
         operation = migration.operation
-        if (
-            operation is None
-            or not operation.is_active
-            or operation.kind not in _PRECHECK_KINDS
-            or operation.cursor != cursor
-        ):
+        if operation is None or not _is_precheck_at(operation, cursor):
             return
         await self._fail_operation(session, migration, error)
 

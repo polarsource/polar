@@ -3,6 +3,8 @@
 import re
 import socket
 import subprocess
+import urllib.error
+import urllib.request
 from typing import Annotated
 
 import typer
@@ -25,6 +27,7 @@ TAILSCALE_TIMEOUT = 20
 INSTANCES = range(100)
 WEB_PORTS = (DEFAULT_WEB_PORT, *(WEB_PORT_BASE + n for n in INSTANCES[1:]))
 DOCS_PORTS = tuple(DOCS_PORT_BASE + n for n in INSTANCES)
+MINTLIFY_PORTS = tuple(range(DEFAULT_WEB_PORT, DEFAULT_WEB_PORT + 10))
 
 
 def _listening_host(port: int) -> str | None:
@@ -42,10 +45,31 @@ def _listening_host(port: int) -> str | None:
     return None
 
 
-def _first_listening(ports: tuple[int, ...]) -> tuple[str, int] | None:
-    for port in ports:
+def _url(host: str, port: int) -> str:
+    return f"http://{f'[{host}]' if ':' in host else host}:{port}"
+
+
+def _is_docs(host: str, port: int) -> bool:
+    """Whether the server is mintlify, which names itself in a response header.
+
+    Plain `pnpm dev` in docs/ starts it on the web app's port, 3000, or the
+    next free one, so the port alone does not tell the two apart.
+    """
+    request = urllib.request.Request(_url(host, port), method="HEAD")
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            headers = response.headers
+    except urllib.error.HTTPError as error:
+        headers = error.headers
+    except OSError:
+        return False
+    return "x-mintlify-client-version" in headers
+
+
+def _find(docs: bool) -> tuple[str, int] | None:
+    for port in (*DOCS_PORTS, *MINTLIFY_PORTS) if docs else WEB_PORTS:
         host = _listening_host(port)
-        if host:
+        if host and (port in DOCS_PORTS or _is_docs(host, port) == docs):
             return host, port
     return None
 
@@ -87,8 +111,9 @@ NOT_RUNNING = {
         "Start it: [bold]dev web[/bold], or [bold]dev docker up[/bold] with Docker",
     ),
     "docs preview": (
-        f"looked at ports {DOCS_PORTS[0]}-{DOCS_PORTS[-1]}",
-        f"Start it: [bold]cd docs && pnpm dev --port {DOCS_PORTS[0]}[/bold]",
+        f"looked at ports {DOCS_PORTS[0]}-{DOCS_PORTS[-1]} "
+        f"and {MINTLIFY_PORTS[0]}-{MINTLIFY_PORTS[-1]}",
+        "Start it: [bold]cd docs && pnpm dev[/bold]",
     ),
 }
 
@@ -130,8 +155,11 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
             step_status(True, "Stopped sharing")
             return
         name = "docs preview" if docs else "web app"
-        ports = (port,) if port else DOCS_PORTS if docs else WEB_PORTS
-        found = _first_listening(ports)
+        if port:
+            host = _listening_host(port)
+            found = (host, port) if host else None
+        else:
+            found = _find(docs)
         if found is None and port:
             _fail(
                 f"Nothing is listening on port {port}",
@@ -148,8 +176,7 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
             )
         shared = f"port {port}" if port else name
         host, port = found
-        local = f"http://{f'[{host}]' if ':' in host else host}:{port}"
-        ok, output = _tailscale("serve", "--bg", local)
+        ok, output = _tailscale("serve", "--bg", _url(host, port))
         link = re.search(r"https://\S+", output)
         if not ok or link is None:
             _tailscale_failed(output)

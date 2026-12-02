@@ -2,10 +2,10 @@ import uuid
 from unittest.mock import MagicMock
 
 import pytest
+from polar_currency import format_currency
 from pytest_mock import MockerFixture
 
 from polar.email.schemas import ChargebackPreventionRefundEmail
-from polar.kit.currency import format_currency
 from polar.models import Customer, Organization, Product, User
 from polar.models.refund import RefundReason
 from polar.models.user_organization import (

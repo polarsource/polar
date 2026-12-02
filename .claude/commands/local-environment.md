@@ -95,7 +95,7 @@ dev docker restart api worker
 ### Run Backend Tests
 ```bash
 dev docker shell api
-uv run task test
+just test-coverage
 ```
 
 ### Run Frontend Tests

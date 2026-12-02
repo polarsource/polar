@@ -48,7 +48,7 @@ dev seed --new-org <org-name>  # Optional, seeds a new organization with basic d
 
 The `dev up` command will:
 
-- Install missing prerequisites (Homebrew, Docker, uv, pnpm, Node.js)
+- Install missing prerequisites (Homebrew, Docker, uv, Just, pnpm, Node.js)
 - Generate environment files and starts infrastructure (PostgreSQL, Redis, MinIO)
 - Install Python and JS dependencies, builds packages
 - Walk you through GitHub App and Stripe setup interactively
@@ -313,17 +313,18 @@ and the setup from the sections above.
 
 ### Backend
 
-From `server/`:
+From `server/` after running `dev up`:
 
 ```sh
-uv run task test_fast    # parallel, no coverage
-uv run task lint         # ruff, auto-fixing
-uv run task lint_types   # mypy
+just test         # parallel, no coverage
+just lint         # Ruff and custom lint checks
+just lint-fix     # apply Ruff fixes
+just typecheck    # mypy for the app, ty for workspace packages
 ```
 
-Or a single path: `POLAR_ENV=testing uv run python -m pytest tests/<module>`.
+Or a single path: `just test tests/<module>`.
 
-`uv run task test` adds coverage and runs serially, so prefer `test_fast` locally. CI does
+`just test-coverage` adds coverage and runs serially, so prefer `just test` locally. CI does
 neither — it shards the tests across four parallel jobs. Tests read the committed
 `server/.env.testing` (forced by `tests/conftest.py`), not `server/.env`, and each test worker
 gets its own `polar_test_<worker_id>` database. Export `POLAR_TEST_DATABASE_TEMPLATE=polar_test` — with

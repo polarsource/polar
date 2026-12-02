@@ -8,6 +8,7 @@ import structlog
 from babel.numbers import format_percent
 from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
+from polar_currency import format_currency, get_currency_decimal_factor
 from pydantic import UUID4, BeforeValidator, ValidationError
 from pydantic_core import PydanticCustomError
 from sqlalchemy import func, or_
@@ -22,7 +23,6 @@ from polar.customer.service import customer as customer_service
 from polar.exceptions import PolarRequestValidationError
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.address import AddressInput
-from polar.kit.currency import format_currency, get_currency_decimal_factor
 from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.schemas import empty_str_to_none
 from polar.models import Customer, Order, Organization, Product

@@ -8,12 +8,12 @@ from enum import StrEnum
 from typing import Any, Literal
 
 from fastapi.encoders import jsonable_encoder
+from polar_currency import PresentmentCurrency
 from pydantic import TypeAdapter, ValidationError
 
 from polar.discount.schemas import Amount, _code_validator
 from polar.enums import TaxBehavior
 from polar.kit.address import Address
-from polar.kit.currency import PresentmentCurrency
 from polar.models.merchant_migration_record import MerchantMigrationRecordType
 from polar.product.schemas import PRODUCT_NAME_MAX_LENGTH
 from polar.tax.tax_id import TaxID, TaxIDFormat

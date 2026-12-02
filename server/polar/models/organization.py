@@ -15,6 +15,7 @@ from typing import (
 from urllib.parse import urlparse
 from uuid import UUID
 
+from polar_currency import PresentmentCurrency
 from pydantic import Field
 from pydantic.json_schema import WithJsonSchema
 from sqlalchemy import (
@@ -47,7 +48,6 @@ from polar.enums import (
     TaxBehaviorOption,
 )
 from polar.exceptions import PolarError
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.models import RateLimitGroupMixin, RecordModel
 from polar.kit.extensions.sqlalchemy import StringEnum
 from polar.kit.versioning import Version

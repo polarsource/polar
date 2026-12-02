@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
 from annotated_types import Ge, MaxLen, MinLen
+from polar_currency import PresentmentCurrency
 from pydantic import (
     MISSING,
     UUID4,
@@ -35,7 +36,6 @@ from polar.discount.schemas import (
 )
 from polar.enums import PaymentProcessor, TaxBehavior
 from polar.kit.address import Address, AddressInput
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.email import EmailStrDNS
 from polar.kit.external_id import ExternalID
 from polar.kit.http import SuccessUrl

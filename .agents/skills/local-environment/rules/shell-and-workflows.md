@@ -77,7 +77,7 @@ session-wide `empty_test_bucket` fixture hard-requires S3 at
 `http://127.0.0.1:9000` with `testing`-prefixed buckets, but containers can't
 reach `localhost:9000` on the host — they use `minio:9000` internally with
 per-instance `polar-s3-<N>` buckets. Run backend tests on the host with the
-standard setup in `server/AGENTS.md` (`uv run task test`).
+standard setup in `server/AGENTS.md` (`just test-coverage`).
 
 **Database operations:**
 ```bash

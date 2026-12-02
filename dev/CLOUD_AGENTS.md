@@ -89,5 +89,5 @@ confirm with `pgrep -af dramatiq` or the `polar` tmux pane.
 
 **Tests need no manual DB setup** — an autouse `sqlalchemy_utils` fixture creates and drops
 `polar_test_<worker_id>` (`polar_test_master` without xdist), not `polar_test` itself. Run
-`uv run task test_fast` or a subset with `POLAR_ENV=testing uv run python -m pytest <path>`.
+`just test` or a subset with `POLAR_ENV=testing uv run python -m pytest <path>`.
 `dev/create-test-db` creates a plain, unmigrated `polar_test` and is not part of this path.

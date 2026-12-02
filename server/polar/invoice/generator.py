@@ -23,12 +23,12 @@ from fpdf.enums import (
 )
 from fpdf.fonts import FontFace
 from fpdf.table import Table
+from polar_currency import format_currency
 from pydantic import BaseModel
 
 from polar.config import Environment, settings
 from polar.invoice.seller import get_polar_additional_info
 from polar.kit.address import Address
-from polar.kit.currency import format_currency
 from polar.kit.utils import utc_now
 from polar.tax.calculation.base import TaxabilityReason, TaxBreakdownItem
 

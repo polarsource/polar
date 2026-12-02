@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Annotated, Any, Self
 
 from fastapi import Path
+from polar_currency import format_currency
 from pydantic import (
     MISSING,
     UUID4,
@@ -27,7 +28,6 @@ from polar.discount.schemas import DiscountMinimal
 from polar.enums import TaxBehavior
 from polar.exceptions import ResourceNotFound
 from polar.kit.address import Address, AddressInput
-from polar.kit.currency import format_currency
 from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputMixin
 from polar.kit.schemas import (

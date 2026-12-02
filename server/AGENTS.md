@@ -11,10 +11,11 @@ variables take precedence over both. Tests use `server/.env.testing`.
 ```bash
 uv run task api          # Start API server (http://127.0.0.1:8000)
 uv run task worker       # Start background worker
-uv run task test         # Run tests with coverage, serially
-uv run task test_fast    # Parallel, no coverage — use this interactively
-uv run task lint         # Auto-fix linting
-uv run task lint_types   # Type checking with mypy
+just test-coverage       # Run tests with coverage, serially
+just test                # Parallel, no coverage — use this interactively
+just lint                # Check formatting and lint rules
+just lint-fix            # Auto-fix linting
+just typecheck           # Type checking with mypy (app) and ty (packages)
 
 # Database migrations
 uv run alembic revision --autogenerate -m "description"  # Create migration
@@ -90,7 +91,7 @@ class ResourceRepository(
 only when you need raw membership (e.g., OAuth consent) without session scope.
 Never inline a `UserOrganization.user_id == auth_subject...` filter — those
 helpers are the single point where session/token org-scoping is enforced, so an
-inline subquery silently bypasses it. Enforced by `uv run task lint_org_scope`.
+inline subquery silently bypasses it. Enforced by `just lint-ast --only org-scope`.
 
 **Key methods from base:**
 
@@ -106,9 +107,9 @@ inline subquery silently bypasses it. Enforced by `uv run task lint_org_scope`.
 
 **Repository methods use `self.session`, not a `session` parameter.** Once constructed via `from_session(session)`, the session lives on the instance. Don't add a `session` arg to repository methods — pass domain args only. Use `self.session.execute(...)` for raw queries (writes, refreshes), or the base helpers above for selects.
 
-**Subqueries must project explicit columns.** `select(Model).subquery()` re-materializes every mapped column — `deferred=True` does NOT propagate. For count subqueries, use `count_subquery(statement)` from `polar.kit.pagination`; otherwise narrow with `.with_only_columns(...)` before calling `.subquery()`. Enforced by `uv run task lint_subquery`.
+**Subqueries must project explicit columns.** `select(Model).subquery()` re-materializes every mapped column — `deferred=True` does NOT propagate. For count subqueries, use `count_subquery(statement)` from `polar.kit.pagination`; otherwise narrow with `.with_only_columns(...)` before calling `.subquery()`. Enforced by `just lint-ast --only subquery`.
 
-**Columns mapped on subclasses only go through `with_polymorphic`.** With single-table inheritance (`ProductPrice`), `ProductPriceMeteredUnit.meter_id` adds that subclass's discriminator filter and silently drops the sibling types. Don't work around it with `ProductPrice.__table__.c.meter_id`; query `price = with_polymorphic(ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers])` and use `price.ProductPriceMeteredUnit.meter_id`. Enforced by `uv run task lint_ast` (`table-column`).
+**Columns mapped on subclasses only go through `with_polymorphic`.** With single-table inheritance (`ProductPrice`), `ProductPriceMeteredUnit.meter_id` adds that subclass's discriminator filter and silently drops the sibling types. Don't work around it with `ProductPrice.__table__.c.meter_id`; query `price = with_polymorphic(ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers])` and use `price.ProductPriceMeteredUnit.meter_id`. Enforced by `just lint-ast` (`table-column`).
 
 ## Service Pattern
 

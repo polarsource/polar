@@ -3,6 +3,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
 from annotated_types import Gt
+from polar_currency import PresentmentCurrency
 from pydantic import (
     UUID4,
     AfterValidator,
@@ -38,7 +39,6 @@ from polar.enums import (
     SubscriptionRecurringInterval,
     TaxBehaviorOption,
 )
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputType
 from polar.kit.schemas import IDSchema, Int32, Schema, SetSchemaReference

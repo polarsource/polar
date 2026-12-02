@@ -2,6 +2,7 @@ import uuid
 from datetime import timedelta
 
 import pytest
+from polar_currency import PresentmentCurrency
 from pytest_mock import MockerFixture
 from sqlalchemy import update
 
@@ -19,7 +20,6 @@ from polar.catalog.service import (
 from polar.catalog.service import catalog as catalog_service
 from polar.enums import TaxBehaviorOption
 from polar.exceptions import NotPermitted
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import UniqueAggregation
 from polar.models import (

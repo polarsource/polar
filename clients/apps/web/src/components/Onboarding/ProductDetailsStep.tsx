@@ -49,9 +49,6 @@ interface FormSchema {
 
 const MIN_LENGTH = 30
 
-// How long the panel takes to fill the window before the dashboard.
-const LAUNCH_END_MS = 800
-
 const LAUNCH_STATUSES = [
   'Initializing organization',
   'Configuring payments',
@@ -62,9 +59,10 @@ const MAX_LENGTH = 3000
 
 export function ProductDetailsStep() {
   const router = useRouter()
-  const { data, updateData, setApiLoading, showApiResponse } =
+  const { data, updateData, clearData, setApiLoading, showApiResponse } =
     useOnboardingData()
-  const { trackStepViewed, trackStepCompleted } = useOnboardingV2Tracking()
+  const { trackStepViewed, trackStepCompleted, trackCompleted } =
+    useOnboardingV2Tracking()
   const createOrganization = useCreateOrganization()
   const [loading, setLoading] = useState<
     'submitting' | 'submitting-anyway' | null
@@ -74,15 +72,20 @@ export function ProductDetailsStep() {
   const [launch, setLaunch] = useState<
     'idle' | 'creating' | 'created' | 'ending'
   >('idle')
-  // Once the panel has filled the window, the dashboard takes over.
-  useEffect(() => {
-    if (launch !== 'ending') return
-    const timeout = setTimeout(() => {
-      setOnboardingLaunched()
-      router.push('/onboarding/complete')
-    }, LAUNCH_END_MS)
-    return () => clearTimeout(timeout)
-  }, [launch, router])
+  // The organization made, and the dashboard it lands on.
+  const [created, setCreated] = useState<{ id: string; slug: string } | null>(
+    null,
+  )
+  // The launch is over: the dashboard, loaded while it played, takes over.
+  // The panel holds the window until it does, and the dashboard fades in.
+  const handOff = () => {
+    if (!created || launch === 'ending') return
+    trackCompleted(created.id)
+    setOnboardingLaunched()
+    setLaunch('ending')
+    router.push(`/dashboard/${created.slug}`)
+    clearData()
+  }
   trackStepViewed('product')
   const aup = useAupValidation()
 
@@ -218,6 +221,8 @@ export function ProductDetailsStep() {
       ...(verdict && { aup_verdict: verdict }),
     })
     await showApiResponse(201, 'Created')
+    setCreated({ id: organization.id, slug: organization.slug })
+    router.prefetch(`/dashboard/${organization.slug}`)
     setLaunch('created')
     return true
   }
@@ -283,7 +288,7 @@ export function ProductDetailsStep() {
             <LaunchSequence
               statuses={LAUNCH_STATUSES}
               ready={launch === 'created' || launch === 'ending'}
-              onDone={() => setLaunch('ending')}
+              onDone={handOff}
             />
           )
         }

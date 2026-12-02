@@ -41,8 +41,8 @@ type Phase = 'idle' | 'clearing' | 'growing' | 'grown'
 // The image beside the flow. When something launches, the image and what's
 // over it fade away, the empty panel grows from the right half to the
 // window, and only then does the launch show. As the launch ends the panel
-// fills the window edge to edge and fades to the page, for the next page to
-// fade in from.
+// fills the window edge to edge in the page's colour, holding the launch's
+// last word until the next page arrives to fade in from it.
 export const OnboardingPanel = ({
   image,
   launch,
@@ -115,26 +115,8 @@ export const OnboardingPanel = ({
             className="object-cover"
           />
         </m.div>
-        {phase === 'grown' ? (
-          <m.div
-            className="absolute inset-0 flex items-center justify-center"
-            initial={{ opacity: 1 }}
-            animate={{ opacity: launchEnding ? 0 : 1 }}
-            transition={{ duration: 0.32, ease: EASE_OUT }}
-          >
-            {launch}
-          </m.div>
-        ) : (
-          <m.div
-            className="absolute inset-0 flex flex-col justify-end p-8"
-            initial={false}
-            animate={{ opacity: launching ? 0 : 1 }}
-            transition={contentTransition}
-          >
-            {children}
-          </m.div>
-        )}
-        {/* The page's own colour, over everything as the launch ends. */}
+        {/* The page's own colour, under the launch as it ends: the dashboard
+          fades in from it. */}
         <m.div
           className="pointer-events-none absolute inset-0"
           initial={false}
@@ -147,6 +129,20 @@ export const OnboardingPanel = ({
             backgroundColor="background-primary"
           />
         </m.div>
+        {phase === 'grown' ? (
+          <m.div className="absolute inset-0 flex items-center justify-center">
+            {launch}
+          </m.div>
+        ) : (
+          <m.div
+            className="absolute inset-0 flex flex-col justify-end p-8"
+            initial={false}
+            animate={{ opacity: launching ? 0 : 1 }}
+            transition={contentTransition}
+          >
+            {children}
+          </m.div>
+        )}
       </m.div>
     </m.div>
   )

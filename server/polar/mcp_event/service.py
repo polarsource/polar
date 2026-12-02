@@ -7,6 +7,8 @@ from typing import Literal
 from uuid import UUID
 
 import httpx2
+from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
 
 from polar.auth.models import AuthSubject
 from polar.auth.permission import OrganizationPermission
@@ -19,11 +21,17 @@ from polar.kit.utils import generate_uuid, utc_now
 from polar.models import Organization, User, WebhookEndpoint
 from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.organization.resolver import get_payload_organization
+from polar.webhook.constants import WEBHOOK_SECRET_PREFIX
 from polar.webhook.repository import WebhookEndpointRepository
 from polar.webhook.tasks import sign_webhook
 
 from .catalog import MCP_EVENTS
-from .schemas import MCPEventArguments, MCPEventSubscribe, MCPEventUnsubscribe
+from .schemas import (
+    MCPEventArguments,
+    MCPEventSubscribe,
+    MCPEventUnsubscribe,
+    SharedPaymentTokenCallback,
+)
 
 MAX_TTL_MS = 24 * 60 * 60 * 1000
 
@@ -40,6 +48,11 @@ CallbackEndpointErrorReason = Literal[
 class CallbackEndpointError(PolarError):
     def __init__(self, reason: CallbackEndpointErrorReason) -> None:
         super().__init__(reason, 400)
+
+
+class InvalidSharedPaymentTokenCallback(PolarError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message, 400)
 
 
 class MCPEventService:
@@ -89,6 +102,70 @@ class MCPEventService:
                 **update_dict,
             )
         )
+
+    async def subscribe_shared_payment_token_callback(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        shared_metadata: dict[str, str],
+    ) -> None:
+        if not {"polar_callback_url", "polar_callback_secret"} & shared_metadata.keys():
+            return
+        try:
+            callback = SharedPaymentTokenCallback.model_validate(shared_metadata)
+        except ValidationError:
+            # Not chained: the validation error quotes the secret.
+            raise InvalidSharedPaymentTokenCallback(
+                "Shared payment token callback must set an HTTPS "
+                "`polar_callback_url` and a `polar_callback_secret` made of "
+                f"{WEBHOOK_SECRET_PREFIX} followed by 24 to 64 base64-encoded bytes."
+            ) from None
+
+        url = str(callback.url)
+        event = WebhookEventType.subscription_shared_payment_token_required
+        repository = WebhookEndpointRepository.from_session(session)
+        endpoint = await repository.get_mcp_subscription(organization.id, url, event)
+        # The buyer supplies the URL: a secret we don't know yet is challenged,
+        # so it can't replace the one another token registered for this URL.
+        if endpoint is not None and await endpoint.get_secret() == callback.secret:
+            return
+
+        now = utc_now()
+        endpoint_id = endpoint.id if endpoint is not None else generate_uuid()
+        try:
+            await verify_callback(url, callback.secret, endpoint_id, now)
+        except CallbackEndpointError as e:
+            raise InvalidSharedPaymentTokenCallback(
+                f"Shared payment token callback could not be verified: {e.message}."
+            ) from e
+
+        update_dict = {
+            "secret_encrypted": await WebhookEndpoint.encrypt_secret(
+                endpoint_id, callback.secret
+            ),
+            "secret_generated_at": now,
+        }
+        if endpoint is not None:
+            await repository.update(endpoint, update_dict=update_dict)
+            return
+        try:
+            async with session.begin_nested():
+                await repository.create(
+                    WebhookEndpoint(
+                        id=endpoint_id,
+                        format=WebhookFormat.mcp,
+                        events=[event],
+                        url=url,
+                        organization=organization,
+                        **update_dict,
+                    ),
+                    flush=True,
+                )
+        except IntegrityError:
+            # A concurrent token registered this URL first: go through its endpoint.
+            await self.subscribe_shared_payment_token_callback(
+                session, organization, shared_metadata
+            )
 
     async def unsubscribe(
         self,

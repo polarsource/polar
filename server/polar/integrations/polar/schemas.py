@@ -8,11 +8,12 @@ from pydantic import MISSING, AfterValidator, Discriminator, EmailStr, Field, Ta
 from polar.kit.address import AddressInput
 from polar.kit.http import get_safe_return_url
 from polar.kit.schemas import Schema
-from polar.kit.versioning import Omissible
+from polar.kit.versioning import Omissible, Version
 from polar.v2026_04.outputs import (
     PaymentMethodCard,
     ProductPriceFixed,
 )
+from polar.version import V2027_01
 
 if TYPE_CHECKING:
     from polar.v2026_04.outputs import (
@@ -461,6 +462,7 @@ class OrganizationPaymentMethodCardMetadata(Schema):
     last4: str
     exp_month: int
     exp_year: int
+    wallet: Annotated[str | None, Version(starting_from=V2027_01)]
 
 
 class OrganizationPaymentMethodCard(Schema):
@@ -567,6 +569,7 @@ def organization_payment_method_from_sdk(
                 last4=metadata.last4,
                 exp_month=metadata.exp_month,
                 exp_year=metadata.exp_year,
+                wallet=metadata.wallet,
             ),
         )
     return OrganizationPaymentMethodGeneric(

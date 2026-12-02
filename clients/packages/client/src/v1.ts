@@ -14656,6 +14656,13 @@ export interface components {
        * @example 4242
        */
       last4: string
+      /**
+       * Wallet
+       * @description The digital wallet the card was paid through, if any, e.g. Apple Pay or Google Pay.
+       * @example apple_pay
+       * @example google_pay
+       */
+      wallet: string | null
     }
     /** CaseAlreadyExistsError */
     CaseAlreadyExistsError: {
@@ -34358,6 +34365,8 @@ export interface components {
       exp_month: number
       /** Exp Year */
       exp_year: number
+      /** Wallet */
+      wallet: string | null
     }
     /** OrganizationPaymentMethodGeneric */
     OrganizationPaymentMethodGeneric: {

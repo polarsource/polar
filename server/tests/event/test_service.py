@@ -19,6 +19,7 @@ from polar.event.schemas import (
     EventCreateCustomer,
     EventCreateExternalCustomer,
     EventsIngest,
+    LLMMetadata,
 )
 from polar.event.service import event as event_service
 from polar.event.sorting import EventNamesSortProperty
@@ -1302,6 +1303,45 @@ class TestIngest:
 
         events = await get_all_by_organization(session, auth_subject.subject.id)
         assert len(events) == 1
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_llm_cache_and_reasoning_tokens(
+        self,
+        enqueue_events_mock: AsyncMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+    ) -> None:
+        llm_metadata: LLMMetadata = {
+            "vendor": "anthropic",
+            "model": "claude-sonnet-4-5",
+            "prompt": None,
+            "response": None,
+            "input_tokens": 9700,
+            "uncached_input_tokens": 200,
+            "cache_read_input_tokens": 8000,
+            "cache_write_input_tokens": 1500,
+            "cache_write_1h_input_tokens": 1000,
+            "cached_input_tokens": 8000,
+            "output_tokens": 400,
+            "reasoning_output_tokens": 150,
+            "total_tokens": 10100,
+        }
+        ingest = EventsIngest(
+            events=[
+                EventCreateExternalCustomer(
+                    name="test",
+                    external_customer_id="test",
+                    metadata={"_llm": llm_metadata},
+                )
+            ]
+        )
+
+        await event_service.ingest(session, auth_subject, ingest)
+        await event_service.move_staged_events(session, 1000)
+
+        events = await get_all_by_organization(session, auth_subject.subject.id)
+        assert len(events) == 1
+        assert events[0].user_metadata["_llm"] == llm_metadata
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_event_type_lookup(

@@ -24,6 +24,13 @@ export PATH="$HOME/.local/bin:$PATH:/usr/local/bin"
 FAILURES=()
 NOTES=()
 
+# The environment's setup script installs Node; this catches it drifting from .nvmrc.
+NODE_WANTED="v$(tr -d '[:space:]v' < "$ROOT/.nvmrc" 2>/dev/null)"
+NODE_ACTIVE="$(node --version 2>/dev/null)"
+if [ "$NODE_ACTIVE" != "$NODE_WANTED" ]; then
+  NOTES+=("Node is ${NODE_ACTIVE:-missing} but .nvmrc pins $NODE_WANTED. Update NODE_VERSION in the cloud environment's setup script.")
+fi
+
 step() {
   local name="$1" start rc=0
   shift

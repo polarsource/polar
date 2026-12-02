@@ -131,7 +131,11 @@ def _event_bucket_value(
     value: ColumnElement[bool],
     identity: ColumnElement[bool],
 ) -> ScalarSelect[bool]:
-    """Read from the first generation still open at the time of ingestion."""
+    """Read from the first generation still open at the time of ingestion.
+
+    Ownership is inferred from `ingested_at` against `sealed_at`, not recorded. An
+    event ingested before a seal but rolled up after it is read from the sealed
+    generation while its count is in the next one, so no unique count includes it."""
     return (
         select(value)
         .where(
@@ -1247,6 +1251,9 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                     selected,
                     _is_customer(ReducerBucket, customer_id, external_id),
                 )
+                # Same distinct count as legacy `_get_metered_line_item_by_meter`.
+                # Legacy reads the events linked to pending billing entries; this reads
+                # the events timestamped within the selected buckets' time ranges.
                 observations.append(
                     select(
                         ranges.c.group_id,

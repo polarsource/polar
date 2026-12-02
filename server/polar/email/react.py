@@ -2,6 +2,7 @@ import re
 from typing import TYPE_CHECKING
 
 import anyio
+import anyio.abc
 
 from polar.config import settings
 
@@ -19,18 +20,39 @@ def _transform_avatar_urls_for_email(props_json: str) -> str:
 
 
 async def render_from_json(template: str, props_json: str) -> str:
-    process = await anyio.run_process(
-        [settings.EMAIL_RENDERER_BINARY_PATH, template],
-        input=props_json.encode("utf-8"),
-        check=False,
-    )
-    if process.returncode != 0:
+    async with await anyio.open_process(
+        [settings.EMAIL_RENDERER_BINARY_PATH, template]
+    ) as process:
+        assert process.stdin is not None
+        assert process.stdout is not None
         assert process.stderr is not None
-        raise Exception(
-            f"Error in react-email process: {process.stderr.decode('utf-8')}"
-        )
-    assert process.stdout is not None
-    return process.stdout.decode("utf-8")
+        stdin = process.stdin
+        stdout = bytearray()
+        stderr = bytearray()
+
+        async def _feed() -> None:
+            try:
+                await stdin.send(props_json.encode("utf-8"))
+            except anyio.BrokenResourceError, BrokenPipeError, ConnectionResetError:
+                pass
+            finally:
+                await stdin.aclose()
+
+        async def _drain(
+            stream: anyio.abc.ByteReceiveStream, buffer: bytearray
+        ) -> None:
+            async for chunk in stream:
+                buffer.extend(chunk)
+
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(_feed)
+            tg.start_soon(_drain, process.stdout, stdout)
+            tg.start_soon(_drain, process.stderr, stderr)
+        returncode = await process.wait()
+
+    if returncode != 0:
+        raise Exception(f"Error in react-email process: {stderr.decode('utf-8')}")
+    return stdout.decode("utf-8")
 
 
 def serialize_email_props(email: "Email") -> str:

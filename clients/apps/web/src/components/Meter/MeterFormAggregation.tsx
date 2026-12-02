@@ -1,6 +1,5 @@
 'use client'
 
-import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { enums, schemas } from '@polar-sh/client'
 import {
   Select,
@@ -18,7 +17,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import { useFormContext, useWatch } from 'react-hook-form'
+import { useFormContext, useFormState, useWatch } from 'react-hook-form'
 
 type AggregationFunction =
   | (typeof enums.countAggregationFuncValues)[number]
@@ -34,22 +33,21 @@ const AGGREGATION_LABELS: Record<AggregationFunction, string> = {
   unique: 'Unique',
 }
 
-const ALL_AGGREGATION_FUNCTIONS: AggregationFunction[] = [
+const AGGREGATION_FUNCTIONS: AggregationFunction[] = [
   'count',
   'sum',
   'avg',
   'min',
   'max',
-  'unique',
 ]
 
 const MeterFormAggregation = () => {
   const { control } = useFormContext<schemas['MeterCreate']>()
-  const organization = useDashboardOrganization()
-  const aggregationFunctions = organization.feature_settings
-    ?.reducer_billing_enabled
-    ? ALL_AGGREGATION_FUNCTIONS.filter((fn) => fn !== 'unique')
-    : ALL_AGGREGATION_FUNCTIONS
+  const { defaultValues } = useFormState({ control })
+  const aggregationFunctions: AggregationFunction[] =
+    defaultValues?.aggregation?.func === 'unique'
+      ? [...AGGREGATION_FUNCTIONS, 'unique']
+      : AGGREGATION_FUNCTIONS
   const func = useWatch({ control, name: 'aggregation.func' })
   const needsProperty = func && func !== 'count'
 

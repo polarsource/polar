@@ -28,6 +28,10 @@ from polar.meter.aggregation import (
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.meter.schemas import MeterCreate, MeterUpdate
+from polar.meter.service import (
+    UNIQUE_AGGREGATION_DEPRECATED_MESSAGE,
+    UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE,
+)
 from polar.meter.service import meter as meter_service
 from polar.meter.unit import MeterUnit
 from polar.models import (
@@ -263,15 +267,16 @@ class TestCreate:
             aggregation=UniqueAggregation(property="user_id"),
         )
 
-        if not reducer_billing:
-            meter = await meter_service.create(session, meter_create, auth_subject)
-            assert meter.aggregation == meter_create.aggregation
-            return
-
         with pytest.raises(PolarRequestValidationError) as e:
             await meter_service.create(session, meter_create, auth_subject)
 
-        assert e.value.errors()[0]["loc"] == ("body", "aggregation")
+        error = e.value.errors()[0]
+        assert error["loc"] == ("body", "aggregation")
+        assert error["msg"] == (
+            UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE
+            if reducer_billing
+            else UNIQUE_AGGREGATION_DEPRECATED_MESSAGE
+        )
 
 
 @pytest.mark.anyio
@@ -590,17 +595,44 @@ class TestUpdate:
             aggregation=UniqueAggregation(property="user_id")
         )
 
-        if not reducer_billing:
-            meter = await meter_service.update(
-                session, meter, meter_update, auth_subject
-            )
-            assert meter.aggregation == meter_update.aggregation
-            return
-
         with pytest.raises(PolarRequestValidationError) as e:
             await meter_service.update(session, meter, meter_update, auth_subject)
 
-        assert e.value.errors()[0]["loc"] == ("body", "aggregation")
+        error = e.value.errors()[0]
+        assert error["loc"] == ("body", "aggregation")
+        assert error["msg"] == (
+            UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE
+            if reducer_billing
+            else UNIQUE_AGGREGATION_DEPRECATED_MESSAGE
+        )
+
+    @pytest.mark.auth
+    async def test_existing_unique_aggregation_meter(
+        self,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+
+        meter = await meter_service.update(
+            session,
+            meter,
+            MeterUpdate(  # pyright: ignore
+                name="Renamed",
+                aggregation=UniqueAggregation(property="account_id"),
+            ),
+            auth_subject,
+        )
+
+        assert meter.name == "Renamed"
+        assert meter.aggregation == UniqueAggregation(property="account_id")
 
     @pytest.mark.parametrize("reducer_billing", [True, False])
     @pytest.mark.auth

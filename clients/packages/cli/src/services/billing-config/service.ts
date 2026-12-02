@@ -95,6 +95,7 @@ export class BillingConfig extends Context.Service<
     publish: (
       organization: ActiveOrganization,
       draft: Catalog,
+      name?: string,
     ) => Effect.Effect<Catalog, AuthError | BillingConfigError>
     disable: (
       organization: ActiveOrganization,

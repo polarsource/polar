@@ -1017,10 +1017,12 @@ class CatalogService:
         auth_subject: AuthSubject[User | Organization | Agent],
         organization: Organization,
         draft: Catalog,
+        *,
+        name: str | None = None,
     ) -> Catalog:
-        """Make the draft live: its new rows become current, the live rows it
-        replaces or leaves out stop being current, and checkout links follow
-        the new product rows. Its new meters start matching events, and the
+        """Make the draft live, named `name` when given: its new rows become
+        current, the live rows it replaces or leaves out stop being current,
+        and checkout links follow the new product rows. Its new meters start matching events, and the
         organization takes the settings it changes.
 
         Publishing needs the `catalogs:write` scope, so a token that can edit
@@ -1123,7 +1125,8 @@ class CatalogService:
                 "status": CatalogStatus.live,
                 "published_at": utc_now(),
                 "settings": _settings(organization),
-                "name": draft.name
+                "name": name
+                or draft.name
                 or await self.get_default_name(session, organization),
             },
             flush=True,

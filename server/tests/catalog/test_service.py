@@ -328,6 +328,30 @@ class TestPublishDraft:
 
         send_mock.assert_not_called()
 
+    @pytest.mark.auth(
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.products_write, Scope.catalogs_write},
+        )
+    )
+    async def test_name_replaces_draft_name(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
+    ) -> None:
+        _, _, draft, _ = catalogs
+        draft.name = "Spring launch"
+        await save_fixture(draft)
+
+        published = await catalog_service.publish_draft(
+            session, auth_subject, organization, draft, name="BFCM"
+        )
+
+        assert published.name == "BFCM"
+
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_currency_missing_on_product(
         self,

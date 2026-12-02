@@ -4,7 +4,7 @@ import { lazy, Suspense, useId, useState } from 'react'
 const Markdown = lazy(() => import('markdown-to-jsx/react'))
 
 const MARKDOWN_SYNTAX =
-  /[\n*_`~#>[\]<|!\\&]|https?:\/\/|www\.|^\s*(?:[-+]|\d+[.)])\s/
+  /[\n*_`~#>[\]<|!\\&=]|https?:\/\/|www\.|^\s*(?:[-+]|\d+[.)])\s|^\s*-{3,}\s*$/
 
 export const hasMarkdownSyntax = (content: string) =>
   MARKDOWN_SYNTAX.test(content)

@@ -36,9 +36,9 @@ infra stays running so other worktrees are unaffected:
 dev docker cleanup -f
 ```
 
-**Wipe everything shared** — this destroys postgres data, MinIO objects,
-Tinybird events, and prometheus/grafana state for host development and
-**every** worktree:
+**Wipe shared data and reset this worktree** — this removes this worktree's app
+volumes and the infrastructure volumes shared by host development and every
+worktree:
 ```bash
 dev docker cleanup --all -f
 ```

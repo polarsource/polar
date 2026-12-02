@@ -35,6 +35,7 @@ uv sync  # Installs Locust and dependencies
 
 ```bash
 # 1. Start local services from the workspace root (if testing locally)
+cd "$(git rev-parse --show-toplevel)"
 ./dev/setup-environment
 docker compose up -d
 cd server

@@ -77,7 +77,7 @@ services:
   prometheus:
     image: prom/prometheus:v3.7.3
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
@@ -93,15 +93,24 @@ services:
   grafana:
     image: grafana/grafana:12.3.0
     ports:
-      - "${GRAFANA_PORT:-3001}:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     environment:
       - GF_SECURITY_ADMIN_USER=polar
-      - GF_SECURITY_ADMIN_PASSWORD=polar
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-}
       - GF_USERS_ALLOW_SIGN_UP=false
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        printenv GF_SECURITY_ADMIN_PASSWORD | grep -q . || {
+          echo 'Run ./dev/setup-environment to configure Grafana' >&2
+          exit 1
+        }
+        exec /run.sh
     depends_on:
       - prometheus
     profiles:

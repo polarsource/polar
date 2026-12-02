@@ -65,7 +65,7 @@ the correct ports (it's gitignored, so regenerate after `set-instance`).
 | Shell into a service | `dev docker shell <service>` |
 | One-off command in a service | `dev docker exec <service> <cmd>` |
 | Reset this instance | `dev docker cleanup -f` |
-| Wipe host and all worktree data | `dev docker cleanup --all -f` |
+| Wipe shared infrastructure data and this worktree's app volumes | `dev docker cleanup --all -f` |
 | List every instance | `dev docker list` |
 | With monitoring | `dev docker up --monitoring -d` |
 

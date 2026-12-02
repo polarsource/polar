@@ -32,6 +32,7 @@ const nextConfig = {
   experimental: {
     useTypeScriptCli: false,
     optimizePackageImports: ['@polar-sh/orbit/icons'],
+    globalNotFound: true,
   },
   transpilePackages: ['shiki', '@polar-sh/checkout', '@polar-sh/orbit'],
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],

@@ -1,6 +1,7 @@
+import hashlib
 from collections.abc import Mapping
 from datetime import timedelta
-from enum import StrEnum
+from uuid import UUID
 
 import stripe as stripe_lib
 import structlog
@@ -9,9 +10,12 @@ from polar.config import settings
 from polar.exceptions import PolarTaskError
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.models import Payment
+from polar.models import Order, Payment, PaymentRetryAlertDecision
 from polar.models.order import OrderStatus
 from polar.models.payment import PaymentStatus, PaymentTrigger
+from polar.models.payment_retry_alert_decision import (
+    PaymentRetryAlertSkipReason as SkipReason,
+)
 from polar.order.repository import OrderRepository
 from polar.order.service import PaymentAlreadyInProgress, PaymentFailed
 from polar.order.service import order as order_service
@@ -20,6 +24,7 @@ from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncSession
 from polar.worker import enqueue_job
 
+from .repository import PaymentRetryAlertDecisionRepository
 from .types import RETRY_NOW_NOTIFICATION_TYPE, PaymentRetryAlert, RetryOutcome
 
 log: Logger = structlog.get_logger()
@@ -51,14 +56,10 @@ class DeclinedPaymentNotFound(PaymentRetryAlertError):
         )
 
 
-class SkipReason(StrEnum):
-    not_in_dunning = "not_in_dunning"
-    subscription_ended = "subscription_ended"
-    payment_in_progress = "payment_in_progress"
-    max_attempts_reached = "max_attempts_reached"
-    non_recoverable_decline = "non_recoverable_decline"
-    payment_method_changed = "payment_method_changed"
-    not_charged = "not_charged"
+def _is_in_holdout(order_id: UUID) -> bool:
+    # Hashing the order ID keeps every alert of an order in the same group.
+    bucket = int.from_bytes(hashlib.sha256(order_id.bytes).digest()[:8]) / 2**64
+    return bucket < settings.PAYMENT_RETRY_ALERT_HOLDOUT_RATE
 
 
 def _is_same_network_transaction(
@@ -84,7 +85,23 @@ class PaymentRetryAlertService:
         if alert["notification_type"] != RETRY_NOW_NOTIFICATION_TYPE:
             return
 
-        skip_reason = await self._retry_declined_payment(session, alert)
+        decision_repository = PaymentRetryAlertDecisionRepository.from_session(session)
+        if await decision_repository.get_by_alert_id(alert["id"]) is not None:
+            return
+
+        declined_payment = await self._match_declined_payment(session, alert)
+        order = await self._get_order(session, declined_payment)
+        skip_reason = await self._retry_declined_payment(
+            session, alert, declined_payment, order
+        )
+        await decision_repository.create(
+            PaymentRetryAlertDecision(
+                alert_id=alert["id"],
+                skip_reason=skip_reason,
+                declined_payment=declined_payment,
+                order=order,
+            )
+        )
         if skip_reason is None:
             return
 
@@ -119,18 +136,24 @@ class PaymentRetryAlertService:
             "payment_retry_alert.report_outcome", alert_id=alert_id, outcome=outcome
         )
 
-    async def _retry_declined_payment(
-        self, session: AsyncSession, alert: PaymentRetryAlert
-    ) -> SkipReason | None:
-        declined_payment = await self._match_declined_payment(session, alert)
+    async def _get_order(
+        self, session: AsyncSession, declined_payment: Payment
+    ) -> Order | None:
         if declined_payment.order_id is None:
-            return SkipReason.not_in_dunning
-
+            return None
         order_repository = OrderRepository.from_session(session)
-        order = await order_repository.get_by_id(
+        return await order_repository.get_by_id(
             declined_payment.order_id,
             options=order_repository.get_eager_options(),
         )
+
+    async def _retry_declined_payment(
+        self,
+        session: AsyncSession,
+        alert: PaymentRetryAlert,
+        declined_payment: Payment,
+        order: Order | None,
+    ) -> SkipReason | None:
         if (
             order is None
             or order.status != OrderStatus.pending
@@ -165,6 +188,12 @@ class PaymentRetryAlertService:
             or payment_method.fingerprint != declined_fingerprint
         ):
             return SkipReason.payment_method_changed
+
+        # Checked after every eligibility check, so both groups hold only orders
+        # we would have retried. Compare them as assigned: a retry can still end
+        # as payment_in_progress or not_charged.
+        if _is_in_holdout(order.id):
+            return SkipReason.holdout
 
         log.info(
             "Retrying payment from payment retry alert",

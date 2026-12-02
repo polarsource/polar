@@ -53,42 +53,29 @@ reap() {
   fi
 }
 
-# The image puts Node 22 first on PATH. Install the exact .nvmrc version, falling back
-# to the image's Node 24 when the download fails.
+# The image puts Node 22 first on PATH; ~/.local/bin comes before it. The environment's
+# setup script normally installs this already; this repairs drift from .nvmrc.
 NODE_VERSION=$(tr -d '[:space:]v' < "$ROOT/.nvmrc" 2>/dev/null)
 ensure_node() {
-  local dir="$HOME/.local/share/polar-node/v$NODE_VERSION" arch tarball
+  local dir="$HOME/.local/share/polar-node/v$NODE_VERSION" arch tarball bin
+  [ -n "$NODE_VERSION" ] || return 1
   if [ ! -x "$dir/bin/node" ]; then
-    case "$(uname -m)" in
-      x86_64) arch=x64 ;;
-      aarch64) arch=arm64 ;;
-      *) arch= ;;
-    esac
+    case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) return 1 ;; esac
     tarball="node-v$NODE_VERSION-linux-$arch.tar.xz"
-    if [ -n "$NODE_VERSION" ] && [ -n "$arch" ] && (
+    (
       set -e
       tmp=$(mktemp -d)
       trap 'rm -rf "$tmp"' EXIT
-      cd "$tmp"
-      curl -fsSLO "https://nodejs.org/dist/v$NODE_VERSION/$tarball"
+      curl -fsSL -o "$tmp/$tarball" "https://nodejs.org/dist/v$NODE_VERSION/$tarball"
       curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" |
-        grep " $tarball\$" | sha256sum -c -
+        grep " $tarball\$" | (cd "$tmp" && sha256sum -c -)
       mkdir -p "$dir"
-      tar -xJf "$tarball" -C "$dir" --strip-components=1
-    ); then
-      :
-    else
-      rm -rf "$dir"
-      [ -x /opt/node24/bin/node ] || return 1
-      echo "Node $NODE_VERSION download failed; using /opt/node24"
-      dir=/opt/node24
-    fi
+      tar -xJf "$tmp/$tarball" -C "$dir" --strip-components=1
+    ) || { rm -rf "$dir"; return 1; }
   fi
-  export PATH="$dir/bin:$PATH"
-  if [ -n "${CLAUDE_ENV_FILE:-}" ] &&
-    ! grep -qF "$dir/bin" "$CLAUDE_ENV_FILE" 2>/dev/null; then
-    echo "export PATH=\"$dir/bin:\$PATH\"" >> "$CLAUDE_ENV_FILE"
-  fi
+  mkdir -p "$HOME/.local/bin"
+  for bin in node npm npx corepack; do ln -sf "$dir/bin/$bin" "$HOME/.local/bin/$bin"; done
+  hash -r
   node --version
 }
 # Must precede the pnpm install, which runs on whichever node is first on PATH.

@@ -31,6 +31,7 @@ Polar supports the [auth.md](https://workos.com/auth-md) specification from Work
 - **Webhooks**: get notified about orders, subscriptions, customers and other events. See [webhook events](https://polar.sh/docs/integrate/webhooks/events).
 - **MCP server**: connect Claude, Cursor, ChatGPT or another agent to Polar over OAuth to manage products, customers, subscriptions and orders. See [MCP](https://polar.sh/docs/integrate/mcp).
 - **CLI**: forward webhooks to your machine, trigger sample events, and set up coding agents to build with Polar. See the [Polar CLI](https://polar.sh/docs/integrate/cli/introduction).
+- **Agent skills**: step-by-step instructions for coding agents to set up Polar, add checkout and webhooks, manage the catalog as code, test and migrate. Install them with \`polar agent setup\`, or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
 
 ## Pricing
 

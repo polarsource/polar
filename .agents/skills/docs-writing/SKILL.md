@@ -213,7 +213,7 @@ CLI only: `polar webhook listen|trigger`, `polar auth token`, `polar agent setup
 
 The SDKs are generated. Check method names, parameters and result fields before publishing:
 
-- Python: `sdk/python/polar/v{version}/services/` for methods, `inputs.py` / `outputs.py` for
+- Python: `sdk/python/src/polar/v{version}/services/` for methods, `inputs.py` / `outputs.py` for
   fields, `webhooks.py` for payloads.
 - TypeScript: `sdk/typescript/src/{version}/`.
 - HTTP paths, methods and operation names: `docs/openapi/{version}.openapi.json`.

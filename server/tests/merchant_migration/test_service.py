@@ -2428,6 +2428,8 @@ class TestImportCatalog:
             discount.code
             for discount in await _imported_discounts(session, organization)
         ] == ["LAUNCH"]
+        results = {result.entity: result for result in report.results}
+        assert results[PrecheckEntity.customers].imported == 0
         assert await _products(session, organization) == []
 
     @pytest.mark.auth

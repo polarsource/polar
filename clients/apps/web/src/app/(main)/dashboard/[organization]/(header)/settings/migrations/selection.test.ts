@@ -61,4 +61,8 @@ describe('continuePayload', () => {
   it('sends no selection when there are no subscriptions, so discounts still import', () => {
     expect(continuePayload(0)).toEqual({})
   })
+
+  it('sends an empty selection when the count is unknown', () => {
+    expect(continuePayload(undefined)).toEqual({ recordIds: [] })
+  })
 })

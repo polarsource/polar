@@ -69,6 +69,7 @@ export function ReviewTable({ migrationId }: { migrationId: string }) {
     paymentMethods,
     isLoading: countsLoading,
     isError: countsError,
+    refetch: refetchSummary,
   } = useRecordSummary(migrationId, pollMs)
   const importCatalog = useImportMerchantMigrationCatalog(migrationId)
   const rerunPrecheck = useRunMerchantMigrationPrecheck(migrationId)
@@ -189,11 +190,15 @@ export function ReviewTable({ migrationId }: { migrationId: string }) {
           },
         })
       }}
-      onContinue={() => {
+      onContinue={async () => {
         rerunPrecheck.reset()
-        // The summary this button was picked from can be stale, so this
-        // never prepares subscriptions the merchant didn't pick.
-        importCatalog.mutate(continuePayload(counts.subscriptions.total))
+        // The summary this button was picked from can be stale, so count the
+        // subscriptions again before deciding what to send.
+        const { data } = await refetchSummary()
+        const total = data?.entities.find(
+          (entry) => entry.entity === 'subscriptions',
+        )?.total
+        importCatalog.mutate(continuePayload(total))
       }}
       importing={importCatalog.isPending || importingOperation}
       importError={importError}

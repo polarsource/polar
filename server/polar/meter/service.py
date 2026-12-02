@@ -492,12 +492,13 @@ class MeterService:
     async def _assert_aggregation_supported(
         self, session: AsyncSession, meter: Meter
     ) -> None:
-        if (
-            meter.aggregation.func == AggregationFunction.unique
-            and await OrganizationRepository.from_session(session).get_ids_with_feature(
-                {meter.organization_id}, "reducer_billing_enabled"
-            )
-        ):
+        if meter.aggregation.func != AggregationFunction.unique:
+            return
+        organization = await OrganizationRepository.from_session(session).get_by_id(
+            meter.organization_id, include_blocked=True
+        )
+        assert organization is not None
+        if not organization.supports_unique_meters:
             raise UniqueAggregationUnsupported()
 
     async def unarchive(self, session: AsyncSession, meter: Meter) -> Meter:

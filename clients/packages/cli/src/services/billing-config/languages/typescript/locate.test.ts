@@ -118,21 +118,21 @@ describe('locateInScript', () => {
 
   test('tells repeated external ids apart by their position', () => {
     const repeated = [
-      'export default defineConfig({',
-      '  meters: ({ meter }) => ([',
-      "    ['calls', meter('A').count()],",
-      "    ['calls', meter('B').count()],",
-      '  ]),',
-      '})',
+      'export default {',
+      '  meters: [',
+      "    { external_id: 'calls', name: 'A' },",
+      "    { external_id: 'calls', name: 'B' },",
+      '  ],',
+      '}',
     ].join('\n')
     const input = {
       meters: [{ external_id: 'calls' }, { external_id: 'calls' }],
     }
     expect(
       locateInScript(repeated, input, ['meters', 1, 'external_id'], 'calls'),
-    ).toEqual({ line: 4, column: 6, length: 7 })
+    ).toEqual({ line: 4, column: 20, length: 7 })
     expect(locateInScript(repeated, input, ['meters', 0, 'name'], 'A')).toEqual(
-      { line: 3, column: 21, length: 3 },
+      { line: 3, column: 35, length: 3 },
     )
   })
 

@@ -99,11 +99,10 @@ const cases: [string, PolarConfig][] = [
       ],
     },
   ],
-  ['duplicate IDs', { meters: [meter, { ...meter, name: 'Other meter' }] }],
   [
-    'numeric ID ordering',
+    'integer-like IDs',
     {
-      meters: ['10', '2', '0'].map((external_id) => ({
+      meters: ['0', '2', '10'].map((external_id) => ({
         ...meter,
         external_id,
       })),
@@ -143,17 +142,6 @@ const cases: [string, PolarConfig][] = [
     },
   ],
   ['empty benefits', { meters: [], benefits: [] }],
-  [
-    'duplicate benefit IDs',
-    {
-      meters: [],
-      benefits: ['First', 'Second'].map((description) => ({
-        external_id: 'flag',
-        type: 'feature_flag' as const,
-        description,
-      })),
-    },
-  ],
   [
     'products with every price type',
     api
@@ -675,6 +663,25 @@ test('rejects rates with more digits than whole amounts can hold', async () => {
       }),
     ),
   ).rejects.toThrow('too many digits')
+})
+
+test.each([
+  ['meters', { meters: [meter, { ...meter, name: 'Other meter' }] }],
+  [
+    'benefits',
+    {
+      meters: [],
+      benefits: ['First', 'Second'].map((description) => ({
+        external_id: 'tokens',
+        type: 'feature_flag' as const,
+        description,
+      })),
+    },
+  ],
+])('rejects %s with a duplicate key', async (section, config) => {
+  await expect(Effect.runPromise(generateConfig(config))).rejects.toThrow(
+    `Cannot write ${section} with the duplicate key "tokens".`,
+  )
 })
 
 test('rejects invalid input before generating code', async () => {

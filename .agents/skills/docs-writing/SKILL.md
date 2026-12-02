@@ -179,7 +179,7 @@ the API, SDK or dashboard only:
   (dashboard only).
 
 CLI only: `polar webhook listen|trigger`, `polar auth token`, `polar agent setup`, `polar config`
-(see `docs/integrate/cli/config.mdx`). MCP only (API
+(see `docs/integrate/cli/reference/config.mdx`). MCP only (API
 `2027-01`): `benefit_grants_create|update|revoke`, `customer_meters_reverse_credit`,
 `organizations_list_embed_hosts|add_embed_hosts|remove_embed_host`.
 

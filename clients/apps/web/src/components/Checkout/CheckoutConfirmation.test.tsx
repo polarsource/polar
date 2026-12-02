@@ -59,6 +59,24 @@ describe('CheckoutConfirmation', () => {
     ).toBeInTheDocument()
   })
 
+  it('sends the buyer to the paying app when a shared payment token needs authentication', () => {
+    renderConfirmation({
+      checkout: {
+        status: 'confirmed',
+        payment_processor_metadata: {
+          intent_status: 'requires_action',
+          intent_client_secret: 'pi_test_secret',
+          intent_next_action_type: 'shared_payment_token_action',
+        },
+      },
+    })
+
+    expect(
+      screen.getByText('Complete authentication in the app you used to pay.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Confirm payment')).not.toBeInTheDocument()
+  })
+
   it('lists benefits as they are granted', async () => {
     const { api } = renderConfirmation({
       checkout: {

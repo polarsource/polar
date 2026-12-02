@@ -745,6 +745,72 @@ class OrganizationService:
         if organization.email != previous_email:
             await organization_email_service.track_change(session, organization)
 
+        await self._sync_payment_method_domains(
+            session, organization, previous_embed_hosts
+        )
+
+        if organization.website != previous_website:
+            enqueue_job(
+                "organization.sync_payout_account_website",
+                organization_id=organization.id,
+            )
+
+        if sso_newly_enforced:
+            await oauth2_token_service.revoke_for_sso_enforcement(
+                session, organization.id
+            )
+
+        await self._after_update(session, organization)
+        return organization
+
+    async def add_embed_hosts(
+        self, session: AsyncSession, organization: Organization, hosts: Sequence[str]
+    ) -> Organization:
+        await session.refresh(organization, with_for_update=True)
+        return await self._set_embed_hosts(
+            session,
+            organization,
+            [
+                *organization.embed_hosts,
+                *(host for host in hosts if host not in organization.embed_hosts),
+            ],
+        )
+
+    async def remove_embed_host(
+        self, session: AsyncSession, organization: Organization, host: str
+    ) -> Organization:
+        await session.refresh(organization, with_for_update=True)
+        return await self._set_embed_hosts(
+            session,
+            organization,
+            [entry for entry in organization.embed_hosts if entry != host],
+        )
+
+    async def _set_embed_hosts(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        embed_hosts: Sequence[str],
+    ) -> Organization:
+        previous_embed_hosts = organization.embed_hosts
+        if embed_hosts == previous_embed_hosts:
+            return organization
+        repository = OrganizationRepository.from_session(session)
+        organization = await repository.update(
+            organization, update_dict={"embed_hosts": embed_hosts}
+        )
+        await self._sync_payment_method_domains(
+            session, organization, previous_embed_hosts
+        )
+        await self._after_update(session, organization)
+        return organization
+
+    async def _sync_payment_method_domains(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        previous_embed_hosts: Sequence[str],
+    ) -> None:
         new_embed_hosts = [
             host
             for host in organization.embed_hosts
@@ -764,20 +830,6 @@ class OrganizationService:
             await organization_domain_service.unregister_payment_method_domains(
                 session, organization, removed_embed_hosts
             )
-
-        if organization.website != previous_website:
-            enqueue_job(
-                "organization.sync_payout_account_website",
-                organization_id=organization.id,
-            )
-
-        if sso_newly_enforced:
-            await oauth2_token_service.revoke_for_sso_enforcement(
-                session, organization.id
-            )
-
-        await self._after_update(session, organization)
-        return organization
 
     async def submit_for_review(
         self, session: AsyncSession, organization: Organization

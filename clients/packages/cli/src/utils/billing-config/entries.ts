@@ -250,13 +250,11 @@ const parts = (
   ).length
   const removed = count(entries, 'removed') - deprecated
   return [
-    ...first.map(
-      (action): Part => [
-        count(entries, action),
-        labels[action],
-        COLORS[action],
-      ],
-    ),
+    ...first.map((action): Part => [
+      count(entries, action),
+      labels[action],
+      COLORS[action],
+    ]),
     ...(deprecated > 0
       ? [[deprecated, labels.deprecated, COLORS.removed] as const]
       : []),

@@ -243,6 +243,8 @@ export default {
       failedDescription: 'Probeer het opnieuw of neem contact op met support.',
       successTitle: 'Bedankt voor je bestelling!',
       successDescription: 'Je hebt nu toegang tot {product}.',
+      completeInPayingApp:
+        'Voltooi de verificatie in de app die je voor de betaling hebt gebruikt.',
     },
     loading: {
       processingOrder: 'Bestelling verwerken...',

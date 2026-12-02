@@ -2,7 +2,7 @@ import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import cast
+from typing import Any, cast
 from unittest.mock import ANY, AsyncMock, MagicMock, call
 
 import pytest
@@ -36,7 +36,10 @@ from polar.enums import (
 )
 from polar.event.system import SystemEvent
 from polar.exceptions import PolarRequestValidationError
-from polar.integrations.stripe.service import StripeService
+from polar.integrations.stripe.service import (
+    STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
+    StripeService,
+)
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.address import (
     Address,
@@ -81,6 +84,7 @@ from polar.models.merchant_migration_record import MerchantMigrationCutoverStatu
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.models.organization import Organization, OrganizationStatus
 from polar.models.payment import PaymentStatus, PaymentTrigger
+from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.product import ProductBillingType
 from polar.models.refund import RefundStatus
 from polar.models.subscription import SubscriptionStatus
@@ -4217,6 +4221,30 @@ class TestHandlePayment:
         assert result is order
         assert result.status == OrderStatus.paid
 
+    async def test_drops_next_action_type(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+        order.payment_processor_metadata = {
+            "intent_id": "pi_123",
+            "intent_next_action_type": "shared_payment_token_action",
+        }
+        await save_fixture(order)
+
+        result = await order_service.handle_payment(session, order, None)
+
+        assert result.status == OrderStatus.paid
+        assert result.payment_processor_metadata == {"intent_id": "pi_123"}
+
     async def test_sends_confirmation_email_once_on_paid_transition(
         self,
         enqueue_job_mock: MagicMock,
@@ -6506,6 +6534,210 @@ class TestTriggerPayment:
 
         delete_mock.assert_not_called()
 
+    async def test_shared_payment_token(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+
+        await order_service.trigger_payment(session, order, payment_method)
+
+        stripe_service_mock.create_payment_intent.assert_not_called()
+        create_mock = (
+            stripe_service_mock.create_payment_intent_from_shared_payment_token
+        )
+        create_mock.assert_awaited_once()
+        assert create_mock.call_args.args == ("spt_123",)
+        params = create_mock.call_args.kwargs
+        assert params["off_session"] is True
+        assert params["amount"] == order.due_amount
+        assert params["metadata"][STRIPE_METADATA_SHARED_PAYMENT_TOKEN] == "spt_123"
+        assert "payment_method" not in params
+
+    @pytest.mark.parametrize(
+        "granted_token",
+        [
+            pytest.param(
+                {
+                    "deactivated_at": None,
+                    "usage_limits": {"max_amount": 1},
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                id="over budget",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": 1796118612,
+                    "deactivated_reason": "expired",
+                    "usage_limits": {"max_amount": 1_000_000},
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                id="expired",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": 1796118616,
+                    "deactivated_reason": "revoked",
+                    "usage_limits": {"max_amount": 1_000_000},
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                id="revoked",
+            ),
+        ],
+    )
+    async def test_shared_payment_token_rejected(
+        self,
+        granted_token: dict[str, Any],
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+        # Stripe sets neither `code` nor `param` on a rejected grant.
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.side_effect = stripe_lib.InvalidRequestError(
+            "The shared payment granted token cannot be used.", param=None
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = (
+            granted_token
+        )
+        delete_mock = mocker.patch(
+            "polar.order.service.payment_method_service.delete", new=AsyncMock()
+        )
+        handle_payment_failure_mock = mocker.patch.object(
+            order_service, "handle_payment_failure", new=AsyncMock()
+        )
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        handle_payment_failure_mock.assert_awaited_once()
+        delete_mock.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("error_message", "expected_exception"),
+        [
+            ("Invalid currency.", stripe_lib.InvalidRequestError),
+            ("The payment failed.", PaymentFailed),
+        ],
+    )
+    async def test_shared_payment_token_usable_grant_is_kept(
+        self,
+        error_message: str,
+        expected_exception: type[Exception],
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.side_effect = stripe_lib.InvalidRequestError(
+            error_message,
+            param=None,
+            json_body={"error": {"message": error_message}},
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "deactivated_at": None,
+            "usage_limits": {"max_amount": 1_000_000},
+            "usage_details": {"amount_captured": {"value": 0}},
+        }
+        delete_mock = mocker.patch(
+            "polar.order.service.payment_method_service.delete", new=AsyncMock()
+        )
+
+        with pytest.raises(expected_exception):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        delete_mock.assert_not_called()
+
+    async def test_shared_payment_token_granted_for_another_interval(
+        self,
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "usage_limits": {
+                "currency": order.currency,
+                "recurring": {
+                    "interval": subscription.recurring_interval,
+                    "interval_count": subscription.recurring_interval_count + 2,
+                },
+            }
+        }
+        handle_payment_failure_mock = mocker.patch.object(
+            order_service, "handle_payment_failure", new=AsyncMock()
+        )
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        handle_payment_failure_mock.assert_awaited_once()
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_awaited()
+
     async def test_due_amount_less_than_50(
         self,
         stripe_service_mock: MagicMock,
@@ -6834,7 +7066,7 @@ class TestHandleOnSessionPayment:
             next_payment_attempt_at=utc_now(),
         )
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "succeeded"
         mock_payment_intent.client_secret = None
@@ -6883,7 +7115,7 @@ class TestHandleOnSessionPayment:
             next_payment_attempt_at=utc_now(),
         )
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "requires_action"
         mock_payment_intent.client_secret = "pi_test_client_secret"
@@ -6930,7 +7162,7 @@ class TestHandleOnSessionPayment:
         )
         await save_fixture(order)
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "requires_payment_method"
         mock_payment_intent.client_secret = None
@@ -7073,7 +7305,7 @@ class TestHandleOnSessionPayment:
             next_payment_attempt_at=utc_now(),
         )
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "succeeded"
         mock_payment_intent.client_secret = None
@@ -8782,6 +9014,38 @@ class TestFinalizeOrder:
                 session, order, payment_method_id=other_payment_method.id
             )
 
+        await session.refresh(order)
+        assert order.status == OrderStatus.draft
+
+    async def test_explicit_shared_payment_token_rejected(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        off_session_organization: Organization,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.draft,
+            invoice_number=None,
+        )
+
+        with pytest.raises(PaymentFailed):
+            await order_service.finalize_order(
+                session, order, payment_method_id=payment_method.id
+            )
+
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_called()
         await session.refresh(order)
         assert order.status == OrderStatus.draft
 

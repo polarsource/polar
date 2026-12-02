@@ -107,12 +107,10 @@ const pick = (
     ],
   }).pipe(
     Effect.orElseSucceed((): ReadonlyArray<Client | SkillScope> => []),
-    Effect.map(
-      (picked): Selection => ({
-        targets: detected.filter((status) => picked.includes(status.client)),
-        scopes: skillScopes.filter((scope) => picked.includes(scope)),
-      }),
-    ),
+    Effect.map((picked): Selection => ({
+      targets: detected.filter((status) => picked.includes(status.client)),
+      scopes: skillScopes.filter((scope) => picked.includes(scope)),
+    })),
   )
 
 const padded = (names: ReadonlyArray<string>) => {

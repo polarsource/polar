@@ -844,6 +844,35 @@ async def test_reports_a_missing_snapshot_and_an_unknown_meter(
 
 
 @pytest.mark.anyio
+async def test_reduces_no_meter_polar_aggregates_by_unique_values(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    configuration: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    configuration["reducers"].append(
+        {
+            **configuration["reducers"][0],
+            "id": "visitors",
+            "meter_ids": ["visitors"],
+            "aggregation": {"func": "unique", "property": "visitor"},
+        }
+    )
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.track(
+            {
+                "name": "visit",
+                "external_id": f"event-{next(_ids)}",
+                "external_customer_id": "alice",
+                "timestamp": TIMESTAMP,
+                "metadata": {"visitor": "bob", "tokens": 1},
+            }
+        )
+        with pytest.raises(UnknownMeterError):
+            await outpost.meter(external_customer_id="alice", meter_id="visitors")
+
+
+@pytest.mark.anyio
 async def test_a_cold_read_waits_for_its_snapshot_as_long_as_snapshot_timeout(
     redis_connection: tuple[str, Redis],
     polar_client: httpx2.AsyncClient,

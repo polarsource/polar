@@ -441,15 +441,11 @@ class Checkout(
         return self.product is not None and self.product.is_recurring
 
     @property
-    def accepts_shared_payment_token(self) -> bool:
-        return self.is_payment_required and not self.should_save_payment_method
-
-    @property
     def ucp(self) -> UCP:
         return UCP(
             version=UCP_VERSION,
             payment_handlers=get_payment_handlers()
-            if self.accepts_shared_payment_token
+            if self.is_payment_required
             else {},
         )
 

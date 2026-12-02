@@ -1,6 +1,6 @@
 import { OpenTelemetry } from '@ai-sdk/otel'
 import { PostHogSpanProcessor } from '@posthog/ai/otel'
-import { BasicTracerProvider } from '@opentelemetry/sdk-trace-base'
+import { TracerProvider } from '@opentelemetry/sdk-trace'
 import { registerTelemetry } from 'ai'
 
 type TelemetryGlobal = typeof globalThis & {
@@ -40,7 +40,7 @@ export function registerAITelemetry() {
     projectToken,
     host: 'https://us.i.posthog.com',
   })
-  const tracerProvider = new BasicTracerProvider({
+  const tracerProvider = new TracerProvider({
     spanProcessors: [processor],
   })
   registerTelemetry(

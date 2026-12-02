@@ -243,6 +243,8 @@ export default {
         'Lütfen tekrar deneyin veya destek ekibiyle iletişime geçin.',
       successTitle: 'Siparişiniz için teşekkürler!',
       successDescription: '{product} erişiminiz artık hazır.',
+      completeInPayingApp:
+        'Ödeme yaptığınız uygulamada kimlik doğrulamasını tamamlayın.',
     },
     loading: {
       processingOrder: 'Sipariş işleniyor...',

@@ -460,6 +460,12 @@ variable "merchant_migration_destination_stripe_account_id" {
   default     = ""
 }
 
+variable "stripe_business_profile_id" {
+  description = "Stripe business profile ID agents mint shared payment tokens for"
+  type        = string
+  default     = ""
+}
+
 variable "private_backoffice_enabled" {
   description = "Provision the private backoffice replica."
   type        = bool

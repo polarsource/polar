@@ -172,14 +172,15 @@ the API, SDK or dashboard only:
 - Creating or updating checkout sessions, and creating customer sessions (portal links).
 - Ingesting or listing events.
 - Creating subscriptions. Creating, finalizing or exporting orders.
-- Updating the organization: every Settings toggle, embed hosts, localization, tax behavior.
+- Updating the organization: every Settings toggle, localization, tax behavior.
 - Uploading files. Validating, activating or deactivating license keys.
 - Disputes (public API only).
 - Balance, payouts, payout accounts, transactions, taxes, members, SSO, domains, migrations
   (dashboard only).
 
 CLI only: `polar webhook listen|trigger`, `polar auth token`, `polar agent setup`. MCP only (API
-`2027-01`): `benefit_grants_create|update|revoke`, `customer_meters_reverse_credit`.
+`2027-01`): `benefit_grants_create|update|revoke`, `customer_meters_reverse_credit`,
+`organizations_list_embed_hosts|add_embed_hosts|remove_embed_host`.
 
 ### API versions and gated features
 

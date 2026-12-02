@@ -45,7 +45,19 @@ curl -X PATCH https://sandbox-api.polar.sh/v1/organizations/$ORGANIZATION_ID \
 ```
 </CodeGroup>
 
-<Note>Dashboard and API only. Not available from the CLI or MCP server.</Note>
+<Note>
+  Available from API version 2027-01: [List Organization Embed Hosts](/api-reference/next/organizations/list-organization-embed-hosts), [Add Organization Embed Hosts](/api-reference/next/organizations/add-organization-embed-hosts) and [Remove Organization Embed Host](/api-reference/next/organizations/remove-organization-embed-host). Adding keeps the hosts already on the list. From that version, the organization no longer carries `embed_hosts`.
+</Note>
+
+### From your agent
+
+```text Prompt
+Allow example.com and *.example.com to embed the checkout of my Polar sandbox organization.
+```
+
+Uses the `organizations_add_embed_hosts` operation of the [Polar MCP server](/integrate/mcp). `organizations_list_embed_hosts` reads the list and `organizations_remove_embed_host` removes one host.
+
+<Note>Not available from the CLI.</Note>
 
 ## Write a host
 

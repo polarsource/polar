@@ -52,9 +52,14 @@ from polar.exceptions import PolarError, PolarRequestValidationError, Validation
 from polar.file.s3 import S3_SERVICES
 from polar.integrations.stripe.service import (
     STRIPE_METADATA_PAYMENT_TRIGGER,
+    STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
 )
 from polar.integrations.stripe.service import (
     stripe as stripe_service,
+)
+from polar.integrations.stripe.utils import (
+    get_next_action_type,
+    get_shared_payment_token_mismatch,
 )
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.address import Address, CountryAlpha2, CountryAlpha2Input
@@ -359,6 +364,9 @@ class NotExistingPaymentMethod(OrderError):
     def __init__(self, payment_method_id: uuid.UUID) -> None:
         self.payment_method_id = payment_method_id
         super().__init__("Payment method does not exist or doesn't belong to customer")
+
+
+class InvalidSharedPaymentToken(OrderError): ...
 
 
 class ManualRetryLimitExceeded(OrderError):
@@ -1662,13 +1670,20 @@ class OrderService:
         Resolve the payment method to charge for an off-session order: the
         explicitly requested one (which must belong to the customer), else the
         customer's default. Raises PaymentFailed if none is usable.
+
+        Shared payment tokens are excluded: their limit is reserved for the
+        subscription renewals they were granted for.
         """
         repository = PaymentMethodRepository.from_session(session)
         if payment_method_id is not None:
             payment_method = await repository.get_by_id(
                 payment_method_id, options=repository.get_eager_options()
             )
-            if payment_method is None or payment_method.customer_id != customer.id:
+            if (
+                payment_method is None
+                or payment_method.customer_id != customer.id
+                or payment_method.is_shared_payment_token
+            ):
                 raise PaymentFailed(PaymentFailedReason.missing_payment_method)
             return payment_method
 
@@ -2197,6 +2212,26 @@ class OrderService:
             await self._on_order_updated(session, order, previous_status)
             return None
 
+        subscription = order.subscription
+        if payment_method.is_shared_payment_token and subscription is not None:
+            granted_token = await stripe_service.get_shared_payment_granted_token(
+                payment_method.processor_id
+            )
+            mismatch = get_shared_payment_token_mismatch(
+                granted_token,
+                currency=order.currency,
+                recurring_interval=subscription.recurring_interval,
+                recurring_interval_count=subscription.recurring_interval_count,
+            )
+            if mismatch is not None:
+                log.info(
+                    "Shared payment token does not cover the order",
+                    order_id=order.id,
+                    reason=mismatch,
+                )
+                await self.handle_payment_failure(session, order)
+                raise PaymentFailed(PaymentFailedReason.card_error)
+
         async with self.acquire_payment_lock(session, order):
             if payment_method.processor == PaymentProcessor.stripe:
                 metadata: dict[str, Any] = {
@@ -2207,6 +2242,10 @@ class OrderService:
                 }
                 if payment_trigger is not None:
                     metadata[STRIPE_METADATA_PAYMENT_TRIGGER] = payment_trigger
+                if payment_method.is_shared_payment_token:
+                    metadata[STRIPE_METADATA_SHARED_PAYMENT_TOKEN] = (
+                        payment_method.processor_id
+                    )
 
                 if order.tax_breakdown:
                     metadata["tax_amount"] = order.tax_amount
@@ -2230,25 +2269,31 @@ class OrderService:
                         f"order_finalize:{order.id}:{payment_method.processor_id}"
                     )
 
-                payment_intent_params: dict[str, Any] = {}
+                payment_intent_params: dict[str, Any] = {
+                    "amount": order.due_amount,
+                    "currency": order.currency,
+                    "customer": stripe_customer_id,
+                    "confirm": True,
+                    "off_session": True,
+                    "expand": ["latest_charge"],
+                    "statement_descriptor_suffix": order.statement_descriptor_suffix,
+                    "description": f"{order.organization.name} — {order.description}",
+                    "metadata": metadata,
+                    "idempotency_key": idempotency_key,
+                }
                 if payment_method.type == "sepa_debit":
                     payment_intent_params["payment_method_types"] = ["sepa_debit"]
 
                 try:
-                    payment_intent = await stripe_service.create_payment_intent(
-                        amount=order.due_amount,
-                        currency=order.currency,
-                        payment_method=payment_method.processor_id,
-                        customer=stripe_customer_id,
-                        confirm=True,
-                        off_session=True,
-                        expand=["latest_charge"],
-                        statement_descriptor_suffix=order.statement_descriptor_suffix,
-                        description=f"{order.organization.name} — {order.description}",
-                        metadata=metadata,
-                        idempotency_key=idempotency_key,
-                        **payment_intent_params,
-                    )
+                    if payment_method.is_shared_payment_token:
+                        payment_intent = await stripe_service.create_payment_intent_from_shared_payment_token(
+                            payment_method.processor_id, **payment_intent_params
+                        )
+                    else:
+                        payment_intent = await stripe_service.create_payment_intent(
+                            payment_method=payment_method.processor_id,
+                            **payment_intent_params,
+                        )
                 except stripe_lib.CardError as e:
                     # Card errors (declines, expired cards, etc.) should not be retried
                     # They will be handled by the dunning process
@@ -2271,6 +2316,22 @@ class OrderService:
                             raise PaymentActionRequired(order, failed_intent.id) from e
                     raise PaymentFailed(PaymentFailedReason.card_error) from e
                 except stripe_lib.InvalidRequestError as e:
+                    if (
+                        payment_method.is_shared_payment_token
+                        and await self._is_shared_payment_token_unusable(
+                            payment_method.processor_id, order.due_amount
+                        )
+                    ):
+                        log.warning(
+                            "Shared payment token charge rejected",
+                            order_id=order.id,
+                            error_code=e.code,
+                        )
+                        await self.handle_payment_failure(session, order)
+                        if payment_mode == PaymentMode.sync:
+                            await self._mark_intent_as_failed_sync(e)
+                        raise PaymentFailed(PaymentFailedReason.card_error) from e
+
                     error = e.error
                     if error is not None and error.message:
                         message = error.message.lower()
@@ -2292,9 +2353,10 @@ class OrderService:
                             )
 
                             # Delete the payment method as it's no longer valid
-                            await payment_method_service.delete(
-                                session, payment_method, force=True
-                            )
+                            if not payment_method.is_shared_payment_token:
+                                await payment_method_service.delete(
+                                    session, payment_method, force=True
+                                )
 
                             # Mark the payment as failed to trigger dunning
                             await self.handle_payment_failure(session, order)
@@ -2330,6 +2392,24 @@ class OrderService:
 
         return None
 
+    async def _is_shared_payment_token_unusable(
+        self, shared_payment_token_id: str, amount: int
+    ) -> bool:
+        """
+        Stripe rejects a deactivated or exhausted token with a bare
+        `invalid_request_error`, so the token's own state tells them apart.
+        """
+        granted_token = await stripe_service.get_shared_payment_granted_token(
+            shared_payment_token_id
+        )
+        if granted_token["deactivated_at"] is not None:
+            return True
+        max_amount = granted_token["usage_limits"].get("max_amount")
+        if max_amount is None:
+            return False
+        captured = granted_token["usage_details"]["amount_captured"]["value"]
+        return amount > max_amount - captured
+
     async def _mark_intent_as_failed_sync(self, error: stripe_lib.StripeError) -> None:
         payment_intent = getattr(error.error, "payment_intent", None)
         if payment_intent is not None:
@@ -2360,6 +2440,16 @@ class OrderService:
         intent_type: Literal["payment", "setup"] = "payment",
     ) -> Order: ...
 
+    @overload
+    async def handle_on_session_payment(
+        self,
+        session: AsyncSession,
+        order: Order,
+        *,
+        shared_payment_token_id: str,
+        intent_type: Literal["payment", "setup"] = "payment",
+    ) -> Order: ...
+
     async def handle_on_session_payment(
         self,
         session: AsyncSession,
@@ -2368,6 +2458,7 @@ class OrderService:
         confirmation_token_id: str | None = None,
         payment_processor: PaymentProcessor | None = None,
         payment_method_id: uuid.UUID | None = None,
+        shared_payment_token_id: str | None = None,
         intent_type: Literal["payment", "setup"] = "payment",
     ) -> Order:
         """Confirm an intent on-session and let the processor webhook settle the order."""
@@ -2406,8 +2497,16 @@ class OrderService:
                     payment_method_id, customer.id
                 )
             )
-            if saved_payment_method is None:
+            if (
+                saved_payment_method is None
+                or saved_payment_method.is_shared_payment_token
+            ):
                 raise NotExistingPaymentMethod(payment_method_id)
+
+        if shared_payment_token_id is not None:
+            await self._validate_shared_payment_token(
+                order, shared_payment_token_id, intent_type
+            )
 
         metadata: dict[str, Any] = {
             "organization_id": str(order.organization_id),
@@ -2448,6 +2547,10 @@ class OrderService:
                     if saved_payment_method.type == "sepa_debit":
                         del intent_params["automatic_payment_methods"]
                         intent_params["payment_method_types"] = ["sepa_debit"]
+                elif shared_payment_token_id is not None:
+                    metadata[STRIPE_METADATA_SHARED_PAYMENT_TOKEN] = (
+                        shared_payment_token_id
+                    )
                 else:
                     assert confirmation_token_id is not None
                     intent_params["confirmation_token"] = confirmation_token_id
@@ -2456,6 +2559,14 @@ class OrderService:
                 if intent_type == "setup":
                     intent = await stripe_service.create_setup_intent(
                         usage="off_session", **intent_params
+                    )
+                elif shared_payment_token_id is not None:
+                    intent = await stripe_service.create_payment_intent_from_shared_payment_token(
+                        shared_payment_token_id,
+                        amount=order.due_amount,
+                        currency=order.currency,
+                        statement_descriptor_suffix=order.statement_descriptor_suffix,
+                        **intent_params,
                     )
                 else:
                     if saved_payment_method is None:
@@ -2470,12 +2581,20 @@ class OrderService:
                 processor_metadata = {
                     key: value
                     for key, value in order.payment_processor_metadata.items()
-                    if key not in {"intent_client_secret", "intent_error"}
+                    if key
+                    not in {
+                        "intent_client_secret",
+                        "intent_error",
+                        "intent_next_action_type",
+                    }
                 }
                 processor_metadata["intent_id"] = intent.id
                 processor_metadata["intent_status"] = intent.status
                 if intent.client_secret is not None:
                     processor_metadata["intent_client_secret"] = intent.client_secret
+                next_action_type = get_next_action_type(intent)
+                if next_action_type is not None:
+                    processor_metadata["intent_next_action_type"] = next_action_type
                 order.payment_processor_metadata = processor_metadata
 
                 repository = OrderRepository.from_session(session)
@@ -2486,6 +2605,37 @@ class OrderService:
             error_type = error.type if error is not None else None
             error_message = error.message if error is not None else None
             raise PaymentError(order, error_type, error_message) from stripe_exc
+
+    async def _validate_shared_payment_token(
+        self,
+        order: Order,
+        shared_payment_token_id: str,
+        intent_type: Literal["payment", "setup"],
+    ) -> None:
+        if intent_type == "setup":
+            raise InvalidSharedPaymentToken(
+                "Shared payment tokens are not supported for orders with no amount due."
+            )
+
+        subscription = order.subscription
+        if subscription is None:
+            return
+
+        try:
+            granted_token = await stripe_service.get_shared_payment_granted_token(
+                shared_payment_token_id
+            )
+        except stripe_lib.InvalidRequestError as e:
+            raise InvalidSharedPaymentToken("Shared payment token is invalid.") from e
+
+        mismatch = get_shared_payment_token_mismatch(
+            granted_token,
+            currency=order.currency,
+            recurring_interval=subscription.recurring_interval,
+            recurring_interval_count=subscription.recurring_interval_count,
+        )
+        if mismatch is not None:
+            raise InvalidSharedPaymentToken(mismatch)
 
     async def handle_payment(
         self, session: AsyncSession, order: Order, payment: Payment | None
@@ -2519,6 +2669,13 @@ class OrderService:
                 order_id=order.id,
             )
             update_dict["payment_lock_acquired_at"] = None
+
+        if "intent_next_action_type" in order.payment_processor_metadata:
+            update_dict["payment_processor_metadata"] = {
+                key: value
+                for key, value in order.payment_processor_metadata.items()
+                if key != "intent_next_action_type"
+            }
 
         # Balance the order in the ledger
         if payment is not None:

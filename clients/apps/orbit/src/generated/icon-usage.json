@@ -364,11 +364,6 @@
       "apps/web/src/components/Products/ProductPage/ProductBenefits.tsx"
     ]
   },
-  "Github": {
-    "source": "lucide",
-    "original": "Github",
-    "files": ["apps/orbit/src/components/docs/SourceLink.tsx"]
-  },
   "GripVertical": {
     "source": "lucide",
     "original": "GripVertical",

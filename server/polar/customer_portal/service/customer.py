@@ -97,7 +97,10 @@ class CustomerService:
                     customer_update.default_payment_method_id, customer.id
                 )
             )
-            if new_default_payment_method is None:
+            if (
+                new_default_payment_method is None
+                or new_default_payment_method.is_shared_payment_token
+            ):
                 raise PolarRequestValidationError(
                     [
                         {

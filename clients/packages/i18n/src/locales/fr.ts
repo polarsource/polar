@@ -250,6 +250,8 @@ export default {
       failedDescription: 'Veuillez réessayer ou contacter le support.',
       successTitle: 'Merci pour votre commande !',
       successDescription: 'Vous avez désormais accès à {product}.',
+      completeInPayingApp:
+        "Terminez l'authentification dans l'application que vous avez utilisée pour le paiement.",
     },
     loading: {
       processingOrder: 'Traitement de la commande...',

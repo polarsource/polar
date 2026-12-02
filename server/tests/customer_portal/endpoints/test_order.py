@@ -7,13 +7,17 @@ import stripe as stripe_lib
 from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 
-from polar.integrations.stripe.service import StripeService
+from polar.integrations.stripe.service import (
+    STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
+    StripeService,
+)
 from polar.kit.address import Address
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
 from polar.models import Customer, Organization, Product, Subscription
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.order import OrderStatus
+from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import SubscriptionStatus
 from polar.order.tasks import order_paid
 from polar.postgres import AsyncSession
@@ -24,6 +28,7 @@ from tests.fixtures.random_objects import (
     create_benefit,
     create_discount,
     create_order,
+    create_payment_method,
     create_subscription,
     set_product_benefits,
 )
@@ -390,6 +395,275 @@ class TestPayOrder:
         assert response.status_code == 200, response.text
         assert response.json()["status"] == OrderStatus.paid
         assert response.json()["subscription"]["status"] == SubscriptionStatus.active
+
+    async def test_shared_payment_token_pays_pending_order(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        customer.stripe_customer_id = "cus_test"
+        await save_fixture(customer)
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_address=Address.model_validate({"country": "FR"}),
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "usage_limits": {
+                "currency": order.currency,
+                "recurring": {
+                    "interval": subscription.recurring_interval,
+                    "interval_count": subscription.recurring_interval_count,
+                },
+            }
+        }
+        create_payment_intent = (
+            stripe_service_mock.create_payment_intent_from_shared_payment_token
+        )
+        create_payment_intent.return_value = stripe_lib.PaymentIntent.construct_from(
+            {"id": "pi_test", "status": "succeeded", "client_secret": None},
+            None,
+        )
+
+        response = await client.patch(
+            f"/v1/customer-portal/orders/{order.id}/pay",
+            json={"shared_payment_token_id": "spt_123"},
+        )
+
+        assert response.status_code == 202, response.text
+        assert response.json()["status"] == OrderStatus.pending
+        assert response.json()["payment_processor_metadata"] == {
+            "intent_id": "pi_test",
+            "intent_status": "succeeded",
+        }
+        create_payment_intent.assert_awaited_once()
+        assert create_payment_intent.call_args.args == ("spt_123",)
+        params = create_payment_intent.call_args.kwargs
+        assert params["amount"] == order.due_amount
+        assert params["metadata"][STRIPE_METADATA_SHARED_PAYMENT_TOKEN] == "spt_123"
+        assert "setup_future_usage" not in params
+        stripe_service_mock.create_payment_intent.assert_not_awaited()
+
+    async def test_shared_payment_token_requires_action(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        customer.stripe_customer_id = "cus_test"
+        await save_fixture(customer)
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_address=Address.model_validate({"country": "FR"}),
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "usage_limits": {
+                "currency": order.currency,
+                "recurring": {
+                    "interval": subscription.recurring_interval,
+                    "interval_count": subscription.recurring_interval_count,
+                },
+            }
+        }
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.return_value = stripe_lib.PaymentIntent.construct_from(
+            {
+                "id": "pi_test",
+                "status": "requires_action",
+                "client_secret": "pi_test_secret",
+                "next_action": {"type": "shared_payment_token_action"},
+            },
+            None,
+        )
+
+        response = await client.patch(
+            f"/v1/customer-portal/orders/{order.id}/pay",
+            json={"shared_payment_token_id": "spt_123"},
+        )
+
+        assert response.status_code == 202, response.text
+        assert response.json()["payment_processor_metadata"] == {
+            "intent_id": "pi_test",
+            "intent_status": "requires_action",
+            "intent_client_secret": "pi_test_secret",
+            "intent_next_action_type": "shared_payment_token_action",
+        }
+
+    async def test_shared_payment_token_pays_ended_trial_draft(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        product.is_tax_applicable = False
+        await save_fixture(product)
+        customer.stripe_customer_id = "cus_test"
+        await save_fixture(customer)
+        subscription = await create_subscription(
+            save_fixture,
+            customer=customer,
+            product=product,
+            status=SubscriptionStatus.trial_ended,
+        )
+        draft = await client.post(
+            "/v1/customer-portal/orders/",
+            json={"subscription_id": str(subscription.id)},
+        )
+        assert draft.status_code == 201, draft.text
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "usage_limits": {
+                "currency": draft.json()["currency"],
+                "recurring": {
+                    "interval": subscription.recurring_interval,
+                    "interval_count": subscription.recurring_interval_count,
+                },
+            }
+        }
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.return_value = stripe_lib.PaymentIntent.construct_from(
+            {"id": "pi_test", "status": "succeeded", "client_secret": None},
+            None,
+        )
+
+        response = await client.patch(
+            f"/v1/customer-portal/orders/{draft.json()['id']}/pay",
+            json={
+                "shared_payment_token_id": "spt_123",
+                "billing_address": {"country": "FR"},
+            },
+        )
+
+        assert response.status_code == 202, response.text
+        assert response.json()["status"] == OrderStatus.pending
+        assert response.json()["payment_processor_metadata"]["intent_id"] == "pi_test"
+
+    async def test_shared_payment_token_grant_mismatch(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_address=Address.model_validate({"country": "FR"}),
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "usage_limits": {
+                "currency": order.currency,
+                "recurring": {
+                    "interval": subscription.recurring_interval,
+                    "interval_count": subscription.recurring_interval_count + 2,
+                },
+            }
+        }
+
+        response = await client.patch(
+            f"/v1/customer-portal/orders/{order.id}/pay",
+            json={"shared_payment_token_id": "spt_123"},
+        )
+
+        assert response.status_code == 422, response.text
+        assert [error["loc"] for error in response.json()["detail"]] == [
+            ["body", "shared_payment_token_id"]
+        ]
+        assert "spt_123" not in response.text
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_awaited()
+
+    async def test_shared_payment_token_rejected_on_zero_due_order(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            subtotal_amount=0,
+            billing_address=Address.model_validate({"country": "FR"}),
+        )
+
+        response = await client.patch(
+            f"/v1/customer-portal/orders/{order.id}/pay",
+            json={"shared_payment_token_id": "spt_123"},
+        )
+
+        assert response.status_code == 422, response.text
+        assert [error["loc"] for error in response.json()["detail"]] == [
+            ["body", "shared_payment_token_id"]
+        ]
+        stripe_service_mock.create_setup_intent.assert_not_awaited()
+
+    async def test_rejects_shared_payment_token_as_payment_method_id(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_address=Address.model_validate({"country": "FR"}),
+        )
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+
+        response = await client.patch(
+            f"/v1/customer-portal/orders/{order.id}/pay",
+            json={"payment_method_id": str(payment_method.id)},
+        )
+
+        assert response.status_code == 422, response.text
+        assert [error["loc"] for error in response.json()["detail"]] == [
+            ["body", "payment_method_id"]
+        ]
+        stripe_service_mock.create_payment_intent.assert_not_awaited()
 
     async def test_hides_other_customers_order(
         self, client: AsyncClient, save_fixture: SaveFixture, customer_second: Customer

@@ -65,6 +65,7 @@ from polar.outpost.reducer import (
     Reducer,
     ReducerMatcher,
     get_bucket_start,
+    is_reducible,
     match_event,
     with_matchers,
 )
@@ -837,7 +838,9 @@ class Outpost:
             if source == "polar":
                 await redis.set(f"{prefix}:configuration", dumped)
         self._prefix = prefix
-        self._reducers = configuration["reducers"]
+        self._reducers = [
+            reducer for reducer in configuration["reducers"] if is_reducible(reducer)
+        ]
         self._matchers = with_matchers(self._reducers)
         self._configured.set()
         return True

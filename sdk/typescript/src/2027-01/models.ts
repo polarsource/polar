@@ -7245,7 +7245,9 @@ export interface CheckoutBillingAddressFields {
 /**
  * Confirm a checkout session using a Stripe shared payment token granted by an agent.
 
-Only supported for one-time payments.
+Subscriptions require a recurring token matching the product's interval and
+currency, which is then charged on every renewal. Not supported for trials
+or free checkouts.
  */
 export interface CheckoutConfirmSharedPaymentToken {
   /**
@@ -11478,6 +11480,32 @@ export interface CustomerOrderPayPaymentMethod {
    * payment_method_id
    */
   payment_method_id: string;
+}
+
+/**
+ * Pay an order with a Stripe shared payment token granted by an agent.
+ */
+export interface CustomerOrderPaySharedPaymentToken {
+  /**
+   * The name of the customer that should appear on the invoice.
+   */
+  billing_name?: string | null;
+  /**
+   * The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders.
+   */
+  billing_address?: AddressInput;
+  /**
+   * Tax ID for the billing address on a draft order. Set to null to remove it.
+   */
+  tax_id?: string | null;
+  /**
+   * Discount code to apply to the draft order. Set to null to remove it.
+   */
+  discount_code?: string | null;
+  /**
+   * ID of the Stripe shared payment token (`spt_...`).
+   */
+  shared_payment_token_id: string;
 }
 
 /**
@@ -25360,6 +25388,7 @@ export type CustomerCreate = CustomerIndividualCreate | CustomerTeamCreate;
 export type CustomerOrderPay =
   | CustomerOrderPayPaymentMethod
   | CustomerOrderPayConfirmationToken
+  | CustomerOrderPaySharedPaymentToken
   | CustomerOrderPayWithoutCredentials;
 /**
  * CustomerPaymentMethod

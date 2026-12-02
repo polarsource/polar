@@ -375,6 +375,8 @@ export default {
       successTitle: 'Thank you for your order!',
       failedTitle: 'A problem occurred while processing your order',
       processingDescription: 'Please wait while we confirm your payment.',
+      completeInPayingApp:
+        'Complete authentication in the app you used to pay.',
       successDescription: 'You now have access to {product}.',
       failedDescription: 'Please try again or contact support.',
     },

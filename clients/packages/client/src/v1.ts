@@ -2738,6 +2738,44 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/organizations/{id}/embed-hosts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Organization Embed Hosts
+     * @description List the hosts allowed to embed an organization's checkout.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['organizations:list_embed_hosts']
+    put?: never
+    /**
+     * Add Organization Embed Hosts
+     * @description Allow hosts to embed an organization's checkout.
+     *
+     *     Hosts already on the list are left as they are.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    post: operations['organizations:add_embed_hosts']
+    /**
+     * Remove Organization Embed Host
+     * @description Stop a host from embedding an organization's checkout.
+     *
+     *     Embeds on that host stop working at once.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    delete: operations['organizations:remove_embed_host']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/organizations/check-slug': {
     parameters: {
       query?: never
@@ -15269,7 +15307,9 @@ export interface components {
      * CheckoutConfirmSharedPaymentToken
      * @description Confirm a checkout session using a Stripe shared payment token granted by an agent.
      *
-     *     Only supported for one-time payments.
+     *     Subscriptions require a recurring token matching the product's interval and
+     *     currency, which is then charged on every renewal. Not supported for trials
+     *     or free checkouts.
      */
     CheckoutConfirmSharedPaymentToken: {
       /**
@@ -22022,6 +22062,7 @@ export interface components {
     CustomerOrderPay:
       | components['schemas']['CustomerOrderPayPaymentMethod']
       | components['schemas']['CustomerOrderPayConfirmationToken']
+      | components['schemas']['CustomerOrderPaySharedPaymentToken']
       | components['schemas']['CustomerOrderPayWithoutCredentials']
     /** CustomerOrderPayConfirmationToken */
     CustomerOrderPayConfirmationToken: {
@@ -22070,6 +22111,34 @@ export interface components {
        * Format: uuid4
        */
       payment_method_id: string
+    }
+    /**
+     * CustomerOrderPaySharedPaymentToken
+     * @description Pay an order with a Stripe shared payment token granted by an agent.
+     */
+    CustomerOrderPaySharedPaymentToken: {
+      /**
+       * Billing Name
+       * @description The name of the customer that should appear on the invoice.
+       */
+      billing_name?: string | null
+      /** @description The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders. */
+      billing_address?: components['schemas']['AddressInput']
+      /**
+       * Tax Id
+       * @description Tax ID for the billing address on a draft order. Set to null to remove it.
+       */
+      tax_id?: string | null
+      /**
+       * Discount Code
+       * @description Discount code to apply to the draft order. Set to null to remove it.
+       */
+      discount_code?: string | null
+      /**
+       * Shared Payment Token Id
+       * @description ID of the Stripe shared payment token (`spt_...`).
+       */
+      shared_payment_token_id: string
     }
     /**
      * CustomerOrderPayWithoutCredentials
@@ -32419,11 +32488,6 @@ export interface components {
       customer_portal_settings: components['schemas']['OrganizationCustomerPortalSettings']
       /** @description Settings related to disputes */
       dispute_settings: components['schemas']['OrganizationDisputeSettings']
-      /**
-       * Embed Hosts
-       * @description Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
-       */
-      embed_hosts: string[]
       /** @description Two-letter country code (ISO 3166-1 alpha-2). */
       country?:
         | (
@@ -33588,6 +33652,27 @@ export interface components {
        */
       code: string
     }
+    /** OrganizationEmbedHosts */
+    OrganizationEmbedHosts: {
+      /**
+       * Hosts
+       * @description Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
+       */
+      hosts: string[]
+    }
+    /** OrganizationEmbedHostsAdd */
+    OrganizationEmbedHostsAdd: {
+      /**
+       * Hosts
+       * @description Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
+       * @example [
+       *       "example.com",
+       *       "*.example.com",
+       *       "localhost:3000"
+       *     ]
+       */
+      hosts: string[]
+    }
     /** OrganizationEmbedStatus */
     OrganizationEmbedStatus: {
       /**
@@ -33826,11 +33911,6 @@ export interface components {
       customer_portal_settings: components['schemas']['OrganizationCustomerPortalSettings']
       /** @description Settings related to disputes */
       dispute_settings: components['schemas']['OrganizationDisputeSettings']
-      /**
-       * Embed Hosts
-       * @description Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
-       */
-      embed_hosts: string[]
       /** @description Two-letter country code (ISO 3166-1 alpha-2). */
       country?:
         | (
@@ -35128,16 +35208,6 @@ export interface components {
       customer_email_settings?: components['schemas']['OrganizationCustomerEmailSettings']
       customer_portal_settings?: components['schemas']['OrganizationCustomerPortalSettings']
       dispute_settings?: components['schemas']['OrganizationDisputeSettingsUpdate']
-      /**
-       * Embed Hosts
-       * @description Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
-       * @example [
-       *       "example.com",
-       *       "*.example.com",
-       *       "localhost:3000"
-       *     ]
-       */
-      embed_hosts?: string[]
       /** @description Default presentment currency for the organization */
       default_presentment_currency?: components['schemas']['PresentmentCurrency']
       /** @description Default tax behavior applied on products. */
@@ -35277,11 +35347,6 @@ export interface components {
       customer_portal_settings: components['schemas']['OrganizationCustomerPortalSettings']
       /** @description Settings related to disputes */
       dispute_settings: components['schemas']['OrganizationDisputeSettings']
-      /**
-       * Embed Hosts
-       * @description Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
-       */
-      embed_hosts: string[]
       /** @description Two-letter country code (ISO 3166-1 alpha-2). */
       country?:
         | (
@@ -55307,6 +55372,133 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['OrganizationEmbedStatus']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:list_embed_hosts': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationEmbedHosts']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:add_embed_hosts': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OrganizationEmbedHostsAdd']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationEmbedHosts']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:remove_embed_host': {
+    parameters: {
+      query: {
+        /** @description The host to remove, as written on the list. */
+        host: string
+      }
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationEmbedHosts']
         }
       }
       /** @description Organization not found. */

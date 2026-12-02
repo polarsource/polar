@@ -1,6 +1,7 @@
 import {
+  useAddOrganizationEmbedHosts,
   useOrganizationEmbedStatus,
-  useUpdateOrganization,
+  useRemoveOrganizationEmbedHost,
 } from '@/hooks/queries'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
@@ -9,7 +10,7 @@ import { Button } from '@polar-sh/orbit/Button'
 import { Input } from '@polar-sh/orbit/Input'
 import { Text } from '@polar-sh/orbit/Text'
 import { X } from '@polar-sh/orbit/icons'
-import React, { useCallback, useState } from 'react'
+import React, { useState } from 'react'
 import { toast } from '../Toast/use-toast'
 import { EmbedHostWalletStatus } from './EmbedHostWalletStatus'
 import { SettingsGroup, SettingsGroupItem } from './SettingsGroup'
@@ -25,12 +26,14 @@ const OrganizationEmbedSettings: React.FC<OrganizationEmbedSettingsProps> = ({
   organization,
   readOnly,
 }) => {
-  const [hosts, setHosts] = useState<string[]>(organization.embed_hosts)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const updateOrganization = useUpdateOrganization()
+  const addHosts = useAddOrganizationEmbedHosts(organization.id)
+  const removeHost = useRemoveOrganizationEmbedHost(organization.id)
+  const isPending = addHosts.isPending || removeHost.isPending
   const { data: embedStatus } = useOrganizationEmbedStatus(organization.id)
+  const hosts = embedStatus?.embed_hosts ?? NO_HOSTS
   const shared = embedStatus?.shared_hosts ?? NO_HOSTS
   const sharedHosts = new Set(shared)
   const walletHosts = new Set(embedStatus?.wallet_hosts ?? NO_HOSTS)
@@ -38,44 +41,37 @@ const OrganizationEmbedSettings: React.FC<OrganizationEmbedSettingsProps> = ({
     embedStatus?.pending_wallet_hosts ?? NO_HOSTS,
   )
 
-  const save = useCallback(
-    async (embed_hosts: string[]) => {
+  const saved = (
+    error: Parameters<typeof extractApiErrorMessage>[0] | undefined,
+  ) => {
+    if (!error) {
       setError(null)
-      const { data, error } = await updateOrganization.mutateAsync({
-        id: organization.id,
-        body: { embed_hosts },
-      })
-
-      if (error) {
-        const message = extractApiErrorMessage(error)
-        setError(message)
-        toast({
-          title: 'Embedding settings update failed',
-          description: message,
-        })
-        return false
-      }
-
-      setHosts(data.embed_hosts)
       return true
-    },
-    [organization.id, updateOrganization],
-  )
+    }
+    const message = extractApiErrorMessage(error)
+    setError(message)
+    toast({
+      title: 'Embedding settings update failed',
+      description: message,
+    })
+    return false
+  }
 
-  const add = useCallback(async () => {
+  const add = async () => {
     const entries = draft.split(/[\s,]+/).filter(Boolean)
     if (entries.length === 0) {
       return
     }
-    if (await save([...hosts, ...entries])) {
+    const { error } = await addHosts.mutateAsync(entries)
+    if (saved(error)) {
       setDraft('')
     }
-  }, [draft, hosts, save])
+  }
 
-  const remove = useCallback(
-    (entry: string) => save(hosts.filter((host) => host !== entry)),
-    [hosts, save],
-  )
+  const remove = async (host: string) => {
+    const { error } = await removeHost.mutateAsync(host)
+    saved(error)
+  }
 
   return (
     <SettingsGroup>
@@ -145,7 +141,7 @@ const OrganizationEmbedSettings: React.FC<OrganizationEmbedSettingsProps> = ({
                       type="button"
                       aria-label={`Remove ${host}`}
                       onClick={() => remove(host)}
-                      loading={updateOrganization.isPending}
+                      loading={isPending}
                     >
                       <X className="h-4 w-4" />
                     </Button>
@@ -163,7 +159,7 @@ const OrganizationEmbedSettings: React.FC<OrganizationEmbedSettingsProps> = ({
                 placeholder="example.com, *.example.com"
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !updateOrganization.isPending) {
+                  if (e.key === 'Enter' && !isPending) {
                     e.preventDefault()
                     add()
                   }
@@ -173,7 +169,7 @@ const OrganizationEmbedSettings: React.FC<OrganizationEmbedSettingsProps> = ({
                 type="button"
                 onClick={add}
                 disabled={draft.trim().length === 0}
-                loading={updateOrganization.isPending}
+                loading={isPending}
               >
                 Add
               </Button>

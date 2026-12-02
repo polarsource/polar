@@ -15,6 +15,8 @@ const entries = [
   'guards.cjs',
 ]
 
+const NODE_BUILTIN_IMPORT = /(?:from|import|require)\s*\(?\s*["'`]node:/
+
 const collectBundles = (dir: string): string[] => {
   const files: string[] = []
   for (const name of readdirSync(dir)) {
@@ -35,7 +37,7 @@ describe('checkout dist', () => {
     }
 
     const offenders = collectBundles(distDir).filter((file) =>
-      readFileSync(file, 'utf8').includes('node:'),
+      NODE_BUILTIN_IMPORT.test(readFileSync(file, 'utf8')),
     )
 
     expect(offenders).toEqual([])

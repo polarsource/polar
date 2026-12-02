@@ -22,6 +22,7 @@ from polar.v2027_01.inputs import (
     CustomerOrderCreate,
     CustomerOrderPayConfirmationToken,
     CustomerOrderPayPaymentMethod,
+    CustomerOrderPaySharedPaymentToken,
     CustomerOrderPayWithoutCredentials,
     CustomerOrderUpdate,
 )
@@ -297,6 +298,16 @@ class OrdersSync(SyncServiceBase):
         request_timeout: RequestTimeout | None = None,
         request_access_token: str | None = None,
         **kwargs: typing.Unpack[CustomerOrderPayConfirmationToken],
+    ) -> CustomerOrder: ...
+
+    @typing.overload
+    def pay(
+        self,
+        id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[CustomerOrderPaySharedPaymentToken],
     ) -> CustomerOrder: ...
 
     @typing.overload
@@ -741,6 +752,16 @@ class OrdersAsync(AsyncServiceBase):
         request_timeout: RequestTimeout | None = None,
         request_access_token: str | None = None,
         **kwargs: typing.Unpack[CustomerOrderPayConfirmationToken],
+    ) -> CustomerOrder: ...
+
+    @typing.overload
+    async def pay(
+        self,
+        id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[CustomerOrderPaySharedPaymentToken],
     ) -> CustomerOrder: ...
 
     @typing.overload

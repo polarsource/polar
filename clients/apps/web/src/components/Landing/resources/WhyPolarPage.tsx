@@ -166,7 +166,7 @@ export const WhyPolarPage = () => {
             className="w-fit border-b border-black pb-0.5 dark:border-white"
           >
             Compare Polar vs. Stripe
-            <ArrowUpRight className="ml-2" size="1em" />
+            <ArrowUpRight className="ml-2 inline-block" size="1em" />
           </Link>
           <Link
             href="/resources/comparison/paddle"
@@ -174,7 +174,7 @@ export const WhyPolarPage = () => {
             className="w-fit border-b border-black pb-0.5 dark:border-white"
           >
             Compare Polar vs. Paddle
-            <ArrowUpRight className="ml-2" size="1em" />
+            <ArrowUpRight className="ml-2 inline-block" size="1em" />
           </Link>
           <Link
             href="/resources/comparison/lemon-squeezy"
@@ -182,7 +182,7 @@ export const WhyPolarPage = () => {
             className="w-fit border-b border-black pb-0.5 dark:border-white"
           >
             Compare Polar vs. Lemon Squeezy
-            <ArrowUpRight className="ml-2" size="1em" />
+            <ArrowUpRight className="ml-2 inline-block" size="1em" />
           </Link>
         </div>
       </ResourceSection>
@@ -201,15 +201,15 @@ export const WhyPolarPage = () => {
         <div className="flex flex-col gap-2">
           <ul className="dark:border-polar-700 dark:divide-polar-700 divide-y divide-gray-200 border-y border-gray-200 [&>li]:py-2">
             <li>
-              <Check className="mr-3" size="1em" />
+              <Check className="mr-3 inline-block" size="1em" />
               We handle VAT, GST, and sales tax in all jurisdictions
             </li>
             <li>
-              <Check className="mr-3" size="1em" />
+              <Check className="mr-3 inline-block" size="1em" />
               EU VAT handling - Proper B2B reverse charge and B2C tax collection
             </li>
             <li>
-              <Check className="mr-3" size="1em" />
+              <Check className="mr-3 inline-block" size="1em" />
               Automatic tax calculation - Real-time tax rates for every
               transaction
             </li>
@@ -248,7 +248,7 @@ export const WhyPolarPage = () => {
             className="w-fit border-b border-black pb-0.5 dark:border-white"
           >
             Follow the development on GitHub
-            <ArrowUpRight className="ml-2" size="1em" />
+            <ArrowUpRight className="ml-2 inline-block" size="1em" />
           </a>
         </div>
       </ResourceSection>

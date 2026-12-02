@@ -148,7 +148,7 @@ export default function ClientPage({
     if (!invitationToken) {
       return (
         <ClaimStatus
-          icon={<CircleAlert size="1em" />}
+          icon={<CircleAlert className="inline-block" size="1em" />}
           title="Missing invitation token"
           description="This page requires a valid invitation token in the URL."
         />
@@ -168,7 +168,7 @@ export default function ClientPage({
     if (fetchError || !claimInfo) {
       return (
         <ClaimStatus
-          icon={<CircleAlert size="1em" />}
+          icon={<CircleAlert className="inline-block" size="1em" />}
           title="Invalid invitation"
           description="This invitation link is invalid, has expired, or has already been claimed. Contact the person who invited you to resend the invitation."
         />
@@ -178,7 +178,7 @@ export default function ClientPage({
     if (claimingState !== 'idle') {
       return claimingState === 'redirecting' ? (
         <ClaimStatus
-          icon={<Check size="1em" />}
+          icon={<Check className="inline-block" size="1em" />}
           title="Seat claimed"
           description="Redirecting to your portal…"
         />

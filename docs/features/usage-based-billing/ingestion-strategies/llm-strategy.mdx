@@ -96,7 +96,14 @@ The breakdown is only in `_llm`, not at the top level of `metadata`.
 
 ### Record the cost
 
-Add `.cost()` to attach what each call cost you, in cents. It receives the token counts:
+Some providers report what each call cost. The strategy then adds that cost to the event as `_cost`, in cents, with no setup:
+
+- [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) models in the AI SDK.
+- [OpenRouter](https://openrouter.ai), through `@openrouter/ai-sdk-provider` or an OpenAI client pointed at OpenRouter.
+
+With your own provider key (BYOK), OpenRouter's cost is only its fee. The strategy adds the upstream cost OpenRouter reports for the model. If OpenRouter reports no upstream cost, the event has no `_cost`. On AI SDK 5, `@openrouter/ai-sdk-provider` doesn't say whether a call used your own key, so a BYOK call there records only OpenRouter's fee. Use `.cost()` in that case.
+
+For other providers, add `.cost()` to attach what each call cost you, in cents. It receives the token counts:
 
 ```typescript
 const INPUT_CENTS_PER_TOKEN = 0.00001;
@@ -111,7 +118,7 @@ const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sa
   .ingest("ai_usage");
 ```
 
-Use your provider's current rates. The result is added to the event as `_cost`.
+Use your provider's current rates. The result is added to the event as `_cost`, and replaces any cost the provider reported.
 
 The breakdown is on `ctx._llm`, in camelCase, so you can price cache reads and writes apart. Each key is `undefined` when the provider doesn't report it:
 

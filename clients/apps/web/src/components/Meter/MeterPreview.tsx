@@ -9,7 +9,7 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
 import { MeterSentence } from './MeterSentence'
-import { formatQuantity } from './meterDefinition'
+import { describeMeter, formatQuantity } from './meterDefinition'
 
 const SAMPLE_SIZE = 50
 const WINDOW_DAYS = 30
@@ -92,6 +92,7 @@ export const MeterPreview = ({
     !!pagination && 'has_next_page' in pagination && pagination.has_next_page
   const sampleValue = aggregate(aggregation, events)
   const property = 'property' in aggregation ? aggregation.property : null
+  const { matchesNoEvents } = describeMeter({ filter, aggregation })
 
   return (
     <Box flexDirection="column">
@@ -186,8 +187,9 @@ export const MeterPreview = ({
           borderColor="border-secondary"
         >
           <Text variant="caption" color="muted">
-            No recent events match yet. That&apos;s fine for a new meter: it
-            counts events from when they arrive.
+            {matchesNoEvents
+              ? 'No event will ever match: each event has one name, and this filter requires several. Combine the names in a single OR group instead.'
+              : 'No recent events match yet. That’s fine for a new meter: it counts events from when they arrive.'}
           </Text>
         </Box>
       )}

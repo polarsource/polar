@@ -36,6 +36,7 @@ from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
     CountAggregation,
     PropertyAggregation,
+    UniqueAggregation,
 )
 from polar.meter.repository import MeterRepository
 from polar.models import Customer, CustomerMeter, Event, Meter, StagedEvent
@@ -44,7 +45,7 @@ from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import UsageSummary
+from polar.reducer.types import MarginalUsage, UsageSummary
 from polar.subscription.repository import SubscriptionRepository
 from polar.worker import enqueue_job
 
@@ -904,7 +905,7 @@ class CustomerMeterService:
 
     async def _get_late_usage(
         self, session: AsyncSession, customer: Customer, meter: Meter
-    ) -> UsageSummary:
+    ) -> MarginalUsage:
         """Summary of the usage ingested since the meter's latest reset but
         timestamped before it."""
         event_repository = EventRepository.from_session(session)
@@ -912,7 +913,10 @@ class CustomerMeterService:
             customer, meter.id
         )
         if meter_reset_event is None:
-            return UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)
+            return (
+                UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None),
+                0,
+            )
 
         return await self._get_usage_summary(
             session,
@@ -924,7 +928,7 @@ class CustomerMeterService:
 
     async def _get_usage_ingested_before(
         self, session: AsyncSession, customer: Customer, meter: Meter, before: datetime
-    ) -> UsageSummary:
+    ) -> MarginalUsage:
         """Summary of the usage ingested since the meter's latest reset but before
         `before`, leaving out the late usage."""
         event_repository = EventRepository.from_session(session)
@@ -949,7 +953,7 @@ class CustomerMeterService:
         clause: ColumnElement[bool],
         *,
         since_reset: bool = False,
-    ) -> UsageSummary:
+    ) -> MarginalUsage:
         event_repository = EventRepository.from_session(session)
         value_column = self._get_raw_aggregation_column(meter)
         scope = [Event.source == EventSource.user]
@@ -975,9 +979,16 @@ class CustomerMeterService:
         ).subquery()
 
         if not isinstance(meter.aggregation, PropertyAggregation):
-            count = await event_repository.get_marginal_count(meter, values)
-            return UsageSummary(
-                count=count, total=Decimal(0), minimum=None, maximum=None
+            marginal = await event_repository.get_marginal_count(meter, values)
+            unique = isinstance(meter.aggregation, UniqueAggregation)
+            return (
+                UsageSummary(
+                    count=0 if unique else marginal,
+                    total=Decimal(0),
+                    minimum=None,
+                    maximum=None,
+                ),
+                marginal if unique else 0,
             )
 
         count, total, minimum, maximum = (
@@ -990,11 +1001,14 @@ class CustomerMeterService:
                 ).where(values.c.included)
             )
         ).one()
-        return UsageSummary(
-            count=count,
-            total=Decimal(total),
-            minimum=None if minimum is None else Decimal(minimum),
-            maximum=None if maximum is None else Decimal(maximum),
+        return (
+            UsageSummary(
+                count=count,
+                total=Decimal(total),
+                minimum=None if minimum is None else Decimal(minimum),
+                maximum=None if maximum is None else Decimal(maximum),
+            ),
+            0,
         )
 
     def _get_raw_aggregation_column(

@@ -21,6 +21,11 @@ class UsageSummary:
     total: Decimal
     minimum: Decimal | None
     maximum: Decimal | None
+    unique_count: int | None = None
+
+
+type MarginalUsage = tuple[UsageSummary, int]
+"""Usage a summary lacks, with the unique values only that usage has."""
 
 
 @dataclass(frozen=True)

@@ -48,6 +48,7 @@ from .bucket_repository import (
 )
 from .repository import ReducerRepository
 from .types import (
+    MarginalUsage,
     MeterUsage,
     UsageSummary,
     UsageWindow,
@@ -302,8 +303,10 @@ class ReducerService:
                 ],
                 bucket_ids=bucket_ids,
             )
+            if counts is not None:
+                summary = replace(summary, unique_count=sum(counts.values()))
             quantities[meter_id] = (
-                finalize_quantity(summary, meter.function, counts.get(meter_id)),
+                finalize_quantity(summary, meter.function),
                 meter.credits,
             )
         return quantities
@@ -543,9 +546,14 @@ class ReducerService:
                 )
                 summary = merge_summaries([UsageSummary(*row[1:]) for row in billed])
                 span.set_attribute("billed_buckets", len(billed))
+                function = reducer.aggregation.func
                 span.set_attribute(
                     "bucket_quantity",
-                    str(finalize_quantity(summary, reducer.aggregation.func)),
+                    str(
+                        summary.count
+                        if function == AggregationFunction.unique
+                        else finalize_quantity(summary, function)
+                    ),
                 )
             usage.append(WindowUsage(window, summary))
             bucket_ids.extend(row[0] for row in billed)
@@ -806,8 +814,11 @@ class ReducerService:
         bucket_ids: Sequence[UUID] | None = None,
         as_of: datetime | None = None,
         pending: bool = False,
-    ) -> dict[K, int]:
-        if function != AggregationFunction.unique or not windows:
+    ) -> dict[K, int] | None:
+        """The distinct count of each group of a unique meter, `None` for any other."""
+        if function != AggregationFunction.unique:
+            return None
+        if not windows:
             return {}
         reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
             meter_id, ReducerKind.usage
@@ -1034,9 +1045,9 @@ class ReducerService:
                 ]
             )
             customer, meter_id = customer_meters[index]
-            count = counts[meter_id].get(customer.id)
-            if count is not None:
-                summary = replace(summary, count=count)
+            unique_counts = counts[meter_id]
+            if unique_counts is not None:
+                summary = replace(summary, unique_count=unique_counts[customer.id])
             results.append(((aggregation.func, summary), credited_units))
         return results
 
@@ -1045,9 +1056,9 @@ class ReducerService:
         session: AsyncReadSession,
         redis: Redis,
         customer_meter: CustomerMeter,
-        get_late_usage: Callable[[], Awaitable[UsageSummary]],
+        get_late_usage: Callable[[], Awaitable[MarginalUsage]],
         get_legacy_usage: Callable[[], Awaitable[Decimal]],
-        get_usage_ingested_before: Callable[[datetime], Awaitable[UsageSummary]],
+        get_usage_ingested_before: Callable[[datetime], Awaitable[MarginalUsage]],
     ) -> None:
         customer = customer_meter.customer
         with logfire.span(
@@ -1057,10 +1068,10 @@ class ReducerService:
             aggregation=str(customer_meter.meter.aggregation.func),
         ) as span:
             consumed_units: Decimal | None = None
-            late_usage: UsageSummary | None = None
+            late_usage: MarginalUsage | None = None
             consumed_units_with_late_usage: Decimal | None = None
             legacy_consumed_units_after: Decimal | None = None
-            pre_reducer_usage: UsageSummary | None = None
+            pre_reducer_usage: MarginalUsage | None = None
             consumed_units_with_pre_reducer_usage: Decimal | None = None
             try:
                 async with session.begin_nested():
@@ -1078,7 +1089,7 @@ class ReducerService:
                         ):
                             late_usage = await get_late_usage()
                             consumed_units_with_late_usage = finalize_quantity(
-                                merge_summaries([summary, late_usage]), function
+                                _merge_marginal_usage(summary, [late_usage]), function
                             )
                             # Usage ingested since legacy's read is only in the
                             # reducer, so read legacy again to bound it.
@@ -1105,8 +1116,8 @@ class ReducerService:
                                     )
                                     consumed_units_with_pre_reducer_usage = (
                                         finalize_quantity(
-                                            merge_summaries(
-                                                [summary, late_usage, pre_reducer_usage]
+                                            _merge_marginal_usage(
+                                                summary, [late_usage, pre_reducer_usage]
                                             ),
                                             function,
                                         )
@@ -1135,13 +1146,21 @@ class ReducerService:
                     "consumed_units": _format_units(consumed_units)
                     if consumed_units is not None
                     else None,
-                    "late_events": late_usage.count if late_usage is not None else None,
+                    "late_events": late_usage[0].count
+                    if late_usage is not None
+                    else None,
+                    "late_unique_values": late_usage[1]
+                    if late_usage is not None
+                    else None,
                     "consumed_units_with_late_usage": _format_units(
                         consumed_units_with_late_usage
                     )
                     if consumed_units_with_late_usage is not None
                     else None,
-                    "pre_reducer_events": pre_reducer_usage.count
+                    "pre_reducer_events": pre_reducer_usage[0].count
+                    if pre_reducer_usage is not None
+                    else None,
+                    "pre_reducer_unique_values": pre_reducer_usage[1]
                     if pre_reducer_usage is not None
                     else None,
                     "consumed_units_with_pre_reducer_usage": _format_units(
@@ -1738,12 +1757,26 @@ def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
     )
 
 
-def finalize_quantity(
-    summary: UsageSummary, function: AggregationFunction, count: int | None = None
-) -> Decimal:
+def _merge_marginal_usage(
+    summary: UsageSummary, others: Sequence[MarginalUsage]
+) -> UsageSummary:
+    merged = merge_summaries([summary, *(other for other, _ in others)])
+    if summary.unique_count is None:
+        return merged
+    return replace(
+        merged,
+        unique_count=summary.unique_count + sum(added for _, added in others),
+    )
+
+
+def finalize_quantity(summary: UsageSummary, function: AggregationFunction) -> Decimal:
     match function:
-        case AggregationFunction.cnt | AggregationFunction.unique:
-            return Decimal(summary.count if count is None else count)
+        case AggregationFunction.cnt:
+            return Decimal(summary.count)
+        case AggregationFunction.unique:
+            if summary.unique_count is None:
+                raise ValueError("The unique count of the summary isn't resolved")
+            return Decimal(summary.unique_count)
         case AggregationFunction.sum:
             return summary.total
         case AggregationFunction.avg:

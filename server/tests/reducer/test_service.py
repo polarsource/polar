@@ -53,6 +53,7 @@ from polar.reducer.service import (
 )
 from polar.reducer.service import reducer as reducer_service
 from polar.reducer.types import (
+    MarginalUsage,
     UsageSummary,
     UsageWindow,
     WindowUsage,
@@ -2656,7 +2657,7 @@ class TestLogCustomerMeterComparison:
                 timestamp=reset - REDUCER_BUCKET_SIZE,
             )
 
-        async def get_late_usage() -> UsageSummary:
+        async def get_late_usage() -> MarginalUsage:
             return await customer_meter_service._get_late_usage(
                 session, customer, meter
             )
@@ -2664,7 +2665,7 @@ class TestLogCustomerMeterComparison:
         async def get_legacy_usage() -> Decimal:
             raise AssertionError("legacy usage shouldn't be read again")
 
-        async def get_usage_ingested_before(before: datetime) -> UsageSummary:
+        async def get_usage_ingested_before(before: datetime) -> MarginalUsage:
             raise AssertionError("usage ingested before shouldn't be read")
 
         await reducer_service.log_customer_meter_comparison(
@@ -2718,15 +2719,24 @@ class TestLogCustomerMeterComparison:
         )
         await save_fixture(customer_meter)
 
-        async def get_late_usage() -> UsageSummary:
-            return UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)
+        async def get_late_usage() -> MarginalUsage:
+            return (
+                UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None),
+                0,
+            )
 
         async def get_legacy_usage() -> Decimal:
             return legacy_usage_after
 
-        async def get_usage_ingested_before(before: datetime) -> UsageSummary:
-            return UsageSummary(
-                count=1, total=Decimal(100), minimum=Decimal(100), maximum=Decimal(100)
+        async def get_usage_ingested_before(before: datetime) -> MarginalUsage:
+            return (
+                UsageSummary(
+                    count=1,
+                    total=Decimal(100),
+                    minimum=Decimal(100),
+                    maximum=Decimal(100),
+                ),
+                0,
             )
 
         await reducer_service.log_customer_meter_comparison(
@@ -2782,21 +2792,27 @@ class TestLogCustomerMeterComparison:
         )
         await save_fixture(customer_meter)
 
-        async def get_late_usage() -> UsageSummary:
-            return UsageSummary(
-                count=1, total=Decimal(4), minimum=Decimal(4), maximum=Decimal(4)
+        async def get_late_usage() -> MarginalUsage:
+            return (
+                UsageSummary(
+                    count=1, total=Decimal(4), minimum=Decimal(4), maximum=Decimal(4)
+                ),
+                0,
             )
 
         async def get_legacy_usage() -> Decimal:
             return Decimal(30)
 
-        async def get_usage_ingested_before(before: datetime) -> UsageSummary:
+        async def get_usage_ingested_before(before: datetime) -> MarginalUsage:
             assert before == reducer.created_at
-            return UsageSummary(
-                count=3,
-                total=usage_ingested_before,
-                minimum=Decimal(1),
-                maximum=Decimal(10),
+            return (
+                UsageSummary(
+                    count=3,
+                    total=usage_ingested_before,
+                    minimum=Decimal(1),
+                    maximum=Decimal(10),
+                ),
+                0,
             )
 
         await reducer_service.log_customer_meter_comparison(

@@ -238,7 +238,9 @@ class BillingIntervalService:
                         order_id,
                         merge_totals(rows[(generation, order_id)]),
                         function,
-                        counts.get((interval.id, key, (generation, order_id))),
+                        None
+                        if counts is None
+                        else counts[interval.id, key, (generation, order_id)],
                     )
                     for generation, order_id in sorted(
                         rows, key=lambda key: (key[0], key[1] is None, str(key[1]))
@@ -267,7 +269,13 @@ class BillingIntervalService:
             groups: list[IntervalUsageGroup] = []
             for key, group_totals, generations in groups_by_interval[interval.id]:
                 units = finalize_quantity(
-                    group_totals.summary, function, counts.get((interval.id, key, None))
+                    dataclasses.replace(
+                        group_totals.summary,
+                        unique_count=None
+                        if counts is None
+                        else counts[interval.id, key, None],
+                    ),
+                    function,
                 )
                 groups.append(
                     IntervalUsageGroup(
@@ -492,15 +500,17 @@ class BillingIntervalService:
                 bucket_ids=bucket_ids,
                 pending=bucket_ids is None,
             )
-            counts_by_price: dict[UUID, int] = defaultdict(int)
-            for first, count in counts.items():
-                counts_by_price[price_ids[first]] += count
+            unique_counts: dict[UUID, int] | None = None
+            if counts is not None:
+                unique_counts = defaultdict(int)
+                for first, count in counts.items():
+                    unique_counts[price_ids[first]] += count
             charges[meter_id] = get_meter_charge(
                 meter,
                 windows,
                 period_start=start,
                 cutoff=cutoff,
-                counts=counts_by_price,
+                unique_counts=unique_counts,
             )
         return charges
 
@@ -624,7 +634,7 @@ def get_meter_charge(
     *,
     period_start: datetime | None,
     cutoff: datetime,
-    counts: Mapping[UUID, int] | None = None,
+    unique_counts: Mapping[UUID, int] | None = None,
 ) -> MeterCharge:
     """The meter's usage by the price of the interval each window is in, for an
     order billing the period from `period_start` to `cutoff`.
@@ -635,21 +645,29 @@ def get_meter_charge(
     already billed, and a late reading can't be added to it like a sum can."""
     return MeterCharge(
         units=finalize_quantity(
-            merge_summaries(
-                [
-                    window_usage.summary
-                    for windows in windows_by_price.values()
-                    for window_usage in windows
-                ]
+            dataclasses.replace(
+                merge_summaries(
+                    [
+                        window_usage.summary
+                        for windows in windows_by_price.values()
+                        for window_usage in windows
+                    ]
+                ),
+                unique_count=None
+                if unique_counts is None
+                else sum(unique_counts.values()),
             ),
             usage.function,
-            sum(counts.values()) if counts else None,
         ),
         units_by_price={
             price_id: finalize_quantity(
-                merge_summaries([window_usage.summary for window_usage in windows]),
+                dataclasses.replace(
+                    merge_summaries([window_usage.summary for window_usage in windows]),
+                    unique_count=None
+                    if unique_counts is None
+                    else unique_counts[price_id],
+                ),
                 usage.function,
-                counts.get(price_id) if counts else None,
             )
             for price_id, windows in windows_by_price.items()
         },
@@ -692,7 +710,9 @@ def get_interval_generation(
     function: AggregationFunction,
     count: int | None,
 ) -> IntervalGeneration:
-    units = finalize_quantity(totals.summary, function, count)
+    units = finalize_quantity(
+        dataclasses.replace(totals.summary, unique_count=count), function
+    )
     if interval.usage_policy != UsagePolicy.charge:
         status = BillingIntervalGenerationStatus.not_charged
     elif totals.has_open:

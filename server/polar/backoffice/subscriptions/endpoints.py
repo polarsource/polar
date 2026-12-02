@@ -4,7 +4,7 @@ import itertools
 import uuid
 from collections import defaultdict
 from collections.abc import Generator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
@@ -193,19 +193,23 @@ def get_bucket_status(bucket: ReducerBucket) -> tuple[str, UUID | None]:
 def get_quantity(
     buckets: Sequence[ReducerBucket],
     reducer: Reducer | None,
-    counts: Mapping[tuple[UUID, ...], int],
+    unique_counts: Mapping[tuple[UUID, ...], int] | None = None,
 ) -> Decimal:
     if not buckets or reducer is None:
         return Decimal(0)
     return finalize_quantity(
-        merge_summaries(
-            [
-                UsageSummary(bucket.count, bucket.sum, bucket.min, bucket.max)
-                for bucket in buckets
-            ]
+        replace(
+            merge_summaries(
+                [
+                    UsageSummary(bucket.count, bucket.sum, bucket.min, bucket.max)
+                    for bucket in buckets
+                ]
+            ),
+            unique_count=None
+            if unique_counts is None
+            else unique_counts[tuple(b.id for b in buckets)],
         ),
         reducer.aggregation.func,
-        counts.get(tuple(b.id for b in buckets)),
     )
 
 
@@ -249,12 +253,12 @@ async def get_interval_usage(
             {ids: ids for ids in selected},
         )
         if usage_reducer
-        else {}
+        else None
     )
 
     def get_total(status: str, order_id: UUID | None, pair: BucketPair) -> StatusTotal:
         units = get_quantity(pair[0], usage_reducer, counts)
-        credited_units = get_quantity(pair[1], credit_reducer, {})
+        credited_units = get_quantity(pair[1], credit_reducer)
         amount = 0
         if charged and is_metered_price(price):
             amount, _ = price.get_amount_and_label(float(units), credited_units)
@@ -268,7 +272,7 @@ async def get_interval_usage(
                 end,
                 generation,
                 get_quantity(usage, usage_reducer, counts),
-                get_quantity(credit, credit_reducer, {}),
+                get_quantity(credit, credit_reducer),
                 status,
                 order_id,
             )

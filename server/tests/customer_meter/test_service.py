@@ -1089,8 +1089,11 @@ class TestGetLateUsage:
 
         assert await customer_meter_service._get_late_usage(
             session, customer, meter
-        ) == UsageSummary(
-            count=1, total=Decimal(20), minimum=Decimal(20), maximum=Decimal(20)
+        ) == (
+            UsageSummary(
+                count=1, total=Decimal(20), minimum=Decimal(20), maximum=Decimal(20)
+            ),
+            0,
         )
 
     async def test_without_reset(
@@ -1109,7 +1112,10 @@ class TestGetLateUsage:
 
         assert await customer_meter_service._get_late_usage(
             session, customer, meter
-        ) == UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)
+        ) == (
+            UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None),
+            0,
+        )
 
 
 @pytest.mark.anyio
@@ -1141,8 +1147,11 @@ class TestGetUsageIngestedBefore:
 
         assert await customer_meter_service._get_usage_ingested_before(
             session, customer, meter, before
-        ) == UsageSummary(
-            count=1, total=Decimal(20), minimum=Decimal(20), maximum=Decimal(20)
+        ) == (
+            UsageSummary(
+                count=1, total=Decimal(20), minimum=Decimal(20), maximum=Decimal(20)
+            ),
+            0,
         )
 
     async def test_since_reset(
@@ -1189,8 +1198,11 @@ class TestGetUsageIngestedBefore:
 
         assert await customer_meter_service._get_usage_ingested_before(
             session, customer, meter, before
-        ) == UsageSummary(
-            count=1, total=Decimal(5), minimum=Decimal(5), maximum=Decimal(5)
+        ) == (
+            UsageSummary(
+                count=1, total=Decimal(5), minimum=Decimal(5), maximum=Decimal(5)
+            ),
+            0,
         )
 
 

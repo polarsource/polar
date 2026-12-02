@@ -1,13 +1,19 @@
 """Share a local dev server with the team over Tailscale."""
 
+import re
 import socket
 import subprocess
 from typing import Annotated
 
 import typer
+from rich.markup import escape
+from rich.panel import Panel
+from rich.table import Table
 
 from commands.docker import DOCS_PORT_BASE, WEB_PORT_BASE
-from shared import DEFAULT_WEB_PORT, check_command_exists, console
+from shared import DEFAULT_WEB_PORT, check_command_exists, console, gradient_title
+
+TAILSCALE_TIMEOUT = 20
 
 INSTANCES = range(100)
 WEB_PORTS = (DEFAULT_WEB_PORT, *(WEB_PORT_BASE + n for n in INSTANCES[1:]))
@@ -35,6 +41,27 @@ def _first_listening(ports: tuple[int, ...]) -> tuple[str, int] | None:
         if host:
             return host, port
     return None
+
+
+def _tailscale(*args: str) -> tuple[bool, str]:
+    """Run tailscale quietly. It waits for a browser when Serve is not enabled
+    on the tailnet, so a timeout hands its instructions back instead of hanging."""
+    try:
+        result = subprocess.run(
+            ["tailscale", *args],
+            capture_output=True,
+            text=True,
+            timeout=TAILSCALE_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as waiting:
+        output = waiting.stdout or ""
+        return False, output if isinstance(output, str) else output.decode()
+    return result.returncode == 0, result.stdout + result.stderr
+
+
+def _fail(output: str) -> None:
+    console.print(f"[red]{escape(output.strip() or 'tailscale failed')}[/red]")
+    raise typer.Exit(1)
 
 
 def register(app: typer.Typer, prompt_setup: callable) -> None:
@@ -66,9 +93,11 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
             )
             raise typer.Exit(1)
         if stop:
-            raise typer.Exit(
-                subprocess.run(["tailscale", "serve", "--https=443", "off"]).returncode
-            )
+            ok, output = _tailscale("serve", "--https=443", "off")
+            if not ok:
+                _fail(output)
+            console.print("[green]Stopped sharing[/green]")
+            return
         name = "docs preview" if docs else "web app"
         ports = (port,) if port else DOCS_PORTS if docs else WEB_PORTS
         found = _first_listening(ports)
@@ -79,11 +108,29 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
                 else f"[red]No running {name} found. Start it, or pass its port.[/red]"
             )
             raise typer.Exit(1)
+        shared = f"port {port}" if port else name
         host, port = found
-        address = f"[{host}]" if ":" in host else host
-        console.print(f"[dim]Sharing port {port}[/dim]")
-        raise typer.Exit(
-            subprocess.run(
-                ["tailscale", "serve", "--bg", f"http://{address}:{port}"]
-            ).returncode
+        local = f"http://{f'[{host}]' if ':' in host else host}:{port}"
+        ok, output = _tailscale("serve", "--bg", local)
+        link = re.search(r"https://\S+", output)
+        if not ok or link is None:
+            _fail(output)
+        rows = Table(show_header=False, box=None, padding=(0, 2))
+        rows.add_column(style="dim")
+        rows.add_column()
+        rows.add_row("Link", f"[bold cyan]{link.group()}[/bold cyan]")
+        rows.add_row("Local", local)
+        rows.add_row("Stop", "[bold]dev share --stop[/bold]")
+        console.print()
+        console.print(
+            Panel(
+                rows,
+                title=gradient_title(f"Sharing {shared}"),
+                subtitle="[dim]tailnet only[/dim]",
+                subtitle_align="right",
+                border_style="blue",
+                padding=(1, 2),
+                expand=False,
+            )
         )
+        console.print()

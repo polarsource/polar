@@ -29,6 +29,7 @@ export type EntityKind =
   | 'subscription'
   | 'order'
   | 'benefit'
+  | 'meter'
   | 'event'
   // A customer's usage of one meter.
   | 'customerMeter'
@@ -81,6 +82,11 @@ const ENTITIES: Record<EntityKind, { icon: EntityIcon; hover: string }> = {
     icon: CalendarDays,
     hover:
       'group-hover/entity:text-sky-500 dark:group-hover/entity:text-sky-400',
+  },
+  meter: {
+    icon: Gauge,
+    hover:
+      'group-hover/entity:text-teal-500 dark:group-hover/entity:text-teal-400',
   },
   customerMeter: {
     icon: Gauge,

@@ -1,6 +1,6 @@
 'use client'
 
-import { kinds } from '@/app/(main)/dashboard/[organization]/(header)/products/versions/VersionsTab'
+import { kinds } from '@/app/(main)/dashboard/[organization]/(header)/products/versions/changes'
 import {
   ICON_CLASS,
   ITEM_CLASS,

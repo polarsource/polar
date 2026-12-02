@@ -1,22 +1,22 @@
-import "../../styles/globals.css";
+import '../../styles/globals.css'
 
-import { CONFIG } from "@/utils/config";
-import { Metadata, Viewport } from "next/types";
-import { PolarPostHogProvider } from "../providers";
+import { CONFIG } from '@/utils/config'
+import { Metadata, Viewport } from 'next/types'
+import { PolarPostHogProvider } from '../providers'
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
-};
+}
 
 export const viewport: Viewport = {
-  width: "device-width",
+  width: 'device-width',
   initialScale: 1,
-};
+}
 
 export default function EmbedRootLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: React.ReactNode
 }) {
   return (
     <html
@@ -28,9 +28,9 @@ export default function EmbedRootLayout({
       <head>
         <link
           href={
-            CONFIG.ENVIRONMENT === "development"
-              ? "/favicon-dev.png"
-              : "/favicon.png"
+            CONFIG.ENVIRONMENT === 'development'
+              ? '/favicon-dev.png'
+              : '/favicon.png'
           }
           rel="icon"
         />
@@ -47,9 +47,9 @@ export default function EmbedRootLayout({
           crossOrigin=""
         />
       </head>
-      <body style={{ textRendering: "optimizeLegibility" }}>
+      <body style={{ textRendering: 'optimizeLegibility' }}>
         <PolarPostHogProvider>{children}</PolarPostHogProvider>
       </body>
     </html>
-  );
+  )
 }

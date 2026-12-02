@@ -1,22 +1,22 @@
-import "../../styles/globals.css";
+import '../../styles/globals.css'
 
-import { CONFIG } from "@/utils/config";
-import { Metadata, Viewport } from "next/types";
-import { PolarPostHogProvider, PolarQueryClientProvider } from "../providers";
+import { CONFIG } from '@/utils/config'
+import { Metadata, Viewport } from 'next/types'
+import { PolarPostHogProvider, PolarQueryClientProvider } from '../providers'
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
-};
+}
 
 export const viewport: Viewport = {
-  width: "device-width",
+  width: 'device-width',
   initialScale: 1,
-};
+}
 
 export default function CheckoutRootLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: React.ReactNode
 }) {
   return (
     <html
@@ -28,9 +28,9 @@ export default function CheckoutRootLayout({
       <head>
         <link
           href={
-            CONFIG.ENVIRONMENT === "development"
-              ? "/favicon-dev.png"
-              : "/favicon.png"
+            CONFIG.ENVIRONMENT === 'development'
+              ? '/favicon-dev.png'
+              : '/favicon.png'
           }
           rel="icon"
         />
@@ -47,11 +47,11 @@ export default function CheckoutRootLayout({
           crossOrigin=""
         />
       </head>
-      <body style={{ textRendering: "optimizeLegibility" }}>
+      <body style={{ textRendering: 'optimizeLegibility' }}>
         <PolarPostHogProvider>
           <PolarQueryClientProvider>{children}</PolarQueryClientProvider>
         </PolarPostHogProvider>
       </body>
     </html>
-  );
+  )
 }

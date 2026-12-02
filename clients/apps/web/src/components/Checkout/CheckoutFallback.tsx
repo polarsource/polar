@@ -1,14 +1,14 @@
-import { Box } from "@polar-sh/orbit/Box";
-import { Text } from "@polar-sh/orbit";
+import { Box } from '@polar-sh/orbit/Box'
+import { Text } from '@polar-sh/orbit'
 
 const CheckoutFallback = ({
   title,
   description,
   digest,
 }: {
-  title: string;
-  description: string;
-  digest?: string;
+  title: string
+  description: string
+  digest?: string
 }) => (
   <Box
     as="main"
@@ -32,6 +32,6 @@ const CheckoutFallback = ({
       </Text>
     )}
   </Box>
-);
+)
 
-export default CheckoutFallback;
+export default CheckoutFallback

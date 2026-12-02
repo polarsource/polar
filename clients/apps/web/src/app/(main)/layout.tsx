@@ -1,57 +1,57 @@
-import "../../styles/globals.css";
+import '../../styles/globals.css'
 
-import { CookieConsent } from "@/components/Privacy/CookieConsent";
-import SandboxBanner from "@/components/Sandbox/SandboxBanner";
-import { SessionRefreshModal } from "@/components/SessionRefresh/SessionRefreshModal";
-import { getExperimentNames } from "@/experiments";
-import { getDistinctId } from "@/experiments/distinct-id";
-import { ExperimentProvider } from "@/experiments/ExperimentProvider";
-import { getExperiments } from "@/experiments/server";
-import { CONFIG } from "@/utils/config";
-import { GOOGLE_ANALYTICS_CONSENT_DEFAULT_SCRIPT } from "@/utils/googleAnalyticsConsent";
-import { headers } from "next/headers";
-import { Metadata, Viewport } from "next/types";
+import { CookieConsent } from '@/components/Privacy/CookieConsent'
+import SandboxBanner from '@/components/Sandbox/SandboxBanner'
+import { SessionRefreshModal } from '@/components/SessionRefresh/SessionRefreshModal'
+import { getExperimentNames } from '@/experiments'
+import { getDistinctId } from '@/experiments/distinct-id'
+import { ExperimentProvider } from '@/experiments/ExperimentProvider'
+import { getExperiments } from '@/experiments/server'
+import { CONFIG } from '@/utils/config'
+import { GOOGLE_ANALYTICS_CONSENT_DEFAULT_SCRIPT } from '@/utils/googleAnalyticsConsent'
+import { headers } from 'next/headers'
+import { Metadata, Viewport } from 'next/types'
 import {
   PolarMotionProvider,
   PolarNuqsProvider,
   PolarPostHogProvider,
   PolarQueryClientProvider,
   PolarThemeProvider,
-} from "../providers";
+} from '../providers'
 
 export const viewport: Viewport = {
-  width: "device-width",
+  width: 'device-width',
   initialScale: 1,
-};
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const baseMetadata: Metadata = {
     title: {
-      template: "%s | Polar",
-      default: "Polar",
+      template: '%s | Polar',
+      default: 'Polar',
     },
-    description: "A billing platform for the intelligence era",
+    description: 'A billing platform for the intelligence era',
     openGraph: {
-      images: "https://polar.sh/assets/brand/polar_og.jpg",
-      type: "website",
-      siteName: "Polar",
-      title: "Polar | A billing platform for the intelligence era",
+      images: 'https://polar.sh/assets/brand/polar_og.jpg',
+      type: 'website',
+      siteName: 'Polar',
+      title: 'Polar | A billing platform for the intelligence era',
       description:
-        "Create digital products and SaaS billing with flexible pricing models and seamless payment processing.",
-      locale: "en_US",
+        'Create digital products and SaaS billing with flexible pricing models and seamless payment processing.',
+      locale: 'en_US',
     },
     twitter: {
-      images: "https://polar.sh/assets/brand/polar_og.jpg",
-      card: "summary_large_image",
-      title: "Polar | A billing platform for the intelligence era",
+      images: 'https://polar.sh/assets/brand/polar_og.jpg',
+      card: 'summary_large_image',
+      title: 'Polar | A billing platform for the intelligence era',
       description:
-        "Create digital products and SaaS billing with flexible pricing models and seamless payment processing.",
+        'Create digital products and SaaS billing with flexible pricing models and seamless payment processing.',
     },
-    metadataBase: new URL("https://polar.sh/"),
+    metadataBase: new URL('https://polar.sh/'),
     alternates: {
-      canonical: "https://polar.sh/",
+      canonical: 'https://polar.sh/',
     },
-  };
+  }
 
   if (CONFIG.IS_SANDBOX) {
     return {
@@ -64,7 +64,7 @@ export async function generateMetadata(): Promise<Metadata> {
           follow: false,
         },
       },
-    };
+    }
   }
 
   return {
@@ -75,25 +75,25 @@ export async function generateMetadata(): Promise<Metadata> {
       googleBot: {
         index: true,
         follow: true,
-        "max-video-preview": -1,
-        "max-image-preview": "large",
-        "max-snippet": -1,
+        'max-video-preview': -1,
+        'max-image-preview': 'large',
+        'max-snippet': -1,
       },
     },
-  };
+  }
 }
 
 export default async function MainLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: React.ReactNode
 }) {
-  const headersList = await headers();
-  const countryCode = headersList.get("x-vercel-ip-country");
-  const distinctId = await getDistinctId();
+  const headersList = await headers()
+  const countryCode = headersList.get('x-vercel-ip-country')
+  const distinctId = await getDistinctId()
   const experimentVariants = await getExperiments(getExperimentNames(), {
     distinctId,
-  });
+  })
 
   return (
     <html
@@ -111,13 +111,13 @@ export default async function MainLayout({
             }}
           />
         )}
-        {CONFIG.ENVIRONMENT === "development" ? (
+        {CONFIG.ENVIRONMENT === 'development' ? (
           <link href="/favicon-dev.png" rel="icon" />
         ) : (
           <link href="/favicon.png" rel="icon" />
         )}
       </head>
-      <body style={{ textRendering: "optimizeLegibility" }}>
+      <body style={{ textRendering: 'optimizeLegibility' }}>
         <ExperimentProvider experiments={experimentVariants}>
           <PolarPostHogProvider>
             <PolarQueryClientProvider>
@@ -152,5 +152,5 @@ export default async function MainLayout({
         </ExperimentProvider>
       </body>
     </html>
-  );
+  )
 }

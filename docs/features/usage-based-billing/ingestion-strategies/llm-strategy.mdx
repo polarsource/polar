@@ -90,7 +90,7 @@ They add up like this:
 - `cache_write_1h_input_tokens` is part of `cache_write_input_tokens`.
 - `reasoning_output_tokens` is part of `output_tokens`.
 
-A count the provider doesn't report is left out, not sent as 0. AI SDK 5 doesn't report cache writes, and only Anthropic and TanStack AI report 1-hour cache writes. `uncached_input_tokens` is always sent, and never below 0. `cached_input_tokens` is kept for existing meters and has the same value as `cache_read_input_tokens`, which is the one to use in new meters.
+A count the provider doesn't report is left out, not sent as 0. AI SDK 5 doesn't report cache writes, and only Anthropic and TanStack AI report 1-hour cache writes. `uncached_input_tokens` is always sent, and never below 0. `cached_input_tokens` is kept for existing meters; use `cache_read_input_tokens` in new ones. They match when the provider reports cache reads. Otherwise `cached_input_tokens` is 0 and `cache_read_input_tokens` is left out.
 
 The breakdown is only in `_llm`, not at the top level of `metadata`.
 
@@ -116,6 +116,8 @@ Use your provider's current rates. The result is added to the event as `_cost`.
 The breakdown is on `ctx._llm`, in camelCase, so you can price cache reads and writes apart. Each key is `undefined` when the provider doesn't report it:
 
 ```typescript
+const INPUT_CENTS_PER_TOKEN = 0.00001;
+const OUTPUT_CENTS_PER_TOKEN = 0.00004;
 const CACHE_READ_CENTS_PER_TOKEN = 0.0000025;
 const CACHE_WRITE_CENTS_PER_TOKEN = 0.00001;
 

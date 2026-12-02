@@ -16,12 +16,20 @@ CONTAINERD_PIDFILE=/run/docker/containerd/containerd.pid
 DOCKERD_PIDFILE=/var/run/docker.pid
 DOCKERD_LOG="$TMP/polar-dockerd.log"
 COMPOSE=(docker compose --project-directory "$ROOT/server")
-# uv needs ~/.local/bin first.
-export PATH="$HOME/.local/bin:$PATH"
+# uv needs ~/.local/bin first; /usr/local/bin is appended because its node symlink is
+# older than the one already on PATH and the workspace does not support it.
+export PATH="$HOME/.local/bin:$PATH:/usr/local/bin"
 : > "$LOG"
 
 FAILURES=()
 NOTES=()
+
+# The environment's setup script installs Node; this catches it drifting from .nvmrc.
+NODE_WANTED="v$(tr -d '[:space:]v' < "$ROOT/.nvmrc" 2>/dev/null)"
+NODE_ACTIVE="$(node --version 2>/dev/null)"
+if [ "$NODE_ACTIVE" != "$NODE_WANTED" ]; then
+  NOTES+=("Node is ${NODE_ACTIVE:-missing} but .nvmrc pins $NODE_WANTED. Update NODE_VERSION in the cloud environment's setup script.")
+fi
 
 step() {
   local name="$1" start rc=0
@@ -52,33 +60,6 @@ reap() {
     printf '%s: FAILED\n' "$name" >> "$LOG"
   fi
 }
-
-# The image puts Node 22 first on PATH; ~/.local/bin comes before it. The environment's
-# setup script normally installs this already; this repairs drift from .nvmrc.
-NODE_VERSION=$(tr -d '[:space:]v' < "$ROOT/.nvmrc" 2>/dev/null)
-ensure_node() {
-  local dir="$HOME/.local/share/polar-node/v$NODE_VERSION" arch tarball bin tmp rc
-  [ -n "$NODE_VERSION" ] || return 1
-  if [ ! -x "$dir/bin/node" ]; then
-    case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) return 1 ;; esac
-    tarball="node-v$NODE_VERSION-linux-$arch.tar.xz"
-    tmp=$(mktemp -d)
-    curl -fsSL -o "$tmp/$tarball" "https://nodejs.org/dist/v$NODE_VERSION/$tarball" &&
-      curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" |
-      grep " $tarball\$" | (cd "$tmp" && sha256sum -c -) &&
-      mkdir -p "$dir" &&
-      tar -xJf "$tmp/$tarball" -C "$dir" --strip-components=1
-    rc=$?
-    rm -rf "$tmp"
-    [ $rc -eq 0 ] || { rm -rf "$dir"; return 1; }
-  fi
-  mkdir -p "$HOME/.local/bin"
-  for bin in node npm npx corepack; do ln -sf "$dir/bin/$bin" "$HOME/.local/bin/$bin"; done
-  hash -r
-  node --version
-}
-# Must precede the pnpm install, which runs on whichever node is first on PATH.
-step "node $NODE_VERSION" ensure_node
 
 PRIVILEGED=()
 if [ "$(id -u)" -ne 0 ] && sudo -n true >/dev/null 2>&1; then

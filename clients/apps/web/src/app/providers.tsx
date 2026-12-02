@@ -102,5 +102,9 @@ export function PolarNuqsProvider({ children }: PropsWithChildren) {
 }
 
 export function PolarMotionProvider({ children }: PropsWithChildren) {
-  return <LazyMotion features={domAnimation}>{children}</LazyMotion>
+  return (
+    <LazyMotion features={domAnimation} strict>
+      {children}
+    </LazyMotion>
+  )
 }

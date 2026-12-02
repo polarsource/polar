@@ -3923,6 +3923,12 @@ class TestPlan:
                 None, {"meter_interval": "month"}, "meter_interval", id="added"
             ),
             pytest.param(None, {"meter_interval": "year"}, None, id="billing_cycle"),
+            pytest.param(
+                MeterInterval.month,
+                {"meter_interval": "year"},
+                "meter_interval",
+                id="to_billing_cycle",
+            ),
         ],
     )
     @pytest.mark.usefixtures("config_as_code_enabled", "meter_cycling_enabled")

@@ -1,14 +1,11 @@
 import { CONFIG } from '@/utils/config'
 import { schemas } from '@polar-sh/client'
 
-type Environment = 'sandbox' | 'production'
-
 const SKILL_URL =
   'https://raw.githubusercontent.com/polarsource/agent-toolkit/main/skills/setup-polar/SKILL.md'
 
 export const buildAiSetupPrompt = (
-  organization: Pick<schemas['Organization'], 'id' | 'slug'>,
-  environment: Environment = CONFIG.IS_SANDBOX ? 'sandbox' : 'production',
+  organization: schemas['Organization'],
 ): string => `# Set up Polar in this project
 
 Follow Polar's \`setup-polar\` skill from the top. If it is not loaded in this session, read it here first:
@@ -19,5 +16,5 @@ The other Polar skills it hands off to are at the same address, with their name 
 Use my existing organization:
 
 - Organization: \`${organization.slug}\` (id: ${organization.id})
-- Environment: ${environment}
+- Environment: ${CONFIG.IS_SANDBOX ? 'sandbox' : 'production'}
 `

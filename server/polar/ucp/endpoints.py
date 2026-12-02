@@ -7,7 +7,7 @@ from .schemas import UCP_VERSION, UCPBusinessProfile, UCPProfile, get_payment_ha
 router = APIRouter(prefix="/.well-known", tags=["well_known"], include_in_schema=False)
 
 
-@router.get("/ucp", name="well_known.ucp", response_model=UCPProfile)
+@router.get("/ucp", name="well_known.ucp")
 async def well_known_ucp(response: Response) -> UCPProfile:
     response.headers["Cache-Control"] = "public, max-age=3600"
     return UCPProfile(

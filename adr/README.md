@@ -109,3 +109,4 @@ To check a diff against these ADRs, run the `adr-check` skill.
 - [ADR-0013: Minimize personal data in telemetry](0013-minimize-personal-data-in-telemetry.md) · Cross-cutting · Accepted
 - [ADR-0014: AI agents are their own auth subject until a human claims them](0014-agent-auth-subject.md) · Backend · Accepted
 - [ADR-0015: Roll out new scopes in two deploys](0015-roll-out-new-scopes-in-two-deploys.md) · Backend · Accepted
+- [ADR-0016: Extract backend libraries into a uv workspace](0016-backend-python-workspace.md) · Backend · Accepted

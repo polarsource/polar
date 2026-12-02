@@ -101,6 +101,7 @@
                     "pages": [
                       "integrate/cli/reference/auth",
                       "integrate/cli/reference/agent",
+                      "integrate/cli/reference/config",
                       "integrate/cli/reference/webhook",
                       "integrate/cli/reference/update"
                     ]
@@ -1930,6 +1931,10 @@
     }
   },
   "redirects": [
+    {
+      "source": "/integrate/cli/config",
+      "destination": "/integrate/cli/reference/config"
+    },
     {
       "source": "/integrate/cli/reference/listen",
       "destination": "/integrate/cli/reference/webhook"

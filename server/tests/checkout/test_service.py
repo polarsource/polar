@@ -148,6 +148,10 @@ from tests.fixtures.random_objects import (
 
 AGENT_CALLBACK_URL = "https://agent.example.com/polar/spt"
 AGENT_CALLBACK_SECRET = "whsec_" + "a" * 32
+# The Ed25519 test key pair of RFC 8037.
+AGENT_PUBLIC_KEY = (
+    '{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}'
+)
 MINIMUM_AMOUNT = 2500
 PRESET_AMOUNT = 5000
 
@@ -8520,6 +8524,72 @@ class TestConfirm:
             )
             is None
         )
+
+    @pytest.mark.parametrize(
+        ("public_key", "accepted"),
+        [
+            pytest.param(AGENT_PUBLIC_KEY, True, id="ed25519"),
+            pytest.param("not-a-jwk", False, id="not_json"),
+            pytest.param('{"kty":"RSA","n":"abc","e":"AQAB"}', False, id="rsa"),
+            pytest.param(
+                '{"kty":"OKP","crv":"Ed448","x":"abc"}', False, id="unsupported_curve"
+            ),
+            pytest.param('{"kty":"OKP","crv":"Ed25519"}', False, id="missing_x"),
+            pytest.param(
+                AGENT_PUBLIC_KEY[:-1]
+                + ',"d":"nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"}',
+                False,
+                id="private_key",
+            ),
+        ],
+    )
+    async def test_shared_payment_token_public_key(
+        self,
+        public_key: str,
+        accepted: bool,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        checkout_recurring_fixed: Checkout,
+    ) -> None:
+        stripe_service_mock.create_customer.return_value = SimpleNamespace(
+            id="STRIPE_CUSTOMER_ID"
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "id": "spt_123",
+            "usage_limits": {
+                "currency": checkout_recurring_fixed.currency,
+                "recurring": {"interval": "month", "interval_count": 1},
+            },
+            "shared_metadata": {"polar_public_key": public_key},
+        }
+        create_mock = (
+            stripe_service_mock.create_payment_intent_from_shared_payment_token
+        )
+        create_mock.return_value = SimpleNamespace(
+            id="STRIPE_INTENT_ID", client_secret="CLIENT_SECRET", status="succeeded"
+        )
+        confirm = checkout_service.confirm(
+            session,
+            auth_subject,
+            checkout_recurring_fixed,
+            CheckoutConfirmSharedPaymentToken.model_validate(
+                {
+                    "shared_payment_token_id": "spt_123",
+                    "customer_name": "Customer Name",
+                    "customer_email": "customer@example.com",
+                    "customer_billing_address": {"country": "FR"},
+                }
+            ),
+        )
+
+        if accepted:
+            checkout = await confirm
+            assert checkout.status == CheckoutStatus.confirmed
+            return
+        with pytest.raises(SharedPaymentTokenError):
+            await confirm
+        create_mock.assert_not_called()
 
     async def test_shared_payment_token_free(
         self,

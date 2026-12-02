@@ -10,7 +10,7 @@ import {
   isOrderSummaryCollapsible,
 } from '@/utils/checkout'
 import { getResizedImage } from '@/utils/getResizedImage'
-import { ArrowLeft } from '@polar-sh/orbit/icons'
+import { ArrowLeft } from '@polar-sh/orbit/icons/lucide'
 import {
   CheckoutForm,
   CheckoutHeroPrice,

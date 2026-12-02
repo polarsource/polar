@@ -33,6 +33,10 @@
       "types": "./src/icons/index.ts",
       "default": "./src/icons/index.ts"
     },
+    "./icons/*": {
+      "types": "./src/icons/*.ts",
+      "default": "./src/icons/*.ts"
+    },
     "./*": {
       "types": "./dist/components/*.d.ts",
       "default": "./src/components/*.tsx"

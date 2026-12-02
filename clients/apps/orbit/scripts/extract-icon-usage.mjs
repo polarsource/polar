@@ -43,8 +43,9 @@ for (const file of files) {
   for (const [, specifiers, from] of source.matchAll(IMPORT)) {
     const isIcons =
       from === '@polar-sh/orbit/icons' ||
+      from.startsWith('@polar-sh/orbit/icons/') ||
       (file.startsWith('packages/orbit/src/') &&
-        resolve(CLIENTS, dirname(file), from) === ICONS)
+        resolve(CLIENTS, dirname(file), from).startsWith(ICONS))
     if (!isIcons) continue
     for (const specifier of specifiers.split(',')) {
       const name = specifier

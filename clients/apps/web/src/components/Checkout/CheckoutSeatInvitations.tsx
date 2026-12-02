@@ -10,7 +10,7 @@ import {
   MailCheck as MailCheckIcon,
   Plus as PlusIcon,
   X as XIcon,
-} from '@polar-sh/orbit/icons'
+} from '@polar-sh/orbit/icons/lucide'
 import { useState } from 'react'
 import { Well, WellContent, WellHeader } from '../Shared/Well'
 

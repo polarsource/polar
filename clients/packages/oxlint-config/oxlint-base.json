@@ -102,17 +102,17 @@
         "paths": [
           {
             "name": "lucide-react",
-            "message": "Import icons from @polar-sh/orbit/icons."
+            "message": "Import icons from @polar-sh/orbit/icons (or its /lucide, /material subpaths)."
           },
           {
             "name": "@mui/icons-material",
-            "message": "Import icons from @polar-sh/orbit/icons."
+            "message": "Import icons from @polar-sh/orbit/icons (or its /lucide, /material subpaths)."
           }
         ],
         "patterns": [
           {
             "group": ["@mui/icons-material/*", "lucide-react/*"],
-            "message": "Import icons from @polar-sh/orbit/icons."
+            "message": "Import icons from @polar-sh/orbit/icons (or its /lucide, /material subpaths)."
           }
         ]
       }

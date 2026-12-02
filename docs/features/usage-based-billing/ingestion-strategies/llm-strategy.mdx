@@ -61,13 +61,38 @@ Requires Node.js 24 or later. More strategies, for S3, streams and timings, are 
       "input_tokens": 58,
       "cached_input_tokens": 0,
       "output_tokens": 19,
-      "total_tokens": 77
+      "total_tokens": 77,
+      "uncached_input_tokens": 58,
+      "cache_read_input_tokens": 0,
+      "reasoning_output_tokens": 0
     }
   }
 }
 ```
 
 `vendor` is the model's AI SDK provider ID. The `_llm` object is what Polar reads for the **By Model** and **By Vendor** views in [Cost insights](/features/cost-insights/introduction).
+
+### The token breakdown
+
+Providers price cached and reasoning tokens differently, so `_llm` also splits the counts:
+
+| Key | Counts |
+| --- | --- |
+| `uncached_input_tokens` | Input tokens neither read from nor written to the prompt cache |
+| `cache_read_input_tokens` | Input tokens read from the cache |
+| `cache_write_input_tokens` | Input tokens written to the cache |
+| `cache_write_1h_input_tokens` | The part of `cache_write_input_tokens` kept for 1 hour |
+| `reasoning_output_tokens` | The part of `output_tokens` spent on reasoning |
+
+They add up like this:
+
+- `input_tokens` = `uncached_input_tokens` + `cache_read_input_tokens` + `cache_write_input_tokens`.
+- `cache_write_1h_input_tokens` is part of `cache_write_input_tokens`.
+- `reasoning_output_tokens` is part of `output_tokens`.
+
+A count the provider doesn't report is left out, not sent as 0. AI SDK 5 doesn't report cache writes, and only Anthropic and TanStack AI report 1-hour cache writes. `uncached_input_tokens` is always sent, and never below 0. `cached_input_tokens` is kept for existing meters and has the same value as `cache_read_input_tokens`, which is the one to use in new meters.
+
+The breakdown is only in `_llm`, not at the top level of `metadata`.
 
 ### Record the cost
 
@@ -87,6 +112,25 @@ const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sa
 ```
 
 Use your provider's current rates. The result is added to the event as `_cost`.
+
+The breakdown is on `ctx._llm`, in camelCase, so you can price cache reads and writes apart. Each key is `undefined` when the provider doesn't report it:
+
+```typescript
+const CACHE_READ_CENTS_PER_TOKEN = 0.0000025;
+const CACHE_WRITE_CENTS_PER_TOKEN = 0.00001;
+
+const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
+  .strategy(new LLMStrategy(openai("gpt-4.1-nano")))
+  .cost((ctx) => ({
+    amount:
+      (ctx._llm.uncachedInputTokens ?? 0) * INPUT_CENTS_PER_TOKEN +
+      (ctx._llm.cacheReadInputTokens ?? 0) * CACHE_READ_CENTS_PER_TOKEN +
+      (ctx._llm.cacheWriteInputTokens ?? 0) * CACHE_WRITE_CENTS_PER_TOKEN +
+      ctx.outputTokens * OUTPUT_CENTS_PER_TOKEN,
+    currency: "usd",
+  }))
+  .ingest("ai_usage");
+```
 
 ## Python: PydanticAI
 
@@ -123,6 +167,16 @@ def answer(user_id: str, prompt: str) -> str:
                         "cached_input_tokens": usage.cache_read_tokens,
                         "output_tokens": usage.output_tokens,
                         "total_tokens": usage.total_tokens,
+                        "uncached_input_tokens": max(
+                            0,
+                            usage.input_tokens
+                            - usage.cache_read_tokens
+                            - usage.cache_write_tokens,
+                        ),
+                        "cache_read_input_tokens": usage.cache_read_tokens,
+                        "cache_write_input_tokens": usage.cache_write_tokens,
+                        "cache_write_1h_input_tokens": usage.cache_write_1h_tokens,
+                        "reasoning_output_tokens": usage.output_reasoning_tokens,
                     },
                 },
             }
@@ -136,7 +190,7 @@ print(answer("user_123", "Where is the windy city?"))
 
 This sends one request per call. To send fewer requests, collect events and send them in batches. See [Send events in batches](/features/usage-based-billing/event-ingestion#send-events-in-batches).
 
-This uses PydanticAI 2.x, where `result.usage` is a property. To record the cost, add `"_cost": {"amount": ..., "currency": "usd"}` next to `_llm`, with the amount in cents.
+This uses PydanticAI 2.58 or later, where `result.usage` is a property and has `cache_write_1h_tokens` and `output_reasoning_tokens`. PydanticAI's `input_tokens` already includes cache reads and writes. It reports 0 for a count the provider doesn't report. To record the cost, add `"_cost": {"amount": ..., "currency": "usd"}` next to `_llm`, with the amount in cents.
 
 The same pattern works for any Python LLM client: read the token counts from its response and send them.
 
@@ -172,6 +226,8 @@ Sum `_llm.total_tokens` across `ai_usage` events. The same meter works for event
 
 To bill input and output tokens at different prices, create two meters, one summing `_llm.input_tokens` and one summing `_llm.output_tokens`, and add a metered price for each. See [Usage-based pricing](/features/usage-based-billing/billing).
 
+For a single token price, `_llm.total_tokens` is enough. To price cached tokens apart, create four meters instead, summing `_llm.uncached_input_tokens`, `_llm.cache_read_input_tokens`, `_llm.cache_write_input_tokens` and `_llm.output_tokens`, with a metered price for each.
+
 ## Verify it works
 
 Make one call as `user_123`, then open **Catalog → Meters → AI tokens**. The call's tokens show on the **Overview** tab, and the event on the **Events** tab. Or run:
@@ -182,7 +238,7 @@ polar meters quantities <meter-id> --external-customer-id user_123 \
 ```
 
 <Visibility for="agents">
-  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
+  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies of those four at the top level of `metadata`. The token breakdown (`uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens`, `reasoning_output_tokens`) is only in `_llm`, and a key the provider doesn't report is left out. `input_tokens` = uncached + cache read + cache write. Prefer `cache_read_input_tokens` over `cached_input_tokens`. In a `.cost()` resolver, read the breakdown from `ctx._llm` in camelCase. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
 </Visibility>
 
 ## Learn more

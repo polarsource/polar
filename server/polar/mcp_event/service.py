@@ -67,7 +67,7 @@ class MCPEventService:
             and endpoint.expires_at > now
         )
         if not is_live:
-            await _verify_callback(url, subscribe.secret, endpoint_id, now)
+            await verify_callback(url, subscribe.secret, endpoint_id, now)
 
         update_dict = {
             "secret_encrypted": await WebhookEndpoint.encrypt_secret(
@@ -129,7 +129,7 @@ async def _get_organization(
     return organization
 
 
-async def _verify_callback(
+async def verify_callback(
     url: str, secret: str, subscription_id: UUID, now: datetime
 ) -> None:
     if settings.ENV == Environment.development:

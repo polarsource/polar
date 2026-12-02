@@ -194,10 +194,10 @@ export const timestamp = (date: Date = new Date()) =>
 export const duration = (milliseconds: number) =>
   pc.dim(`${Math.round(milliseconds)}ms`)
 
-export const updateNotice = (current: string, latest: string) =>
+export const updateNotice = () =>
   [
     blank,
-    `${INDENT}A new version of the Polar CLI is available: ${pc.dim(current)} ${pc.dim('→')} ${pc.bold(pc.cyan(latest))}`,
+    `${INDENT}A new version of the Polar CLI is available`,
     step(`Run ${command('polar update')} to install it`),
     blank,
   ].join('\n')

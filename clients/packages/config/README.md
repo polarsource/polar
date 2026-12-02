@@ -308,7 +308,7 @@ Tier bounds must increase. A metered price's last tier must be unbounded.
 
 ### Custom fields
 
-Questions checkout asks, keyed by ID. Products choose which to ask with [`.customFields()`](#products).
+Extra fields for the checkout form, like a company name or a terms checkbox. Add them to a product with [`.customFields()`](#products).
 
 ```ts
 customFields: ({ text, number, date, checkbox, select }) => ({

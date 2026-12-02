@@ -9,10 +9,6 @@ const entries = [
   'hooks/index.js',
   'providers/index.js',
   'guards.js',
-  'components/index.cjs',
-  'hooks/index.cjs',
-  'providers/index.cjs',
-  'guards.cjs',
 ]
 
 const collectBundles = (dir: string): string[] => {
@@ -21,7 +17,7 @@ const collectBundles = (dir: string): string[] => {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) {
       files.push(...collectBundles(path))
-    } else if (name.endsWith('.js') || name.endsWith('.cjs')) {
+    } else if (name.endsWith('.js')) {
       files.push(path)
     }
   }

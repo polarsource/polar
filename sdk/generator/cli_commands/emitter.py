@@ -107,11 +107,14 @@ class CLICommandsEmitter(EmitterBase):
 
         for name in (
             ".gitignore",
-            "package.json",
             "tsconfig.json",
             "src/inputs.ts",
         ):
             self.copy_file(self.templates_dir / name, root / name)
+
+        self.render_file(
+            "package.json", root / "package.json", {"version": self.version}
+        )
 
         self.render_file(
             "src/runtime.ts",

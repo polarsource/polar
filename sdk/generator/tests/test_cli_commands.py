@@ -1,4 +1,5 @@
 import copy
+import json
 import pathlib
 import re
 import typing
@@ -169,6 +170,20 @@ def test_regeneration_is_deterministic_and_removes_stale_commands(
         for p in tmp_path.rglob("*")
         if p.is_file()
     } == original
+
+
+def test_sdk_peer_dependency_is_the_generated_version(
+    cli_spec: dict, tmp_path: pathlib.Path
+) -> None:
+    CLICommandsEmitter(
+        generate_ir(
+            op.OpenAPI.model_validate(cli_spec),
+            is_private_operation=is_private_cli_operation,
+        ),
+        "1.2.3",
+    ).emit(tmp_path)
+    package = json.loads((tmp_path / "package.json").read_text())
+    assert package["peerDependencies"]["@polar-sh/sdk"] == "1.2.3"
 
 
 def test_confirmation_uses_merged_input(cli_spec: dict, tmp_path: pathlib.Path) -> None:

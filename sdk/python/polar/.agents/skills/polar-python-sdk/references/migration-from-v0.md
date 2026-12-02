@@ -116,4 +116,4 @@ Import `validate_event` and webhook errors from `polar.v2026_10.webhooks`. Pass 
 
 Rename old `WebhookVerificationError`, `WebhookUnknownTypeError`, and broad webhook error handlers to their new `PolarWebhookVerificationError`, `PolarWebhookUnknownTypeError`, and `PolarWebhookError` equivalents. Preserve the behavior of acknowledging unknown but correctly signed event types.
 
-Read [Webhook processing](webhooks.md) when changing receiver behavior, deduplication, or benefit synchronization. Read [Usage-event ingestion](usage-events.md) before migrating metered event delivery or retry logic.
+Read [Webhook validation](webhooks.md) when changing receiver behavior or deduplication. Benefit synchronization is covered by the `polar-integration` skill in [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit). Read [Usage-event ingestion](usage-events.md) before migrating metered event delivery or retry logic.

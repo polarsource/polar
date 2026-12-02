@@ -37,6 +37,7 @@ const SANDBOX_ALLOWED_PATHS: (string | RegExp)[] = [
   '/feedback',
   '/to',
   '/too-many-requests',
+  '/.well-known/ucp',
   /^\/favicon[\w-]*\.\w+$/, // /favicon.png, /favicon-dev.png, etc.
   /^\/[^/]+\/portal(\/|$)/, // /:organization/portal
 ]

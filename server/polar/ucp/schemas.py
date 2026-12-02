@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -48,6 +48,16 @@ class UCP(Schema):
     payment_handlers: UCPPaymentHandlers = Field(
         description="Payment handlers an agent can pay with, keyed by handler name."
     )
+
+
+class UCPBusinessProfile(UCP):
+    services: dict[str, list[Any]]
+
+
+class UCPProfile(Schema):
+    """The profile a business publishes at `/.well-known/ucp`."""
+
+    ucp: UCPBusinessProfile
 
 
 def get_payment_handlers() -> UCPPaymentHandlers:

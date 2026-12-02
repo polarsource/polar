@@ -1,3 +1,4 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec'
 import { Schema } from 'effect'
 import { runtimeConfig } from './runtime'
 import { BenefitConfig, flag, credits, slackChannel, custom } from './benefit'
@@ -27,6 +28,7 @@ import {
   type EventSchemas,
 } from './event'
 import { meter, MeterConfig } from './meter'
+import type { ConfigRefs, HasRefs } from './refs'
 import { Currency } from './money'
 import type { MeterDefinition } from './meter'
 import { fixed, free, metered, seats, TaxBehavior, tier, units } from './price'
@@ -451,11 +453,61 @@ type ConnectedConfig<
   ? { readonly events: Extract<Events, EventSchemas> }
   : unknown)
 
+type IsDeprecated<Entry> = NonNullable<Entry> extends Deprecated ? true : false
+
+type BillingOf<Product> =
+  NonNullable<Product> extends { readonly billing: infer Billing }
+    ? Billing extends { readonly recurring_interval: null }
+      ? 'once'
+      : 'recurring'
+    : never
+
+// What `track` takes. Event schemas are object schemas, so this is never `never`
+// for an event `defineConfig` accepts.
+type MetadataInput<Event> =
+  Event extends StandardSchemaV1<infer Input> ? Extract<Input, object> : never
+
+type RefsFor<
+  Events extends EventDefinitions | undefined,
+  Meters extends MeterEntries,
+  Benefits extends BenefitEntries,
+  CustomFields extends CustomFieldEntries,
+  Products extends ProductEntries,
+> = {
+  readonly events: {
+    readonly [Name in keyof DeclaredEvents<Events> & string]: {
+      readonly metadata: MetadataInput<DeclaredEvents<Events>[Name]>
+    }
+  }
+  readonly products: {
+    readonly [Key in ProductKey<Products>]: {
+      readonly billing: BillingOf<EntryAt<Products, Key>>
+      readonly deprecated: IsDeprecated<EntryAt<Products, Key>>
+    }
+  }
+  readonly benefits: {
+    readonly [Key in BenefitKey<Benefits>]: {
+      readonly deprecated: IsDeprecated<EntryAt<Benefits, Key>>
+    }
+  }
+  readonly meters: {
+    readonly [Key in MeterKey<Meters>]: {
+      readonly deprecated: IsDeprecated<EntryAt<Meters, Key>>
+    }
+  }
+  readonly customFields: {
+    readonly [Key in CustomFieldKey<CustomFields>]: {
+      readonly type: NonNullable<EntryAt<CustomFields, Key>>['type']
+    }
+  }
+}
+
 export interface Config<
   Meters extends MeterEntries = MeterEntries,
   Benefits extends BenefitEntries = BenefitEntries,
   Events extends EventDefinitions | undefined = undefined,
-> {
+  Refs extends ConfigRefs = ConfigRefs,
+> extends HasRefs<Refs> {
   readonly toJSON: () => PolarConfig
   readonly [runtimeConfig]: () => ConnectedConfig<Meters, Benefits, Events>
 }
@@ -560,7 +612,12 @@ export const defineConfig = <
         >
       }
     >,
-): Config<Meters, Benefits, Events> => {
+): Config<
+  Meters,
+  Benefits,
+  Events,
+  RefsFor<Events, Meters, Benefits, CustomFields, Products>
+> => {
   const events = input.events?.({ event }) as Events
   const entries = toEntries<MeterDefinition>(
     input.meters?.({

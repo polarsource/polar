@@ -56,4 +56,15 @@ export { product } from './schema/product'
 export type { ProductConfig, ProductDefinition } from './schema/product'
 export { defineConfig } from './schema/config'
 export type { Config, PolarConfig } from './schema/config'
+export type {
+  ConfigRefs,
+  CustomFieldRef,
+  EventRef,
+  HasRefs,
+  ProductRef,
+  RefKey,
+  RefsKey,
+  RefsOf,
+  ResourceRef,
+} from './schema/refs'
 export { generateConfig } from './generate'

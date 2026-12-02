@@ -88,7 +88,7 @@
     "@radix-ui/react-select": "catalog:",
     "@stripe/react-stripe-js": "catalog:",
     "@stripe/stripe-js": "catalog:",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@types/node": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/react": "catalog:",

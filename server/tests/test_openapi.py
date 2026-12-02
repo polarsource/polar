@@ -144,6 +144,8 @@ NON_DESTRUCTIVE_TOOL_OPERATIONS_SINCE: dict[str, APIVersion] = {
     "benefit-grants:create": V2027_01,
     "benefit-grants:update": V2027_01,
     "organizations:add_embed_hosts": V2027_01,
+    "organization_domains:create": V2027_01,
+    "organization_domains:verify": V2027_01,
 }
 
 

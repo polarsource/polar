@@ -212,7 +212,8 @@
                   "features/custom-fields",
                   "features/checkout/payment-methods",
                   "features/checkout/localization",
-                  "features/checkout/agents"
+                  "features/checkout/agents",
+                  "features/checkout/shared-payment-tokens"
                 ]
               },
               {

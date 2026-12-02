@@ -20,7 +20,7 @@ import {
 import * as React from 'react'
 
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
-import { CalendarMonthOutlined } from '@polar-sh/orbit/icons'
+import { CalendarDays } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import FormattedInterval from '@polar-sh/ui/components/atoms/FormattedInterval'
 import { Calendar } from '@polar-sh/ui/components/ui/calendar'
@@ -145,7 +145,7 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
     >
       <Popover>
         <PopoverTrigger className="dark:hover:bg-polar-700 flex cursor-pointer items-center justify-center px-4 py-3 transition-colors duration-150 hover:bg-gray-100">
-          <CalendarMonthOutlined fontSize="inherit" />
+          <CalendarDays size="1em" />
         </PopoverTrigger>
         <PopoverContent>
           <Calendar

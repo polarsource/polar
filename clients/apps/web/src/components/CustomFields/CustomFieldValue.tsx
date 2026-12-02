@@ -1,4 +1,4 @@
-import { CheckOutlined, CloseOutlined } from '@polar-sh/orbit/icons'
+import { Check, X } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { TextArea } from '@polar-sh/orbit'
@@ -24,11 +24,7 @@ const CustomFieldValue = ({
     case 'date':
       return <FormattedDateTime datetime={value as string} />
     case 'checkbox':
-      return value === true ? (
-        <CheckOutlined fontSize="inherit" />
-      ) : (
-        <CloseOutlined fontSize="inherit" />
-      )
+      return value === true ? <Check size="1em" /> : <X size="1em" />
     case 'select':
       // oxlint-disable-next-line no-case-declarations
       const option = field.properties.options.find(

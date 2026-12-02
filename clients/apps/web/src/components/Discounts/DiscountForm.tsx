@@ -1,6 +1,6 @@
 'use client'
 
-import { AutorenewOutlined, ClearOutlined } from '@polar-sh/orbit/icons'
+import { AutorenewOutlined, X } from '@polar-sh/orbit/icons'
 import { SegmentedControl } from '@polar-sh/orbit'
 import {
   Accordion,
@@ -253,7 +253,7 @@ const DiscountForm: React.FC<DiscountFormProps> = ({
                     disabled={isDefault || !canUpdateAmount}
                     onClick={() => remove(index)}
                   >
-                    <ClearOutlined fontSize="inherit" />
+                    <X size="1em" />
                   </Button>
                 </div>
               )

@@ -13,7 +13,7 @@ import { api } from '@/utils/client'
 import { CONFIG } from '@/utils/config'
 import { permissionDeniedMessage } from '@/utils/permissions'
 import { usePushRouteWithoutCache } from '@/utils/router'
-import { MoreVert } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button, InlineModal } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -146,7 +146,7 @@ export const CustomerHeader = ({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="default" className="size-10" variant="secondary">
-            <MoreVert fontSize="small" />
+            <EllipsisVertical size={20} />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

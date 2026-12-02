@@ -1,4 +1,4 @@
-import { ArrowOutwardOutlined } from '@polar-sh/orbit/icons'
+import { ArrowUpRight } from '@polar-sh/orbit/icons'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
@@ -59,7 +59,7 @@ export const OpenRoles = () => (
                     <span className="group-hover:underline">{job.role}</span>
                   </Text>
                 </Box>
-                <ArrowOutwardOutlined fontSize="inherit" />
+                <ArrowUpRight size="1em" />
               </Box>
             </Link>
           ))}

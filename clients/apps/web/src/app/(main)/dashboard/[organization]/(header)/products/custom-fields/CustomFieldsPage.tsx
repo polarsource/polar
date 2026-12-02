@@ -11,7 +11,7 @@ import { useCustomFields, useDeleteCustomField } from '@/hooks/queries'
 import { useDataTableQueryState } from '@/hooks/useDataTableQueryState'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { getAPIParams } from '@/utils/datatable'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { enums, schemas } from '@polar-sh/client'
 import { Button, Truncated } from '@polar-sh/orbit'
 import {
@@ -136,7 +136,7 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
                 size="icon"
                 variant="secondary"
               >
-                <MoreVertOutlined fontSize="inherit" />
+                <EllipsisVertical size="1em" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent

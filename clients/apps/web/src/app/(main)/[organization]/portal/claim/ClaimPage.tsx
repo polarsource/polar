@@ -3,8 +3,8 @@
 import { useSeatClaimFulfillment } from '@/hooks/useSeatClaimFulfillment'
 import { CONFIG } from '@/utils/config'
 import {
-  CheckOutlined,
-  ErrorOutlined,
+  Check,
+  CircleAlert,
   LoaderCircle as Loader2,
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
@@ -148,7 +148,7 @@ export default function ClientPage({
     if (!invitationToken) {
       return (
         <ClaimStatus
-          icon={<ErrorOutlined fontSize="inherit" />}
+          icon={<CircleAlert size="1em" />}
           title="Missing invitation token"
           description="This page requires a valid invitation token in the URL."
         />
@@ -168,7 +168,7 @@ export default function ClientPage({
     if (fetchError || !claimInfo) {
       return (
         <ClaimStatus
-          icon={<ErrorOutlined fontSize="inherit" />}
+          icon={<CircleAlert size="1em" />}
           title="Invalid invitation"
           description="This invitation link is invalid, has expired, or has already been claimed. Contact the person who invited you to resend the invitation."
         />
@@ -178,7 +178,7 @@ export default function ClientPage({
     if (claimingState !== 'idle') {
       return claimingState === 'redirecting' ? (
         <ClaimStatus
-          icon={<CheckOutlined fontSize="inherit" />}
+          icon={<Check size="1em" />}
           title="Seat claimed"
           description="Redirecting to your portal…"
         />

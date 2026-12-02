@@ -2,7 +2,7 @@ import { useToast } from '@/components/Toast/use-toast'
 import { useAuth } from '@/hooks/auth'
 import { useUpdateOrganizationMemberRole } from '@/hooks/queries/org'
 import { useOrganizationRoles } from '@/hooks/queries/roles'
-import { CheckFilled as Check } from '@polar-sh/orbit/icons'
+import { Check } from '@polar-sh/orbit/icons'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { schemas } from '@polar-sh/client'
@@ -146,7 +146,7 @@ export function ChangeRoleModal({
                         permission as (typeof r.permissions)[number],
                       ) ? (
                         <Check
-                          fontSize="small"
+                          size={20}
                           className="inline text-green-600 dark:text-green-400"
                         />
                       ) : null}

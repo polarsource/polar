@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowForward, CheckOutlined } from '@polar-sh/orbit/icons'
+import { ArrowRight, Check } from '@polar-sh/orbit/icons'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
@@ -93,7 +93,7 @@ export const StartupProgramHero = () => {
                 alignItems="center"
                 columnGap="s"
               >
-                <CheckOutlined fontSize="inherit" />
+                <Check size="1em" />
                 <Text variant="body">{f}</Text>
               </Box>
             ))}
@@ -112,7 +112,7 @@ export const StartupProgramHero = () => {
           <Text variant="body" color="inherit">
             More about our pricing
           </Text>
-          <ArrowForward fontSize="inherit" />
+          <ArrowRight size="1em" />
         </Box>
       </Link>
     </Box>

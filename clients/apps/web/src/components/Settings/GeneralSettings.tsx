@@ -1,6 +1,6 @@
 'use client'
 
-import { ExpandMoreOutlined } from '@polar-sh/orbit/icons'
+import { ChevronDown } from '@polar-sh/orbit/icons'
 import { Button } from '@polar-sh/orbit'
 import {
   DropdownMenu,
@@ -63,7 +63,7 @@ const GeneralSettings: React.FC = () => {
             <DropdownMenuTrigger asChild>
               <Button className="justify-between" variant="secondary">
                 <span className="capitalize">{theme}</span>
-                <ExpandMoreOutlined className="ml-2" fontSize="small" />
+                <ChevronDown className="ml-2" size={20} />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent

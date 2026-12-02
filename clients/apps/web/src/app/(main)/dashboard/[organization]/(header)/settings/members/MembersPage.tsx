@@ -13,7 +13,7 @@ import {
   useListOrganizationMembers,
   useRemoveOrganizationMember,
 } from '@/hooks/queries/org'
-import { Add, MoreVert } from '@polar-sh/orbit/icons'
+import { EllipsisVertical, Plus } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Avatar } from '@polar-sh/orbit'
 import { Button } from '@polar-sh/orbit'
@@ -200,7 +200,7 @@ export default function ClientPage({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="secondary" size="icon">
-                  <MoreVert fontSize="small" />
+                  <EllipsisVertical size={20} />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -240,7 +240,7 @@ export default function ClientPage({
       header={
         canManageMembers ? (
           <Button onClick={openInviteMemberModal} variant="default">
-            <Add className="mr-2" fontSize="small" />
+            <Plus className="mr-2" size={20} />
             <span>Invite</span>
           </Button>
         ) : undefined

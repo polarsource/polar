@@ -5,7 +5,7 @@ import {
   useResendOrganizationSeatInvitation,
   useRevokeOrganizationSeat,
 } from '@/hooks/queries/seats'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import {
   Button,
@@ -133,7 +133,7 @@ export const OrganizationSeatTable = ({
                           size="icon"
                           aria-label={`Actions for seat ${seat.customer_email ?? seat.id}`}
                         >
-                          <MoreVertOutlined fontSize="inherit" />
+                          <EllipsisVertical size="1em" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">

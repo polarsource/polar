@@ -6,8 +6,8 @@ import { OmniSearch } from '@/components/Search/OmniSearch'
 import { CONFIG } from '@/utils/config'
 import { isImpersonating } from '@/utils/impersonation'
 import {
-  ArrowOutwardOutlined,
-  KeyboardArrowDown,
+  ArrowUpRight,
+  ChevronDown,
   LockOutlined,
   Search,
 } from '@polar-sh/orbit/icons'
@@ -200,7 +200,7 @@ export const DashboardSidebar = ({
               target="_blank"
               rel="noopener noreferrer"
             >
-              <ArrowOutwardOutlined className="ml-2" fontSize="inherit" />
+              <ArrowUpRight className="ml-2" size="1em" />
               <span className="ml-4 font-medium">Documentation</span>
             </a>
             <Separator />
@@ -220,7 +220,7 @@ export const DashboardSidebar = ({
                     <span className="min-w-0 truncate">
                       {organization.name}
                     </span>
-                    <KeyboardArrowDown className="ml-auto" fontSize="small" />
+                    <ChevronDown className="ml-auto" size={20} />
                   </SidebarMenuButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent

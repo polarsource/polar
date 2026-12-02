@@ -9,12 +9,7 @@ import { toast } from '@/components/Toast/use-toast'
 import { useCheckoutLinks } from '@/hooks/queries'
 import { useInViewport } from '@/hooks/utils'
 import { usePushRouteWithoutCache } from '@/utils/router'
-import {
-  AddOutlined,
-  ArrowDownward,
-  ArrowUpward,
-  LinkOutlined,
-} from '@polar-sh/orbit/icons'
+import { ArrowDown, ArrowUp, LinkOutlined, Plus } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import Link from 'next/link'
@@ -142,9 +137,9 @@ export const CheckoutLinkListSidebar = ({
               }
             >
               {sorting === 'label' ? (
-                <ArrowUpward fontSize="small" />
+                <ArrowUp size={20} />
               ) : (
-                <ArrowDownward fontSize="small" />
+                <ArrowDown size={20} />
               )}
             </Button>
             <Button
@@ -152,7 +147,7 @@ export const CheckoutLinkListSidebar = ({
               className="h-6 w-6"
               onClick={showCreateCheckoutLinkModal}
             >
-              <AddOutlined fontSize="small" />
+              <Plus size={20} />
             </Button>
           </div>
         </div>

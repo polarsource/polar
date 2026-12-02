@@ -7,9 +7,9 @@ import {
 import { useInViewport } from '@/hooks/utils'
 import {
   Check as CheckIcon,
+  ChevronDown,
   ChevronRight,
-  CloseOutlined,
-  ExpandMoreOutlined,
+  X,
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button, Spinner, Text } from '@polar-sh/orbit'
@@ -242,7 +242,7 @@ const ProductSelect: React.FC<ProductSelectProps> = ({
               {buttonLabel}
             </div>
             {!hasSelection && (
-              <ExpandMoreOutlined className="ml-2 h-4 w-4 opacity-50" />
+              <ChevronDown className="ml-2 h-4 w-4 opacity-50" />
             )}
           </Button>
         </PopoverTrigger>
@@ -253,7 +253,7 @@ const ProductSelect: React.FC<ProductSelectProps> = ({
             onClick={() => onChange([])}
             className="dark:border-polar-700 dark:text-polar-400 absolute inset-y-0 right-0 flex cursor-pointer items-center border-l border-gray-200 px-3 text-gray-500 hover:text-black dark:hover:text-white"
           >
-            <CloseOutlined fontSize="small" />
+            <X size={20} />
           </button>
         )}
       </Box>

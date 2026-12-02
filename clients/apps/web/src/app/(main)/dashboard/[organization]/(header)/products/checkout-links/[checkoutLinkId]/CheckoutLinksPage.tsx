@@ -10,7 +10,7 @@ import { useDeleteCheckoutLink } from '@/hooks/queries'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { permissionDeniedMessage } from '@/utils/permissions'
 import { usePushRouteWithoutCache } from '@/utils/router'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button, Text, Truncated } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -86,7 +86,7 @@ const ClientPage: React.FC<ClientPageProps> = ({
                   variant="secondary"
                   loading={isDeletePending}
                 >
-                  <MoreVertOutlined fontSize="inherit" />
+                  <EllipsisVertical size="1em" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent

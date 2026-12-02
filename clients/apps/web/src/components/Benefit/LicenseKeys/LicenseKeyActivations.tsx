@@ -1,7 +1,7 @@
 import { toast } from '@/components/Toast/use-toast'
 import { useCustomerLicenseKeyDeactivate } from '@/hooks/queries/customerPortal'
 import { extractApiErrorMessage } from '@/utils/api/errors'
-import { CloseOutlined } from '@polar-sh/orbit/icons'
+import { X } from '@polar-sh/orbit/icons'
 import { Client, schemas } from '@polar-sh/client'
 import {
   DEFAULT_LOCALE,
@@ -81,7 +81,7 @@ export const LicenseKeyActivations = ({
                 size="icon"
                 onClick={handleDeactivateActivation(activation.id)}
               >
-                <CloseOutlined fontSize="inherit" />
+                <X size="1em" />
               </Button>
             </div>
           </ListItem>

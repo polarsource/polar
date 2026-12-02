@@ -8,7 +8,7 @@ import {
   isSeatBasedPrice,
   isUnitBasedPrice,
 } from '@/utils/product'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { ListItem } from '@polar-sh/orbit'
@@ -177,7 +177,7 @@ export const ProductListItem = ({
                       size="icon"
                       variant="secondary"
                     >
-                      <MoreVertOutlined fontSize="inherit" />
+                      <EllipsisVertical size="1em" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent

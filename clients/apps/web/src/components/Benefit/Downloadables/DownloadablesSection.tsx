@@ -5,7 +5,7 @@ import { toast } from '@/components/Toast/use-toast'
 import { useBenefitFiles } from '@/hooks/queries/benefits'
 import { useDownloadFile } from '@/hooks/queries/files'
 import { extractApiErrorMessage } from '@/utils/api/errors'
-import { ArrowDownward } from '@polar-sh/orbit/icons'
+import { ArrowDown } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import {
   Button,
@@ -56,7 +56,7 @@ const DownloadFileButton = ({
       disabled={file.flagged_malicious_at !== null}
       aria-label={`Download ${file.name}`}
     >
-      <ArrowDownward fontSize="inherit" />
+      <ArrowDown size="1em" />
     </Button>
   )
 }

@@ -14,10 +14,7 @@ import {
   DataTableSortingState,
   getAPIParams,
 } from '@/utils/datatable'
-import {
-  KeyboardArrowDownOutlined,
-  KeyboardArrowRightOutlined,
-} from '@polar-sh/orbit/icons'
+import { ChevronDown, ChevronRight } from '@polar-sh/orbit/icons'
 import { operations, schemas } from '@polar-sh/client'
 import { Button, Text, Truncated } from '@polar-sh/orbit'
 import {
@@ -96,9 +93,9 @@ const DeliveriesTable: React.FC<DeliveriesTableProps> = ({
             }}
           >
             {row.getIsExpanded() ? (
-              <KeyboardArrowDownOutlined className="dark:text-polar-500 text-gray-500" />
+              <ChevronDown className="dark:text-polar-500 text-gray-500" />
             ) : (
-              <KeyboardArrowRightOutlined className="dark:text-polar-500 text-gray-500" />
+              <ChevronRight className="dark:text-polar-500 text-gray-500" />
             )}
           </button>
         )

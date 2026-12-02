@@ -21,8 +21,8 @@ import { RemovedProducts } from './versions/RemovedTab'
 import { useDebouncedCallback } from '@/hooks/utils'
 import { getAPIParams } from '@/utils/datatable'
 import {
-  AddOutlined,
   HiveOutlined,
+  Plus,
   SearchFilled as Search,
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
@@ -268,7 +268,7 @@ export default function ClientPage({
                   wrapperClassNames="gap-x-2 md:w-fit"
                   className="w-full"
                 >
-                  <AddOutlined className="h-4 w-4" />
+                  <Plus className="h-4 w-4" />
                   <span>New Product</span>
                 </Button>
               </Link>

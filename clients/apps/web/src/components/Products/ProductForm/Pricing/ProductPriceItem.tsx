@@ -1,6 +1,6 @@
 'use client'
 
-import { CloseOutlined } from '@polar-sh/orbit/icons'
+import { X } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import {
@@ -146,7 +146,7 @@ export const ProductPriceItem: React.FC<ProductPriceItemProps> = ({
                         onRemove(index)
                       }}
                     >
-                      <CloseOutlined className="h-4 w-4" />
+                      <X className="h-4 w-4" />
                     </Button>
                   )}
                 </div>

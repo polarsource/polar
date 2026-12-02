@@ -2,7 +2,7 @@
 
 import { useCustomerPortalSession } from '@/hooks/queries/customerPortal'
 import { createClientSideAPI } from '@/utils/client'
-import { ArrowBackOutlined } from '@polar-sh/orbit/icons'
+import { ArrowLeft } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Avatar, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -63,7 +63,7 @@ const SidebarHeader = ({
               transitionProperty="colors"
               transitionDuration="fast"
             >
-              <ArrowBackOutlined fontSize="inherit" className="flex-none" />
+              <ArrowLeft size="1em" className="flex-none" />
               <span className="truncate">Back to {organization.name}</span>
             </Box>
           </Link>

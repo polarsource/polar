@@ -6,7 +6,7 @@ import { extractApiErrorMessage } from '@/utils/api/errors'
 import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import { permissionDeniedMessage } from '@/utils/permissions'
-import { ArrowOutwardOutlined } from '@polar-sh/orbit/icons'
+import { ArrowUpRight } from '@polar-sh/orbit/icons'
 import {
   ClientResponseError,
   isValidationError,
@@ -167,10 +167,7 @@ const WithdrawModal: React.FC<WithdrawModalProps> = ({
                       className="flex flex-row items-center"
                     >
                       <span>Learn more</span>
-                      <ArrowOutwardOutlined
-                        className="ml-2"
-                        fontSize="inherit"
-                      />
+                      <ArrowUpRight className="ml-2" size="1em" />
                     </Button>
                   </a>
                 </p>

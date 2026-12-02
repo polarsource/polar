@@ -1,4 +1,4 @@
-import { ArrowOutwardOutlined } from '@polar-sh/orbit/icons'
+import { ArrowUpRight } from '@polar-sh/orbit/icons'
 import { Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
@@ -51,7 +51,7 @@ const Footer = () => {
                 <Text as="span" variant="body" color="inherit">
                   Get Started
                 </Text>
-                <ArrowOutwardOutlined fontSize="inherit" />
+                <ArrowUpRight size="1em" />
               </Box>
             </Link>
             <Text variant="body" color="muted">

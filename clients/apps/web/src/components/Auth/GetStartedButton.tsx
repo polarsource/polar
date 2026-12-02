@@ -2,7 +2,7 @@
 
 import { usePostHog } from '@/hooks/posthog'
 import { CONFIG } from '@/utils/config'
-import { KeyboardArrowRight } from '@polar-sh/orbit/icons'
+import { ChevronRight } from '@polar-sh/orbit/icons'
 import { Button } from '@polar-sh/orbit'
 import { ComponentProps, FormEvent, useCallback, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -96,9 +96,9 @@ const GetStartedButton = ({
         {...props}
       >
         <div>{text}</div>
-        <KeyboardArrowRight
+        <ChevronRight
           className={size === 'lg' ? 'text-lg' : 'text-md'}
-          fontSize="inherit"
+          size="1em"
         />
       </Button>
 

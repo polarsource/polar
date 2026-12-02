@@ -1,5 +1,5 @@
 import { benefitsDisplayNames } from '@/components/Benefit/utils'
-import { CheckOutlined, FilterList } from '@polar-sh/orbit/icons'
+import { Check, FilterList } from '@polar-sh/orbit/icons'
 import { enums, schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
 import {
@@ -27,7 +27,7 @@ export const BenefitTypeFilter = ({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => onChange(null)}>
-          <CheckOutlined className={twMerge('h-4 w-4', value && 'invisible')} />
+          <Check className={twMerge('h-4 w-4', value && 'invisible')} />
           <Text as="span">All</Text>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -37,7 +37,7 @@ export const BenefitTypeFilter = ({
           )
           .map((type) => (
             <DropdownMenuItem key={type} onClick={() => onChange(type)}>
-              <CheckOutlined
+              <Check
                 className={twMerge('h-4 w-4', value !== type && 'invisible')}
               />
               <Text as="span">{benefitsDisplayNames[type]}</Text>

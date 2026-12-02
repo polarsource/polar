@@ -28,8 +28,8 @@ import {
 } from '@polar-sh/ui/components/ui/dropdown-menu'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import {
+  EllipsisVertical,
   ExternalLink,
-  MoreVertOutlined,
   Plus,
   Trash2,
 } from '@polar-sh/orbit/icons'
@@ -278,7 +278,7 @@ const ManagePayoutAccountModal: React.FC<ManagePayoutAccountModalProps> = ({
                         variant="secondary"
                         aria-label="Account actions"
                       >
-                        <MoreVertOutlined fontSize="inherit" />
+                        <EllipsisVertical size="1em" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent

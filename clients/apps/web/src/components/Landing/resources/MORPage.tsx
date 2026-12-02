@@ -1,5 +1,5 @@
 import GetStartedButton from '@/components/Auth/GetStartedButton'
-import { CheckOutlined, CloseOutlined } from '@polar-sh/orbit/icons'
+import { Check, X } from '@polar-sh/orbit/icons'
 import React from 'react'
 import { twMerge } from 'tailwind-merge'
 import { ResourceLayout, ResourceSection } from './ResourceLayout'
@@ -16,9 +16,9 @@ const Benefit = ({
       )}
     >
       {positive ? (
-        <CheckOutlined className="mt-1 mr-2" fontSize="inherit" />
+        <Check className="mt-1 mr-2" size="1em" />
       ) : (
-        <CloseOutlined className="mt-1 mr-2" fontSize="inherit" />
+        <X className="mt-1 mr-2" size="1em" />
       )}
       <span>{children}</span>
     </li>

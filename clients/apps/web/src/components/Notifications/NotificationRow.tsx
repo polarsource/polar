@@ -1,11 +1,11 @@
 import {
   AutorenewOutlined,
   BoltOutlined,
-  GppMaybeOutlined,
+  File as FileIcon,
   HourglassEmptyOutlined,
-  InsertDriveFileOutlined,
   PersonAddAltOutlined,
   PersonRemoveOutlined,
+  ShieldAlert,
   ShoppingBagOutlined,
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
@@ -55,7 +55,7 @@ const Row = ({
           borderColor="border-primary"
           color="text-secondary"
         >
-          <InsertDriveFileOutlined sx={{ fontSize: 16 }} />
+          <FileIcon size={16} />
         </Box>
       )}
       <Box flexDirection="column" flex={1} minWidth={0}>
@@ -254,9 +254,7 @@ export const NotificationRow = ({
         <Row
           date={n.created_at}
           unread={unread}
-          icon={
-            <GppMaybeOutlined className="text-red-500" sx={{ fontSize: 16 }} />
-          }
+          icon={<ShieldAlert className="text-red-500" size={16} />}
           avatar={null}
           title="File flagged as malicious"
           subtitle={n.payload.file_name}

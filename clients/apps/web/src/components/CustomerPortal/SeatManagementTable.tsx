@@ -9,7 +9,7 @@ import {
 } from '@/hooks/queries/customerPortal'
 import { useCopyMemberLoginLink } from '@/hooks/useCopyMemberLoginLink'
 import { validateEmail } from '@/utils/validation'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { Client, schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import {
@@ -267,7 +267,7 @@ export const SeatManagementTable = ({
                             size="icon"
                             aria-label={`Actions for ${memberName || memberEmail}`}
                           >
-                            <MoreVertOutlined fontSize="inherit" />
+                            <EllipsisVertical size="1em" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">

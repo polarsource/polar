@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/Shared/EmptyState'
 import { schemas } from '@polar-sh/client'
 import { Alert, Subnav, SubnavItem } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { HistoryRounded } from '@polar-sh/orbit/icons'
+import { History } from '@polar-sh/orbit/icons'
 import { useSearchParams } from 'next/navigation'
 import { parseAsInteger, parseAsStringLiteral, useQueryState } from 'nuqs'
 import { RemovedTab } from './RemovedTab'
@@ -45,7 +45,7 @@ const HistoryTab = ({
   if (!data.pagination.total_count) {
     return (
       <EmptyState
-        icon={<HistoryRounded />}
+        icon={<History />}
         title="No versions yet"
         description="Apply your config to save a draft, then publish it to create a version."
       />

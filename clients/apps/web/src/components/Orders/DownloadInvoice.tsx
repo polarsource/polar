@@ -5,7 +5,7 @@ import { useModal } from '@/components/Modal/useModal'
 import { useOrganizationSSE } from '@/hooks/sse'
 import { setValidationErrors } from '@/utils/api/errors'
 import { api } from '@/utils/client'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import {
   enums,
   isValidationError,
@@ -285,7 +285,7 @@ const DownloadInvoice = ({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="secondary" size="icon">
-              <MoreVertOutlined fontSize="inherit" />
+              <EllipsisVertical size="1em" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">

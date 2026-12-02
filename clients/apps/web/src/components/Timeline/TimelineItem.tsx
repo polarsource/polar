@@ -1,7 +1,7 @@
 import { schemas } from '@polar-sh/client'
 import { Text, Tooltip, TooltipContent, TooltipTrigger } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ChevronRightOutlined } from '@polar-sh/orbit/icons'
+import { ChevronRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { twMerge } from 'tailwind-merge'
 import { resolveTimelineEventHref } from './links'
@@ -121,12 +121,11 @@ export const TimelineFold = ({
     aria-expanded={expanded}
   >
     <span className="flex h-5 w-8 shrink-0 items-center justify-center">
-      <ChevronRightOutlined
+      <ChevronRight
         className={twMerge(
           'dark:text-polar-500 size-3.5 text-gray-500 transition-transform',
           expanded && 'rotate-90',
         )}
-        fontSize="inherit"
       />
     </span>
     <Text color="muted">

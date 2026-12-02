@@ -20,8 +20,8 @@ import { getAPIParams } from '@/utils/datatable'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { getDiscountDisplay } from '@/utils/discount'
 import {
-  AddOutlined,
-  MoreVertOutlined,
+  EllipsisVertical,
+  Plus,
   SearchFilled as Search,
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
@@ -258,7 +258,7 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
                 size="icon"
                 variant="secondary"
               >
-                <MoreVertOutlined fontSize="inherit" />
+                <EllipsisVertical size="1em" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -331,7 +331,7 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
               wrapperClassNames="flex flex-row items-center gap-x-2"
               onClick={() => setShowNewModal(true)}
             >
-              <AddOutlined fontSize="small" />
+              <Plus size={20} />
               <span>New Discount</span>
             </Button>
           )}

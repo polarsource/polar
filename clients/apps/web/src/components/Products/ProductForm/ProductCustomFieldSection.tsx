@@ -2,7 +2,7 @@
 
 import CustomFieldTypeIcon from '@/components/CustomFields/CustomFieldTypeIcon'
 import { useCustomFields } from '@/hooks/queries'
-import { ClearOutlined } from '@polar-sh/orbit/icons'
+import { X } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { List, ListItem } from '@polar-sh/orbit'
@@ -127,7 +127,7 @@ export const ProductCustomFieldSection = ({
                       type="button"
                       onClick={() => remove(index)}
                     >
-                      <ClearOutlined fontSize="inherit" />
+                      <X size="1em" />
                     </Button>
                   </div>
                 </div>

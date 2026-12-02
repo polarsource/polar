@@ -1,6 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ClearOutlined, DragHandleOutlined } from '@polar-sh/orbit/icons'
+import { DragHandleOutlined, X } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { Input } from '@polar-sh/orbit'
@@ -96,7 +96,7 @@ const SortableOptionRow: React.FC<SortableOptionRowProps> = ({
         type="button"
         onClick={onRemove}
       >
-        <ClearOutlined fontSize="inherit" />
+        <X size="1em" />
       </Button>
     </div>
   )

@@ -9,12 +9,12 @@ import { useInViewport } from '@/hooks/utils'
 import { getServerURL } from '@/utils/api'
 
 import {
-  AddOutlined,
-  ArrowDownward,
-  ArrowUpward,
-  CheckOutlined,
+  ArrowDown,
+  ArrowUp,
+  Check,
+  EllipsisVertical,
   FilterList,
-  MoreVert,
+  Plus,
   SearchFilled as Search,
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
@@ -145,7 +145,7 @@ export const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => setActiveFilter('all')}>
-                  <CheckOutlined
+                  <Check
                     className={twMerge(
                       'h-4 w-4',
                       activeFilter !== 'all' && 'invisible',
@@ -154,7 +154,7 @@ export const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
                   <span>All</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setActiveFilter('active')}>
-                  <CheckOutlined
+                  <Check
                     className={twMerge(
                       'h-4 w-4',
                       activeFilter !== 'active' && 'invisible',
@@ -163,7 +163,7 @@ export const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
                   <span>Active</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setActiveFilter('inactive')}>
-                  <CheckOutlined
+                  <Check
                     className={twMerge(
                       'h-4 w-4',
                       activeFilter !== 'inactive' && 'invisible',
@@ -185,16 +185,16 @@ export const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
               }
             >
               {sorting === 'created_at' ? (
-                <ArrowUpward fontSize="small" />
+                <ArrowUp size={20} />
               ) : (
-                <ArrowDownward fontSize="small" />
+                <ArrowDown size={20} />
               )}
             </Button>
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="icon" variant="ghost" className="h-6 w-6">
-                  <MoreVert fontSize="small" />
+                  <EllipsisVertical size={20} />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -209,7 +209,7 @@ export const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
               className="h-6 w-6"
               onClick={showCreateCustomerModal}
             >
-              <AddOutlined fontSize="small" />
+              <Plus size={20} />
             </Button>
           </div>
         </div>

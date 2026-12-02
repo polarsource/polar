@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { CloseOutlined, DragHandleOutlined } from '@polar-sh/orbit/icons'
+import { DragHandleOutlined, X } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { Input } from '@polar-sh/orbit'
@@ -80,7 +80,7 @@ function SortableMetricRow({
         variant="ghost"
         onClick={onRemove}
       >
-        <CloseOutlined fontSize="inherit" />
+        <X size="1em" />
       </Button>
     </div>
   )

@@ -2,8 +2,8 @@ import {
   AllInclusiveOutlined,
   AttachMoneyOutlined,
   BoltOutlined,
-  DiamondOutlined,
   DonutLargeOutlined,
+  Gem,
   PersonOutlineOutlined,
   ShoppingBagOutlined,
   ShoppingCartOutlined,
@@ -200,7 +200,7 @@ const CATEGORY_ICONS: Record<string, ReactNode> = {
   order: <ShoppingBagOutlined fontSize="inherit" />,
   checkout: <ShoppingCartOutlined fontSize="inherit" />,
   customer: <PersonOutlineOutlined fontSize="inherit" />,
-  benefit: <DiamondOutlined fontSize="inherit" />,
+  benefit: <Gem size="1em" />,
   balance: <AttachMoneyOutlined fontSize="inherit" />,
   meter: <DonutLargeOutlined fontSize="inherit" />,
 }

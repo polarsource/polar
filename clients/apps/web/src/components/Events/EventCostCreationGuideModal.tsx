@@ -1,4 +1,4 @@
-import { ArrowOutwardOutlined } from '@polar-sh/orbit/icons'
+import { ArrowUpRight } from '@polar-sh/orbit/icons'
 import { Button } from '@polar-sh/orbit'
 import { Well } from '../Shared/Well'
 import {
@@ -53,7 +53,7 @@ const result = await polar.events.ingest({
           >
             <Button variant="secondary">
               <span>Learn more</span>
-              <ArrowOutwardOutlined fontSize="inherit" className="ml-2" />
+              <ArrowUpRight size="1em" className="ml-2" />
             </Button>
           </a>
         </div>

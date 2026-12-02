@@ -12,9 +12,9 @@ import { useInfiniteBenefits } from '@/hooks/queries'
 import { useInViewport } from '@/hooks/utils'
 import { usePushRouteWithoutCache } from '@/utils/router'
 import {
-  AddOutlined,
-  ArrowDownward,
-  ArrowUpward,
+  ArrowDown,
+  ArrowUp,
+  Plus,
   SearchFilled as Search,
 } from '@polar-sh/orbit/icons'
 import { enums, schemas } from '@polar-sh/client'
@@ -147,9 +147,9 @@ export const BenefitListSidebar = ({
               }
             >
               {sorting === 'created_at' ? (
-                <ArrowUpward fontSize="small" />
+                <ArrowUp size={20} />
               ) : (
-                <ArrowDownward fontSize="small" />
+                <ArrowDown size={20} />
               )}
             </Button>
             {!managedAsCode && (
@@ -158,7 +158,7 @@ export const BenefitListSidebar = ({
                 className="h-6 w-6"
                 onClick={toggleCreateBenefitModal}
               >
-                <AddOutlined fontSize="small" />
+                <Plus size={20} />
               </Button>
             )}
           </div>

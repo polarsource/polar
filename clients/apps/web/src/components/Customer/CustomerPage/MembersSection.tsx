@@ -4,7 +4,7 @@ import { useModal } from '@/components/Modal/useModal'
 import { useCopyMemberLoginLink } from '@/hooks/useCopyMemberLoginLink'
 import { useMembers } from '@/hooks/queries/members'
 import { useMultipleCustomerSeats } from '@/hooks/queries/seats'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import {
   Avatar,
@@ -205,7 +205,7 @@ export const MembersSection = ({
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button className="h-8 w-8" variant="ghost" size="icon">
-                      <MoreVertOutlined fontSize="inherit" />
+                      <EllipsisVertical size="1em" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">

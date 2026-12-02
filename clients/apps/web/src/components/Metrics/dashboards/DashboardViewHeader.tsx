@@ -16,7 +16,7 @@ import { useHasPermission } from '@/hooks/permissions'
 import { getServerURL } from '@/utils/api'
 import { permissionDeniedMessage } from '@/utils/permissions'
 import { ALL_METRICS, toISODate } from '@/utils/metrics'
-import { AddOutlined, MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical, Plus } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -98,7 +98,7 @@ export function DashboardViewActions({
         className="h-8 w-8"
         onClick={showCreate}
       >
-        <AddOutlined fontSize="small" />
+        <Plus size={20} />
       </Button>
       <ExportMenu onExport={() => exportMetrics(ALL_METRIC_SLUGS)} />
       <Modal
@@ -159,7 +159,7 @@ function ExportMenu({ onExport }: { onExport: () => void }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button size="icon" variant="secondary" className="h-8 w-8">
-          <MoreVertOutlined fontSize="small" />
+          <EllipsisVertical size={20} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -201,7 +201,7 @@ function DashboardDotMenu({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="icon" variant="secondary" className="h-8 w-8">
-            <MoreVertOutlined fontSize="small" />
+            <EllipsisVertical size={20} />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

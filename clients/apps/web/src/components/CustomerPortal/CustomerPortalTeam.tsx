@@ -10,7 +10,7 @@ import {
 import { PortalCardList, PortalListItem, PortalText } from './PortalPrimitives'
 import { useCopyMemberLoginLink } from '@/hooks/useCopyMemberLoginLink'
 import { validateEmail } from '@/utils/validation'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { Client, schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import {
@@ -259,7 +259,7 @@ export const CustomerPortalTeamSection = ({
                           size="icon"
                           aria-label={`Actions for ${member.name || member.email}`}
                         >
-                          <MoreVertOutlined fontSize="inherit" />
+                          <EllipsisVertical size="1em" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">

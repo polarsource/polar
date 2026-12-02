@@ -6,7 +6,7 @@ import { useSafeCopy } from '@/hooks/clipboard'
 import { useDeleteProduct, useMetrics, useUpdateProduct } from '@/hooks/queries'
 import { apiErrorToast, extractApiErrorMessage } from '@/utils/api/errors'
 import { getChartRangeParams } from '@/utils/metrics'
-import { MoreVert } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { Status } from '@polar-sh/orbit'
@@ -205,7 +205,7 @@ export const ProductPage = ({ organization, product }: ProductPageProps) => {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button className="aspect-square h-10 w-10" variant="secondary">
-                  <MoreVert fontSize="small" />
+                  <EllipsisVertical size={20} />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

@@ -5,17 +5,17 @@ import { useURLValidation } from '@/hooks/useURLValidation'
 import { setValidationErrors } from '@/utils/api/errors'
 import { containsBlockedWord } from '@/utils/blocked-words'
 import {
-  AddOutlined,
   AddPhotoAlternateOutlined,
   CircleCheckBig as CheckCircle,
-  CloseOutlined,
   Facebook,
   GitHub,
   Instagram,
   LinkedIn,
   LoaderCircle as Loader2,
+  Plus,
   Public,
   TriangleAlert as AlertTriangle,
+  X as CloseIcon,
   XLogo as X,
   YouTube,
 } from '@polar-sh/orbit/icons'
@@ -175,7 +175,7 @@ const OrganizationSocialLinks = ({
                     }}
                     className="dark:text-polar-400 text-gray-400 hover:text-gray-600"
                   >
-                    <CloseOutlined fontSize="small" />
+                    <CloseIcon size={20} />
                   </Button>
                 </span>
               </div>
@@ -195,7 +195,7 @@ const OrganizationSocialLinks = ({
                   field.onChange([...socials, { platform: 'other', url: '' }])
                 }}
               >
-                <AddOutlined fontSize="small" className="mr-1" />
+                <Plus size={20} className="mr-1" />
                 Add Social
               </Button>
             </span>

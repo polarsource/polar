@@ -1,4 +1,4 @@
-import { ArrowBackOutlined } from '@polar-sh/orbit/icons'
+import { ArrowLeft } from '@polar-sh/orbit/icons'
 import { Text } from '@polar-sh/orbit'
 import { Box, type BoxProps } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
@@ -306,7 +306,7 @@ export const PortalBackLink = ({
       transitionProperty="colors"
       transitionDuration="fast"
     >
-      <ArrowBackOutlined fontSize="inherit" />
+      <ArrowLeft size="1em" />
       {children}
     </Box>
   </Link>

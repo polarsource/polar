@@ -1,6 +1,6 @@
 'use client'
 
-import { CloseOutlined } from '@polar-sh/orbit/icons'
+import { X } from '@polar-sh/orbit/icons'
 import { Button, Grid, Input, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import MoneyInput from '@polar-sh/ui/components/atoms/MoneyInput'
@@ -183,7 +183,7 @@ export const UnitTierCard: React.FC<UnitTierCardProps> = ({
           onClick={onRemove}
           aria-label={`Remove ${title}`}
         >
-          <CloseOutlined className="h-3.5 w-3.5" />
+          <X className="h-3.5 w-3.5" />
         </Button>
       </Box>
       {fields}

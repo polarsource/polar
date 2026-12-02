@@ -3,7 +3,7 @@
 import { Spinner } from '@polar-sh/orbit'
 import { useCustomers, useCustomersByIds } from '@/hooks/queries'
 import { useInViewport } from '@/hooks/utils'
-import { Close, SearchFilled as Search } from '@polar-sh/orbit/icons'
+import { SearchFilled as Search, X } from '@polar-sh/orbit/icons'
 import { Avatar } from '@polar-sh/orbit'
 import { Button } from '@polar-sh/orbit'
 import { Input } from '@polar-sh/orbit'
@@ -184,7 +184,7 @@ export const CustomerSelector = ({
                   handleToggleCustomer(customer.id)
                 }}
               >
-                <Close fontSize="inherit" />
+                <X size="1em" />
               </Button>
             </ListItem>
           ))}

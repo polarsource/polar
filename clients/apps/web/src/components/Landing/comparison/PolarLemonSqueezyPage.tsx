@@ -1,7 +1,7 @@
 'use client'
 
 import GetStartedButton from '@/components/Auth/GetStartedButton'
-import { CheckOutlined, CloseOutlined } from '@polar-sh/orbit/icons'
+import { Check, X } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { ResourceLayout, ResourceSection } from '../resources/ResourceLayout'
 
@@ -51,10 +51,10 @@ export const PolarVsLemonSqueezyPage = () => {
                   Payment Processing
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -62,10 +62,10 @@ export const PolarVsLemonSqueezyPage = () => {
                   Subscription Management
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -73,10 +73,10 @@ export const PolarVsLemonSqueezyPage = () => {
                   Merchant of Record
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -84,10 +84,10 @@ export const PolarVsLemonSqueezyPage = () => {
                   Global Tax Compliance
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -95,10 +95,10 @@ export const PolarVsLemonSqueezyPage = () => {
                   Framework Adapters
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <CloseOutlined className="text-red-600" fontSize="small" />
+                  <X className="text-red-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -106,10 +106,10 @@ export const PolarVsLemonSqueezyPage = () => {
                   Automated Benefits Engine
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <CloseOutlined className="text-red-600" fontSize="small" />
+                  <X className="text-red-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -117,10 +117,10 @@ export const PolarVsLemonSqueezyPage = () => {
                   Open Source
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <CheckOutlined className="text-green-600" fontSize="small" />
+                  <Check className="text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <CloseOutlined className="text-red-600" fontSize="small" />
+                  <X className="text-red-600" size={20} />
                 </td>
               </tr>
             </tbody>
@@ -141,19 +141,19 @@ export const PolarVsLemonSqueezyPage = () => {
             </div>
             <ul className="dark:divide-polar-700 flex flex-col divide-y divide-gray-200">
               <li className="flex items-start gap-2 py-2">
-                <CheckOutlined className="text-green-600" fontSize="small" />
+                <Check className="text-green-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Lower rates on paid plans (Pro, Growth, Scale)
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <CheckOutlined className="text-green-600" fontSize="small" />
+                <Check className="text-green-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   No hidden fees or surprise charges
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <CheckOutlined className="text-green-600" fontSize="small" />
+                <Check className="text-green-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   All features included at one price
                 </span>
@@ -171,19 +171,19 @@ export const PolarVsLemonSqueezyPage = () => {
             </div>
             <ul className="dark:divide-polar-700 flex flex-col divide-y divide-gray-200">
               <li className="flex items-start gap-2 py-2">
-                <CloseOutlined className="text-red-600" fontSize="small" />
+                <X className="text-red-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Higher base transaction fee
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <CloseOutlined className="text-red-600" fontSize="small" />
+                <X className="text-red-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Additional fees for certain features
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <CloseOutlined className="text-red-600" fontSize="small" />
+                <X className="text-red-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Limited advanced features
                 </span>
@@ -254,19 +254,19 @@ export const PolarVsLemonSqueezyPage = () => {
             <h4 className="font-medium">Polar at Scale</h4>
             <ul className="flex flex-col gap-2">
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <CheckOutlined className="text-green-600" fontSize="small" />
+                <Check className="text-green-600" size={20} />
                 Advanced subscriptions with usage-based billing and tiers
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <CheckOutlined className="text-green-600" fontSize="small" />
+                <Check className="text-green-600" size={20} />
                 Robust webhooks with real-time events and automatic retries
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <CheckOutlined className="text-green-600" fontSize="small" />
+                <Check className="text-green-600" size={20} />
                 API-first platform to build custom experiences
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <CheckOutlined className="text-green-600" fontSize="small" />
+                <Check className="text-green-600" size={20} />
                 Open source with full transparency and community contributions
               </li>
             </ul>
@@ -276,19 +276,19 @@ export const PolarVsLemonSqueezyPage = () => {
             <h4 className="font-medium">Lemon Squeezy Limitations</h4>
             <ul className="flex flex-col gap-2">
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <CloseOutlined className="text-red-600" fontSize="small" />
+                <X className="text-red-600" size={20} />
                 Basic subscriptions with limited flexibility
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <CloseOutlined className="text-red-600" fontSize="small" />
+                <X className="text-red-600" size={20} />
                 Simple webhooks with limited event types
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <CloseOutlined className="text-red-600" fontSize="small" />
+                <X className="text-red-600" size={20} />
                 UI-focused with less programmatic control
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <CloseOutlined className="text-red-600" fontSize="small" />
+                <X className="text-red-600" size={20} />
                 Closed source with no visibility into platform internals
               </li>
             </ul>

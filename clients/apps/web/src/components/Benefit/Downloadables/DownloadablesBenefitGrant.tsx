@@ -1,5 +1,5 @@
 import { useCustomerDownloadables } from '@/hooks/queries/customerPortal'
-import { ArrowDownward, MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { ArrowDown, EllipsisVertical } from '@polar-sh/orbit/icons'
 import { Client, schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { Pill } from '@polar-sh/orbit'
@@ -66,7 +66,7 @@ const DownloadableItem = ({
                 size="icon"
                 variant="secondary"
               >
-                <MoreVertOutlined fontSize="inherit" />
+                <EllipsisVertical size="1em" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -87,7 +87,7 @@ const DownloadableItem = ({
           download
         >
           <Button size="icon">
-            <ArrowDownward fontSize="inherit" />
+            <ArrowDown size="1em" />
           </Button>
         </a>
       </div>

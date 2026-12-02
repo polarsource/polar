@@ -1,4 +1,4 @@
-import { ClearOutlined } from '@polar-sh/orbit/icons'
+import { X } from '@polar-sh/orbit/icons'
 import {
   Button,
   Input,
@@ -97,7 +97,7 @@ const RemoveMetadataButton = ({ onClick }: { onClick: () => void }) => (
     aria-label="Remove metadata"
     onClick={onClick}
   >
-    <ClearOutlined fontSize="inherit" />
+    <X size="1em" />
   </Button>
 )
 

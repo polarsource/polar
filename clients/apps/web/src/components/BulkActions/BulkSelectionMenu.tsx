@@ -1,6 +1,6 @@
 'use client'
 
-import { CloseOutlined, ExpandMoreOutlined } from '@polar-sh/orbit/icons'
+import { ChevronDown, X } from '@polar-sh/orbit/icons'
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
@@ -43,7 +43,7 @@ export const BulkSelectionMenu = ({
             <span role="status" aria-live="polite">
               {count} selected
             </span>
-            <ExpandMoreOutlined fontSize="inherit" />
+            <ChevronDown size="1em" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -79,7 +79,7 @@ export const BulkSelectionMenu = ({
         onClick={onClear}
         aria-label="Clear selection"
       >
-        <CloseOutlined fontSize="inherit" />
+        <X size="1em" />
       </Button>
     </Box>
   )

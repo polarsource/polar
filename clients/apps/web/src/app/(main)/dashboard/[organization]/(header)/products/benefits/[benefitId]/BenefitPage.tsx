@@ -21,7 +21,7 @@ import { useToast } from '@/components/Toast/use-toast'
 import { useDeleteBenefit } from '@/hooks/queries'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { usePushRouteWithoutCache } from '@/utils/router'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import {
   DropdownMenu,
@@ -185,7 +185,7 @@ const ClientPage: React.FC<ClientPageProps> = ({
             <DropdownMenu>
               <DropdownMenuTrigger className="focus:outline-none" asChild>
                 <Button className="h-10 w-10" variant="secondary">
-                  <MoreVertOutlined fontSize="inherit" />
+                  <EllipsisVertical size="1em" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent

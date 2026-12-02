@@ -1,4 +1,4 @@
-import { CheckOutlined } from '@polar-sh/orbit/icons'
+import { Check } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
@@ -130,10 +130,7 @@ export const PlanCard = ({
               alignItems="start"
               columnGap="s"
             >
-              <CheckOutlined
-                className="mt-0.5 text-blue-500"
-                fontSize="inherit"
-              />
+              <Check className="mt-0.5 text-blue-500" size="1em" />
               <Text as="span">{feature}</Text>
             </Box>
           ))}

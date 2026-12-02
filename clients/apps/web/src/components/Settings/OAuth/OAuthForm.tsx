@@ -17,7 +17,7 @@ import {
 } from '@polar-sh/ui/components/ui/form'
 import CopyToClipboardInput from '@polar-sh/ui/components/atoms/CopyToClipboardInput'
 
-import { AddOutlined, ClearOutlined } from '@polar-sh/orbit/icons'
+import { Plus, X } from '@polar-sh/orbit/icons'
 import { enums } from '@polar-sh/client'
 import { useFieldArray, useFormContext } from 'react-hook-form'
 import { TreeMultiSelect } from '../TreeMultiSelect'
@@ -154,7 +154,7 @@ export const FieldRedirectURIs = () => {
             append({ uri: 'https://' })
           }}
         >
-          <AddOutlined fontSize="inherit" />
+          <Plus size="1em" />
         </Button>
       </div>
       <div className="flex flex-col gap-y-2">
@@ -190,7 +190,7 @@ export const FieldRedirectURIs = () => {
                           type="button"
                           onClick={() => remove(index)}
                         >
-                          <ClearOutlined fontSize="inherit" />
+                          <X size="1em" />
                         </Button>
                       )}
                     </div>

@@ -5,7 +5,7 @@ import GetStartedButton from '@/components/Auth/GetStartedButton'
 import { PolarLogotype } from '@/components/Layout/Public/PolarLogotype'
 import { useModal } from '@/components/Modal/useModal'
 import { usePostHog } from '@/hooks/posthog'
-import { ArrowOutwardOutlined } from '@polar-sh/orbit/icons'
+import { ArrowUpRight } from '@polar-sh/orbit/icons'
 import { Button, Grid, Modal, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { m } from 'motion/react'
@@ -239,9 +239,7 @@ const PanelLink = ({
       >
         {item.label}
       </Text>
-      {featured && item.target === '_blank' && (
-        <ArrowOutwardOutlined fontSize="large" />
-      )}
+      {featured && item.target === '_blank' && <ArrowUpRight size={35} />}
     </Box>
   </Link>
 )

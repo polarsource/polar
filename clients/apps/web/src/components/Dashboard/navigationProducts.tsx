@@ -1,8 +1,8 @@
 import {
-  DiamondOutlined,
   DiscountOutlined,
   DonutLargeOutlined,
-  HistoryRounded,
+  Gem,
+  History,
   HiveOutlined,
   LinkOutlined,
   TextCursorInput,
@@ -72,24 +72,14 @@ const catalogRoutesList = (org?: schemas['Organization']): Route[] => {
       'Meters',
       <DonutLargeOutlined fontSize="inherit" />,
     ),
-    productSectionRoute(
-      org,
-      'benefits',
-      'Benefits',
-      <DiamondOutlined fontSize="inherit" />,
-    ),
+    productSectionRoute(org, 'benefits', 'Benefits', <Gem size="1em" />),
     productSectionRoute(
       org,
       'custom-fields',
       'Custom Fields',
       <TextCursorInput size="1em" />,
     ),
-    productSectionRoute(
-      org,
-      'versions',
-      'Versions',
-      <HistoryRounded fontSize="inherit" />,
-    ),
+    productSectionRoute(org, 'versions', 'Versions', <History size="1em" />),
   ]
 }
 

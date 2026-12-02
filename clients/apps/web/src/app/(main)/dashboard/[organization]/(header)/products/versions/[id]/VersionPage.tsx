@@ -10,7 +10,7 @@ import { Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   Archive,
-  ArrowBackOutlined,
+  ArrowLeft,
   CalendarDays,
   CircleCheck,
   History,
@@ -327,7 +327,7 @@ export default function VersionPage({
                 transitionProperty="colors"
                 transitionDuration="fast"
               >
-                <ArrowBackOutlined fontSize="small" />
+                <ArrowLeft size={20} />
               </Box>
             </Link>
             <VersionTitle catalog={catalog} />

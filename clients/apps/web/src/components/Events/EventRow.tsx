@@ -1,10 +1,7 @@
 import { useInfiniteEvents } from '@/hooks/queries/events'
 import { buildCustomerDashboardPath } from '@/utils/customer'
 import { buildEventDashboardPath } from '@/utils/event'
-import {
-  KeyboardArrowDownOutlined,
-  KeyboardArrowRightOutlined,
-} from '@polar-sh/orbit/icons'
+import { ChevronDown, ChevronRight } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Avatar } from '@polar-sh/orbit'
 import { Button } from '@polar-sh/orbit'
@@ -127,9 +124,9 @@ export const EventRow = ({
             {depth === 0 ? (
               <div className="dark:bg-polar-700 dark:hover:bg-polar-600 flex shrink-0 flex-row items-center justify-center rounded-sm border border-gray-200 bg-gray-100 p-1 transition-colors duration-150 hover:bg-gray-200 dark:border-white/5">
                 {isExpanded ? (
-                  <KeyboardArrowDownOutlined fontSize="inherit" />
+                  <ChevronDown size="1em" />
                 ) : (
-                  <KeyboardArrowRightOutlined fontSize="inherit" />
+                  <ChevronRight size="1em" />
                 )}
               </div>
             ) : (

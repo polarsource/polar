@@ -4,7 +4,7 @@ import { FileObject, useFileUpload } from '@/components/FileUpload'
 import { FileRead } from '@/components/FileUpload/Upload'
 import { toast } from '@/components/Toast/use-toast'
 import { useFiles } from '@/hooks/queries/files'
-import { FileUploadOutlined as FileUploadIcon } from '@polar-sh/orbit/icons'
+import { Upload as FileUploadIcon } from '@polar-sh/orbit/icons'
 import { Alert, Text } from '@polar-sh/orbit'
 import { schemas } from '@polar-sh/client'
 import { ReactElement, useCallback, useEffect, useRef, useState } from 'react'
@@ -30,7 +30,7 @@ const DropzoneView = ({
     >
       <div className="flex flex-col items-center gap-y-4 text-center">
         <div className={isDragActive ? 'text-blue-500' : ''}>
-          <FileUploadIcon fontSize="large" />
+          <FileUploadIcon size={35} />
         </div>
         <h3 className="font-medium">
           {!isDragActive && 'Feed me some bytes'}

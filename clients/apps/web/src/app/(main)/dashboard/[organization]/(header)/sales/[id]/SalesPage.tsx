@@ -32,7 +32,7 @@ import {
   isOrderInDunning,
   isOrderInDunningLifecycle,
 } from '@/utils/order'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -123,7 +123,7 @@ const ClientPage: React.FC<ClientPageProps> = ({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="secondary" size="icon">
-                <MoreVertOutlined fontSize="small" />
+                <EllipsisVertical size={20} />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

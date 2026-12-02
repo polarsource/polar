@@ -1,7 +1,7 @@
 import { useSlackWorkspaceUsers } from '@/hooks/queries'
 import {
   Check as CheckIcon,
-  ExpandMoreOutlined,
+  ChevronDown,
   X as XIcon,
 } from '@polar-sh/orbit/icons'
 import { Button } from '@polar-sh/orbit'
@@ -73,7 +73,7 @@ export const SlackTeamInviteesSelect = ({
             <div className="overflow-hidden text-ellipsis whitespace-nowrap">
               {label}
             </div>
-            <ExpandMoreOutlined className="ml-2 h-4 w-4 opacity-50" />
+            <ChevronDown className="ml-2 h-4 w-4 opacity-50" />
           </Button>
         </PopoverTrigger>
         <PopoverContent

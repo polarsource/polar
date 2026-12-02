@@ -1,7 +1,7 @@
 'use client'
 
 import { formatScalar } from '@/utils/formatters'
-import { CloseOutlined } from '@polar-sh/orbit/icons'
+import { X } from '@polar-sh/orbit/icons'
 import { Button, Grid, Input, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
@@ -172,7 +172,7 @@ export const MeteredTierCard: React.FC<MeteredTierCardProps> = ({
           onClick={onRemove}
           aria-label={`Remove ${title}`}
         >
-          <CloseOutlined className="h-3.5 w-3.5" />
+          <X className="h-3.5 w-3.5" />
         </Button>
       </Box>
       {fields}

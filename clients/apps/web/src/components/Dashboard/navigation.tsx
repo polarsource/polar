@@ -4,20 +4,20 @@ import { ManagedAsCodeNavIndicator } from './ManagedAsCodeNavIndicator'
 import {
   AllInclusiveOutlined,
   AttachMoneyOutlined,
-  CodeOutlined,
-  DiamondOutlined,
+  Code,
   DiscountOutlined,
   DonutLargeOutlined,
   GavelOutlined,
+  Gem,
   HiveOutlined,
   LinkOutlined,
   PeopleAltOutlined,
   ShoppingBagOutlined,
   ShoppingCart,
+  SlidersHorizontal,
   SpaceDashboardOutlined,
   TextCursorInput,
   TrendingUpFilled as TrendingUp,
-  TuneOutlined,
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { usePathname } from 'next/navigation'
@@ -204,7 +204,7 @@ const generalRoutesList = (org?: schemas['Organization']): Route[] => [
       {
         title: 'Benefits',
         link: `/dashboard/${org?.slug}/products/benefits`,
-        icon: <DiamondOutlined fontSize="inherit" />,
+        icon: <Gem size="1em" />,
       },
       {
         title: 'Meters',
@@ -297,7 +297,7 @@ const accountRoutesList = (): Route[] => [
     id: 'preferences',
     title: 'Preferences',
     link: `/dashboard/account/preferences`,
-    icon: <TuneOutlined className="h-5 w-5" fontSize="inherit" />,
+    icon: <SlidersHorizontal className="h-5 w-5" />,
     if: true,
     subs: undefined,
   },
@@ -305,7 +305,7 @@ const accountRoutesList = (): Route[] => [
     id: 'developer',
     title: 'OAuth Apps',
     link: `/dashboard/account/developer`,
-    icon: <CodeOutlined fontSize="inherit" />,
+    icon: <Code size="1em" />,
     if: true,
   },
 ]
@@ -346,7 +346,7 @@ const organizationRoutesList = (
     id: 'settings',
     title: 'Settings',
     link: `/dashboard/${org?.slug}/settings`,
-    icon: <TuneOutlined fontSize="inherit" />,
+    icon: <SlidersHorizontal size="1em" />,
     if: true,
   },
 ]

@@ -6,7 +6,7 @@ import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { CheckOutlined } from '@polar-sh/orbit/icons'
+import { Check } from '@polar-sh/orbit/icons'
 
 /**
  * Sandbox replacement for the billing page.
@@ -62,7 +62,7 @@ export const SandboxPreviewAccessNotice = ({
       </Box>
       {previewAccessEnabled ? (
         <Button variant="secondary" disabled>
-          <CheckOutlined className="mr-2" fontSize="inherit" />
+          <Check className="mr-2" size="1em" />
           Preview access enabled
         </Button>
       ) : (

@@ -3,7 +3,7 @@
 import { InlineModal } from '@polar-sh/orbit'
 import { useModal } from '@/components/Modal/useModal'
 import { useOAuth2Clients } from '@/hooks/queries/oauth'
-import { ArrowForward } from '@polar-sh/orbit/icons'
+import { ArrowRight } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Avatar } from '@polar-sh/orbit'
 import { Button } from '@polar-sh/orbit'
@@ -135,7 +135,7 @@ const OAuthClientDetails = ({ client, onClick }: OAuthClientDetailsProps) => {
           </div>
         </div>
         <Button variant="secondary">
-          <ArrowForward fontSize="inherit" />
+          <ArrowRight size="1em" />
         </Button>
       </div>
     </div>

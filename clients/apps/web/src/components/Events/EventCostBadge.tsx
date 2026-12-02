@@ -1,4 +1,4 @@
-import { KeyboardArrowDown, KeyboardArrowUp } from '@polar-sh/orbit/icons'
+import { ChevronDown, ChevronUp } from '@polar-sh/orbit/icons'
 import { formatCurrency } from '@polar-sh/currency'
 import { useMemo } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -33,11 +33,11 @@ const EventCostIndicator = ({
 
   const icon = useMemo(() => {
     if (type === 'revenue') {
-      return <KeyboardArrowUp fontSize="inherit" />
+      return <ChevronUp size="1em" />
     }
 
     if (type === 'cost') {
-      return <KeyboardArrowDown fontSize="inherit" />
+      return <ChevronDown size="1em" />
     }
 
     return '—'

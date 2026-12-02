@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckOutlined } from '@polar-sh/orbit/icons'
+import { Check } from '@polar-sh/orbit/icons'
 import { Button, Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
@@ -148,7 +148,7 @@ export const TierSheet = ({ tier }: { tier: Tier }) => (
           alignItems="center"
           columnGap="s"
         >
-          <CheckOutlined fontSize="inherit" />
+          <Check size="1em" />
           <Text variant="body">{feature}</Text>
         </Box>
       ))}

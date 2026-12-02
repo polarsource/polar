@@ -1,6 +1,6 @@
 'use client'
 
-import { AddOutlined, CloseOutlined } from '@polar-sh/orbit/icons'
+import { Plus, X } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { Input } from '@polar-sh/orbit'
@@ -130,7 +130,7 @@ export const SocialLinksField = ({ required }: Props) => {
                       }}
                       className="dark:text-polar-400 text-gray-400 hover:text-gray-600"
                     >
-                      <CloseOutlined fontSize="small" />
+                      <X size={20} />
                     </Button>
                   )}
                 </div>
@@ -144,7 +144,7 @@ export const SocialLinksField = ({ required }: Props) => {
                 field.onChange([...socials, { platform: 'other', url: '' }])
               }}
             >
-              <AddOutlined fontSize="small" className="mr-1" />
+              <Plus size={20} className="mr-1" />
               Add Social
             </Button>
             {showError && (

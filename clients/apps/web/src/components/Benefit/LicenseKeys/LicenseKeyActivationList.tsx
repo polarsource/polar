@@ -5,7 +5,7 @@ import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
 import { Button, List, ListItem, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { CloseOutlined } from '@polar-sh/orbit/icons'
+import { X } from '@polar-sh/orbit/icons'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { useState } from 'react'
 
@@ -80,7 +80,7 @@ export const LicenseKeyActivationList = ({
                   aria-label={`Deactivate ${activation.label}`}
                   onClick={() => setActivationToDeactivate(activation)}
                 >
-                  <CloseOutlined fontSize="inherit" />
+                  <X size="1em" />
                 </Button>
               </Box>
             </ListItem>

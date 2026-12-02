@@ -26,7 +26,7 @@ import {
   monthlyPlanAmount,
   planForInterval,
 } from '@/utils/planIntervals'
-import { ArrowBackOutlined } from '@polar-sh/orbit/icons'
+import { ArrowLeft } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { SegmentedControl, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -334,7 +334,7 @@ export default function ChangePlanPage({
             href={billingHref}
             className="dark:text-polar-400 dark:hover:text-polar-200 inline-flex w-fit items-center gap-x-1 text-sm text-gray-500 hover:text-gray-700"
           >
-            <ArrowBackOutlined fontSize="inherit" />
+            <ArrowLeft size="1em" />
             <span>Back to Billing</span>
           </Link>
           <Box flexDirection="column" rowGap="s">

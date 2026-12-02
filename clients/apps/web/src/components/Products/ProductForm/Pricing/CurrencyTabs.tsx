@@ -1,6 +1,6 @@
 'use client'
 
-import { CloseOutlined } from '@polar-sh/orbit/icons'
+import { X } from '@polar-sh/orbit/icons'
 import { Tabs, TabsList, TabsTrigger } from '@polar-sh/orbit'
 import React from 'react'
 import { CurrencySelector } from '../../../CurrencySelector'
@@ -62,7 +62,7 @@ export const CurrencyTabs: React.FC<CurrencyTabsProps> = ({
                       }}
                       className="dark:text-polar-400 dark:hover:text-polar-200 cursor-pointer items-center justify-center text-gray-400 hover:text-gray-600"
                     >
-                      <CloseOutlined fontSize="inherit" />
+                      <X size="1em" />
                     </span>
                   )}
               </TabsTrigger>

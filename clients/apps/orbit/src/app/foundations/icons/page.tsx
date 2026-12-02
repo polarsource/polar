@@ -37,7 +37,8 @@ const SOURCES: { source: IconSource; title: string; description: string }[] = [
   },
 ]
 
-const IMPORT_CODE = `import { Check, MoreVertOutlined } from '@polar-sh/orbit/icons'`
+const IMPORT_CODE = `import { Check, EllipsisVertical } from '@polar-sh/orbit/icons'
+`
 
 function IconTile({ name, original, files, Icon }: (typeof ICONS)[number]) {
   return (

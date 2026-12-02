@@ -4,11 +4,7 @@ import { useLogout } from '@/hooks/auth'
 import { useListOrganizations } from '@/hooks/queries'
 import { CONFIG } from '@/utils/config'
 import { useOutsideClick } from '@/utils/useOutsideClick'
-import {
-  Face,
-  LogoutOutlined,
-  SpaceDashboardOutlined,
-} from '@polar-sh/orbit/icons'
+import { Face, LogOut, SpaceDashboardOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Avatar } from '@polar-sh/orbit'
 import { Separator } from '@polar-sh/ui/components/ui/separator'
@@ -99,7 +95,7 @@ const PublicProfileDropdown = ({
                 className="flex w-full cursor-pointer flex-row items-center gap-x-2 text-left text-sm"
               >
                 <span className="text-lg">
-                  <LogoutOutlined fontSize="small" />
+                  <LogOut size={20} />
                 </span>
                 <span className="mx-2 py-2">Log out</span>
               </button>

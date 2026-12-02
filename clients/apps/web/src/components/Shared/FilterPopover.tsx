@@ -1,7 +1,7 @@
 'use client'
 
 import {
-  ArrowBackOutlined,
+  ArrowLeft,
   Check as CheckIcon,
   FilterListOutlined,
   SearchOutlined,
@@ -252,7 +252,7 @@ const FilterPopover: React.FC<FilterPopoverProps> = ({
                   onClick={goBack}
                   aria-label="Back to filters"
                 >
-                  <ArrowBackOutlined fontSize="inherit" />
+                  <ArrowLeft size="1em" />
                 </Button>
                 <Box position="relative" flex={1} height={32}>
                   <Box

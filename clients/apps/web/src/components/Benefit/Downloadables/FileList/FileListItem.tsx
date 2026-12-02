@@ -3,11 +3,11 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
   AudioFileOutlined,
-  DescriptionOutlined,
+  EllipsisVertical,
+  File as FileIcon,
+  FileText,
   FolderZipOutlined,
   ImageOutlined,
-  InsertDriveFileOutlined,
-  MoreVertOutlined,
   VideoFileOutlined,
 } from '@polar-sh/orbit/icons'
 import { Switch } from '@polar-sh/orbit'
@@ -51,9 +51,9 @@ export const FilePreview = ({ mimeType }: { mimeType: string }) => {
       case /application\/zip/.test(mimeType):
         return <FolderZipOutlined fontSize={size} />
       case /application\/pdf/.test(mimeType):
-        return <DescriptionOutlined fontSize={size} />
+        return <FileText size={20} />
       default:
-        return <InsertDriveFileOutlined fontSize={size} />
+        return <FileIcon size={20} />
     }
   }, [mimeType])
 
@@ -342,7 +342,7 @@ export const FileListItem = ({
                 size="icon"
                 variant="secondary"
               >
-                <MoreVertOutlined fontSize="inherit" />
+                <EllipsisVertical size="1em" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent

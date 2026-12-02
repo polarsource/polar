@@ -5,7 +5,7 @@ import CancelSubscriptionModal from '@/components/Subscriptions/CancelSubscripti
 import PauseSubscriptionModal from '@/components/Subscriptions/PauseSubscriptionModal'
 import { toast } from '@/components/Toast/use-toast'
 import { getPauseAction } from '@/utils/subscription'
-import { MoreVertOutlined } from '@polar-sh/orbit/icons'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button, InlineModal } from '@polar-sh/orbit'
 import { useSubscriptionActions } from './useSubscriptionActions'
@@ -52,7 +52,7 @@ const SubscriptionActionsMenu = ({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="secondary" size="icon">
-            <MoreVertOutlined fontSize="small" />
+            <EllipsisVertical size={20} />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

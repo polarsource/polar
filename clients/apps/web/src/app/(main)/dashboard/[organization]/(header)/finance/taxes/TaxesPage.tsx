@@ -7,7 +7,7 @@ import { useDataTableQueryState } from '@/hooks/useDataTableQueryState'
 import { useDismissed } from '@/hooks/useDismissed'
 import { getAPIParams } from '@/utils/datatable'
 import { fromISODate, toISODate, parseAsISODateString } from '@/utils/metrics'
-import { CloseOutlined } from '@polar-sh/orbit/icons'
+import { X } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
@@ -208,7 +208,7 @@ export default function TaxesPage({
               aria-label="Dismiss"
               className="dark:text-polar-500 dark:hover:text-polar-300 absolute top-6 right-6 cursor-pointer text-gray-400 transition-colors hover:text-gray-600"
             >
-              <CloseOutlined fontSize="small" />
+              <X size={20} />
             </button>
           </Box>
         )}

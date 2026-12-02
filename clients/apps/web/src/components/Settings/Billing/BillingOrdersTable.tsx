@@ -2,7 +2,7 @@
 
 import { useGetOrganizationOrderInvoice } from '@/hooks/queries/billing'
 import { toast } from '@/components/Toast/use-toast'
-import { FileDownloadOutlined } from '@polar-sh/orbit/icons'
+import { Download } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text, Truncated } from '@polar-sh/orbit'
@@ -75,7 +75,7 @@ const DownloadInvoiceButton = ({
       disabled={getInvoice.isPending}
       aria-label={`Download invoice ${order.invoice_number}`}
     >
-      <FileDownloadOutlined fontSize="small" />
+      <Download size={20} />
     </Button>
   )
 }

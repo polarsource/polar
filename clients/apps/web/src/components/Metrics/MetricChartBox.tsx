@@ -5,9 +5,8 @@ import { ParsedMetricsResponse } from '@/hooks/queries'
 import { getFormattedMetricValue } from '@/utils/metrics'
 import {
   ArrowDownRight,
-  ArrowOutwardOutlined,
   ArrowUpRight,
-  MoreVertOutlined,
+  EllipsisVertical,
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
@@ -301,7 +300,7 @@ const MetricChartBox = ({
                   className="hidden rounded-full opacity-0 transition-opacity group-hover:opacity-100 md:flex"
                   onClick={showModal}
                 >
-                  <ArrowOutwardOutlined fontSize="small" />
+                  <ArrowUpRight size={20} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Share Chart</TooltipContent>
@@ -315,7 +314,7 @@ const MetricChartBox = ({
                   size="icon"
                   className="flex rounded-full transition-opacity md:opacity-0 md:group-hover:opacity-100"
                 >
-                  <MoreVertOutlined fontSize="small" />
+                  <EllipsisVertical size={20} />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

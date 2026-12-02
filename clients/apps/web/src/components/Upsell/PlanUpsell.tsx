@@ -21,7 +21,7 @@ import {
   isEarlyMember,
   pickBestPlanSavings,
 } from '@/utils/planSavings'
-import { CheckOutlined, CloseOutlined } from '@polar-sh/orbit/icons'
+import { Check, X } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
@@ -300,10 +300,7 @@ export const PlanUpsell = ({ organization }: PlanUpsellProps) => {
                 alignItems="start"
                 columnGap="s"
               >
-                <CheckOutlined
-                  className="mt-0.5 text-indigo-500"
-                  fontSize="inherit"
-                />
+                <Check className="mt-0.5 text-indigo-500" size="1em" />
                 <Text as="span">{feature}</Text>
               </Box>
             ))}
@@ -316,7 +313,7 @@ export const PlanUpsell = ({ organization }: PlanUpsellProps) => {
         aria-label="Dismiss"
         className="dark:text-polar-500 dark:hover:text-polar-300 absolute top-6 right-6 cursor-pointer text-gray-400 transition-colors hover:text-gray-600"
       >
-        <CloseOutlined fontSize="small" />
+        <X size={20} />
       </button>
     </Box>
   )

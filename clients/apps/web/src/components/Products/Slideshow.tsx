@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronLeftRounded, ChevronRightRounded } from '@polar-sh/orbit/icons'
+import { ChevronLeft, ChevronRight } from '@polar-sh/orbit/icons'
 import { Button } from '@polar-sh/orbit'
 import { AnimatePresence, domMax, LazyMotion, m } from 'motion/react'
 import { useCallback, useState } from 'react'
@@ -89,14 +89,14 @@ export const Slideshow = ({ images }: SlideshowProps) => {
             variant="secondary"
             onClick={() => paginate(-1)}
           >
-            <ChevronLeftRounded fontSize="inherit" />
+            <ChevronLeft size="1em" />
           </Button>
           <Button
             className="h-8 w-8 rounded-full bg-gray-50 shadow-xs"
             variant="secondary"
             onClick={() => paginate(1)}
           >
-            <ChevronRightRounded fontSize="inherit" />
+            <ChevronRight size="1em" />
           </Button>
         </div>
       )}

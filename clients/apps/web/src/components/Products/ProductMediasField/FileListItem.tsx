@@ -6,7 +6,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { FileObject } from '@/components/FileUpload'
 import { toast } from '@/components/Toast/use-toast'
-import { ClearOutlined } from '@polar-sh/orbit/icons'
+import { X } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
@@ -90,7 +90,7 @@ export const FileListItem = ({
           className="absolute top-0 right-0 flex h-[44px] w-[44px] cursor-pointer items-center justify-center"
         >
           <div className="flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-xs text-white">
-            <ClearOutlined fontSize="inherit" />
+            <X size="1em" />
           </div>
         </button>
       )}

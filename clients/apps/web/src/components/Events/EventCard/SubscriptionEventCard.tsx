@@ -1,10 +1,7 @@
 import AmountLabel from '@/components/Shared/AmountLabel'
 import { useProduct } from '@/hooks/queries'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
-import {
-  AllInclusiveOutlined,
-  ArrowForwardOutlined,
-} from '@polar-sh/orbit/icons'
+import { AllInclusiveOutlined, ArrowRight } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Status, type StatusColor } from '@polar-sh/orbit'
 import Link from 'next/link'
@@ -94,7 +91,7 @@ const SubscriptionProductUpdatedEventCard = ({
           <AllInclusiveOutlined fontSize="inherit" />
           <div className="flex flex-row items-center gap-x-2">
             <span>{oldProduct?.name ?? '—'}</span>
-            <ArrowForwardOutlined fontSize="inherit" />
+            <ArrowRight size="1em" />
             <span>{newProduct?.name ?? '—'}</span>
           </div>
         </div>

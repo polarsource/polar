@@ -1,0 +1,22 @@
+server/polar/reducer/bucket_repository.py
+  s_2b4885a89165ba::t_ec8f9d90bcd8b4 1127-1129
+  s_2b4885a89165ba::t_21e783de656da2 1119,1126,1130-1134,1142
+server/polar/billing_entry/service.py
+  s_2b4885a89165ba::t_21e783de656da2 27,36-41,350-352,356-358,361-370,392
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3fccdbcad5c52dbfad85d32878c98a0a95333ae3",
+  "prompts": {},
+  "sessions": {
+    "s_2b4885a89165ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b119a6cc-0297-4a4c-bb3c-a3d11f705342",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

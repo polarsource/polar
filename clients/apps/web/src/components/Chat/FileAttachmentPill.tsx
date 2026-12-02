@@ -1,6 +1,7 @@
 import { Text } from '@polar-sh/orbit'
 import { X } from '@polar-sh/orbit/icons'
-import { domMax, LazyMotion, m } from 'motion/react'
+import { domMax, LazyMotion } from 'motion/react'
+import * as m from 'motion/react-m'
 import React from 'react'
 import { twMerge } from 'tailwind-merge'
 import { AttachmentIcon } from './AttachmentIcon'

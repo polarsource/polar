@@ -1,6 +1,7 @@
 'use client'
 
-import { domAnimation, LazyMotion, m } from 'motion/react'
+import { domAnimation, LazyMotion } from 'motion/react'
+import * as m from 'motion/react-m'
 import React, {
   FunctionComponent,
   MouseEvent,

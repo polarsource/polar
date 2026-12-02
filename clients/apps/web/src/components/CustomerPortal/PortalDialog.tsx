@@ -3,7 +3,7 @@
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { X } from '@polar-sh/orbit/icons'
-import { m } from 'motion/react'
+import * as m from 'motion/react-m'
 import {
   type KeyboardEvent,
   type ReactNode,

@@ -1,7 +1,7 @@
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { m } from 'motion/react'
+import * as m from 'motion/react-m'
 import { Check, X } from '@polar-sh/orbit/icons'
 import React from 'react'
 import { BUBBLE_SPRING, ROW_FADE } from '@/components/Chat/ChatBubble'

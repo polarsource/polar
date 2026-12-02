@@ -1,7 +1,7 @@
 'use client'
 
 import { schemas } from '@polar-sh/client'
-import { m } from 'motion/react'
+import * as m from 'motion/react-m'
 import React from 'react'
 import { useAppealCaseUnreadCount } from './appealCaseUnread'
 

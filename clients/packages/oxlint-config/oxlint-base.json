@@ -110,8 +110,8 @@
           },
           {
             "name": "motion/react",
-            "importNames": ["motion"],
-            "message": "Use `m` with LazyMotion. `motion` bundles every feature and defeats LazyMotion."
+            "importNames": ["motion", "m"],
+            "message": "Use `import * as m from 'motion/react-m'` with LazyMotion. Importing `motion` or `m` from motion/react bundles every feature, including drag and layout."
           }
         ],
         "patterns": [

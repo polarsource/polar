@@ -1,6 +1,7 @@
 'use client'
 
-import { AnimatePresence, domAnimation, LazyMotion, m } from 'motion/react'
+import { AnimatePresence, domAnimation, LazyMotion } from 'motion/react'
+import * as m from 'motion/react-m'
 import React, {
   FunctionComponent,
   useCallback,

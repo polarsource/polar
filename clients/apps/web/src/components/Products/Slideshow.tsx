@@ -2,7 +2,8 @@
 
 import { ChevronLeftRounded, ChevronRightRounded } from '@polar-sh/orbit/icons'
 import { Button } from '@polar-sh/orbit'
-import { AnimatePresence, domMax, LazyMotion, m } from 'motion/react'
+import { AnimatePresence, domMax, LazyMotion } from 'motion/react'
+import * as m from 'motion/react-m'
 import { useCallback, useState } from 'react'
 
 const variants = {

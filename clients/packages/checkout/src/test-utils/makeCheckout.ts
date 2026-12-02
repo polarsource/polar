@@ -196,6 +196,8 @@ const defaults: ProductCheckoutPublic = {
     modified_at: null,
     proration_behavior: 'invoice',
     allow_customer_updates: true,
+    payment_ready: true,
+    payment_unavailable_reason: null,
   },
   attached_custom_fields: null,
   payment_method_types: ['card'],

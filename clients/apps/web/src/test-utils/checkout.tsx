@@ -95,12 +95,6 @@ const withDiscount = (
   }
 }
 
-export const paymentReady: schemas['OrganizationPaymentStatus'] = {
-  payment_ready: true,
-  organization_status: 'active',
-  onboarding_resubmission_requested_at: null,
-}
-
 export interface ApiRequest {
   method: string
   path: string
@@ -148,7 +142,6 @@ export interface CheckoutApi {
 }
 
 export interface ServeCheckoutOptions {
-  paymentStatus?: schemas['OrganizationPaymentStatus']
   discounts?: Record<string, CheckoutDiscount>
   fulfillment?: StreamEvent[]
   benefitGrants?: schemas['CustomerBenefitGrant'][]
@@ -204,7 +197,6 @@ const createEventStream = (initialEvents: StreamEvent[]) => {
 export const serveCheckout = (
   initial: ProductCheckoutPublic,
   {
-    paymentStatus = paymentReady,
     discounts = {},
     fulfillment = FULFILLED,
     benefitGrants = [],
@@ -322,13 +314,6 @@ export const serveCheckout = (
       if (result instanceof Response) return result
       return HttpResponse.json(result)
     }),
-    http.get(
-      `${API_URL}/v1/organizations/:id/payment-status`,
-      async ({ request }) => {
-        await record(request)
-        return HttpResponse.json(paymentStatus)
-      },
-    ),
   )
 
   return {
@@ -368,6 +353,7 @@ export interface RenderCheckoutOptions
   theme?: 'light' | 'dark'
   locale?: AcceptedLocale
   distinctId?: string | null
+  paymentUnavailableReason?: schemas['OrganizationPaymentUnavailableReason']
 }
 
 export const renderCheckout = ({
@@ -376,15 +362,21 @@ export const renderCheckout = ({
   theme = 'light',
   locale = 'en',
   distinctId = DISTINCT_ID,
-  paymentStatus,
+  paymentUnavailableReason,
   discounts,
   fulfillment,
   benefitGrants,
   ...providerOptions
 }: RenderCheckoutOptions = {}): CheckoutRenderResult => {
   const checkout = createWebCheckout(overrides)
+  if (paymentUnavailableReason) {
+    checkout.organization = {
+      ...checkout.organization,
+      payment_ready: false,
+      payment_unavailable_reason: paymentUnavailableReason,
+    }
+  }
   const api = serveCheckout(checkout, {
-    paymentStatus,
     discounts,
     fulfillment,
     benefitGrants,
@@ -502,7 +494,6 @@ export const renderConfirmation = ({
   theme = 'light',
   customerSessionToken = CUSTOMER_SESSION_TOKEN,
   disabled,
-  paymentStatus,
   discounts,
   fulfillment,
   benefitGrants,
@@ -511,7 +502,6 @@ export const renderConfirmation = ({
 }: RenderConfirmationOptions = {}): CheckoutRenderResult => {
   const checkout = createWebCheckout({ status: 'succeeded', ...overrides })
   const api = serveCheckout(checkout, {
-    paymentStatus,
     discounts,
     fulfillment,
     benefitGrants,

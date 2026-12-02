@@ -59,7 +59,7 @@ polar config publish
 - [Utilities](#utilities)
   - [Money](#money)
   - [Shared modifiers](#shared-modifiers)
-- [Keys and names](#keys-and-names)
+  - [Keys and names](#keys-and-names)
 
 Every builder is immutable: each method returns a new builder, so you can store a partial chain in a variable and reuse it.
 
@@ -78,14 +78,7 @@ export default defineConfig({
 })
 ```
 
-Every section is optional. Each section except `settings` is a function that receives its helpers and returns its entries, keyed by external ID (or slug, for custom fields). You can return an object or an array of `[key, definition]` tuples:
-
-```ts
-benefits: ({ flag }) => [
-  ['api_access', flag('API access')],
-  ['beta', flag('Beta features')],
-],
-```
+Every section is optional. Each section except `settings` is a function that receives its helpers and returns its entries, keyed by external ID.
 
 Sections reference each other by key, and TypeScript checks the references: a benefit's meter, and a product's prices, benefits and custom fields.
 
@@ -254,7 +247,7 @@ products: ({ product, free, fixed, seats, units, tier, meter }) => ({
 | `.trial(count, interval, { requirePaymentMethod? })`     | A free trial before the first charge, like `.trial(14, 'days')`. Pass `{ requirePaymentMethod: false }` to allow starting it without a payment method. Call after `.recurring()`.           |
 | `.meterCycle(cadence)` or `.meterCycle(count, interval)` | Invoices usage, resets meters and grants credits on its own cycle, separately from billing. It must divide the billing cycle evenly, like monthly within yearly. Call after `.recurring()`. |
 | `.grants([...benefitKeys])`                              | The benefits customers get. Polar grants and revokes them automatically.                                                                                                                    |
-| `.customFields([...slugs])`                              | The custom fields checkout asks, in order. Fields are required unless wrapped with `optional`: `.customFields((optional) => ['terms', optional('company')])`.                               |
+| `.customFields([...keys])`                               | The custom fields checkout asks, in order. Fields are required unless wrapped with `optional`: `.customFields((optional) => ['terms', optional('company')])`.                               |
 | `.description(markdown)`                                 | Shown on the checkout page. Supports Markdown.                                                                                                                                              |
 
 Products also support `.private()`, `.public()`, `.metadata()` and `.deprecated()`.
@@ -315,7 +308,7 @@ Tier bounds must increase. A metered price's last tier must be unbounded.
 
 ### Custom fields
 
-Questions checkout asks, keyed by slug. Products choose which to ask with [`.customFields()`](#products).
+Questions checkout asks, keyed by ID. Products choose which to ask with [`.customFields()`](#products).
 
 ```ts
 customFields: ({ text, number, date, checkbox, select }) => ({
@@ -420,10 +413,10 @@ Amounts are in the currency's major unit: `usd(20)` is $20.00, `usd(0.5)` is $0.
 | `.public()`                 | same                                       | Shows it in the customer portal. The default.                                                                                                                                                                               |
 | `.deprecated()`             | meters, benefits, products                 | Keeps it for existing customers, but nothing active can reference it. Only a deprecated product can grant a deprecated benefit or price by a deprecated meter, and only a deprecated benefit can credit a deprecated meter. |
 
-### Keys and names
+#### Keys and names
 
 - External IDs (the keys of `meters`, `benefits` and `products`) use letters, digits, `_`, `-`, `.` and `:`, and start with a letter or digit.
-- Custom field slugs use lowercase letters, digits, `-` and `_`.
+- Custom field keys use lowercase letters, digits, `-` and `_`.
 - Names default to the key. Pass a name when the key doesn't fit the name rules: meter names need at least 3 characters, benefit names 3–42 and product names 3–64.
 
 ## Building with a coding agent

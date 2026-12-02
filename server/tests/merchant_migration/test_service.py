@@ -1,8 +1,8 @@
 import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
-from typing import Any
-from unittest.mock import Mock
+from typing import Any, cast
+from unittest.mock import AsyncMock, Mock
 from uuid import UUID
 
 import dramatiq
@@ -6156,6 +6156,8 @@ class TestGetBenefits:
         assert first.status == MerchantMigrationBenefitsStatus.loading
         assert first.items == []
         assert second.status == MerchantMigrationBenefitsStatus.loading
+        # The key is only decrypted by the job, not on every poll.
+        cast(AsyncMock, service._benefits_adapter).assert_not_awaited()
         enqueue_job.assert_called_once_with(
             "merchant_migration.load_benefit_sources",
             merchant_migration_id=migration.id,

@@ -69,7 +69,7 @@ export function BenefitsStep({
         <Box padding="2xl" justifyContent="center">
           <Spinner />
         </Box>
-      ) : benefits.data?.status === 'loading' ? (
+      ) : !benefits.isError && benefits.data?.status === 'loading' ? (
         <Alert
           loading
           title="Reading your Lemon Squeezy store"

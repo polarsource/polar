@@ -1067,8 +1067,7 @@ class MerchantMigrationService:
                 past_buyers_granted=None,
             )
         if sources is None:
-            # Raises when the source isn't connected or isn't Lemon Squeezy.
-            await self._benefits_adapter(migration)
+            self._assert_benefits_source(migration)
             claim = await claim_sources_load(redis, migration.id)
             if claim is not None:
                 enqueue_job(
@@ -1315,11 +1314,17 @@ class MerchantMigrationService:
             and (operation.cursor or {}).get("run") == run
         )
 
+    def _assert_benefits_source(self, migration: MerchantMigration) -> None:
+        """Without decrypting the key, which the page asks for on every poll."""
+        if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
+            raise BenefitsUnavailable()
+        if not migration.source_credentials.get("api_key_encrypted"):
+            raise SourceNotConnected()
+
     async def _benefits_adapter(
         self, migration: MerchantMigration
     ) -> LemonSqueezyAdapter:
-        if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
-            raise BenefitsUnavailable()
+        self._assert_benefits_source(migration)
         adapter = await self._build_adapter(migration)
         assert isinstance(adapter, LemonSqueezyAdapter)
         return adapter

@@ -409,6 +409,9 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
         if all(price.is_free for price in subscription.prices):
             return
 
+        if subscription.payment_method_id is not None:
+            return
+
         payment_method = await payment_method_service.get_customer_payment_method(
             session, subscription.customer
         )

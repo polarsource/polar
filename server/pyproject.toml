@@ -1,7 +1,6 @@
 [project]
 name = "polar"
 version = "0.0.0"
-readme = "README.md"
 # 3.14 floor: the Vercel build image ships an earlier 3.14 patch.
 requires-python = ">=3.14"
 dependencies = [
@@ -81,6 +80,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+  "event-mover",
   "mypy>=2.1.0",
   "ty>=0.0.109",
   # pytest 9.2 breaks xdist grouping: https://github.com/pytest-dev/pytest/issues/15303
@@ -112,7 +112,7 @@ emails = { cmd = "cd emails && pnpm i --frozen-lockfile && pnpm run build", help
 backoffice = { cmd = "pnpm -C polar/backoffice install --frozen-lockfile && pnpm -C polar/backoffice build", help = "build backoffice CSS and JS" }
 api = { cmd = "env AUTHLIB_INSECURE_TRANSPORT=true uvicorn polar.app:app --reload --workers 1 --host 127.0.0.1 --port 8000", help = "run api service" }
 worker = { cmd = "dramatiq -p 1 -t 1 --watch polar -f polar.worker.scheduler:start polar.worker.run", help = "run worker" }
-mover = { cmd = "python -m polar.event.mover", help = "run staged events mover" }
+mover = { cmd = "uv run --package event-mover python -m event_mover", help = "run staged events mover" }
 loadtest = { cmd = "locust -f load_tests/locustfile.py --host=http://127.0.0.1:8000", help = "run load tests (interactive)" }
 loadtest_events = { cmd = "locust -f load_tests/locustfile.py --headless EventIngestionStressUser", help = "stress test event ingestion against LOAD_TEST_EVENT_INGESTION_URL, pass --users (requests/s) and --run-time" }
 db_migrate = { cmd = "python -m scripts.db upgrade", help = "run alembic upgrade" }
@@ -225,9 +225,18 @@ exclude-newer-package = { reauth = false, plain-client = false, certifi = false,
 [tool.vercel]
 entrypoint = "polar.app:app"
 
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+source-exclude = ["polar/backoffice/node_modules"]
+
 [tool.uv.workspace]
-members = ["packages/*"]
+members = ["packages/*", "services/*"]
 
 [tool.uv.sources]
 polar-currency = { workspace = true }
 polar-internal-sdk = { workspace = true }
+event-mover = { workspace = true }

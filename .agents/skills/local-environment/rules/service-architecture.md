@@ -58,9 +58,7 @@ ports. Each worktree runs its app containers in a `polar-app-<N>` project.
 ## Optional monitoring (project `polar`, `--monitoring`)
 
 - **prometheus** — metrics with one-day retention at `127.0.0.1:9090`.
-- **grafana** — dashboards at `127.0.0.1:3001`. On first startup, sign in as
-  `polar` with `GRAFANA_ADMIN_PASSWORD` from the root `.env`. Run
-  `./dev/setup-environment` to generate it if missing.
+- **grafana** — dashboards at `127.0.0.1:3001`, initial login `polar` / `polar`.
 
 ## Container dependencies
 

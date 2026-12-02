@@ -15,7 +15,6 @@ import json
 import pathlib
 import queue
 import random
-import secrets
 import string
 import sys
 import typing
@@ -284,10 +283,7 @@ def _write_workspace_env_file(
         if key in server_env
     }
     existing_env = dotenv_values(env_file_path) if env_file_path.exists() else {}
-    existing_env = legacy_env | existing_env
     replacements: dict[str, str] = {}
-    if not existing_env.get("GRAFANA_ADMIN_PASSWORD"):
-        replacements["GRAFANA_ADMIN_PASSWORD"] = secrets.token_urlsafe(24)
     if database_name is not None:
         replacements["POLAR_POSTGRES_DATABASE"] = database_name
         replacements["POLAR_POSTGRES_READ_DATABASE"] = database_name
@@ -295,7 +291,7 @@ def _write_workspace_env_file(
         template_file_path,
         env_file_path,
         replacements,
-        existing_env=existing_env,
+        existing_env=legacy_env | existing_env,
     )
 
 

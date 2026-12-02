@@ -47,6 +47,7 @@ from polar.product.guard import (
 )
 from polar.tax.calculation import TaxBreakdownItem
 from polar.tax.tax_id import TaxID, TaxIDType
+from polar.ucp.schemas import UCP, UCP_VERSION, get_payment_handlers
 
 from .customer import Customer
 from .discount import Discount
@@ -438,6 +439,13 @@ class Checkout(
     @property
     def should_save_payment_method(self) -> bool:
         return self.product is not None and self.product.is_recurring
+
+    @property
+    def ucp(self) -> UCP:
+        return UCP(
+            version=UCP_VERSION,
+            payment_handlers=get_payment_handlers() if self.is_payment_required else {},
+        )
 
     @property
     def is_payment_form_required(self) -> bool:

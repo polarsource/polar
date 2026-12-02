@@ -81,6 +81,7 @@ from polar.product.schemas import (
     ProductPriceList,
     ProductVersionOutputMixin,
 )
+from polar.ucp.schemas import UCP
 from polar.version import V2026_10, V2027_01
 
 Amount = Annotated[
@@ -917,6 +918,7 @@ class CheckoutPublic(CheckoutBase):
         Version(starting_from=V2027_01),
         Field(description="Payment method types to offer in the payment form."),
     ]
+    ucp: Annotated[UCP, Version(starting_from=V2027_01)]
 
 
 class CheckoutPublicConfirmed(CheckoutPublic):

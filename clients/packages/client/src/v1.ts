@@ -16828,6 +16828,7 @@ export interface components {
        * @description Payment method types to offer in the payment form.
        */
       payment_method_types: string[]
+      ucp: components['schemas']['UCP']
     }
     /**
      * CheckoutPublicConfirmed
@@ -17107,6 +17108,7 @@ export interface components {
        * @description Payment method types to offer in the payment form.
        */
       payment_method_types: string[]
+      ucp: components['schemas']['UCP']
       /** Customer Session Token */
       customer_session_token: string | null
     }
@@ -43502,6 +43504,84 @@ export interface components {
       payload: {
         [key: string]: unknown
       }
+    }
+    /**
+     * UCP
+     * @description Universal Commerce Protocol metadata.
+     */
+    UCP: {
+      /**
+       * Version
+       * @description Version of the Universal Commerce Protocol.
+       */
+      version: string
+      /**
+       * Payment Handlers
+       * @description Payment handlers an agent can pay with, keyed by handler name.
+       */
+      payment_handlers: {
+        [key: string]: components['schemas']['UCPPaymentHandler'][]
+      }
+    }
+    /** UCPCardInstrument */
+    UCPCardInstrument: {
+      /**
+       * Type
+       * @default card
+       * @constant
+       */
+      type: 'card'
+    }
+    /** UCPLinkInstrument */
+    UCPLinkInstrument: {
+      /**
+       * Type
+       * @default link
+       * @constant
+       */
+      type: 'link'
+      config: components['schemas']['UCPStripeBusinessProfile']
+    }
+    /**
+     * UCPPaymentHandler
+     * @description A payment handler, as defined by the Universal Commerce Protocol.
+     */
+    UCPPaymentHandler: {
+      /** Id */
+      id: string
+      /** Version */
+      version: string
+      /** Spec */
+      spec: string
+      /** Schema */
+      schema: string
+      /** Available Instruments */
+      available_instruments: (
+        | components['schemas']['UCPCardInstrument']
+        | components['schemas']['UCPLinkInstrument']
+      )[]
+      config: components['schemas']['UCPStripePaymentHandlerConfig']
+    }
+    /** UCPStripeBusinessProfile */
+    UCPStripeBusinessProfile: {
+      /**
+       * Business Profile
+       * @description ID of the Stripe business profile.
+       */
+      business_profile: string
+    }
+    /** UCPStripePaymentHandlerConfig */
+    UCPStripePaymentHandlerConfig: {
+      /**
+       * Business Profile
+       * @description ID of the Stripe business profile.
+       */
+      business_profile: string
+      /**
+       * Environment
+       * @enum {string}
+       */
+      environment: 'testmode' | 'livemode'
     }
     /** Unauthorized */
     Unauthorized: {
@@ -79784,6 +79864,9 @@ export const transactionTypeValues: ReadonlyArray<
 export const trialIntervalValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['TrialInterval']
 > = ['day', 'week', 'month', 'year']
+export const uCPStripePaymentHandlerConfigEnvironmentValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['UCPStripePaymentHandlerConfig']['environment']
+> = ['testmode', 'livemode']
 export const uniqueAggregationFuncValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['UniqueAggregation']['func']
 > = ['unique']

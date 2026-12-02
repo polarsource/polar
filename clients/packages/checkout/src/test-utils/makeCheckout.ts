@@ -199,6 +199,7 @@ const defaults: ProductCheckoutPublic = {
   },
   attached_custom_fields: null,
   payment_method_types: ['card'],
+  ucp: { version: '2026-08-25', payment_handlers: {} },
 
   // ProductCheckoutMixin fields
   product: {

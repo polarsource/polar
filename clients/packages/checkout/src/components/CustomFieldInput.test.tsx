@@ -145,7 +145,7 @@ describe('CustomFieldInput', () => {
       expect(screen.getByText('Test Field')).toBeInTheDocument()
     })
 
-    it('renders form_label as markdown when provided', () => {
+    it('renders form_label as markdown when provided', async () => {
       render(
         <FormWrapper>
           <CustomFieldInput
@@ -156,10 +156,11 @@ describe('CustomFieldInput', () => {
         </FormWrapper>,
       )
 
-      expect(screen.getByText('Bold Label')).toBeInTheDocument()
+      expect(await screen.findByText('Bold Label')).toBeInTheDocument()
+      expect(screen.queryByText('**Bold Label**')).not.toBeInTheDocument()
     })
 
-    it('rewrites markdown headings to spans', () => {
+    it('rewrites markdown headings to spans', async () => {
       const headings = [
         '# h1',
         '## h2',
@@ -179,6 +180,7 @@ describe('CustomFieldInput', () => {
         </FormWrapper>,
       )
 
+      expect(await screen.findByText('h6')).toBeInTheDocument()
       for (const tag of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']) {
         expect(container.querySelector(tag)).toBeNull()
       }
@@ -199,7 +201,7 @@ describe('CustomFieldInput', () => {
       expect(container.querySelector('p')).toBeNull()
     })
 
-    it('renders markdown links with safe rel/target attributes', () => {
+    it('renders markdown links with safe rel/target attributes', async () => {
       render(
         <FormWrapper>
           <CustomFieldInput
@@ -212,18 +214,18 @@ describe('CustomFieldInput', () => {
         </FormWrapper>,
       )
 
-      const link = screen.getByRole('link', { name: 'click' })
+      const link = await screen.findByRole('link', { name: 'click' })
       expect(link).toHaveAttribute('href', 'https://example.com')
       expect(link).toHaveAttribute('target', '_blank')
       expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow')
     })
 
-    it('strips markdown images entirely', () => {
+    it('strips markdown images entirely', async () => {
       const { container } = render(
         <FormWrapper>
           <CustomFieldInput
             customField={makeTextField({
-              form_label: '![alt text](https://example.com/img.png)',
+              form_label: '![alt text](https://example.com/img.png) Caption',
             })}
             required={false}
             field={baseField}
@@ -231,6 +233,7 @@ describe('CustomFieldInput', () => {
         </FormWrapper>,
       )
 
+      expect(await screen.findByText('Caption')).toBeInTheDocument()
       expect(container.querySelector('img')).toBeNull()
     })
 

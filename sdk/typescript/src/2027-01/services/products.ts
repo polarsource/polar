@@ -44,6 +44,7 @@ export const listProducts = (client: ClientBase) => {
       is_recurring?: boolean | null;
       benefit_id?: string | string[] | null;
       visibility?: ProductVisibility[] | null;
+      meter_id?: string | string[] | null;
       page?: number;
       limit?: number;
       sorting?: ProductSortProperty[] | null;
@@ -63,6 +64,7 @@ export const listProducts = (client: ClientBase) => {
       is_recurring: query?.is_recurring,
       benefit_id: query?.benefit_id,
       visibility: query?.visibility,
+      meter_id: query?.meter_id,
       page: query?.page ?? 1,
       limit: query?.limit ?? 10,
       sorting: query?.sorting ?? ["-created_at"],
@@ -101,6 +103,7 @@ export const iterListProducts = (client: ClientBase) => {
       is_recurring?: boolean | null;
       benefit_id?: string | string[] | null;
       visibility?: ProductVisibility[] | null;
+      meter_id?: string | string[] | null;
       page?: number;
       limit?: number;
       sorting?: ProductSortProperty[] | null;

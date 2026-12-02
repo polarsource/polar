@@ -62714,7 +62714,9 @@ export interface operations {
   }
   'auth:logout': {
     parameters: {
-      query?: never
+      query?: {
+        return_to?: string | null
+      }
       header?: never
       path?: never
       cookie?: never
@@ -62728,6 +62730,15 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
         }
       }
     }

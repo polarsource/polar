@@ -3,7 +3,7 @@ title: "Skills and plugins"
 description: "See what the Polar plugin and skills contain, what polar agent setup installs for each coding agent, and how to install them by hand."
 ---
 
-The **Polar plugin** packages everything a coding agent needs to work with Polar: the two [MCP servers](/integrate/mcp) and four skills. A **skill** is a set of instructions, in the [Agent Skills](https://agentskills.io/) format, that the agent loads when a task matches. The plugin and skills live in the open source [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit) repository.
+The **Polar plugin** packages everything a coding agent needs to work with Polar: the two [MCP servers](/integrate/mcp) and six skills. A **skill** is a set of instructions, in the [Agent Skills](https://agentskills.io/) format, that the agent loads when a task matches. The plugin and skills live in the open source [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit) repository.
 
 ## What's included
 
@@ -12,6 +12,8 @@ The **Polar plugin** packages everything a coding agent needs to work with Polar
 | `setup-polar` | Guided setup from scratch: connects the MCP server, creates an organization and a first product, then hands off to `polar-integration`. |
 | `polar-integration` | Adds checkout, Customer Portal and webhook endpoints with `@polar-sh/sdk` to a TypeScript or JavaScript app, such as Next.js, Express, Hono, Astro, SvelteKit, Remix, Nuxt or Cloudflare Workers. |
 | `polar-testing` | Tests an integration against the sandbox: test cards, local webhooks with `polar webhook listen` and `polar webhook trigger`, mocks and CI. |
+| `polar-config` | Manages the catalog as code: writes and changes a billing config, then checks, drafts and publishes it with `polar config`. |
+| `polar-config-ci` | Sets up CI for a billing config: a comment with every pricing change on its pull request, and a release when it merges. |
 | `polar-migration` | Guides a migration to Polar: the assisted migration from Stripe Billing, or recreating the catalog and moving customers from another provider. |
 
 The MCP servers are `polar-sandbox` (`https://mcp.polar.sh/mcp/polar-sandbox`) and `polar` (`https://mcp.polar.sh/mcp/polar-mcp`). Both use OAuth, so nothing connects until you sign in and authorize an organization.

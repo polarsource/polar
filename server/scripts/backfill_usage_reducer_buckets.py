@@ -198,13 +198,13 @@ async def _flush(
 
 
 async def _get_organization_ids(
-    session: AsyncSession, organization_id: UUID | None, after: UUID | None
+    session: AsyncSession, organization_ids: Sequence[UUID] | None, after: UUID | None
 ) -> Sequence[UUID]:
     """The organizations still billing with active usage reducers, or the given
-    one. A deleted organization, or one whose subscriptions are cancelled, never
+    ones. A deleted organization, or one whose subscriptions are cancelled, never
     bills its usage again."""
-    if organization_id is not None:
-        return [organization_id]
+    if organization_ids:
+        return organization_ids
     statement = (
         ReducerRepository.from_session(session)
         .get_active_statement((ReducerKind.usage,))
@@ -647,7 +647,9 @@ def _prefer_organization_index(connection: Any, _: Any) -> None:
 async def backfill(
     start: datetime,
     end: datetime,
-    organization_id: UUID | None = None,
+    organization_id: list[UUID] | None = typer.Option(
+        None, help="Backfill only these organizations. Repeat for several."
+    ),
     after_organization_id: UUID | None = None,
     page_size: int = typer.Option(PAGE_SIZE, min=1),
 ) -> None:

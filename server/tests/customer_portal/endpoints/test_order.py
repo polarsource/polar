@@ -611,7 +611,9 @@ class TestPayOrder:
         customer: Customer,
         stripe_service_mock: MagicMock,
     ) -> None:
-        mocker.patch("polar.mcp_event.service.verify_callback", autospec=True)
+        mocker.patch(
+            "polar.shared_payment_token.service.verify_callback", autospec=True
+        )
         customer.stripe_customer_id = "cus_test"
         await save_fixture(customer)
         subscription = await create_subscription(

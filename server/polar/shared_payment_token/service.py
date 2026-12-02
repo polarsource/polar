@@ -1,11 +1,30 @@
 from typing import Any
+from uuid import UUID
 
+from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
+
+from polar.enums import PaymentProcessor
 from polar.exceptions import PolarError
 from polar.integrations.stripe.utils import get_shared_payment_token_mismatch
-from polar.mcp_event.service import InvalidSharedPaymentTokenCallback
-from polar.mcp_event.service import mcp_event as mcp_event_service
-from polar.models import Organization
+from polar.kit.utils import generate_uuid, utc_now
+from polar.mcp_event.service import CallbackEndpointError, verify_callback
+from polar.models import Organization, WebhookEndpoint
+from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
+from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncSession
+from polar.subscription.repository import SubscriptionRepository
+from polar.webhook.constants import WEBHOOK_SECRET_PREFIX
+from polar.webhook.repository import WebhookEndpointRepository
+from polar.webhook.service import webhook as webhook_service
+
+from .schemas import (
+    CALLBACK_SECRET_KEY,
+    CALLBACK_URL_KEY,
+    SharedPaymentTokenCallback,
+)
+
+CALLBACK_EVENT = WebhookEventType.subscription_shared_payment_token_required
 
 
 class SharedPaymentTokenGrantError(PolarError):
@@ -34,12 +53,133 @@ class SharedPaymentTokenService:
         if mismatch is not None:
             raise SharedPaymentTokenGrantError(mismatch)
 
+        await self.subscribe_callback(
+            session, organization, granted_token.get("shared_metadata") or {}
+        )
+
+    async def subscribe_callback(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        shared_metadata: dict[str, str],
+    ) -> None:
+        if not {CALLBACK_URL_KEY, CALLBACK_SECRET_KEY} & shared_metadata.keys():
+            return
         try:
-            await mcp_event_service.subscribe_shared_payment_token_callback(
-                session, organization, granted_token.get("shared_metadata") or {}
+            callback = SharedPaymentTokenCallback.model_validate(shared_metadata)
+        except ValidationError:
+            # Not chained: the validation error quotes the secret.
+            raise SharedPaymentTokenGrantError(
+                "Shared payment token callback must set an HTTPS "
+                f"`{CALLBACK_URL_KEY}` and a `{CALLBACK_SECRET_KEY}` made of "
+                f"{WEBHOOK_SECRET_PREFIX} followed by 24 to 64 base64-encoded bytes."
+            ) from None
+
+        url = str(callback.url)
+        repository = WebhookEndpointRepository.from_session(session)
+        endpoint = await repository.get_mcp_subscription(
+            organization.id, url, CALLBACK_EVENT
+        )
+        # The buyer supplies the URL: a secret we don't know yet is challenged,
+        # so it can't replace the one another token registered for this URL.
+        if endpoint is not None and await endpoint.get_secret() == callback.secret:
+            return
+
+        now = utc_now()
+        endpoint_id = endpoint.id if endpoint is not None else generate_uuid()
+        try:
+            await verify_callback(url, callback.secret, endpoint_id, now)
+        except CallbackEndpointError as e:
+            raise SharedPaymentTokenGrantError(
+                f"Shared payment token callback could not be verified: {e.message}."
+            ) from e
+
+        update_dict = {
+            "secret_encrypted": await WebhookEndpoint.encrypt_secret(
+                endpoint_id, callback.secret
+            ),
+            "secret_generated_at": now,
+        }
+        if endpoint is not None:
+            await repository.update(endpoint, update_dict=update_dict)
+            return
+        try:
+            async with session.begin_nested():
+                await repository.create(
+                    WebhookEndpoint(
+                        id=endpoint_id,
+                        format=WebhookFormat.mcp,
+                        events=[CALLBACK_EVENT],
+                        url=url,
+                        organization=organization,
+                        **update_dict,
+                    ),
+                    flush=True,
+                )
+        except IntegrityError:
+            # A concurrent token registered this URL first: go through its endpoint.
+            await self.subscribe_callback(session, organization, shared_metadata)
+
+    async def notify_token_required(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        granted_token: dict[str, Any],
+        *,
+        shared_payment_token_id: str,
+        subscription_id: UUID,
+        order_id: UUID | None,
+        reason: str,
+    ) -> None:
+        # Only a seller resolves a token, and Polar never does.
+        if reason == "resolved":
+            return
+        try:
+            callback = SharedPaymentTokenCallback.model_validate(
+                granted_token.get("shared_metadata") or {}
             )
-        except InvalidSharedPaymentTokenCallback as e:
-            raise SharedPaymentTokenGrantError(e.message) from e
+        except ValidationError:
+            return
+        repository = WebhookEndpointRepository.from_session(session)
+        endpoint = await repository.get_mcp_subscription(
+            organization.id, str(callback.url), CALLBACK_EVENT
+        )
+        if endpoint is None:
+            return
+        await webhook_service.send_to_endpoint(
+            session,
+            endpoint,
+            CALLBACK_EVENT,
+            {
+                "subscription_id": str(subscription_id),
+                "order_id": str(order_id) if order_id is not None else None,
+                "shared_payment_token_id": shared_payment_token_id,
+                "reason": reason,
+            },
+        )
+
+    async def notify_deactivated(
+        self, session: AsyncSession, granted_token: dict[str, Any]
+    ) -> None:
+        """Notify the agent for each subscription its deactivated token still pays."""
+        payment_method_repository = PaymentMethodRepository.from_session(session)
+        subscription_repository = SubscriptionRepository.from_session(session)
+        for payment_method in await payment_method_repository.get_all_by_processor_id(
+            PaymentProcessor.stripe, granted_token["id"]
+        ):
+            subscriptions = await subscription_repository.list_requiring_payment_method(
+                payment_method.id, options=subscription_repository.get_eager_options()
+            )
+            for subscription in subscriptions:
+                await self.notify_token_required(
+                    session,
+                    subscription.organization,
+                    granted_token,
+                    shared_payment_token_id=granted_token["id"],
+                    subscription_id=subscription.id,
+                    order_id=None,
+                    reason=granted_token["deactivated_reason"],
+                )
 
 
 shared_payment_token = SharedPaymentTokenService()

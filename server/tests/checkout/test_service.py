@@ -8301,7 +8301,7 @@ class TestConfirm:
         checkout_recurring_fixed: Checkout,
     ) -> None:
         verify_callback_mock = mocker.patch(
-            "polar.mcp_event.service.verify_callback", autospec=True
+            "polar.shared_payment_token.service.verify_callback", autospec=True
         )
         stripe_service_mock.create_customer.return_value = SimpleNamespace(
             id="STRIPE_CUSTOMER_ID"
@@ -8368,7 +8368,7 @@ class TestConfirm:
         checkout_recurring_fixed: Checkout,
     ) -> None:
         verify_callback_mock = mocker.patch(
-            "polar.mcp_event.service.verify_callback", autospec=True
+            "polar.shared_payment_token.service.verify_callback", autospec=True
         )
         endpoint = WebhookEndpoint(
             url=AGENT_CALLBACK_URL,
@@ -8480,7 +8480,7 @@ class TestConfirm:
         checkout_recurring_fixed: Checkout,
     ) -> None:
         mocker.patch(
-            "polar.mcp_event.service.verify_callback",
+            "polar.shared_payment_token.service.verify_callback",
             autospec=True,
             side_effect=CallbackEndpointError("challenge_failed"),
         )

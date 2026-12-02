@@ -74,7 +74,6 @@ from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.mcp_event.service import mcp_event as mcp_event_service
 from polar.models import (
     Checkout,
     Customer,
@@ -2447,7 +2446,7 @@ class OrderService:
             or order.next_payment_attempt_at is not None
         ):
             return
-        await mcp_event_service.notify_shared_payment_token_required(
+        await shared_payment_token_service.notify_token_required(
             session,
             order.organization,
             granted_token,

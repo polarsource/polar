@@ -1,0 +1,37 @@
+security.txt
+  s_b8dafb235afda5::t_c8928bd9f45764 5
+  s_b8dafb235afda5::t_57dce673b4b679 1,6
+  s_b8dafb235afda5::t_c2d526dd5f9e84 2-4
+clients/apps/web/next.config.mjs
+  s_b8dafb235afda5::t_57dce673b4b679 116-118
+  s_b8dafb235afda5::t_f71f67c637708c 115
+clients/apps/web/src/proxy.ts
+  s_b8dafb235afda5::t_57dce673b4b679 67-70
+.github/workflows/deploy.yml
+  s_b8dafb235afda5::t_57dce673b4b679 8,155,181,271
+server/tests/test_app.py
+  s_b8dafb235afda5::t_57dce673b4b679 2,19-29
+  s_b8dafb235afda5::t_16283250680a52 30-31
+dev/docker/docker-compose.dev.yml
+  s_b8dafb235afda5::t_57dce673b4b679 76
+server/polar/oauth2/endpoints/well_known.py
+  s_b8dafb235afda5::t_57dce673b4b679 1,5,15-20
+server/Dockerfile
+  s_b8dafb235afda5::t_57dce673b4b679 112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b5192481366d0e321e07077627231d74fc4a6127",
+  "prompts": {},
+  "sessions": {
+    "s_b8dafb235afda5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a236d3-d719-7ba1-b35c-dfd58d32e73c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

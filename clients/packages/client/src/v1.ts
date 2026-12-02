@@ -5598,15 +5598,22 @@ export interface paths {
     }
     /**
      * List Organization Domains
-     * @description **Scopes**: `organizations:read` `organizations:write`
+     * @description List the domains of an organization, verified or pending.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
      */
-    get: operations['organization_domains:list_organization_domains']
+    get: operations['organization_domains:list']
     put?: never
     /**
      * Create Organization Domain
-     * @description **Scopes**: `organizations:write`
+     * @description Add a domain to an organization, pending verification.
+     *
+     *     Add a DNS TXT record with the returned `verification_record_name` and
+     *     `verification_record_value`, then verify the domain.
+     *
+     *     **Scopes**: `organizations:write`
      */
-    post: operations['organization_domains:create_organization_domain']
+    post: operations['organization_domains:create']
     delete?: never
     options?: never
     head?: never
@@ -5625,9 +5632,14 @@ export interface paths {
     post?: never
     /**
      * Delete Organization Domain
-     * @description **Scopes**: `organizations:write`
+     * @description Remove a domain from an organization.
+     *
+     *     Apple Pay and Google Pay stop on its hosts. The domain stays in the embed
+     *     hosts.
+     *
+     *     **Scopes**: `organizations:write`
      */
-    delete: operations['organization_domains:delete_organization_domain']
+    delete: operations['organization_domains:delete']
     options?: never
     head?: never
     patch?: never
@@ -5644,9 +5656,16 @@ export interface paths {
     put?: never
     /**
      * Verify Organization Domain
-     * @description **Scopes**: `organizations:write`
+     * @description Verify a domain by looking up its DNS TXT record.
+     *
+     *     Adds the domain and its subdomains to the embed hosts. Once the organization
+     *     can take payments, Apple Pay and Google Pay work on them. DNS changes can
+     *     take a few minutes to propagate: retry on a 400. Verifying a verified domain
+     *     returns it unchanged.
+     *
+     *     **Scopes**: `organizations:write`
      */
-    post: operations['organization_domains:verify_organization_domain']
+    post: operations['organization_domains:verify']
     delete?: never
     options?: never
     head?: never
@@ -64445,7 +64464,7 @@ export interface operations {
       }
     }
   }
-  'organization_domains:list_organization_domains': {
+  'organization_domains:list': {
     parameters: {
       query?: {
         /** @description Page number, defaults to 1. */
@@ -64470,7 +64489,7 @@ export interface operations {
           'application/json': components['schemas']['ListResource_OrganizationDomain_']
         }
       }
-      /** @description The user doesn't have the permission to manage the organization. */
+      /** @description You don't have the permission to manage the organization. */
       403: {
         headers: {
           [name: string]: unknown
@@ -64499,7 +64518,7 @@ export interface operations {
       }
     }
   }
-  'organization_domains:create_organization_domain': {
+  'organization_domains:create': {
     parameters: {
       query?: never
       header?: never
@@ -64523,7 +64542,7 @@ export interface operations {
           'application/json': components['schemas']['OrganizationDomain']
         }
       }
-      /** @description The user doesn't have the permission to manage the organization. */
+      /** @description You don't have the permission to manage the organization. */
       403: {
         headers: {
           [name: string]: unknown
@@ -64561,7 +64580,7 @@ export interface operations {
       }
     }
   }
-  'organization_domains:delete_organization_domain': {
+  'organization_domains:delete': {
     parameters: {
       query?: never
       header?: never
@@ -64580,7 +64599,7 @@ export interface operations {
         }
         content?: never
       }
-      /** @description The user doesn't have the permission to manage the organization. */
+      /** @description You don't have the permission to manage the organization. */
       403: {
         headers: {
           [name: string]: unknown
@@ -64609,7 +64628,7 @@ export interface operations {
       }
     }
   }
-  'organization_domains:verify_organization_domain': {
+  'organization_domains:verify': {
     parameters: {
       query?: never
       header?: never
@@ -64639,7 +64658,7 @@ export interface operations {
           'application/json': components['schemas']['OrganizationDomainVerificationFailed']
         }
       }
-      /** @description The user doesn't have the permission to manage the organization. */
+      /** @description You don't have the permission to manage the organization. */
       403: {
         headers: {
           [name: string]: unknown

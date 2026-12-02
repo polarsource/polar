@@ -1,7 +1,8 @@
+from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from fastapi import Path
-from pydantic import UUID4, Field, TypeAdapter
+from pydantic import UUID4, Field, TypeAdapter, model_validator
 
 from polar.customer.schemas.customer import CustomerID
 from polar.enums import PaymentProcessor
@@ -15,9 +16,10 @@ from polar.kit.schemas import (
     SetSchemaReference,
     TimestampedSchema,
 )
-from polar.kit.versioning import QuerySchema
+from polar.kit.versioning import QuerySchema, Version
 from polar.models.payment import PaymentStatus, PaymentTrigger
 from polar.organization.schemas import OrganizationID
+from polar.version import V2027_01
 
 PaymentID = Annotated[UUID4, Path(description="The payment ID.")]
 
@@ -82,6 +84,22 @@ class CardPaymentMetadata(Schema):
     last4: str = Field(
         description="The last 4 digits of the card number.", examples=["4242"]
     )
+    wallet: Annotated[str | None, Version(starting_from=V2027_01)] = Field(
+        description=(
+            "The digital wallet the card was paid through, if any, "
+            "e.g. Apple Pay or Google Pay."
+        ),
+        examples=["apple_pay", "google_pay"],
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_wallet_type(cls, data: Any) -> Any:
+        if not isinstance(data, Mapping):
+            return data
+        wallet = data.get("wallet")
+        wallet_type = wallet.get("type") if isinstance(wallet, Mapping) else None
+        return {**data, "wallet": wallet_type}
 
 
 class CardPayment(PaymentBase):

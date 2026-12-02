@@ -39860,12 +39860,29 @@
             "examples": [
               "4242"
             ]
+          },
+          "wallet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallet",
+            "description": "The digital wallet the card was paid through, if any, e.g. Apple Pay or Google Pay.",
+            "examples": [
+              "apple_pay",
+              "google_pay"
+            ]
           }
         },
         "type": "object",
         "required": [
           "brand",
-          "last4"
+          "last4",
+          "wallet"
         ],
         "title": "CardPaymentMetadata",
         "description": "Additional metadata for a card payment method."

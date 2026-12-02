@@ -27,7 +27,7 @@ export const MeterSentence = ({
     return (
       <Text as="p" color="muted" wrap="pretty">
         Matches no events: each event has one name, and this filter requires
-        several
+        several. Combine the names in a single OR group instead.
       </Text>
     )
   }

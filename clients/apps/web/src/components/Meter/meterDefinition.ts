@@ -156,10 +156,19 @@ const summarizeFilter = (
   let eventNames: string[] | null = null
   let otherClauses = 0
   for (const clause of filter.clauses) {
-    const clauseNames = getRequiredEventNames(clause)
-    if (clauseNames === null) {
+    const nested =
+      !isClause(clause) && clause.conjunction === 'and'
+        ? summarizeFilter(clause)
+        : null
+    const clauseNames = nested
+      ? nested.eventNames
+      : getRequiredEventNames(clause)
+    if (nested) {
+      otherClauses += nested.otherClauses
+    } else if (clauseNames === null) {
       otherClauses += isClause(clause) ? 1 : countClauses(clause)
-    } else {
+    }
+    if (clauseNames !== null) {
       eventNames =
         eventNames === null
           ? clauseNames

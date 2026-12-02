@@ -75,6 +75,20 @@ describe('describeMeter', () => {
       false,
       true,
     ],
+    [
+      'names split across a nested AND group',
+      and(name('a'), and(name('b'), amount)),
+      [],
+      true,
+      false,
+    ],
+    [
+      'a name in a nested AND group',
+      and(amount, and(name('a'), amount)),
+      ['a'],
+      false,
+      true,
+    ],
     ['an OR root of names', or(name('a'), name('b')), ['a', 'b'], false, false],
   ])('%s', (_, filter, eventNames, matchesNoEvents, hasMoreConditions) => {
     expect(summarize(filter)).toEqual({

@@ -444,9 +444,7 @@ class Checkout(
     def ucp(self) -> UCP:
         return UCP(
             version=UCP_VERSION,
-            payment_handlers=get_payment_handlers()
-            if self.is_payment_required
-            else {},
+            payment_handlers=get_payment_handlers() if self.is_payment_required else {},
         )
 
     @property

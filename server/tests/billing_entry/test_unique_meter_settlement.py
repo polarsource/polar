@@ -35,7 +35,7 @@ class TestUniqueMeter:
         assert await cycle.settle() == 400
 
     @time_machine.travel(END + DAY, tick=False)
-    async def test_unique_meter_bills_once_per_stretch_across_product_switch(
+    async def test_unique_meter_bills_once_per_price_run_across_product_switch(
         self, cycle: MeteredCycle, mocker: MockerFixture
     ) -> None:
         enqueue = mocker.patch("polar.subscription.service.enqueue_job")

@@ -470,41 +470,20 @@ class BillingIntervalService:
             session
         ).get_by_subscription(subscription.id)
         price_ids = {interval.id: interval.product_price_id for interval in intervals}
-        stretches = {}
-        ending_at: dict[tuple[UUID, datetime | None], UUID] = {}
-        for interval in sorted(intervals, key=lambda i: i.period_start):
-            price = interval.product_price_id
-            first = ending_at.get((price, interval.period_start), interval.id)
-            stretches[interval.id] = first
-            ending_at[price, interval.period_end] = first
-
         charges = {}
         for meter_id, meter in usage.items():
             start = period_starts[meter_id]
             windows = get_windows_by_price(meter, price_ids, start)
-            # A product switch settles the outgoing stretch, so a value counts once on each side.
-            counts = await reducer_service.resolve_bucket_counts(
-                session,
-                meter_id,
-                meter.function,
-                [
-                    (
-                        stretches[w.window.interval_id],
-                        subscription.customer,
-                        w.window.start,
-                        w.window.end,
-                    )
-                    for group in windows.values()
-                    for w in group
-                ],
-                bucket_ids=bucket_ids,
-                pending=bucket_ids is None,
-            )
-            unique_counts: dict[UUID, int] | None = None
-            if counts is not None:
-                unique_counts = defaultdict(int)
-                for first, count in counts.items():
-                    unique_counts[price_ids[first]] += count
+            unique_counts = None
+            if meter.function == AggregationFunction.unique:
+                unique_counts = await self._get_unique_counts_by_price(
+                    session,
+                    subscription,
+                    meter_id,
+                    windows,
+                    intervals,
+                    bucket_ids=bucket_ids,
+                )
             charges[meter_id] = get_meter_charge(
                 meter,
                 windows,
@@ -513,6 +492,44 @@ class BillingIntervalService:
                 unique_counts=unique_counts,
             )
         return charges
+
+    async def _get_unique_counts_by_price(
+        self,
+        session: AsyncReadSession,
+        subscription: Subscription,
+        meter_id: UUID,
+        windows_by_price: Mapping[UUID, Sequence[WindowUsage]],
+        intervals: Sequence[BillingInterval],
+        *,
+        bucket_ids: Sequence[UUID] | None,
+    ) -> dict[UUID, int]:
+        """The unique meter's distinct count by price. A value counts once in each
+        run of consecutive intervals on a price, so on each side of a product
+        switch."""
+        run_starts = group_consecutive_intervals_by_price(intervals)
+        counts = await reducer_service.resolve_bucket_counts(
+            session,
+            meter_id,
+            AggregationFunction.unique,
+            [
+                (
+                    run_starts[usage.window.interval_id],
+                    subscription.customer,
+                    usage.window.start,
+                    usage.window.end,
+                )
+                for windows in windows_by_price.values()
+                for usage in windows
+            ],
+            bucket_ids=bucket_ids,
+            pending=bucket_ids is None,
+        )
+        assert counts is not None
+        price_ids = {interval.id: interval.product_price_id for interval in intervals}
+        counts_by_price: dict[UUID, int] = defaultdict(int)
+        for run_start, count in counts.items():
+            counts_by_price[price_ids[run_start]] += count
+        return counts_by_price
 
     async def _get_settlement_windows(
         self,
@@ -612,6 +629,21 @@ def split_windows(
         else:
             split.append(window)
     return tuple(split)
+
+
+def group_consecutive_intervals_by_price(
+    intervals: Sequence[BillingInterval],
+) -> dict[UUID, UUID]:
+    """The first interval of the run each interval is in. A run is consecutive
+    intervals on the same price."""
+    run_starts: dict[UUID, UUID] = {}
+    ending_at: dict[tuple[UUID, datetime | None], UUID] = {}
+    for interval in sorted(intervals, key=lambda interval: interval.period_start):
+        price_id = interval.product_price_id
+        run_start = ending_at.get((price_id, interval.period_start), interval.id)
+        run_starts[interval.id] = run_start
+        ending_at[price_id, interval.period_end] = run_start
+    return run_starts
 
 
 def get_windows_by_price(

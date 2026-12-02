@@ -7,6 +7,7 @@ from polar.billing_interval.service import (
     BillingIntervalConflict,
     derive_meter_billing_states,
     get_interval_boundaries,
+    group_consecutive_intervals_by_price,
     plan_interval_changes,
     plan_meter_interval_change,
     resolve_meter_interval_history,
@@ -591,3 +592,36 @@ class TestSelectSettlementWindows:
         )
 
         assert windows == (window(own, day(1), day(5)),)
+
+
+class TestGroupConsecutiveIntervalsByPrice:
+    def test_a_run_ends_at_a_price_change_or_a_gap(self) -> None:
+        price_a, price_b, meter_id = uuid4(), uuid4(), uuid4()
+
+        def interval(
+            price_id: UUID, period_start: datetime, period_end: datetime | None
+        ) -> BillingInterval:
+            return BillingInterval(
+                id=uuid4(),
+                meter_id=meter_id,
+                product_price_id=price_id,
+                period_start=period_start,
+                period_end=period_end,
+                usage_policy=UsagePolicy.charge,
+            )
+
+        first = interval(price_a, START, CHANGE)
+        renewed = interval(price_a, CHANGE, END)
+        switched = interval(price_b, END, END + timedelta(days=1))
+        back = interval(price_a, END + timedelta(days=1), END + timedelta(days=2))
+        after_gap = interval(price_a, END + timedelta(days=3), None)
+
+        assert group_consecutive_intervals_by_price(
+            [after_gap, back, switched, renewed, first]
+        ) == {
+            first.id: first.id,
+            renewed.id: first.id,
+            switched.id: switched.id,
+            back.id: back.id,
+            after_gap.id: after_gap.id,
+        }

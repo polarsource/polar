@@ -307,14 +307,6 @@ export default {
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Gedeeld Slack-kanaal',
   },
-  ordinal: {
-    zero: 'de',
-    one: 'e',
-    two: 'e',
-    few: 'e',
-    many: 'e',
-    other: 'e',
-  },
   embedPaymentMethod: {
     title: 'Betaalmethode toevoegen',
     close: 'Sluiten',

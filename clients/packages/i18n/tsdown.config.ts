@@ -5,7 +5,6 @@ export const options: UserConfig[] = [
     entry: [
       'src/index.ts',
       'src/formatters/date.ts',
-      'src/formatters/ordinal.ts',
     ],
     format: ['cjs', 'esm'],
     minify: true,

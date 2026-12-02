@@ -316,14 +316,6 @@ export default {
     feature_flag: 'Accès à une fonctionnalité',
     slack_shared_channel: 'Canal Slack partagé',
   },
-  ordinal: {
-    zero: 'e',
-    one: 'er',
-    two: 'e',
-    few: 'e',
-    many: 'e',
-    other: 'e',
-  },
   embedPaymentMethod: {
     title: 'Ajouter un moyen de paiement',
     close: 'Fermer',

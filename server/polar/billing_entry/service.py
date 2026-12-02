@@ -297,7 +297,10 @@ class BillingEntryService:
             yield [*static_items, *metered_items]
 
             bucket_ids = [
-                bucket_id for ids in bucket_ids_by_meter.values() for bucket_id in ids
+                bucket_id
+                for meter_id, items in items_by_meter.items()
+                if items or meter_id in legacy_items_by_meter
+                for bucket_id in bucket_ids_by_meter.get(meter_id, [])
             ]
             if metered_items:
                 billed = await reducer_service.mark_as_billed(

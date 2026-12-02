@@ -471,20 +471,21 @@ class BillingIntervalService:
         charges: dict[UUID, MeterCharge] = {}
         for meter_id, meter_usage in usage.items():
             start = period_starts[meter_id]
+            windows_by_price = get_windows_by_price(meter_usage, price_ids, start)
             unique_counts = None
             if meter_usage.function == AggregationFunction.unique:
                 unique_counts = await self._get_unique_counts(
                     session,
                     subscription.customer,
                     meter_id,
-                    get_windows_by_price(meter_usage, price_ids, start),
+                    windows_by_price,
                     bucket_ids=None
                     if bucket_ids is None
                     else bucket_ids.get(meter_id, ()),
                 )
             charges[meter_id] = get_meter_charge(
                 meter_usage,
-                price_ids,
+                windows_by_price,
                 period_start=start,
                 cutoff=cutoff,
                 unique_counts=unique_counts,
@@ -631,6 +632,12 @@ def split_windows(
 def get_windows_by_price(
     usage: MeterUsage, price_ids: Mapping[UUID, UUID], period_start: datetime | None
 ) -> dict[UUID, list[WindowUsage]]:
+    """Group `usage.windows` chronologically by `price_ids[interval_id]`.
+
+    A max, min, average or unique count only counts the usage of the billed
+    period. Usage arriving late for an earlier period is left out: that period's
+    value is already billed, and a late reading can't be added to it like a sum
+    can. Legacy billing charges a late unique value in the next order."""
     windows: dict[UUID, list[WindowUsage]] = defaultdict(list)
     for item in sorted(usage.windows, key=lambda w: w.window.start):
         if (
@@ -644,21 +651,14 @@ def get_windows_by_price(
 
 def get_meter_charge(
     usage: MeterUsage,
-    price_ids: Mapping[UUID, UUID],
+    windows_by_price: Mapping[UUID, Sequence[WindowUsage]],
     *,
     period_start: datetime | None,
     cutoff: datetime,
     unique_counts: tuple[int, Mapping[UUID, int]] | None = None,
 ) -> MeterCharge:
-    """The meter's usage by the price of the interval each window is in, for an
-    order billing the period from `period_start` to `cutoff`.
-    `price_ids` are the price ids by interval id.
-
-    A max, min, average or unique count only counts the usage of the billed
-    period. Usage arriving late for an earlier period is left out: that period's
-    value is already billed, and a late reading can't be added to it like a sum
-    can. Legacy billing charges a late unique value in the next order."""
-    windows_by_price = get_windows_by_price(usage, price_ids, period_start)
+    """The meter's usage across `windows_by_price` for an order billing the
+    period from `period_start` to `cutoff`."""
     total_unique, unique_by_price = (
         (None, None) if unique_counts is None else unique_counts
     )

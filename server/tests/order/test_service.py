@@ -6691,6 +6691,53 @@ class TestTriggerPayment:
 
         delete_mock.assert_not_called()
 
+    async def test_shared_payment_token_granted_for_another_interval(
+        self,
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "usage_limits": {
+                "currency": order.currency,
+                "recurring": {
+                    "interval": subscription.recurring_interval,
+                    "interval_count": subscription.recurring_interval_count + 2,
+                },
+            }
+        }
+        handle_payment_failure_mock = mocker.patch.object(
+            order_service, "handle_payment_failure", new=AsyncMock()
+        )
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        handle_payment_failure_mock.assert_awaited_once()
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_awaited()
+
     async def test_due_amount_less_than_50(
         self,
         stripe_service_mock: MagicMock,

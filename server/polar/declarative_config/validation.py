@@ -515,17 +515,20 @@ def reset_proration_not_enabled(
 
 
 def _changed_interval(
-    change: ProductChange, product: Product, label: str, names: tuple[str, str]
+    change: ProductChange,
+    product: Product,
+    label: str,
+    names: tuple[str, str],
+    stored: tuple[Any, Any],
 ) -> ConfigIssue | None:
-    for name in names:
-        value = getattr(change.config, name)
+    for name, value in zip(names, stored):
         if getattr(product, name) != value:
             return ConfigIssue(
                 severity=ConfigIssueSeverity.error,
                 type=ConfigIssueType.interval_changed,
                 loc=_loc(ConfigResource.product, change.index, name),
                 msg=f"The {label} of an existing product can't be changed.",
-                input=value,
+                input=getattr(change.config, name),
             )
     return None
 
@@ -536,15 +539,28 @@ def changed_intervals(changes: Sequence[ProductChange]) -> list[ConfigIssue]:
         product = change.existing or change.previous
         if product is None:
             continue
-        intervals = [
-            ("billing interval", ("recurring_interval", "recurring_interval_count"))
-        ]
-        if change.config.meter_interval is not None:
-            intervals.append(
-                ("meter cycle", ("meter_interval", "meter_interval_count"))
+        config = change.config
+        billing_cycle = (config.recurring_interval, config.recurring_interval_count)
+        intervals: list[tuple[str, tuple[str, str], tuple[Any, Any]]] = [
+            (
+                "billing interval",
+                ("recurring_interval", "recurring_interval_count"),
+                billing_cycle,
             )
-        for label, names in intervals:
-            issue = _changed_interval(change, product, label, names)
+        ]
+        if config.meter_interval is not None:
+            meter_cycle: tuple[Any, Any] = (
+                config.meter_interval,
+                config.meter_interval_count,
+            )
+            # The product stores a meter cycle equal to the billing cycle as none.
+            if meter_cycle == billing_cycle:
+                meter_cycle = (None, None)
+            intervals.append(
+                ("meter cycle", ("meter_interval", "meter_interval_count"), meter_cycle)
+            )
+        for label, names, stored in intervals:
+            issue = _changed_interval(change, product, label, names, stored)
             if issue is not None:
                 issues.append(issue)
     return issues

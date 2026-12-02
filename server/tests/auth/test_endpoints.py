@@ -109,6 +109,35 @@ class TestComplete:
 
 
 @pytest.mark.anyio
+class TestLogout:
+    async def test_default_redirect(self, cookie_client: httpx2.AsyncClient) -> None:
+        response = await cookie_client.get("/v1/auth/logout")
+
+        assert response.status_code == 307
+        assert response.headers["location"] == settings.FRONTEND_BASE_URL
+
+    async def test_return_to(self, cookie_client: httpx2.AsyncClient) -> None:
+        response = await cookie_client.get(
+            "/v1/auth/logout", params={"return_to": "/agent/claim?token=abc"}
+        )
+
+        assert response.status_code == 307
+        assert response.headers["location"] == settings.generate_frontend_url(
+            "/agent/claim?token=abc"
+        )
+
+    async def test_unsafe_return_to(self, cookie_client: httpx2.AsyncClient) -> None:
+        response = await cookie_client.get(
+            "/v1/auth/logout", params={"return_to": "https://evil.com"}
+        )
+
+        assert response.status_code == 307
+        assert response.headers["location"] == settings.generate_frontend_url(
+            settings.FRONTEND_DEFAULT_RETURN_PATH
+        )
+
+
+@pytest.mark.anyio
 class TestTOTPEnroll:
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.post("/v1/auth/totp")

@@ -95,10 +95,14 @@ router.include_router(sso_login_router)
 
 @router.get("/logout")
 async def logout(
-    request: Request, session: AsyncSession = Depends(get_db_session)
+    request: Request,
+    return_to: str | None = None,
+    session: AsyncSession = Depends(get_db_session),
 ) -> RedirectResponse:
     user_session = await auth_service.authenticate(session, request)
-    return await auth_service.get_logout_response(session, request, user_session)
+    return await auth_service.get_logout_response(
+        session, request, user_session, return_to=return_to
+    )
 
 
 @router.post("/start", status_code=201)

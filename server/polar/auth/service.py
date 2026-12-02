@@ -57,11 +57,20 @@ class AuthService:
         return response
 
     async def get_logout_response(
-        self, session: AsyncSession, request: Request, user_session: UserSession | None
+        self,
+        session: AsyncSession,
+        request: Request,
+        user_session: UserSession | None,
+        *,
+        return_to: str | None = None,
     ) -> RedirectResponse:
         if user_session is not None:
             await session.delete(user_session)
-        response = RedirectResponse(settings.FRONTEND_BASE_URL)
+        response = RedirectResponse(
+            get_safe_return_url(return_to)
+            if return_to is not None
+            else settings.FRONTEND_BASE_URL
+        )
         response = self._set_user_session_cookie(request, response, "", 0)
         return response
 

@@ -49,7 +49,11 @@ from polar.webhook.webhooks import BaseWebhookPayload, WebhookPayloadTypeAdapter
 
 _CustomerStateAdapter: TypeAdapter[CustomerState] = TypeAdapter(CustomerState)
 
-SUPPORTED_EVENTS: tuple[WebhookEventType, ...] = tuple(WebhookEventType)
+SUPPORTED_EVENTS: tuple[WebhookEventType, ...] = tuple(
+    event
+    for event in WebhookEventType
+    if event != WebhookEventType.subscription_shared_payment_token_required
+)
 
 PERSONAS: tuple[str, ...] = (
     "Astrid Lindgren",

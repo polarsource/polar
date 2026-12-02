@@ -110,8 +110,19 @@ EndpointSecret = Annotated[
         examples=["whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK"],
     ),
 ]
+
+
+def _reject_agent_callback_event(
+    events: list[WebhookEventType],
+) -> list[WebhookEventType]:
+    if WebhookEventType.subscription_shared_payment_token_required in events:
+        raise ValueError("Invalid event.")
+    return events
+
+
 EndpointEvents = Annotated[
     list[WebhookEventType],
+    AfterValidator(_reject_agent_callback_event),
     Field(description="The events that will trigger the webhook."),
 ]
 

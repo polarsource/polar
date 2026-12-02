@@ -9,6 +9,7 @@ from polar.webhook.schemas import EndpointURL
 # What Polar reads from the `shared_metadata` of a token.
 CALLBACK_URL_KEY = "polar_callback_url"
 CALLBACK_SECRET_KEY = "polar_callback_secret"
+PUBLIC_KEY_KEY = "polar_public_key"
 
 
 class SharedPaymentTokenCallback(Schema):

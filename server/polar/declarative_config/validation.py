@@ -703,9 +703,7 @@ def _get_meter_update_dict(
         value = getattr(meter_config, field)
         if getattr(meter, field, None) != value:
             update_dict[field] = value
-    if "metadata" in meter_config.model_fields_set and (
-        getattr(meter, "user_metadata", None) != meter_config.metadata
-    ):
+    if getattr(meter, "user_metadata", {}) != meter_config.metadata:
         update_dict["user_metadata"] = meter_config.metadata
     return update_dict
 
@@ -812,10 +810,7 @@ def _get_benefit_update_dict(
     config_properties = _config_benefit_properties(benefit_config)
     if properties != config_properties:
         update_dict["properties"] = config_properties
-    if (
-        "metadata" in benefit_config.model_fields_set
-        and benefit.user_metadata != benefit_config.metadata
-    ):
+    if benefit.user_metadata != benefit_config.metadata:
         update_dict["user_metadata"] = benefit_config.metadata
     return update_dict
 
@@ -1072,10 +1067,7 @@ def _get_product_update_dict(
     ]
     if custom_fields is not None and custom_fields != config_custom_fields:
         update_dict["custom_fields"] = config_custom_fields
-    if (
-        "metadata" in product_config.model_fields_set
-        and product.user_metadata != product_config.metadata
-    ):
+    if product.user_metadata != product_config.metadata:
         update_dict["user_metadata"] = product_config.metadata
     return update_dict
 
@@ -1206,9 +1198,7 @@ def custom_field_update_dict(
         value = getattr(custom_field_config, name)
         if getattr(custom_field, name, None) != value:
             update_dict[name] = value
-    if "metadata" in custom_field_config.model_fields_set and (
-        getattr(custom_field, "user_metadata", None) != custom_field_config.metadata
-    ):
+    if getattr(custom_field, "user_metadata", {}) != custom_field_config.metadata:
         update_dict["user_metadata"] = custom_field_config.metadata
     return update_dict
 

@@ -55,7 +55,7 @@ polar config publish
 - [Products](#products)
   - [Prices](#prices)
 - [Custom fields](#custom-fields)
-- [Settings](#settings)
+- [Organization settings](#organization-settings)
 - [Utilities](#utilities)
   - [Money](#money)
   - [Shared modifiers](#shared-modifiers)
@@ -330,14 +330,14 @@ customFields: ({ text, number, date, checkbox, select }) => ({
 
 Every field also has `.label(text)` (the label on the checkout form, instead of the name), `.help(text)` (help text) and `.metadata()`.
 
-### Settings
+### Organization settings
 
-Organization settings. A setting you leave out is set to its default, the value a new organization gets. Leave out `settings` entirely to keep the organization's current settings.
+Only list the settings you want to change from Polar's defaults. The rest use the default. Without `settings`, the organization keeps its current settings.
 
 ```ts
 settings: {
   payments: {
-    currency: 'eur',      // default currency, used by products with only free() prices
+    currency: 'eur',      // default presentment currency: every active product needs a price in it
     tax: 'location',      // 'location' | 'inclusive' | 'exclusive'
   },
   subscriptions: {

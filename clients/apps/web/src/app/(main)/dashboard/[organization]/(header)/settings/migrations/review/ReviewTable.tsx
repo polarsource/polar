@@ -29,6 +29,7 @@ export function ReviewTable({ migrationId }: { migrationId: string }) {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [selection, setSelection] = useState<SelectionState>(initialSelection)
+  const [continuing, setContinuing] = useState(false)
 
   const { data: migration } = useMerchantMigration(migrationId)
   const operation = migration?.operation
@@ -191,16 +192,24 @@ export function ReviewTable({ migrationId }: { migrationId: string }) {
         })
       }}
       onContinue={async () => {
+        if (continuing) {
+          return
+        }
+        setContinuing(true)
         rerunPrecheck.reset()
-        // The summary this button was picked from can be stale, so count the
-        // subscriptions again before deciding what to send.
-        const { data } = await refetchSummary()
-        const total = data?.entities.find(
-          (entry) => entry.entity === 'subscriptions',
-        )?.total
-        importCatalog.mutate(continuePayload(total))
+        try {
+          // The summary this button was picked from can be stale, so count
+          // the subscriptions again before deciding what to send.
+          const { data } = await refetchSummary()
+          const total = data?.entities.find(
+            (entry) => entry.entity === 'subscriptions',
+          )?.total
+          importCatalog.mutate(continuePayload(total))
+        } finally {
+          setContinuing(false)
+        }
       }}
-      importing={importCatalog.isPending || importingOperation}
+      importing={continuing || importCatalog.isPending || importingOperation}
       importError={importError}
       onRerunPrecheck={() => rerunPrecheck.mutate()}
       rerunning={refreshing || stalled || rerunPrecheck.isPending}

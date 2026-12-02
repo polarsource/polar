@@ -23,6 +23,7 @@ from polar.models.product import ProductBillingType
 from polar.models.subscription import SubscriptionStatus
 from polar.order.repository import OrderRepository
 from polar.order.service import (
+    InvalidSharedPaymentToken,
     InvoiceDoesNotExist,
     NotExistingPaymentMethod,
     OrderNotEligibleForRetry,
@@ -40,6 +41,7 @@ from ..schemas.order import (
     CustomerOrderInvoice,
     CustomerOrderPay,
     CustomerOrderPayConfirmationToken,
+    CustomerOrderPaySharedPaymentToken,
     CustomerOrderPayWithoutCredentials,
     CustomerOrderReceipt,
     CustomerOrderUpdate,
@@ -252,6 +254,13 @@ class CustomerOrderService:
                         payment_processor=PaymentProcessor.stripe,
                         intent_type=intent_type,
                     )
+                elif isinstance(order_pay, CustomerOrderPaySharedPaymentToken):
+                    order = await order_service.handle_on_session_payment(
+                        session,
+                        order,
+                        shared_payment_token_id=order_pay.shared_payment_token_id,
+                        intent_type=intent_type,
+                    )
                 else:
                     order = await order_service.handle_on_session_payment(
                         session,
@@ -281,6 +290,18 @@ class CustomerOrderService:
                         loc=("body", "payment_method_id"),
                         msg=e.message,
                         input=e.payment_method_id,
+                    )
+                ]
+            ) from e
+        except InvalidSharedPaymentToken as e:
+            order.status = original_status
+            raise PolarRequestValidationError(
+                [
+                    ValidationError(
+                        type="value_error",
+                        loc=("body", "shared_payment_token_id"),
+                        msg=e.message,
+                        input=None,
                     )
                 ]
             ) from e

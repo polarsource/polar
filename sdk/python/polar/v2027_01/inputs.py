@@ -1824,6 +1824,25 @@ class CustomerOrderPayPaymentMethod(typing.TypedDict):
     payment_method_id: str
 
 
+class CustomerOrderPaySharedPaymentToken(typing.TypedDict):
+    """Pay an order with a Stripe shared payment token granted by an agent."""
+
+    billing_name: typing.NotRequired[str | None]
+    """The name of the customer that should appear on the invoice."""
+
+    billing_address: typing.NotRequired[AddressInput]
+    """The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders."""
+
+    tax_id: typing.NotRequired[str | None]
+    """Tax ID for the billing address on a draft order. Set to null to remove it."""
+
+    discount_code: typing.NotRequired[str | None]
+    """Discount code to apply to the draft order. Set to null to remove it."""
+
+    shared_payment_token_id: str
+    """ID of the Stripe shared payment token (`spt_...`)."""
+
+
 class CustomerOrderPayWithoutCredentials(typing.TypedDict):
     """Pay a zero-due order that needs no payment method for future charges."""
 
@@ -4481,6 +4500,7 @@ CustomerCreate: typing.TypeAlias = CustomerIndividualCreate | CustomerTeamCreate
 CustomerOrderPay: typing.TypeAlias = (
     CustomerOrderPayPaymentMethod
     | CustomerOrderPayConfirmationToken
+    | CustomerOrderPaySharedPaymentToken
     | CustomerOrderPayWithoutCredentials
 )
 

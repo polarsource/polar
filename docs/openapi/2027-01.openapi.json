@@ -23590,6 +23590,551 @@
         ]
       }
     },
+    "/v1/organizations/{id}/domains/": {
+      "get": {
+        "tags": [
+          "organization_domains",
+          "public",
+          "mcp",
+          "cli"
+        ],
+        "summary": "List Organization Domains",
+        "description": "List the domains of an organization, verified or pending.\n\n**Scopes**: `organizations:read` `organizations:write`",
+        "operationId": "organization_domains:list",
+        "security": [
+          {
+            "oidc": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "examples": [
+                "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+              ],
+              "description": "The organization ID.",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Page number, defaults to 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number, defaults to 1."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Size of a page, defaults to 10. Maximum is 100.",
+              "default": 10,
+              "title": "Limit"
+            },
+            "description": "Size of a page, defaults to 10. Maximum is 100."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResource_OrganizationDomain_"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You don't have the permission to manage the organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotPermitted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "organization_domains_list",
+        "x-tool-title": "List Organization Domains",
+        "x-tool-description": "List the domains of an organization, verified or pending.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
+        "x-polar-allowed-subjects": [
+          "Organization",
+          "User"
+        ],
+        "x-speakeasy-pagination": {
+          "type": "offsetLimit",
+          "inputs": [
+            {
+              "name": "page",
+              "in": "parameters",
+              "type": "page"
+            },
+            {
+              "name": "limit",
+              "in": "parameters",
+              "type": "limit"
+            }
+          ],
+          "outputs": {
+            "results": "$.items",
+            "numPages": "$.pagination.max_page"
+          }
+        },
+        "x-speakeasy-group": "organization_domains",
+        "x-speakeasy-name-override": "list",
+        "x-polar-pagination": {
+          "type": "page_limit",
+          "item_schema": {
+            "$ref": "#/components/schemas/OrganizationDomain"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nfor item in polar.organization_domains.iter_list(\n    '1dbfc517-0bbf-4301-9ba8-555ca42b9737',\n    page=1,\n    limit=10,\n):\n    print(item)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nfor await (const item of polar.organizationDomains.iterList(\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n  {\n    \"page\": 1,\n    \"limit\": 10\n  },\n)) {\n  console.log(item);\n}\n"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "organization_domains",
+          "public",
+          "mcp",
+          "cli"
+        ],
+        "summary": "Create Organization Domain",
+        "description": "Add a domain to an organization, pending verification.\n\nAdd a DNS TXT record with the returned `verification_record_name` and\n`verification_record_value`, then verify the domain.\n\n**Scopes**: `organizations:write`",
+        "operationId": "organization_domains:create",
+        "security": [
+          {
+            "oidc": [
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "examples": [
+                "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+              ],
+              "description": "The organization ID.",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationDomainCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationDomain"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You don't have the permission to manage the organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotPermitted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The domain is already added to this organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationDomainAlreadyExists"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "organization_domains_create",
+        "x-tool-title": "Create Organization Domain",
+        "x-tool-description": "Add a domain to an organization, pending verification.\n\nAdd a DNS TXT record with the returned `verification_record_name` and\n`verification_record_value`, then verify the domain.",
+        "x-polar-allowed-subjects": [
+          "Organization",
+          "User"
+        ],
+        "x-speakeasy-group": "organization_domains",
+        "x-speakeasy-name-override": "create",
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organization_domains.create(\n    '1dbfc517-0bbf-4301-9ba8-555ca42b9737',\n    domain='example.com',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizationDomains.create(\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n  {\n    \"domain\": \"example.com\"\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{id}/domains/{domain_id}": {
+      "delete": {
+        "tags": [
+          "organization_domains",
+          "public",
+          "mcp",
+          "cli"
+        ],
+        "summary": "Delete Organization Domain",
+        "description": "Remove a domain from an organization.\n\nApple Pay and Google Pay stop on its hosts. The domain stays in the embed\nhosts.\n\n**Scopes**: `organizations:write`",
+        "operationId": "organization_domains:delete",
+        "security": [
+          {
+            "oidc": [
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "examples": [
+                "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+              ],
+              "description": "The organization ID.",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "You don't have the permission to manage the organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotPermitted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization or domain not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "organization_domains_delete",
+        "x-tool-title": "Delete Organization Domain",
+        "x-tool-description": "Remove a domain from an organization.\n\nApple Pay and Google Pay stop on its hosts. The domain stays in the embed\nhosts.",
+        "x-tool-annotations": [
+          "destructive",
+          "idempotent",
+          "open_world"
+        ],
+        "x-polar-allowed-subjects": [
+          "Organization",
+          "User"
+        ],
+        "x-speakeasy-group": "organization_domains",
+        "x-speakeasy-name-override": "delete",
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\npolar.organization_domains.delete(\n    '00000000-0000-4000-8000-000000000000',\n    '1dbfc517-0bbf-4301-9ba8-555ca42b9737',\n)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nawait polar.organizationDomains.delete(\n  \"00000000-0000-4000-8000-000000000000\",\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n);\n"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/{id}/domains/{domain_id}/verify": {
+      "post": {
+        "tags": [
+          "organization_domains",
+          "public",
+          "mcp",
+          "cli"
+        ],
+        "summary": "Verify Organization Domain",
+        "description": "Verify a domain by looking up its DNS TXT record.\n\nAdds the domain and its subdomains to the embed hosts. Once the organization\ncan take payments, Apple Pay and Google Pay work on them. DNS changes can\ntake a few minutes to propagate: retry on a 400. Verifying a verified domain\nreturns it unchanged.\n\n**Scopes**: `organizations:write`",
+        "operationId": "organization_domains:verify",
+        "security": [
+          {
+            "oidc": [
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "domain_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Domain Id"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "examples": [
+                "1dbfc517-0bbf-4301-9ba8-555ca42b9737"
+              ],
+              "description": "The organization ID.",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationDomain"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The DNS TXT record was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationDomainVerificationFailed"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You don't have the permission to manage the organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotPermitted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization or domain not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another organization already verified the domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationDomainVerifiedElsewhere"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "organization_domains_verify",
+        "x-tool-title": "Verify Organization Domain",
+        "x-tool-description": "Verify a domain by looking up its DNS TXT record.\n\nAdds the domain and its subdomains to the embed hosts. Once the organization\ncan take payments, Apple Pay and Google Pay work on them. DNS changes can\ntake a few minutes to propagate: retry on a 400. Verifying a verified domain\nreturns it unchanged.",
+        "x-tool-annotations": [
+          "open_world"
+        ],
+        "x-polar-allowed-subjects": [
+          "Organization",
+          "User"
+        ],
+        "x-speakeasy-group": "organization_domains",
+        "x-speakeasy-name-override": "verify",
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organization_domains.verify(\n    '00000000-0000-4000-8000-000000000000',\n    '1dbfc517-0bbf-4301-9ba8-555ca42b9737',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizationDomains.verify(\n  \"00000000-0000-4000-8000-000000000000\",\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
     "/v1/custom-fields/": {
       "get": {
         "tags": [
@@ -62635,6 +63180,26 @@
         ],
         "title": "ListResource[Order]"
       },
+      "ListResource_OrganizationDomain_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizationDomain"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "title": "ListResource[OrganizationDomain]"
+      },
       "ListResource_Organization_": {
         "properties": {
           "items": {
@@ -71557,6 +72122,173 @@
         },
         "type": "object",
         "title": "OrganizationDisputeSettingsUpdate"
+      },
+      "OrganizationDomain": {
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "Creation timestamp of the object.",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "examples": [
+                  "2026-01-01T00:00:00.000000Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified At",
+            "description": "Last modification timestamp of the object."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Id",
+            "description": "The ID of the object."
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain",
+            "description": "Domain name."
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "examples": [
+                  "2026-01-01T00:00:00.000000Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At",
+            "description": "When Polar verified the domain. `null` while pending."
+          },
+          "verification_record_name": {
+            "type": "string",
+            "title": "Verification Record Name",
+            "description": "Name of the DNS TXT record that proves ownership."
+          },
+          "verification_record_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Record Value",
+            "description": "Value of the DNS TXT record that proves ownership."
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_at",
+          "modified_at",
+          "id",
+          "domain",
+          "verified_at",
+          "verification_record_name",
+          "verification_record_value"
+        ],
+        "title": "OrganizationDomain"
+      },
+      "OrganizationDomainAlreadyExists": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "OrganizationDomainAlreadyExists",
+            "title": "Error",
+            "examples": [
+              "OrganizationDomainAlreadyExists"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "OrganizationDomainAlreadyExists"
+      },
+      "OrganizationDomainCreate": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "title": "Domain",
+            "description": "Domain name, without scheme or path.",
+            "examples": [
+              "example.com"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain"
+        ],
+        "title": "OrganizationDomainCreate"
+      },
+      "OrganizationDomainVerificationFailed": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "OrganizationDomainVerificationFailed",
+            "title": "Error",
+            "examples": [
+              "OrganizationDomainVerificationFailed"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "OrganizationDomainVerificationFailed"
+      },
+      "OrganizationDomainVerifiedElsewhere": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "OrganizationDomainVerifiedElsewhere",
+            "title": "Error",
+            "examples": [
+              "OrganizationDomainVerifiedElsewhere"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "OrganizationDomainVerifiedElsewhere"
       },
       "OrganizationEmbedHosts": {
         "properties": {

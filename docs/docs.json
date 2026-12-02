@@ -1613,7 +1613,11 @@
                       "PATCH /v1/organizations/{id}",
                       "GET /v1/organizations/{id}/embed-hosts",
                       "POST /v1/organizations/{id}/embed-hosts",
-                      "DELETE /v1/organizations/{id}/embed-hosts"
+                      "DELETE /v1/organizations/{id}/embed-hosts",
+                      "GET /v1/organizations/{id}/domains/",
+                      "POST /v1/organizations/{id}/domains/",
+                      "POST /v1/organizations/{id}/domains/{domain_id}/verify",
+                      "DELETE /v1/organizations/{id}/domains/{domain_id}"
                     ]
                   },
                   {

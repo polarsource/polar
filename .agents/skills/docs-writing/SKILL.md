@@ -175,12 +175,13 @@ the API, SDK or dashboard only:
 - Updating the organization: every Settings toggle, localization, tax behavior.
 - Uploading files. Validating, activating or deactivating license keys.
 - Disputes (public API only).
-- Balance, payouts, payout accounts, transactions, taxes, members, SSO, domains, migrations
+- Balance, payouts, payout accounts, transactions, taxes, members, SSO, migrations
   (dashboard only).
 
 CLI only: `polar webhook listen|trigger`, `polar auth token`, `polar agent setup`. MCP only (API
 `2027-01`): `benefit_grants_create|update|revoke`, `customer_meters_reverse_credit`,
-`organizations_list_embed_hosts|add_embed_hosts|remove_embed_host`.
+`organizations_list_embed_hosts|add_embed_hosts|remove_embed_host`,
+`organization_domains_list|create|verify|delete`.
 
 ### API versions and gated features
 

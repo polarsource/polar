@@ -444,6 +444,12 @@ class ConfigProduct(
                 "The meter cycle must evenly divide the billing cycle, "
                 "so it re-aligns with the billing cycle at every renewal."
             )
+        if (
+            self.meter_interval == recurring_interval
+            and self.meter_interval_count == recurring_interval_count
+        ):
+            self.meter_interval = None
+            self.meter_interval_count = None
 
 
 class ConfigCustomFieldBase(MetadataInputMixin, Schema):

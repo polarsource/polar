@@ -53,6 +53,10 @@ jobs:
 
           sha=$(cut -d' ' -f1 <<< "$releases")
           version=$(grep -oP 'sdk\[release\]: \K\S+' <<< "$releases")
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "::error::Invalid SDK release version: $version"
+            exit 1
+          fi
           echo "Found release $version at $sha"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -76,12 +80,12 @@ jobs:
       - name: Create annotated tag
         env:
           RELEASE_SHA: ${{ needs.detect-release.outputs.sha }}
+          RELEASE_VERSION: ${{ needs.detect-release.outputs.version }}
         run: |
-          version="${{ needs.detect-release.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "sdk/$version" -m "SDK Release $version" "$RELEASE_SHA"
-          git push origin "sdk/$version"
+          git tag -a "sdk/$RELEASE_VERSION" -m "SDK Release $RELEASE_VERSION" "$RELEASE_SHA"
+          git push origin "sdk/$RELEASE_VERSION"
 
   publish-python:
     needs: [detect-release, tag]

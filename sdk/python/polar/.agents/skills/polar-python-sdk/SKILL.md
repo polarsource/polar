@@ -1,11 +1,27 @@
 ---
 name: polar-python-sdk
-description: Integrate Polar billing in server-side Python applications using the versioned Polar and PolarAsync clients. Use when implementing Polar customers and external IDs, checkout or customer portal sessions, customer-state entitlement checks, webhook validation and processing, API error handling, usage-event ingestion and metered billing, or migrating an application from the old Polar Python SDK.
+description: Call the Polar API from server-side Python with the versioned Polar and PolarAsync clients. Use when writing or reviewing SDK calls: client configuration, argument and response conventions, pagination, API error handling, webhook signature validation, usage-event ingestion, or migrating an application from the old Polar Python SDK. Setting up Polar and building checkout, portal or entitlement flows is covered by the Polar skills this one points to.
 ---
 
 # Polar Python SDK
 
 Use the generated, versioned Polar SDK without inventing methods or parameters.
+
+## What this skill covers
+
+This skill covers the SDK itself: configuring the client and calling it correctly. It does not cover setting up Polar or designing a billing integration.
+
+For everything else, use the Polar skills in [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit). Install them with the Polar CLI (`curl -fsSL https://polar.sh/install.sh | bash`, then `polar agent setup`), or read them in that repository.
+
+| Need | Skill |
+| --- | --- |
+| A Polar organization, an access token or a first product | `setup-polar` |
+| Checkout, Customer Portal and webhook endpoints, and granting access | `polar-integration` |
+| Products, prices, benefits and meters in a config file | `polar-config` |
+| Testing against the sandbox | `polar-testing` |
+| Moving from another billing provider | `polar-migration` |
+
+An agent can create the organization and get an access token without a human, who claims the organization afterwards. `setup-polar` explains how, so do not tell the user these can only be made in the dashboard.
 
 ## Inspect the application first
 
@@ -60,75 +76,9 @@ async def load_customer_state() -> None:
 - Expect UUID and date-time OpenAPI fields to remain strings in this SDK version.
 - Use `iter_*` for paginated endpoints. Use `for` with `Polar` and `async for` with `PolarAsync`; each additional page performs another API request.
 
-## Correlate customers with stable external IDs
+## Validate webhooks
 
-Use the application's immutable user or organization identifier as the Polar customer `external_id`. It is unique within a Polar organization. It may be assigned later when initially unset, but it cannot be changed or removed once set.
-
-```python
-customer = polar.customers.create(
-    external_id="usr_123",
-    email="user@example.com",
-)
-customer_state = polar.customers.get_state_external("usr_123")
-```
-
-Handle concurrent creation safely. A preflight lookup followed by creation is not atomic; if creation reports an existing email or external ID, fetch and reconcile the existing customer rather than creating a second mapping.
-
-## Create checkout and customer portal sessions
-
-Create checkout sessions on the server and send only the returned URL to the browser. Prefer `external_customer_id` so a completed checkout is reconciled with the application's customer.
-
-```python
-checkout = polar.checkouts.create(
-    products=[os.environ["POLAR_PRODUCT_ID"]],
-    external_customer_id="usr_123",
-    success_url="https://example.com/billing/success?checkout_id={CHECKOUT_ID}",
-    return_url="https://example.com/settings/billing",
-)
-redirect_to(checkout.url)
-```
-
-Do not treat the success redirect as proof of payment or entitlement. Confirm access through customer state or a verified webhook.
-
-Create short-lived customer portal sessions only for an authenticated customer:
-
-```python
-session = polar.customer_sessions.create(
-    external_customer_id="usr_123",
-    return_url="https://example.com/settings/billing",
-)
-redirect_to(session.customer_portal_url)
-```
-
-Validate return URLs and never let an untrusted caller choose another customer's external ID.
-
-## Reconcile feature access from customer state
-
-Prefer a `feature_flag` benefit attached to the relevant products over inferring access from subscription statuses. Reconcile both access grants and access revocations.
-
-```python
-from polar.v2026_10.outputs import CustomerState
-
-
-def has_feature_access(customer_state: CustomerState, benefit_id: str) -> bool:
-    return any(
-        grant.benefit_id == benefit_id for grant in customer_state.granted_benefits
-    )
-
-
-customer_state = polar.customers.get_state_external("usr_123")
-set_feature_access(
-    customer_external_id="usr_123",
-    enabled=has_feature_access(
-        customer_state,
-        os.environ["POLAR_BENEFIT_ID"],
-    ),
-)
-```
-
-Make `set_feature_access` an idempotent application write. A missing benefit must disable access, not merely skip a grant operation.
-
-For webhook-driven synchronization, use benefit-grant events for an incremental local grant ledger or `customer.state_changed` for complete snapshot reconciliation. Read [Webhook processing](references/webhooks.md) before implementing or modifying a receiver.
+Validate every delivery with the versioned `validate_event` before parsing or acting on it. Read [Webhook validation](references/webhooks.md) before implementing or modifying a receiver. Which events to subscribe to and how to turn them into access is covered by `polar-integration`.
 
 ## Ingest metered usage events
 

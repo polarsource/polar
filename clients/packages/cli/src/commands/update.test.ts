@@ -133,7 +133,8 @@ describe('update command', () => {
 
     expect(cli.output()).toContain('01 / Polar CLI')
     expect(cli.output()).toContain(`up to date · ${VERSION}`)
-    expect(cli.output()).toContain('The Polar CLI is up to date')
+    expect(cli.output()).not.toContain('Summary')
+    expect(cli.output()).not.toContain('Next')
     expect(http.urls()).toEqual([releases])
   })
 
@@ -157,7 +158,7 @@ describe('update command', () => {
 
     expect(upgrades).toEqual([['npm', 'v9.9.9']])
     expect(cli.output()).toContain(`${VERSION} → v9.9.9 · updating with npm`)
-    expect(cli.output()).toContain('Updated the Polar CLI to v9.9.9')
+    expect(cli.output()).not.toContain('Next')
     expect(http.urls()).toEqual([])
   })
 
@@ -199,8 +200,9 @@ describe('update command', () => {
     expect(cli.output()).toContain('updated from 0.3.2 to 0.3.3')
     expect(cli.output()).not.toContain('Codex')
     expect(cli.output()).toContain('updated · ~/.agents/skills')
-    expect(cli.output()).toContain('Updated Claude Code, Polar skills (global)')
+    expect(cli.output()).toContain('03 / Next')
     expect(cli.output()).toContain('Restart your agent so it loads the update')
+    expect(cli.output()).not.toContain('Summary')
   })
 
   test('sets nothing up that was not there before', async () => {

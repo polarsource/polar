@@ -86,7 +86,7 @@ Sections reference each other by key, and TypeScript checks the references: a be
 
 ### Events
 
-The events your app sends. Meters measure them.
+Events are what your app sends to Polar, like an API call or an LLM completion. Meters turn them into usage.
 
 ```ts
 events: ({ event }) => ({
@@ -109,7 +109,7 @@ Metadata values must be strings, numbers or booleans. `name`, `source`, `timesta
 
 ### Meters
 
-What usage to measure. A meter picks events, optionally filters them, and aggregates them.
+A meter measures usage: it picks events, optionally filters them, and aggregates them into a number, like a count or a sum.
 
 ```ts
 meters: ({ meter, events }) => ({
@@ -125,15 +125,15 @@ meters: ({ meter, events }) => ({
 }),
 ```
 
-`meter(name?)` starts a meter. The name defaults to its key. Then chain:
+Start a meter with `meter(name?)`, where the name defaults to its key, and chain any of these:
 
-| Method                                | Meaning                                                                                                                              |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `.on(events.a, events.b, …)`          | The events to measure. With more than one, aggregations can only use properties all of them have.                                    |
-| `.where(condition)`                   | Only measures events that match. Calling it again adds another condition with AND. See [Filters](#filters).                          |
-| `.unit('scalar')`                     | Default. Prices display per unit, like $0.05 / unit.                                                                                 |
-| `.unit('token')`                      | Prices display per million tokens, like $20.00 / 1M tokens.                                                                          |
-| `.unit('custom', label, multiplier?)` | Prices display with your label, optionally per `multiplier` units: `.unit('custom', 'requests', 1000)` shows $5.00 / 1,000 requests. |
+| Method                                | Meaning                                                                                                                                   |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `.on(events.a, events.b, …)`          | Sets the events to measure. With more than one event, aggregations can only use properties they all have.                                 |
+| `.where(condition)`                   | Only measures events that match the condition (see [Filters](#filters)). Calling it again adds another condition, and both must match.    |
+| `.unit('scalar')`                     | Displays prices per unit, like $0.05 / unit. This is the default.                                                                         |
+| `.unit('token')`                      | Displays prices per million tokens, like $20.00 / 1M tokens.                                                                              |
+| `.unit('custom', label, multiplier?)` | Displays prices with your own label, optionally per `multiplier` units: `.unit('custom', 'requests', 1000)` shows $5.00 / 1,000 requests. |
 
 End the chain with one aggregation:
 
@@ -146,9 +146,9 @@ End the chain with one aggregation:
 | `.avg(property)`    | The average of a number property.            |
 | `.unique(property)` | The number of distinct values of a property. |
 
-Properties are paths into the event's metadata, like `'duration_ms'` or `'_llm.total_tokens'`. They're type-checked against the event schema.
+A property is a path into the event's metadata, like `'duration_ms'` or `'_llm.total_tokens'`, and TypeScript checks it against the event's schema.
 
-`.unit()` only changes how prices display, not what's billed. `.metadata()` and `.deprecated()` can go after the aggregation. See [Shared modifiers](#shared-modifiers).
+`.unit()` only changes how prices are displayed, not what's billed. You can add `.metadata()` and `.deprecated()` after the aggregation (see [Shared modifiers](#shared-modifiers)).
 
 Without `.on()`, a meter matches every event, so filter by name yourself with plain string properties: `meter().where(eq('name', 'api_call')).count()`.
 
@@ -197,7 +197,7 @@ meter('Input tokens')
 
 ### Benefits
 
-What customers get. Products grant them.
+Benefits are what customers get when they buy a product, like access to a feature, usage credits or a shared Slack channel. Products grant them with `.grants()`.
 
 ```ts
 benefits: ({ flag, credits, slackChannel, custom }) => ({
@@ -212,18 +212,18 @@ benefits: ({ flag, credits, slackChannel, custom }) => ({
 }),
 ```
 
-| Benefit       | Syntax                                                                                                                                                                                                                                                             |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Feature flag  | `flag(name?)` — a feature your app checks a customer has.                                                                                                                                                                                                          |
-| Meter credits | `credits(name?).meter(meterKey).units(n)` — `n` credits per cycle (or once, for a one-time product), used before usage is charged. Add `.rollover()` to carry unused credits over instead of expiring them.                                                        |
-| Slack channel | `slackChannel(name?).integration(id).channel(template)` — a Slack Connect channel shared with each customer. Channels are private and archived on revoke by default. Chain `.publicChannel()`, `.welcome(message)`, `.keepOnRevoke()`, `.invite(...slackUserIds)`. |
-| Custom        | `custom(name?)` — anything else. `.note(text)` is shown to customers who have the benefit.                                                                                                                                                                         |
+| Benefit       | Syntax                                                                                                                                                                                                                                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature flag  | `flag(name?)` gives access to a feature that your app checks for.                                                                                                                                                                                                                                                      |
+| Meter credits | `credits(name?).meter(meterKey).units(n)` gives `n` credits on a meter each cycle (or once, for a one-time product), which are used up before any usage is charged. Add `.rollover()` to carry unused credits over to the next cycle instead of expiring them.                                                         |
+| Slack channel | `slackChannel(name?).integration(id).channel(template)` creates a Slack Connect channel shared with each customer. Channels are private and are archived when the benefit is revoked, unless you chain `.publicChannel()` or `.keepOnRevoke()`. You can also chain `.welcome(message)` and `.invite(...slackUserIds)`. |
+| Custom        | `custom(name?)` covers anything else, like priority support. Add `.note(text)` to show customers who have the benefit a note, like how to reach you.                                                                                                                                                                   |
 
-All benefits support `.metadata()` and `.deprecated()`. All except `slackChannel` support `.private()` and `.public()`.
+Every benefit supports `.metadata()` and `.deprecated()`, and every benefit except Slack channels supports `.private()` and `.public()`.
 
 ### Products
 
-What customers buy. A product needs `.prices(…)` and either `.recurring(…)` or `.once()`.
+Products are what customers buy. Each one needs `.prices(…)`, and either `.recurring(…)` for a subscription or `.once()` for a one-time purchase.
 
 ```ts
 products: ({ product, free, fixed, seats, units, tier, meter }) => ({
@@ -237,18 +237,18 @@ products: ({ product, free, fixed, seats, units, tier, meter }) => ({
 }),
 ```
 
-| Method                                                   | Meaning                                                                                                                                                                                                     |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `product(name?)`                                         | Starts a product. The name defaults to its key.                                                                                                                                                             |
-| `.prices(...prices)`                                     | The product's prices. See [Prices](#prices).                                                                                                                                                                |
-| `.recurring(cadence)`                                    | Bills `'daily'`, `'weekly'`, `'monthly'` or `'yearly'`.                                                                                                                                                     |
-| `.recurring(count, interval)`                            | Bills every `count` intervals, like `.recurring(3, 'months')`. Intervals are `'day'`, `'week'`, `'month'`, `'year'` or their plurals.                                                                       |
-| `.once()`                                                | A one-time purchase that grants access forever. One-time products can't have metered prices, trials or meter cycles.                                                                                        |
-| `.trial(count, interval, { requirePaymentMethod? })`     | A free trial before the first charge, like `.trial(14, 'days')`. Pass `{ requirePaymentMethod: false }` to allow starting it without a payment method. Only available on `.recurring()` products.           |
-| `.meterCycle(cadence)` or `.meterCycle(count, interval)` | Invoices usage, resets meters and grants credits on its own cycle, separately from billing. It must divide the billing cycle evenly, like monthly within yearly. Only available on `.recurring()` products. |
-| `.grants([...benefitKeys])`                              | The benefits customers get. Polar grants and revokes them automatically.                                                                                                                                    |
-| `.customFields([...keys])`                               | The custom fields checkout asks, in order. Fields are required unless wrapped with `optional`: `.customFields((optional) => ['terms', optional('company')])`.                                               |
-| `.description(markdown)`                                 | Shown on the checkout page. Supports Markdown.                                                                                                                                                              |
+| Method                                                   | Meaning                                                                                                                                                                                                             |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `product(name?)`                                         | Starts a product, whose name defaults to its key.                                                                                                                                                                   |
+| `.prices(...prices)`                                     | Sets the product's prices (see [Prices](#prices)).                                                                                                                                                                  |
+| `.recurring(cadence)`                                    | Bills `'daily'`, `'weekly'`, `'monthly'` or `'yearly'`.                                                                                                                                                             |
+| `.recurring(count, interval)`                            | Bills every `count` intervals, like `.recurring(3, 'months')`. Intervals are `'day'`, `'week'`, `'month'`, `'year'` or their plurals.                                                                               |
+| `.once()`                                                | Makes it a one-time purchase that grants access forever. One-time products can't have metered prices, trials or meter cycles.                                                                                       |
+| `.trial(count, interval, { requirePaymentMethod? })`     | Adds a free trial before the first charge, like `.trial(14, 'days')`. Pass `{ requirePaymentMethod: false }` to allow starting it without a payment method. Only available on `.recurring()` products.              |
+| `.meterCycle(cadence)` or `.meterCycle(count, interval)` | Invoices usage, resets meters and grants credits on their own cycle, separate from billing. That cycle must divide the billing cycle evenly, like monthly within yearly. Only available on `.recurring()` products. |
+| `.grants([...benefitKeys])`                              | Sets the benefits customers get, which Polar grants and revokes automatically.                                                                                                                                      |
+| `.customFields([...keys])`                               | Sets the custom fields checkout asks for, in order. Fields are required unless wrapped with `optional`: `.customFields((optional) => ['terms', optional('company')])`.                                              |
+| `.description(markdown)`                                 | Sets the description shown on the checkout page, which supports Markdown.                                                                                                                                           |
 
 Products also support `.private()`, `.public()`, `.metadata()` and `.deprecated()`.
 
@@ -266,13 +266,13 @@ meter('api_calls')
   .amount(perThousand(usd(1)))
 ```
 
-| Price    | Syntax                                                                                                                                                              |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Free     | `free()` — 0 in each currency the product's other prices use (or the default currency).                                                                             |
-| Fixed    | `fixed().amount(...amounts)` — one set amount.                                                                                                                      |
-| Per seat | `seats()` then `.flat().amount(...)`, `.graduated(...tiers)` or `.volume(...tiers)`. The buyer assigns seats to team members, who each get the product's benefits.  |
-| Per unit | `units()` then `.flat().amount(...)`, `.graduated(...tiers)` or `.volume(...tiers)`. Customers pick a quantity up front and get each benefit once.                  |
-| Metered  | `meter(meterKey)` then `.flat().amount(...)`, `.graduated(...tiers)` or `.volume(...tiers)`. Charges for what the meter recorded, billed at the end of each period. |
+| Price    | Syntax                                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Free     | `free()` charges 0 in each currency the product's other prices use, or in the default currency if there are none.                                                      |
+| Fixed    | `fixed().amount(...amounts)` charges one set amount.                                                                                                                   |
+| Per seat | `seats()` then `.flat().amount(...)`, `.graduated(...tiers)` or `.volume(...tiers)`. The buyer assigns seats to team members, who each get the product's benefits.     |
+| Per unit | `units()` then `.flat().amount(...)`, `.graduated(...tiers)` or `.volume(...tiers)`. Customers pick a quantity up front and get each benefit once.                     |
+| Metered  | `meter(meterKey)` then `.flat().amount(...)`, `.graduated(...tiers)` or `.volume(...tiers)`. It charges for what the meter recorded, billed at the end of each period. |
 
 **Seat and unit prices** also take `.min(n)` (the smallest quantity, default 1) and `.max(n)` (the largest, unlimited by default). On `.flat()` they can go before `.amount()`. Unit prices take `.label(singular, plural)` for the name shown at checkout, in the portal and on invoices.
 
@@ -295,14 +295,14 @@ meter('tokens').graduated(
 )
 ```
 
-| Tier                   | Meaning                                                                                            |
-| ---------------------- | -------------------------------------------------------------------------------------------------- |
-| `tier().max(lastUnit)` | The last unit the tier covers. The next tier starts after it. Only the last tier may leave it out. |
-| `.amount(...amounts)`  | The rate for each unit in the tier, one per currency.                                              |
-| `.free()`              | 0 in each currency the other tiers use.                                                            |
-| `tier().included(n)`   | The first `n` units are free. Graduated only.                                                      |
+| Tier                   | Meaning                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `tier().max(lastUnit)` | Sets the last unit the tier covers, and the next tier starts after it. Only the last tier can leave it out. |
+| `.amount(...amounts)`  | Sets the rate for each unit in the tier, one amount per currency.                                           |
+| `.free()`              | Charges 0 in each currency the other tiers use.                                                             |
+| `tier().included(n)`   | Makes the first `n` units free, for graduated pricing only.                                                 |
 
-Tier bounds must increase. A metered price's last tier must be unbounded.
+Tier bounds must increase from one tier to the next, and a metered price's last tier must be unbounded, since usage has no upper limit.
 
 **Combining prices.** In each currency, a product can have at most one fixed or free price, at most one seat-based or unit-based price (not both), and any number of metered prices on different meters. Metered prices stack on top of the others.
 
@@ -325,14 +325,14 @@ customFields: ({ text, number, date, checkbox, select }) => ({
 | `text(name?)`                                | `.textarea()`, `.minLength(n)`, `.maxLength(n)`, `.placeholder(text)`                                                                             |
 | `number(name?)`                              | `.min(n)`, `.max(n)`, `.placeholder(text)`                                                                                                        |
 | `date(name?)`                                | `.min('YYYY-MM-DD')`, `.max('YYYY-MM-DD')`, `.placeholder(text)`                                                                                  |
-| `checkbox(name?)`                            | A required checkbox must be ticked.                                                                                                               |
+| `checkbox(name?)`                            | Has no extra methods. If it's required, the customer must tick it.                                                                                |
 | `select(options)` or `select(name, options)` | `.placeholder(text)`. Options are `{ value: label }` or `[value, label]` tuples, in display order. Use tuples when a value looks like an integer. |
 
 Every field also has `.label(text)` (the label on the checkout form, instead of the name), `.help(text)` (help text) and `.metadata()`.
 
 ### Organization settings
 
-Only list the settings you want to change from Polar's defaults. The rest use the default. Without `settings`, the organization keeps its current settings.
+List only the settings you want to change from Polar's defaults, and the rest use the default. If you leave out `settings` entirely, the organization keeps its current settings.
 
 ```ts
 settings: {
@@ -406,12 +406,12 @@ Amounts are in the currency's major unit: `usd(20)` is $20.00, `usd(0.5)` is $0.
 
 #### Shared modifiers
 
-| Modifier                    | Available on                               | Meaning                                                                                                                                                                                                                     |
-| --------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.metadata({ key: value })` | meters, custom fields, benefits, products  | Your own key-value data, stored in Polar. Up to 50 keys of 1–40 characters. Values are strings (1–500 characters), numbers or booleans. Call it once.                                                                       |
-| `.private()`                | benefits (except Slack channels), products | Hides it from the customer portal.                                                                                                                                                                                          |
-| `.public()`                 | same                                       | Shows it in the customer portal. The default.                                                                                                                                                                               |
-| `.deprecated()`             | meters, benefits, products                 | Keeps it for existing customers, but nothing active can reference it. Only a deprecated product can grant a deprecated benefit or price by a deprecated meter, and only a deprecated benefit can credit a deprecated meter. |
+| Modifier                    | Available on                               | Meaning                                                                                                                                                                                                                               |
+| --------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.metadata({ key: value })` | meters, custom fields, benefits, products  | Attaches your own key-value data, stored in Polar. Call it once, with up to 50 keys of 1–40 characters and values that are strings (1–500 characters), numbers or booleans.                                                           |
+| `.private()`                | benefits (except Slack channels), products | Hides it from the customer portal.                                                                                                                                                                                                    |
+| `.public()`                 | same                                       | Shows it in the customer portal, which is the default.                                                                                                                                                                                |
+| `.deprecated()`             | meters, benefits, products                 | Keeps it for existing customers, but stops anything active from referencing it: only a deprecated product can grant a deprecated benefit or price by a deprecated meter, and only a deprecated benefit can credit a deprecated meter. |
 
 #### Keys and names
 

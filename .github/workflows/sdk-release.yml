@@ -14,7 +14,8 @@ jobs:
   detect-release:
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.extract.outputs.version }}
+      version: ${{ steps.detect.outputs.version }}
+      sha: ${{ steps.detect.outputs.sha }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -25,22 +26,40 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check for release commit
-        id: check
+      # The merge queue can push several commits at once, so scan every commit
+      # in the push, not only the tip.
+      - name: Find release commit in push
+        id: detect
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
-          if git log --oneline -1 | grep -qP '^.*sdk\[release\]: \K.+'; then
-            echo "release=true" >> $GITHUB_OUTPUT
+          if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "Push base unavailable, checking HEAD only"
+            range=(-1 HEAD)
           else
-            echo "release=false" >> $GITHUB_OUTPUT
+            range=("$BEFORE..HEAD")
           fi
 
-      - name: Extract version from commit message
-        if: steps.check.outputs.release == 'true'
-        id: extract
-        run: |
-          version=$(git log --oneline -1 | grep -oP 'sdk\[release\]: \K\S+')
-          echo "Extracted version: $version"
-          echo "version=$version" >> $GITHUB_OUTPUT
+          releases=$(git log --format='%H %s' "${range[@]}" | grep -P '^\S+ sdk\[release\]: \S+' || true)
+          if [ -z "$releases" ]; then
+            echo "No release commit found"
+            exit 0
+          fi
+          if [ "$(wc -l <<< "$releases")" -gt 1 ]; then
+            echo "::error::Push contains more than one release commit, only one version can be published per run:"
+            echo "$releases"
+            exit 1
+          fi
+
+          sha=$(cut -d' ' -f1 <<< "$releases")
+          version=$(grep -oP 'sdk\[release\]: \K\S+' <<< "$releases")
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "::error::Invalid SDK release version: $version"
+            exit 1
+          fi
+          echo "Found release $version at $sha"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
   tag:
     needs: detect-release
@@ -59,12 +78,14 @@ jobs:
           fetch-depth: 0
 
       - name: Create annotated tag
+        env:
+          RELEASE_SHA: ${{ needs.detect-release.outputs.sha }}
+          RELEASE_VERSION: ${{ needs.detect-release.outputs.version }}
         run: |
-          version="${{ needs.detect-release.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "sdk/$version" -m "SDK Release $version"
-          git push origin "sdk/$version"
+          git tag -a "sdk/$RELEASE_VERSION" -m "SDK Release $RELEASE_VERSION" "$RELEASE_SHA"
+          git push origin "sdk/$RELEASE_VERSION"
 
   publish-python:
     needs: [detect-release, tag]

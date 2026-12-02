@@ -1,0 +1,15 @@
+## Prerequisites
+
+- **A Polar account and organization.** Sign up at [polar.sh](https://polar.sh/signup), or test first in the [sandbox](/integrate/sandbox). A coding agent can sign up on its own by following [`polar.sh/auth.md`](https://polar.sh/auth.md) and hand the organization to you with a claim code. See [Agent signup](/agents/signup).
+- **An Organization Access Token** that the adapter uses to call the Polar API. Create one under **Settings → Access Tokens**, or run `polar auth token` to create one for the active organization and print it. See [Organization Access Tokens](/integrate/oat) and [CLI authentication](/integrate/cli/authentication#create-an-access-token-for-your-app).
+
+Install the [Polar CLI](/integrate/cli/introduction) and connect your coding agent. It's optional but recommended: `polar agent setup` installs the Polar plugin, MCP server and skills for Claude Code, Codex and Cursor. See [Skills and plugins](/agents/skills-and-plugins).
+
+```bash Terminal
+curl -fsSL https://polar.sh/install.sh | bash
+polar agent setup
+```
+
+<Visibility for="agents">
+  Without a Polar account, sign up by following https://polar.sh/auth.md (start in the sandbox at https://sandbox.polar.sh/auth.md). With the Polar CLI installed and signed in, get an Organization Access Token with `polar auth token` instead of asking the user to create one in the dashboard. Keep the token on the server.
+</Visibility>

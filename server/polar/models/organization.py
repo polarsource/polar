@@ -285,6 +285,12 @@ class OrganizationStatus(StrEnum):
         return {cls.REVIEW, cls.SNOOZED}  # pyright: ignore
 
 
+class OrganizationPaymentUnavailableReason(StrEnum):
+    TEST_MODE = "test_mode"
+    DENIED = "denied"
+    UNAVAILABLE = "unavailable"
+
+
 class SnoozeType(StrEnum):
     TIME_BASED = "time_based"
     NEXT_SALE = "next_sale"
@@ -860,6 +866,18 @@ class Organization(RateLimitGroupMixin, RecordModel):
     @classmethod
     def _can_accept_payments_expression(cls) -> ColumnElement[bool]:
         return cls.capabilities["checkout_payments"].as_boolean()
+
+    @property
+    def payment_unavailable_reason(
+        self,
+    ) -> OrganizationPaymentUnavailableReason | None:
+        if self.status == OrganizationStatus.DENIED:
+            return OrganizationPaymentUnavailableReason.DENIED
+        if self.can_accept_payments:
+            return None
+        if self.status == OrganizationStatus.CREATED:
+            return OrganizationPaymentUnavailableReason.TEST_MODE
+        return OrganizationPaymentUnavailableReason.UNAVAILABLE
 
     @hybrid_property
     def can_renew_subscriptions(self) -> bool:

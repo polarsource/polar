@@ -16081,6 +16081,15 @@ export interface components {
        * @description Whether customers can update their subscriptions from the customer portal.
        */
       allow_customer_updates: boolean
+      /**
+       * Payment Ready
+       * @description Whether the organization can accept payments.
+       */
+      payment_ready: boolean
+      /** @description Why the organization can't accept payments. Unless it's `denied`, checkouts that need no payment and have no future charges can still be confirmed. */
+      payment_unavailable_reason:
+        | components['schemas']['OrganizationPaymentUnavailableReason']
+        | null
     }
     CheckoutPaymentError:
       | components['schemas']['PaymentError']
@@ -34348,6 +34357,11 @@ export interface components {
        */
       onboarding_resubmission_requested_at: string | null
     }
+    /**
+     * OrganizationPaymentUnavailableReason
+     * @enum {string}
+     */
+    OrganizationPaymentUnavailableReason: 'test_mode' | 'denied' | 'unavailable'
     /** OrganizationPayoutAccountSet */
     OrganizationPayoutAccountSet: {
       /**
@@ -78393,6 +78407,9 @@ export const organizationKYCCountryAnyOf0Values: ReadonlyArray<
 export const organizationMemberRoleUpdateRoleValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationMemberRoleUpdate']['role']
 > = ['admin', 'finance', 'member']
+export const organizationPaymentUnavailableReasonValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OrganizationPaymentUnavailableReason']
+> = ['test_mode', 'denied', 'unavailable']
 export const organizationPermissionValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationPermission']
 > = [

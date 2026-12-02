@@ -70,6 +70,7 @@ from polar.models.checkout import (
     CheckoutStatus,
 )
 from polar.models.discount import DiscountDuration, DiscountType
+from polar.models.organization import OrganizationPaymentUnavailableReason
 from polar.organization.schemas import OrganizationID, OrganizationPublicBase
 from polar.product.schemas import (
     BenefitPublicList,
@@ -794,7 +795,21 @@ class CheckoutBase(CustomFieldDataOutputMixin, TimestampedSchema, IDSchema):
         return self.net_amount
 
 
-class CheckoutOrganization(OrganizationPublicBase): ...
+class CheckoutOrganization(OrganizationPublicBase):
+    payment_ready: Annotated[bool, Version(starting_from=V2027_01)] = Field(
+        validation_alias="can_accept_payments",
+        description="Whether the organization can accept payments.",
+    )
+    payment_unavailable_reason: Annotated[
+        OrganizationPaymentUnavailableReason | None,
+        Version(starting_from=V2027_01),
+    ] = Field(
+        description=(
+            "Why the organization can't accept payments. "
+            "Unless it's `denied`, checkouts that need no payment and have "
+            "no future charges can still be confirmed."
+        )
+    )
 
 
 class CheckoutProduct(ProductVersionOutputMixin, ProductBase):

@@ -41757,6 +41757,22 @@
             "type": "boolean",
             "title": "Allow Customer Updates",
             "description": "Whether customers can update their subscriptions from the customer portal."
+          },
+          "payment_ready": {
+            "type": "boolean",
+            "title": "Payment Ready",
+            "description": "Whether the organization can accept payments."
+          },
+          "payment_unavailable_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrganizationPaymentUnavailableReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the organization can't accept payments. Unless it's `denied`, checkouts that need no payment and have no future charges can still be confirmed."
           }
         },
         "type": "object",
@@ -41768,7 +41784,9 @@
           "slug",
           "avatar_url",
           "proration_behavior",
-          "allow_customer_updates"
+          "allow_customer_updates",
+          "payment_ready",
+          "payment_unavailable_reason"
         ],
         "title": "CheckoutOrganization"
       },
@@ -71776,6 +71794,15 @@
           "subscription_renewal"
         ],
         "title": "OrganizationNotificationSettings"
+      },
+      "OrganizationPaymentUnavailableReason": {
+        "type": "string",
+        "enum": [
+          "test_mode",
+          "denied",
+          "unavailable"
+        ],
+        "title": "OrganizationPaymentUnavailableReason"
       },
       "OrganizationSocialLink": {
         "properties": {

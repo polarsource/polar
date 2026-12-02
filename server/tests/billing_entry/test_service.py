@@ -2356,7 +2356,7 @@ class TestCreateOrderItemsFromReducers:
                         Decimal(0),
                     )
                 },
-                [uuid.uuid4(), uuid.uuid4()],
+                {meter.id: [uuid.uuid4(), uuid.uuid4()]},
             ),
         )
         mocker.patch(

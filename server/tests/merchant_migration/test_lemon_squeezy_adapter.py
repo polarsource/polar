@@ -526,6 +526,22 @@ class TestExtract:
 
         assert not [r for r in records if isinstance(r, CanonicalDiscount)]
 
+    async def test_limited_discount_with_forbidden_variants_is_left_out(
+        self,
+    ) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/discounts/30/variants": [
+                    httpx2.Response(403, json={"errors": [{"status": "403"}]})
+                ]
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        assert not [r for r in records if isinstance(r, CanonicalDiscount)]
+        assert [r for r in records if isinstance(r, CanonicalProduct)]
+
 
 @pytest.mark.anyio
 class TestGetSourceAccount:

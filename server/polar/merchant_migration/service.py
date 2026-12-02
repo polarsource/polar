@@ -154,6 +154,10 @@ _BENEFITS_FAILURE = (
 # None is a pre-check started before operations recorded their kind.
 _PRECHECK_KINDS = {None, MerchantMigrationOperationKind.precheck}
 _IMPORT_FAILURE = "We couldn't prepare these subscriptions. Please try again."
+_PRECHECK_FAILURE = (
+    "We couldn't read your store. Please try again, "
+    "or contact support if it keeps failing."
+)
 _STALLED_CUTOVER_ERROR = "Switch stalled with no progress; start it again to resume."
 _FINISHED_CUTOVER_ERROR = (
     "This migration is finished and its API key is deleted. "
@@ -797,22 +801,40 @@ class MerchantMigrationService:
             adapter = await self._build_adapter(migration)
             page = await adapter.extract_page(cursor)
         except (stripe_lib.StripeError, MerchantMigrationError) as e:
-            repository = MerchantMigrationRepository.from_session(session)
-            await repository.refresh_for_update(migration)
-            current_operation = migration.operation
-            if (
-                current_operation is None
-                or not current_operation.is_active
-                or current_operation.kind not in _PRECHECK_KINDS
-                or current_operation.cursor != cursor
-            ):
-                return
             message = (
                 e.message
                 if isinstance(e, MerchantMigrationError)
                 else SourceVerificationUnavailable().message
             )
-            await self._fail_operation(session, migration, message)
+            await self._fail_precheck(session, migration, cursor, message)
+            return
+        except httpx2.HTTPStatusError as e:
+            status_code = e.response.status_code
+            log.warning(
+                "merchant_migration.precheck_failed",
+                merchant_migration_id=migration_id,
+                status_code=status_code,
+                path=e.request.url.path,
+            )
+            # A 4xx other than 429 gives the same answer on every retry.
+            if (status_code >= 500 or status_code == 429) and can_retry():
+                raise
+            message = (
+                InvalidSourceCredentials().message
+                if status_code == 401
+                else _PRECHECK_FAILURE
+            )
+            await self._fail_precheck(session, migration, cursor, message)
+            return
+        except httpx2.HTTPError as e:
+            log.warning(
+                "merchant_migration.precheck_failed",
+                merchant_migration_id=migration_id,
+                error_type=type(e).__name__,
+            )
+            if can_retry():
+                raise
+            await self._fail_precheck(session, migration, cursor, _PRECHECK_FAILURE)
             return
 
         repository = MerchantMigrationRepository.from_session(session)
@@ -1956,6 +1978,25 @@ class MerchantMigrationService:
         await MerchantMigrationRepository.from_session(session).update(
             migration, update_dict=update_dict
         )
+
+    async def _fail_precheck(
+        self,
+        session: AsyncSession,
+        migration: MerchantMigration,
+        cursor: dict[str, Any] | None,
+        error: str,
+    ) -> None:
+        repository = MerchantMigrationRepository.from_session(session)
+        await repository.refresh_for_update(migration)
+        operation = migration.operation
+        if (
+            operation is None
+            or not operation.is_active
+            or operation.kind not in _PRECHECK_KINDS
+            or operation.cursor != cursor
+        ):
+            return
+        await self._fail_operation(session, migration, error)
 
     async def _fail_operation(
         self,

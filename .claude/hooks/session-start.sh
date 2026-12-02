@@ -16,9 +16,8 @@ CONTAINERD_PIDFILE=/run/docker/containerd/containerd.pid
 DOCKERD_PIDFILE=/var/run/docker.pid
 DOCKERD_LOG="$TMP/polar-dockerd.log"
 COMPOSE=(docker compose --project-directory "$ROOT/server")
-# uv needs ~/.local/bin first; /usr/local/bin is appended because its node symlink is
-# older than the one already on PATH and the workspace does not support it.
-export PATH="$HOME/.local/bin:$PATH:/usr/local/bin"
+# uv needs ~/.local/bin first.
+export PATH="$HOME/.local/bin:$PATH"
 : > "$LOG"
 
 FAILURES=()
@@ -53,6 +52,47 @@ reap() {
     printf '%s: FAILED\n' "$name" >> "$LOG"
   fi
 }
+
+# The image puts Node 22 first on PATH. Install the exact .nvmrc version, falling back
+# to the image's Node 24 when the download fails.
+NODE_VERSION=$(tr -d '[:space:]v' < "$ROOT/.nvmrc" 2>/dev/null)
+ensure_node() {
+  local dir="$HOME/.local/share/polar-node/v$NODE_VERSION" arch tarball
+  if [ ! -x "$dir/bin/node" ]; then
+    case "$(uname -m)" in
+      x86_64) arch=x64 ;;
+      aarch64) arch=arm64 ;;
+      *) arch= ;;
+    esac
+    tarball="node-v$NODE_VERSION-linux-$arch.tar.xz"
+    if [ -n "$NODE_VERSION" ] && [ -n "$arch" ] && (
+      set -e
+      tmp=$(mktemp -d)
+      trap 'rm -rf "$tmp"' EXIT
+      cd "$tmp"
+      curl -fsSLO "https://nodejs.org/dist/v$NODE_VERSION/$tarball"
+      curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" |
+        grep " $tarball\$" | sha256sum -c -
+      mkdir -p "$dir"
+      tar -xJf "$tarball" -C "$dir" --strip-components=1
+    ); then
+      :
+    else
+      rm -rf "$dir"
+      [ -x /opt/node24/bin/node ] || return 1
+      echo "Node $NODE_VERSION download failed; using /opt/node24"
+      dir=/opt/node24
+    fi
+  fi
+  export PATH="$dir/bin:$PATH"
+  if [ -n "${CLAUDE_ENV_FILE:-}" ] &&
+    ! grep -qF "$dir/bin" "$CLAUDE_ENV_FILE" 2>/dev/null; then
+    echo "export PATH=\"$dir/bin:\$PATH\"" >> "$CLAUDE_ENV_FILE"
+  fi
+  node --version
+}
+# Must precede the pnpm install, which runs on whichever node is first on PATH.
+step "node $NODE_VERSION" ensure_node
 
 PRIVILEGED=()
 if [ "$(id -u)" -ne 0 ] && sudo -n true >/dev/null 2>&1; then

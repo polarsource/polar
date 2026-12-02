@@ -245,9 +245,11 @@ describe('LLMStrategy with an OpenRouter model', () => {
     })
   })
 
-  it('should ingest the cost in the metadata of AI SDK 5', async () => {
+  it('should not report a cost on AI SDK 5', async () => {
     const providerMetadata = {
-      openrouter: { usage: { cost: 0.0042, costDetails: {} } },
+      openrouter: {
+        usage: { cost: 0.0001, costDetails: { upstreamInferenceCost: 0.002 } },
+      },
     }
     const model = {
       ...v2(),
@@ -260,24 +262,9 @@ describe('LLMStrategy with an OpenRouter model', () => {
 
     await generateText({ model: client, prompt })
 
-    expect(execute).toHaveBeenCalledExactlyOnceWith(costs(0.42), { customerId })
+    const [context] = execute.mock.calls[0] ?? []
+    expect(context).not.toHaveProperty('_cost')
   })
-
-  it.each([
-    [{ openrouter: { usage: { cost: 0.0042, costDetails: null } } }, 0.42],
-    [{ gateway: { cost: '0.00007' }, openrouter: { usage: null } }, 0.007],
-  ])(
-    'should ingest the cost when OpenRouter metadata has nulls in %o',
-    async (providerMetadata, amount) => {
-      const { model, execute } = track(openrouter(undefined, providerMetadata))
-
-      await generateText({ model, prompt })
-
-      expect(execute).toHaveBeenCalledExactlyOnceWith(costs(amount), {
-        customerId,
-      })
-    },
-  )
 
   it('should prefer the cost of the Vercel AI Gateway', async () => {
     const { model, execute } = track(

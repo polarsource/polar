@@ -30,27 +30,8 @@ const ProviderMetadata = Schema.Struct({
       cost: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
     }),
   ),
-  // @openrouter/ai-sdk-provider, which from AI SDK 6 also passes OpenRouter's
-  // own usage object on as usage.raw
-  openrouter: Schema.optional(
-    Schema.Struct({
-      usage: Schema.optional(
-        Schema.NullOr(
-          Schema.Struct({
-            cost: Schema.optional(Schema.Unknown),
-            isByok: Schema.optional(Schema.Unknown),
-            costDetails: Schema.optional(
-              Schema.NullOr(
-                Schema.Struct({
-                  upstreamInferenceCost: Schema.optional(Schema.Unknown),
-                }),
-              ),
-            ),
-          }),
-        ),
-      ),
-    }),
-  ),
+  // Present for @openrouter/ai-sdk-provider models
+  openrouter: Schema.optional(Schema.Unknown),
 })
 
 type ProviderMetadata = typeof ProviderMetadata.Type
@@ -84,23 +65,17 @@ const decodeMetadata = Schema.decodeUnknownOption(ProviderMetadata)
 const decodeProviderMetadata = (metadata: unknown) =>
   Option.getOrUndefined(decodeMetadata(metadata))
 
-const openRouterCost = (
-  raw: unknown,
-  { usage }: NonNullable<ProviderMetadata['openrouter']>,
-) =>
-  reportedCost(
-    raw ?? {
-      cost: usage?.cost,
-      is_byok: usage?.isByok,
-      cost_details: {
-        upstream_inference_cost: usage?.costDetails?.upstreamInferenceCost,
-      },
-    },
-  )
+// OpenRouter's own usage object, as usage.raw, says whether a call used the
+// user's provider key. AI SDK 5 has no usage.raw, and a BYOK cost without it
+// would be only OpenRouter's fee, so AI SDK 5 reports no OpenRouter cost.
+const openRouterCost = (usage: AISDKUsage, metadata: ProviderMetadata) =>
+  metadata.openrouter != null && usage.raw != null
+    ? reportedCost(usage.raw)
+    : undefined
 
 const cost = (usage: AISDKUsage, metadata: ProviderMetadata | undefined) =>
   cents(metadata?.gateway?.cost) ??
-  (metadata?.openrouter && openRouterCost(usage.raw, metadata.openrouter))
+  (metadata ? openRouterCost(usage, metadata) : undefined)
 
 const aiSdkUsage = (
   usage: AISDKUsage | undefined,

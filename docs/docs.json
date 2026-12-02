@@ -94,6 +94,7 @@
                   "integrate/cli/introduction",
                   "integrate/cli/authentication",
                   "integrate/cli/webhooks",
+                  "integrate/cli/config",
                   "integrate/cli/resources",
                   "integrate/cli/reference",
                   {

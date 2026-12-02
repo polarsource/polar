@@ -717,6 +717,8 @@ class Settings(BaseSettings):
     ]
     CUSTOMER_RETRY_MAX_ATTEMPTS: int = 5
     PAYMENT_RETRY_ALERT_MAX_ATTEMPTS: int = 3
+    # Share of eligible alerts left to normal dunning, to measure PRA's real lift.
+    PAYMENT_RETRY_ALERT_HOLDOUT_RATE: float = 0.5
     PAYMENT_LOCK_STALE_THRESHOLD: timedelta = timedelta(hours=1)
 
     TAX_PROCESSORS: list[TaxProcessor] = [TaxProcessor.numeral, TaxProcessor.stripe]

@@ -6,11 +6,14 @@ import pytest
 import stripe as stripe_lib
 from pytest_mock import MockerFixture
 
+from polar.config import settings
+from polar.integrations.payment_retry_alert.repository import (
+    PaymentRetryAlertDecisionRepository,
+)
 from polar.integrations.payment_retry_alert.service import (
     STRIPE_METADATA_PAYMENT_RETRY_ALERT_ID,
     DeclinedPaymentNotFound,
     MissingNetworkTransactionId,
-    SkipReason,
 )
 from polar.integrations.payment_retry_alert.service import (
     payment_retry_alert as payment_retry_alert_service,
@@ -21,9 +24,19 @@ from polar.integrations.payment_retry_alert.types import (
 )
 from polar.integrations.stripe.service import StripeService
 from polar.kit.utils import utc_now
-from polar.models import Customer, Order, Organization, Payment, Product
+from polar.models import (
+    Customer,
+    Order,
+    Organization,
+    Payment,
+    PaymentRetryAlertDecision,
+    Product,
+)
 from polar.models.order import OrderStatus
 from polar.models.payment import PaymentStatus, PaymentTrigger
+from polar.models.payment_retry_alert_decision import (
+    PaymentRetryAlertSkipReason as SkipReason,
+)
 from polar.models.subscription import SubscriptionStatus
 from polar.order.service import PaymentFailed, PaymentFailedReason
 from polar.postgres import AsyncSession
@@ -50,6 +63,18 @@ def build_alert(network_transaction_id: str = BANKNET_REFERENCE) -> PaymentRetry
         "notification_type": "RETRY_NOW",
         "network_transaction_id": network_transaction_id,
     }
+
+
+@pytest.fixture(autouse=True)
+def no_holdout(mocker: MockerFixture) -> None:
+    mocker.patch.object(settings, "PAYMENT_RETRY_ALERT_HOLDOUT_RATE", 0.0)
+
+
+async def get_decision(session: AsyncSession) -> PaymentRetryAlertDecision:
+    repository = PaymentRetryAlertDecisionRepository.from_session(session)
+    decision = await repository.get_by_alert_id("alrt_test")
+    assert decision is not None
+    return decision
 
 
 @pytest.fixture
@@ -137,6 +162,45 @@ class TestHandleAlert:
         assert params["metadata"]["payment_trigger"] == "retry_payment_alert"
         assert params["metadata"][STRIPE_METADATA_PAYMENT_RETRY_ALERT_ID] == "alrt_test"
 
+        decision = await get_decision(session)
+        assert decision.skip_reason is None
+        assert decision.declined_payment_id == declined_payment.id
+        assert decision.order_id == dunning_order.id
+
+    async def test_holdout(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        stripe_service_mock: MagicMock,
+        enqueue_job_mock: MagicMock,
+        dunning_order: Order,
+        declined_payment: Payment,
+    ) -> None:
+        mocker.patch.object(settings, "PAYMENT_RETRY_ALERT_HOLDOUT_RATE", 1.0)
+
+        await payment_retry_alert_service.handle_alert(session, build_alert())
+
+        stripe_service_mock.create_payment_intent.assert_not_called()
+        enqueue_job_mock.assert_called_once_with(
+            "payment_retry_alert.report_outcome",
+            alert_id="alrt_test",
+            outcome=RetryOutcome.not_attempted,
+        )
+        decision = await get_decision(session)
+        assert decision.skip_reason == SkipReason.holdout
+        assert decision.order_id == dunning_order.id
+
+    async def test_already_decided(
+        self,
+        session: AsyncSession,
+        stripe_service_mock: MagicMock,
+        declined_payment: Payment,
+    ) -> None:
+        await payment_retry_alert_service.handle_alert(session, build_alert())
+        await payment_retry_alert_service.handle_alert(session, build_alert())
+
+        stripe_service_mock.create_payment_intent.assert_called_once()
+
     @pytest.mark.parametrize(
         ("network_transaction_id", "error"),
         [
@@ -176,6 +240,8 @@ class TestHandleAlert:
 
         stripe_service_mock.create_payment_intent.assert_not_called()
         assert log_mock.info.call_args.kwargs["reason"] == SkipReason.not_in_dunning
+        decision = await get_decision(session)
+        assert decision.skip_reason == SkipReason.not_in_dunning
 
     async def test_max_attempts_reached(
         self,

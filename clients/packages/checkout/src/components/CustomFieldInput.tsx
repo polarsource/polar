@@ -17,8 +17,8 @@ import {
   FormLabel,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import type { MarkdownToJSX } from 'markdown-to-jsx/react'
-import Markdown from 'markdown-to-jsx/react'
+import type { MarkdownToJSX } from 'markdown-to-jsx'
+import Markdown from 'markdown-to-jsx'
 import type { ControllerRenderProps } from 'react-hook-form'
 import { unreachable } from '../utils/unreachable'
 

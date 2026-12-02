@@ -1,4 +1,4 @@
-import { MarkdownToJSX } from 'markdown-to-jsx/react'
+import { MarkdownToJSX } from 'markdown-to-jsx'
 import React from 'react'
 
 export const markdownOptions: MarkdownToJSX.Options = {

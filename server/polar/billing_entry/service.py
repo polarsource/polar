@@ -259,7 +259,7 @@ class BillingEntryService:
             cutoff=cutoff,
             reducer_cutoff=reducer_cutoff,
         ) as static_items:
-            usage, bucket_ids = (
+            usage, bucket_ids_by_meter = (
                 await billing_interval_service.seal_usage(
                     session,
                     subscription,
@@ -268,7 +268,7 @@ class BillingEntryService:
                     cutoff=reducer_cutoff,
                 )
                 if meter_ids
-                else ({}, [])
+                else ({}, {})
             )
             legacy_cutoff = utc_now()
             legacy_usage = (
@@ -303,6 +303,12 @@ class BillingEntryService:
 
             yield [*static_items, *metered_items]
 
+            bucket_ids = [
+                bucket_id
+                for meter_id, items in items_by_meter.items()
+                if items or meter_id in legacy_items_by_meter
+                for bucket_id in bucket_ids_by_meter.get(meter_id, [])
+            ]
             if metered_items:
                 billed = await reducer_service.mark_as_billed(
                     session, bucket_ids, order_id=metered_items[0].order_id

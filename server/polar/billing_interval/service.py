@@ -362,11 +362,11 @@ class BillingIntervalService:
         *,
         period_start: datetime | None,
         cutoff: datetime,
-    ) -> tuple[dict[UUID, MeterCharge], list[UUID]]:
+    ) -> tuple[dict[UUID, MeterCharge], dict[UUID, list[UUID]]]:
         """Seals the usage an order billing the period from `period_start` to
         `cutoff` charges, at the price of the interval it falls in, and returns it
-        with the ids of its buckets, for `reducer.mark_as_billed` once the order
-        exists. Failures raise, and so does a meter without usage."""
+        with the ids of its buckets per meter, for `reducer.mark_as_billed` once
+        the order exists. Failures raise, and so does a meter without usage."""
         meter_ids = sorted(meter_ids)
         async with self._settlement_windows(
             session, subscription, meter_ids, cutoff=cutoff

@@ -1,6 +1,7 @@
 import { Text } from '@polar-sh/orbit'
 import { X } from '@polar-sh/orbit/icons'
-import { domMax, LazyMotion } from 'motion/react'
+import { loadDomMax } from '@/utils/motion/features'
+import { LazyMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import React from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -26,7 +27,7 @@ export const FileAttachmentPill = ({
   preview,
   progress = 0,
 }: Props) => (
-  <LazyMotion features={domMax}>
+  <LazyMotion features={loadDomMax}>
     <m.div
       layout
       initial={{ opacity: 0, scale: 0.85 }}

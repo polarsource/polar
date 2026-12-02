@@ -59,16 +59,10 @@ from polar.v2027_01.outputs import (
     ManualRetryLimitExceeded as ManualRetryLimitExceededModel,
 )
 from polar.v2027_01.outputs import (
-    MissingBillingDetails as MissingBillingDetailsModel,
-)
-from polar.v2027_01.outputs import (
     MissingInvoiceBillingDetails as MissingInvoiceBillingDetailsModel,
 )
 from polar.v2027_01.outputs import (
     NotPermitted as NotPermittedModel,
-)
-from polar.v2027_01.outputs import (
-    NotTrialEndedSubscription as NotTrialEndedSubscriptionModel,
 )
 from polar.v2027_01.outputs import (
     OffSessionChargesNotEnabled as OffSessionChargesNotEnabledModel,
@@ -81,6 +75,15 @@ from polar.v2027_01.outputs import (
 )
 from polar.v2027_01.outputs import (
     OrderNotEligibleForRetry as OrderNotEligibleForRetryModel,
+)
+from polar.v2027_01.outputs import (
+    OrganizationDomainAlreadyExists as OrganizationDomainAlreadyExistsModel,
+)
+from polar.v2027_01.outputs import (
+    OrganizationDomainVerificationFailed as OrganizationDomainVerificationFailedModel,
+)
+from polar.v2027_01.outputs import (
+    OrganizationDomainVerifiedElsewhere as OrganizationDomainVerifiedElsewhereModel,
 )
 from polar.v2027_01.outputs import (
     OrganizationNotReadyForPayments as OrganizationNotReadyForPaymentsModel,
@@ -598,7 +601,6 @@ class CustomerPortalSubscriptionsUpdate403Error(PolarClientError):
         | UpdateSubscriptionPlanNotAllowedModel
         | UpdateSubscriptionSeatsNotAllowedModel
         | UpdateSubscriptionUnitsNotAllowedModel
-        | PaymentNotReadyModel
     )
     error: (
         AlreadyCanceledSubscriptionModel
@@ -606,7 +608,6 @@ class CustomerPortalSubscriptionsUpdate403Error(PolarClientError):
         | UpdateSubscriptionPlanNotAllowedModel
         | UpdateSubscriptionSeatsNotAllowedModel
         | UpdateSubscriptionUnitsNotAllowedModel
-        | PaymentNotReadyModel
     )
 
     def __init__(
@@ -616,34 +617,20 @@ class CustomerPortalSubscriptionsUpdate403Error(PolarClientError):
         | PauseResumeNotAllowedModel
         | UpdateSubscriptionPlanNotAllowedModel
         | UpdateSubscriptionSeatsNotAllowedModel
-        | UpdateSubscriptionUnitsNotAllowedModel
-        | PaymentNotReadyModel,
+        | UpdateSubscriptionUnitsNotAllowedModel,
     ) -> None:
         self.error = error
         super().__init__(status_code, error)
 
 
 class CustomerPortalSubscriptionsUpdate409Error(PolarClientError):
-    error_type = (
-        PaymentMethodRequiredModel
-        | SubscriptionNotScheduledToCancelModel
-        | NotTrialEndedSubscriptionModel
-        | MissingBillingDetailsModel
-    )
-    error: (
-        PaymentMethodRequiredModel
-        | SubscriptionNotScheduledToCancelModel
-        | NotTrialEndedSubscriptionModel
-        | MissingBillingDetailsModel
-    )
+    error_type = PaymentMethodRequiredModel | SubscriptionNotScheduledToCancelModel
+    error: PaymentMethodRequiredModel | SubscriptionNotScheduledToCancelModel
 
     def __init__(
         self,
         status_code: int,
-        error: PaymentMethodRequiredModel
-        | SubscriptionNotScheduledToCancelModel
-        | NotTrialEndedSubscriptionModel
-        | MissingBillingDetailsModel,
+        error: PaymentMethodRequiredModel | SubscriptionNotScheduledToCancelModel,
     ) -> None:
         self.error = error
         super().__init__(status_code, error)
@@ -1114,6 +1101,39 @@ class CustomerSeatsClaimSeat403Error(PolarClientError):
     error: None
 
     def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class OrganizationDomainAlreadyExists(PolarClientError):
+    error_type = OrganizationDomainAlreadyExistsModel
+    error: OrganizationDomainAlreadyExistsModel
+
+    def __init__(
+        self, status_code: int, error: OrganizationDomainAlreadyExistsModel
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class OrganizationDomainVerificationFailed(PolarClientError):
+    error_type = OrganizationDomainVerificationFailedModel
+    error: OrganizationDomainVerificationFailedModel
+
+    def __init__(
+        self, status_code: int, error: OrganizationDomainVerificationFailedModel
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class OrganizationDomainVerifiedElsewhere(PolarClientError):
+    error_type = OrganizationDomainVerifiedElsewhereModel
+    error: OrganizationDomainVerifiedElsewhereModel
+
+    def __init__(
+        self, status_code: int, error: OrganizationDomainVerifiedElsewhereModel
+    ) -> None:
         self.error = error
         super().__init__(status_code, error)
 

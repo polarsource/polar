@@ -18,6 +18,7 @@ from polar.v2027_01.errors import (
 )
 from polar.v2027_01.inputs import (
     OrganizationCreate,
+    OrganizationEmbedHostsAdd,
     OrganizationUpdate,
 )
 from polar.v2027_01.literals import (
@@ -26,6 +27,7 @@ from polar.v2027_01.literals import (
 from polar.v2027_01.outputs import (
     ListResourceOrganization,
     Organization,
+    OrganizationEmbedHosts,
 )
 
 
@@ -258,6 +260,143 @@ class OrganizationsSync(SyncServiceBase):
         }
         return parse_response_json(response, Organization, method_errors)
 
+    def list_embed_hosts(
+        self,
+        id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+    ) -> OrganizationEmbedHosts:
+        """
+        List the hosts allowed to embed an organization's checkout.
+
+        **Scopes**: `organizations:read` `organizations:write`
+
+        Args:
+            id:
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+
+        Raises:
+            ResourceNotFound: Organization not found.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="GET",
+            url="/v1/organizations/{id}/embed-hosts",
+            path_params={
+                "id": id,
+            },
+            query_params={},
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+        )
+        response = self.client.send_request(request)
+        method_errors = {
+            404: ResourceNotFound,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, OrganizationEmbedHosts, method_errors)
+
+    def add_embed_hosts(
+        self,
+        id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[OrganizationEmbedHostsAdd],
+    ) -> OrganizationEmbedHosts:
+        """
+        Allow hosts to embed an organization's checkout.
+
+        Hosts already on the list are left as they are.
+
+        **Scopes**: `organizations:write`
+
+        Args:
+            id:
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+            **kwargs: Request body parameters
+
+        Raises:
+            ResourceNotFound: Organization not found.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="POST",
+            url="/v1/organizations/{id}/embed-hosts",
+            path_params={
+                "id": id,
+            },
+            query_params={},
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+            body=kwargs,
+        )
+        response = self.client.send_request(request)
+        method_errors = {
+            404: ResourceNotFound,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, OrganizationEmbedHosts, method_errors)
+
+    def remove_embed_host(
+        self,
+        id: str,
+        *,
+        host: str,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+    ) -> OrganizationEmbedHosts:
+        """
+        Stop a host from embedding an organization's checkout.
+
+        Embeds on that host stop working at once.
+
+        **Scopes**: `organizations:write`
+
+        Args:
+            id:
+            host: The host to remove, as written on the list.
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+
+        Raises:
+            ResourceNotFound: Organization not found.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="DELETE",
+            url="/v1/organizations/{id}/embed-hosts",
+            path_params={
+                "id": id,
+            },
+            query_params={
+                "host": host,
+            },
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+        )
+        response = self.client.send_request(request)
+        method_errors = {
+            404: ResourceNotFound,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, OrganizationEmbedHosts, method_errors)
+
 
 class OrganizationsAsync(AsyncServiceBase):
     async def list(
@@ -488,3 +627,140 @@ class OrganizationsAsync(AsyncServiceBase):
             422: HTTPValidationError,
         }
         return parse_response_json(response, Organization, method_errors)
+
+    async def list_embed_hosts(
+        self,
+        id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+    ) -> OrganizationEmbedHosts:
+        """
+        List the hosts allowed to embed an organization's checkout.
+
+        **Scopes**: `organizations:read` `organizations:write`
+
+        Args:
+            id:
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+
+        Raises:
+            ResourceNotFound: Organization not found.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="GET",
+            url="/v1/organizations/{id}/embed-hosts",
+            path_params={
+                "id": id,
+            },
+            query_params={},
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+        )
+        response = await self.client.send_request(request)
+        method_errors = {
+            404: ResourceNotFound,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, OrganizationEmbedHosts, method_errors)
+
+    async def add_embed_hosts(
+        self,
+        id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[OrganizationEmbedHostsAdd],
+    ) -> OrganizationEmbedHosts:
+        """
+        Allow hosts to embed an organization's checkout.
+
+        Hosts already on the list are left as they are.
+
+        **Scopes**: `organizations:write`
+
+        Args:
+            id:
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+            **kwargs: Request body parameters
+
+        Raises:
+            ResourceNotFound: Organization not found.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="POST",
+            url="/v1/organizations/{id}/embed-hosts",
+            path_params={
+                "id": id,
+            },
+            query_params={},
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+            body=kwargs,
+        )
+        response = await self.client.send_request(request)
+        method_errors = {
+            404: ResourceNotFound,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, OrganizationEmbedHosts, method_errors)
+
+    async def remove_embed_host(
+        self,
+        id: str,
+        *,
+        host: str,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+    ) -> OrganizationEmbedHosts:
+        """
+        Stop a host from embedding an organization's checkout.
+
+        Embeds on that host stop working at once.
+
+        **Scopes**: `organizations:write`
+
+        Args:
+            id:
+            host: The host to remove, as written on the list.
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+
+        Raises:
+            ResourceNotFound: Organization not found.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="DELETE",
+            url="/v1/organizations/{id}/embed-hosts",
+            path_params={
+                "id": id,
+            },
+            query_params={
+                "host": host,
+            },
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+        )
+        response = await self.client.send_request(request)
+        method_errors = {
+            404: ResourceNotFound,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, OrganizationEmbedHosts, method_errors)

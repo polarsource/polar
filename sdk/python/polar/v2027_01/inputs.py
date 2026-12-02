@@ -17,6 +17,7 @@ from polar.v2027_01.literals import (
     FilterOperator,
     Format,
     Func,
+    IdTokenSignedResponseAlg,
     LicenseKeyStatus,
     MemberRole,
     MeterUnit,
@@ -2037,11 +2038,6 @@ period end."""
     """Date at which the paused subscription should automatically resume. If not set, it stays paused until resumed. Must be after the current period end."""
 
 
-class CustomerSubscriptionReactivate(typing.TypedDict):
-    reactivate: typing.Literal[True]
-    """Reactivate a subscription whose trial ended."""
-
-
 class CustomerSubscriptionResume(typing.TypedDict):
     resume: typing.Literal[True]
     """Resume a paused subscription immediately, starting a new billing period and charging the customer."""
@@ -2755,6 +2751,9 @@ class OAuth2ClientConfiguration(typing.TypedDict):
 
     response_types: typing.NotRequired[list[typing.Literal["code"]]]
 
+    id_token_signed_response_alg: typing.NotRequired[IdTokenSignedResponseAlg]
+    """Signing algorithm for ID tokens. Defaults to RS256."""
+
     scope: typing.NotRequired[str]
 
     client_name: str
@@ -2780,6 +2779,9 @@ class OAuth2ClientConfigurationUpdate(typing.TypedDict):
     ]
 
     response_types: typing.NotRequired[list[typing.Literal["code"]]]
+
+    id_token_signed_response_alg: typing.NotRequired[IdTokenSignedResponseAlg]
+    """Signing algorithm for ID tokens. Defaults to RS256."""
 
     scope: typing.NotRequired[str]
 
@@ -3134,6 +3136,16 @@ class OrganizationDisputeSettingsUpdate(typing.TypedDict):
     """Concede disputes below this amount, in USD cents, without asking the organization. A dispute charged in another currency converts at the rate its payment settled at. `null` turns it off. The disputed amount and the processor's dispute fee are still deducted."""
 
 
+class OrganizationDomainCreate(typing.TypedDict):
+    domain: str
+    """Domain name, without scheme or path."""
+
+
+class OrganizationEmbedHostsAdd(typing.TypedDict):
+    hosts: list[str]
+    """Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on."""
+
+
 class OrganizationFeatureSettingsUpdate(typing.TypedDict):
     """Feature settings that organizations can update themselves.
 
@@ -3202,9 +3214,6 @@ class OrganizationUpdate(typing.TypedDict):
     customer_portal_settings: typing.NotRequired[OrganizationCustomerPortalSettings]
 
     dispute_settings: typing.NotRequired[OrganizationDisputeSettingsUpdate]
-
-    embed_hosts: typing.NotRequired[list[str]]
-    """Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on."""
 
     default_presentment_currency: typing.NotRequired[PresentmentCurrency]
     """Default presentment currency for the organization"""
@@ -4511,7 +4520,6 @@ CustomerSubscriptionUpdate: typing.TypeAlias = (
     | CustomerSubscriptionCancel
     | CustomerSubscriptionPause
     | CustomerSubscriptionResume
-    | CustomerSubscriptionReactivate
     | CustomerSubscriptionUpdateClear
 )
 

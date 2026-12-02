@@ -771,6 +771,10 @@ Format: typing.TypeAlias = typing.Annotated[
 ]
 """The format of the webhook payload."""
 Func: typing.TypeAlias = typing.Literal["sum", "max", "min", "avg"]
+IdTokenSignedResponseAlg: typing.TypeAlias = typing.Annotated[
+    typing.Literal["RS256", "ES256"], _OPEN_ENUM
+]
+"""Signing algorithm for ID tokens. Defaults to RS256."""
 LicenseKeyStatus: typing.TypeAlias = typing.Annotated[
     typing.Literal["granted", "revoked", "disabled"], _OPEN_ENUM
 ]
@@ -926,6 +930,7 @@ PaymentTrigger: typing.TypeAlias = typing.Annotated[
 Permission: typing.TypeAlias = typing.Annotated[
     typing.Literal["pull", "triage", "push", "maintain", "admin"], _OPEN_ENUM
 ]
+"""The permission level to grant. Read more about roles and their permissions on [GitHub documentation](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization#permissions-for-each-role)."""
 PresentmentCurrency: typing.TypeAlias = typing.Annotated[
     typing.Literal[
         "aed",
@@ -1146,6 +1151,8 @@ Scope: typing.TypeAlias = typing.Annotated[
         "products:write",
         "benefits:read",
         "benefits:write",
+        "catalogs:read",
+        "catalogs:write",
         "events:read",
         "events:write",
         "meters:read",
@@ -1901,6 +1908,8 @@ WebhookEventType: typing.TypeAlias = typing.Annotated[
         "subscription.migrated",
         "refund.created",
         "refund.updated",
+        "dispute.created",
+        "dispute.updated",
         "product.created",
         "product.updated",
         "discount.created",

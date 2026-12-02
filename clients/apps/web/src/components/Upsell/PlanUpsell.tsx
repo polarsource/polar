@@ -300,7 +300,7 @@ export const PlanUpsell = ({ organization }: PlanUpsellProps) => {
                 alignItems="start"
                 columnGap="s"
               >
-                <Check className="mt-0.5 text-indigo-500" size="1em" />
+                <Check className="mt-0.5 shrink-0 text-indigo-500" size="1em" />
                 <Text as="span">{feature}</Text>
               </Box>
             ))}

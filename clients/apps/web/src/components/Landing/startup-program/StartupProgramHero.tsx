@@ -93,7 +93,7 @@ export const StartupProgramHero = () => {
                 alignItems="center"
                 columnGap="s"
               >
-                <Check size="1em" />
+                <Check className="shrink-0" size="1em" />
                 <Text variant="body">{f}</Text>
               </Box>
             ))}

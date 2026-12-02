@@ -49,10 +49,10 @@ export const PolarVsStripePage = () => {
                   Payment Processing
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -60,10 +60,10 @@ export const PolarVsStripePage = () => {
                   Subscription Management
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -71,10 +71,10 @@ export const PolarVsStripePage = () => {
                   Merchant of Record
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <X className="inline-block text-red-600" size={20} />
+                  <X className="inline-block shrink-0 text-red-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -82,10 +82,10 @@ export const PolarVsStripePage = () => {
                   Global Tax Compliance
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <X className="inline-block text-red-600" size={20} />
+                  <X className="inline-block shrink-0 text-red-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -93,10 +93,10 @@ export const PolarVsStripePage = () => {
                   Framework Adapters
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <X className="inline-block text-red-600" size={20} />
+                  <X className="inline-block shrink-0 text-red-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -104,10 +104,10 @@ export const PolarVsStripePage = () => {
                   Automated Benefits Engine
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <X className="inline-block text-red-600" size={20} />
+                  <X className="inline-block shrink-0 text-red-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -115,10 +115,10 @@ export const PolarVsStripePage = () => {
                   Open Source
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <X className="inline-block text-red-600" size={20} />
+                  <X className="inline-block shrink-0 text-red-600" size={20} />
                 </td>
               </tr>
             </tbody>
@@ -139,19 +139,19 @@ export const PolarVsStripePage = () => {
             </div>
             <ul className="dark:divide-polar-700 flex flex-col divide-y divide-gray-200">
               <li className="flex items-start gap-2 py-2">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Global tax compliance included
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   No hidden fees
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Merchant of Record service
                 </span>
@@ -169,19 +169,19 @@ export const PolarVsStripePage = () => {
             </div>
             <ul className="dark:divide-polar-700 flex flex-col divide-y divide-gray-200">
               <li className="flex items-start gap-2 py-2">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Tax compliance is your responsibility
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Subscriptions at 0.7% added fee
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Additional costs for international sales
                 </span>
@@ -247,19 +247,19 @@ export const PolarVsStripePage = () => {
             <h4 className="font-medium">With Polar (MoR)</h4>
             <ul className="flex flex-col gap-2">
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 We handle all tax compliance
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 We file tax returns globally
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 We take on the liability
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 You focus on building
               </li>
             </ul>
@@ -269,19 +269,19 @@ export const PolarVsStripePage = () => {
             <h4 className="font-medium">With Stripe (Payment Processor)</h4>
             <ul className="flex flex-col gap-2">
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 You handle tax compliance
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 You file tax returns in each jurisdiction
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 You carry the liability
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 Requires accounting/legal support
               </li>
             </ul>

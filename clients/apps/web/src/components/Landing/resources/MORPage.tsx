@@ -16,9 +16,9 @@ const Benefit = ({
       )}
     >
       {positive ? (
-        <Check className="mt-1 mr-2" size="1em" />
+        <Check className="mt-1 mr-2 shrink-0" size="1em" />
       ) : (
-        <X className="mt-1 mr-2" size="1em" />
+        <X className="mt-1 mr-2 shrink-0" size="1em" />
       )}
       <span>{children}</span>
     </li>

@@ -49,10 +49,10 @@ export const PolarVsPaddlePage = () => {
                   Payment Processing
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -60,10 +60,10 @@ export const PolarVsPaddlePage = () => {
                   Subscription Management
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -71,10 +71,10 @@ export const PolarVsPaddlePage = () => {
                   Merchant of Record
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -82,10 +82,10 @@ export const PolarVsPaddlePage = () => {
                   Global Tax Compliance
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -93,10 +93,10 @@ export const PolarVsPaddlePage = () => {
                   Framework Adapters
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <X className="inline-block text-red-600" size={20} />
+                  <X className="inline-block shrink-0 text-red-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -104,10 +104,10 @@ export const PolarVsPaddlePage = () => {
                   Automated Benefits Engine
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <X className="inline-block text-red-600" size={20} />
+                  <X className="inline-block shrink-0 text-red-600" size={20} />
                 </td>
               </tr>
               <tr>
@@ -115,10 +115,10 @@ export const PolarVsPaddlePage = () => {
                   Open Source
                 </td>
                 <td className="dark:border-polar-700 border-r border-gray-200 p-4 text-center">
-                  <Check className="inline-block text-green-600" size={20} />
+                  <Check className="inline-block shrink-0 text-green-600" size={20} />
                 </td>
                 <td className="p-4 text-center">
-                  <X className="inline-block text-red-600" size={20} />
+                  <X className="inline-block shrink-0 text-red-600" size={20} />
                 </td>
               </tr>
             </tbody>
@@ -139,19 +139,19 @@ export const PolarVsPaddlePage = () => {
             </div>
             <ul className="dark:divide-polar-700 flex flex-col divide-y divide-gray-200">
               <li className="flex items-start gap-2 py-2">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Lower rates on paid plans (Pro, Growth, Scale)
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   No hidden fees or markups
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   All features included
                 </span>
@@ -169,19 +169,19 @@ export const PolarVsPaddlePage = () => {
             </div>
             <ul className="dark:divide-polar-700 flex flex-col divide-y divide-gray-200">
               <li className="flex items-start gap-2 py-2">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Higher base fees
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Additional fees for some features
                 </span>
               </li>
               <li className="flex items-start gap-2 py-2">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 <span className="dark:text-polar-300 text-sm text-gray-600">
                   Volume discounts require negotiation
                 </span>
@@ -250,19 +250,19 @@ export const PolarVsPaddlePage = () => {
             <h4 className="font-medium">With Polar</h4>
             <ul className="flex flex-col gap-2">
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 Fully transparent - see exactly how everything works
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 Open development with public roadmap and issue tracking
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 Community driven - contribute features and fixes
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <Check className="inline-block text-green-600" size={20} />
+                <Check className="inline-block shrink-0 text-green-600" size={20} />
                 Data portability with full API access
               </li>
             </ul>
@@ -272,19 +272,19 @@ export const PolarVsPaddlePage = () => {
             <h4 className="font-medium">With Paddle</h4>
             <ul className="flex flex-col gap-2">
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 Closed source - black box implementation
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 Private development with limited visibility into roadmap
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 Limited transparency - dependent on vendor roadmap
               </li>
               <li className="dark:text-polar-300 flex items-start gap-2 text-sm text-gray-600">
-                <X className="inline-block text-red-600" size={20} />
+                <X className="inline-block shrink-0 text-red-600" size={20} />
                 Limited data access - dependent on their API capabilities
               </li>
             </ul>

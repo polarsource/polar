@@ -130,7 +130,7 @@ export const PlanCard = ({
               alignItems="start"
               columnGap="s"
             >
-              <Check className="mt-0.5 text-blue-500" size="1em" />
+              <Check className="mt-0.5 shrink-0 text-blue-500" size="1em" />
               <Text as="span">{feature}</Text>
             </Box>
           ))}

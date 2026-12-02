@@ -148,7 +148,7 @@ export const TierSheet = ({ tier }: { tier: Tier }) => (
           alignItems="center"
           columnGap="s"
         >
-          <Check size="1em" />
+          <Check className="shrink-0" size="1em" />
           <Text variant="body">{feature}</Text>
         </Box>
       ))}

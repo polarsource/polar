@@ -240,6 +240,8 @@ export default {
         'Kérjük, próbálja újra, vagy lépjen kapcsolatba az ügyfélszolgálattal.',
       successTitle: 'Köszönjük a megrendelését!',
       successDescription: 'Mostantól hozzáférése van ehhez: {product}.',
+      completeInPayingApp:
+        'Fejezze be a hitelesítést abban az alkalmazásban, amellyel fizetett.',
     },
     loading: {
       processingOrder: 'Rendelés feldolgozása...',

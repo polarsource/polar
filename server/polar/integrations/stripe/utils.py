@@ -20,6 +20,13 @@ def get_fingerprint(payment_method: stripe_lib.PaymentMethod) -> str | None:
     return None
 
 
+def get_next_action_type(
+    intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent,
+) -> str | None:
+    next_action = getattr(intent, "next_action", None)
+    return next_action.type if next_action is not None else None
+
+
 def get_shared_payment_token_mismatch(
     granted_token: dict[str, Any],
     *,

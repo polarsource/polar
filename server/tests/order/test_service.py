@@ -4221,6 +4221,30 @@ class TestHandlePayment:
         assert result is order
         assert result.status == OrderStatus.paid
 
+    async def test_drops_next_action_type(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+        order.payment_processor_metadata = {
+            "intent_id": "pi_123",
+            "intent_next_action_type": "shared_payment_token_action",
+        }
+        await save_fixture(order)
+
+        result = await order_service.handle_payment(session, order, None)
+
+        assert result.status == OrderStatus.paid
+        assert result.payment_processor_metadata == {"intent_id": "pi_123"}
+
     async def test_sends_confirmation_email_once_on_paid_transition(
         self,
         enqueue_job_mock: MagicMock,
@@ -6995,7 +7019,7 @@ class TestHandleOnSessionPayment:
             next_payment_attempt_at=utc_now(),
         )
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "succeeded"
         mock_payment_intent.client_secret = None
@@ -7044,7 +7068,7 @@ class TestHandleOnSessionPayment:
             next_payment_attempt_at=utc_now(),
         )
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "requires_action"
         mock_payment_intent.client_secret = "pi_test_client_secret"
@@ -7091,7 +7115,7 @@ class TestHandleOnSessionPayment:
         )
         await save_fixture(order)
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "requires_payment_method"
         mock_payment_intent.client_secret = None
@@ -7234,7 +7258,7 @@ class TestHandleOnSessionPayment:
             next_payment_attempt_at=utc_now(),
         )
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "succeeded"
         mock_payment_intent.client_secret = None

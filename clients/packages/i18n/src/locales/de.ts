@@ -245,6 +245,8 @@ export default {
         'Bitte versuchen Sie es erneut oder kontaktieren Sie den Support.',
       successTitle: 'Vielen Dank für Ihre Bestellung!',
       successDescription: 'Sie haben jetzt Zugriff auf {product}.',
+      completeInPayingApp:
+        'Schließen Sie die Authentifizierung in der App ab, mit der Sie bezahlt haben.',
     },
     loading: {
       processingOrder: 'Bestellung wird bearbeitet...',

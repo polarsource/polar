@@ -129,6 +129,9 @@ export const CheckoutConfirmation = ({
   const client = useMemo(() => createClient(getServerURL()), [])
   const [checkout, setCheckout] = useState(_checkout)
   const { status, organization } = checkout
+  const requiresPayingAppAction =
+    checkout.payment_processor_metadata.intent_next_action_type ===
+    'shared_payment_token_action'
 
   const updateCheckout = useCallback(async () => {
     try {
@@ -203,7 +206,11 @@ export const CheckoutConfirmation = ({
             </h1>
             <p className="dark:text-polar-500 text-gray-500">
               {status === 'confirmed' &&
-                t('checkout.confirmation.processingDescription')}
+                t(
+                  requiresPayingAppAction
+                    ? 'checkout.confirmation.completeInPayingApp'
+                    : 'checkout.confirmation.processingDescription',
+                )}
               {status === 'succeeded' &&
                 hasProductCheckout(checkout) &&
                 t('checkout.confirmation.successDescription', {
@@ -215,7 +222,8 @@ export const CheckoutConfirmation = ({
           </div>
           {status === 'confirmed' && (
             <div className="flex items-center justify-center">
-              {checkout.payment_processor === 'stripe' ? (
+              {checkout.payment_processor === 'stripe' &&
+              !requiresPayingAppAction ? (
                 <Elements stripe={stripePromise}>
                   <ElementsConsumer>
                     {({ stripe }) => (

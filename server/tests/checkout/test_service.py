@@ -8392,6 +8392,7 @@ class TestConfirm:
             id="STRIPE_INTENT_ID",
             client_secret="CLIENT_SECRET",
             status="requires_action",
+            next_action=SimpleNamespace(type="shared_payment_token_action"),
         )
 
         checkout = await checkout_service.confirm(
@@ -8411,6 +8412,9 @@ class TestConfirm:
         assert checkout.status == CheckoutStatus.confirmed
         assert checkout.payment_processor_metadata["intent_status"] == (
             "requires_action"
+        )
+        assert checkout.payment_processor_metadata["intent_next_action_type"] == (
+            "shared_payment_token_action"
         )
         stripe_service_mock.cancel_payment_intent.assert_not_called()
 
@@ -8440,6 +8444,28 @@ class TestHandleSuccess:
             ANY, checkout, payment
         )
         subscription_service_mock.create_or_update_from_checkout.assert_not_called()
+
+    async def test_drops_next_action_type(
+        self,
+        save_fixture: SaveFixture,
+        order_service_mock: MagicMock,
+        session: AsyncSession,
+        checkout_confirmed_one_time: Checkout,
+        payment: Payment,
+    ) -> None:
+        checkout_confirmed_one_time.payment_processor_metadata = {
+            **checkout_confirmed_one_time.payment_processor_metadata,
+            "intent_status": "requires_action",
+            "intent_next_action_type": "shared_payment_token_action",
+        }
+        await save_fixture(checkout_confirmed_one_time)
+
+        checkout = await checkout_service.handle_success(
+            session, checkout_confirmed_one_time, payment
+        )
+
+        assert checkout.payment_processor_metadata["intent_status"] == "succeeded"
+        assert "intent_next_action_type" not in checkout.payment_processor_metadata
 
     async def test_archived_price_fulfills(
         self,

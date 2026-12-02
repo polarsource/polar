@@ -251,6 +251,8 @@ export default {
       successDescription: 'Możesz teraz korzystać z korzyści dla: {product}.',
       failedDescription:
         'Spróbuj ponownie lub skontaktuj się z pomocą techniczną.',
+      completeInPayingApp:
+        'Dokończ uwierzytelnianie w aplikacji, której użyto do płatności.',
     },
     loading: {
       processingOrder: 'Przetwarzanie zamówienia...',

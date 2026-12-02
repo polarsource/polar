@@ -453,6 +453,59 @@ class TestPayOrder:
         assert "setup_future_usage" not in params
         stripe_service_mock.create_payment_intent.assert_not_awaited()
 
+    async def test_shared_payment_token_requires_action(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        customer.stripe_customer_id = "cus_test"
+        await save_fixture(customer)
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_address=Address.model_validate({"country": "FR"}),
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "usage_limits": {
+                "currency": order.currency,
+                "recurring": {
+                    "interval": subscription.recurring_interval,
+                    "interval_count": subscription.recurring_interval_count,
+                },
+            }
+        }
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.return_value = stripe_lib.PaymentIntent.construct_from(
+            {
+                "id": "pi_test",
+                "status": "requires_action",
+                "client_secret": "pi_test_secret",
+                "next_action": {"type": "shared_payment_token_action"},
+            },
+            None,
+        )
+
+        response = await client.patch(
+            f"/v1/customer-portal/orders/{order.id}/pay",
+            json={"shared_payment_token_id": "spt_123"},
+        )
+
+        assert response.status_code == 202, response.text
+        assert response.json()["payment_processor_metadata"] == {
+            "intent_id": "pi_test",
+            "intent_status": "requires_action",
+            "intent_client_secret": "pi_test_secret",
+            "intent_next_action_type": "shared_payment_token_action",
+        }
+
     async def test_shared_payment_token_pays_ended_trial_draft(
         self,
         client: AsyncClient,

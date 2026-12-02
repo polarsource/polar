@@ -240,6 +240,7 @@ export default {
       processingDescription: '請稍候，我們正在確認你的付款。',
       successDescription: '你現在可以使用 {product}。',
       failedDescription: '請再試一次，或聯絡客服。',
+      completeInPayingApp: '請在您用來付款的應用程式中完成驗證。',
     },
     loading: {
       processingOrder: '正在處理訂單...',

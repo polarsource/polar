@@ -1,22 +1,22 @@
-import "../styles/globals.css";
+import '../styles/globals.css'
 
-import LandingLayout from "@/components/Landing/LandingLayout";
-import { NotFound } from "@/components/Landing/NotFound";
-import { CONFIG } from "@/utils/config";
-import { Metadata } from "next/types";
-import { Suspense } from "react";
+import LandingLayout from '@/components/Landing/LandingLayout'
+import { NotFound } from '@/components/Landing/NotFound'
+import { CONFIG } from '@/utils/config'
+import { Metadata } from 'next/types'
+import { Suspense } from 'react'
 import {
   PolarMotionProvider,
   PolarNuqsProvider,
   PolarPostHogProvider,
   PolarQueryClientProvider,
   PolarThemeProvider,
-} from "./providers";
+} from './providers'
 
 export const metadata: Metadata = {
-  title: "Page not found | Polar",
+  title: 'Page not found | Polar',
   robots: { index: false, follow: false },
-};
+}
 
 export default function GlobalNotFound() {
   return (
@@ -29,14 +29,14 @@ export default function GlobalNotFound() {
       <head>
         <link
           href={
-            CONFIG.ENVIRONMENT === "development"
-              ? "/favicon-dev.png"
-              : "/favicon.png"
+            CONFIG.ENVIRONMENT === 'development'
+              ? '/favicon-dev.png'
+              : '/favicon.png'
           }
           rel="icon"
         />
       </head>
-      <body style={{ textRendering: "optimizeLegibility" }}>
+      <body style={{ textRendering: 'optimizeLegibility' }}>
         <PolarPostHogProvider>
           <PolarQueryClientProvider>
             <PolarNuqsProvider>
@@ -54,5 +54,5 @@ export default function GlobalNotFound() {
         </PolarPostHogProvider>
       </body>
     </html>
-  );
+  )
 }

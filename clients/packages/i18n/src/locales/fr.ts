@@ -261,6 +261,7 @@ export default {
         'Le paiement n’a pas été effectué. Veuillez réessayer.',
       paymentFormNotLoaded:
         'Le formulaire de paiement n’a pas pu se charger. Veuillez actualiser la page et réessayer.',
+      confirmFailed: 'Une erreur est survenue, veuillez réessayer.',
     },
     cta: {
       startTrial: "Commencer l'essai",

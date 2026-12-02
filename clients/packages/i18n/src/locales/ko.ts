@@ -247,6 +247,7 @@ export default {
       paymentNotCompleted: '결제가 완료되지 않았습니다. 다시 시도해 주세요.',
       paymentFormNotLoaded:
         '결제 양식을 불러오지 못했습니다. 페이지를 새로고침한 후 다시 시도해 주세요.',
+      confirmFailed: '문제가 발생했습니다. 다시 시도해 주세요.',
     },
     cta: {
       startTrial: '체험 시작하기',

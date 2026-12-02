@@ -251,6 +251,7 @@ export default {
       paymentNotCompleted: 'El pago no se completó. Inténtalo de nuevo.',
       paymentFormNotLoaded:
         'No se pudo cargar el formulario de pago. Actualiza la página e inténtalo de nuevo.',
+      confirmFailed: 'Algo salió mal, inténtalo de nuevo.',
     },
     cta: {
       startTrial: 'Iniciar prueba',

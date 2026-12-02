@@ -253,6 +253,7 @@ export default {
       paymentNotCompleted: 'Il pagamento non è stato completato. Riprova.',
       paymentFormNotLoaded:
         'Impossibile caricare il modulo di pagamento. Aggiorna la pagina e riprova.',
+      confirmFailed: 'Si è verificato un errore, riprova.',
     },
     cta: {
       startTrial: 'Inizia la prova',

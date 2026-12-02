@@ -2403,6 +2403,36 @@ class TestImportCatalog:
         assert await _products(session, organization) == []
 
     @pytest.mark.auth
+    async def test_no_selection_without_subscriptions_imports_discounts(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _staged_migration(
+            mocker,
+            session,
+            save_fixture,
+            auth_subject,
+            organization,
+            records=[*_importable_catalog(), canonical_discount()],
+        )
+
+        report = await _import_catalog(session, auth_subject, migration.id)
+
+        assert report.step == MerchantMigrationStep.create_catalog
+        assert [
+            discount.code
+            for discount in await _imported_discounts(session, organization)
+        ] == ["LAUNCH"]
+        results = {result.entity: result for result in report.results}
+        assert results[PrecheckEntity.customers].imported == 0
+        assert await _products(session, organization) == []
+
+    @pytest.mark.auth
     async def test_imports_discounts_without_notify(
         self,
         mocker: MockerFixture,

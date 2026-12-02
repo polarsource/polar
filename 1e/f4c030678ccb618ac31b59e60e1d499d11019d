@@ -1,0 +1,33 @@
+server/tests/integrations/payment_retry_alert/test_service.py
+  s_4e5fb9e1278c44::t_655c69aef9828c 9-12,27-34,37-39,68-81,167-194,234-235
+server/polar/config.py
+  s_3d1152af053541::t_fdc7730811612d 720-721
+server/polar/integrations/payment_retry_alert/repository.py
+  s_3d1152af053541::t_221459d4d7a030 1-6
+server/polar/integrations/payment_retry_alert/service.py
+  s_3d1152af053541::t_c295f8798aa734 1,12,15-17,26,58-61,87-98,134,179-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ef4c030678ccb618ac31b59e60e1d499d11019d",
+  "prompts": {},
+  "sessions": {
+    "s_3d1152af053541": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "212237ea-a645-40ae-9142-2c174b0ea60b",
+        "model": "unknown"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    },
+    "s_4e5fb9e1278c44": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a235d7-9fc9-7491-adf2-9a012ee7ec5d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

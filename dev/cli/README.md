@@ -110,6 +110,21 @@ dev polar --unlink                  # Make `dev` work inside the Polar repo only
 
 `--link` updates the `dev` alias in your shell config so that `dev polar` runs this
 repo's CLI in projects outside it; every other `dev` command stops there.
+
+### Share a local server
+
+```bash
+dev share                           # Share the running web app at your Tailscale address
+dev share --docs                    # Share the running docs preview
+dev share 8080                      # Share the server on any port
+dev share --stop                    # Stop sharing
+```
+
+Without a port it shares the first web app (or docs preview) it finds running; pass the
+port when several instances run.
+
+Only people on the tailnet can open the link, and only while your machine is awake
+and the server is running.
 `--unlink` puts the repo-only alias back. The path to this repo is saved in
 `~/.config/polar/dev_cli_path`.
 

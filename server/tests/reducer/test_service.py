@@ -336,18 +336,10 @@ class TestRollup:
 
     async def test_skips_organizations_without_syncable_reducers(
         self,
-        save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
         organization: Organization,
     ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=UniqueAggregation(property="user_id"),
-        )
-        await create_reducer(save_fixture, organization=organization, meters=[meter])
-
         bucket_count = await reducer_service.rollup(
             session, redis, organization.id, [build_event(organization)]
         )
@@ -409,13 +401,19 @@ class TestRollup:
         key = get_reducer_bucket_key(reducer.id, BUCKET_START, None, "external")
         assert await read(redis, key) == expected
 
-    async def test_ignores_unique(
+    async def test_unique_skips_redis_and_outpost_and_rolls_up_closed_buckets(
         self,
+        mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
         organization: Organization,
     ) -> None:
+        enqueue_outpost_event = mocker.patch(
+            "polar.reducer.service.enqueue_outpost_event"
+        )
+        organization.feature_settings = {"reducer_outpost_enabled": True}
+        await save_fixture(organization)
         meter = await create_meter(
             save_fixture,
             organization=organization,
@@ -424,16 +422,27 @@ class TestRollup:
         reducer = await create_reducer(
             save_fixture, organization=organization, meters=[meter]
         )
+        closed_start = BUCKET_START - REDUCER_BUCKET_SIZE
 
         await reducer_service.rollup(
             session,
             redis,
             organization.id,
-            [build_event(organization, metadata={"user_id": "a"})],
+            [
+                build_event(organization, metadata={"user_id": "a"}),
+                build_event(
+                    organization,
+                    timestamp=closed_start,
+                    metadata={"user_id": "a"},
+                ),
+            ],
         )
 
         key = get_reducer_bucket_key(reducer.id, BUCKET_START, None, "external")
         assert await redis.exists(key) == 0
+        enqueue_outpost_event.assert_not_called()
+        [bucket] = await get_buckets(session)
+        assert (bucket.bucket_start, bucket.count) == (closed_start, 1)
 
     async def test_sets_ttl_once(
         self,
@@ -2047,7 +2056,7 @@ class TestBillUsageWindows:
         ]
         assert span.attributes is not None
         assert span.attributes["meter_id"] == str(tokens_meter.id)
-        assert span.attributes["quantity"] == "5"
+        assert span.attributes["bucket_quantity"] == "5"
 
     async def test_billed_usage_is_not_billed_again(
         self,
@@ -2077,10 +2086,8 @@ class TestBillUsageWindows:
             {tokens_meter.id: (Decimal(0), Decimal(0))},
         ]
 
-    @pytest.mark.parametrize("unique_reducer", [False, True])
     async def test_skips_meters_without_a_billable_usage_reducer(
         self,
-        unique_reducer: bool,
         session: AsyncSession,
         external_customer: Customer,
         save_fixture: SaveFixture,
@@ -2094,10 +2101,6 @@ class TestBillUsageWindows:
             organization=organization,
             aggregation=UniqueAggregation(property="user_id"),
         )
-        if unique_reducer:
-            await create_reducer(
-                save_fixture, organization=organization, meters=[meter]
-            )
 
         quantities = await reducer_service.bill(
             session,
@@ -3000,3 +3003,11 @@ class TestFinalizeQuantity:
     )
     def test_no_usage_is_zero(self, function: AggregationFunction) -> None:
         assert finalize_quantity(merge_summaries([]), function) == Decimal(0)
+
+    def test_unique_uses_resolved_count(self) -> None:
+        summary = UsageSummary(5, Decimal(0), None, None)
+        with pytest.raises(ValueError, match="unique count"):
+            finalize_quantity(summary, AggregationFunction.unique)
+        assert finalize_quantity(
+            summary, AggregationFunction.unique, unique_count=3
+        ) == Decimal(3)

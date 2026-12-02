@@ -13,7 +13,7 @@ from polar.event.repository import EventRepository
 from polar.exceptions import PolarError
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.meter.aggregation import AggregationFunction, UniqueAggregation
+from polar.meter.aggregation import AggregationFunction
 from polar.models import BillingInterval, Customer, Subscription
 from polar.models.billing_interval import UsagePolicy
 from polar.models.reducer import ReducerKind
@@ -158,8 +158,7 @@ class BillingIntervalService:
         for interval in await BillingIntervalRepository.from_session(
             session
         ).get_by_subscription_with_prices(subscription.id):
-            if not isinstance(interval.meter.aggregation, UniqueAggregation):
-                intervals_by_meter[interval.meter_id].append(interval)
+            intervals_by_meter[interval.meter_id].append(interval)
         return [
             usage
             for meter_id, intervals in intervals_by_meter.items()
@@ -192,27 +191,40 @@ class BillingIntervalService:
         if reducer is None or not windows:
             return [IntervalUsage(interval, ()) for interval in intervals]
         function = reducer.aggregation.func
-        usage_totals = await ReducerBucketRepository.from_session(
+        type GroupKey = tuple[UUID | None, bool]
+        type Generation = tuple[int, UUID | None]
+        type Selection = tuple[UUID, GroupKey, Generation | None]
+        usage_by_interval: dict[
+            UUID, dict[GroupKey, dict[Generation, list[BucketTotals]]]
+        ] = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+
+        totals_by_window = await ReducerBucketRepository.from_session(
             session
         ).get_window_totals(
-            reducer, identities, [(window.start, window.end) for window in windows]
+            reducer,
+            identities,
+            [(w.start, w.end) for w in windows],
+            include_ids=function == AggregationFunction.unique,
         )
-
-        type GroupKey = tuple[UUID | None, bool]
-        usage_by_interval: dict[
-            UUID, dict[GroupKey, dict[tuple[int, UUID | None], list[BucketTotals]]]
-        ] = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+        selections: dict[Selection, list[UUID]] = defaultdict(list)
         for (
             index,
             root_order_id,
             root_open,
             generation,
             order_id,
-        ), totals in usage_totals.items():
+        ), totals in totals_by_window.items():
             interval_id = windows[index].interval_id
-            usage_by_interval[interval_id][(root_order_id, root_open)][
-                (generation, order_id)
-            ].append(totals)
+            key = (root_order_id, root_open)
+            child = (generation, order_id)
+            usage_by_interval[interval_id][key][child].append(totals)
+            if totals.bucket_ids:
+                selections[interval_id, key, None].extend(totals.bucket_ids)
+                selections[interval_id, key, child].extend(totals.bucket_ids)
+
+        counts = await reducer_service.resolve_bucket_counts(
+            session, meter_id, function, selections
+        )
 
         groups_by_interval: dict[
             UUID, list[tuple[GroupKey, BucketTotals, list[IntervalGeneration]]]
@@ -226,6 +238,9 @@ class BillingIntervalService:
                         order_id,
                         merge_totals(rows[(generation, order_id)]),
                         function,
+                        unique_count=None
+                        if counts is None
+                        else counts[interval.id, key, (generation, order_id)],
                     )
                     for generation, order_id in sorted(
                         rows, key=lambda key: (key[0], key[1] is None, str(key[1]))
@@ -253,7 +268,13 @@ class BillingIntervalService:
         for interval in intervals:
             groups: list[IntervalUsageGroup] = []
             for key, group_totals, generations in groups_by_interval[interval.id]:
-                units = finalize_quantity(group_totals.summary, function)
+                units = finalize_quantity(
+                    group_totals.summary,
+                    function,
+                    unique_count=None
+                    if counts is None
+                    else counts[interval.id, key, None],
+                )
                 groups.append(
                     IntervalUsageGroup(
                         group_totals.start,
@@ -389,7 +410,12 @@ class BillingIntervalService:
         if usage.keys() != set(meter_ids):
             raise ReducerUsageUnavailable(subscription, set(meter_ids) - usage.keys())
         charges = await self._get_meter_charges(
-            session, subscription, usage, period_starts=period_starts, cutoff=cutoff
+            session,
+            subscription,
+            usage,
+            period_starts=period_starts,
+            cutoff=cutoff,
+            bucket_ids=bucket_ids,
         )
         return charges, bucket_ids
 
@@ -436,20 +462,71 @@ class BillingIntervalService:
         *,
         period_starts: Mapping[UUID, datetime | None],
         cutoff: datetime,
+        bucket_ids: Mapping[UUID, Sequence[UUID]] | None = None,
     ) -> dict[UUID, MeterCharge]:
         intervals = await BillingIntervalRepository.from_session(
             session
         ).get_by_subscription(subscription.id)
         price_ids = {interval.id: interval.product_price_id for interval in intervals}
-        return {
-            meter_id: get_meter_charge(
+        charges: dict[UUID, MeterCharge] = {}
+        for meter_id, meter_usage in usage.items():
+            start = period_starts[meter_id]
+            unique_counts = None
+            if meter_usage.function == AggregationFunction.unique:
+                unique_counts = await self._get_unique_counts(
+                    session,
+                    subscription.customer,
+                    meter_id,
+                    get_windows_by_price(meter_usage, price_ids, start),
+                    bucket_ids=None
+                    if bucket_ids is None
+                    else bucket_ids.get(meter_id, ()),
+                )
+            charges[meter_id] = get_meter_charge(
                 meter_usage,
                 price_ids,
-                period_start=period_starts[meter_id],
+                period_start=start,
                 cutoff=cutoff,
+                unique_counts=unique_counts,
             )
-            for meter_id, meter_usage in usage.items()
-        }
+        return charges
+
+    async def _get_unique_counts(
+        self,
+        session: AsyncReadSession,
+        customer: Customer,
+        meter_id: UUID,
+        windows_by_price: Mapping[UUID, Sequence[WindowUsage]],
+        *,
+        bucket_ids: Sequence[UUID] | None,
+    ) -> tuple[int, dict[UUID, int]]:
+        """Distinct count across all billed windows on the meter and per price id."""
+        if not windows_by_price:
+            return 0, {}
+        requests: list[tuple[UUID | None, Customer, datetime | None, datetime]] = [
+            (price_id, customer, usage.window.start, usage.window.end)
+            for price_id, windows in windows_by_price.items()
+            for usage in windows
+        ]
+        if len(windows_by_price) > 1:
+            requests.extend(
+                (None, customer, usage.window.start, usage.window.end)
+                for windows in windows_by_price.values()
+                for usage in windows
+            )
+        counts = await reducer_service.resolve_bucket_counts(
+            session,
+            meter_id,
+            AggregationFunction.unique,
+            requests,
+            bucket_ids=bucket_ids,
+        )
+        assert counts is not None
+        by_price = {price_id: counts[price_id] for price_id in windows_by_price}
+        total = (
+            counts[None] if len(windows_by_price) > 1 else next(iter(by_price.values()))
+        )
+        return total, by_price
 
     async def _get_settlement_windows(
         self,
@@ -551,30 +628,40 @@ def split_windows(
     return tuple(split)
 
 
+def get_windows_by_price(
+    usage: MeterUsage, price_ids: Mapping[UUID, UUID], period_start: datetime | None
+) -> dict[UUID, list[WindowUsage]]:
+    windows: dict[UUID, list[WindowUsage]] = defaultdict(list)
+    for item in sorted(usage.windows, key=lambda w: w.window.start):
+        if (
+            usage.function in SUMMABLE_FUNCTIONS
+            or period_start is None
+            or item.window.end > period_start
+        ):
+            windows[price_ids[item.window.interval_id]].append(item)
+    return windows
+
+
 def get_meter_charge(
     usage: MeterUsage,
     price_ids: Mapping[UUID, UUID],
     *,
     period_start: datetime | None,
     cutoff: datetime,
+    unique_counts: tuple[int, Mapping[UUID, int]] | None = None,
 ) -> MeterCharge:
     """The meter's usage by the price of the interval each window is in, for an
     order billing the period from `period_start` to `cutoff`.
     `price_ids` are the price ids by interval id.
 
-    A max, min or average only counts the usage of the billed period. Usage
-    arriving late for an earlier period is left out: that period's value is
-    already billed, and a late reading can't be added to it like a sum can."""
-    windows_by_price: dict[UUID, list[WindowUsage]] = defaultdict(list)
-    for window_usage in sorted(usage.windows, key=lambda usage: usage.window.start):
-        if (
-            usage.function not in SUMMABLE_FUNCTIONS
-            and period_start is not None
-            and window_usage.window.end <= period_start
-        ):
-            continue
-        price_id = price_ids[window_usage.window.interval_id]
-        windows_by_price[price_id].append(window_usage)
+    A max, min, average or unique count only counts the usage of the billed
+    period. Usage arriving late for an earlier period is left out: that period's
+    value is already billed, and a late reading can't be added to it like a sum
+    can. Legacy billing charges a late unique value in the next order."""
+    windows_by_price = get_windows_by_price(usage, price_ids, period_start)
+    total_unique, unique_by_price = (
+        (None, None) if unique_counts is None else unique_counts
+    )
     return MeterCharge(
         units=finalize_quantity(
             merge_summaries(
@@ -585,11 +672,15 @@ def get_meter_charge(
                 ]
             ),
             usage.function,
+            unique_count=total_unique,
         ),
         units_by_price={
             price_id: finalize_quantity(
                 merge_summaries([window_usage.summary for window_usage in windows]),
                 usage.function,
+                unique_count=None
+                if unique_by_price is None
+                else unique_by_price[price_id],
             )
             for price_id, windows in windows_by_price.items()
         },
@@ -630,8 +721,10 @@ def get_interval_generation(
     order_id: UUID | None,
     totals: BucketTotals,
     function: AggregationFunction,
+    *,
+    unique_count: int | None = None,
 ) -> IntervalGeneration:
-    units = finalize_quantity(totals.summary, function)
+    units = finalize_quantity(totals.summary, function, unique_count=unique_count)
     if interval.usage_policy != UsagePolicy.charge:
         status = BillingIntervalGenerationStatus.not_charged
     elif totals.has_open:
@@ -654,8 +747,12 @@ def get_period_share(
 ) -> Decimal:
     """The share of the billed period, from `period_start` to `cutoff`, the windows
     cover. A max, min or average doesn't shrink with its window, so it is charged
-    for that share only. Sums and counts are charged in full."""
-    if function in SUMMABLE_FUNCTIONS or period_start is None or period_start >= cutoff:
+    for that share only. Sums, counts and unique counts are charged in full."""
+    if (
+        not function.prorates_by_time()
+        or period_start is None
+        or period_start >= cutoff
+    ):
         return Decimal(1)
     covered = sum(
         (

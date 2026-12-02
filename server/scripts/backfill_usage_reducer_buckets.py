@@ -28,7 +28,11 @@ from polar.kit.db.postgres import (  # lint-skip: dry-run
     create_async_sessionmaker,
 )
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import PropertyAggregation, UniqueAggregation
+from polar.meter.aggregation import (
+    AggregationFunction,
+    PropertyAggregation,
+    UniqueAggregation,
+)
 from polar.models import (
     BillingEntry,
     BillingInterval,
@@ -104,10 +108,13 @@ async def backfill_organization(
     end: datetime,
     *,
     page_size: int = PAGE_SIZE,
+    unique_only: bool = False,
 ) -> int:
-    """Rebuilds the buckets of all the organization's usage reducers starting in
+    """Rebuilds the buckets of the organization's usage reducers starting in
     [start, end) from one pass over its events, and returns how many were written."""
-    reducers = await _get_reducers(session, organization_id)
+    reducers = await _get_reducers(session, organization_id, unique_only=unique_only)
+    if not reducers:
+        return 0
     boundaries, split_slots = await _get_boundaries(
         session, organization_id, reducers, start, end
     )
@@ -198,12 +205,34 @@ async def _flush(
 
 
 async def _get_organization_ids(
-    session: AsyncSession, organization_ids: Sequence[UUID] | None, after: UUID | None
+    session: AsyncSession,
+    organization_ids: Sequence[UUID] | None,
+    after: UUID | None,
+    *,
+    unique_only: bool = False,
 ) -> Sequence[UUID]:
-    """The organizations still billing with active usage reducers, or the given
-    ones. A deleted organization, or one whose subscriptions are cancelled, never
-    bills its usage again."""
+    """The organizations still on legacy billing with active usage reducers, or
+    the given ones. A deleted organization, or one whose subscriptions are
+    cancelled, never bills its usage again. Organizations already billing from
+    reducers have no billing entries for their live usage, so rebuilding from
+    billing entries would erase their `billed_at` state."""
     if organization_ids:
+        enabled_ids = (
+            await session.scalars(
+                select(Organization.id).where(
+                    Organization.id.in_(organization_ids),
+                    Organization.feature_settings["reducer_billing_enabled"]
+                    .as_boolean()
+                    .is_(True),
+                )
+            )
+        ).all()
+        if enabled_ids:
+            ids = ", ".join(str(id) for id in enabled_ids)
+            raise ValueError(
+                f"Organization(s) {ids} already have reducer_billing_enabled; "
+                "rebuilding from billing entries would clear billed reducer buckets."
+            )
         return organization_ids
     statement = (
         ReducerRepository.from_session(session)
@@ -213,27 +242,36 @@ async def _get_organization_ids(
         .where(
             Organization.deleted_at.is_(None),
             Organization.status.not_in(SUBSCRIPTION_CANCELLATION_STATUSES),
+            Organization.feature_settings["reducer_billing_enabled"]
+            .as_boolean()
+            .is_not(True),
         )
         .distinct()
         .order_by(Reducer.organization_id)
     )
+    if unique_only:
+        statement = statement.where(
+            Reducer.aggregation["func"].astext == AggregationFunction.unique.value
+        )
     if after is not None:
         statement = statement.where(Reducer.organization_id > after)
     return (await session.scalars(statement)).all()
 
 
 async def _get_reducers(
-    session: AsyncSession, organization_id: UUID
+    session: AsyncSession, organization_id: UUID, *, unique_only: bool = False
 ) -> Sequence[Reducer]:
-    """The organization's active usage reducers with a mergeable aggregation."""
+    """The organization's active usage reducers (or only unique ones when `unique_only`)."""
     reducers = await ReducerRepository.from_session(
         session
     ).get_all_active_by_organization_and_kinds(organization_id, (ReducerKind.usage,))
-    return [
-        reducer
-        for reducer in reducers
-        if not isinstance(reducer.aggregation, UniqueAggregation)
-    ]
+    if unique_only:
+        return [
+            reducer
+            for reducer in reducers
+            if isinstance(reducer.aggregation, UniqueAggregation)
+        ]
+    return reducers
 
 
 async def _get_boundaries(
@@ -652,6 +690,11 @@ async def backfill(
     ),
     after_organization_id: UUID | None = None,
     page_size: int = typer.Option(PAGE_SIZE, min=1),
+    unique_only: bool = typer.Option(
+        False,
+        "--unique-only",
+        help="Only rebuild unique-aggregation usage reducers, leaving other reducers untouched.",
+    ),
 ) -> None:
     """Rebuild usage reducer buckets, excluding the latest ten minutes."""
     # Whole buckets only: a window ending inside a bucket would rebuild it from
@@ -668,10 +711,18 @@ async def backfill(
         async with sessionmaker() as session:
             typer.echo(f"Backfilling [{start.isoformat()}, {end.isoformat()})")
             for id in await _get_organization_ids(
-                session, organization_id, after_organization_id
+                session,
+                organization_id,
+                after_organization_id,
+                unique_only=unique_only,
             ):
                 written = await backfill_organization(
-                    session, id, start, end, page_size=page_size
+                    session,
+                    id,
+                    start,
+                    end,
+                    page_size=page_size,
+                    unique_only=unique_only,
                 )
                 typer.echo(f"Organization {id}: {written} buckets")
     finally:

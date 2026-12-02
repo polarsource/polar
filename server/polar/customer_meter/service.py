@@ -30,12 +30,11 @@ from polar.event.system import (
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
 from polar.kit.db.locking import is_lock_not_available_error
 from polar.kit.math import non_negative_running_sum
-from polar.kit.metadata import get_nested_metadata_attr
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
-    AggregationFunction,
+    CountAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -145,8 +144,10 @@ class CustomerMeterService:
         customer_meters: Sequence[CustomerMeter],
     ) -> None:
         """Read the units of organizations billing from the reducers live from the
-        reducer, instead of waiting for the debounced customer meter update. The
-        override isn't persisted. Expects the customers' organizations loaded."""
+        reducer, instead of waiting for the debounced customer meter update.
+        Unique meters keep their debounced `consumed_units` (resolving them live
+        would scan raw events on every read) and still overlay live `credited_units`.
+        The override isn't persisted. Expects the customers' organizations loaded."""
         live_customer_meters = [
             customer_meter
             for customer_meter in customer_meters
@@ -865,6 +866,18 @@ class CustomerMeterService:
                     ),
                 )
             )
+            # `include_staged` is only set for reducer billing, where unique
+            # settlements exclude pre-reset timestamps (`window.end > period_start`).
+            if meter_reset_event is not None and isinstance(
+                meter.aggregation, UniqueAggregation
+            ):
+                branches = [
+                    (
+                        model,
+                        branch.where(model.timestamp >= meter_reset_event.timestamp),
+                    )
+                    for model, branch in branches
+                ]
 
         if len(branches) == 1:
             agg_column = func.coalesce(meter.aggregation.get_sql_column(Event), 0)
@@ -900,7 +913,7 @@ class CustomerMeterService:
             )
         ).subquery()
 
-        outer_agg = self._get_outer_aggregation(meter, union_subquery.c.value)
+        outer_agg = meter.aggregation.func.get_sql_function(union_subquery.c.value)
         result = await session.scalar(select(func.coalesce(outer_agg, 0)))
         return Decimal(result or 0)
 
@@ -993,24 +1006,9 @@ class CustomerMeterService:
     def _get_raw_aggregation_column(
         self, meter: Meter, model: type[Event | StagedEvent] = Event
     ) -> Any:
-        if isinstance(meter.aggregation, PropertyAggregation):
-            return meter.aggregation.get_sql_value(model)
-        elif isinstance(meter.aggregation, UniqueAggregation):
-            return get_nested_metadata_attr(model, meter.aggregation.property)
-        return model.id
-
-    def _get_outer_aggregation(self, meter: Meter, column: Any) -> Any:
-        if isinstance(meter.aggregation, PropertyAggregation):
-            match meter.aggregation.func:
-                case AggregationFunction.max:
-                    return func.max(column)
-                case AggregationFunction.min:
-                    return func.min(column)
-                case AggregationFunction.avg:
-                    return func.avg(column)
-        elif isinstance(meter.aggregation, UniqueAggregation):
-            return func.count(func.distinct(column))
-        return func.sum(column)
+        if isinstance(meter.aggregation, CountAggregation):
+            return model.id
+        return meter.aggregation.get_sql_value(model)
 
     async def _get_credit_events(
         self,

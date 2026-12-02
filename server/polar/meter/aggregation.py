@@ -29,6 +29,9 @@ class AggregationFunction(StrEnum):
     avg = "avg"
     unique = "unique"
 
+    def prorates_by_time(self) -> bool:
+        return self in (self.min, self.max, self.avg)
+
     def get_sql_function(self, attr: Any) -> Any:
         match self:
             case AggregationFunction.cnt:
@@ -124,8 +127,10 @@ class UniqueAggregation(BaseModel):
     property: PropertyPath
 
     def get_sql_column(self, model: type[Any]) -> Any:
-        attr = get_nested_metadata_attr(model, self.property)
-        return self.func.get_sql_function(attr)
+        return self.func.get_sql_function(self.get_sql_value(model))
+
+    def get_sql_value(self, model: type[Any]) -> Any:
+        return get_nested_metadata_attr(model, self.property)
 
     def get_sql_clause(self, model: type[Any]) -> ColumnExpressionArgument[bool]:
         return true()

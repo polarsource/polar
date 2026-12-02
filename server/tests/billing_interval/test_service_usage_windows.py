@@ -321,6 +321,32 @@ class TestGetMeterCharge:
 
         assert list(charge.units_by_price.values()) == list(expected_units.values())
 
+    def test_unique_uses_per_price_and_period_counts(self) -> None:
+        old_price_id, new_price_id = uuid4(), uuid4()
+        old_interval_id, new_interval_id = uuid4(), uuid4()
+
+        charge = get_meter_charge(
+            MeterUsage(
+                function=AggregationFunction.unique,
+                windows=(
+                    self.usage(old_interval_id, PERIOD_START, SWITCH, 0),
+                    self.usage(new_interval_id, SWITCH, CUTOFF, 0),
+                ),
+                credits=Decimal(1),
+            ),
+            {old_interval_id: old_price_id, new_interval_id: new_price_id},
+            period_start=PERIOD_START,
+            cutoff=CUTOFF,
+            unique_counts=(3, {old_price_id: 2, new_price_id: 2}),
+        )
+
+        assert charge == MeterCharge(
+            units=Decimal(3),
+            units_by_price={old_price_id: Decimal(2), new_price_id: Decimal(2)},
+            period_shares={old_price_id: Decimal(1), new_price_id: Decimal(1)},
+            credited_units=Decimal(1),
+        )
+
 
 class TestGetUsagePeriodStart:
     def window(self, start: datetime) -> UsageWindow:

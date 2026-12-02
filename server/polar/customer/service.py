@@ -1057,6 +1057,10 @@ class CustomerService:
         customer: Customer,
         state: CustomerState,
     ) -> None:
+        """Overlay live reducer units onto a `CustomerState` (including cached hits).
+        Unique meters return `consumed = None` from the reducer so they keep their
+        cached `consumed_units` without scanning raw events on every state read,
+        while still receiving live `credited_units`."""
         if not customer.organization.is_reducer_billing_enabled:
             return
         if not state.active_meters:

@@ -272,6 +272,13 @@ class OrganizationFeatureSettings(Schema):
             ),
         ),
     ] = False
+    reducer_unique_meters_enabled: Annotated[
+        bool,
+        Version(starting_from=V2027_01),
+        Field(
+            description="Whether the organization can use unique meters with reducer billing."
+        ),
+    ] = False
 
 
 class OrganizationFeatureSettingsUpdate(Schema):

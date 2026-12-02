@@ -786,6 +786,12 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return self.feature_settings.get("config_as_code_enabled", False)
 
     @property
+    def supports_unique_meters(self) -> bool:
+        return not self.is_reducer_billing_enabled or self.feature_settings.get(
+            "reducer_unique_meters_enabled", False
+        )
+
+    @property
     def is_reducer_billing_enabled(self) -> bool:
         return self.feature_settings.get("reducer_billing_enabled", False)
 

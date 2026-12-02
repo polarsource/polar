@@ -5,6 +5,7 @@ import pytest
 
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.db.postgres import AsyncSession
+from polar.meter.aggregation import UniqueAggregation
 from polar.models import User
 from scripts.enable_reducer_billing_flag import count_candidates, enable_statement
 from scripts.helper import run_batched_update
@@ -178,4 +179,57 @@ async def test_enables_flag_only_for_given_organizations(
         "listed_metered": True,
         "listed_already_enabled": True,
         "unlisted": None,
+    }
+
+
+@pytest.mark.anyio
+async def test_enables_unique_meters_flag_only_with_unique_meter_or_override(
+    session: AsyncSession, save_fixture: SaveFixture, user: User
+) -> None:
+    organizations = {
+        "unique_meter": await create_organization(
+            save_fixture, await create_account(save_fixture, user)
+        ),
+        "manual_override": await create_organization(
+            save_fixture,
+            await create_account(save_fixture, user),
+            feature_settings={"reducer_unique_meters_enabled": True},
+        ),
+        "count_meter": await create_organization(
+            save_fixture, await create_account(save_fixture, user)
+        ),
+        "no_meter": await create_organization(
+            save_fixture, await create_account(save_fixture, user)
+        ),
+    }
+    await create_meter(
+        save_fixture,
+        organization=organizations["unique_meter"],
+        id=uuid.uuid4(),
+        aggregation=UniqueAggregation(property="seat"),
+    )
+    await create_meter(
+        save_fixture, organization=organizations["count_meter"], id=uuid.uuid4()
+    )
+
+    await run_batched_update(
+        enable_statement([org.id for org in organizations.values()]),
+        batch_size=10,
+        sleep_seconds=0,
+        session=session,
+    )
+
+    for org in organizations.values():
+        await session.refresh(org)
+    assert {
+        name: (
+            org.feature_settings["reducer_billing_enabled"],
+            org.feature_settings["reducer_unique_meters_enabled"],
+        )
+        for name, org in organizations.items()
+    } == {
+        "unique_meter": (True, True),
+        "manual_override": (True, True),
+        "count_meter": (True, False),
+        "no_meter": (True, False),
     }

@@ -8,11 +8,14 @@ from logfire.testing import CaptureLogfire
 from pytest_mock import MockerFixture
 from sqlalchemy import Select
 
+from polar.backoffice.subscriptions.endpoints import get_billing_intervals
 from polar.billing_entry.service import ReducerUsageAlreadyBilled
 from polar.billing_entry.service import billing_entry as billing_entry_service
 from polar.billing_interval.repository import BillingIntervalRepository
+from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.billing_interval.types import MeterCharge
 from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
+from polar.event.repository import EventRepository
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
@@ -21,6 +24,7 @@ from polar.meter.aggregation import (
     PropertyAggregation,
 )
 from polar.meter.filter import Filter, FilterConjunction
+from polar.meter.service import meter as meter_service
 from polar.models import (
     BillingEntry,
     BillingInterval,
@@ -52,6 +56,7 @@ from polar.product.tiers import Tiers, TierType
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import reducer as reducer_service
 from polar.reducer.types import UsageWindow
+from tests.billing_entry.conftest import DAY, END, START, MeteredCycle
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_active_subscription,
@@ -1581,6 +1586,33 @@ class TestCreateOrderItemsFromPending:
             )
         else:
             bill.assert_not_called()
+
+    async def test_unique_shadow_and_interval_units_match_legacy(
+        self,
+        cycle: MeteredCycle,
+        session: AsyncSession,
+        order: Order,
+    ) -> None:
+        await cycle.record(seat="A")
+        await cycle.record(START + DAY, external=True, seat="A")
+        repo = EventRepository.from_session(session)
+        await repo.move_staged_events(2)
+        legacy = await meter_service.get_quantity(
+            session, cycle.meter, repo.get_meter_statement(cycle.meter)
+        )
+        quantities = await billing_interval_service.bill_usage(
+            session, cycle.sub, [cycle.meter.id], order_id=order.id, cutoff=END
+        )
+        [interval] = await billing_interval_service.list_usage(session, cycle.sub)
+        [detail] = (await get_billing_intervals(session, cycle.sub))[cycle.meter]
+        assert [row.units for row in detail.rows] == [1, 1]
+        assert (
+            legacy
+            == quantities[cycle.meter.id][0]
+            == interval.groups[0].units
+            == detail.totals[0].units
+            == 1
+        )
 
     async def test_compares_net_usage_with_the_reducer(
         self,

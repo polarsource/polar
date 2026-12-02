@@ -30,6 +30,7 @@ class BucketTotals:
     end: datetime
     has_open: bool
     has_unbilled: bool
+    bucket_ids: tuple[UUID, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -281,7 +281,7 @@ class ReducerService:
         """Marks the customer's usage in `windows` and its credits since the latest
         reset as billed by the order, and returns their quantities per meter.
         Raises on failure: the caller rolls it back."""
-        usage, _ = await self._settle(
+        usage, bucket_ids = await self._settle(
             session,
             customer,
             meter_ids,
@@ -289,16 +289,28 @@ class ReducerService:
             windows=windows,
             cutoff=cutoff,
         )
-        return {
-            meter_id: (
+        quantities = {}
+        for meter_id, meter in usage.items():
+            summary = merge_summaries([w.summary for w in meter.windows])
+            counts = await self.resolve_bucket_counts(
+                session,
+                meter_id,
+                meter.function,
+                [
+                    (meter_id, customer, w.window.start, w.window.end)
+                    for w in meter.windows
+                ],
+                bucket_ids=bucket_ids.get(meter_id, ()),
+            )
+            quantities[meter_id] = (
                 finalize_quantity(
-                    merge_summaries([window.summary for window in meter.windows]),
+                    summary,
                     meter.function,
+                    unique_count=None if counts is None else sum(counts.values()),
                 ),
                 meter.credits,
             )
-            for meter_id, meter in usage.items()
-        }
+        return quantities
 
     async def seal_usage(
         self,
@@ -434,27 +446,33 @@ class ReducerService:
             for window in windows:
                 if window.meter_id != meter_id:
                     continue
-                cold = await repository.get_pending_totals(
-                    reducer,
-                    identities,
-                    start=window.start,
-                    end=min(window.end, previous_bucket_start),
-                )
-                hot_bucket_starts = [
-                    bucket_start
-                    for bucket_start in (previous_bucket_start, current_bucket_start)
-                    if window.start <= bucket_start < window.end
-                ]
-                hot = (
-                    await redis_store.get_bucket_totals(
-                        redis, reducer.id, function, hot_bucket_starts, identities
+                if function == AggregationFunction.unique:
+                    summary = UsageSummary(0, Decimal(0), None, None)
+                else:
+                    cold = await repository.get_pending_totals(
+                        reducer,
+                        identities,
+                        start=window.start,
+                        end=min(window.end, previous_bucket_start),
                     )
-                    if hot_bucket_starts
-                    else []
-                )
-                summary = merge_summaries(
-                    [UsageSummary(*totals) for totals in (cold, *hot)]
-                )
+                    hot_bucket_starts = [
+                        bucket_start
+                        for bucket_start in (
+                            previous_bucket_start,
+                            current_bucket_start,
+                        )
+                        if window.start <= bucket_start < window.end
+                    ]
+                    hot = (
+                        await redis_store.get_bucket_totals(
+                            redis, reducer.id, function, hot_bucket_starts, identities
+                        )
+                        if hot_bucket_starts
+                        else []
+                    )
+                    summary = merge_summaries(
+                        [UsageSummary(*totals) for totals in (cold, *hot)]
+                    )
                 window_usage.append(WindowUsage(window, summary))
             credit_reducer = credit_reducers.get(meter_id)
             credits = Decimal(0)
@@ -535,9 +553,14 @@ class ReducerService:
                 )
                 summary = merge_summaries([UsageSummary(*row[1:]) for row in billed])
                 span.set_attribute("billed_buckets", len(billed))
+                function = reducer.aggregation.func
                 span.set_attribute(
-                    "quantity",
-                    str(finalize_quantity(summary, reducer.aggregation.func)),
+                    "bucket_quantity",
+                    str(
+                        summary.count
+                        if function == AggregationFunction.unique
+                        else finalize_quantity(summary, function)
+                    ),
                 )
             usage.append(WindowUsage(window, summary))
             bucket_ids[window.meter_id].extend(row[0] for row in billed)
@@ -588,13 +611,7 @@ class ReducerService:
         events: Sequence[Event],
     ) -> int:
         """Returns the number of reducer buckets the events contributed to."""
-        reducers = [
-            reducer
-            for reducer in await cache.get_active_reducers(
-                session, redis, organization_id
-            )
-            if not isinstance(reducer.aggregation, UniqueAggregation)
-        ]
+        reducers = await cache.get_active_reducers(session, redis, organization_id)
         if not reducers:
             return 0
 
@@ -602,10 +619,12 @@ class ReducerService:
         current_bucket_start = get_reducer_bucket_start(now)
         oldest_active_bucket_start = current_bucket_start - REDUCER_BUCKET_SIZE
         contributions = _reduce_events_to_bucket_contributions(reducers, events)
+        # Unique reducers read distinct values from events rather than Redis rollups.
         contributions_to_active_buckets = {
             bucket_id: [value for _, value in values]
             for bucket_id, values in contributions.items()
             if bucket_id[1] >= oldest_active_bucket_start
+            and not isinstance(bucket_id[0].aggregation, UniqueAggregation)
         }
         if contributions_to_active_buckets:
             # Roll up active events into buckets in Redis
@@ -648,8 +667,6 @@ class ReducerService:
             for reducer in await reducer_repository.get_all_active_with_events(
                 (ReducerKind.usage,), bucket_start, bucket_end
             ):
-                if isinstance(reducer.aggregation, UniqueAggregation):
-                    continue
                 for (
                     customer_id,
                     external_customer_id,
@@ -795,6 +812,40 @@ class ReducerService:
     async def get_database_now(self, session: AsyncReadSession) -> datetime:
         return await ReducerBucketRepository.from_session(session).get_database_now()
 
+    async def resolve_bucket_counts[K](
+        self,
+        session: AsyncReadSession,
+        meter_id: UUID,
+        function: AggregationFunction,
+        windows: Sequence[tuple[K, Customer, datetime | None, datetime]]
+        | Mapping[K, Sequence[UUID]],
+        *,
+        bucket_ids: Sequence[UUID] | None = None,
+    ) -> dict[K, int] | None:
+        """The distinct count of each group of a unique meter, `None` for any other."""
+        if function != AggregationFunction.unique:
+            return None
+        if not windows:
+            return {}
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.usage
+        )
+        assert reducer is not None
+        repository = ReducerBucketRepository.from_session(session)
+        if isinstance(windows, Mapping):
+            return await repository.count_unique_values_in_buckets(
+                reducer, windows, bucket_size=REDUCER_BUCKET_SIZE
+            )
+        return await repository.count_unique_values_in_windows(
+            reducer,
+            windows,
+            bucket_size=REDUCER_BUCKET_SIZE,
+            bucket_ids=bucket_ids,
+            hot_since=get_reducer_bucket_start(utc_now()) - REDUCER_BUCKET_SIZE
+            if bucket_ids is None
+            else None,
+        )
+
     async def get_customer_meter_units(
         self,
         session: AsyncReadSession,
@@ -802,7 +853,9 @@ class ReducerService:
         customer_meters: Sequence[tuple[Customer, UUID]],
     ) -> list[tuple[Decimal | None, Decimal | None]]:
         """Each customer's consumed and credited units since the meter's latest
-        reset, in the order of `customer_meters`."""
+        reset, in the order of `customer_meters`. Unique meters return `None` for
+        consumed units so callers keep the cached/debounced value instead of
+        scanning events on every read, while still receiving live credited units."""
         return [
             (
                 None if usage is None else finalize_quantity(usage[1], usage[0]),
@@ -1242,9 +1295,7 @@ class ReducerService:
         reducers: dict[UUID, Reducer] = {}
         for meter_id in meter_ids:
             reducer = await repository.get_by_meter_and_kind(meter_id, kind)
-            if reducer is not None and not isinstance(
-                reducer.aggregation, UniqueAggregation
-            ):
+            if reducer is not None:
                 reducers[meter_id] = reducer
         return reducers
 
@@ -1640,6 +1691,8 @@ def _enqueue_outpost_event(
     customer_id: UUID | None,
     external_customer_id: str | None,
 ) -> None:
+    if isinstance(reducer.aggregation, UniqueAggregation):
+        return
     enqueue_outpost_event(
         reducer.organization_id,
         {
@@ -1695,10 +1748,19 @@ def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
     )
 
 
-def finalize_quantity(summary: UsageSummary, function: AggregationFunction) -> Decimal:
+def finalize_quantity(
+    summary: UsageSummary,
+    function: AggregationFunction,
+    *,
+    unique_count: int | None = None,
+) -> Decimal:
     match function:
         case AggregationFunction.cnt:
             return Decimal(summary.count)
+        case AggregationFunction.unique:
+            if unique_count is None:
+                raise ValueError("The unique count of the summary isn't resolved")
+            return Decimal(unique_count)
         case AggregationFunction.sum:
             return summary.total
         case AggregationFunction.avg:
@@ -1707,8 +1769,6 @@ def finalize_quantity(summary: UsageSummary, function: AggregationFunction) -> D
             return summary.minimum if summary.minimum is not None else Decimal(0)
         case AggregationFunction.max:
             return summary.maximum if summary.maximum is not None else Decimal(0)
-        case AggregationFunction.unique:
-            raise ValueError("Unique aggregations have no reducer buckets")
 
 
 def _reduce_events_to_bucket_contributions(

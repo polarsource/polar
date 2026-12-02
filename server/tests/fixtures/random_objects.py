@@ -1404,6 +1404,18 @@ async def create_trialing_subscription(
     )
 
 
+async def create_meter_cycle_product(
+    save_fixture: SaveFixture, meter: Meter, unit_amount: Decimal
+) -> Product:
+    return await create_product(
+        save_fixture,
+        organization=meter.organization,
+        recurring_interval=SubscriptionRecurringInterval.year,
+        meter_interval=SubscriptionRecurringInterval.month,
+        prices=[(meter, unit_amount, None, "usd")],
+    )
+
+
 async def create_active_subscription(
     save_fixture: SaveFixture,
     *,

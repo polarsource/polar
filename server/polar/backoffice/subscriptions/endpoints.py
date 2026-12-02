@@ -38,7 +38,12 @@ from polar.models.reducer import ReducerKind
 from polar.models.subscription import SubscriptionStatus
 from polar.order.repository import OrderRepository
 from polar.order.service import order as order_service
-from polar.postgres import AsyncSession, get_db_read_session, get_db_session
+from polar.postgres import (
+    AsyncReadSession,
+    AsyncSession,
+    get_db_read_session,
+    get_db_session,
+)
 from polar.product.guard import is_metered_price
 from polar.reducer.bucket_repository import (
     ReducerBucketRepository,
@@ -46,6 +51,7 @@ from polar.reducer.bucket_repository import (
 )
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import finalize_quantity, merge_summaries
+from polar.reducer.service import reducer as reducer_service
 from polar.reducer.types import UsageSummary
 from polar.subscription import sorting
 from polar.subscription.repository import SubscriptionRepository
@@ -184,7 +190,11 @@ def get_bucket_status(bucket: ReducerBucket) -> tuple[str, UUID | None]:
     return "Billed", bucket.order_id
 
 
-def get_quantity(buckets: Sequence[ReducerBucket], reducer: Reducer | None) -> Decimal:
+def get_quantity(
+    buckets: Sequence[ReducerBucket],
+    reducer: Reducer | None,
+    unique_counts: Mapping[tuple[UUID, ...], int] | None = None,
+) -> Decimal:
     if not buckets or reducer is None:
         return Decimal(0)
     return finalize_quantity(
@@ -195,10 +205,14 @@ def get_quantity(buckets: Sequence[ReducerBucket], reducer: Reducer | None) -> D
             ]
         ),
         reducer.aggregation.func,
+        unique_count=None
+        if unique_counts is None
+        else unique_counts[tuple(b.id for b in buckets)],
     )
 
 
-def get_interval_usage(
+async def get_interval_usage(
+    session: AsyncReadSession,
     interval: BillingInterval,
     usage_buckets: Sequence[ReducerBucket],
     credit_buckets: Sequence[ReducerBucket],
@@ -224,8 +238,24 @@ def get_interval_usage(
     price = interval.product_price
     charged = interval.usage_policy == UsagePolicy.charge
 
+    selected = {
+        tuple(b.id for b in usage): [b.id for b in usage]
+        for usage, _ in itertools.chain(rows.values(), totals.values())
+        if usage
+    }
+    counts = (
+        await reducer_service.resolve_bucket_counts(
+            session,
+            interval.meter_id,
+            usage_reducer.aggregation.func,
+            selected,
+        )
+        if usage_reducer
+        else None
+    )
+
     def get_total(status: str, order_id: UUID | None, pair: BucketPair) -> StatusTotal:
-        units = get_quantity(pair[0], usage_reducer)
+        units = get_quantity(pair[0], usage_reducer, counts)
         credited_units = get_quantity(pair[1], credit_reducer)
         amount = 0
         if charged and is_metered_price(price):
@@ -239,7 +269,7 @@ def get_interval_usage(
                 start,
                 end,
                 generation,
-                get_quantity(usage, usage_reducer),
+                get_quantity(usage, usage_reducer, counts),
                 get_quantity(credit, credit_reducer),
                 status,
                 order_id,
@@ -288,7 +318,8 @@ async def get_billing_intervals(
             meter.id, ReducerKind.credit
         )
         result[meter] = [
-            get_interval_usage(
+            await get_interval_usage(
+                session,
                 interval,
                 await get_buckets(usage_reducer, interval),
                 await get_buckets(credit_reducer, interval),

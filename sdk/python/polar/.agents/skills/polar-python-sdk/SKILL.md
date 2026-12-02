@@ -11,15 +11,7 @@ Use the generated, versioned Polar SDK without inventing methods or parameters.
 
 This skill covers the SDK itself: configuring the client and calling it correctly. It does not cover setting up Polar or designing a billing integration.
 
-For everything else, use the Polar skills in [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit). Install them with the Polar CLI (`curl -fsSL https://polar.sh/install.sh | bash`, then `polar agent setup`), or read them in that repository.
-
-| Need | Skill |
-| --- | --- |
-| A Polar organization, an access token or a first product | `setup-polar` |
-| Checkout, Customer Portal and webhook endpoints, and granting access | `polar-integration` |
-| Products, prices, benefits and meters in a config file | `polar-config` |
-| Testing against the sandbox | `polar-testing` |
-| Moving from another billing provider | `polar-migration` |
+For everything else, use the Polar skills in [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit). Install them with the Polar CLI (`curl -fsSL https://polar.sh/install.sh | bash`, then `polar agent setup`), or read them in that repository. They cover getting an organization and an access token, checkout, the Customer Portal, webhooks, granting access, testing and migrations. Their examples for checkout, portal and webhook endpoints are in TypeScript: follow the same flow and write the calls with this SDK.
 
 An agent can create the organization and get an access token without a human, who claims the organization afterwards. `setup-polar` explains how, so do not tell the user these can only be made in the dashboard.
 

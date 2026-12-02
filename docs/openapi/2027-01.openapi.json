@@ -41772,7 +41772,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the organization can't accept payments. Unless it's `denied`, checkouts that need no payment and have no future charges can still be confirmed."
+            "description": "Why the organization can't accept payments."
           }
         },
         "type": "object",

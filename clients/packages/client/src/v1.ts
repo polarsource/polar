@@ -16086,7 +16086,7 @@ export interface components {
        * @description Whether the organization can accept payments.
        */
       payment_ready: boolean
-      /** @description Why the organization can't accept payments. Unless it's `denied`, checkouts that need no payment and have no future charges can still be confirmed. */
+      /** @description Why the organization can't accept payments. */
       payment_unavailable_reason:
         | components['schemas']['OrganizationPaymentUnavailableReason']
         | null

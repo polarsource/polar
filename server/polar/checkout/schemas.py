@@ -803,13 +803,7 @@ class CheckoutOrganization(OrganizationPublicBase):
     payment_unavailable_reason: Annotated[
         OrganizationPaymentUnavailableReason | None,
         Version(starting_from=V2027_01),
-    ] = Field(
-        description=(
-            "Why the organization can't accept payments. "
-            "Unless it's `denied`, checkouts that need no payment and have "
-            "no future charges can still be confirmed."
-        )
-    )
+    ] = Field(description="Why the organization can't accept payments.")
 
 
 class CheckoutProduct(ProductVersionOutputMixin, ProductBase):

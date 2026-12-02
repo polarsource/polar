@@ -6,7 +6,7 @@ from typing import Annotated
 import typer
 
 from migration_drift import find_drift, roll_back
-from shared import SERVER_DIR, CommandGroup, console, run_command
+from shared import ROOT_DIR, SERVER_DIR, CommandGroup, console, local_redis_db, run_command
 
 
 def register(app: typer.Typer, prompt_setup: callable) -> None:
@@ -79,8 +79,11 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
         console.print("[green]✓[/green] Database reset")
 
         result = run_command(
-            ["docker", "compose", "exec", "redis", "redis-cli", "FLUSHALL"],
-            cwd=SERVER_DIR,
+            [
+                "docker", "compose", "exec", "-T", "redis",
+                "redis-cli", "-e", "-n", str(local_redis_db()), "FLUSHDB",
+            ],
+            cwd=ROOT_DIR,
             capture=True,
         )
         if result and result.returncode == 0:

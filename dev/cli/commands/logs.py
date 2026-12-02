@@ -10,7 +10,7 @@ from typing import Annotated
 import typer
 from rich.markup import escape
 
-from shared import SERVER_DIR, console
+from shared import ROOT_DIR, SERVER_DIR, console
 
 LOG_DIR = SERVER_DIR / ".logs"
 PROCESSES = ("api", "worker")
@@ -302,5 +302,5 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
             cmd.append(service)
 
         console.print(f"[dim]Showing logs{' for ' + service if service else ''}...[/dim]\n")
-        os.chdir(SERVER_DIR)
+        os.chdir(ROOT_DIR)
         os.execvp(cmd[0], cmd)

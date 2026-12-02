@@ -142,13 +142,13 @@ playground.py
 .test_durations
 server/tests/invoice/test_invoice*.pdf
 supervisord.pid
-server/.minio/
 
 # Email renderer
 server/emails/.npmrc
 
 # Docker dev environment
-dev/docker/.env.docker
+docker/.env.docker
+!docker/.env.docker.template
 
 # Tinybird
 server/.tinyb

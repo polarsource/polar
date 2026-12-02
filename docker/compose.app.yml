@@ -1,7 +1,4 @@
-# Per-instance Polar app stack (api, worker, web).
-# Infra (postgres, redis, minio, tinybird, prometheus, grafana) lives in a
-# separate, machine-wide stack defined in docker-compose.shared.yml.
-#
+# Per-worktree app containers, connected to the root infrastructure project.
 # Usage: dev docker up                # auto-starts shared infra if needed
 #        dev docker -i 2 up           # second isolated app stack
 #
@@ -10,7 +7,7 @@
 
 # Load environment variables from server/.env
 x-common-env-file: &common-env-file
-  - ../../server/.env
+  - ../server/.env
 
 x-common-backend-env: &common-backend-env
   POLAR_ENV: development
@@ -18,34 +15,34 @@ x-common-backend-env: &common-backend-env
   POLAR_TESTING: "0"
   POLAR_SQLALCHEMY_DEBUG: "0"
   POLAR_POSTHOG_DEBUG: "1"
-  # Database — connect to shared postgres on the polar-shared network.
+  # Database — connect to shared postgres on the infrastructure network.
   # Each instance uses a separate logical DB (auto-created by startup.sh).
   POLAR_POSTGRES_USER: ${POLAR_POSTGRES_USER:-polar}
   POLAR_POSTGRES_PWD: ${POLAR_POSTGRES_PWD:-polar}
   POLAR_POSTGRES_HOST: db
   POLAR_POSTGRES_PORT: "5432"
-  POLAR_POSTGRES_DATABASE: polar_dev_${POLAR_DOCKER_INSTANCE:-1}
+  POLAR_POSTGRES_DATABASE: &app-database ${APP_POSTGRES_DATABASE:?Use dev docker to configure the worktree}
   POLAR_POSTGRES_READ_USER: ${POLAR_POSTGRES_READ_USER:-polar_read}
   POLAR_POSTGRES_READ_PWD: ${POLAR_POSTGRES_READ_PWD:-polar}
   POLAR_POSTGRES_READ_HOST: db
   POLAR_POSTGRES_READ_PORT: "5432"
-  POLAR_POSTGRES_READ_DATABASE: polar_dev_${POLAR_DOCKER_INSTANCE:-1}
+  POLAR_POSTGRES_READ_DATABASE: *app-database
   # Redis — shared instance; each app instance picks its own DB index.
   POLAR_REDIS_HOST: redis
   POLAR_REDIS_PORT: "6379"
-  POLAR_REDIS_DB: ${POLAR_REDIS_DB:-0}
+  POLAR_REDIS_DB: ${APP_REDIS_DB:-1}
   # S3/MinIO — shared instance; each app instance gets its own bucket pair.
   # Server-side calls stay in-network (minio:9000); presigned URLs handed to
-  # the browser must point at the host-published port (localhost:9000).
+  # the browser must point at the host-published port.
   POLAR_S3_ENDPOINT_URL: http://minio:9000
-  POLAR_S3_PUBLIC_ENDPOINT_URL: http://localhost:9000
+  POLAR_S3_PUBLIC_ENDPOINT_URL: http://localhost:${MINIO_API_PORT:-9000}
   POLAR_AWS_ACCESS_KEY_ID: ${POLAR_AWS_ACCESS_KEY_ID:-polar-development}
   POLAR_AWS_SECRET_ACCESS_KEY: ${POLAR_AWS_SECRET_ACCESS_KEY:-polar123456789}
-  POLAR_S3_FILES_BUCKET_NAME: polar-s3-${POLAR_DOCKER_INSTANCE:-1}
-  POLAR_S3_FILES_PUBLIC_BUCKET_NAME: polar-s3-public-${POLAR_DOCKER_INSTANCE:-1}
-  POLAR_S3_CUSTOMER_INVOICES_BUCKET_NAME: polar-s3-${POLAR_DOCKER_INSTANCE:-1}
-  POLAR_S3_CUSTOMER_RECEIPTS_BUCKET_NAME: polar-s3-${POLAR_DOCKER_INSTANCE:-1}
-  POLAR_S3_PAYOUT_INVOICES_BUCKET_NAME: polar-s3-${POLAR_DOCKER_INSTANCE:-1}
+  POLAR_S3_FILES_BUCKET_NAME: &app-private-bucket ${APP_S3_FILES_BUCKET_NAME:?Use dev docker to configure the worktree}
+  POLAR_S3_FILES_PUBLIC_BUCKET_NAME: ${APP_S3_FILES_PUBLIC_BUCKET_NAME:?Use dev docker to configure the worktree}
+  POLAR_S3_CUSTOMER_INVOICES_BUCKET_NAME: *app-private-bucket
+  POLAR_S3_CUSTOMER_RECEIPTS_BUCKET_NAME: *app-private-bucket
+  POLAR_S3_PAYOUT_INVOICES_BUCKET_NAME: *app-private-bucket
   # CORS and allowed hosts — configured for Docker networking
   POLAR_CORS_ORIGINS: '["http://localhost:${WEB_PORT:-3000}", "http://127.0.0.1:${WEB_PORT:-3000}", "http://web:3000"]'
   POLAR_ALLOWED_HOSTS: '["localhost:${WEB_PORT:-3000}", "127.0.0.1:${WEB_PORT:-3000}"]'
@@ -72,16 +69,18 @@ x-common-backend-env: &common-backend-env
   POLAR_PROMETHEUS_REMOTE_WRITE_URL: ${POLAR_PROMETHEUS_REMOTE_WRITE_URL:-}
 
 x-api-volumes: &api-volumes
-  - ../../server:/app/server:cached
-  - ../../security.txt:/app/security.txt:ro
-  - ../../dev:/app/dev:cached
+  - ../server:/app/server:cached
+  - ../security.txt:/app/security.txt:ro
+  - ../dev:/app/dev:cached
+  - ./scripts:/app/docker/scripts:ro
   - server_uv_cache:/root/.cache/uv
   - api_venv:/app/server/.venv
   - pnpm_store:/root/.local/share/pnpm/store
 
 x-worker-volumes: &worker-volumes
-  - ../../server:/app/server:cached
-  - ../../dev:/app/dev:cached
+  - ../server:/app/server:cached
+  - ../dev:/app/dev:cached
+  - ./scripts:/app/docker/scripts:ro
   - server_uv_cache:/root/.cache/uv
   - worker_venv:/app/server/.venv
   - pnpm_store:/root/.local/share/pnpm/store
@@ -89,8 +88,9 @@ x-worker-volumes: &worker-volumes
 services:
   api:
     build:
-      context: ../..
-      dockerfile: dev/docker/Dockerfile.api.dev
+      context: ..
+      dockerfile: docker/Dockerfile.api.dev
+    entrypoint: ["/app/docker/scripts/startup.sh"]
     env_file: *common-env-file
     environment:
       <<: *common-backend-env
@@ -100,9 +100,9 @@ services:
     networks:
       # `default` is a per-project bridge so web→api stays scoped to this
       # instance (the `api` service name would otherwise collide with other
-      # instances' api containers also on polar-shared).
+      # instances' api containers also on infra).
       - default
-      - polar-shared
+      - infra
     # `start_period` is long because a cold first boot binds uvicorn only after
     # a serial chain: uv sync, the email-template build (pnpm install + tsdown +
     # pkg), DB/bucket bootstrap, migrations, and full seed load — routinely
@@ -119,15 +119,16 @@ services:
 
   worker:
     build:
-      context: ../..
-      dockerfile: dev/docker/Dockerfile.api.dev
+      context: ..
+      dockerfile: docker/Dockerfile.api.dev
+    entrypoint: ["/app/docker/scripts/startup.sh"]
     env_file: *common-env-file
     environment:
       <<: *common-backend-env
     volumes: *worker-volumes
     networks:
       - default
-      - polar-shared
+      - infra
     depends_on:
       api:
         condition: service_started
@@ -135,8 +136,10 @@ services:
 
   web:
     build:
-      context: ../..
-      dockerfile: dev/docker/Dockerfile.web.dev
+      context: ..
+      dockerfile: docker/Dockerfile.web.dev
+    entrypoint: ["/app/docker/scripts/startup-web.sh"]
+    command: ["dev"]
     env_file: *common-env-file
     environment:
       # Node memory limit to prevent OOM (keep well below container limit to leave room for native memory)
@@ -150,26 +153,24 @@ services:
       # must be set in server/.env (they're loaded via env_file)
       # POLAR_API_URL is for server-side requests (container-to-container)
       POLAR_API_URL: http://api:8000
-      # Browser-side MinIO uploads require a host-reachable MinIO. Shared infra
-      # publishes MinIO on host port 9000, and the API generates presigned URLs
-      # against POLAR_S3_PUBLIC_ENDPOINT_URL (http://localhost:9000), so direct
-      # browser uploads/downloads work.
+      # Browser-side MinIO uploads use the port published by root Compose.
       S3_PUBLIC_IMAGES_BUCKET_PROTOCOL: http
       S3_PUBLIC_IMAGES_BUCKET_HOSTNAME: localhost
-      S3_PUBLIC_IMAGES_BUCKET_PORT: "9000"
+      S3_PUBLIC_IMAGES_BUCKET_PORT: "${MINIO_API_PORT:-9000}"
       S3_PUBLIC_IMAGES_BUCKET_PATHNAME: "**"
-      S3_UPLOAD_ORIGINS: http://localhost:9000
+      S3_UPLOAD_ORIGINS: http://localhost:${MINIO_API_PORT:-9000}
     volumes:
-      - ../../clients:/app/clients:cached
-      - ../../sdk:/app/sdk:cached
-      - ../../dev:/app/dev:cached
+      - ../clients:/app/clients:cached
+      - ../sdk:/app/sdk:cached
+      - ../dev:/app/dev:cached
+      - ./scripts:/app/docker/scripts:ro
       - web_node_modules:/app/clients/node_modules
       - web_next_cache:/app/clients/apps/web/.next
     ports:
       - "${WEB_PORT:-3000}:3000"
     networks:
       # web only needs to reach the same-project api (SSR proxy); browser
-      # talks to all infra via host ports. Keeping it off polar-shared means
+      # talks to all infra via host ports. Keeping it off infra means
       # `http://api:8000` resolves unambiguously to THIS instance's api.
       - default
     depends_on:
@@ -191,8 +192,9 @@ services:
 
 networks:
   default:
-    name: polar-app-${POLAR_DOCKER_INSTANCE:-1}-default
-  polar-shared:
+    name: ${COMPOSE_PROJECT_NAME}-default
+  infra:
+    name: ${POLAR_INFRA_NETWORK:-polar_default}
     external: true
 
 volumes:

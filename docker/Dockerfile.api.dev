@@ -40,7 +40,3 @@ WORKDIR /app/server
 # This Dockerfile only sets up the environment
 
 EXPOSE 8000
-
-# Entrypoint script handles dependency installation, migrations, and service startup
-ENTRYPOINT ["/app/dev/docker/scripts/startup.sh"]
-CMD ["api"]

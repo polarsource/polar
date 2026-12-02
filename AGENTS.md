@@ -74,19 +74,22 @@ emitter), then regenerate. See `sdk/generator/AGENTS.md`.
 ./dev/setup-environment --setup-github-app --backend-external-url https://yourdomain.ngrok.dev
 ```
 
-**Backend** (http://127.0.0.1:8000) — from `server/`:
+**Backend** (http://127.0.0.1:8000) — start from the workspace root:
 ```bash
-../dev/setup-environment      # generates server/.env — must run BEFORE docker compose
-docker compose up -d          # PostgreSQL, Redis, Minio
+./dev/setup-environment       # generates the root .env, server/.env, and web .env.local
+docker compose up -d          # PostgreSQL, Redis, MinIO, Tinybird
+cd server
 uv sync                       # install deps
 uv run task api               # API server
 uv run task worker            # background worker (separate terminal)
 ```
 
-`docker-compose.yml` interpolates the Postgres credentials and MinIO bucket names from
-`server/.env`. Without that file they expand to empty strings and the `db` and `minio-setup`
-containers exit 1 — **while `docker compose up -d` still exits 0**. Verify with `docker ps -a`,
-not the exit code. (`dev up` gets this order right; only the manual sequence above used to not.)
+Run Compose from the workspace root so it reads the root `.env`. If you already have
+a `server/.env`, run `./dev/setup-environment` to move its service values into the
+root file. The project defaults to `polar`.
+The root Compose file includes `docker/compose.infra.yml` and requires Docker
+Compose 2.20.3 or later. `dev docker up` uses that infrastructure and starts
+per-worktree app containers from `docker/compose.app.yml`.
 
 **Frontend** (http://127.0.0.1:3000) — from `clients/`:
 ```bash
@@ -102,7 +105,7 @@ pnpm install && pnpm dev
 **Fresh worktrees** (`.claude/worktrees/`) don't carry `.env` or built artifacts. Before running
 tests in a new worktree, from the repo root:
 ```bash
-./dev/setup-environment       # generates server/.env and clients/apps/web/.env.local
+./dev/setup-environment       # generates the root .env, server/.env, and web .env.local
 uv run --directory server task emails   # builds server/emails/bin/react-email-pkg
 ```
 Without the email renderer, pytest fails at config load with an
@@ -256,7 +259,7 @@ On or after **2026-12-10**, recheck the [upstream disclosure](https://emudhra.we
 and the certificate stores shipped by our actual base images and runtimes.
 If upstream fixes cover every affected path, remove the manual mitigations consistently:
 the `sed` root exclusions and `trust extract` blocklists in Dockerfiles under `server/`,
-`dev/docker/` and `infra/`, the EC2 host mitigations in `terraform/modules/`
+`docker/` and `infra/`, the EC2 host mitigations in `terraform/modules/`
 (e.g. `ec2_tailscale/tailscale-init.sh.tftpl` and `planetscale_migration/user-data.sh`).
 Keep patched dependency versions and security minimums, including Stripe Python 14.4.2
 or later for the SDK's bundled roots.

@@ -13,7 +13,3 @@ WORKDIR /app/clients
 # This Dockerfile only sets up the environment
 
 EXPOSE 3000
-
-# Entrypoint script handles dependency installation and service startup
-ENTRYPOINT ["/app/dev/docker/scripts/startup-web.sh"]
-CMD ["dev"]

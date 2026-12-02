@@ -102,10 +102,14 @@ def _validate_email_renderer_binary_path(value: Path) -> Path:
 
 
 env = Environment(os.getenv("POLAR_ENV", Environment.development))
+env_file: str | tuple[Path, Path]
 if env == Environment.testing:
     env_file = ".env.testing"
 elif env == Environment.test:
     env_file = ".env.test"
+elif env == Environment.development:
+    server_dir = Path(__file__).resolve().parents[1]
+    env_file = (server_dir.parent / ".env", server_dir / ".env")
 else:
     env_file = ".env"
 file_extension = ".exe" if os.name == "nt" else ""

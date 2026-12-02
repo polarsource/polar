@@ -2,7 +2,7 @@
 SLO report generation service.
 
 Queries Prometheus for SLO metrics and calculates weekly report data.
-Reuses PromQL patterns from server/monitoring/grafana/dashboards/api-slo.json.
+Reuses PromQL patterns from docker/monitoring/grafana/dashboards/api-slo.json.
 """
 
 import re

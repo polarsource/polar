@@ -6,26 +6,26 @@ tags: architecture, services, infrastructure
 
 # Service Architecture Reference
 
-Two Docker projects: shared infra (`polar-shared`, one per machine) and a
-per-instance app stack (`polar-app-<N>`, one per worktree). Shared infra
-publishes **no host ports** — reach it with `dev docker exec <service> ...`.
+The root Compose project (`polar`) provides shared infrastructure with host
+ports. Each worktree runs its app containers in a `polar-app-<N>` project.
 
-## Infrastructure services (project `polar-shared`)
+## Infrastructure services (project `polar`)
 
 ### db (PostgreSQL 18.6)
-- Primary database. Reached at `db:5432` on the `polar-shared` network.
-- Credentials: `polar` / `polar`.
+- Primary database. Reached at `db:5432` on the infrastructure network.
+- Host port: 5432. Ports and credentials come from the root `.env`.
 - One logical database per instance: `polar_dev_<N>`.
 - Volume: `postgres18_data`. Health check: `pg_isready`.
 
 ### redis (Redis Alpine)
 - Cache and job-queue backend at `redis:6379`.
-- One DB index per instance (`<N>`); launched with `--databases 100`.
+- Host port: 6379. The host app uses DB 0 by default. Worktrees use index N,
+  with index 100 for instance 0.
 - Health check: `redis-cli ping`.
 
 ### minio (S3-compatible storage)
 - File storage at `minio:9000` (container) or `localhost:9000` (host).
-- Console at `localhost:9001` with credentials `polar-development` / `polar123456789`.
+- Console at `localhost:9001` with credentials from the root `.env`.
 - Per-instance buckets: `polar-s3-<N>`, `polar-s3-public-<N>`.
 - Volume: `minio_data`.
 
@@ -40,7 +40,7 @@ publishes **no host ports** — reach it with `dev docker exec <service> ...`.
 - Host port: `8000` (instance 0) or `8100+N`.
 - Healthcheck: `curl /healthz` (generous `start_period` covers first-boot sync +
   migrations + seed).
-- Startup: `uv sync`, build email templates, bootstrap DB/buckets, run
+- Startup: `uv sync`, build email templates, bootstrap the database, run
   migrations, load seed data on first run.
 
 ### worker (background jobs)
@@ -55,17 +55,16 @@ publishes **no host ports** — reach it with `dev docker exec <service> ...`.
 - Healthcheck via Node's built-in `fetch` (the image has no curl/wget).
 - Waits for api to be **healthy** before starting (it proxies SSR to api).
 
-## Optional monitoring (project `polar-shared`, `--monitoring`)
+## Optional monitoring (project `polar`, `--monitoring`)
 
-- **prometheus** — metrics, 1-day retention, at `prometheus:9090` (no host port).
-- **grafana** — dashboards at `grafana:3000` internally, login `polar` / `polar`
-  (no host port; port-forward if you need the UI).
+- **prometheus** — metrics with one-day retention, host port 9090.
+- **grafana** — dashboards on host port 3001, login `polar` / `polar`.
 
 ## Container dependencies
 
 ```
 minio-setup → minio (healthy)
-api         → db, redis, minio-setup
+api         → db, redis, MinIO buckets (provisioned by dev docker up)
 worker      → api (started)
 web         → api (healthy)
 grafana     → prometheus
@@ -85,6 +84,6 @@ grafana     → prometheus
 
 ## Networking
 
-App containers join a per-instance `default` bridge plus `polar-shared`. Infra
-is addressed by name (`db:5432`, `redis:6379`, `minio:9000`, `api:8000`). Web
-stays off `polar-shared` so `http://api:8000` resolves to *this* instance's api.
+API and worker join their per-instance bridge and the shared infrastructure
+network (`polar_default` by default). Web joins its per-instance bridge, where
+`http://api:8000` resolves to that worktree's API.

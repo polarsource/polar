@@ -24,7 +24,7 @@ dev docker exec redis redis-cli -n <N> dbsize
 ```
 
 `exec`/`shell` auto-route by service name: app services hit this instance's
-`polar-app-<N>` project, infra services hit `polar-shared`.
+`polar-app-<N>` project, infra services hit the root `polar` project.
 
 ## Useful in-container commands
 

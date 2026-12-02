@@ -15,6 +15,7 @@ import { apiUrl, withOrganization } from '@/services/api'
 import {
   type Clients,
   importCatalogHint,
+  pinnedApiVersion,
   transportErrors,
   unexpected,
 } from '@/services/billing-config/api'
@@ -346,6 +347,7 @@ const keep = (
       })
     }
     const config = yield* loader(fs)(path)
+    yield* pinnedApiVersion(config)
     yield* enableConfig(clients, organization)
     const drafted = yield* apply(clients)(config, organization)
     if (drafted.status !== 'applied') {

@@ -45,7 +45,7 @@ from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputType
 from polar.kit.schemas import IDSchema, Int32, Schema, SetSchemaReference
 from polar.kit.trial import TrialConfigurationInputMixin, TrialInterval
-from polar.kit.versioning import QuerySchema
+from polar.kit.versioning import APIVersion, QuerySchema, api_version_context
 from polar.kit.visibility import Visibility
 from polar.meter.aggregation import Aggregation
 from polar.meter.filter import Filter
@@ -816,8 +816,9 @@ class _WithoutModeOverride(GenerateJsonSchema):
 
 
 @cache
-def config_file_json_schema() -> dict[str, Any]:
-    schema = Config.model_json_schema(schema_generator=_WithoutModeOverride)
+def config_file_json_schema(version: APIVersion) -> dict[str, Any]:
+    with api_version_context(version):
+        schema = Config.model_json_schema(schema_generator=_WithoutModeOverride)
     properties = {
         name: value
         for name, value in schema["properties"].items()
@@ -832,7 +833,8 @@ def config_file_json_schema() -> dict[str, Any]:
                 "type": "string",
                 "description": (
                     "URL of this JSON Schema. Editors use it to autocomplete "
-                    "and check the file."
+                    "and check the file. The CLI sends its `version` as the "
+                    "`Polar-Version` header."
                 ),
             },
             **properties,

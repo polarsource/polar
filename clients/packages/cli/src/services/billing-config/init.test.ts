@@ -384,6 +384,19 @@ describe('init', () => {
     expect(api.urls()).toEqual([exportUrl])
   })
 
+  test('does not enable config when the kept file asks for a malformed API version', async () => {
+    await writeFile(
+      join(directory, 'polar.json'),
+      JSON.stringify({
+        $schema: `${CONFIG_SCHEMA_URL.split('?')[0]}?version=latest`,
+      }),
+    )
+
+    await failure(run())
+
+    expect(api.urls()).toEqual([exportUrl])
+  })
+
   test('says config is on when the draft rejects the kept file', async () => {
     await writeFile(join(directory, 'polar.json'), PRO)
     api.routes[`POST ${draftUrl}`] = () =>

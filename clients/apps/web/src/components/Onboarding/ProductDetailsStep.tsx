@@ -1,5 +1,6 @@
 'use client'
 
+import * as Sentry from '@sentry/nextjs'
 import { useCreateOrganization } from '@/hooks/queries'
 import { AupVerdict, useAupValidation } from '@/hooks/useAupValidation'
 import { schemas } from '@polar-sh/client'
@@ -16,12 +17,14 @@ import {
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
 import { useOnboardingV2Tracking } from '@/hooks/onboardingV2'
+import { setOnboardingLaunched } from '@/utils/cookies'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch, useFormState } from 'react-hook-form'
 import { ChipSelect } from '@/components/Form/ChipSelect'
 import { PRICING_MODELS, SELLING_CATEGORIES } from '@/utils/productCategories'
 import { AUPBlocker } from './AUPBlocker'
+import { LaunchSequence } from './LaunchSequence'
 import { useOnboardingData } from './OnboardingContext'
 import { OnboardingShell } from './OnboardingShell'
 
@@ -46,17 +49,44 @@ interface FormSchema {
 }
 
 const MIN_LENGTH = 30
+
+const LAUNCH_STATUSES = [
+  'Initializing organization',
+  'Configuring payments',
+  'Preparing your dashboard',
+  'Ready',
+]
 const MAX_LENGTH = 3000
 
 export function ProductDetailsStep() {
   const router = useRouter()
-  const { data, updateData, setApiLoading, showApiResponse } =
+  const { data, updateData, clearData, setApiLoading, showApiResponse } =
     useOnboardingData()
-  const { trackStepViewed, trackStepCompleted } = useOnboardingV2Tracking()
+  const { trackStepViewed, trackStepCompleted, trackCompleted } =
+    useOnboardingV2Tracking()
   const createOrganization = useCreateOrganization()
   const [loading, setLoading] = useState<
     'submitting' | 'submitting-anyway' | null
   >(null)
+  // Starts with the request to create the organization, and plays on once
+  // it's made.
+  const [launch, setLaunch] = useState<
+    'idle' | 'creating' | 'created' | 'ending'
+  >('idle')
+  // The organization made, and the dashboard it lands on.
+  const [created, setCreated] = useState<{ id: string; slug: string } | null>(
+    null,
+  )
+  // The launch is over: the dashboard, loaded while it played, takes over.
+  // The panel holds the window until it does, and the dashboard fades in.
+  const handOff = () => {
+    if (!created || launch === 'ending') return
+    trackCompleted(created.id)
+    setOnboardingLaunched()
+    setLaunch('ending')
+    router.push(`/dashboard/${created.slug}`)
+    clearData()
+  }
   trackStepViewed('product')
   const aup = useAupValidation()
 
@@ -192,8 +222,30 @@ export function ProductDetailsStep() {
       ...(verdict && { aup_verdict: verdict }),
     })
     await showApiResponse(201, 'Created')
-    router.push('/onboarding/complete')
+    setCreated({ id: organization.id, slug: organization.slug })
+    router.prefetch(`/dashboard/${organization.slug}`)
+    setLaunch('created')
     return true
+  }
+
+  // Launches as the organization is requested; any failure, a request that
+  // never got through included, brings the form back with what went wrong.
+  const launchOrg = async (
+    formData: FormSchema,
+    verdict: AupVerdict | null,
+  ) => {
+    setLaunch('creating')
+    const success = await submitOrg(formData, verdict).catch((error) => {
+      Sentry.captureException(error)
+      form.setError('root', {
+        message: 'Something went wrong, please try again.',
+      })
+      return false
+    })
+    if (!success) {
+      setLoading(null)
+      setLaunch('idle')
+    }
   }
 
   const onSubmit = async (formData: FormSchema) => {
@@ -213,19 +265,12 @@ export function ProductDetailsStep() {
     if (result.verdict === 'DENY' || result.verdict === 'CLARIFY') return
 
     setLoading('submitting')
-    const success = await submitOrg(formData, result.verdict)
-    if (!success) {
-      setLoading(null)
-    }
+    await launchOrg(formData, result.verdict)
   }
 
   const onContinueAnyway = async () => {
     setLoading('submitting-anyway')
-    const formData = form.getValues()
-    const success = await submitOrg(formData, aup.verdict)
-    if (!success) {
-      setLoading(null)
-    }
+    await launchOrg(form.getValues(), aup.verdict)
   }
 
   const charCount = productDescription?.length ?? 0
@@ -247,6 +292,16 @@ export function ProductDetailsStep() {
         title="Product Details"
         subtitle="Help us understand what you're building so we can tailor your experience."
         step="product"
+        launchEnding={launch === 'ending'}
+        launch={
+          launch === 'idle' ? undefined : (
+            <LaunchSequence
+              statuses={LAUNCH_STATUSES}
+              ready={launch === 'created' || launch === 'ending'}
+              onDone={handOff}
+            />
+          )
+        }
         actions={
           <Box alignItems="center" justifyContent="end" flexWrap="wrap" gap="s">
             <Box alignSelf="end">

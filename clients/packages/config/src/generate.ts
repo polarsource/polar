@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { validateConfig } from './schema/config'
+import { type PolarConfig, validateConfig } from './schema/config'
 import type { BenefitConfig } from './schema/benefit'
 import type { CustomFieldConfig } from './schema/customField'
 import type { Metadata } from './schema/metadata'
@@ -550,27 +550,44 @@ const renderEntries = <Resource extends { readonly external_id: string }>(
   render: (resource: Resource, helpers: Set<string>) => string,
 ): string[] => {
   const helpers = new Set<string>()
-  const useEntries = !keepsOrder(
-    resources.map((resource) => resource.external_id),
+  const lines = resources.map(
+    (resource) =>
+      `    ${key(resource.external_id)}: ${render(resource, helpers).replaceAll('\n', '\n      ')},`,
   )
-  const lines = resources.map((resource) => {
-    const expression = render(resource, helpers).replaceAll('\n', '\n      ')
-    return useEntries
-      ? `    [${literal(resource.external_id)}, ${expression}],`
-      : `    ${key(resource.external_id)}: ${expression},`
-  })
   const parameters =
     helpers.size === 0 ? '()' : `({ ${[...helpers].join(', ')} })`
   if (lines.length === 0) return [`  ${property}: ${parameters} => ({}),`]
-  return [
-    `  ${property}: ${parameters} => (${useEntries ? '[' : '{'}`,
-    ...lines,
-    `  ${useEntries ? ']' : '}'}),`,
-  ]
+  return [`  ${property}: ${parameters} => ({`, ...lines, `  }),`]
 }
+
+const duplicateKey = (config: PolarConfig) =>
+  [
+    ['meters', config.meters.map(({ external_id }) => external_id)] as const,
+    ['customFields', config.custom_fields?.map(({ slug }) => slug)] as const,
+    [
+      'benefits',
+      config.benefits?.map(({ external_id }) => external_id),
+    ] as const,
+    [
+      'products',
+      config.products?.map(({ external_id }) => external_id),
+    ] as const,
+  ].flatMap(([section, keys = []]) =>
+    keys.flatMap((name, index) =>
+      keys.indexOf(name) === index ? [] : [{ section, name }],
+    ),
+  )[0]
 
 export const generateConfig = Effect.fnUntraced(function* (input: unknown) {
   const config = yield* validateConfig(input)
+  const duplicate = duplicateKey(config)
+  if (duplicate !== undefined) {
+    return yield* Effect.fail(
+      new Error(
+        `Cannot write ${duplicate.section} with the duplicate key "${duplicate.name}".`,
+      ),
+    )
+  }
   const imports = new Set(['defineConfig'])
   const meters = renderEntries('meters', config.meters, (meter, helpers) => {
     helpers.add('meter')

@@ -142,29 +142,14 @@ export const update = Command.make('update', {
           }),
         'columns',
       ),
-    render: ({ latest, updated, agents }: Outcome) => {
-      const refreshed = agents
-        .filter((step) => step.outcome === 'updated')
-        .map((step) => step.name)
-      return [
-        ...section(
-          'Summary',
-          [
-            updated
-              ? `Updated the Polar CLI to ${latest}`
-              : 'The Polar CLI is up to date',
-            ...(refreshed.length > 0
-              ? [
-                  `Updated ${refreshed.join(', ')}`,
-                  'Restart your agent so it loads the update',
-                ]
-              : []),
-          ]
-            .map((line) => `${ui.INDENT}${line}`)
-            .join('\n'),
-        ),
-        ui.blank,
-      ]
-    },
+    render: ({ agents }: Outcome) => [
+      ...(agents.some((step) => step.outcome === 'updated')
+        ? section(
+            'Next',
+            `${ui.INDENT}Restart your agent so it loads the update`,
+          )
+        : []),
+      ui.blank,
+    ],
   }),
 )

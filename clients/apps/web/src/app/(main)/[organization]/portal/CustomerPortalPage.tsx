@@ -1,3 +1,4 @@
+import { TranslationsProvider } from '@/components/i18n/TranslationsProvider'
 import { getServerSideAPI } from '@/utils/client/serverside'
 import { getBrowserLocale } from '@/utils/i18n'
 import { schemas } from '@polar-sh/client'
@@ -5,6 +6,7 @@ import {
   type AcceptedLocale,
   DEFAULT_LOCALE,
   isAcceptedLocale,
+  loadTranslations,
 } from '@polar-sh/i18n'
 import { headers } from 'next/headers'
 import { Navigation } from './Navigation'
@@ -58,18 +60,22 @@ export async function CustomerPortalPage({
     }
   }
 
+  const messages = await loadTranslations(locale)
+
   return (
-    <PortalShell
-      organization={organization}
-      sidebar={
-        <Navigation
-          organization={organization}
-          locale={locale}
-          localizationEnabled={localizationEnabled}
-        />
-      }
-    >
-      {children}
-    </PortalShell>
+    <TranslationsProvider locale={locale} messages={messages}>
+      <PortalShell
+        organization={organization}
+        sidebar={
+          <Navigation
+            organization={organization}
+            locale={locale}
+            localizationEnabled={localizationEnabled}
+          />
+        }
+      >
+        {children}
+      </PortalShell>
+    </TranslationsProvider>
   )
 }

@@ -61,14 +61,14 @@ git commit -m "Generate ${isoAlpha2}"
 
 ## Step 5: Wire the locale into the i18n entrypoint
 
-Edit `clients/packages/i18n/src/index.ts`:
+Edit `clients/packages/i18n/src/index.ts` and add the locale to the `localeLoaders` object. Use the bare key when it's a valid identifier or a quoted key when it's hyphenated:
 
-1. Add an import near the other locale imports:
-   ```ts
-   import ${importName} from './locales/${isoAlpha2}'
-   ```
-   For plain alpha-2 codes use the code itself (`import ko from './locales/ko'`). For hyphenated codes drop the dash and camelCase it to keep a valid identifier (`import ptPT from './locales/pt-PT'`).
-2. Add the locale to the `translations` `LocalesRecord` object. Use the bare key when it's a valid identifier (`ko,`) or a quoted key when it's hyphenated (`'pt-PT': ptPT,`).
+```ts
+ko: () => import('./locales/ko'),
+'pt-PT': () => import('./locales/pt-PT'),
+```
+
+Non-English locales are loaded on demand, so don't add a static import. Each loader becomes its own chunk in the package build.
 
 Commit:
 

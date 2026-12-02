@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createTranslator } from './index'
+import { createTranslator, loadTranslations } from './index'
+
+await Promise.all(
+  (['pl', 'fr', 'pt', 'de'] as const).map((locale) => loadTranslations(locale)),
+)
 
 describe('createTranslator plurals', () => {
   describe('Polish (one / few / many)', () => {

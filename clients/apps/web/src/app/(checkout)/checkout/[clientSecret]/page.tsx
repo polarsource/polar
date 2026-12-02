@@ -1,3 +1,4 @@
+import { TranslationsProvider } from '@/components/i18n/TranslationsProvider'
 import { getPublicServerURL, getServerURL } from '@/utils/api'
 import { getSSRHeaders } from '@/utils/client'
 import { resolveLocale } from '@/utils/i18n'
@@ -11,6 +12,7 @@ import {
   createClient,
   unwrap,
 } from '@polar-sh/client'
+import { loadTranslations } from '@polar-sh/i18n'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import CheckoutPage from './CheckoutPage'
@@ -84,16 +86,19 @@ export default async function Page(props: {
   }
 
   const locale = await resolveLocale(_locale, checkout.locale)
+  const messages = await loadTranslations(locale)
 
   return (
-    <CheckoutProvider
-      clientSecret={checkout.client_secret}
-      initialCheckout={checkout}
-      serverURL={getPublicServerURL()}
-    >
-      <CheckoutFormProvider locale={locale}>
-        <CheckoutPage theme={theme} embed={embed} locale={locale} />
-      </CheckoutFormProvider>
-    </CheckoutProvider>
+    <TranslationsProvider locale={locale} messages={messages}>
+      <CheckoutProvider
+        clientSecret={checkout.client_secret}
+        initialCheckout={checkout}
+        serverURL={getPublicServerURL()}
+      >
+        <CheckoutFormProvider locale={locale}>
+          <CheckoutPage theme={theme} embed={embed} locale={locale} />
+        </CheckoutFormProvider>
+      </CheckoutProvider>
+    </TranslationsProvider>
   )
 }

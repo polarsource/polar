@@ -1,7 +1,8 @@
 import { CheckoutConfirmation } from '@/components/Checkout/CheckoutConfirmation'
 import CheckoutLayout from '@/components/Checkout/CheckoutLayout'
+import { TranslationsProvider } from '@/components/i18n/TranslationsProvider'
 import { getServerURL } from '@/utils/api'
-import { getLocaleDirection } from '@polar-sh/i18n'
+import { getLocaleDirection, loadTranslations } from '@polar-sh/i18n'
 import { getSSRHeaders } from '@/utils/client'
 import { resolveLocale } from '@/utils/i18n'
 import {
@@ -73,21 +74,24 @@ export default async function Page(props: {
   }
 
   const locale = await resolveLocale(_locale, checkout.locale)
+  const messages = await loadTranslations(locale)
 
   return (
-    <CheckoutLayout
-      checkout={checkout}
-      embed={embed === 'true'}
-      theme={theme}
-      dir={getLocaleDirection(locale)}
-    >
-      <CheckoutConfirmation
+    <TranslationsProvider locale={locale} messages={messages}>
+      <CheckoutLayout
         checkout={checkout}
         embed={embed === 'true'}
         theme={theme}
-        locale={locale}
-        customerSessionToken={customer_session_token}
-      />
-    </CheckoutLayout>
+        dir={getLocaleDirection(locale)}
+      >
+        <CheckoutConfirmation
+          checkout={checkout}
+          embed={embed === 'true'}
+          theme={theme}
+          locale={locale}
+          customerSessionToken={customer_session_token}
+        />
+      </CheckoutLayout>
+    </TranslationsProvider>
   )
 }

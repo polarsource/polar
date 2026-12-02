@@ -1,4 +1,12 @@
-import { useMemo } from 'react'
+import {
+  createContext,
+  createElement,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 
 export {
   DEFAULT_LOCALE,
@@ -41,43 +49,32 @@ export function isSupportedLocale(locale: string): locale is SupportedLocale {
   return SUPPORTED_LOCALES.includes(locale as SupportedLocale)
 }
 
-import de from './locales/de'
-import en from './locales/en'
-import es from './locales/es'
-import fr from './locales/fr'
-import hu from './locales/hu'
-import it from './locales/it'
-import nl from './locales/nl'
-import pt from './locales/pt'
-import ptPT from './locales/pt-PT'
-import sv from './locales/sv'
-import ko from './locales/ko'
-import ja from './locales/ja'
-import tr from './locales/tr'
-import pl from './locales/pl'
-import zhTW from './locales/zh-TW'
+import enMessages from './locales/en'
 
-type LocalesRecord = { en: LocaleShape<Translations> } & Record<
-  Exclude<SupportedLocale, 'en'>,
-  DeepPartialLocale<LocaleShape<Translations>>
->
+const en: Translations = enMessages satisfies LocaleShape<Translations>
 
-const translations: LocalesRecord = {
-  en,
-  nl,
-  sv,
-  fr,
-  es,
-  de,
-  hu,
-  it,
-  pt,
-  'pt-PT': ptPT,
-  ko,
-  ja,
-  tr,
-  pl,
-  'zh-TW': zhTW,
+export type LocaleMessages = DeepPartialLocale<LocaleShape<Translations>>
+
+type LocaleLoader = () => Promise<{ default: LocaleMessages }>
+
+const localeLoaders: Record<
+  Exclude<SupportedLocale, typeof DEFAULT_LOCALE>,
+  LocaleLoader
+> = {
+  nl: () => import('./locales/nl'),
+  sv: () => import('./locales/sv'),
+  fr: () => import('./locales/fr'),
+  es: () => import('./locales/es'),
+  de: () => import('./locales/de'),
+  hu: () => import('./locales/hu'),
+  it: () => import('./locales/it'),
+  pt: () => import('./locales/pt'),
+  'pt-PT': () => import('./locales/pt-PT'),
+  ko: () => import('./locales/ko'),
+  ja: () => import('./locales/ja'),
+  tr: () => import('./locales/tr'),
+  pl: () => import('./locales/pl'),
+  'zh-TW': () => import('./locales/zh-TW'),
 }
 
 const isAtomicLeaf = (v: unknown): boolean => {
@@ -104,17 +101,43 @@ const deepMerge = (base: unknown, override: unknown): unknown => {
 }
 
 const mergedCache = new Map<SupportedLocale, Translations>()
+const pendingLoads = new Map<SupportedLocale, Promise<LocaleMessages | null>>()
+
+const mergeTranslations = (
+  locale: SupportedLocale,
+  messages: LocaleMessages | null,
+): Translations => {
+  if (locale === DEFAULT_LOCALE || !messages) return en
+  const cached = mergedCache.get(locale)
+  if (cached) return cached
+  const merged = deepMerge(en, messages) as Translations
+  mergedCache.set(locale, merged)
+  return merged
+}
+
+export function loadTranslations(
+  locale: AcceptedLocale,
+): Promise<LocaleMessages | null> {
+  const translationLocale = getTranslationLocale(locale)
+  if (translationLocale === DEFAULT_LOCALE) return Promise.resolve(null)
+  let pending = pendingLoads.get(translationLocale)
+  if (!pending) {
+    pending = localeLoaders[translationLocale]().then(
+      ({ default: messages }) => {
+        mergeTranslations(translationLocale, messages)
+        return messages
+      },
+    )
+    pending.catch(() => pendingLoads.delete(translationLocale))
+    pendingLoads.set(translationLocale, pending)
+  }
+  return pending
+}
 
 export function getTranslations(
   locale: AcceptedLocale = DEFAULT_LOCALE,
 ): Translations {
-  const translationLocale = getTranslationLocale(locale)
-  if (translationLocale === DEFAULT_LOCALE) return en
-  const cached = mergedCache.get(translationLocale)
-  if (cached) return cached
-  const merged = deepMerge(en, translations[translationLocale]) as Translations
-  mergedCache.set(translationLocale, merged)
-  return merged
+  return mergedCache.get(getTranslationLocale(locale)) ?? en
 }
 
 const pluralRulesCache = new Map<SupportedLocale, Intl.PluralRules>()
@@ -140,9 +163,11 @@ const selectPluralTemplate = (
   )
 }
 
-export const createTranslator = (locale: AcceptedLocale): TranslateFn => {
+export const createTranslator = (
+  locale: AcceptedLocale,
+  translations: Translations = getTranslations(locale),
+): TranslateFn => {
   const translationLocale = getTranslationLocale(locale)
-  const translations = getTranslations(translationLocale)
 
   return ((key: string, interpolations?: Record<string, unknown>) => {
     const value = key
@@ -198,6 +223,58 @@ export const createTranslator = (locale: AcceptedLocale): TranslateFn => {
   }) as TranslateFn
 }
 
+type TranslationsContextValue = {
+  locale: SupportedLocale
+  translations: Translations
+}
+
+const TranslationsContext = createContext<TranslationsContextValue | null>(null)
+
+export const TranslationsProvider = ({
+  locale,
+  messages,
+  children,
+}: {
+  locale: AcceptedLocale
+  messages: LocaleMessages | null
+  children?: ReactNode
+}) => {
+  const value = useMemo(() => {
+    const translationLocale = getTranslationLocale(locale)
+    return {
+      locale: translationLocale,
+      translations: mergeTranslations(translationLocale, messages),
+    }
+  }, [locale, messages])
+  return createElement(TranslationsContext.Provider, { value }, children)
+}
+
 export const useTranslations = (locale: AcceptedLocale): TranslateFn => {
-  return useMemo(() => createTranslator(locale), [locale])
+  const translationLocale = getTranslationLocale(locale)
+  const provided = useContext(TranslationsContext)
+  const [, setLoadedLocale] = useState<SupportedLocale | null>(null)
+
+  const translations =
+    provided?.locale === translationLocale
+      ? provided.translations
+      : translationLocale === DEFAULT_LOCALE
+        ? en
+        : mergedCache.get(translationLocale)
+
+  useEffect(() => {
+    if (translations) return
+    let cancelled = false
+    loadTranslations(translationLocale).then(
+      () => !cancelled && setLoadedLocale(translationLocale),
+      () => {},
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [translationLocale, translations])
+
+  return useMemo(
+    () => createTranslator(translationLocale, translations ?? en),
+    [translationLocale, translations],
+  )
 }

@@ -11,7 +11,9 @@ vi.mock('./config', async (importOriginal) => {
 import {
   getLocaleDirection,
   getTranslationLocale,
+  getTranslations,
   isAcceptedLocale,
+  loadTranslations,
   SUPPORTED_LOCALES,
 } from './index'
 
@@ -65,4 +67,25 @@ describe('getLocaleDirection', () => {
       expect(getLocaleDirection(locale)).toBe('ltr')
     },
   )
+})
+
+describe('loadTranslations', () => {
+  it('keeps English bundled without a load', () => {
+    expect(getTranslations('en').checkout.footer.poweredBy).toBe('Powered by')
+  })
+
+  it('falls back to English until a locale is loaded', async () => {
+    expect(getTranslations('sv-SE').checkout.footer.poweredBy).toBe(
+      'Powered by',
+    )
+    const messages = await loadTranslations('sv-SE')
+    expect(messages?.checkout?.footer?.poweredBy).toBeDefined()
+    expect(getTranslations('sv-SE').checkout.footer.poweredBy).toBe(
+      messages?.checkout?.footer?.poweredBy,
+    )
+  })
+
+  it('returns no messages for English', async () => {
+    expect(await loadTranslations('en-GB')).toBeNull()
+  })
 })

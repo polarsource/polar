@@ -1,9 +1,11 @@
+import { TranslationsProvider } from '@/components/i18n/TranslationsProvider'
 import { getPublicServerURL } from '@/utils/api'
 import { getServerSideAPI } from '@/utils/client/serverside'
 import { POLAR_EMBED_ORIGIN_HEADER } from '@/utils/embed'
 import {
   DEFAULT_LOCALE,
   isAcceptedLocale,
+  loadTranslations,
   type AcceptedLocale,
 } from '@polar-sh/i18n'
 import { unwrap, UnauthorizedResponseError } from '@polar-sh/client'
@@ -49,6 +51,24 @@ const resolveEmbedReturnUrl = (
 export default async function Page(props: {
   searchParams: Promise<SearchParams>
 }) {
+  const searchParams = await props.searchParams
+  const locale = resolveLocale(searchParams.locale)
+  const messages = await loadTranslations(locale)
+
+  return (
+    <TranslationsProvider locale={locale} messages={messages}>
+      <PaymentMethodPage searchParams={searchParams} locale={locale} />
+    </TranslationsProvider>
+  )
+}
+
+async function PaymentMethodPage({
+  searchParams,
+  locale,
+}: {
+  searchParams: SearchParams
+  locale: AcceptedLocale
+}) {
   const {
     session_token: sessionToken,
     embed_origin,
@@ -56,12 +76,9 @@ export default async function Page(props: {
     theme,
     mode,
     set_default,
-    locale: localeParam,
     redirect_status,
     polar_setup_intent,
-  } = await props.searchParams
-
-  const locale = resolveLocale(localeParam)
+  } = searchParams
 
   if (!sessionToken || !embed_origin) {
     return <EmbedError code="invalid_request" locale={locale} theme={theme} />

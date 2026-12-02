@@ -24,6 +24,7 @@ from polar.meter.service import meter as meter_service
 from polar.models import BillingEntry, Event, Meter, OrderItem, Product, Subscription
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.event import EventSource
+from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.guard import (
     MeteredPrice,
@@ -32,6 +33,12 @@ from polar.product.guard import (
     is_unit_price,
 )
 from polar.product.repository import ProductPriceRepository, ProductRepository
+from polar.reducer.bucket_repository import (
+    ReducerBucketRepository,
+    get_customer_identities,
+)
+from polar.reducer.repository import ReducerRepository
+from polar.reducer.service import REDUCER_BUCKET_SIZE
 from polar.reducer.service import reducer as reducer_service
 
 from .comparison import Comparison, Quantities, compare
@@ -340,13 +347,27 @@ class BillingEntryService:
     ) -> dict[uuid.UUID, dict[uuid.UUID, Decimal]]:
         """The sums and counts legacy billing left pending before `before`, by
         meter and by price, oldest price first: their billing entries were created
-        after the order that marked their buckets as billed. Only counts entries
-        created by `cutoff`."""
+        after the order that marked their buckets as billed. Usage in a bucket no
+        order billed is the reducer's to bill. Only counts entries created by
+        `cutoff`."""
         repository = BillingEntryRepository.from_session(session)
         event_repository = EventRepository.from_session(session)
         price_repository = ProductPriceRepository.from_session(session)
+        reducer_repository = ReducerRepository.from_session(session)
+        bucket_repository = ReducerBucketRepository.from_session(session)
+        identities = get_customer_identities(subscription.customer)
         legacy_usage: dict[uuid.UUID, dict[uuid.UUID, Decimal]] = {}
         for meter_id in usage:
+            reducer = await reducer_repository.get_by_meter_and_kind(
+                meter_id, ReducerKind.usage
+            )
+            assert reducer is not None
+            # The buckets this order bills are sealed but not marked yet.
+            billed_by_other_order = (
+                bucket_repository.get_event_billed_by_other_order_clause(
+                    reducer, None, identities, bucket_size=REDUCER_BUCKET_SIZE
+                )
+            )
             legacy_units: dict[uuid.UUID, Decimal] = {}
             for price_id in await repository.get_pending_metered_price_ids(
                 subscription.id, meter_id, before=before
@@ -368,6 +389,7 @@ class BillingEntryService:
                                 BillingEntry.product_price_id == price_id,
                                 BillingEntry.start_timestamp < before,
                                 BillingEntry.created_at <= cutoff,
+                                billed_by_other_order,
                             ),
                         )
                     )

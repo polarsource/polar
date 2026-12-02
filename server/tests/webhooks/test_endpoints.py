@@ -9,8 +9,13 @@ from polar.models import User
 from polar.models.organization import Organization
 from polar.models.user_organization import UserOrganization
 from polar.models.webhook_delivery import WebhookDelivery
-from polar.models.webhook_endpoint import WebhookEndpoint, WebhookFormat
-from polar.version import V2026_04, V2026_10, V2027_01
+from polar.models.webhook_endpoint import (
+    WebhookEndpoint,
+    WebhookEventType,
+    WebhookFormat,
+)
+from polar.models.webhook_event import WebhookEvent
+from polar.version import CURRENT_API_VERSION, V2026_04, V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import webhook_endpoint_secret
@@ -97,6 +102,18 @@ class TestListWebhookEndpoints:
         assert response.json()["items"] == []
 
     @pytest.mark.auth
+    async def test_excludes_agent_callback_endpoints(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        webhook_endpoint_agent_callback: WebhookEndpoint,
+    ) -> None:
+        response = await client.get("/v1/webhooks/endpoints")
+
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+
+    @pytest.mark.auth
     @pytest.mark.api_version(V2027_01)
     async def test_format_filter(
         self,
@@ -168,6 +185,20 @@ class TestCreateWebhookEndpoint:
     )
     async def test_mcp_format(self, client: AsyncClient) -> None:
         params = {"url": "https://example.com/hook", "format": "mcp", "events": []}
+        response = await client.post("/v1/webhooks/endpoints", json=params)
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="organization", scopes={Scope.webhooks_write})
+    )
+    async def test_agent_callback_event(self, client: AsyncClient) -> None:
+        hidden = WebhookEventType("subscription.shared_payment_token_required")
+        params = {
+            "url": "https://example.com/hook",
+            "format": "raw",
+            "events": [hidden],
+        }
         response = await client.post("/v1/webhooks/endpoints", json=params)
 
         assert response.status_code == 422
@@ -416,6 +447,21 @@ class TestDeleteWebhookEndpoint:
 
         assert response.status_code == 204
 
+    @pytest.mark.auth(
+        AuthSubjectFixture(scopes={Scope.webhooks_write}),
+    )
+    async def test_agent_callback_endpoint(
+        self,
+        client: AsyncClient,
+        webhook_endpoint_agent_callback: WebhookEndpoint,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.delete(
+            f"/v1/webhooks/endpoints/{webhook_endpoint_agent_callback.id}"
+        )
+
+        assert response.status_code == 404
+
     @pytest.mark.auth(AuthSubjectFixture(subject="organization", scopes=set()))
     async def test_organization_missing_scope(
         self, client: AsyncClient, webhook_endpoint_organization: WebhookEndpoint
@@ -485,3 +531,33 @@ class TestListWebhookDeliveries:
         json = response.json()
         assert len(json["items"]) == 1
         assert json["items"][0]["id"] == str(webhook_delivery.id)
+
+    @pytest.mark.auth
+    async def test_excludes_agent_callback_deliveries(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        webhook_endpoint_agent_callback: WebhookEndpoint,
+    ) -> None:
+        event = WebhookEvent(
+            webhook_endpoint_id=webhook_endpoint_agent_callback.id,
+            type=WebhookEventType("subscription.shared_payment_token_required"),
+            api_version=CURRENT_API_VERSION,
+            payload="{}",
+        )
+        await save_fixture(event)
+        await save_fixture(
+            WebhookDelivery(
+                webhook_endpoint_id=webhook_endpoint_agent_callback.id,
+                webhook_event_id=event.id,
+                organization_id=webhook_endpoint_agent_callback.organization_id,
+                http_code=200,
+                succeeded=True,
+            )
+        )
+
+        response = await client.get("/v1/webhooks/deliveries")
+
+        assert response.status_code == 200
+        assert response.json()["items"] == []

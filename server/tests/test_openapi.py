@@ -12,6 +12,7 @@ from pydantic import Field
 
 from polar.kit.schemas import Schema
 from polar.kit.versioning import APIVersion
+from polar.models.webhook_endpoint import WebhookEventType
 from polar.openapi import (
     VERSIONING_POLICY_URL,
     APITag,
@@ -369,3 +370,16 @@ async def test_legacy_recurring_product_price_schema(
 
     schemas = response.json()["components"]["schemas"]
     assert ("LegacyRecurringProductPrice" in schemas) is included
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("version", OPENAPI_VERSION_PARAMS.values())
+async def test_agent_callback_event_type_hidden(
+    version: APIVersion, client: AsyncClient
+) -> None:
+    hidden = WebhookEventType("subscription.shared_payment_token_required")
+
+    response = await client.get(f"{version}/openapi.json")
+    assert response.status_code == 200
+
+    assert hidden not in response.text

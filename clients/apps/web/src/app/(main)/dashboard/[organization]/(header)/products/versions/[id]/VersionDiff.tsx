@@ -1,10 +1,19 @@
-import { schemas } from '@polar-sh/client'
+import {
+  CondensedTable,
+  CondensedTableCell,
+  CondensedTableExpanderCell,
+  CondensedTableHeader,
+  useCondensedTable,
+  type CondensedTableColumn,
+  type CondensedTableColumnMeta,
+} from '@/components/Shared/CondensedTable'
 import { StatusLabel } from '@/components/Shared/StatusIcon'
-import { Grid, Text } from '@polar-sh/orbit'
+import { schemas } from '@polar-sh/client'
+import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ArrowUpRight, ChevronDown } from '@polar-sh/orbit/icons'
-import Link from 'next/link'
-import { useId, useState } from 'react'
+import { ChevronDown } from '@polar-sh/orbit/icons'
+import { useState, type ReactNode } from 'react'
+import { CatalogEntityLink } from '../CatalogEntityLink'
 import {
   Change,
   CollapsedLine,
@@ -29,10 +38,35 @@ type Format = Record<
   (field: string, value: unknown) => string
 >
 
-const signs: Partial<Record<string, { glyph: string; color: string }>> = {
-  added: { glyph: '+', color: 'text-emerald-500' },
-  removed: { glyph: '−', color: 'text-red-500' },
-  changed: { glyph: '~', color: 'text-amber-500' },
+// The marks of the status icons, drawn on their own as thin strokes.
+const signs: Partial<Record<string, { path: string; color: string }>> = {
+  added: { path: 'M3.5 7h7M7 3.5v7', color: 'text-emerald-500' },
+  removed: { path: 'M3.5 7h7', color: 'text-red-500' },
+  changed: {
+    path: 'M3.4 7.9c1.2-1.6 2.4-1.6 3.6-.9s2.4.7 3.6-.9',
+    color: 'text-amber-500',
+  },
+}
+
+const DiffSign = ({ change }: { change: string }) => {
+  const sign = signs[change]
+  if (!sign) return null
+  return (
+    <svg
+      viewBox="0 0 14 14"
+      fill="none"
+      aria-hidden="true"
+      className={`size-3.5 shrink-0 ${sign.color}`}
+    >
+      <path
+        d={sign.path}
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
 }
 
 const changeStatus = {
@@ -41,84 +75,91 @@ const changeStatus = {
   removed: { label: 'Removed', shape: 'minus', tone: 'red' },
 } as const
 
-const ChangeStatus = ({ change }: { change: Change }) => (
-  <Box flexShrink={0}>
-    <StatusLabel {...changeStatus[change]} />
-  </Box>
-)
+const FIELD_COLUMN: CondensedTableColumnMeta = { width: 128 }
+const CHANGE_COLUMN: CondensedTableColumnMeta = { width: 110, align: 'end' }
 
+// A field under an open item, on the table's columns but closer together
+// than its rows. Its sign sits in the chevron's column.
 const DiffLine = ({
   line,
   startsField,
-  first = false,
   format,
   expanded = false,
   onToggle,
 }: {
   line: Line | CollapsedLine
   startsField: boolean
-  first?: boolean
   format: Format
   expanded?: boolean
   onToggle?: () => void
 }) => {
-  const sign = signs[line.change]
   return (
-    <Grid
-      templateColumns="16px 128px minmax(0, 1fr)"
-      columnGap="m"
+    <Box
       alignItems="baseline"
-      px="xl"
-      py="xs"
-      borderTopWidth={startsField ? 1 : 0}
-      borderStyle="solid"
-      borderColor={first ? 'border-primary' : 'border-secondary'}
+      gap="l"
+      paddingHorizontal="m"
+      paddingVertical="xs"
     >
-      <span className={`font-mono font-semibold ${sign?.color ?? ''}`}>
-        {sign?.glyph}
-      </span>
-      <Text color="muted" truncate>
-        {line.change !== 'collapsed' || startsField
-          ? fieldLabel(line.field)
-          : null}
-      </Text>
-      {line.change === 'collapsed' ? (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={onToggle}
-          className="w-fit cursor-pointer text-left"
-        >
-          <Box
-            as="span"
-            color={{ base: 'text-secondary', hover: 'text-primary' }}
-            transitionProperty="colors"
-            transitionDuration="fast"
-          >
-            <Text as="span" color="inherit">
-              {expanded ? 'Hide' : 'Show'}{' '}
-              {plural(
-                line.lines.length,
-                `unchanged ${fieldLabel(line.field).toLowerCase()}`,
-              )}
-              <ToggleChevron expanded={expanded} />
-            </Text>
-          </Box>
-        </button>
-      ) : line.change === 'changed' ? (
-        <Box alignItems="baseline" columnGap="s" minWidth={0} flexWrap="wrap">
-          <Text color="muted">{format.before(line.field, line.before)}</Text>
-          <Text color="muted">→</Text>
-          <Text>{format.after(line.field, line.after)}</Text>
+      <CondensedTableExpanderCell>
+        {/* As tall as one line of text and at the top of the cell, so the sign
+            stays beside the field's name when the value wraps. */}
+        <Box alignSelf="start" alignItems="center">
+          <Text as="span" aria-hidden>
+            {'\u200b'}
+          </Text>
+          <DiffSign change={line.change} />
         </Box>
-      ) : (
-        <Text color={line.change === 'added' ? 'default' : 'muted'}>
-          {line.change === 'removed'
-            ? format.before(line.field, line.before)
-            : format.after(line.field, line.after)}
+      </CondensedTableExpanderCell>
+      <CondensedTableCell column={FIELD_COLUMN}>
+        <Text color="muted" truncate>
+          {line.change !== 'collapsed' || startsField
+            ? fieldLabel(line.field)
+            : null}
         </Text>
-      )}
-    </Grid>
+      </CondensedTableCell>
+      <CondensedTableCell>
+        {line.change === 'collapsed' ? (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={onToggle}
+            className="w-fit cursor-pointer text-left"
+          >
+            <Box
+              as="span"
+              color={{ base: 'text-secondary', hover: 'text-primary' }}
+              transitionProperty="colors"
+              transitionDuration="fast"
+            >
+              <Text as="span" color="inherit">
+                {expanded ? 'Hide' : 'Show'}{' '}
+                {plural(
+                  line.lines.length,
+                  `unchanged ${fieldLabel(line.field).toLowerCase()}`,
+                )}
+                <ToggleChevron expanded={expanded} />
+              </Text>
+            </Box>
+          </button>
+        ) : line.change === 'changed' ? (
+          <Box alignItems="baseline" columnGap="s" minWidth={0} flexWrap="wrap">
+            <Text color="muted">{format.before(line.field, line.before)}</Text>
+            {/* The arrow stays with the new value, so it starts the second
+                line when the two do not fit on one. */}
+            <Box alignItems="baseline" columnGap="s" minWidth={0}>
+              <Text color="muted">→</Text>
+              <Text>{format.after(line.field, line.after)}</Text>
+            </Box>
+          </Box>
+        ) : (
+          <Text color={line.change === 'added' ? 'default' : 'muted'}>
+            {line.change === 'removed'
+              ? format.before(line.field, line.before)
+              : format.after(line.field, line.after)}
+          </Text>
+        )}
+      </CondensedTableCell>
+    </Box>
   )
 }
 
@@ -169,12 +210,10 @@ export const Expandable = ({
 const CollapsedLines = ({
   line,
   startsField,
-  first,
   format,
 }: {
   line: CollapsedLine
   startsField: boolean
-  first: boolean
   format: Format
 }) => {
   const [expanded, setExpanded] = useState(false)
@@ -183,7 +222,6 @@ const CollapsedLines = ({
       <DiffLine
         line={line}
         startsField={startsField}
-        first={first}
         format={format}
         expanded={expanded}
         onToggle={() => setExpanded((open) => !open)}
@@ -202,133 +240,60 @@ const CollapsedLines = ({
   )
 }
 
-const ItemRow = ({ children }: { children: React.ReactNode }) => (
-  <Box
-    alignItems="baseline"
-    justifyContent="between"
-    columnGap="l"
-    px="xl"
-    py="m"
-    minWidth={0}
-  >
-    {children}
-  </Box>
-)
+const DiffLines = ({ lines, format }: { lines: Line[]; format: Format }) =>
+  collapseUnchanged(lines, isListField).map((line, index, rows) => {
+    const startsField = rows[index - 1]?.field !== line.field
+    return line.change === 'collapsed' ? (
+      <CollapsedLines
+        key={index}
+        line={line}
+        startsField={startsField}
+        format={format}
+      />
+    ) : (
+      <DiffLine
+        key={index}
+        line={line}
+        startsField={startsField}
+        format={format}
+      />
+    )
+  })
 
 const ItemName = ({
   name,
-  href,
-  removed = false,
-  muted = false,
+  removed,
+  muted,
 }: {
   name: string
-  href?: string
-  removed?: boolean
-  muted?: boolean
-}) => {
-  const text = (
-    <Text
-      variant="body"
-      color={removed || muted ? 'muted' : 'default'}
-      lineThrough={removed}
-      truncate
-    >
-      {name}
-    </Text>
-  )
-  if (!href) return text
-  return (
-    <Link href={href} className="group flex min-w-0 items-center gap-x-1">
-      {text}
-      <Box as="span" display="block" flexShrink={0} color="text-tertiary">
-        <ArrowUpRight
-          size={14}
-          strokeWidth={1.5}
-          aria-hidden
-          className="block opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-        />
-      </Box>
-    </Link>
-  )
+  removed: boolean
+  muted: boolean
+}) => (
+  <Text
+    color={removed || muted ? 'muted' : 'default'}
+    lineThrough={removed}
+    truncate
+  >
+    {name}
+  </Text>
+)
+
+type Row<T> = {
+  key: string
+  item: T
+  change: Change | 'unchanged'
+  lines: Line[]
 }
 
-const UnchangedItems = <T extends { external_id: string }>({
-  items,
-  noun,
-  nameField,
-  href,
-  bordered,
-}: {
-  items: T[]
-  noun: string
-  nameField: keyof T & string
-  href?: (externalId: string) => string | undefined
-  bordered: boolean
-}) => {
-  const [expanded, setExpanded] = useState(false)
-  const panelId = useId()
-  return (
-    <Box
-      flexDirection="column"
-      borderTopWidth={bordered ? 1 : 0}
-      borderStyle="solid"
-      borderColor="border-primary"
-    >
-      <button
-        type="button"
-        className="w-full cursor-pointer text-left"
-        aria-expanded={expanded}
-        aria-controls={panelId}
-        onClick={() => setExpanded((open) => !open)}
-      >
-        <Box
-          as="span"
-          display="flex"
-          alignItems="center"
-          columnGap="s"
-          px="xl"
-          py="m"
-          color={{ base: 'text-secondary', hover: 'text-primary' }}
-          backgroundColor={{ hover: 'background-card' }}
-          transitionProperty="colors"
-          transitionDuration="fast"
-        >
-          <Text as="span" color="inherit">
-            {plural(items.length, `unchanged ${noun}`)}
-            <ToggleChevron expanded={expanded} />
-          </Text>
-        </Box>
-      </button>
-      <Expandable expanded={expanded} id={panelId}>
-        {items.map((item) => (
-          <Box
-            key={item.external_id}
-            flexDirection="column"
-            borderTopWidth={1}
-            borderStyle="solid"
-            borderColor="border-secondary"
-          >
-            <ItemRow>
-              <ItemName
-                name={String(item[nameField])}
-                href={href?.(item.external_id)}
-                muted
-              />
-            </ItemRow>
-          </Box>
-        ))}
-      </Expandable>
-    </Box>
-  )
-}
-
+// One kind of item as a table: what changed, each row opening to its fields,
+// then the items left alone on request.
 const DiffSection = <T extends { external_id: string }>({
   title,
   noun,
   before,
   after,
   nameField,
-  href,
+  link,
   format,
 }: {
   title: string
@@ -336,81 +301,107 @@ const DiffSection = <T extends { external_id: string }>({
   before: T[]
   after: T[]
   nameField: keyof T & string
-  href?: (externalId: string) => string | undefined
+  // The item as a link to its page, or nothing when it has none.
+  link?: (externalId: string, name: string, muted: boolean) => ReactNode
   format: Format
 }) => {
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
+  const [showUnchanged, setShowUnchanged] = useState(false)
   const { entries, unchanged } = diffItems(before, after, nameField)
+  const rows: Row<T>[] = [
+    ...entries,
+    ...(showUnchanged
+      ? unchanged.map((item) => ({
+          key: item.external_id,
+          item,
+          change: 'unchanged' as const,
+          lines: [],
+        }))
+      : []),
+  ]
+  const columns: CondensedTableColumn<Row<T>>[] = [
+    {
+      id: 'name',
+      header: 'Name',
+      cell: ({ row: { original } }) => {
+        const name = String(original.item[nameField])
+        const removed = original.change === 'removed'
+        const muted = original.change === 'unchanged'
+        return (
+          link?.(original.key, name, removed || muted) ?? (
+            <ItemName name={name} removed={removed} muted={muted} />
+          )
+        )
+      },
+    },
+    {
+      id: 'change',
+      header: 'Change',
+      meta: CHANGE_COLUMN,
+      cell: ({ row: { original } }) =>
+        original.change === 'unchanged' ? null : (
+          <StatusLabel {...changeStatus[original.change]} />
+        ),
+    },
+  ]
+  const table = useCondensedTable({
+    columns,
+    rows,
+    getRowId: (row) => row.key,
+  })
+  // A changed item opens to what changed; an added or removed one lists
+  // everything about it, so it waits to be asked.
+  const isExpanded = (row: Row<T>) =>
+    toggled[row.key] ?? row.change === 'changed'
+
   if (!entries.length && !unchanged.length) return null
 
   return (
-    <Box as="section" flexDirection="column" rowGap="m">
-      <Text variant="heading-xxs" as="h2">
+    <Box as="section" flexDirection="column" rowGap="s">
+      <Text variant="body" as="h2">
         {title}
       </Text>
-      <Box flexDirection="column" rowGap="m">
-        {entries.map(({ key, item, change, lines }) => (
-          <Box
-            key={key}
-            flexDirection="column"
-            borderRadius="l"
-            borderWidth={1}
-            borderStyle="solid"
-            borderColor="border-primary"
-            overflow="hidden"
-          >
-            <ItemRow>
-              <ItemName
-                name={String(item[nameField])}
-                href={href?.(key)}
-                removed={change === 'removed'}
-              />
-              <ChangeStatus change={change} />
-            </ItemRow>
-            {lines.length ? (
-              <Box flexDirection="column" pb="xs">
-                {collapseUnchanged(lines, isListField).map(
-                  (line, index, rows) => {
-                    const startsField = rows[index - 1]?.field !== line.field
-                    return line.change === 'collapsed' ? (
-                      <CollapsedLines
-                        key={index}
-                        line={line}
-                        startsField={startsField}
-                        first={index === 0}
-                        format={format}
-                      />
-                    ) : (
-                      <DiffLine
-                        key={index}
-                        line={line}
-                        startsField={startsField}
-                        first={index === 0}
-                        format={format}
-                      />
-                    )
-                  },
-                )}
-              </Box>
-            ) : null}
-          </Box>
-        ))}
+      <Box flexDirection="column">
+        <CondensedTableHeader table={table} expandable />
+        <CondensedTable
+          table={table}
+          expansion={{
+            canExpand: (row) => row.lines.length > 0,
+            isExpanded,
+            onToggle: (row) =>
+              setToggled((current) => ({
+                ...current,
+                [row.key]: !isExpanded(row),
+              })),
+            render: (row) => <DiffLines lines={row.lines} format={format} />,
+          }}
+        />
         {unchanged.length ? (
-          <Box
-            flexDirection="column"
-            borderRadius="l"
-            borderWidth={1}
-            borderStyle="solid"
-            borderColor="border-primary"
-            overflow="hidden"
+          <button
+            type="button"
+            className="w-full cursor-pointer text-left"
+            aria-expanded={showUnchanged}
+            onClick={() => setShowUnchanged((shown) => !shown)}
           >
-            <UnchangedItems
-              items={unchanged}
-              noun={noun}
-              nameField={nameField}
-              href={href}
-              bordered={false}
-            />
-          </Box>
+            <Box
+              as="span"
+              display="flex"
+              alignItems="center"
+              columnGap="l"
+              paddingHorizontal="m"
+              paddingVertical="s"
+              color={{ base: 'text-secondary', hover: 'text-primary' }}
+              transitionProperty="colors"
+              transitionDuration="fast"
+            >
+              <Box as="span" display="block" width={16} flexShrink={0} />
+              <Text as="span" color="inherit">
+                {showUnchanged ? 'Hide' : 'Show'}{' '}
+                {plural(unchanged.length, `unchanged ${noun}`)}
+                <ToggleChevron expanded={showUnchanged} />
+              </Text>
+            </Box>
+          </button>
         ) : null}
       </Box>
     </Box>
@@ -420,16 +411,48 @@ const DiffSection = <T extends { external_id: string }>({
 export const VersionDiff = ({
   config,
   parentConfig,
-  productHref,
-  benefitHref,
-  meterHref,
+  organization,
+  productIds,
+  benefitIds,
+  meterIds,
 }: {
   config: Config
   parentConfig?: Config
-  productHref: (externalId: string) => string | undefined
-  benefitHref: (externalId: string) => string | undefined
-  meterHref: (externalId: string) => string | undefined
+  organization: schemas['Organization']
+  // Each kind's ids by external id, for the links to their pages.
+  productIds: Map<string, string>
+  benefitIds: Map<string, string>
+  meterIds: Map<string, string>
 }) => {
+  const recurringIntervals = new Map(
+    [...(parentConfig?.products ?? []), ...config.products].map((product) => [
+      product.external_id,
+      product.recurring_interval ?? null,
+    ]),
+  )
+  const link = (
+    resource: 'product' | 'benefit' | 'meter',
+    ids: Map<string, string>,
+    externalId: string,
+    name: string,
+    muted: boolean,
+  ) => {
+    const id = ids.get(externalId)
+    return id ? (
+      <CatalogEntityLink
+        organization={organization}
+        resource={resource}
+        id={id}
+        name={name}
+        recurringInterval={
+          resource === 'product'
+            ? (recurringIntervals.get(externalId) ?? null)
+            : undefined
+        }
+        muted={muted}
+      />
+    ) : null
+  }
   const format = {
     before: valueFormatter(parentConfig ? [config, parentConfig] : [config]),
     after: valueFormatter(parentConfig ? [parentConfig, config] : [config]),
@@ -444,7 +467,9 @@ export const VersionDiff = ({
           before={parentConfig?.products.map(productFields) ?? []}
           after={config.products.map(productFields)}
           nameField="name"
-          href={productHref}
+          link={(externalId, name, muted) =>
+            link('product', productIds, externalId, name, muted)
+          }
           format={format}
         />
         <DiffSection
@@ -453,7 +478,9 @@ export const VersionDiff = ({
           before={parentConfig?.benefits ?? []}
           after={config.benefits}
           nameField="description"
-          href={benefitHref}
+          link={(externalId, name, muted) =>
+            link('benefit', benefitIds, externalId, name, muted)
+          }
           format={format}
         />
         <DiffSection
@@ -462,7 +489,9 @@ export const VersionDiff = ({
           before={parentConfig?.meters.map(meterFields) ?? []}
           after={config.meters.map(meterFields)}
           nameField="name"
-          href={meterHref}
+          link={(externalId, name, muted) =>
+            link('meter', meterIds, externalId, name, muted)
+          }
           format={format}
         />
         <DiffSection

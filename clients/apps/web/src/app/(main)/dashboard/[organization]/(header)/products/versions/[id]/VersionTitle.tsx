@@ -28,8 +28,8 @@ const RenameForm = ({
     <Box
       as="form"
       flexDirection="column"
-      rowGap="xl"
-      padding="2xl"
+      rowGap="l"
+      padding="xl"
       onSubmit={async (e) => {
         e.preventDefault()
         const { error } = await update.mutateAsync({ name })
@@ -44,7 +44,7 @@ const RenameForm = ({
       }}
     >
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="heading-xs" as="h3">
+        <Text variant="heading-xxs" as="h3">
           Rename version
         </Text>
         <Text color="muted">
@@ -86,7 +86,7 @@ export const VersionTitle = ({ catalog }: { catalog: Catalog }) => {
 
   if (!canManageProducts) {
     return (
-      <Text variant="heading-xs" as="h1" truncate>
+      <Text variant="heading-xxs" as="h1" truncate>
         {catalog.name ?? 'Untitled'}
       </Text>
     )
@@ -101,7 +101,7 @@ export const VersionTitle = ({ catalog }: { catalog: Catalog }) => {
         className="group min-w-0 cursor-pointer text-left"
       >
         <Box as="span" display="inline-flex" alignItems="center" columnGap="s">
-          <Text variant="heading-xs" as="h1" truncate>
+          <Text variant="heading-xxs" as="h1" truncate>
             {catalog.name ?? 'Untitled'}
           </Text>
           <span className="inline-flex opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
@@ -113,7 +113,7 @@ export const VersionTitle = ({ catalog }: { catalog: Catalog }) => {
       </button>
       <Modal
         title="Rename version"
-        className="md:min-w-[400px] lg:max-w-[480px]"
+        className="md:min-w-[400px] lg:w-[560px]"
         isShown={isShown}
         hide={hide}
         modalContent={<RenameForm catalog={catalog} onDone={hide} />}

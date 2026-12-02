@@ -1,6 +1,6 @@
 import { getOrganizationBySlugOrNotFound } from '@/utils/organization'
 import { Metadata } from 'next'
-import { VersionsPage } from './VersionsPage'
+import { VersionsIndex } from './VersionsIndex'
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
@@ -16,5 +16,5 @@ export default async function Page(props: {
     params.organization,
   )
 
-  return <VersionsPage organization={organization} />
+  return <VersionsIndex organization={organization} />
 }

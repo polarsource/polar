@@ -19,6 +19,9 @@ export interface Reducer {
   aggregation: Aggregation;
   meter_ids?: string[];
 }
+const REDUCIBLE: ReadonlySet<string> = new Set(["count", "sum", "min", "max", "avg"]);
+// Polar aggregates in ways Outpost does not reduce: those meters are unknown to it.
+export const isReducible = (reducer: Reducer): boolean => REDUCIBLE.has(reducer.aggregation.func);
 export interface BucketStatistics {
   count: number;
   sum: number;

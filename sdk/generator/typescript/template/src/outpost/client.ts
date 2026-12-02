@@ -43,6 +43,7 @@ import {
 import {
   matchEvent,
   withMatchers,
+  isReducible,
   getBucketStart,
   BUCKET_SIZE,
   type Reducer,
@@ -733,8 +734,8 @@ export class Outpost {
           .catch(unavailable);
     }
     this.prefix = `${KEY_VERSION}:${organization_id}`;
-    this.reducers = reducers;
-    this.matchers = withMatchers(reducers);
+    this.reducers = reducers.filter(isReducible);
+    this.matchers = withMatchers(this.reducers);
     this.isConfigured = true;
     return true;
   }

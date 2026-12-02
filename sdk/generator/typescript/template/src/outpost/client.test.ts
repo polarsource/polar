@@ -571,6 +571,29 @@ it("reports a missing customer snapshot and an unknown meter", async () => {
   );
 });
 
+it("reduces no meter Polar aggregates by unique values", async () => {
+  reducers = [
+    ...reducers,
+    {
+      ...reducers[0],
+      id: "visitors",
+      meter_ids: ["visitors"],
+      aggregation: { func: "unique", property: "visitor" },
+    } as unknown as Reducer,
+  ];
+  const outpost = await start();
+  await outpost.track({
+    ...customer,
+    name: "visit",
+    external_id: eventId(),
+    timestamp,
+    metadata: { visitor: "bob", tokens: 1 },
+  });
+  await expect(outpost.meter({ ...customer, meter_id: "visitors" })).rejects.toThrow(
+    UnknownMeterError,
+  );
+});
+
 it("propagates snapshots, rejects older cutoffs, and counts a late write until Polar confirms it", async () => {
   await seed();
   await redis.hset(key, {

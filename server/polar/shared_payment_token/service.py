@@ -1,17 +1,21 @@
 import json
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 import jwt
+import stripe as stripe_lib
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
+from polar.customer_portal.repository.order import CustomerOrderRepository
 from polar.enums import PaymentProcessor
-from polar.exceptions import PolarError
+from polar.exceptions import PolarError, ResourceNotFound
+from polar.integrations.stripe.service import stripe as stripe_service
 from polar.integrations.stripe.utils import get_shared_payment_token_mismatch
 from polar.kit.utils import generate_uuid, utc_now
 from polar.mcp_event.service import CallbackEndpointError, verify_callback
-from polar.models import Organization, WebhookEndpoint
+from polar.models import Order, Organization, PaymentMethod, WebhookEndpoint
 from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncSession
@@ -25,14 +29,22 @@ from .schemas import (
     CALLBACK_URL_KEY,
     PUBLIC_KEY_KEY,
     SharedPaymentTokenCallback,
+    SharedPaymentTokenOrderPay,
 )
 
 CALLBACK_EVENT = WebhookEventType.subscription_shared_payment_token_required
+PROOF_MAX_LIFETIME = timedelta(minutes=5)
+PROOF_LEEWAY = timedelta(seconds=30)
 
 
 class SharedPaymentTokenGrantError(PolarError):
     def __init__(self, message: str) -> None:
         super().__init__(message, 400)
+
+
+class InvalidSharedPaymentTokenProof(PolarError):
+    def __init__(self) -> None:
+        super().__init__("Invalid proof.", 401)
 
 
 # The JWK key types an agent can sign with, and the JWT algorithm of each.
@@ -55,6 +67,20 @@ def get_public_key(granted_token: dict[str, Any]) -> jwt.PyJWK | None:
             f"Shared payment token `{PUBLIC_KEY_KEY}` must be a public Ed25519 key "
             "in JWK format."
         ) from e
+
+
+def _get_shared_payment_token(order: Order | None) -> PaymentMethod | None:
+    """The token that pays the order's subscription, if one does."""
+    if order is None or order.subscription is None:
+        return None
+    payment_method = order.subscription.payment_method
+    if (
+        payment_method is None
+        or payment_method.deleted_at is not None
+        or not payment_method.is_shared_payment_token
+    ):
+        return None
+    return payment_method
 
 
 class SharedPaymentTokenService:
@@ -207,6 +233,65 @@ class SharedPaymentTokenService:
                     order_id=None,
                     reason=granted_token["deactivated_reason"],
                 )
+
+    async def get_order_by_proof(
+        self,
+        session: AsyncSession,
+        order_id: UUID,
+        order_pay: SharedPaymentTokenOrderPay,
+    ) -> Order:
+        """The order, locked for update, once the proof shows the caller issued
+        the token that pays its subscription."""
+        repository = CustomerOrderRepository.from_session(session)
+        order = await repository.get_by_id_with_payment_method(order_id)
+        payment_method = _get_shared_payment_token(order)
+        if payment_method is None:
+            raise ResourceNotFound()
+
+        # One Stripe read per attempt, before the signature is checked: the rate
+        # limit bounds it.
+        try:
+            public_key = get_public_key(
+                await stripe_service.get_shared_payment_granted_token(
+                    payment_method.processor_id
+                )
+            )
+        except (stripe_lib.InvalidRequestError, SharedPaymentTokenGrantError) as e:
+            raise ResourceNotFound() from e
+        if public_key is None:
+            raise ResourceNotFound()
+
+        # No replay store: a proof is bound to its order and its new token, and
+        # lives 5 minutes at most.
+        try:
+            claims = jwt.decode(
+                order_pay.proof,
+                public_key.key,
+                algorithms=[public_key.algorithm_name],
+                options={"require": ["exp", "iat"]},
+                leeway=PROOF_LEEWAY,
+            )
+        except jwt.InvalidTokenError as e:
+            raise InvalidSharedPaymentTokenProof() from e
+        issued_at, expires_at = claims["iat"], claims["exp"]
+        if (
+            not isinstance(issued_at, int | float)
+            or not isinstance(expires_at, int | float)
+            or expires_at - issued_at > PROOF_MAX_LIFETIME.total_seconds()
+            or claims.get("order_id") != str(order_id)
+            or claims.get("shared_payment_token_id")
+            != order_pay.shared_payment_token_id
+        ):
+            raise InvalidSharedPaymentTokenProof()
+
+        # The lock comes after the proof, so a caller without the key can't hold
+        # the row during the Stripe read.
+        order = await repository.get_by_id_with_payment_method(
+            order_id, for_update=True
+        )
+        if order is None or _get_shared_payment_token(order) != payment_method:
+            raise ResourceNotFound()
+        return order
 
 
 shared_payment_token = SharedPaymentTokenService()

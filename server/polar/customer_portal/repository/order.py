@@ -39,6 +39,24 @@ class CustomerOrderRepository(
             Order.customer_id == get_customer_id(auth_subject)
         )
 
+    async def get_by_id_with_payment_method(
+        self, id: UUID, *, for_update: bool = False
+    ) -> Order | None:
+        statement = (
+            self.get_base_statement()
+            .where(Order.id == id)
+            .options(
+                *self.get_eager_options(),
+                joinedload(Order.subscription).joinedload(Subscription.payment_method),
+            )
+        )
+        if for_update:
+            # Reload what an earlier, unlocked read left in the session.
+            statement = statement.with_for_update(of=Order).execution_options(
+                populate_existing=True
+            )
+        return await self.get_one_or_none(statement)
+
     def get_eager_options(
         self, *, product_load: "_AbstractLoad | None" = None
     ) -> Options:

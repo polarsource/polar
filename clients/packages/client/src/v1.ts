@@ -4696,6 +4696,27 @@ export interface paths {
     patch: operations['checkout-links:update']
     trace?: never
   }
+  '/v1/shared-payment-tokens/orders/{id}/pay': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Pay Order with a Shared Payment Token
+     * @description Replace the shared payment token of a subscription by paying its order
+     *     with a new one. The agent proves it issued the current token.
+     */
+    post: operations['shared_payment_tokens:pay_order']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/payouts/': {
     parameters: {
       query?: never
@@ -27466,6 +27487,17 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** InvalidSharedPaymentTokenProof */
+    InvalidSharedPaymentTokenProof: {
+      /**
+       * Error
+       * @example InvalidSharedPaymentTokenProof
+       * @constant
+       */
+      error: 'InvalidSharedPaymentTokenProof'
+      /** Detail */
+      detail: string
+    }
     /** InvalidSourceCredentials */
     InvalidSourceCredentials: {
       /**
@@ -39574,6 +39606,39 @@ export interface components {
       error: 'SharedPaymentTokenError'
       /** Detail */
       detail: string
+    }
+    /** SharedPaymentTokenOrder */
+    SharedPaymentTokenOrder: {
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      status: components['schemas']['OrderStatus']
+      /**
+       * Intent Status
+       * @description Status of the Stripe payment.
+       */
+      intent_status: string | null
+      /**
+       * Intent Next Action Type
+       * @description `shared_payment_token_action` when the card issuer asks the buyer to authenticate.
+       */
+      intent_next_action_type: string | null
+    }
+    /** SharedPaymentTokenOrderPay */
+    SharedPaymentTokenOrderPay: {
+      /**
+       * Shared Payment Token Id
+       * @description ID of the new Stripe shared payment token (`spt_...`).
+       */
+      shared_payment_token_id: string
+      /**
+       * Proof
+       * @description A JWT signed with the key of the token that pays the subscription today. Its `order_id` and `shared_payment_token_id` claims match this request, and `exp` is at most 5 minutes after `iat`.
+       */
+      proof: string
     }
     /** SlackIntegration */
     SlackIntegration: {
@@ -61983,6 +62048,89 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'shared_payment_tokens:pay_order': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The order ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SharedPaymentTokenOrderPay']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SharedPaymentTokenOrder']
+        }
+      }
+      /** @description The proof is invalid. */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvalidSharedPaymentTokenProof']
+        }
+      }
+      /** @description Payment failed. */
+      402: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PaymentError']
+        }
+      }
+      /** @description Order not found, or not paid by a token with a public key. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Order is not eligible for retry or payment is already in progress. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['OrderNotEligibleForRetry']
+            | components['schemas']['PaymentAlreadyInProgress']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+      /** @description Manual retry limit exceeded. */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ManualRetryLimitExceeded']
         }
       }
     }

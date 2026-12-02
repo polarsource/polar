@@ -69,6 +69,7 @@ from polar.personal_access_token.endpoints import router as pat_router
 from polar.product.endpoints import router as product_router
 from polar.refund.endpoints import router as refund_router
 from polar.search.endpoints import router as search_router
+from polar.shared_payment_token.endpoints import router as shared_payment_token_router
 from polar.sso.endpoints import router as sso_router
 from polar.subscription.endpoints import router as subscription_router
 from polar.support_case.endpoints import router as support_case_router
@@ -133,6 +134,8 @@ router.include_router(stream_router)
 router.include_router(benefit_grants_router)
 # /checkout-links
 router.include_router(checkout_link_router)
+# /shared-payment-tokens
+router.include_router(shared_payment_token_router)
 # /payouts
 router.include_router(payout_router)
 # /transactions

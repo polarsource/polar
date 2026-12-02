@@ -47,6 +47,12 @@ _AUTHENTICATION_RULES: dict[str, Sequence[Rule]] = {
     "^/v1/customer-portal/customer-session/(start|email-otp)": [
         Rule(minute=6, hour=12, block_time=900, zone="customer-session-login"),
     ],
+    # The proof is the only credential and each call is a live Stripe API read.
+    # No `block_time`: an agent pays for many buyers from one IP, and the block
+    # would cover every path.
+    "^/v1/shared-payment-tokens/orders/[^/]+/pay": [
+        Rule(minute=20, hour=200, zone="shared-payment-token-pay"),
+    ],
 }
 
 _BASE_RULES: dict[str, Sequence[Rule]] = {

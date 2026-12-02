@@ -6,6 +6,17 @@ hideFooterPagination: true
 
 Polar covers the loop every software business runs to grow revenue, from granting access to improving prices.
 
+<Visibility for="agents">
+  If you are a coding agent setting up Polar for a user, start here and skip the `claude` command further down: it starts a new agent.
+
+  1. Install the Polar CLI: `curl -fsSL https://polar.sh/install.sh | bash`, or `npm install -g @polar-sh/cli`.
+  2. Run `polar agent setup --json`. It installs the Polar skills and MCP servers for you.
+  3. Follow the `setup-polar` skill from the top. If it is not loaded in this session, read it at https://raw.githubusercontent.com/polarsource/agent-toolkit/main/skills/setup-polar/SKILL.md. The other Polar skills are at the same address, with their name in place of `setup-polar`.
+  4. For usage-based billing, also follow the [quickstart](/quickstart/overview).
+
+  Work in the sandbox until the user asks for production. Follow the skills over what you remember about Polar.
+</Visibility>
+
 <CardGroup cols={2}>
   <Card title="Usage" icon="gauge">
     Grant access with [benefits](/concepts/benefits) like [credits](/features/usage-based-billing/credits), [feature flags](/features/benefits/feature-flags) and [Slack Connect](/features/benefits/slack-shared-channel), and track usage in real time.
@@ -35,7 +46,7 @@ curl -fsSL https://polar.sh/install.sh | bash
 polar agent setup
 
 # Signup, onboard and implement Polar for Billing
-claude "Sign up for Polar following https://polar.sh/auth.md, then follow https://polar.sh/docs/quickstart/overview to add usage-based billing with credits to this project: track usage, create products, add a checkout flow, handle webhooks, and gate paid features by subscription and credit balance."
+claude "Set up Polar in this project with the setup-polar skill. Then follow https://polar.sh/docs/quickstart/overview to add usage-based billing with credits: track usage, create products, add a checkout flow, handle webhooks, and gate paid features by subscription and credit balance."
 ```
 
 Your agent signs itself up through [`auth.md`](/agents/signup), starting in the sandbox so you can test with test cards, and hands the organization to you with a claim code. When you're ready to take real payments, it does the same in production. See [Build with agents](/agents/overview) for the other ways to connect it.

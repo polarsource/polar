@@ -15,6 +15,7 @@ from polar.models.merchant_migration_record import (
 )
 from polar.openapi import APITag
 from polar.postgres import AsyncReadSession, get_db_read_session, get_db_session
+from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
 
 from .adapters.lemon_squeezy import (
@@ -305,8 +306,11 @@ async def benefits(
     id: UUID4,
     auth_subject: MerchantMigrationRead,
     session: AsyncReadSession = Depends(get_db_read_session),
+    redis: Redis = Depends(get_redis),
 ) -> MerchantMigrationBenefits:
-    return await merchant_migration_service.get_benefits(session, auth_subject, id)
+    return await merchant_migration_service.get_benefits(
+        session, redis, auth_subject, id
+    )
 
 
 @router.post(

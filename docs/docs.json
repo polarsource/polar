@@ -94,6 +94,7 @@
                   "integrate/cli/introduction",
                   "integrate/cli/authentication",
                   "integrate/cli/webhooks",
+                  "integrate/cli/config",
                   "integrate/cli/resources",
                   "integrate/cli/reference",
                   {
@@ -1931,10 +1932,6 @@
     }
   },
   "redirects": [
-    {
-      "source": "/integrate/cli/config",
-      "destination": "/integrate/cli/reference/config"
-    },
     {
       "source": "/integrate/cli/reference/listen",
       "destination": "/integrate/cli/reference/webhook"

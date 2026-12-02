@@ -24,6 +24,8 @@ const API_ORIGINS = {
   local: 'http://127.0.0.1:8000',
 } as const
 
+export const CONFIG_SCHEMA_URL = `${API_ORIGINS.production}/v1/config/schema`
+
 const DASHBOARD_ORIGINS = {
   production: 'https://polar.sh',
   sandbox: 'https://sandbox.polar.sh',

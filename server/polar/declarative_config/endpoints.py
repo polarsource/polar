@@ -1,6 +1,6 @@
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, Query, status
+from fastapi import Depends, Query, Response, status
 from pydantic import UUID4
 
 from polar.catalog.service import CatalogNotFound
@@ -25,6 +25,7 @@ from .schemas import (
     ConfigPlan,
     ConfigPrune,
     DeclarativeConfigExportParams,
+    config_file_json_schema,
 )
 from .service import (
     ConfigAsCodeNotEnabled,
@@ -105,6 +106,18 @@ async def export(
     return await declarative_config_service.export(
         session, auth_subject, filters.organization_id, catalog_id
     )
+
+
+@router.get("/schema", include_in_schema=False)
+async def file_schema(response: Response) -> dict[str, Any]:
+    """
+    Get the JSON Schema of a `polar.config.json` file, for its `$schema` key.
+
+    It describes the document validate and draft accept, without
+    `organization_id`. Needs no authentication.
+    """
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return config_file_json_schema()
 
 
 @router.post(

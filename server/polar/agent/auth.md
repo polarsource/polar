@@ -3,6 +3,10 @@
 You are an agent. Polar lets you sign up on your own, build an organization (products, benefits,
 meters, checkouts), and hand it over to a human later. Follow the steps in order.
 
+This file covers signing up and credentials. For what to build next (checkout, webhooks,
+products, testing), follow the Polar skills at https://github.com/polarsource/agent-toolkit,
+starting with `setup-polar`.
+
 ${sandbox_first}## Step 1: Discover
 
 - Protected resource metadata: `GET ${protected_resource_metadata}`

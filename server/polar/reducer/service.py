@@ -801,17 +801,13 @@ class ReducerService:
         meter_id: UUID,
         function: AggregationFunction,
         windows: Sequence[tuple[K, Customer, datetime | None, datetime]]
-        | Mapping[K, Sequence[UUID]]
-        | Callable[[bool], Awaitable[Mapping[K, Sequence[UUID]]]],
+        | Mapping[K, Sequence[UUID]],
         *,
         bucket_ids: Sequence[UUID] | None = None,
         as_of: datetime | None = None,
         pending: bool = False,
     ) -> dict[K, int]:
-        distinct = function == AggregationFunction.unique
-        if callable(windows):
-            windows = await windows(distinct)
-        if not distinct or not windows:
+        if function != AggregationFunction.unique or not windows:
             return {}
         reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
             meter_id, ReducerKind.usage

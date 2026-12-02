@@ -198,34 +198,32 @@ class BillingIntervalService:
             UUID, dict[GroupKey, dict[Generation, list[BucketTotals]]]
         ] = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
 
-        async def read_groups(include_ids: bool) -> Mapping[Selection, Sequence[UUID]]:
-            totals_by_window = await ReducerBucketRepository.from_session(
-                session
-            ).get_window_totals(
-                reducer,
-                identities,
-                [(w.start, w.end) for w in windows],
-                include_ids=include_ids,
-            )
-            selections: dict[Selection, list[UUID]] = defaultdict(list)
-            for (
-                index,
-                root_order_id,
-                root_open,
-                generation,
-                order_id,
-            ), totals in totals_by_window.items():
-                interval_id = windows[index].interval_id
-                key = (root_order_id, root_open)
-                child = (generation, order_id)
-                usage_by_interval[interval_id][key][child].append(totals)
-                if totals.bucket_ids:
-                    selections[interval_id, key, None].extend(totals.bucket_ids)
-                    selections[interval_id, key, child].extend(totals.bucket_ids)
-            return selections
+        totals_by_window = await ReducerBucketRepository.from_session(
+            session
+        ).get_window_totals(
+            reducer,
+            identities,
+            [(w.start, w.end) for w in windows],
+            include_ids=function == AggregationFunction.unique,
+        )
+        selections: dict[Selection, list[UUID]] = defaultdict(list)
+        for (
+            index,
+            root_order_id,
+            root_open,
+            generation,
+            order_id,
+        ), totals in totals_by_window.items():
+            interval_id = windows[index].interval_id
+            key = (root_order_id, root_open)
+            child = (generation, order_id)
+            usage_by_interval[interval_id][key][child].append(totals)
+            if totals.bucket_ids:
+                selections[interval_id, key, None].extend(totals.bucket_ids)
+                selections[interval_id, key, child].extend(totals.bucket_ids)
 
         counts = await reducer_service.resolve_bucket_counts(
-            session, meter_id, function, read_groups
+            session, meter_id, function, selections
         )
 
         groups_by_interval: dict[

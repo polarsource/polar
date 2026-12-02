@@ -1,0 +1,27 @@
+server/polar/merchant_migration/benefits.py
+  s_059a07d8d5d4ce::t_800ea6812f3a33 95-96,129-137,139-148,152,170
+server/polar/merchant_migration/service.py
+  s_059a07d8d5d4ce::t_ebf0f755eab92b 1064-1072,1133,1140-1142
+server/polar/merchant_migration/tasks.py
+  s_059a07d8d5d4ce::t_6b5eca3dd786ec 92,97
+server/tests/merchant_migration/test_lemon_squeezy_adapter.py
+  s_059a07d8d5d4ce::t_e1da48acaf0188 37-40,45,978-980
+server/tests/merchant_migration/test_service.py
+  s_059a07d8d5d4ce::t_87637d5aeb0144 6161,6181,6210,6213,6221-6251,6482
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "01e369e8123a9aa20c1403ca85baab5bbcdc9ffa",
+  "prompts": {},
+  "sessions": {
+    "s_059a07d8d5d4ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eeb208e1-9bc6-4c92-8f4a-d781a7141a8e",
+        "model": "unknown"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

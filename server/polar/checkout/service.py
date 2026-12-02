@@ -55,8 +55,14 @@ from polar.exceptions import (
     ResourceNotFound,
     ValidationError,
 )
+from polar.integrations.stripe.service import (
+    STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
+)
 from polar.integrations.stripe.service import stripe as stripe_service
-from polar.integrations.stripe.utils import get_fingerprint
+from polar.integrations.stripe.utils import (
+    get_fingerprint,
+    get_shared_payment_token_mismatch,
+)
 from polar.kit.address import STATE_REQUIRED_COUNTRIES, AddressInput
 from polar.kit.crypto import generate_token
 from polar.kit.currency import (
@@ -1310,12 +1316,12 @@ class CheckoutService:
         if len(errors) > 0:
             raise PolarRequestValidationError(errors)
 
-        if (
-            checkout.payment_processor == PaymentProcessor.stripe
-            and checkout.is_payment_form_required
-            and isinstance(checkout_confirm, CheckoutConfirmSharedPaymentToken)
+        if checkout.payment_processor == PaymentProcessor.stripe and isinstance(
+            checkout_confirm, CheckoutConfirmSharedPaymentToken
         ):
-            self._validate_shared_payment_token(checkout)
+            await self._validate_shared_payment_token(
+                checkout, checkout_confirm.shared_payment_token_id
+            )
 
         if checkout.payment_processor == PaymentProcessor.stripe:
             async with self._create_or_update_customer(
@@ -1410,11 +1416,6 @@ class CheckoutService:
                                 ),
                                 "expand": ["payment_method"],
                             }
-                            if checkout.should_save_payment_method:
-                                payment_intent_params["setup_future_usage"] = (
-                                    "off_session"
-                                )
-
                             payment_method_options: PaymentIntentCreateParamsPaymentMethodOptions = {}
                             if three_d_secure:
                                 payment_method_options["card"] = {
@@ -1433,6 +1434,13 @@ class CheckoutService:
                                 payment_intent_params["automatic_payment_methods"] = {
                                     "enabled": True
                                 }
+                                # Stripe rejects setup_future_usage on SPTs: renewals
+                                # charge the token itself, not a saved PaymentMethod.
+                                if checkout.should_save_payment_method:
+                                    payment_intent_params["metadata"] = {
+                                        **intent_metadata,
+                                        STRIPE_METADATA_SHARED_PAYMENT_TOKEN: checkout_confirm.shared_payment_token_id,
+                                    }
                                 intent = await stripe_service.create_payment_intent_from_shared_payment_token(
                                     checkout_confirm.shared_payment_token_id,
                                     **payment_intent_params,
@@ -1449,6 +1457,10 @@ class CheckoutService:
                                 payment_intent_params["payment_method_types"] = (
                                     checkout.payment_method_types
                                 )
+                                if checkout.should_save_payment_method:
+                                    payment_intent_params["setup_future_usage"] = (
+                                        "off_session"
+                                    )
                                 payment_intent_params["confirmation_token"] = (
                                     checkout_confirm.confirmation_token_id
                                 )
@@ -1517,12 +1529,36 @@ class CheckoutService:
 
         return checkout
 
-    def _validate_shared_payment_token(self, checkout: Checkout) -> None:
-        if not checkout.is_payment_required or checkout.should_save_payment_method:
+    async def _validate_shared_payment_token(
+        self, checkout: Checkout, shared_payment_token_id: str
+    ) -> None:
+        if not checkout.is_payment_required:
             raise SharedPaymentTokenError(
                 checkout,
-                "Shared payment tokens are only supported for one-time payments.",
+                "Shared payment tokens are not supported for trials or free checkouts.",
             )
+        if not checkout.should_save_payment_method:
+            return
+
+        try:
+            granted_token = await stripe_service.get_shared_payment_granted_token(
+                shared_payment_token_id
+            )
+        except stripe_lib.InvalidRequestError as e:
+            raise SharedPaymentTokenError(
+                checkout, "Shared payment token is invalid."
+            ) from e
+
+        assert checkout.product is not None
+        assert checkout.product.recurring_interval is not None
+        mismatch = get_shared_payment_token_mismatch(
+            granted_token,
+            currency=checkout.currency,
+            recurring_interval=checkout.product.recurring_interval,
+            recurring_interval_count=checkout.product.recurring_interval_count or 1,
+        )
+        if mismatch is not None:
+            raise SharedPaymentTokenError(checkout, mismatch)
 
     async def handle_success(
         self,

@@ -2200,6 +2200,70 @@ class TestCreateOrderItemsFromReducers:
         await session.refresh(other_bucket)
         assert other_bucket.order_id == order.id
 
+    async def test_leaves_the_credits_of_a_meter_without_usage_item(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        product_metered_unit: Product,
+        metered_subscription: Subscription,
+    ) -> None:
+        bucket = await enable_reducer_billing(
+            save_fixture,
+            session,
+            metered_subscription,
+            product_metered_unit.prices[0],
+            meter,
+            tokens=0,
+        )
+        credit_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(meter.id, ReducerKind.credit)
+        credit_bucket = ReducerBucket(
+            organization=customer.organization,
+            reducer=credit_reducer,
+            customer=customer,
+            bucket_start=bucket.bucket_start,
+            bucket_end=bucket.bucket_end,
+            count=1,
+            sum=Decimal(10),
+            min=Decimal(10),
+            max=Decimal(10),
+        )
+        await save_fixture(credit_bucket)
+        other_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            filter=meter.filter,
+            aggregation=meter.aggregation,
+            organization=customer.organization,
+        )
+        other_price = await create_product_price_metered_unit(
+            save_fixture, product=product_metered_unit, meter=other_meter
+        )
+        await enable_reducer_billing(
+            save_fixture,
+            session,
+            metered_subscription,
+            other_price,
+            other_meter,
+            tokens=3,
+        )
+
+        async with billing_entry_service.create_order_items_from_pending(
+            session, metered_subscription, reducer_cutoff=REDUCER_CUTOFF
+        ) as order_items:
+            assert [(item.product_price, item.amount) for item in order_items] == [
+                (other_price, 3_00)
+            ]
+            await create_order(
+                save_fixture, customer=customer, order_items=list(order_items)
+            )
+
+        await session.refresh(credit_bucket)
+        assert credit_bucket.order_id is None
+
     async def test_no_usage_creates_no_item(
         self,
         save_fixture: SaveFixture,

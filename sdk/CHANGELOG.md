@@ -10,6 +10,10 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ## [Unreleased]
 
+### Changed
+
+- The bundled agent skills (`polar-typescript-sdk` and `polar-python-sdk`) cover the SDK only: client setup, calling conventions, webhook validation, usage-event ingestion, error handling and migrating from the old SDK. For setting up Polar and building checkout, portal or entitlement flows they point to the Polar skills in [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
+
 ## [1.4.0] - 2026-11-30
 
 ### Added

@@ -101,21 +101,17 @@ See [Handle deliveries](/integrate/webhooks/delivery) for a full handler.
 
 ## Send usage events
 
-`polar.events.ingest` sends a list of usage events in one request:
+`polar.track` adds an event to the SDK's queue and returns. The SDK sends queued events in batches in the background:
 
 ```typescript
-await polar.events.ingest({
-  events: [
-    {
-      name: "ai_usage",
-      external_customer_id: "user_123",
-      metadata: { total_tokens: 77 },
-    },
-  ],
+await polar.track({
+  name: "ai_usage",
+  external_customer_id: "user_123",
+  metadata: { total_tokens: 77 },
 });
 ```
 
-See [Send events](/features/usage-based-billing/event-ingestion) for batching, duplicates and limits.
+Call `await polar.flush()` before a serverless function returns, and `await polar.close()` when a server shuts down, so no queued events are lost. See [Send events](/features/usage-based-billing/event-ingestion) for configuring the queue, duplicates and limits.
 
 ## Framework adapters
 

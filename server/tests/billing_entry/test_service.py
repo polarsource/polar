@@ -1720,19 +1720,46 @@ async def enable_reducer_billing(
 
 async def create_legacy_usage_billing_entry(
     save_fixture: SaveFixture,
+    session: AsyncSession,
     *,
     customer: Customer,
     price: ProductPrice,
     subscription: Subscription,
     timestamp: datetime,
     tokens: int,
+    bucket_billed: bool = True,
 ) -> BillingEntry:
+    """A pending legacy entry for an event at `timestamp`, the start of its
+    bucket, billed by an earlier order unless `bucket_billed` is False."""
     event = await create_event(
         save_fixture,
         organization=customer.organization,
         customer=customer,
         timestamp=timestamp,
         metadata={"tokens": tokens},
+    )
+    assert is_metered_price(price)
+    reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+        price.meter_id, ReducerKind.usage
+    )
+    billed_at = utc_now() if bucket_billed else None
+    await save_fixture(
+        ReducerBucket(
+            organization=customer.organization,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=timestamp,
+            bucket_end=timestamp + timedelta(minutes=5),
+            count=1,
+            sum=Decimal(tokens),
+            min=Decimal(tokens),
+            max=Decimal(tokens),
+            sealed_at=billed_at,
+            billed_at=billed_at,
+            order=await create_order(save_fixture, customer=customer)
+            if bucket_billed
+            else None,
+        )
     )
     entry = BillingEntry(
         start_timestamp=timestamp,
@@ -1817,6 +1844,7 @@ class TestCreateOrderItemsFromReducers:
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
         legacy_entry = await create_legacy_usage_billing_entry(
             save_fixture,
+            session,
             customer=customer,
             price=price,
             subscription=metered_subscription,
@@ -1825,6 +1853,7 @@ class TestCreateOrderItemsFromReducers:
         )
         period_entry = await create_legacy_usage_billing_entry(
             save_fixture,
+            session,
             customer=customer,
             price=price,
             subscription=metered_subscription,
@@ -1860,6 +1889,109 @@ class TestCreateOrderItemsFromReducers:
         ) as order_items:
             assert order_items == []
 
+    async def test_bills_late_usage_in_an_unbilled_bucket_once(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        product_metered_unit: Product,
+        metered_subscription: Subscription,
+    ) -> None:
+        price = product_metered_unit.prices[0]
+        await enable_reducer_billing(
+            save_fixture, session, metered_subscription, price, meter, tokens=20
+        )
+        period_start = REDUCER_CUTOFF - timedelta(hours=1)
+        (interval,) = await BillingIntervalRepository.from_session(
+            session
+        ).get_by_subscription(metered_subscription.id)
+        interval.period_start = period_start - timedelta(hours=1)
+        await save_fixture(interval)
+        late_entry = await create_legacy_usage_billing_entry(
+            save_fixture,
+            session,
+            customer=customer,
+            price=price,
+            subscription=metered_subscription,
+            timestamp=period_start - timedelta(minutes=5),
+            tokens=3,
+            bucket_billed=False,
+        )
+
+        async with billing_entry_service.create_order_items_from_pending(
+            session,
+            metered_subscription,
+            reducer_cutoff=REDUCER_CUTOFF,
+            period_start=period_start,
+        ) as order_items:
+            (metered_item,) = order_items
+            assert metered_item.amount == 23_00
+            await create_order(
+                save_fixture, customer=customer, order_items=list(order_items)
+            )
+
+        await session.refresh(late_entry)
+        assert late_entry.order_item_id == metered_item.id
+
+    async def test_bills_late_and_carried_over_usage_on_the_same_meter(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        product_metered_unit: Product,
+        metered_subscription: Subscription,
+    ) -> None:
+        price = product_metered_unit.prices[0]
+        await enable_reducer_billing(
+            save_fixture, session, metered_subscription, price, meter, tokens=20
+        )
+        period_start = REDUCER_CUTOFF - timedelta(hours=1)
+        (interval,) = await BillingIntervalRepository.from_session(
+            session
+        ).get_by_subscription(metered_subscription.id)
+        interval.period_start = period_start - timedelta(hours=1)
+        await save_fixture(interval)
+        carried_over_entry = await create_legacy_usage_billing_entry(
+            save_fixture,
+            session,
+            customer=customer,
+            price=price,
+            subscription=metered_subscription,
+            timestamp=period_start - timedelta(minutes=10),
+            tokens=3,
+        )
+        late_entry = await create_legacy_usage_billing_entry(
+            save_fixture,
+            session,
+            customer=customer,
+            price=price,
+            subscription=metered_subscription,
+            timestamp=period_start - timedelta(minutes=5),
+            tokens=4,
+            bucket_billed=False,
+        )
+
+        async with billing_entry_service.create_order_items_from_pending(
+            session,
+            metered_subscription,
+            reducer_cutoff=REDUCER_CUTOFF,
+            period_start=period_start,
+        ) as order_items:
+            metered_item, legacy_item = order_items
+            assert metered_item.amount == 24_00
+            assert legacy_item.amount == 3_00
+            assert "3 consumed units from the previous period" in legacy_item.label
+            await create_order(
+                save_fixture, customer=customer, order_items=list(order_items)
+            )
+
+        await session.refresh(carried_over_entry)
+        assert carried_over_entry.order_item_id == legacy_item.id
+        await session.refresh(late_entry)
+        assert late_entry.order_item_id is not None
+
     async def test_charges_legacy_usage_what_it_adds_to_the_charge(
         self,
         save_fixture: SaveFixture,
@@ -1892,6 +2024,7 @@ class TestCreateOrderItemsFromReducers:
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
         await create_legacy_usage_billing_entry(
             save_fixture,
+            session,
             customer=customer,
             price=price,
             subscription=metered_subscription,
@@ -1939,6 +2072,7 @@ class TestCreateOrderItemsFromReducers:
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
         await create_legacy_usage_billing_entry(
             save_fixture,
+            session,
             customer=customer,
             price=price,
             subscription=metered_subscription,
@@ -1974,6 +2108,7 @@ class TestCreateOrderItemsFromReducers:
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
         legacy_entry = await create_legacy_usage_billing_entry(
             save_fixture,
+            session,
             customer=customer,
             price=price,
             subscription=metered_subscription,
@@ -1982,6 +2117,7 @@ class TestCreateOrderItemsFromReducers:
         )
         period_entry = await create_legacy_usage_billing_entry(
             save_fixture,
+            session,
             customer=customer,
             price=price,
             subscription=metered_subscription,
@@ -2030,6 +2166,7 @@ class TestCreateOrderItemsFromReducers:
             )
             await create_legacy_usage_billing_entry(
                 save_fixture,
+                session,
                 customer=customer,
                 price=legacy_price,
                 subscription=metered_subscription,

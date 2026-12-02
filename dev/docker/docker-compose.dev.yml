@@ -73,6 +73,7 @@ x-common-backend-env: &common-backend-env
 
 x-api-volumes: &api-volumes
   - ../../server:/app/server:cached
+  - ../../security.txt:/app/security.txt:ro
   - ../../dev:/app/dev:cached
   - server_uv_cache:/root/.cache/uv
   - api_venv:/app/server/.venv

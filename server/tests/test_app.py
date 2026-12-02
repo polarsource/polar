@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 
 import pytest
 from fastapi import APIRouter, FastAPI, Response
@@ -13,6 +14,19 @@ from polar.kit import jwt
 from polar.kit.signer import get_signer
 from polar.kit.versioning import VERSION_HEADER
 from polar.version import CURRENT_API_VERSION
+
+
+def test_security_txt() -> None:
+    client = TestClient(create_app(api_router=APIRouter()))
+
+    response = client.get("/.well-known/security.txt")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/plain; charset=utf-8"
+    assert (
+        response.content
+        == (Path(__file__).resolve().parents[2] / "security.txt").read_bytes()
+    )
 
 
 class TestSigningKeysStartup:

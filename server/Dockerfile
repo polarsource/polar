@@ -109,6 +109,7 @@ COPY --from=download-cjk-fonts /fonts/ /app/server/polar/invoice/fonts/
 COPY --from=build-emails-bin /app/bin/react-email-pkg /app/server/
 COPY --from=build-backoffice /app/static /app/server/polar/backoffice/static
 COPY . /app/server/
+COPY --from=repo /security.txt /app/security.txt
 
 ARG RELEASE_VERSION
 ENV RELEASE_VERSION=${RELEASE_VERSION} \

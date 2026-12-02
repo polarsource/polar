@@ -2,11 +2,18 @@
 
 import { StaticImage } from '@/components/Image/StaticImage'
 import { Box } from '@polar-sh/orbit/Box'
-import { m } from 'motion/react'
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
+import { twMerge } from 'tailwind-merge'
 
-const EASE_IN_OUT = [0.76, 0, 0.24, 1] as const
-const EASE_OUT = [0, 0, 0, 1] as const
+// How long the image and what's over it take to fade before the panel grows.
+const CLEAR_MS = 450
+// How long the panel takes to grow to the window.
+const GROW_MS = 1100
 // The panel sits beside the flow from Orbit's `lg` breakpoint up.
 const WIDE_QUERY = '(min-width: 1024px)'
 
@@ -61,34 +68,40 @@ export const OnboardingPanel = ({
   if (launching && phase === 'idle') setPhase('clearing')
   if (!launching && phase !== 'idle') setPhase('idle')
 
-  const covering = phase === 'growing' || phase === 'grown'
-  // Fades the image and what's over it, at rest and on the way out.
-  const contentTransition = launching
-    ? { duration: 0.45, ease: EASE_OUT }
-    : { duration: 1, ease: EASE_OUT }
+  useEffect(() => {
+    if (!launching) return
+    // On a phone there's no panel to grow: it shows the launch once faded in.
+    const grow = setTimeout(
+      () => setPhase(wide ? 'growing' : 'grown'),
+      CLEAR_MS,
+    )
+    const grown = setTimeout(() => setPhase('grown'), CLEAR_MS + GROW_MS)
+    return () => {
+      clearTimeout(grow)
+      clearTimeout(grown)
+    }
+  }, [launching, wide])
 
+  const covering = phase === 'growing' || phase === 'grown'
   return (
-    <m.div
-      className={launching ? 'fixed z-30 block' : 'fixed z-30 hidden lg:block'}
-      style={{ top: 0, right: 0, bottom: 0 }}
-      initial={false}
-      animate={{
-        left: covering || !wide ? '0%' : '50%',
-        padding: launchEnding || !wide ? 0 : 16,
-        // On a phone there's no panel to grow: hidden until it launches, it
-        // fades in once over the flow.
-        opacity: !wide && (!launching || phase === 'clearing') ? 0 : 1,
-      }}
-      transition={{ duration: launchEnding ? 0.7 : 1.1, ease: EASE_IN_OUT }}
-      onAnimationComplete={() => {
-        if (phase === 'growing') setPhase('grown')
-      }}
+    <div
+      className={twMerge(
+        'fixed top-0 right-0 bottom-0 z-30 transition-[left,padding,opacity] duration-[1100ms] ease-[cubic-bezier(0.76,0,0.24,1)] motion-reduce:transition-none',
+        launching ? 'block' : 'hidden lg:block',
+        covering || !wide ? 'left-0' : 'left-1/2',
+        launchEnding || !wide ? 'p-0' : 'p-4',
+        // On a phone it's hidden until it launches, and fades in once.
+        !wide && (!launching || phase === 'clearing')
+          ? 'opacity-0'
+          : 'opacity-100',
+        launchEnding && 'duration-700',
+      )}
     >
-      <m.div
-        className="relative h-full w-full overflow-hidden"
-        initial={false}
-        animate={{ borderRadius: launchEnding ? 0 : 16 }}
-        transition={{ duration: 0.7, ease: EASE_IN_OUT }}
+      <div
+        className={twMerge(
+          'relative h-full w-full overflow-hidden rounded-2xl transition-[border-radius] duration-700',
+          launchEnding && 'rounded-none',
+        )}
       >
         <Box
           position="absolute"
@@ -98,14 +111,16 @@ export const OnboardingPanel = ({
           left={0}
           backgroundColor="background-secondary"
         />
-        <m.div
-          className="absolute inset-0"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: launching ? 0 : 1 }}
-          transition={contentTransition}
-          onAnimationComplete={() => {
-            if (phase === 'clearing') setPhase(wide ? 'growing' : 'grown')
-          }}
+        <Box
+          position="absolute"
+          top={0}
+          right={0}
+          bottom={0}
+          left={0}
+          opacity={launching ? 0 : 1}
+          transitionProperty="opacity"
+          transitionDuration="slower"
+          ease="decelerate"
         >
           <StaticImage
             src={`/assets/onboarding/polar_onboarding_${image}.jpg`}
@@ -113,38 +128,54 @@ export const OnboardingPanel = ({
             fill
             priority
             unoptimized
-            className="object-cover"
+            className="animate-in fade-in object-cover duration-1000 ease-out"
           />
-        </m.div>
+        </Box>
         {/* The page's own colour, under the launch as it ends: the dashboard
           fades in from it. */}
-        <m.div
-          className="pointer-events-none absolute inset-0"
-          initial={false}
-          animate={{ opacity: launchEnding ? 1 : 0 }}
-          transition={{ duration: 0.7, ease: EASE_IN_OUT }}
-        >
-          <Box
-            width="100%"
-            height="100%"
-            backgroundColor="background-primary"
-          />
-        </m.div>
+        <Box
+          position="absolute"
+          top={0}
+          right={0}
+          bottom={0}
+          left={0}
+          backgroundColor="background-primary"
+          opacity={launchEnding ? 1 : 0}
+          transitionProperty="opacity"
+          transitionDuration="slower"
+          ease="standard"
+        />
         {phase === 'grown' ? (
-          <m.div className="absolute inset-0 flex items-center justify-center">
+          <Box
+            position="absolute"
+            top={0}
+            right={0}
+            bottom={0}
+            left={0}
+            alignItems="center"
+            justifyContent="center"
+          >
             {launch}
-          </m.div>
+          </Box>
         ) : (
-          <m.div
-            className="absolute inset-0 flex flex-col justify-end p-8"
-            initial={false}
-            animate={{ opacity: launching ? 0 : 1 }}
-            transition={contentTransition}
+          <Box
+            position="absolute"
+            top={0}
+            right={0}
+            bottom={0}
+            left={0}
+            flexDirection="column"
+            justifyContent="end"
+            padding="2xl"
+            opacity={launching ? 0 : 1}
+            transitionProperty="opacity"
+            transitionDuration="slower"
+            ease="accelerate"
           >
             {children}
-          </m.div>
+          </Box>
         )}
-      </m.div>
-    </m.div>
+      </div>
+    </div>
   )
 }

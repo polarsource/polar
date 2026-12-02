@@ -124,7 +124,9 @@ const instrumented = Effect.gen(function* () {
 })
 
 const announceUpdate = () => {
-  const latestVersion = isJsonFlag(process.argv) ? undefined : dueNotice()
+  const [, command] = Telemetry.commandPath(program, process.argv.slice(2))
+  if (command === 'update' || isJsonFlag(process.argv)) return
+  const latestVersion = dueNotice()
   if (latestVersion === undefined) return
   process.stderr.write(ui.updateNotice(VERSION, latestVersion))
   recordNotice()

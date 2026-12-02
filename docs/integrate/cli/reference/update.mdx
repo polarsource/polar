@@ -1,7 +1,7 @@
 ---
 title: "polar update"
 sidebarTitle: "update"
-description: "Update the CLI, and the Polar plugins and skills already set up in your coding agents"
+description: "Update the CLI to the latest release. With --plugins, also update the Polar plugins and skills in your coding agents"
 ---
 
 {/* Generated from the CLI by `pnpm --filter @polar-sh/cli docs:generate`. Do not edit by hand. */}
@@ -15,6 +15,7 @@ polar update [flags]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--method` | `choice` | How the CLI was installed: binary (install.sh), npm, pnpm, bun, yarn or vp (Vite+). Detected when omitted (choices: binary, npm, pnpm, bun, yarn, vp) |
+| `--plugins` | `boolean` | Also update the Polar plugins and skills already set up in your coding agents |
 
 **Examples**
 
@@ -26,4 +27,9 @@ polar update
 Update through npm instead of the detected install method
 ```bash
 polar update --method npm
+```
+
+Also update the Polar plugins and skills already set up in your coding agents
+```bash
+polar update --plugins
 ```

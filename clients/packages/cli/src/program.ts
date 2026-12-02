@@ -11,19 +11,13 @@ import { webhook } from '@/commands/webhook'
 
 const cliCommands = [auth, agent, config, webhook, update]
 
-export const programWithout = (hidden: ReadonlyArray<string>) =>
-  polar.pipe(
-    Command.withSubcommands([
-      {
-        group: 'CLI COMMANDS',
-        commands: cliCommands.filter(({ name }) => !hidden.includes(name)),
-      },
-      { group: 'API RESOURCES', commands },
-    ]),
-    Command.withGlobalFlags([Output]),
-  )
-
-export const program = programWithout([])
+export const program = polar.pipe(
+  Command.withSubcommands([
+    { group: 'CLI COMMANDS', commands: cliCommands },
+    { group: 'API RESOURCES', commands },
+  ]),
+  Command.withGlobalFlags([Output]),
+)
 
 const sharedBuiltIns = [
   GlobalFlag.Version,

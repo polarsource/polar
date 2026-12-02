@@ -3,7 +3,7 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import { CONFIG } from '@/utils/config'
-import { dataCollection } from '@/utils/sentry'
+import { dataCollection, tracesSampler } from '@/utils/sentry'
 import { redactClaimTokens } from '@/utils/telemetry'
 import * as Sentry from '@sentry/nextjs'
 
@@ -12,8 +12,7 @@ Sentry.init({
   environment: CONFIG.ENVIRONMENT,
   dataCollection,
 
-  // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 0.1,
+  tracesSampler,
 
   // Setting this option to true will print useful information to the console while you're setting up Sentry.
   debug: false,

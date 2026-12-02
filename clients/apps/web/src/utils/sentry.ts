@@ -39,3 +39,13 @@ export const isInjectedScriptError = (event: ErrorEvent): boolean => {
     )
   )
 }
+
+const TRACES_SAMPLE_RATE = 0.1
+
+const CHECKOUT_SPAN_NAME = /(^|\s)\/checkout(\/|$)/
+
+export const tracesSampler: NonNullable<BrowserOptions['tracesSampler']> = ({
+  name,
+  inheritOrSampleWith,
+}) =>
+  CHECKOUT_SPAN_NAME.test(name) ? 0 : inheritOrSampleWith(TRACES_SAMPLE_RATE)

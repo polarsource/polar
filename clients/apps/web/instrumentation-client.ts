@@ -3,7 +3,11 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import { CONFIG } from '@/utils/config'
-import { dataCollection, isInjectedScriptError } from '@/utils/sentry'
+import {
+  dataCollection,
+  isInjectedScriptError,
+  tracesSampler,
+} from '@/utils/sentry'
 import { redactClaimTokens } from '@/utils/telemetry'
 import * as Sentry from '@sentry/nextjs'
 
@@ -18,8 +22,7 @@ Sentry.init({
     Sentry.browserTracingIntegration(),
   ],
 
-  // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 0.1,
+  tracesSampler,
 
   // Enable distributed tracing to API
   tracePropagationTargets: [/^https:\/\/api\.polar\.sh/],

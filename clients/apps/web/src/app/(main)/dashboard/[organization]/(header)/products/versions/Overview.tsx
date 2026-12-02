@@ -48,13 +48,13 @@ export const Overview = ({
             </Text>
           </Box>
           {kinds
-            .filter(({ change }) => draft.changes?.[`${change}_count`])
+            .filter(({ change }) => draft.changes[`${change}_count`])
             .map(({ change, glyph, color }) => (
               <Box key={change} as="span" color={color}>
                 <Text as="span" color="inherit" tabularNums>
                   <span className="font-mono">
                     {glyph}
-                    {draft.changes?.[`${change}_count`]}
+                    {draft.changes[`${change}_count`]}
                   </span>{' '}
                   {change}
                 </Text>

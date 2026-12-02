@@ -47,8 +47,11 @@ class Catalog(IDSchema, TimestampedSchema):
     published_at: datetime | None = Field(
         description="When the catalog was published. Null for drafts."
     )
-    changes: CatalogChanges | None = Field(
-        description="What changed since the parent catalog. Null for the first one."
+    changes: CatalogChanges = Field(
+        description=(
+            "What changed since the parent catalog. The first one adds everything "
+            "it lists."
+        )
     )
 
 

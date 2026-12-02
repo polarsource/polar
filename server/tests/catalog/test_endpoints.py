@@ -213,7 +213,7 @@ class TestList:
         assert [item["changes"] for item in response.json()["items"]] == [
             {"added_count": 1, "changed_count": 2, "removed_count": 0},
             {"added_count": 3, "changed_count": 1, "removed_count": 1},
-            None,
+            {"added_count": 2, "changed_count": 0, "removed_count": 0},
         ]
 
 

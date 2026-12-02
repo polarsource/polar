@@ -11,7 +11,14 @@ from rich.panel import Panel
 from rich.table import Table
 
 from commands.docker import DOCS_PORT_BASE, WEB_PORT_BASE
-from shared import DEFAULT_WEB_PORT, check_command_exists, console, gradient_title
+from shared import (
+    DEFAULT_WEB_PORT,
+    check_command_exists,
+    console,
+    gradient_title,
+    step_failed,
+    step_status,
+)
 
 TAILSCALE_TIMEOUT = 20
 
@@ -59,9 +66,31 @@ def _tailscale(*args: str) -> tuple[bool, str]:
     return result.returncode == 0, result.stdout + result.stderr
 
 
-def _fail(output: str) -> None:
-    console.print(f"[red]{escape(output.strip() or 'tailscale failed')}[/red]")
+def _fail(message: str, detail: str = "", *hints: str) -> None:
+    console.print()
+    step_failed(message, detail, hints=hints)
+    console.print()
     raise typer.Exit(1)
+
+
+def _tailscale_failed(output: str) -> None:
+    _fail(
+        "Tailscale could not share the port",
+        escape(output.strip()),
+        "Check that Tailscale is running and signed in: [bold]tailscale status[/bold]",
+    )
+
+
+NOT_RUNNING = {
+    "web app": (
+        f"looked at port {DEFAULT_WEB_PORT} and {WEB_PORTS[1]}-{WEB_PORTS[-1]}",
+        "Start it: [bold]dev web[/bold], or [bold]dev docker up[/bold] with Docker",
+    ),
+    "docs preview": (
+        f"looked at ports {DOCS_PORTS[0]}-{DOCS_PORTS[-1]}",
+        f"Start it: [bold]cd docs && pnpm dev --port {DOCS_PORTS[0]}[/bold]",
+    ),
+}
 
 
 def register(app: typer.Typer, prompt_setup: callable) -> None:
@@ -88,33 +117,42 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
           dev share --stop   Stop sharing
         """
         if not check_command_exists("tailscale"):
-            console.print(
-                "[red]tailscale not found. Install it from https://tailscale.com/download[/red]"
+            _fail(
+                "Tailscale is not installed",
+                "",
+                "Install it: https://tailscale.com/download",
+                "Then sign in: [bold]tailscale up[/bold]",
             )
-            raise typer.Exit(1)
         if stop:
             ok, output = _tailscale("serve", "--https=443", "off")
             if not ok:
-                _fail(output)
-            console.print("[green]Stopped sharing[/green]")
+                _tailscale_failed(output)
+            step_status(True, "Stopped sharing")
             return
         name = "docs preview" if docs else "web app"
         ports = (port,) if port else DOCS_PORTS if docs else WEB_PORTS
         found = _first_listening(ports)
-        if found is None:
-            console.print(
-                f"[red]Nothing is listening on port {port}.[/red]"
-                if port
-                else f"[red]No running {name} found. Start it, or pass its port.[/red]"
+        if found is None and port:
+            _fail(
+                f"Nothing is listening on port {port}",
+                "",
+                f"Start the server on that port, then run [bold]dev share {port}[/bold] again",
             )
-            raise typer.Exit(1)
+        if found is None:
+            looked, start = NOT_RUNNING[name]
+            _fail(
+                f"No {name} is running",
+                looked,
+                start,
+                "Or share any port: [bold]dev share <port>[/bold]",
+            )
         shared = f"port {port}" if port else name
         host, port = found
         local = f"http://{f'[{host}]' if ':' in host else host}:{port}"
         ok, output = _tailscale("serve", "--bg", local)
         link = re.search(r"https://\S+", output)
         if not ok or link is None:
-            _fail(output)
+            _tailscale_failed(output)
         rows = Table(show_header=False, box=None, padding=(0, 2))
         rows.add_column(style="dim")
         rows.add_column()

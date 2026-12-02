@@ -1,7 +1,7 @@
 import functools
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 
 import stripe as stripe_lib
 import structlog
@@ -13,6 +13,7 @@ from polar.enums import PaymentProcessor
 from polar.external_event.service import external_event as external_event_service
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.logging import Logger
+from polar.mcp_event.service import mcp_event as mcp_event_service
 from polar.models.dispute import DisputeStatus
 from polar.observability.task_logging import LoggableField
 from polar.organization.service import organization as organization_service
@@ -24,6 +25,7 @@ from polar.payout.service import payout as payout_service
 from polar.payout_account.service import payout_account as payout_account_service
 from polar.refund.service import MissingRelatedDispute, RefundPendingCreation
 from polar.refund.service import refund as refund_service
+from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import subscription as subscription_service
 from polar.transaction.service.payment import BalanceTransactionNotAvailableError
 from polar.transaction.service.payment import (
@@ -486,6 +488,42 @@ async def payment_method_detached(
             )
             for payment_method in payment_methods:
                 await payment_method_service.delete(session, payment_method, force=True)
+
+
+@actor(
+    actor_name="stripe.webhook.shared_payment.granted_token.deactivated",
+    priority=TaskPriority.LOW,
+)
+async def shared_payment_granted_token_deactivated(
+    event_id: Annotated[uuid.UUID, LoggableField],
+) -> None:
+    async with AsyncSessionMaker() as session:
+        async with external_event_service.handle_stripe(session, event_id) as event:
+            granted_token: dict[str, Any] = event.stripe_data.data.object
+            reason: str = granted_token["deactivated_reason"]
+            payment_method_repository = PaymentMethodRepository.from_session(session)
+            subscription_repository = SubscriptionRepository.from_session(session)
+            for (
+                payment_method
+            ) in await payment_method_repository.get_all_by_processor_id(
+                PaymentProcessor.stripe, granted_token["id"]
+            ):
+                subscriptions = (
+                    await subscription_repository.list_requiring_payment_method(
+                        payment_method.id,
+                        options=subscription_repository.get_eager_options(),
+                    )
+                )
+                for subscription in subscriptions:
+                    await mcp_event_service.notify_shared_payment_token_required(
+                        session,
+                        subscription.organization,
+                        granted_token,
+                        shared_payment_token_id=granted_token["id"],
+                        subscription_id=subscription.id,
+                        order_id=None,
+                        reason=reason,
+                    )
 
 
 @actor(

@@ -47,6 +47,7 @@ DIRECT_IMPLEMENTED_WEBHOOKS = {
     "refund.failed",
     "payment_method.automatically_updated",
     "payment_method.detached",
+    "shared_payment.granted_token.deactivated",
     "identity.verification_session.verified",
     "identity.verification_session.processing",
     "identity.verification_session.requires_input",

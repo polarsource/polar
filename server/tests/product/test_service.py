@@ -19,6 +19,8 @@ from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.postgres import create_async_engine, create_async_sessionmaker
 from polar.kit.pagination import PaginationParams
 from polar.kit.trial import TrialInterval
+from polar.meter.aggregation import UniqueAggregation
+from polar.meter.service import UNIQUE_AGGREGATION_DEPRECATED_MESSAGE
 from polar.models import (
     Account,
     Benefit,
@@ -46,6 +48,7 @@ from polar.postgres import AsyncSession
 from polar.product.guard import (
     is_fixed_price,
     is_metered_price,
+    is_metered_unit_price,
     is_seat_price,
     is_static_price,
     is_unit_price,
@@ -85,6 +88,7 @@ from tests.fixtures.random_objects import (
     create_order,
     create_organization,
     create_product,
+    create_product_price_metered_unit,
     create_subscription,
     create_trial_redemption,
     create_user,
@@ -988,6 +992,43 @@ class TestCreate:
                 auth_subject,
             )
         assert exc_info.value.errors()[0]["msg"] == "Meter does not exist."
+
+    @pytest.mark.auth
+    async def test_invalid_metered_unique_aggregation_meter(
+        self,
+        auth_subject: AuthSubject[User],
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await product_service.create(
+                session,
+                ProductCreateRecurring(
+                    name="Product",
+                    recurring_interval=SubscriptionRecurringInterval.month,
+                    prices=[
+                        ProductPriceMeteredUnitCreate(
+                            amount_type=ProductPriceAmountType.metered_unit,
+                            price_currency=PresentmentCurrency.usd,
+                            unit_amount=Decimal(100),
+                            meter_id=meter.id,
+                        ),
+                    ],
+                    organization_id=organization.id,
+                ),
+                auth_subject,
+            )
+        assert (
+            exc_info.value.errors()[0]["msg"] == UNIQUE_AGGREGATION_DEPRECATED_MESSAGE
+        )
 
     @pytest.mark.auth
     async def test_invalid_metered_one_time_product(
@@ -2385,6 +2426,89 @@ class TestUpdate:
                 update_schema,
                 auth_subject,
             )
+
+    @pytest.mark.auth
+    async def test_invalid_metered_unique_aggregation_meter(
+        self,
+        auth_subject: AuthSubject[User],
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await product_service.update(
+                session,
+                product,
+                ProductUpdate(
+                    prices=[
+                        ProductPriceMeteredUnitCreate(
+                            amount_type=ProductPriceAmountType.metered_unit,
+                            price_currency=PresentmentCurrency.usd,
+                            unit_amount=Decimal(100),
+                            meter_id=meter.id,
+                        ),
+                    ]
+                ),
+                auth_subject,
+            )
+        assert (
+            exc_info.value.errors()[0]["msg"] == UNIQUE_AGGREGATION_DEPRECATED_MESSAGE
+        )
+
+    @pytest.mark.auth
+    async def test_valid_metered_unique_aggregation_meter_already_on_product(
+        self,
+        auth_subject: AuthSubject[User],
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[],
+        )
+        existing_price = await create_product_price_metered_unit(
+            save_fixture, product=product, meter=meter
+        )
+        await session.refresh(product, ["prices"])
+
+        updated_product = await product_service.update(
+            session,
+            product,
+            ProductUpdate(
+                prices=[
+                    ProductPriceMeteredUnitCreate(
+                        amount_type=ProductPriceAmountType.metered_unit,
+                        price_currency=PresentmentCurrency.usd,
+                        unit_amount=Decimal(200),
+                        meter_id=meter.id,
+                    ),
+                ]
+            ),
+            auth_subject,
+        )
+
+        assert existing_price.is_archived
+        assert len(updated_product.prices) == 1
+        updated_price = updated_product.prices[0]
+        assert is_metered_unit_price(updated_price)
+        assert updated_price.meter_id == meter.id
 
     @pytest.mark.auth
     async def test_invalid_metered_meter_from_different_organization(

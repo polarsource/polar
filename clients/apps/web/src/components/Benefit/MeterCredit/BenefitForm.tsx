@@ -13,10 +13,11 @@ import {
 } from '@polar-sh/ui/components/ui/form'
 import { Plus as PlusIcon } from '@polar-sh/orbit/icons'
 import { useCallback } from 'react'
-import { useFormContext } from 'react-hook-form'
+import { useFormContext, useWatch } from 'react-hook-form'
 
 import CreateMeterModalContent from '@/components/Meter/CreateMeterModalContent'
 import MeterSelector from '@/components/Meter/MeterSelector'
+import { isMeterSelectableForNewUsage } from '@/components/Meter/uniqueMeters'
 import { InlineModal } from '@polar-sh/orbit'
 import { useModal } from '@/components/Modal/useModal'
 import { SpinnerNoMargin } from '@polar-sh/orbit'
@@ -35,6 +36,7 @@ export const MeterCreditBenefitForm = ({
 
   const { control, setValue } =
     useFormContext<schemas['BenefitMeterCreditCreate']>()
+  const selectedMeterId = useWatch({ control, name: 'properties.meter_id' })
 
   const {
     isShown: isCreateMeterModalShown,
@@ -59,7 +61,9 @@ export const MeterCreditBenefitForm = ({
 
   return (
     <>
-      {meters.items.length === 0 ? (
+      {!meters.items.some((meter) =>
+        isMeterSelectableForNewUsage(meter, selectedMeterId),
+      ) ? (
         <Button
           onClick={(e) => {
             e.preventDefault()
@@ -99,6 +103,7 @@ export const MeterCreditBenefitForm = ({
                       organizationId={organization.id}
                       value={field.value || null}
                       onChange={(meterId) => field.onChange(meterId ?? '')}
+                      excludeUnique
                     />
                   </FormControl>
                   <FormMessage />

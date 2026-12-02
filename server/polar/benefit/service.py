@@ -213,6 +213,7 @@ class BenefitService:
             organization,
             create_schema.properties.model_dump(mode="json", by_alias=True),
         )
+        await benefit_strategy.validate_properties_change(properties, None)
         if (
             not create_schema.type.is_visibility_configurable()
             and create_schema.visibility is not None
@@ -354,6 +355,9 @@ class BenefitService:
                 properties["archived"] = benefit.properties.get("archived", {})
             update_dict["properties"] = await benefit_strategy.validate_properties(
                 auth_subject, benefit.organization, properties
+            )
+            await benefit_strategy.validate_properties_change(
+                update_dict["properties"], benefit.properties
             )
 
         previous_properties = benefit.properties

@@ -233,6 +233,28 @@ class BenefitServiceProtocol[BP: BenefitProperties, BGP: BenefitGrantProperties]
         """
         ...
 
+    async def validate_properties_change(
+        self,
+        properties: BP,
+        previous_properties: BP | None,
+    ) -> None:
+        """
+        Validates the validated properties of a benefit being created or updated,
+        against the properties it had before.
+
+        Use it for rules that only apply to new values, so existing benefits
+        keep working when they are updated without changing the restricted field.
+
+        Args:
+            properties: The validated properties after the change.
+            previous_properties: The properties before the update,
+            or `None` when the benefit is being created.
+
+        Raises:
+            BenefitPropertiesValidationError: The change is not allowed.
+        """
+        return
+
     def _get_properties(self, benefit: Benefit) -> BP:
         """
         Returns the Benefit properties.

@@ -9,7 +9,9 @@ from polar.event.repository import EventRepository
 from polar.event.service import event as event_service
 from polar.event.system import SystemEvent, build_system_event
 from polar.kit.utils import utc_now
+from polar.meter.aggregation import UniqueAggregation
 from polar.meter.repository import MeterRepository
+from polar.meter.service import UNIQUE_AGGREGATION_DEPRECATED_MESSAGE
 from polar.models import Benefit, Customer, Member, Organization, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
 
@@ -132,6 +134,31 @@ class BenefitMeterCreditService(
             )
 
         return cast(BenefitMeterCreditProperties, properties)
+
+    async def validate_properties_change(
+        self,
+        properties: BenefitMeterCreditProperties,
+        previous_properties: BenefitMeterCreditProperties | None,
+    ) -> None:
+        if (
+            previous_properties is not None
+            and previous_properties["meter_id"] == properties["meter_id"]
+        ):
+            return
+
+        meter_repository = MeterRepository.from_session(self.session)
+        meter = await meter_repository.get_by_id(uuid.UUID(properties["meter_id"]))
+        if meter is not None and isinstance(meter.aggregation, UniqueAggregation):
+            raise BenefitPropertiesValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "msg": UNIQUE_AGGREGATION_DEPRECATED_MESSAGE,
+                        "loc": ("meter_id",),
+                        "input": properties["meter_id"],
+                    }
+                ]
+            )
 
     async def _create_event(
         self,

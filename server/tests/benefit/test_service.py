@@ -29,6 +29,11 @@ from polar.benefit.strategies.feature_flag.schemas import BenefitFeatureFlagUpda
 from polar.benefit.strategies.github_repository.schemas import (
     BenefitGitHubRepositoryUpdate,
 )
+from polar.benefit.strategies.meter_credit.schemas import (
+    BenefitMeterCreditCreate,
+    BenefitMeterCreditCreateProperties,
+    BenefitMeterCreditUpdate,
+)
 from polar.benefit.strategies.slack_shared_channel.schemas import (
     BenefitSlackSharedChannelCreate,
     BenefitSlackSharedChannelCreateProperties,
@@ -38,6 +43,7 @@ from polar.exceptions import NotPermitted, PolarRequestValidationError
 from polar.kit.pagination import PaginationParams
 from polar.kit.schemas import Schema
 from polar.kit.visibility import Visibility
+from polar.meter.aggregation import UniqueAggregation
 from polar.models import (
     Benefit,
     Catalog,
@@ -54,7 +60,7 @@ from polar.postgres import AsyncSession
 from polar.redis import Redis
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_benefit
+from tests.fixtures.random_objects import create_benefit, create_meter
 
 
 async def create_slack_integration(
@@ -600,6 +606,37 @@ class TestUserCreate:
         assert benefit.visibility == Visibility.public
 
     @pytest.mark.auth
+    async def test_meter_credit_rejects_unique_aggregation_meter(
+        self,
+        auth_subject: AuthSubject[User],
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        create_schema = BenefitMeterCreditCreate(
+            type=BenefitType.meter_credit,
+            description="Credits",
+            properties=BenefitMeterCreditCreateProperties(
+                units=100, rollover=False, meter_id=meter.id
+            ),
+            organization_id=organization.id,
+        )
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await benefit_service.user_create(
+                session, redis, create_schema, auth_subject
+            )
+
+        assert exc_info.value.errors()[0]["loc"] == ("body", "properties", "meter_id")
+
+    @pytest.mark.auth
     async def test_custom_respects_private_visibility(
         self,
         mocker: MockerFixture,
@@ -759,6 +796,53 @@ class TestUpdate:
         assert updated_benefit.description == "Description update"
 
         enqueue_benefit_grant_updates_mock.assert_awaited_once()
+
+    @pytest.mark.auth
+    async def test_meter_credit_update_keeps_unique_aggregation_meter(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+    ) -> None:
+        mocker.patch.object(
+            benefit_grant_service,
+            "enqueue_benefit_grant_updates",
+            spec=BenefitGrantService.enqueue_benefit_grant_updates,
+        )
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        benefit = await create_benefit(
+            save_fixture,
+            type=BenefitType.meter_credit,
+            organization=organization,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
+        )
+
+        updated_benefit = await benefit_service.update(
+            session,
+            redis,
+            benefit,
+            BenefitMeterCreditUpdate(
+                type=BenefitType.meter_credit,
+                properties=BenefitMeterCreditCreateProperties(
+                    units=200, rollover=False, meter_id=meter.id
+                ),
+            ),
+            auth_subject,
+        )
+
+        assert dict(updated_benefit.properties) == {
+            "meter_id": str(meter.id),
+            "units": 200,
+            "rollover": False,
+        }
 
     @pytest.mark.auth
     async def test_slack_shared_channel_update_keeps_integration(

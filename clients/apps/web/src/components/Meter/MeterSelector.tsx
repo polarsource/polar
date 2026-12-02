@@ -3,6 +3,7 @@
 import { useMeter, useMeters } from '@/hooks/queries/meters'
 import { Combobox } from '@polar-sh/ui/components/atoms/Combobox'
 import { useState } from 'react'
+import { isMeterSelectableForNewUsage } from './uniqueMeters'
 
 export default function MeterSelector({
   organizationId,
@@ -10,6 +11,7 @@ export default function MeterSelector({
   onChange,
   className,
   placeholder = 'Select a meter',
+  excludeUnique = false,
 }: {
   organizationId: string
   value: string | null
@@ -17,6 +19,7 @@ export default function MeterSelector({
   className?: string
   disabled?: boolean
   placeholder?: string
+  excludeUnique?: boolean
 }) {
   const [query, setQuery] = useState('')
 
@@ -31,13 +34,15 @@ export default function MeterSelector({
     enabled: !!value,
   })
 
+  const items = (meters?.items ?? []).filter(
+    (meter) => !excludeUnique || isMeterSelectableForNewUsage(meter, value),
+  )
+
   return (
     <Combobox
-      items={meters?.items ?? []}
+      items={items}
       value={value}
-      selectedItem={
-        selectedMeter ?? meters?.items?.find((m) => m.id === value) ?? null
-      }
+      selectedItem={selectedMeter ?? items.find((m) => m.id === value) ?? null}
       onChange={onChange}
       onQueryChange={setQuery}
       getItemValue={(meter) => meter.id}

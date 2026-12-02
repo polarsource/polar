@@ -38,7 +38,9 @@ from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.repository import Options
 from polar.kit.sorting import Sorting
+from polar.meter.aggregation import UniqueAggregation
 from polar.meter.repository import MeterRepository
+from polar.meter.service import UNIQUE_AGGREGATION_DEPRECATED_MESSAGE
 from polar.models import (
     Benefit,
     Organization,
@@ -909,6 +911,19 @@ class ProductService:
                             }
                         )
                         continue
+
+                    if isinstance(
+                        price.meter.aggregation, UniqueAggregation
+                    ) and not self._has_price_for_meter(product, price.meter.id):
+                        errors.append(
+                            {
+                                "type": "value_error",
+                                "loc": (*error_prefix, index, "meter_id"),
+                                "msg": UNIQUE_AGGREGATION_DEPRECATED_MESSAGE,
+                                "input": price_schema.meter_id,
+                            }
+                        )
+                        continue
                 added_prices.append(price)
             prices.append(price)
             prices_per_currency[price.price_currency].append((price, index))
@@ -945,6 +960,17 @@ class ProductService:
             )
 
         return prices, existing_prices, added_prices, errors
+
+    def _has_price_for_meter(
+        self, product: Product | None, meter_id: uuid.UUID
+    ) -> bool:
+        """Whether one of the product's current prices already bills this meter."""
+        if product is None:
+            return False
+        return any(
+            is_metered_price(price) and price.meter_id == meter_id
+            for price in product.prices
+        )
 
     def build_price(
         self,

@@ -87,6 +87,10 @@ METER_LOCKED_FIELD_MESSAGE = (
     "This field can't be updated because the meter is already aggregating events."
 )
 UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE = "Unique aggregations aren't supported."
+UNIQUE_AGGREGATION_DEPRECATED_MESSAGE = (
+    "Meters with a unique aggregation are deprecated and can't be used "
+    "for new meter credits or metered prices."
+)
 
 
 class UniqueAggregationUnsupported(PolarError):

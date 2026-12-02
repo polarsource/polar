@@ -11,7 +11,11 @@ from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import AggregationFunction, PropertyAggregation
+from polar.meter.aggregation import (
+    AggregationFunction,
+    PropertyAggregation,
+    UniqueAggregation,
+)
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import (
     Customer,
@@ -607,4 +611,83 @@ class TestValidateProperties:
                 auth_subject,
                 organization,
                 {"meter_id": str(uuid4()), "units": 100, "rollover": False},
+            )
+
+
+@pytest.mark.anyio
+class TestValidatePropertiesChange:
+    async def test_create_with_unique_aggregation_meter(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        service = BenefitMeterCreditService(session, redis)
+
+        with pytest.raises(BenefitPropertiesValidationError) as exc_info:
+            await service.validate_properties_change(
+                {"meter_id": str(meter.id), "units": 100, "rollover": False}, None
+            )
+
+        assert exc_info.value.errors()[0]["loc"] == ("body", "properties", "meter_id")
+
+    async def test_create_with_supported_meter(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(save_fixture, organization=organization)
+        service = BenefitMeterCreditService(session, redis)
+
+        await service.validate_properties_change(
+            {"meter_id": str(meter.id), "units": 100, "rollover": False}, None
+        )
+
+    async def test_update_keeping_unique_aggregation_meter(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        service = BenefitMeterCreditService(session, redis)
+
+        await service.validate_properties_change(
+            {"meter_id": str(meter.id), "units": 200, "rollover": True},
+            {"meter_id": str(meter.id), "units": 100, "rollover": False},
+        )
+
+    async def test_update_to_unique_aggregation_meter(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        previous_meter = await create_meter(save_fixture, organization=organization)
+        unique_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid4(),
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        service = BenefitMeterCreditService(session, redis)
+
+        with pytest.raises(BenefitPropertiesValidationError):
+            await service.validate_properties_change(
+                {"meter_id": str(unique_meter.id), "units": 100, "rollover": False},
+                {"meter_id": str(previous_meter.id), "units": 100, "rollover": False},
             )

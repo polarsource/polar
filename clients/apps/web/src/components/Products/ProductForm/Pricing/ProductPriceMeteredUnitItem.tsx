@@ -2,6 +2,7 @@
 
 import CreateMeterModalContent from '@/components/Meter/CreateMeterModalContent'
 import MeterSelector from '@/components/Meter/MeterSelector'
+import { isMeterSelectableForNewUsage } from '@/components/Meter/uniqueMeters'
 import { InlineModal } from '@polar-sh/orbit'
 import { useModal } from '@/components/Modal/useModal'
 import { SpinnerNoMargin } from '@polar-sh/orbit'
@@ -17,7 +18,7 @@ import {
 } from '@polar-sh/ui/components/ui/form'
 import { Plus as PlusIcon } from '@polar-sh/orbit/icons'
 import React, { useCallback } from 'react'
-import { useFormContext } from 'react-hook-form'
+import { useFormContext, useWatch } from 'react-hook-form'
 import { ProductFormType } from '../ProductForm'
 import { MeteredPricingFields } from './MeteredPricingFields'
 
@@ -31,6 +32,10 @@ export const ProductPriceMeteredUnitItem: React.FC<
   ProductPriceMeteredUnitItemProps
 > = ({ organization, index, currency }) => {
   const { control, setValue } = useFormContext<ProductFormType>()
+  const selectedMeterId = useWatch({
+    control,
+    name: `prices.${index}.meter_id`,
+  })
 
   const { data: meters } = useMeters(organization.id, {
     sorting: ['name'],
@@ -62,7 +67,9 @@ export const ProductPriceMeteredUnitItem: React.FC<
 
   return (
     <>
-      {meters.items.length === 0 ? (
+      {!meters.items.some((meter) =>
+        isMeterSelectableForNewUsage(meter, selectedMeterId),
+      ) ? (
         <Button
           onClick={(e) => {
             e.preventDefault()
@@ -106,6 +113,7 @@ export const ProductPriceMeteredUnitItem: React.FC<
                         field.onChange(meterId ?? '')
                         setValue(`prices.${index}.id`, '')
                       }}
+                      excludeUnique
                     />
                   </FormControl>
                   <FormMessage />

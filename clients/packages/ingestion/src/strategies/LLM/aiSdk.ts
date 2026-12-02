@@ -35,15 +35,19 @@ const ProviderMetadata = Schema.Struct({
   openrouter: Schema.optional(
     Schema.Struct({
       usage: Schema.optional(
-        Schema.Struct({
-          cost: Schema.optional(Schema.Unknown),
-          isByok: Schema.optional(Schema.Unknown),
-          costDetails: Schema.optional(
-            Schema.Struct({
-              upstreamInferenceCost: Schema.optional(Schema.Unknown),
-            }),
-          ),
-        }),
+        Schema.NullOr(
+          Schema.Struct({
+            cost: Schema.optional(Schema.Unknown),
+            isByok: Schema.optional(Schema.Unknown),
+            costDetails: Schema.optional(
+              Schema.NullOr(
+                Schema.Struct({
+                  upstreamInferenceCost: Schema.optional(Schema.Unknown),
+                }),
+              ),
+            ),
+          }),
+        ),
       ),
     }),
   ),

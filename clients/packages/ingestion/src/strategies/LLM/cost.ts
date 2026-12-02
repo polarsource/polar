@@ -70,7 +70,7 @@ const openRouterCost = (usage: typeof OpenRouterUsage.Type) => {
   return upstream === undefined ? undefined : cents(usage.cost + upstream)
 }
 
-// The cost OpenRouter, or a host with the same usage fields, reports in cents
+// The cost OpenRouter, or a host with the same usage fields, reports in USD, converted to cents
 export const reportedCost = (usage: unknown) =>
   Option.getOrUndefined(
     Option.map(decodeOpenRouterUsage(usage), openRouterCost),

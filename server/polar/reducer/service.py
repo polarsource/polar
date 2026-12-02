@@ -824,15 +824,18 @@ class ReducerService:
             meter_id, ReducerKind.usage
         )
         assert reducer is not None
-        return await ReducerBucketRepository.from_session(
-            session
-        ).count_unique_meter_values(
+        repository = ReducerBucketRepository.from_session(session)
+        if isinstance(windows, Mapping):
+            return await repository.count_unique_values_in_buckets(
+                reducer, windows, bucket_size=REDUCER_BUCKET_SIZE
+            )
+        return await repository.count_unique_values_in_windows(
             reducer,
             windows,
             bucket_size=REDUCER_BUCKET_SIZE,
             bucket_ids=bucket_ids,
             hot_since=get_reducer_bucket_start(as_of or utc_now()) - REDUCER_BUCKET_SIZE
-            if bucket_ids is None and not isinstance(windows, Mapping)
+            if bucket_ids is None
             else None,
             pending=pending,
         )

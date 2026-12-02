@@ -156,6 +156,15 @@ def _event_bucket_value(
     )
 
 
+def _range_bounds(
+    ranges: FromClause,
+) -> tuple[ColumnElement[datetime], ColumnElement[datetime]]:
+    return (
+        func.coalesce(ranges.c.start_at, literal_column("'-infinity'::timestamptz")),
+        ranges.c.end_at,
+    )
+
+
 def _event_clauses(
     model: type[Event | StagedEvent],
     reducer: Reducer,
@@ -1151,11 +1160,10 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             clauses.append(ReducerBucket.bucket_start >= since)
         return clauses
 
-    async def count_unique_meter_values[K](
+    async def count_unique_values_in_windows[K](
         self,
         reducer: Reducer,
-        windows: Sequence[tuple[K, Customer, datetime | None, datetime]]
-        | Mapping[K, Sequence[UUID]],
+        windows: Sequence[tuple[K, Customer, datetime | None, datetime]],
         *,
         bucket_size: timedelta,
         bucket_ids: Sequence[UUID] | None = None,
@@ -1164,71 +1172,105 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
     ) -> dict[K, int]:
         """Count distinct JSONB values per group across the selected event-time windows.
         Use the selected generations, with the two hot slots included in live reads."""
-        aggregation = reducer.aggregation
-        assert isinstance(aggregation, UniqueAggregation)
-        ranges: FromClause
-        selected: ColumnElement[bool] = true()
-        if isinstance(windows, Mapping):
-            indexes = {key: i for i, key in enumerate(windows)}
-            members = [
-                (indexes[key], bucket_id)
-                for key, ids in windows.items()
-                for bucket_id in ids
-            ]
-            ids = (
-                func.unnest(
-                    cast([i for i, _ in members], ARRAY(Integer)),
-                    cast([bucket_id for _, bucket_id in members], ARRAY(Uuid)),
-                )
-                .table_valued("group_id", "bucket_id")
-                .render_derived("ids")
+        assert bucket_ids is None or not pending
+        groups, customers, starts, ends = zip(*windows, strict=True)
+        indexes = {key: i for i, key in enumerate(dict.fromkeys(groups))}
+        timestamp = TIMESTAMP(timezone=True)
+        ranges = (
+            func.unnest(
+                cast([indexes[key] for key in groups], ARRAY(Integer)),
+                cast([c.id for c in customers], ARRAY(Uuid)),
+                cast([c.external_id for c in customers], ARRAY(String)),
+                cast(starts, ARRAY(timestamp)),
+                cast(ends, ARRAY(timestamp)),
             )
-            ranges = (
-                select(
-                    ids.c.group_id,
-                    ReducerBucket.id.label("bucket_id"),
-                    ReducerBucket.customer_id.label("id"),
-                    ReducerBucket.external_customer_id.label("external_id"),
-                    ReducerBucket.bucket_start.label("start_at"),
-                    ReducerBucket.bucket_end.label("end_at"),
-                )
-                .join_from(ids, ReducerBucket, ReducerBucket.id == ids.c.bucket_id)
-                .where(
-                    ReducerBucket.reducer_id == reducer.id,
-                    ReducerBucket.organization_id == reducer.organization_id,
-                )
-                .subquery("ranges")
-            )
-            selected = ReducerBucket.id == ranges.c.bucket_id
-        else:
-            groups, customers, starts, ends = zip(*windows, strict=True)
-            indexes = {key: i for i, key in enumerate(dict.fromkeys(groups))}
-            timestamp = TIMESTAMP(timezone=True)
-            ranges = (
-                func.unnest(
-                    cast([indexes[key] for key in groups], ARRAY(Integer)),
-                    cast([c.id for c in customers], ARRAY(Uuid)),
-                    cast([c.external_id for c in customers], ARRAY(String)),
-                    cast(starts, ARRAY(timestamp)),
-                    cast(ends, ARRAY(timestamp)),
-                )
-                .table_valued("group_id", "id", "external_id", "start_at", "end_at")
-                .render_derived("ranges")
-            )
-        start = func.coalesce(
-            ranges.c.start_at, literal_column("'-infinity'::timestamptz")
+            .table_valued("group_id", "id", "external_id", "start_at", "end_at")
+            .render_derived("ranges")
         )
-        end = ranges.c.end_at
+        selected: ColumnElement[bool] = true()
         if bucket_ids is not None:
             selected = ReducerBucket.id == any_(cast(bucket_ids, ARRAY(Uuid)))
         elif pending:
             # Previews assign a whole unsplit bucket to the window in which it starts.
             assert hot_since is not None
+            start, end = _range_bounds(ranges)
             selected = and_(
                 ReducerBucket.billed_at.is_(None),
                 ReducerBucket.bucket_start >= start,
                 ReducerBucket.bucket_start < func.least(end, hot_since),
             )
+        return await self._count_unique_values(
+            reducer,
+            ranges,
+            indexes,
+            selected,
+            bucket_size=bucket_size,
+            hot_since=hot_since,
+            pending=pending,
+        )
+
+    async def count_unique_values_in_buckets[K](
+        self,
+        reducer: Reducer,
+        groups: Mapping[K, Sequence[UUID]],
+        *,
+        bucket_size: timedelta,
+    ) -> dict[K, int]:
+        """Count distinct JSONB values per group of buckets."""
+        indexes = {key: i for i, key in enumerate(groups)}
+        members = [
+            (indexes[key], bucket_id)
+            for key, bucket_ids in groups.items()
+            for bucket_id in bucket_ids
+        ]
+        ids = (
+            func.unnest(
+                cast([i for i, _ in members], ARRAY(Integer)),
+                cast([bucket_id for _, bucket_id in members], ARRAY(Uuid)),
+            )
+            .table_valued("group_id", "bucket_id")
+            .render_derived("ids")
+        )
+        ranges = (
+            select(
+                ids.c.group_id,
+                ReducerBucket.id.label("bucket_id"),
+                ReducerBucket.customer_id.label("id"),
+                ReducerBucket.external_customer_id.label("external_id"),
+                ReducerBucket.bucket_start.label("start_at"),
+                ReducerBucket.bucket_end.label("end_at"),
+            )
+            .join_from(ids, ReducerBucket, ReducerBucket.id == ids.c.bucket_id)
+            .where(
+                ReducerBucket.reducer_id == reducer.id,
+                ReducerBucket.organization_id == reducer.organization_id,
+            )
+            .subquery("ranges")
+        )
+        return await self._count_unique_values(
+            reducer,
+            ranges,
+            indexes,
+            ReducerBucket.id == ranges.c.bucket_id,
+            bucket_size=bucket_size,
+        )
+
+    async def _count_unique_values[K](
+        self,
+        reducer: Reducer,
+        ranges: FromClause,
+        indexes: Mapping[K, int],
+        selected: ColumnElement[bool],
+        *,
+        bucket_size: timedelta,
+        hot_since: datetime | None = None,
+        pending: bool = False,
+    ) -> dict[K, int]:
+        """Count the distinct values of the events in each range whose generation is
+        `selected`, or that are in the two hot slots from `hot_since`."""
+        aggregation = reducer.aggregation
+        assert isinstance(aggregation, UniqueAggregation)
+        start, end = _range_bounds(ranges)
         event_end = end + bucket_size if pending else end
         observations = []
         for model in (Event, StagedEvent):

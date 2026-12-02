@@ -114,7 +114,9 @@ class TestLogout:
         response = await cookie_client.get("/v1/auth/logout")
 
         assert response.status_code == 307
-        assert response.headers["location"] == settings.FRONTEND_BASE_URL
+        assert response.headers["location"] == settings.generate_frontend_url(
+            settings.FRONTEND_DEFAULT_RETURN_PATH
+        )
 
     async def test_return_to(self, cookie_client: httpx2.AsyncClient) -> None:
         response = await cookie_client.get(

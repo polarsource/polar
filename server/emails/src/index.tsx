@@ -3,25 +3,38 @@ import { Command } from 'commander'
 
 import emails from './emails'
 
+const readStdin = async (): Promise<string> => {
+  const chunks: Buffer[] = []
+  for await (const chunk of process.stdin) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+  }
+  return Buffer.concat(chunks).toString('utf-8')
+}
+
 const program = new Command()
 
 program
   .argument('<template>', 'name of the email template')
-  .argument('<props>', 'props to pass to the email template, as a JSON string')
-  .action((template: string, props: string) => {
+  .argument(
+    '[props]',
+    'props to pass to the email template, as a JSON string. Read from stdin when omitted: argv is capped by the OS (~128 KB per argument on Linux), which large props can exceed',
+  )
+  .action(async (template: string, props: string | undefined) => {
     try {
-      const parsedProps = JSON.parse(props)
+      const propsJson = props ?? (await readStdin())
+      const parsedProps = JSON.parse(propsJson)
       const TemplateComponent = emails[template]
       if (!TemplateComponent) {
         console.error(`Template ${template} not found`)
         process.exit(1)
       }
       const Component = TemplateComponent as React.FC<Record<string, unknown>>
-      render(<Component {...parsedProps} />).then((html) => console.log(html))
+      const html = await render(<Component {...parsedProps} />)
+      console.log(html)
     } catch (error) {
-      console.error('Error parsing JSON string:', error)
+      console.error('Error rendering email template:', error)
       process.exit(1)
     }
   })
 
-program.parse(process.argv)
+program.parseAsync(process.argv)

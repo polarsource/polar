@@ -58,6 +58,7 @@ from polar.integrations.stripe.service import StripeService
 from polar.kit.address import Address, AddressInput, CountryAlpha2
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
+from polar.mcp_event.service import CallbackEndpointError
 from polar.models import (
     Account,
     Checkout,
@@ -73,6 +74,7 @@ from polar.models import (
     Product,
     User,
     UserOrganization,
+    WebhookEndpoint,
 )
 from polar.models.checkout import BillingAddressFieldMode, CheckoutStatus
 from polar.models.custom_field import CustomFieldType
@@ -93,7 +95,7 @@ from polar.models.product_price import (
 )
 from polar.models.subscription import SubscriptionStatus
 from polar.models.user import IdentityVerificationStatus
-from polar.models.webhook_endpoint import WebhookEventType
+from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.order.service import OrderService
 from polar.postgres import AsyncSession
 from polar.product.guard import (
@@ -117,6 +119,7 @@ from polar.tax.calculation import (
 )
 from polar.tax.tax_id import TaxIDFormat
 from polar.trial_redemption.repository import TrialRedemptionRepository
+from polar.webhook.repository import WebhookEndpointRepository
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.events import get_all_by_name
@@ -140,8 +143,11 @@ from tests.fixtures.random_objects import (
     create_product_unit_based,
     create_subscription,
     create_trial_redemption,
+    webhook_endpoint_secret,
 )
 
+AGENT_CALLBACK_URL = "https://agent.example.com/polar/spt"
+AGENT_CALLBACK_SECRET = "whsec_" + "a" * 32
 MINIMUM_AMOUNT = 2500
 PRESET_AMOUNT = 5000
 
@@ -8285,6 +8291,235 @@ class TestConfirm:
             )
 
         stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_called()
+
+    async def test_shared_payment_token_callback(
+        self,
+        mocker: MockerFixture,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        checkout_recurring_fixed: Checkout,
+    ) -> None:
+        verify_callback_mock = mocker.patch(
+            "polar.mcp_event.service.verify_callback", autospec=True
+        )
+        stripe_service_mock.create_customer.return_value = SimpleNamespace(
+            id="STRIPE_CUSTOMER_ID"
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "id": "spt_123",
+            "usage_limits": {
+                "currency": checkout_recurring_fixed.currency,
+                "recurring": {"interval": "month", "interval_count": 1},
+            },
+            "shared_metadata": {
+                "polar_callback_url": AGENT_CALLBACK_URL,
+                "polar_callback_secret": AGENT_CALLBACK_SECRET,
+            },
+        }
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.return_value = SimpleNamespace(
+            id="STRIPE_INTENT_ID", client_secret="CLIENT_SECRET", status="succeeded"
+        )
+
+        checkout = await checkout_service.confirm(
+            session,
+            auth_subject,
+            checkout_recurring_fixed,
+            CheckoutConfirmSharedPaymentToken.model_validate(
+                {
+                    "shared_payment_token_id": "spt_123",
+                    "customer_name": "Customer Name",
+                    "customer_email": "customer@example.com",
+                    "customer_billing_address": {"country": "FR"},
+                }
+            ),
+        )
+
+        assert checkout.status == CheckoutStatus.confirmed
+        verify_callback_mock.assert_awaited_once()
+        endpoint = await WebhookEndpointRepository.from_session(
+            session
+        ).get_mcp_subscription(
+            checkout.organization.id,
+            AGENT_CALLBACK_URL,
+            WebhookEventType("subscription.shared_payment_token_required"),
+        )
+        assert endpoint is not None
+        assert endpoint.expires_at is None
+        assert await endpoint.get_secret() == AGENT_CALLBACK_SECRET
+        assert AGENT_CALLBACK_SECRET not in checkout.payment_processor_metadata.values()
+
+    @pytest.mark.parametrize(
+        ("stored_secret", "challenged"),
+        [
+            pytest.param(AGENT_CALLBACK_SECRET, False, id="same_secret"),
+            pytest.param("whsec_" + "b" * 32, True, id="new_secret"),
+        ],
+    )
+    async def test_shared_payment_token_callback_already_subscribed(
+        self,
+        stored_secret: str,
+        challenged: bool,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        checkout_recurring_fixed: Checkout,
+    ) -> None:
+        verify_callback_mock = mocker.patch(
+            "polar.mcp_event.service.verify_callback", autospec=True
+        )
+        endpoint = WebhookEndpoint(
+            url=AGENT_CALLBACK_URL,
+            format=WebhookFormat.mcp,
+            organization=checkout_recurring_fixed.organization,
+            events=[WebhookEventType("subscription.shared_payment_token_required")],
+            **await webhook_endpoint_secret(stored_secret),
+        )
+        await save_fixture(endpoint)
+        stripe_service_mock.create_customer.return_value = SimpleNamespace(
+            id="STRIPE_CUSTOMER_ID"
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "id": "spt_123",
+            "usage_limits": {
+                "currency": checkout_recurring_fixed.currency,
+                "recurring": {"interval": "month", "interval_count": 1},
+            },
+            "shared_metadata": {
+                "polar_callback_url": AGENT_CALLBACK_URL,
+                "polar_callback_secret": AGENT_CALLBACK_SECRET,
+            },
+        }
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.return_value = SimpleNamespace(
+            id="STRIPE_INTENT_ID", client_secret="CLIENT_SECRET", status="succeeded"
+        )
+
+        await checkout_service.confirm(
+            session,
+            auth_subject,
+            checkout_recurring_fixed,
+            CheckoutConfirmSharedPaymentToken.model_validate(
+                {
+                    "shared_payment_token_id": "spt_123",
+                    "customer_name": "Customer Name",
+                    "customer_email": "customer@example.com",
+                    "customer_billing_address": {"country": "FR"},
+                }
+            ),
+        )
+
+        assert verify_callback_mock.await_count == int(challenged)
+        assert await endpoint.get_secret() == AGENT_CALLBACK_SECRET
+
+    @pytest.mark.parametrize(
+        "shared_metadata",
+        [
+            pytest.param({"polar_callback_url": AGENT_CALLBACK_URL}, id="url_only"),
+            pytest.param(
+                {"polar_callback_secret": AGENT_CALLBACK_SECRET}, id="secret_only"
+            ),
+            pytest.param(
+                {
+                    "polar_callback_url": "http://agent.example.com/polar/spt",
+                    "polar_callback_secret": AGENT_CALLBACK_SECRET,
+                },
+                id="url_not_https",
+            ),
+            pytest.param(
+                {
+                    "polar_callback_url": AGENT_CALLBACK_URL,
+                    "polar_callback_secret": "not-a-webhook-secret",
+                },
+                id="secret_format",
+            ),
+        ],
+    )
+    async def test_shared_payment_token_callback_invalid(
+        self,
+        shared_metadata: dict[str, str],
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        checkout_recurring_fixed: Checkout,
+    ) -> None:
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "id": "spt_123",
+            "usage_limits": {
+                "currency": checkout_recurring_fixed.currency,
+                "recurring": {"interval": "month", "interval_count": 1},
+            },
+            "shared_metadata": shared_metadata,
+        }
+
+        with pytest.raises(SharedPaymentTokenError) as e:
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout_recurring_fixed,
+                CheckoutConfirmSharedPaymentToken.model_validate(
+                    {
+                        "shared_payment_token_id": "spt_123",
+                        "customer_name": "Customer Name",
+                        "customer_email": "customer@example.com",
+                        "customer_billing_address": {"country": "FR"},
+                    }
+                ),
+            )
+
+        assert all(value not in e.value.message for value in shared_metadata.values())
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_called()
+
+    async def test_shared_payment_token_callback_challenge_failed(
+        self,
+        mocker: MockerFixture,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        checkout_recurring_fixed: Checkout,
+    ) -> None:
+        mocker.patch(
+            "polar.mcp_event.service.verify_callback",
+            autospec=True,
+            side_effect=CallbackEndpointError("challenge_failed"),
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "id": "spt_123",
+            "usage_limits": {
+                "currency": checkout_recurring_fixed.currency,
+                "recurring": {"interval": "month", "interval_count": 1},
+            },
+            "shared_metadata": {
+                "polar_callback_url": AGENT_CALLBACK_URL,
+                "polar_callback_secret": AGENT_CALLBACK_SECRET,
+            },
+        }
+
+        with pytest.raises(SharedPaymentTokenError):
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout_recurring_fixed,
+                CheckoutConfirmSharedPaymentToken.model_validate(
+                    {
+                        "shared_payment_token_id": "spt_123",
+                        "customer_name": "Customer Name",
+                        "customer_email": "customer@example.com",
+                        "customer_billing_address": {"country": "FR"},
+                    }
+                ),
+            )
+
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_called()
+        assert (
+            await WebhookEndpointRepository.from_session(session).get_mcp_subscription(
+                checkout_recurring_fixed.organization.id,
+                AGENT_CALLBACK_URL,
+                WebhookEventType("subscription.shared_payment_token_required"),
+            )
+            is None
+        )
 
     async def test_shared_payment_token_free(
         self,

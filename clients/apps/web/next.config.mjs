@@ -113,6 +113,10 @@ const nextConfig = {
       ],
       afterFiles: [
         {
+          source: '/.well-known/security.txt',
+          destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/.well-known/security.txt`,
+        },
+        {
           source: '/openapi.json',
           destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/openapi.json`,
         },

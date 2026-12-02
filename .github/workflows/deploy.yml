@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "server/**"
+      - "security.txt"
       - "clients/**"
       - "!clients/apps/app/**"
       - "docs/openapi/**"
@@ -151,6 +152,7 @@ jobs:
           filters: |
             backend:
               - 'server/**'
+              - 'security.txt'
               - '.github/workflows/deploy.yml'
               - '.github/workflows/deploy-environment.yml'
               - '.github/workflows/deploy_server.sh'
@@ -176,6 +178,7 @@ jobs:
           filters: |
             backend:
               - 'server/**'
+              - 'security.txt'
               - '.github/workflows/deploy.yml'
               - '.github/workflows/deploy-environment.yml'
               - '.github/workflows/deploy_server.sh'
@@ -265,6 +268,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           context: ./server
+          build-contexts: repo=.
           target: production
           platforms: linux/amd64
           build-args: |

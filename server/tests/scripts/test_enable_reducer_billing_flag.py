@@ -5,6 +5,7 @@ import pytest
 
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.db.postgres import AsyncSession
+from polar.meter.aggregation import UniqueAggregation
 from polar.models import User
 from scripts.enable_reducer_billing_flag import count_candidates, enable_statement
 from scripts.helper import run_batched_update
@@ -178,4 +179,46 @@ async def test_enables_flag_only_for_given_organizations(
         "listed_metered": True,
         "listed_already_enabled": True,
         "unlisted": None,
+    }
+
+
+@pytest.mark.anyio
+async def test_enables_unique_meters_flag_only_with_a_unique_meter(
+    session: AsyncSession, save_fixture: SaveFixture, user: User
+) -> None:
+    organizations = {
+        name: await create_organization(
+            save_fixture, await create_account(save_fixture, user)
+        )
+        for name in ("unique_meter", "count_meter", "no_meter")
+    }
+    await create_meter(
+        save_fixture,
+        organization=organizations["unique_meter"],
+        id=uuid.uuid4(),
+        aggregation=UniqueAggregation(property="seat"),
+    )
+    await create_meter(
+        save_fixture, organization=organizations["count_meter"], id=uuid.uuid4()
+    )
+
+    await run_batched_update(
+        enable_statement([organization.id for organization in organizations.values()]),
+        batch_size=10,
+        sleep_seconds=0,
+        session=session,
+    )
+
+    for organization in organizations.values():
+        await session.refresh(organization)
+    assert {
+        name: (
+            organization.feature_settings["reducer_billing_enabled"],
+            organization.feature_settings["reducer_unique_meters_enabled"],
+        )
+        for name, organization in organizations.items()
+    } == {
+        "unique_meter": (True, True),
+        "count_meter": (True, False),
+        "no_meter": (True, False),
     }

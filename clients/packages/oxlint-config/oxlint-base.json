@@ -107,6 +107,11 @@
           {
             "name": "@mui/icons-material",
             "message": "Import icons from @polar-sh/orbit/icons."
+          },
+          {
+            "name": "motion/react",
+            "importNames": ["motion"],
+            "message": "Use `m` with LazyMotion. `motion` bundles every feature and defeats LazyMotion."
           }
         ],
         "patterns": [

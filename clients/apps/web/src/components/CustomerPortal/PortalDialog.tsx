@@ -3,7 +3,7 @@
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { X } from '@polar-sh/orbit/icons'
-import { motion } from 'motion/react'
+import { m } from 'motion/react'
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -87,7 +87,7 @@ export const PortalDialog = ({
           }
         }}
       >
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.15, ease: 'easeOut' }}
@@ -160,7 +160,7 @@ export const PortalDialog = ({
               </Box>
             ) : null}
           </Box>
-        </motion.div>
+        </m.div>
       </div>
     </FocusLock>,
     document.body,

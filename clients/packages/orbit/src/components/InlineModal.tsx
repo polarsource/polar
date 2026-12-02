@@ -1,6 +1,6 @@
 'use client'
 
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, domAnimation, LazyMotion, m } from 'motion/react'
 import React, {
   FunctionComponent,
   useCallback,
@@ -65,7 +65,7 @@ export const InlineModal: FunctionComponent<InlineModalProps> = ({
         role="dialog"
         onKeyDown={onKeyDown}
       >
-        <motion.div
+        <m.div
           initial={{ backgroundColor: 'rgba(0, 0, 0, 0)' }}
           animate={{ backgroundColor: 'rgba(0, 0, 0, 0.5)' }}
           exit={{ backgroundColor: 'rgba(0, 0, 0, 0)' }}
@@ -78,7 +78,7 @@ export const InlineModal: FunctionComponent<InlineModalProps> = ({
             hide()
           }}
         >
-          <motion.div
+          <m.div
             initial={{ x: '100%', opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{
@@ -95,8 +95,8 @@ export const InlineModal: FunctionComponent<InlineModalProps> = ({
             )}
           >
             {modalContent}
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
       </div>
     </FocusLock>
   )
@@ -106,7 +106,9 @@ export const InlineModal: FunctionComponent<InlineModalProps> = ({
   }
 
   return ReactDOM.createPortal(
-    <AnimatePresence>{isShown && modal}</AnimatePresence>,
+    <LazyMotion features={domAnimation}>
+      <AnimatePresence>{isShown && modal}</AnimatePresence>
+    </LazyMotion>,
     document.body,
   )
 }

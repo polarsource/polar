@@ -73,7 +73,7 @@ const aiSdkUsage = (
     cachedInputTokens:
       usage.cachedInputTokens ?? breakdown(usage.inputTokens)?.cacheRead,
     cacheWriteInputTokens: breakdown(usage.inputTokens)?.cacheWrite,
-    reasoningTokens:
+    reasoningOutputTokens:
       usage.reasoningTokens ?? breakdown(usage.outputTokens)?.reasoning,
     cost: cents(metadata?.gateway.cost),
   }

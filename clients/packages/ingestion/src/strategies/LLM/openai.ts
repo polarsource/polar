@@ -58,9 +58,9 @@ const tokenDetails = (
   input: typeof InputTokensDetails.Type,
   output: typeof OutputTokensDetails.Type,
 ) => ({
-  cachedInputTokens: input?.cached_tokens ?? 0,
-  cacheWriteInputTokens: input?.cache_write_tokens ?? 0,
-  reasoningTokens: output?.reasoning_tokens ?? 0,
+  cachedInputTokens: input?.cached_tokens ?? undefined,
+  cacheWriteInputTokens: input?.cache_write_tokens ?? undefined,
+  reasoningOutputTokens: output?.reasoning_tokens ?? undefined,
 })
 
 const openAIUsage = ({ usage }: typeof OpenAIPayload.Type): Usage =>

@@ -72,11 +72,13 @@ export const anthropicClient = (client: LLMStrategyAnthropic, ingest: Ingest) =>
               (usage.cache_read_input_tokens ?? 0) +
               (usage.cache_creation_input_tokens ?? 0),
             outputTokens: usage.output_tokens,
-            cachedInputTokens: usage.cache_read_input_tokens ?? 0,
-            cacheWriteInputTokens: usage.cache_creation_input_tokens ?? 0,
+            cachedInputTokens: usage.cache_read_input_tokens ?? undefined,
+            cacheWriteInputTokens:
+              usage.cache_creation_input_tokens ?? undefined,
             cacheWrite1hInputTokens:
-              usage.cache_creation?.ephemeral_1h_input_tokens ?? 0,
-            reasoningTokens: usage.output_tokens_details?.thinking_tokens ?? 0,
+              usage.cache_creation?.ephemeral_1h_input_tokens ?? undefined,
+            reasoningOutputTokens:
+              usage.output_tokens_details?.thinking_tokens ?? undefined,
           },
         )
 

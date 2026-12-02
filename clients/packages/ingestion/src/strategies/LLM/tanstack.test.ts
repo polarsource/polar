@@ -119,7 +119,7 @@ const track = (turns: Turn[], Adapter = MockAdapter) => {
   return { adapter: llm.client({ customerId }), execute }
 }
 
-const event = (cacheWrite1hInputTokens: number) => {
+const event = (cacheWrite1hInputTokens?: number) => {
   const llm = {
     vendor: 'mock-provider',
     model: 'mock-model-id',
@@ -132,13 +132,17 @@ const event = (cacheWrite1hInputTokens: number) => {
   return [
     {
       ...llm,
-      cacheReadInputTokens: 4,
-      cacheWriteInputTokens: 2,
-      cacheWrite1hInputTokens,
-      uncachedInputTokens: 4,
-      reasoningTokens: 3,
       strategy: 'LLM',
-      _llm: llm,
+      _llm: {
+        ...llm,
+        uncachedInputTokens: 4,
+        cacheReadInputTokens: 4,
+        cacheWriteInputTokens: 2,
+        ...(cacheWrite1hInputTokens !== undefined && {
+          cacheWrite1hInputTokens,
+        }),
+        reasoningOutputTokens: 3,
+      },
     },
     { customerId },
   ]
@@ -282,7 +286,7 @@ describe('LLMStrategy with a TanStack AI adapter', () => {
 
     await chat({ adapter, threadId, messages, stream: false })
 
-    expect(execute).toHaveBeenCalledExactlyOnceWith(...event(0))
+    expect(execute).toHaveBeenCalledExactlyOnceWith(...event())
   })
 
   it('should not ingest a run without usage', async () => {

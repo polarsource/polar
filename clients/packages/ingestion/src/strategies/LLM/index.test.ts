@@ -78,11 +78,6 @@ describe('LLMStrategy', () => {
         outputTokens: 1,
         totalTokens: 2,
         cachedInputTokens: 0,
-        cacheReadInputTokens: 0,
-        cacheWriteInputTokens: 0,
-        cacheWrite1hInputTokens: 0,
-        uncachedInputTokens: 1,
-        reasoningTokens: 0,
         vendor: 'test-provider',
         model: 'test-model',
         strategy: 'LLM',
@@ -93,6 +88,7 @@ describe('LLMStrategy', () => {
           outputTokens: 1,
           cachedInputTokens: 0,
           totalTokens: 2,
+          uncachedInputTokens: 1,
         },
       },
       {
@@ -128,11 +124,6 @@ describe('LLMStrategy', () => {
             inputTokens: 1,
             outputTokens: 1,
             cachedInputTokens: 0,
-            cacheReadInputTokens: 0,
-            cacheWriteInputTokens: 0,
-            cacheWrite1hInputTokens: 0,
-            uncachedInputTokens: 1,
-            reasoningTokens: 0,
             totalTokens: 2,
             model: 'test-model',
             vendor: 'test-provider',
@@ -144,6 +135,7 @@ describe('LLMStrategy', () => {
               output_tokens: 1,
               cached_input_tokens: 0,
               total_tokens: 2,
+              uncached_input_tokens: 1,
             },
             _cost: {
               amount: 200,
@@ -161,21 +153,23 @@ describe('LLMStrategy', () => {
       doGenerate: vi.fn().mockResolvedValue({ usage }),
     })
 
-    it('should send the token buckets beside an unchanged _llm', async () => {
+    const ingest = async (usage: object) => {
       const llm = Ingestion()
-        .strategy(
-          new LLMStrategy(
-            cachingClient({
-              inputTokens: { total: 10, cacheRead: 4, cacheWrite: 2 },
-              outputTokens: { total: 5, reasoning: 3 },
-            }),
-          ),
-        )
+        .strategy(new LLMStrategy(cachingClient(usage)))
         .ingest('prompt-tokens')
 
       await llm.client({ customerId }).doGenerate({ prompt: [] })
 
-      expect(mockEventsIngest.mock.lastCall?.[0].events[0].metadata).toEqual({
+      return mockEventsIngest.mock.lastCall?.[0].events[0].metadata
+    }
+
+    it('should send the token breakdown in _llm only', async () => {
+      const metadata = await ingest({
+        inputTokens: { total: 10, cacheRead: 4, cacheWrite: 2 },
+        outputTokens: { total: 5, reasoning: 3 },
+      })
+
+      expect(metadata).toEqual({
         vendor: 'test-provider',
         model: 'test-model',
         strategy: 'LLM',
@@ -183,11 +177,6 @@ describe('LLMStrategy', () => {
         cachedInputTokens: 4,
         outputTokens: 5,
         totalTokens: 15,
-        cacheReadInputTokens: 4,
-        cacheWriteInputTokens: 2,
-        cacheWrite1hInputTokens: 0,
-        uncachedInputTokens: 4,
-        reasoningTokens: 3,
         _llm: {
           vendor: 'test-provider',
           model: 'test-model',
@@ -195,31 +184,69 @@ describe('LLMStrategy', () => {
           cached_input_tokens: 4,
           output_tokens: 5,
           total_tokens: 15,
+          uncached_input_tokens: 4,
+          cache_read_input_tokens: 4,
+          cache_write_input_tokens: 2,
+          reasoning_output_tokens: 3,
         },
       })
     })
 
+    it('should send a reported 0 and omit what is not reported', async () => {
+      const metadata = await ingest({
+        inputTokens: { total: 10, cacheRead: 0 },
+        outputTokens: { total: 5 },
+      })
+
+      expect(metadata._llm).toEqual({
+        vendor: 'test-provider',
+        model: 'test-model',
+        input_tokens: 10,
+        cached_input_tokens: 0,
+        output_tokens: 5,
+        total_tokens: 15,
+        uncached_input_tokens: 10,
+        cache_read_input_tokens: 0,
+      })
+    })
+
     it('should not report negative uncached input tokens', async () => {
+      const metadata = await ingest({
+        inputTokens: 3,
+        outputTokens: 5,
+        cachedInputTokens: 4,
+      })
+
+      expect(metadata._llm).toMatchObject({
+        input_tokens: 3,
+        cache_read_input_tokens: 4,
+        uncached_input_tokens: 0,
+      })
+    })
+
+    it('should let a cost resolver read the breakdown', async () => {
       const llm = Ingestion()
         .strategy(
           new LLMStrategy(
             cachingClient({
-              inputTokens: 3,
-              outputTokens: 5,
-              cachedInputTokens: 4,
+              inputTokens: { total: 10, cacheRead: 4, cacheWrite: 2 },
+              outputTokens: { total: 5 },
             }),
           ),
         )
+        .cost((ctx) => ({
+          amount:
+            (ctx._llm.uncachedInputTokens ?? 0) +
+            (ctx._llm.cacheReadInputTokens ?? 0) / 10,
+          currency: 'usd',
+        }))
         .ingest('prompt-tokens')
-      const execute = vi.spyOn(llm, 'execute')
 
       await llm.client({ customerId }).doGenerate({ prompt: [] })
 
-      expect(execute.mock.calls[0]?.[0]).toMatchObject({
-        inputTokens: 3,
-        cachedInputTokens: 4,
-        uncachedInputTokens: 0,
-      })
+      expect(
+        mockEventsIngest.mock.lastCall?.[0].events[0].metadata._cost,
+      ).toEqual({ amount: 4.4, currency: 'usd' })
     })
   })
 

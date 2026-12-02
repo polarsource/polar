@@ -121,13 +121,15 @@ const llm = {
 const tenTokens = [
   {
     ...llm,
-    cacheReadInputTokens: 4,
-    cacheWriteInputTokens: 2,
-    cacheWrite1hInputTokens: 1,
-    uncachedInputTokens: 4,
-    reasoningTokens: 3,
     strategy: 'LLM',
-    _llm: llm,
+    _llm: {
+      ...llm,
+      uncachedInputTokens: 4,
+      cacheReadInputTokens: 4,
+      cacheWriteInputTokens: 2,
+      cacheWrite1hInputTokens: 1,
+      reasoningOutputTokens: 3,
+    },
   },
   { customerId },
 ]
@@ -197,13 +199,8 @@ describe('LLMStrategy with an Anthropic client', () => {
     expect(execute).toHaveBeenCalledExactlyOnceWith(
       {
         ...uncached,
-        cacheReadInputTokens: 0,
-        cacheWriteInputTokens: 0,
-        cacheWrite1hInputTokens: 0,
-        uncachedInputTokens: 10,
-        reasoningTokens: 0,
         strategy: 'LLM',
-        _llm: uncached,
+        _llm: { ...uncached, uncachedInputTokens: 10 },
       },
       { customerId },
     )

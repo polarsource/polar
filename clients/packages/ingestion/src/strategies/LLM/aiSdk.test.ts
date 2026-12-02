@@ -25,12 +25,11 @@ const breakdown = {
   outputTokens: { total: 5, text: 2, reasoning: 3 },
 }
 
-const buckets = {
+const breakdownUsage = {
+  uncachedInputTokens: 4,
   cacheReadInputTokens: 4,
   cacheWriteInputTokens: 2,
-  cacheWrite1hInputTokens: 0,
-  uncachedInputTokens: 4,
-  reasoningTokens: 3,
+  reasoningOutputTokens: 3,
 }
 
 const stop = { unified: 'stop' as const, raw: undefined }
@@ -89,10 +88,14 @@ describe.each([
   {
     spec: 'v2 (AI SDK 5)',
     create: v2,
-    reported: { ...buckets, cacheWriteInputTokens: 0, uncachedInputTokens: 6 },
+    reported: {
+      uncachedInputTokens: 6,
+      cacheReadInputTokens: 4,
+      reasoningOutputTokens: 3,
+    },
   },
-  { spec: 'v3 (AI SDK 6)', create: v3, reported: buckets },
-  { spec: 'v4 (AI SDK 7)', create: v4, reported: buckets },
+  { spec: 'v3 (AI SDK 6)', create: v3, reported: breakdownUsage },
+  { spec: 'v4 (AI SDK 7)', create: v4, reported: breakdownUsage },
 ])('LLMStrategy with a $spec model', ({ create, reported }) => {
   const usage = {
     vendor: 'mock-provider',
@@ -103,7 +106,7 @@ describe.each([
     totalTokens: 15,
   }
 
-  const context = { ...usage, ...reported, strategy: 'LLM', _llm: usage }
+  const context = { ...usage, strategy: 'LLM', _llm: { ...usage, ...reported } }
 
   it('should ingest the usage of generateText', async () => {
     const { model, execute } = track(create())

@@ -207,6 +207,7 @@ polar config publish [flags] [<file>]
 | --- | --- | --- |
 | `--org` | `string` | Organization ID or slug for this invocation only |
 | `--confirm`, `-c` | `boolean` | Skip the confirmation prompt |
+| `--name` | `string` | Name of the catalog version to publish. Defaults to the name of the draft, or v&#123;n&#125; if it has none |
 
 **Examples**
 
@@ -218,6 +219,11 @@ polar config publish
 Publish the draft of another organization, by slug or ID
 ```bash
 polar config publish --org acme
+```
+
+Name the catalog version when publishing it
+```bash
+polar config publish --name 'Spring launch'
 ```
 
 Save and publish in one go, for scripts and CI

@@ -94,6 +94,19 @@ describe('publish', () => {
     expect(result).toEqual({ id: 'cat-draft', name: 'v4' })
   })
 
+  test('publishes the draft under the given name', async () => {
+    api.routes[`POST ${publishUrl}`] = Response.json({
+      id: 'cat-draft',
+      name: 'BFCM',
+      status: 'live',
+    })
+
+    const result = await run((clients) => publish(clients)(acme, draft, 'BFCM'))
+
+    expect(await api.requests[0]?.json()).toEqual({ name: 'BFCM' })
+    expect(result).toEqual({ id: 'cat-draft', name: 'BFCM' })
+  })
+
   test('asks to retry when the draft was already published', async () => {
     api.routes[`POST ${publishUrl}`] = Response.json(
       { error: 'CatalogNotDraft', detail: 'Not a draft.' },

@@ -1,5 +1,5 @@
 import { Effect, Option } from 'effect'
-import { Command, Prompt } from 'effect/cli'
+import { Command, Flag, Prompt } from 'effect/cli'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import {
   type AppliedEntry,
@@ -29,6 +29,13 @@ import { interactive, keypress } from '@/utils/prompt'
 import { publishUsage } from '@/utils/billing-config/usage'
 import { section, sectionClose, sectionRows } from '@/utils/sections'
 import * as ui from '@/utils/ui'
+
+const name = Flag.String('name').pipe(
+  Flag.optional,
+  Flag.withDescription(
+    'Name of the catalog version to publish. Defaults to the name of the draft, or v{n} if it has none',
+  ),
+)
 
 const label = (catalog: Catalog | null, fallback: string) =>
   catalog === null ? ui.dim('none') : (catalog.name ?? ui.dim(fallback))
@@ -127,7 +134,12 @@ const render = (
         ui.blank,
       ]
 
-export const publish = Command.make('publish', { file, org, confirmed }).pipe(
+export const publish = Command.make('publish', {
+  file,
+  org,
+  confirmed,
+  name,
+}).pipe(
   Command.withDescription(
     "Make your organization's draft catalog live, so new checkouts sell its products, benefits and meters",
   ),
@@ -142,13 +154,17 @@ export const publish = Command.make('publish', { file, org, confirmed }).pipe(
       description: 'Publish the draft of another organization, by slug or ID',
     },
     {
+      command: "polar config publish --name 'Spring launch'",
+      description: 'Name the catalog version when publishing it',
+    },
+    {
       command: 'polar config draft --confirm && polar config publish --confirm',
       description: 'Save and publish in one go, for scripts and CI',
     },
   ]),
   output({
     result: PublishOutput,
-    run: ({ file, org, confirmed }, { say }: Say) =>
+    run: ({ file, org, confirmed, name }, { say }: Say) =>
       Effect.gen(function* () {
         const billing = yield* BillingConfig
         const { json } = yield* Output
@@ -216,9 +232,21 @@ export const publish = Command.make('publish', { file, org, confirmed }).pipe(
         if (catalogs.draft === null) {
           return { organization, catalogs, published: false, drift }
         }
-        yield* say([...summary(organization, catalogs), ...report(drift)])
+        const rename = Option.getOrUndefined(name)
+        const draft =
+          rename === undefined
+            ? catalogs.draft
+            : { ...catalogs.draft, name: rename }
+        yield* say([
+          ...summary(organization, { ...catalogs, draft }),
+          ...report(drift),
+        ])
         yield* approve(organization, drift, json, confirmed, say)
-        const live = yield* billing.publish(organization, catalogs.draft)
+        const live = yield* billing.publish(
+          organization,
+          catalogs.draft,
+          rename,
+        )
         return {
           organization,
           catalogs: { live, draft: null },

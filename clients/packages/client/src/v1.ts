@@ -14865,6 +14865,14 @@ export interface components {
        */
       product_id: string
     }
+    /** CatalogPublish */
+    CatalogPublish: {
+      /**
+       * Name
+       * @description Name to publish the draft under. Defaults to the draft's name, or `v{n}` if it has none.
+       */
+      name?: string | null
+    }
     /**
      * CatalogStatus
      * @enum {string}
@@ -68053,7 +68061,11 @@ export interface operations {
       }
       cookie?: never
     }
-    requestBody?: never
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['CatalogPublish'] | null
+      }
+    }
     responses: {
       /** @description Successful Response */
       200: {

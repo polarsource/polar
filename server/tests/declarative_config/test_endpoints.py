@@ -58,6 +58,16 @@ class TestInit:
 
 
 @pytest.mark.anyio
+class TestFileSchema:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/config/schema")
+
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "public, max-age=3600"
+        assert "$schema" in response.json()["properties"]
+
+
+@pytest.mark.anyio
 class TestDraft:
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.post("/v1/config/draft", json={"meters": [METER]})

@@ -27,16 +27,13 @@ export interface CatalogOptions {
   readonly catalogId?: string | undefined
 }
 
-// Sections the config API doesn't accept yet
-const UNSUPPORTED_SECTIONS = new Set([''])
+const FILE_ONLY_KEYS = new Set(['$schema'])
 
 const requestBody = (input: unknown, { name }: CatalogOptions) =>
   typeof input === 'object' && input !== null && !Array.isArray(input)
     ? {
         ...Object.fromEntries(
-          Object.entries(input).filter(
-            ([section]) => !UNSUPPORTED_SECTIONS.has(section),
-          ),
+          Object.entries(input).filter(([key]) => !FILE_ONLY_KEYS.has(key)),
         ),
         ...(name !== undefined && { catalog_name: name }),
       }

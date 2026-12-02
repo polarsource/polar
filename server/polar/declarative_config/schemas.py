@@ -1,5 +1,6 @@
 from decimal import Decimal
 from enum import StrEnum
+from functools import cache
 from typing import Annotated, Any, Literal, Self
 
 from annotated_types import Gt
@@ -13,6 +14,7 @@ from pydantic import (
     Field,
     model_validator,
 )
+from pydantic.json_schema import GenerateJsonSchema, JsonSchemaMode
 
 from polar.benefit.strategies.base.schemas import (
     BENEFIT_DESCRIPTION_MAX_LENGTH,
@@ -805,6 +807,37 @@ class Config(Schema):
             "**Required unless you use an organization token.**"
         ),
     )
+
+
+class _WithoutModeOverride(GenerateJsonSchema):
+    @property
+    def mode(self) -> JsonSchemaMode:
+        return self._mode
+
+
+@cache
+def config_file_json_schema() -> dict[str, Any]:
+    schema = Config.model_json_schema(schema_generator=_WithoutModeOverride)
+    properties = {
+        name: value
+        for name, value in schema["properties"].items()
+        if name != "organization_id"
+    }
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        **schema,
+        "title": "Polar billing config",
+        "properties": {
+            "$schema": {
+                "type": "string",
+                "description": (
+                    "URL of this JSON Schema. Editors use it to autocomplete "
+                    "and check the file."
+                ),
+            },
+            **properties,
+        },
+    }
 
 
 class ConfigIssueSeverity(StrEnum):

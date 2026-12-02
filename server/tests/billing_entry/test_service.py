@@ -2264,6 +2264,87 @@ class TestCreateOrderItemsFromReducers:
         await session.refresh(credit_bucket)
         assert credit_bucket.order_id is None
 
+    async def test_leaves_the_credits_of_a_meter_a_sibling_subscription_owns(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        product_metered_unit: Product,
+        metered_subscription: Subscription,
+    ) -> None:
+        price = product_metered_unit.prices[0]
+        bucket = await enable_reducer_billing(
+            save_fixture, session, metered_subscription, price, meter, tokens=20
+        )
+        credit_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(meter.id, ReducerKind.credit)
+        await save_fixture(
+            ReducerBucket(
+                organization=customer.organization,
+                reducer=credit_reducer,
+                customer=customer,
+                bucket_start=bucket.bucket_start,
+                bucket_end=bucket.bucket_end,
+                count=1,
+                sum=Decimal(10),
+                min=Decimal(10),
+                max=Decimal(10),
+            )
+        )
+        messages_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            filter=meter.filter,
+            aggregation=meter.aggregation,
+            organization=customer.organization,
+        )
+        sibling_product = await create_product(
+            save_fixture,
+            organization=customer.organization,
+            recurring_interval=SubscriptionRecurringInterval.week,
+            prices=[
+                (meter, Decimal(100), None, "usd"),
+                (messages_meter, Decimal(100), None, "usd"),
+            ],
+        )
+        sibling_tokens_price, messages_price = sibling_product.prices
+        sibling = await create_active_subscription(
+            save_fixture, customer=customer, product=sibling_product
+        )
+        await save_fixture(
+            BillingInterval(
+                organization=customer.organization,
+                subscription=sibling,
+                customer=customer,
+                meter=meter,
+                product_price=sibling_tokens_price,
+                period_start=bucket.bucket_end,
+                usage_policy=UsagePolicy.charge,
+            )
+        )
+        await enable_reducer_billing(
+            save_fixture, session, sibling, messages_price, messages_meter, tokens=3
+        )
+
+        async with billing_entry_service.create_order_items_from_pending(
+            session, sibling, reducer_cutoff=REDUCER_CUTOFF
+        ) as order_items:
+            assert [(item.product_price, item.amount) for item in order_items] == [
+                (messages_price, 3_00)
+            ]
+            await create_order(
+                save_fixture, customer=customer, order_items=list(order_items)
+            )
+
+        async with billing_entry_service.create_order_items_from_pending(
+            session, metered_subscription, reducer_cutoff=REDUCER_CUTOFF
+        ) as order_items:
+            assert [(item.product_price, item.amount) for item in order_items] == [
+                (price, 10_00)
+            ]
+
     async def test_no_usage_creates_no_item(
         self,
         save_fixture: SaveFixture,

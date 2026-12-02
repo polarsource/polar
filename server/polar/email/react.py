@@ -19,9 +19,6 @@ def _transform_avatar_urls_for_email(props_json: str) -> str:
 
 
 async def render_from_json(template: str, props_json: str) -> str:
-    # Props go over stdin: a single argv entry is capped by the OS
-    # (~128 KB on Linux), and large props (e.g. products with hundreds of
-    # benefits) exceed it with `OSError: [Errno 7] Argument list too long`.
     process = await anyio.run_process(
         [settings.EMAIL_RENDERER_BINARY_PATH, template],
         input=props_json.encode("utf-8"),

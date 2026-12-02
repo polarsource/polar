@@ -375,16 +375,14 @@ export const EventSearch = ({
           } satisfies Chip,
         ]
       : []),
-    ...selectedEventTypes.map(
-      (name): Chip => ({
-        kind: 'event',
-        value: name,
-        token: `event:${name}`,
-        edit: `event:${name}`,
-        remove: () =>
-          onEventTypesChange(selectedEventTypes.filter((n) => n !== name)),
-      }),
-    ),
+    ...selectedEventTypes.map((name): Chip => ({
+      kind: 'event',
+      value: name,
+      token: `event:${name}`,
+      edit: `event:${name}`,
+      remove: () =>
+        onEventTypesChange(selectedEventTypes.filter((n) => n !== name)),
+    })),
     ...selectedCustomerIds.map((id, index): Chip => {
       const customer = selectedCustomers[index]?.data
       const label = customer?.name ?? customer?.email ?? '…'
@@ -408,18 +406,16 @@ export const EventSearch = ({
           } satisfies Chip,
         ]
       : []),
-    ...Object.entries(metadata).map(
-      ([key, v]): Chip => ({
-        kind: 'metadata',
-        value: key,
-        token: `metadata.${key}:${v}`,
-        edit: `metadata.${key}:${v}`,
-        remove: () => {
-          const { [key]: _removed, ...rest } = metadata
-          onMetadataChange(Object.keys(rest).length > 0 ? rest : null)
-        },
-      }),
-    ),
+    ...Object.entries(metadata).map(([key, v]): Chip => ({
+      kind: 'metadata',
+      value: key,
+      token: `metadata.${key}:${v}`,
+      edit: `metadata.${key}:${v}`,
+      remove: () => {
+        const { [key]: _removed, ...rest } = metadata
+        onMetadataChange(Object.keys(rest).length > 0 ? rest : null)
+      },
+    })),
   ]
   const visibleChips = chips.filter(
     (chip) => chip.kind !== editing?.kind || chip.value !== editing.value,

@@ -27,12 +27,12 @@ const Input = ({
         {...props}
       />
       {preSlot && (
-        <div className="dark:text-polar-400 inset-s-0 pointer-events-none absolute inset-y-0 z-10 flex items-center ps-3 text-gray-500">
+        <div className="dark:text-polar-400 pointer-events-none absolute inset-y-0 inset-s-0 z-10 flex items-center ps-3 text-gray-500">
           {preSlot}
         </div>
       )}
       {postSlot && (
-        <div className="dark:text-polar-400 inset-e-0 pointer-events-none absolute inset-y-0 z-10 flex items-center pe-4 text-gray-500">
+        <div className="dark:text-polar-400 pointer-events-none absolute inset-y-0 inset-e-0 z-10 flex items-center pe-4 text-gray-500">
           {postSlot}
         </div>
       )}

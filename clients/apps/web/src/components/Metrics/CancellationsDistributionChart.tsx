@@ -60,25 +60,21 @@ export default function CancellationsDistributionChart({
     const chartData =
       grandTotal === 0
         ? []
-        : nonZeroReasons.map(
-            (reason): ReasonData => ({
-              reason,
-              total: totals[reason],
-              percentage: (totals[reason] / grandTotal) * 100,
-              color: REASON_COLORS[reason],
-              label: REASON_LABELS[reason],
-            }),
-          )
+        : nonZeroReasons.map((reason): ReasonData => ({
+            reason,
+            total: totals[reason],
+            percentage: (totals[reason] / grandTotal) * 100,
+            color: REASON_COLORS[reason],
+            label: REASON_LABELS[reason],
+          }))
 
-    const legendData = CANCELLATION_REASONS.map(
-      (reason): ReasonData => ({
-        reason,
-        total: totals[reason],
-        percentage: grandTotal > 0 ? (totals[reason] / grandTotal) * 100 : 0,
-        color: REASON_COLORS[reason],
-        label: REASON_LABELS[reason],
-      }),
-    )
+    const legendData = CANCELLATION_REASONS.map((reason): ReasonData => ({
+      reason,
+      total: totals[reason],
+      percentage: grandTotal > 0 ? (totals[reason] / grandTotal) * 100 : 0,
+      color: REASON_COLORS[reason],
+      label: REASON_LABELS[reason],
+    }))
 
     return { chartData, legendData }
   }, [data.periods])

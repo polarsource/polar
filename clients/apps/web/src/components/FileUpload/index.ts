@@ -172,10 +172,10 @@ export const useFileUpload = <T extends FileRead | schemas['FileUpload']>({
   })
 
   return {
+    ...dropzone,
     files,
     setFiles,
     updateFile,
     removeFile,
-    ...dropzone,
   }
 }

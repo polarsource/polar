@@ -1,3 +1,4 @@
+import babel from '@rolldown/plugin-babel'
 import react from '@vitejs/plugin-react'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { defineConfig } from 'vitest/config'
@@ -52,12 +53,13 @@ const serverProject = {
 const project = (name: string, compiled: boolean) => ({
   plugins: [
     tsconfigPaths({ projects: ['tsconfig.json'] }),
-    react({
-      babel: {
-        plugins: compiled
-          ? [reactCompilerBabelPlugin, stylexBabelPlugin]
-          : [stylexBabelPlugin],
-      },
+    react(),
+    // React Compiler has to run before StyleX, and Babel runs presets after
+    // plugins, so both stay plugins.
+    babel({
+      plugins: compiled
+        ? [reactCompilerBabelPlugin, stylexBabelPlugin]
+        : [stylexBabelPlugin],
     }),
   ],
   test: {

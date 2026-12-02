@@ -48,6 +48,7 @@ class ProductsSync(SyncServiceBase):
         is_recurring: bool | None = None,
         benefit_id: str | builtins.list[str] | None = None,
         visibility: builtins.list[ProductVisibility] | None = None,
+        meter_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[ProductSortProperty] | None = ["-created_at"],
@@ -71,6 +72,7 @@ class ProductsSync(SyncServiceBase):
             is_recurring: Filter on recurring products. If `true`, only subscriptions tiers are returned. If `false`, only one-time purchase products are returned.
             benefit_id: Filter products granting specific benefit.
             visibility: Filter by visibility.
+            meter_id: Filter products with a metered price on one of these meters.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -100,6 +102,7 @@ class ProductsSync(SyncServiceBase):
                 "is_recurring": is_recurring,
                 "benefit_id": benefit_id,
                 "visibility": visibility,
+                "meter_id": meter_id,
                 "page": page,
                 "limit": limit,
                 "sorting": sorting,
@@ -127,6 +130,7 @@ class ProductsSync(SyncServiceBase):
         is_recurring: bool | None = None,
         benefit_id: str | builtins.list[str] | None = None,
         visibility: builtins.list[ProductVisibility] | None = None,
+        meter_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[ProductSortProperty] | None = ["-created_at"],
@@ -150,6 +154,7 @@ class ProductsSync(SyncServiceBase):
             is_recurring: Filter on recurring products. If `true`, only subscriptions tiers are returned. If `false`, only one-time purchase products are returned.
             benefit_id: Filter products granting specific benefit.
             visibility: Filter by visibility.
+            meter_id: Filter products with a metered price on one of these meters.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -179,6 +184,7 @@ class ProductsSync(SyncServiceBase):
                 is_recurring=is_recurring,
                 benefit_id=benefit_id,
                 visibility=visibility,
+                meter_id=meter_id,
                 page=page,
                 limit=limit,
                 sorting=sorting,
@@ -450,6 +456,7 @@ class ProductsAsync(AsyncServiceBase):
         is_recurring: bool | None = None,
         benefit_id: str | builtins.list[str] | None = None,
         visibility: builtins.list[ProductVisibility] | None = None,
+        meter_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[ProductSortProperty] | None = ["-created_at"],
@@ -473,6 +480,7 @@ class ProductsAsync(AsyncServiceBase):
             is_recurring: Filter on recurring products. If `true`, only subscriptions tiers are returned. If `false`, only one-time purchase products are returned.
             benefit_id: Filter products granting specific benefit.
             visibility: Filter by visibility.
+            meter_id: Filter products with a metered price on one of these meters.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -502,6 +510,7 @@ class ProductsAsync(AsyncServiceBase):
                 "is_recurring": is_recurring,
                 "benefit_id": benefit_id,
                 "visibility": visibility,
+                "meter_id": meter_id,
                 "page": page,
                 "limit": limit,
                 "sorting": sorting,
@@ -529,6 +538,7 @@ class ProductsAsync(AsyncServiceBase):
         is_recurring: bool | None = None,
         benefit_id: str | builtins.list[str] | None = None,
         visibility: builtins.list[ProductVisibility] | None = None,
+        meter_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[ProductSortProperty] | None = ["-created_at"],
@@ -552,6 +562,7 @@ class ProductsAsync(AsyncServiceBase):
             is_recurring: Filter on recurring products. If `true`, only subscriptions tiers are returned. If `false`, only one-time purchase products are returned.
             benefit_id: Filter products granting specific benefit.
             visibility: Filter by visibility.
+            meter_id: Filter products with a metered price on one of these meters.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -581,6 +592,7 @@ class ProductsAsync(AsyncServiceBase):
                 is_recurring=is_recurring,
                 benefit_id=benefit_id,
                 visibility=visibility,
+                meter_id=meter_id,
                 page=page,
                 limit=limit,
                 sorting=sorting,

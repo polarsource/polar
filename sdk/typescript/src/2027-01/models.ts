@@ -738,6 +738,10 @@ export type DisputeStatus =
   | "lost"
   | "won";
 /**
+ * Environment
+ */
+export type Environment = "testmode" | "livemode";
+/**
  * EventNamesSortProperty
  */
 export type EventNamesSortProperty =
@@ -795,6 +799,10 @@ export type Format = "raw" | "discord" | "slack";
  * Func
  */
 export type Func = "sum" | "max" | "min" | "avg";
+/**
+ * Signing algorithm for ID tokens. Defaults to RS256.
+ */
+export type IdTokenSignedResponseAlg = "RS256" | "ES256";
 /**
  * LicenseKeyStatus
  */
@@ -874,6 +882,10 @@ export type OrderSortProperty =
  * OrderStatus
  */
 export type OrderStatus = "draft" | "pending" | "paid" | "refunded" | "partially_refunded" | "void";
+/**
+ * OrganizationPaymentUnavailableReason
+ */
+export type OrganizationPaymentUnavailableReason = "test_mode" | "denied" | "unavailable";
 /**
  * OrganizationSocialPlatforms
  */
@@ -1173,6 +1185,8 @@ export type Scope =
   | "products:write"
   | "benefits:read"
   | "benefits:write"
+  | "catalogs:read"
+  | "catalogs:write"
   | "events:read"
   | "events:write"
   | "meters:read"
@@ -1932,6 +1946,8 @@ export type WebhookEventType =
   | "subscription.migrated"
   | "refund.created"
   | "refund.updated"
+  | "dispute.created"
+  | "dispute.updated"
   | "product.created"
   | "product.updated"
   | "discount.created"
@@ -7965,6 +7981,14 @@ export interface CheckoutOrganization {
    * Whether customers can update their subscriptions from the customer portal.
    */
   allow_customer_updates: boolean;
+  /**
+   * Whether the organization can accept payments.
+   */
+  payment_ready: boolean;
+  /**
+   * Why the organization can't accept payments.
+   */
+  payment_unavailable_reason: OrganizationPaymentUnavailableReason | null;
 }
 
 /**
@@ -8653,6 +8677,10 @@ export interface CheckoutPublic {
    * Payment method types to offer in the payment form.
    */
   payment_method_types: string[];
+  /**
+   * ucp
+   */
+  ucp: UCP;
 }
 
 /**
@@ -8905,6 +8933,10 @@ export interface CheckoutPublicConfirmed {
    * Payment method types to offer in the payment form.
    */
   payment_method_types: string[];
+  /**
+   * ucp
+   */
+  ucp: UCP;
   /**
    * customer_session_token
    */
@@ -11285,6 +11317,10 @@ export interface CustomerOrder {
    */
   tax_amount: number;
   /**
+   * Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated.
+   */
+  tax_behavior: TaxBehavior | null;
+  /**
    * Amount in cents, after discounts and taxes.
    */
   total_amount: number;
@@ -11320,6 +11356,10 @@ export interface CustomerOrder {
    * billing_address
    */
   billing_address: Address | null;
+  /**
+   * tax_id
+   */
+  tax_id: unknown[] | null;
   /**
    * The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize.
    */
@@ -11364,10 +11404,6 @@ export interface CustomerOrder {
    * When the next automatic payment retry is scheduled. `null` if the order is not in dunning or all retries have been exhausted.
    */
   next_payment_attempt_at?: string | null;
-  /**
-   * tax_id
-   */
-  tax_id: unknown[] | null;
   /**
    * product
    */
@@ -13245,16 +13281,6 @@ export interface CustomerSubscriptionProduct {
    * organization
    */
   organization: CustomerOrganization;
-}
-
-/**
- * CustomerSubscriptionReactivate
- */
-export interface CustomerSubscriptionReactivate {
-  /**
-   * Reactivate a subscription whose trial ended.
-   */
-  reactivate: true;
 }
 
 /**
@@ -16601,6 +16627,20 @@ export interface ListResourceOrganization {
 }
 
 /**
+ * ListResourceOrganizationDomain
+ */
+export interface ListResourceOrganizationDomain {
+  /**
+   * items
+   */
+  items: OrganizationDomain[];
+  /**
+   * pagination
+   */
+  pagination: Pagination;
+}
+
+/**
  * ListResourcePayment
  */
 export interface ListResourcePayment {
@@ -17956,20 +17996,6 @@ export interface MetricsTotals {
 }
 
 /**
- * MissingBillingDetails
- */
-export interface MissingBillingDetails {
-  /**
-   * error
-   */
-  error: "MissingBillingDetails";
-  /**
-   * detail
-   */
-  detail: string;
-}
-
-/**
  * MissingInvoiceBillingDetails
  */
 export interface MissingInvoiceBillingDetails {
@@ -18012,20 +18038,6 @@ export interface NotPermitted {
 }
 
 /**
- * NotTrialEndedSubscription
- */
-export interface NotTrialEndedSubscription {
-  /**
-   * error
-   */
-  error: "NotTrialEndedSubscription";
-  /**
-   * detail
-   */
-  detail: string;
-}
-
-/**
  * OAuth2ClientConfiguration
  */
 export interface OAuth2ClientConfiguration {
@@ -18045,6 +18057,10 @@ export interface OAuth2ClientConfiguration {
    * response_types
    */
   response_types?: "code"[];
+  /**
+   * Signing algorithm for ID tokens. Defaults to RS256.
+   */
+  id_token_signed_response_alg?: IdTokenSignedResponseAlg;
   /**
    * scope
    */
@@ -18095,6 +18111,10 @@ export interface OAuth2ClientConfigurationUpdate {
    * response_types
    */
   response_types?: "code"[];
+  /**
+   * Signing algorithm for ID tokens. Defaults to RS256.
+   */
+  id_token_signed_response_alg?: IdTokenSignedResponseAlg;
   /**
    * scope
    */
@@ -18222,6 +18242,10 @@ export interface Order {
    */
   tax_amount: number;
   /**
+   * Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated.
+   */
+  tax_behavior: TaxBehavior | null;
+  /**
    * Amount in cents, after discounts and taxes.
    */
   total_amount: number;
@@ -18257,6 +18281,10 @@ export interface Order {
    * billing_address
    */
   billing_address: Address | null;
+  /**
+   * tax_id
+   */
+  tax_id: unknown[] | null;
   /**
    * The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize.
    */
@@ -19456,10 +19484,6 @@ export interface Organization {
    */
   dispute_settings: OrganizationDisputeSettings;
   /**
-   * Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
-   */
-  embed_hosts: string[];
-  /**
    * Two-letter country code (ISO 3166-1 alpha-2).
    */
   country?: CountryAlpha2 | null;
@@ -19828,6 +19852,112 @@ export interface OrganizationDisputeSettingsUpdate {
 }
 
 /**
+ * OrganizationDomain
+ */
+export interface OrganizationDomain {
+  /**
+   * Creation timestamp of the object.
+   */
+  created_at: string;
+  /**
+   * Last modification timestamp of the object.
+   */
+  modified_at: string | null;
+  /**
+   * The ID of the object.
+   */
+  id: string;
+  /**
+   * Domain name.
+   */
+  domain: string;
+  /**
+   * When Polar verified the domain. `null` while pending.
+   */
+  verified_at: string | null;
+  /**
+   * Name of the DNS TXT record that proves ownership.
+   */
+  verification_record_name: string;
+  /**
+   * Value of the DNS TXT record that proves ownership.
+   */
+  verification_record_value: string | null;
+}
+
+/**
+ * OrganizationDomainAlreadyExists
+ */
+export interface OrganizationDomainAlreadyExists {
+  /**
+   * error
+   */
+  error: "OrganizationDomainAlreadyExists";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * OrganizationDomainCreate
+ */
+export interface OrganizationDomainCreate {
+  /**
+   * Domain name, without scheme or path.
+   */
+  domain: string;
+}
+
+/**
+ * OrganizationDomainVerificationFailed
+ */
+export interface OrganizationDomainVerificationFailed {
+  /**
+   * error
+   */
+  error: "OrganizationDomainVerificationFailed";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * OrganizationDomainVerifiedElsewhere
+ */
+export interface OrganizationDomainVerifiedElsewhere {
+  /**
+   * error
+   */
+  error: "OrganizationDomainVerifiedElsewhere";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * OrganizationEmbedHosts
+ */
+export interface OrganizationEmbedHosts {
+  /**
+   * Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
+   */
+  hosts: string[];
+}
+
+/**
+ * OrganizationEmbedHostsAdd
+ */
+export interface OrganizationEmbedHostsAdd {
+  /**
+   * Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
+   */
+  hosts: string[];
+}
+
+/**
  * OrganizationFeatureSettings
  */
 export interface OrganizationFeatureSettings {
@@ -20026,10 +20156,6 @@ export interface OrganizationUpdate {
    * dispute_settings
    */
   dispute_settings?: OrganizationDisputeSettingsUpdate;
-  /**
-   * Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
-   */
-  embed_hosts?: string[];
   /**
    * Default presentment currency for the organization
    */
@@ -24758,6 +24884,98 @@ export interface TrialAlreadyRedeemed {
 }
 
 /**
+ * Universal Commerce Protocol metadata.
+ */
+export interface UCP {
+  /**
+   * Version of the Universal Commerce Protocol.
+   */
+  version: string;
+  /**
+   * Payment handlers an agent can pay with, keyed by handler name.
+   */
+  payment_handlers: Record<string, UCPPaymentHandler[]>;
+}
+
+/**
+ * UCPCardInstrument
+ */
+export interface UCPCardInstrument {
+  /**
+   * type
+   */
+  type?: "card";
+}
+
+/**
+ * UCPLinkInstrument
+ */
+export interface UCPLinkInstrument {
+  /**
+   * type
+   */
+  type?: "link";
+  /**
+   * config
+   */
+  config: UCPStripeBusinessProfile;
+}
+
+/**
+ * A payment handler, as defined by the Universal Commerce Protocol.
+ */
+export interface UCPPaymentHandler {
+  /**
+   * id
+   */
+  id: string;
+  /**
+   * version
+   */
+  version: string;
+  /**
+   * spec
+   */
+  spec: string;
+  /**
+   * schema
+   */
+  schema: string;
+  /**
+   * available_instruments
+   */
+  available_instruments: (UCPCardInstrument | UCPLinkInstrument)[];
+  /**
+   * config
+   */
+  config: UCPStripePaymentHandlerConfig;
+}
+
+/**
+ * UCPStripeBusinessProfile
+ */
+export interface UCPStripeBusinessProfile {
+  /**
+   * ID of the Stripe business profile.
+   */
+  business_profile: string;
+}
+
+/**
+ * UCPStripePaymentHandlerConfig
+ */
+export interface UCPStripePaymentHandlerConfig {
+  /**
+   * ID of the Stripe business profile.
+   */
+  business_profile: string;
+  /**
+   * environment
+   */
+  environment: Environment;
+}
+
+/**
  * Unauthorized
  */
 export interface Unauthorized {
@@ -25414,7 +25632,6 @@ export type CustomerSubscriptionUpdate =
   | CustomerSubscriptionCancel
   | CustomerSubscriptionPause
   | CustomerSubscriptionResume
-  | CustomerSubscriptionReactivate
   | CustomerSubscriptionUpdateClear;
 /**
  * Discount

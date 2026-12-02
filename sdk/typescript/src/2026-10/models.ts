@@ -792,6 +792,10 @@ export type Format = "raw" | "discord" | "slack";
  */
 export type Func = "sum" | "max" | "min" | "avg";
 /**
+ * Signing algorithm for ID tokens. Defaults to RS256.
+ */
+export type IdTokenSignedResponseAlg = "RS256" | "ES256";
+/**
  * LicenseKeyStatus
  */
 export type LicenseKeyStatus = "granted" | "revoked" | "disabled";
@@ -1169,6 +1173,8 @@ export type Scope =
   | "products:write"
   | "benefits:read"
   | "benefits:write"
+  | "catalogs:read"
+  | "catalogs:write"
   | "events:read"
   | "events:write"
   | "meters:read"
@@ -1932,6 +1938,8 @@ export type WebhookEventType =
   | "subscription.migrated"
   | "refund.created"
   | "refund.updated"
+  | "dispute.created"
+  | "dispute.updated"
   | "product.created"
   | "product.updated"
   | "discount.created"
@@ -17121,6 +17129,10 @@ export interface OAuth2ClientConfiguration {
    */
   response_types?: "code"[];
   /**
+   * Signing algorithm for ID tokens. Defaults to RS256.
+   */
+  id_token_signed_response_alg?: IdTokenSignedResponseAlg;
+  /**
    * scope
    */
   scope?: string;
@@ -17170,6 +17182,10 @@ export interface OAuth2ClientConfigurationUpdate {
    * response_types
    */
   response_types?: "code"[];
+  /**
+   * Signing algorithm for ID tokens. Defaults to RS256.
+   */
+  id_token_signed_response_alg?: IdTokenSignedResponseAlg;
   /**
    * scope
    */
@@ -18937,10 +18953,6 @@ export interface OrganizationUpdate {
    */
   dispute_settings?: OrganizationDisputeSettingsUpdate | null;
   /**
-   * embed_hosts
-   */
-  embed_hosts?: string[] | null;
-  /**
    * Default presentment currency for the organization
    */
   default_presentment_currency?: PresentmentCurrency | null;
@@ -18952,6 +18964,10 @@ export interface OrganizationUpdate {
    * Whether members must access this organization through its SSO connection. Turning this on requires an active SSO session for this organization and at least one enabled SSO connection.
    */
   sso_enforced?: boolean | null;
+  /**
+   * embed_hosts
+   */
+  embed_hosts?: string[] | null;
 }
 
 /**

@@ -335,7 +335,7 @@ async def get_embed_status(
     summary="List Organization Embed Hosts",
     response_model=OrganizationEmbedHosts,
     responses={404: OrganizationNotFound},
-    tags=[APITag.public, APITag.mcp],
+    tags=[APITag.public, APITag.mcp, APITag.cli],
 )
 @version(starting_from=V2027_01)
 async def list_embed_hosts(
@@ -350,7 +350,7 @@ async def list_embed_hosts(
     summary="Add Organization Embed Hosts",
     response_model=OrganizationEmbedHosts,
     responses={404: OrganizationNotFound},
-    tags=[APITag.public, APITag.mcp],
+    tags=[APITag.public, APITag.mcp, APITag.cli],
 )
 @version(starting_from=V2027_01)
 async def add_embed_hosts(
@@ -374,7 +374,7 @@ async def add_embed_hosts(
     summary="Remove Organization Embed Host",
     response_model=OrganizationEmbedHosts,
     responses={404: OrganizationNotFound},
-    tags=[APITag.public, APITag.mcp],
+    tags=[APITag.public, APITag.mcp, APITag.cli],
 )
 @version(starting_from=V2027_01)
 async def remove_embed_host(

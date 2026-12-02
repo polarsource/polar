@@ -12925,7 +12925,8 @@
         "tags": [
           "organizations",
           "public",
-          "mcp"
+          "mcp",
+          "cli"
         ],
         "summary": "List Organization Embed Hosts",
         "description": "List the hosts allowed to embed an organization's checkout.\n\n**Scopes**: `organizations:read` `organizations:write`",
@@ -13027,7 +13028,8 @@
         "tags": [
           "organizations",
           "public",
-          "mcp"
+          "mcp",
+          "cli"
         ],
         "summary": "Add Organization Embed Hosts",
         "description": "Allow hosts to embed an organization's checkout.\n\nHosts already on the list are left as they are.\n\n**Scopes**: `organizations:write`",
@@ -13132,7 +13134,8 @@
         "tags": [
           "organizations",
           "public",
-          "mcp"
+          "mcp",
+          "cli"
         ],
         "summary": "Remove Organization Embed Host",
         "description": "Stop a host from embedding an organization's checkout.\n\nEmbeds on that host stop working at once.\n\n**Scopes**: `organizations:write`",

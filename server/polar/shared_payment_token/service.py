@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx2
+import jwt
 import stripe as stripe_lib
 import structlog
 from dramatiq import Retry
@@ -31,6 +32,7 @@ from .schemas import (
     CALLBACK_EVENT_NAME,
     CALLBACK_SECRET_KEY,
     CALLBACK_URL_KEY,
+    PUBLIC_KEY_KEY,
     SharedPaymentTokenCallback,
 )
 
@@ -42,6 +44,28 @@ CALLBACK_DISABLED_KEY = "callback_disabled"
 class SharedPaymentTokenGrantError(PolarError):
     def __init__(self, message: str) -> None:
         super().__init__(message, 400)
+
+
+# The JWK key types an agent can sign with, and the JWT algorithm of each.
+SUPPORTED_PUBLIC_KEYS = {("OKP", "Ed25519"): "EdDSA"}
+
+
+def get_public_key(granted_token: dict[str, Any]) -> jwt.PyJWK | None:
+    """The key the agent that issued the token signs its requests with."""
+    raw = (granted_token.get("shared_metadata") or {}).get(PUBLIC_KEY_KEY)
+    if raw is None:
+        return None
+    try:
+        jwk = json.loads(raw)
+        algorithm = SUPPORTED_PUBLIC_KEYS[jwk["kty"], jwk["crv"]]
+        if "d" in jwk:
+            raise ValueError("Private key")
+        return jwt.PyJWK.from_dict(jwk, algorithm=algorithm)
+    except (ValueError, KeyError, TypeError, jwt.PyJWTError) as e:
+        raise SharedPaymentTokenGrantError(
+            f"Shared payment token `{PUBLIC_KEY_KEY}` must be a public Ed25519 key "
+            "in JWK format."
+        ) from e
 
 
 class SharedPaymentTokenService:
@@ -62,6 +86,9 @@ class SharedPaymentTokenService:
         )
         if mismatch is not None:
             raise SharedPaymentTokenGrantError(mismatch)
+
+        get_public_key(granted_token)
+
         await self._challenge_callback(granted_token.get("shared_metadata") or {})
 
     async def _challenge_callback(self, shared_metadata: dict[str, str]) -> None:

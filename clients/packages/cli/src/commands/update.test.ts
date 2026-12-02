@@ -159,6 +159,7 @@ describe('update command', () => {
     expect(upgrades).toEqual([['npm', 'v9.9.9']])
     expect(cli.output()).toContain(`${VERSION} → v9.9.9 · updating with npm`)
     expect(cli.output()).not.toContain('Next')
+    expect(cli.output()).not.toContain('Coding agents')
     expect(http.urls()).toEqual([])
   })
 
@@ -186,9 +187,23 @@ describe('update command', () => {
     expect(upgrades).toEqual([])
   })
 
-  test('updates the plugins and global skills that are already set up', async () => {
+  test('leaves coding agents alone without --plugins', async () => {
     const { cli, promise } = runUpdate(
       [],
+      fakeUpdater('pnpm', VERSION),
+      fakeHttp(),
+      fakeAgents([claude], 'outdated'),
+    )
+    await promise
+
+    expect(setUp).toEqual([])
+    expect(cli.output()).not.toContain('Coding agents')
+    expect(cli.output()).not.toContain('Next')
+  })
+
+  test('updates the plugins and global skills that are already set up', async () => {
+    const { cli, promise } = runUpdate(
+      ['--plugins'],
       fakeUpdater('pnpm', VERSION),
       fakeHttp(),
       fakeAgents([claude, codex], 'outdated'),
@@ -207,7 +222,7 @@ describe('update command', () => {
 
   test('sets nothing up that was not there before', async () => {
     const { cli, promise } = runUpdate(
-      [],
+      ['--plugins'],
       fakeUpdater('pnpm', VERSION),
       fakeHttp(),
       fakeAgents([codex]),
@@ -221,7 +236,7 @@ describe('update command', () => {
 
   test('waits for a slow agent and still sets up nothing new', async () => {
     const { promise } = runUpdate(
-      [],
+      ['--plugins'],
       fakeUpdater('pnpm', VERSION),
       fakeHttp(),
       {
@@ -240,7 +255,7 @@ describe('update command', () => {
 
   test('reports global skills that could not be checked', async () => {
     const { cli, promise } = runUpdate(
-      ['--json'],
+      ['--plugins', '--json'],
       fakeUpdater('pnpm', VERSION),
       fakeHttp(),
       {
@@ -268,7 +283,7 @@ describe('update command', () => {
 
   test('finishes the CLI update when a plugin update fails', async () => {
     const { cli, promise } = runUpdate(
-      ['--json'],
+      ['--plugins', '--json'],
       fakeUpdater('npm'),
       fakeHttp(),
       fakeAgents(

@@ -101,9 +101,15 @@ export const update = Command.make('update', {
       'How the CLI was installed: binary (install.sh), npm, pnpm, bun, yarn or vp (Vite+). Detected when omitted',
     ),
   ),
+  plugins: Flag.Boolean('plugins').pipe(
+    Flag.withDefault(false),
+    Flag.withDescription(
+      'Also update the Polar plugins and skills already set up in your coding agents',
+    ),
+  ),
 }).pipe(
   Command.withDescription(
-    'Update the CLI, and the Polar plugins and skills already set up in your coding agents',
+    'Update the CLI to the latest release. With --plugins, also update the Polar plugins and skills in your coding agents',
   ),
   Command.withExamples([
     {
@@ -114,10 +120,15 @@ export const update = Command.make('update', {
       command: 'polar update --method npm',
       description: 'Update through npm instead of the detected install method',
     },
+    {
+      command: 'polar update --plugins',
+      description:
+        'Also update the Polar plugins and skills already set up in your coding agents',
+    },
   ]),
   output({
     result: Outcome,
-    run: ({ method }) =>
+    run: ({ method, plugins }) =>
       withProgress(
         (progress) =>
           Effect.gen(function* () {
@@ -137,6 +148,7 @@ export const update = Command.make('update', {
             const release = yield* detected === 'binary'
               ? updateBinary(progress)
               : updateWithPackageManager(detected, progress)
+            if (!plugins) return { ...release, agents: [] }
             yield* progress.open('Coding agents')
             return { ...release, agents: yield* updateInstalled(progress) }
           }),

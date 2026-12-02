@@ -227,6 +227,25 @@ export function ProductDetailsStep() {
     return true
   }
 
+  // Launches as the organization is requested; any failure, the request
+  // itself included, brings the form back with what went wrong.
+  const launchOrg = async (
+    formData: FormSchema,
+    verdict: AupVerdict | null,
+  ) => {
+    setLaunch('creating')
+    const success = await submitOrg(formData, verdict).catch(() => {
+      form.setError('root', {
+        message: 'Something went wrong, please try again.',
+      })
+      return false
+    })
+    if (!success) {
+      setLoading(null)
+      setLaunch('idle')
+    }
+  }
+
   const onSubmit = async (formData: FormSchema) => {
     const result = await aup.validate({
       product_description: formData.productDescription,
@@ -244,23 +263,12 @@ export function ProductDetailsStep() {
     if (result.verdict === 'DENY' || result.verdict === 'CLARIFY') return
 
     setLoading('submitting')
-    setLaunch('creating')
-    const success = await submitOrg(formData, result.verdict)
-    if (!success) {
-      setLoading(null)
-      setLaunch('idle')
-    }
+    await launchOrg(formData, result.verdict)
   }
 
   const onContinueAnyway = async () => {
     setLoading('submitting-anyway')
-    setLaunch('creating')
-    const formData = form.getValues()
-    const success = await submitOrg(formData, aup.verdict)
-    if (!success) {
-      setLoading(null)
-      setLaunch('idle')
-    }
+    await launchOrg(form.getValues(), aup.verdict)
   }
 
   const charCount = productDescription?.length ?? 0

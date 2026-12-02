@@ -21,7 +21,9 @@ export function ScopePicker<T extends string>({
   const [showingAll, setShowingAll] = useState(value.length === 0)
   const selected = new Set(value)
   const groups = buildGroups(options, ':')
-  const visibleGroups = showingAll
+  // With nothing picked, there's nothing to show on its own.
+  const showAll = showingAll || value.length === 0
+  const visibleGroups = showAll
     ? groups
     : groups.filter((group) => group.options.some((o) => selected.has(o)))
   const allSelected = options.every((option) => selected.has(option))
@@ -81,7 +83,7 @@ export function ScopePicker<T extends string>({
           </Box>
         ))}
       </Box>
-      {!showingAll && (
+      {!showAll && (
         <Box>
           <Button
             type="button"

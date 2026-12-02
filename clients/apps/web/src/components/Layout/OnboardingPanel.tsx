@@ -75,8 +75,9 @@ export const OnboardingPanel = ({
       animate={{
         left: covering || !wide ? '0%' : '50%',
         padding: launchEnding || !wide ? 0 : 16,
-        // On a phone there's no panel to grow: it fades in over the flow.
-        opacity: !wide && phase === 'clearing' ? 0 : 1,
+        // On a phone there's no panel to grow: hidden until it launches, it
+        // fades in once over the flow.
+        opacity: !wide && (!launching || phase === 'clearing') ? 0 : 1,
       }}
       transition={{ duration: launchEnding ? 0.7 : 1.1, ease: EASE_IN_OUT }}
       onAnimationComplete={() => {

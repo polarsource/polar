@@ -134,6 +134,50 @@ async function ScheduleDetail({
       <div className="card">
         <div className="card-header">
           <div>
+            <h2>Credits</h2>
+            <p className="muted small">
+              Granted in Polar this period. They offset usage on this
+              period&rsquo;s invoice and expire when it ends.
+            </p>
+          </div>
+        </div>
+        <div className="meters">
+          {METER_KEYS.map((key) => (
+            <div key={key} className="meter">
+              <span className="muted small">{METERS[key].name} credits</span>
+              <strong>{number(currentCredits![key])}</strong>
+              <span className="muted small">
+                {number(credited[key])} used ·{' '}
+                {number(currentCredits![key] - credited[key])} left
+              </span>
+            </div>
+          ))}
+        </div>
+        <form className="actions" action={grantCredits.bind(null, schedule.id)}>
+          <span className="muted small">Grant credits</span>
+          <input
+            name="units"
+            type="number"
+            min={1}
+            step={1}
+            defaultValue={100}
+            required
+            aria-label="Units"
+          />
+          <select name="meter" aria-label="Meter">
+            {METER_KEYS.map((key) => (
+              <option key={key} value={key}>
+                {METERS[key].name}
+              </option>
+            ))}
+          </select>
+          <SubmitButton className="secondary small">Grant</SubmitButton>
+        </form>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div>
             <h2>Current period</h2>
             <p className="muted small">
               {formatDate(period.start)} – {formatDate(period.end)} · in
@@ -180,38 +224,6 @@ async function ScheduleDetail({
             </SubmitButton>
           </form>
         </div>
-        <div className="meters">
-          {METER_KEYS.map((key) => (
-            <div key={key} className="meter">
-              <span className="muted small">{METERS[key].name} credits</span>
-              <strong>{number(currentCredits![key])}</strong>
-              <span className="muted small">
-                {number(credited[key])} used ·{' '}
-                {number(currentCredits![key] - credited[key])} left
-              </span>
-            </div>
-          ))}
-        </div>
-        <form className="actions" action={grantCredits.bind(null, schedule.id)}>
-          <span className="muted small">Grant credits</span>
-          <input
-            name="units"
-            type="number"
-            min={1}
-            step={1}
-            defaultValue={100}
-            required
-            aria-label="Units"
-          />
-          <select name="meter" aria-label="Meter">
-            {METER_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {METERS[key].name}
-              </option>
-            ))}
-          </select>
-          <SubmitButton className="secondary small">Grant</SubmitButton>
-        </form>
       </div>
 
       <div className="card">

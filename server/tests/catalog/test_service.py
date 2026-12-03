@@ -213,11 +213,20 @@ class TestPublishDraft:
                 session, auth_subject, organization, draft
             )
 
-    @pytest.mark.parametrize("reducer_billing", [True, False])
+    @pytest.mark.parametrize(
+        ("reducer_billing", "unique_meters", "allowed"),
+        [
+            (False, False, True),
+            (True, False, False),
+            (True, True, True),
+        ],
+    )
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_unique_aggregation_meter(
         self,
         reducer_billing: bool,
+        unique_meters: bool,
+        allowed: bool,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -227,7 +236,10 @@ class TestPublishDraft:
     ) -> None:
         mocker.patch("polar.meter.service.enqueue_job")
         _, _, draft, _ = catalogs
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
+        organization.feature_settings = {
+            "reducer_billing_enabled": reducer_billing,
+            "reducer_unique_meters_enabled": unique_meters,
+        }
         await save_fixture(organization)
         meter = await create_meter(
             save_fixture,
@@ -240,7 +252,7 @@ class TestPublishDraft:
             CatalogMeter(catalog=draft, meter=meter, external_id="seats")
         )
 
-        if not reducer_billing:
+        if allowed:
             await catalog_service.publish_draft(
                 session, auth_subject, organization, draft
             )

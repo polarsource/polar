@@ -1,0 +1,16 @@
+server/polar/billing_interval/service.py
+  h_6aa6f5c50f181e 474,481,488,635-640,654,660-661
+server/tests/billing_interval/test_service_usage_windows.py
+  h_6aa6f5c50f181e 16,247-262,267,291,317,325,332,341
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11d32008cc20c0c57f85e6e512d8e3c0535afe99",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

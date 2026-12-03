@@ -1,0 +1,74 @@
+clients/apps/web/src/components/Meter/MeterFormAggregation.tsx
+  h_6aa6f5c50f181e 49-53
+clients/packages/client/src/v1.ts
+  h_6aa6f5c50f181e 33834-33839
+docs/openapi/2027-01.openapi.json
+  h_6aa6f5c50f181e 72445-72450
+server/emails/src/types/openapi.ts
+  h_6aa6f5c50f181e 2495-2500
+server/polar/backoffice/subscriptions/endpoints.py
+  h_6aa6f5c50f181e 41-46,54,193-197,208-210,214-215,241-256,258,272,321-322
+server/polar/billing_entry/service.py
+  h_6aa6f5c50f181e 116,518
+server/polar/billing_interval/service.py
+  h_6aa6f5c50f181e 16,161,195-196,198,200-209,216,218-227,241-243,271-277,413-418,471-480,484-485,488,490,492-529,631-644,651,657-664,675,681-683,724-725,727,750-755
+server/polar/customer/service.py
+  h_6aa6f5c50f181e 1060-1063
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 37,147-150,869-880,916,1009-1011
+server/polar/meter/aggregation.py
+  h_6aa6f5c50f181e 32-34,130-133
+server/polar/meter/service.py
+  h_6aa6f5c50f181e 271,374-375,377-386,495-501
+server/polar/models/organization.py
+  h_6aa6f5c50f181e 788-793
+server/polar/organization/schemas.py
+  h_6aa6f5c50f181e 275-281
+server/polar/reducer/bucket_repository.py
+  h_6aa6f5c50f181e 14-15,42,49-53,79-80,129-164,168-169,415-416,446,485,501,806-807,1166-1356,1383-1386,1388-1389
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 284,292-302,304-305,307,309,313,449-474,556,558-563,614,622,627,815-848,856-858,1298,1694-1695,1751-1756,1760-1763
+server/polar/reducer/types.py
+  h_6aa6f5c50f181e 33
+server/scripts/backfill_usage_reducer_buckets.py
+  h_6aa6f5c50f181e 31-35,111,113,115-117,208,210-212,214,232,234-235,245-247,252-255,262,264,268-274,693-697,714-717,720-725
+server/scripts/enable_reducer_billing_flag.py
+  h_6aa6f5c50f181e 5,10,29-37,74-84
+server/tests/billing_entry/conftest.py
+  h_6aa6f5c50f181e 1-98
+server/tests/billing_entry/test_service.py
+  h_6aa6f5c50f181e 11,15,18,27,59,1590-1616
+server/tests/billing_entry/test_unique_meter_settlement.py
+  h_6aa6f5c50f181e 1-281
+server/tests/billing_interval/test_service_usage_windows.py
+  h_6aa6f5c50f181e 324-349
+server/tests/catalog/test_service.py
+  h_6aa6f5c50f181e 216-219,224,234-237,250
+server/tests/fixtures/database.py
+  h_6aa6f5c50f181e 1,19-23,40-44,183-197
+server/tests/fixtures/events.py
+  h_6aa6f5c50f181e 2,8,10,27-48
+server/tests/fixtures/random_objects.py
+  h_6aa6f5c50f181e 1407-1418
+server/tests/meter/test_archive.py
+  h_6aa6f5c50f181e 230,233-234,239-246,255-259
+server/tests/meter/test_service.py
+  h_6aa6f5c50f181e 248-251,256,262-265,273,582-585,590,597-600,607,619-622,627,639-642,652
+server/tests/reducer/test_service.py
+  h_6aa6f5c50f181e 404,406,412-416,425,431-438,443-445,2059,3006-3013
+server/tests/scripts/test_backfill_usage_reducer_buckets.py
+  h_6aa6f5c50f181e 12-18,61-63,71,89-93,491-526
+server/tests/scripts/test_enable_reducer_billing_flag.py
+  h_6aa6f5c50f181e 8,183-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f37b41ecdfaab7f603e202253360f62ed68382ca",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

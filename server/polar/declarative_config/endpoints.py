@@ -36,9 +36,9 @@ from .service import (
     ConfigCustomFieldConflict,
     ConfigInvalid,
     ConfigMeterConflict,
+    ConfigMeteredSubscriptionsRunning,
     ConfigMultipleSubscriptionsNotSupported,
     ConfigProductConflict,
-    ConfigReducerBillingRequired,
     ConfigTooManyResources,
     ConfigUnsupportedResources,
 )
@@ -149,13 +149,13 @@ async def file_schema(response: Response, version: str | None = None) -> dict[st
                 "The organization has benefits or products config can't manage yet, "
                 "allows multiple subscriptions, "
                 "a section has more resources than a config holds, "
-                "it has running metered subscriptions on the legacy usage billing, "
+                "it has running metered subscriptions on the old usage billing, "
                 "or another request gave a resource the same external ID."
             ),
             "model": ConfigUnsupportedResources.schema()
             | ConfigMultipleSubscriptionsNotSupported.schema()
             | ConfigTooManyResources.schema()
-            | ConfigReducerBillingRequired.schema()
+            | ConfigMeteredSubscriptionsRunning.schema()
             | ConfigMeterConflict.schema()
             | ConfigBenefitConflict.schema()
             | ConfigProductConflict.schema(),
@@ -179,9 +179,9 @@ async def init(
     config can manage every benefit and product. Organizations that allow
     multiple subscriptions per customer can't enable it.
 
-    Enabling also switches the organization to the reducer usage billing, which
+    Enabling also switches the organization to the new usage billing, which
     settles customers moved between catalog versions. An organization with
-    running metered subscriptions on the legacy billing has to be switched by
+    running metered subscriptions on the old usage billing has to be switched by
     support first.
 
     The products and benefits that have an `external_id` are published as the

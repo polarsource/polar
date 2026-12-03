@@ -43,7 +43,7 @@ router = APIRouter(prefix="/catalogs/migrations", tags=["catalogs", APITag.priva
         409: {
             "description": (
                 "The organization has no live catalog, a migration is "
-                "already running, or it isn't on the reducer usage billing."
+                "already running, or it isn't on the new usage billing."
             ),
             "model": NoLiveCatalog.schema()
             | CatalogMigrationRunning.schema()

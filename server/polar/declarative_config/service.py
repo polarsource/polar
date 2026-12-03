@@ -173,7 +173,7 @@ class ConfigCatalogPublished(PolarError):
         )
 
 
-class ConfigReducerBillingRequired(PolarError):
+class ConfigMeteredSubscriptionsRunning(PolarError):
     def __init__(self) -> None:
         super().__init__(
             "Config as code needs this organization on the new usage billing, "
@@ -416,7 +416,7 @@ class DeclarativeConfigService:
         if await SubscriptionRepository.from_session(
             session
         ).has_running_metered_by_organization(organization.id):
-            raise ConfigReducerBillingRequired()
+            raise ConfigMeteredSubscriptionsRunning()
 
     async def _assert_expressible(
         self, session: AsyncReadSession, organization: Organization

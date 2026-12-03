@@ -56,6 +56,7 @@ export const command = Command.make(
         'canceled',
         'unpaid',
         'paused',
+        'trial_ended',
       ])
         .pipe(Flag.atLeast(1))
         .pipe(

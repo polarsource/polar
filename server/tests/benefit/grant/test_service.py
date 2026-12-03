@@ -1528,48 +1528,12 @@ class TestEnqueueBenefitsGrants:
         enqueue_job_mock.assert_not_called()
         group_mock.assert_not_called()
 
-    async def test_new_benefit_version_revokes_grant_that_does_not_follow(
+    @pytest.mark.parametrize(
+        "case", ["type_does_not_follow", "deleted_benefit", "other_member"]
+    )
+    async def test_grant_that_cannot_follow_new_version_is_revoked(
         self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        product: Product,
-        subscription: Subscription,
-        customer: Customer,
-    ) -> None:
-        group_mock = mocker.patch("polar.benefit.grant.service.group")
-        broker_mock = mocker.patch("polar.benefit.grant.service.dramatiq.get_broker")
-        previous = await create_benefit(
-            save_fixture,
-            organization=organization,
-            external_id="support",
-            is_current=False,
-        )
-        current = await create_benefit(
-            save_fixture, organization=organization, external_id="support"
-        )
-        grant = await create_benefit_grant(
-            save_fixture, customer, previous, granted=True, subscription=subscription
-        )
-        product = await set_product_benefits(
-            save_fixture, product=product, benefits=[current]
-        )
-
-        await benefit_grant_service.enqueue_benefits_grants(
-            session, "grant", customer, product, subscription=subscription
-        )
-
-        actor = broker_mock.return_value.get_actor.return_value
-        assert grant.benefit_id == previous.id
-        assert actor.message.call_args_list[0].kwargs["benefit_id"] == previous.id
-        assert actor.message.call_args_list[1].kwargs["grant_benefit_ids"] == [
-            current.id
-        ]
-        group_mock.return_value.run.assert_called_once()
-
-    async def test_reused_external_id_revokes_grant_of_deleted_benefit(
-        self,
+        case: str,
         mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -1580,68 +1544,36 @@ class TestEnqueueBenefitsGrants:
     ) -> None:
         mocker.patch("polar.benefit.grant.service.group")
         broker_mock = mocker.patch("polar.benefit.grant.service.dramatiq.get_broker")
-        deleted = await create_benefit(
-            save_fixture,
-            type=BenefitType.license_keys,
-            organization=organization,
-            external_id="license",
+        benefit_type = (
+            BenefitType.custom
+            if case == "type_does_not_follow"
+            else BenefitType.license_keys
         )
-        deleted.set_deleted_at()
-        await save_fixture(deleted)
-        replacement = await create_benefit(
-            save_fixture,
-            type=BenefitType.license_keys,
-            organization=organization,
-            external_id="license",
-        )
-        grant = await create_benefit_grant(
-            save_fixture, customer, deleted, granted=True, subscription=subscription
-        )
-        product = await set_product_benefits(
-            save_fixture, product=product, benefits=[replacement]
-        )
-
-        await benefit_grant_service.enqueue_benefits_grants(
-            session, "grant", customer, product, subscription=subscription
-        )
-
-        actor = broker_mock.return_value.get_actor.return_value
-        assert grant.benefit_id == deleted.id
-        assert actor.message.call_args_list[0].kwargs["benefit_id"] == deleted.id
-        assert actor.message.call_args_list[1].kwargs["grant_benefit_ids"] == [
-            replacement.id
-        ]
-
-    async def test_new_benefit_version_keeps_other_member_grant(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        product: Product,
-        subscription: Subscription,
-        customer: Customer,
-    ) -> None:
-        mocker.patch("polar.benefit.grant.service.group")
-        broker_mock = mocker.patch("polar.benefit.grant.service.dramatiq.get_broker")
         previous = await create_benefit(
             save_fixture,
-            type=BenefitType.license_keys,
+            type=benefit_type,
             organization=organization,
             external_id="license",
-            is_current=False,
+            is_current=case == "deleted_benefit",
         )
+        if case == "deleted_benefit":
+            previous.set_deleted_at()
+            await save_fixture(previous)
         current = await create_benefit(
             save_fixture,
-            type=BenefitType.license_keys,
+            type=benefit_type,
             organization=organization,
             external_id="license",
         )
-        member = await create_member(
-            save_fixture,
-            customer=customer,
-            organization=organization,
-            email="seat-member@example.com",
+        member = (
+            await create_member(
+                save_fixture,
+                customer=customer,
+                organization=organization,
+                email="seat-member@example.com",
+            )
+            if case == "other_member"
+            else None
         )
         grant = await create_benefit_grant(
             save_fixture,
@@ -1661,6 +1593,7 @@ class TestEnqueueBenefitsGrants:
 
         actor = broker_mock.return_value.get_actor.return_value
         assert grant.benefit_id == previous.id
+        assert actor.message.call_args_list[0].kwargs["benefit_id"] == previous.id
         assert actor.message.call_args_list[1].kwargs["grant_benefit_ids"] == [
             current.id
         ]

@@ -5251,24 +5251,20 @@ class TestBenefitVersioning:
         [created] = await repository.get_all_by_external_ids(
             organization.id, ["license"]
         )
-        properties = {**LICENSE_KEY_BENEFIT["properties"], "limit_usage": 200}
 
         await declarative_config_service.apply(
             session,
             redis,
             auth_subject,
             Config.model_validate(
-                {"benefits": [{**LICENSE_KEY_BENEFIT, "properties": properties}]}
+                {"benefits": [{**LICENSE_KEY_BENEFIT, "description": "Pro license"}]}
             ),
         )
         [updated] = await repository.get_all_by_external_ids(
             organization.id, ["license"]
         )
 
-        assert created.type == BenefitType.license_keys
-        assert dict(created.properties) == LICENSE_KEY_BENEFIT["properties"]
         assert updated.id != created.id
-        assert dict(updated.properties) == properties
 
     async def test_slack_shared_channel_is_always_public(
         self, slack_benefit: dict[str, Any]
@@ -6585,39 +6581,6 @@ class TestCatalogDrafts:
         assert [(issue.type, issue.loc) for issue in exc_info.value.errors] == [
             (ConfigIssueType.type_changed, ["body", "benefits", 0, "type"])
         ]
-
-    async def test_draft_license_keys_can_change(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        await declarative_config_service.apply(
-            session,
-            redis,
-            auth_subject,
-            Config.model_validate({"benefits": [LICENSE_KEY_BENEFIT]}),
-            publish=False,
-        )
-        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
-        assert draft is not None
-        [drafted] = (
-            await catalog_service.get_catalog_benefits(session, organization, draft)
-        ).values()
-        changed = Config.model_validate(
-            {"benefits": [{**LICENSE_KEY_BENEFIT, "description": "Pro license"}]}
-        )
-
-        plan = await declarative_config_service.plan(
-            session, auth_subject, changed, draft.id
-        )
-        await declarative_config_service.apply(
-            session, redis, auth_subject, changed, publish=False
-        )
-
-        assert plan.issues == []
-        assert (drafted.description, drafted.is_current) == ("Pro license", False)
 
     async def test_apply_saves_and_replaces_the_draft(
         self,

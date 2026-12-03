@@ -331,7 +331,8 @@ button[aria-busy='true'] {
   font-weight: 550;
 }
 
-.form input {
+.form input,
+.form select {
   height: 38px;
   padding: 0 10px;
   border: 0;
@@ -341,7 +342,8 @@ button[aria-busy='true'] {
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
-.form input:focus {
+.form input:focus,
+.form select:focus {
   outline: none;
   box-shadow: inset 0 0 0 2px var(--text);
 }

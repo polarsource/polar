@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createPolar, errors } from '@polar-sh/polar'
-import { METERS, meterExternalId, type MeterKey } from './meters'
-import { update } from './store'
+import { meterExternalId, type Meter } from './meters'
+import { load, update } from './store'
 
 export const ORGANIZATION_ID =
   process.env.POLAR_ORGANIZATION_ID ?? '18788976-eaf1-459d-a0b5-b453dc4a9dfd'
@@ -46,47 +46,55 @@ const isNotFound = (error: unknown) => error instanceof errors.ResourceNotFound
 export const getOrganization = () =>
   sdk.organizations.get(ORGANIZATION_ID).catch(() => null)
 
-// Polar meter ID per Halfpipe meter, resolved once per process
-const meterIds = new Map<MeterKey, string>()
+// Polar meter ID per Halfpipe meter key, resolved once per process
+const meterIds = new Map<string, string>()
 
-export const ensureMeters = async () => {
-  for (const key of Object.keys(METERS) as MeterKey[]) {
-    if (meterIds.has(key)) continue
-    const externalId = meterExternalId(key)
-    const meter = METERS[key]
+const ensureMeter = async (meter: Meter) => {
+  const cached = meterIds.get(meter.key)
+  if (cached) return cached
+  const externalId = meterExternalId(meter.key)
 
-    const existing = await sdk.meters.getExternal(externalId).catch((error) => {
-      if (isNotFound(error)) return null
-      throw error
-    })
+  const existing = await sdk.meters.getExternal(externalId).catch((error) => {
+    if (isNotFound(error)) return null
+    throw error
+  })
 
-    const id =
-      existing?.id ??
-      (
-        await call(
-          'POST',
-          '/v1/meters',
-          `${meter.name}: ${meter.aggregation.func} of "${meter.event}"`,
-          () =>
-            sdk.meters.create({
-              external_id: externalId,
-              name: meter.name,
-              unit: 'custom',
-              custom_label: meter.unit,
-              filter: {
-                conjunction: 'and',
-                clauses: [
-                  { property: 'name', operator: 'eq', value: meter.event },
-                ],
-              },
-              aggregation: meter.aggregation,
-            }),
-        )
-      ).id
+  const id =
+    existing?.id ??
+    (
+      await call(
+        'POST',
+        '/v1/meters',
+        `${meter.name}: ${meter.aggregation.func} of "${meter.event}"`,
+        () =>
+          sdk.meters.create({
+            external_id: externalId,
+            name: meter.name,
+            unit: 'custom',
+            custom_label: meter.unit,
+            filter: {
+              conjunction: 'and',
+              clauses: [
+                { property: 'name', operator: 'eq', value: meter.event },
+              ],
+            },
+            aggregation: meter.aggregation,
+          }),
+      )
+    ).id
 
-    meterIds.set(key, id)
+  meterIds.set(meter.key, id)
+  return id
+}
+
+// Every Halfpipe meter with its Polar meter ID
+export const ensureMeters = async (meters?: Meter[]) => {
+  const list = meters ?? (await load()).meters
+  const result: { meter: Meter; id: string }[] = []
+  for (const meter of list) {
+    result.push({ meter, id: await ensureMeter(meter) })
   }
-  return meterIds
+  return result
 }
 
 export const ensureCustomer = async (
@@ -105,9 +113,10 @@ export const ensureCustomer = async (
 }
 
 export type UsageEvent = {
-  meter: MeterKey
+  meter: Meter
   timestamp: Date
-  minutes?: number
+  // The aggregated property's value, for meters that don't just count
+  value?: number
 }
 
 export const ingest = async (
@@ -115,7 +124,7 @@ export const ingest = async (
   events: UsageEvent[],
 ) => {
   const counts = events.reduce<Record<string, number>>((acc, { meter }) => {
-    acc[METERS[meter].event] = (acc[METERS[meter].event] ?? 0) + 1
+    acc[meter.event] = (acc[meter.event] ?? 0) + 1
     return acc
   }, {})
 
@@ -127,13 +136,15 @@ export const ingest = async (
       .join(', ')} for ${externalCustomerId}`,
     () =>
       sdk.events.ingest({
-        events: events.map(({ meter, timestamp, minutes }) => ({
+        events: events.map(({ meter, timestamp, value }) => ({
           // Halfpipe's own ID, so retried batches are deduplicated
           external_id: randomUUID(),
-          name: METERS[meter].event,
+          name: meter.event,
           external_customer_id: externalCustomerId,
           timestamp: timestamp.toISOString(),
-          ...(minutes !== undefined ? { metadata: { minutes } } : {}),
+          ...(meter.aggregation.func !== 'count' && value !== undefined
+            ? { metadata: { [meter.aggregation.property]: value } }
+            : {}),
         })),
       }),
   )
@@ -145,9 +156,8 @@ export const getQuantities = async (
   end: Date,
   { log = true }: { log?: boolean } = {},
 ) => {
-  const ids = await ensureMeters()
   const entries = await Promise.all(
-    [...ids].map(async ([key, id]) => {
+    (await ensureMeters()).map(async ({ meter, id }) => {
       const fetch = () =>
         sdk.meters.quantities(id, {
           start_timestamp: start.toISOString(),
@@ -158,25 +168,25 @@ export const getQuantities = async (
       const { total } = log
         ? await call(
             'GET',
-            `/v1/meters/${meterExternalId(key)}/quantities`,
+            `/v1/meters/${meterExternalId(meter.key)}/quantities`,
             `${externalCustomerId}, ${start.toISOString().slice(0, 10)} → ${end.toISOString().slice(0, 10)}`,
             fetch,
           )
         : await fetch()
-      return [key, total] as const
+      return [meter.key, total] as const
     }),
   )
-  return Object.fromEntries(entries) as Record<MeterKey, number>
+  return Object.fromEntries(entries)
 }
 
 export const meterQuantities = async (
-  key: MeterKey,
+  meter: Meter,
   start: Date,
   end: Date,
   interval: 'hour' | 'day' | 'month',
   externalCustomerId?: string,
 ) => {
-  const id = (await ensureMeters()).get(key)!
+  const id = await ensureMeter(meter)
   return sdk.meters.quantities(id, {
     start_timestamp: start.toISOString(),
     end_timestamp: end.toISOString(),
@@ -185,8 +195,8 @@ export const meterQuantities = async (
   })
 }
 
-export const recentMeterEvents = async (key: MeterKey) => {
-  const id = (await ensureMeters()).get(key)!
+export const recentMeterEvents = async (meter: Meter) => {
+  const id = await ensureMeter(meter)
   const { items } = await sdk.events.list({
     meter_id: id,
     sorting: ['-timestamp'],
@@ -197,18 +207,18 @@ export const recentMeterEvents = async (key: MeterKey) => {
 
 export const creditMeter = async (
   externalCustomerId: string,
-  key: MeterKey,
+  meter: Meter,
   units: number,
 ) => {
-  await ensureMeters()
+  await ensureMeter(meter)
   return call(
     'POST',
     '/v1/customer-meters/credits',
-    `${units} ${METERS[key].unit} on ${METERS[key].name} for ${externalCustomerId}`,
+    `${units} ${meter.unit} on ${meter.name} for ${externalCustomerId}`,
     () =>
       sdk.customerMeters.credits({
         external_customer_id: externalCustomerId,
-        external_meter_id: meterExternalId(key),
+        external_meter_id: meterExternalId(meter.key),
         units,
       }),
   )
@@ -221,8 +231,8 @@ export const getCredits = async (
   start: Date,
   end: Date,
 ) => {
-  const ids = await ensureMeters()
-  const keyById = new Map([...ids].map(([key, id]) => [id, key]))
+  const meters = await ensureMeters()
+  const keyById = new Map(meters.map(({ meter, id }) => [id, meter.key]))
   // shortcut: first 100 credit events only, paginate if a period can have more
   const { items } = await sdk.events.list({
     name: 'meter.credited',
@@ -231,9 +241,9 @@ export const getCredits = async (
     end_timestamp: end.toISOString(),
     limit: 100,
   })
-  const credits = Object.fromEntries(
-    [...ids.keys()].map((key) => [key, 0]),
-  ) as Record<MeterKey, number>
+  const credits: Record<string, number> = Object.fromEntries(
+    meters.map(({ meter }) => [meter.key, 0]),
+  )
   for (const { metadata } of items) {
     const { meter_id, units } = metadata as { meter_id: string; units: number }
     const key = keyById.get(meter_id)

@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { MeterKey } from './meters'
+import { DEFAULT_METERS, type Meter } from './meters'
 
 // Everything Halfpipe owns lives here, not in Polar: the contract, the
 // billing schedule, the prices and the invoices. Polar only stores usage.
@@ -13,8 +13,9 @@ export type Schedule = {
   externalCustomerId: string
   startDate: string
   baseFee: number
-  // Cents per unit, may be fractional
-  rates: Record<MeterKey, number>
+  // Cents per unit, may be fractional. Meters added later bill at their
+  // default rate.
+  rates: Record<string, number>
   createdAt: string
 }
 
@@ -32,7 +33,7 @@ export type Invoice = {
   periodStart: string
   periodEnd: string
   // Quantities as Polar reported them when the invoice was issued
-  quantities: Record<MeterKey, number>
+  quantities: Record<string, number>
   lines: InvoiceLine[]
   total: number
   issuedAt: string
@@ -47,6 +48,7 @@ export type ApiCall = {
 }
 
 type State = {
+  meters: Meter[]
   schedules: Schedule[]
   invoices: Invoice[]
   apiLog: ApiCall[]
@@ -54,7 +56,12 @@ type State = {
 
 const FILE = path.join(process.cwd(), '.data', 'halfpipe.json')
 
-const empty = (): State => ({ schedules: [], invoices: [], apiLog: [] })
+const empty = (): State => ({
+  meters: [...DEFAULT_METERS],
+  schedules: [],
+  invoices: [],
+  apiLog: [],
+})
 
 export const load = async (): Promise<State> => {
   try {

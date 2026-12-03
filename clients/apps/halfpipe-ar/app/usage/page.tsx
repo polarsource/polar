@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { METER_KEYS, METERS, type MeterKey } from '../../lib/meters'
+import { describeMeter, type Meter } from '../../lib/meters'
 import { meterQuantities, recentMeterEvents } from '../../lib/polar'
 import { load } from '../../lib/store'
 import { Shell } from '../shell'
@@ -57,44 +57,38 @@ const curl = (event: {
   ].join('\n')
 }
 
-const describe = (key: MeterKey) => {
-  const { aggregation, event } = METERS[key]
-  return aggregation.func === 'count'
-    ? `Counts ${event} events`
-    : `Sum of ${aggregation.property} on ${event} events`
-}
-
 export default async function UsagePage({
   searchParams,
 }: {
   searchParams: Promise<{ meter?: string; range?: string }>
 }) {
   const params = await searchParams
-  const meter = METER_KEYS.find((key) => key === params.meter) ?? METER_KEYS[0]
+  const { meters } = await load()
+  const meter = meters.find(({ key }) => key === params.meter) ?? meters[0]
   const range = (
     params.range && params.range in RANGES ? params.range : '30d'
   ) as Range
-  const href = (m: MeterKey, r: Range) => `/usage?meter=${m}&range=${r}`
+  const href = (m: string, r: Range) => `/usage?meter=${m}&range=${r}`
 
   return (
     <Shell
+      section="usage"
       sidebar={
         <aside className="sidebar">
           <div className="sidebar-header">
             <h2>Meters</h2>
           </div>
           <nav className="schedules">
-            {METER_KEYS.map((key) => (
+            {meters.map(({ key, name, unit, aggregation }) => (
               <Link
                 key={key}
                 href={href(key, range)}
                 className="schedule-link"
-                aria-current={key === meter ? 'page' : undefined}
+                aria-current={key === meter?.key ? 'page' : undefined}
               >
-                <span>{METERS[key].name}</span>
+                <span>{name}</span>
                 <span className="muted small">
-                  {METERS[key].aggregation.func === 'count' ? 'Count' : 'Sum'}{' '}
-                  of {METERS[key].unit}
+                  {aggregation.func} of {unit}
                 </span>
               </Link>
             ))}
@@ -102,7 +96,13 @@ export default async function UsagePage({
         </aside>
       }
     >
-      <MeterUsage meter={meter} range={range} href={href} />
+      {meter ? (
+        <MeterUsage meter={meter} range={range} href={href} />
+      ) : (
+        <p className="muted">
+          No meters yet. <Link href="/meters">Set one up</Link>.
+        </p>
+      )}
     </Shell>
   )
 }
@@ -112,9 +112,9 @@ async function MeterUsage({
   range,
   href,
 }: {
-  meter: MeterKey
+  meter: Meter
   range: Range
-  href: (m: MeterKey, r: Range) => string
+  href: (m: string, r: Range) => string
 }) {
   const { ms, interval, label } = RANGES[range]
   const end = new Date()
@@ -145,7 +145,7 @@ async function MeterUsage({
     externalId ??
     '—'
 
-  const { unit } = METERS[meter]
+  const { unit } = meter
   const peak = Math.max(...current.quantities.map((q) => q.quantity), 0)
   const change = previous.total
     ? ((current.total - previous.total) / previous.total) * 100
@@ -157,8 +157,8 @@ async function MeterUsage({
   return (
     <section className="stack">
       <div>
-        <h1>{METERS[meter].name}</h1>
-        <p className="muted">{describe(meter)}</p>
+        <h1>{meter.name}</h1>
+        <p className="muted">{describeMeter(meter)}</p>
       </div>
 
       <div className="card">
@@ -179,7 +179,7 @@ async function MeterUsage({
             {(Object.keys(RANGES) as Range[]).map((r) => (
               <Link
                 key={r}
-                href={href(meter, r)}
+                href={href(meter.key, r)}
                 aria-current={r === range ? 'page' : undefined}
               >
                 {r}

@@ -779,9 +779,6 @@ importers:
       '@polar-sh/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@polar-sh/polar':
-        specifier: workspace:*
-        version: link:../../packages/polar
       '@polar-sh/sdk':
         specifier: link:../../../sdk/typescript
         version: link:../../../sdk/typescript

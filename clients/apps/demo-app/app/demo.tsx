@@ -88,8 +88,10 @@ const describeCall = (
 ) => {
   const lines =
     server === 'custom'
-      ? [`access('custom_servers') → { granted: ${result.granted} }`]
-      : [`balance('tool_call') → { balance: ${result.balance} }`]
+      ? [
+          `benefitGrants.list('custom_servers') → { granted: ${result.granted} }`,
+        ]
+      : [`customerMeters.list('tool_call') → { balance: ${result.balance} }`]
   if (!result.paywall) lines.push(`track() → ${plural(count, 'event')}`)
   else if (server === 'builtin')
     lines.push(`${result.balance} < ${count} → paywall`)
@@ -220,7 +222,7 @@ export function Demo({
       setBalance(result.balance)
       setOutcome(
         'balance',
-        `balance('tool_call') → { balance: ${result.balance}, pristine: ${result.pristine} }`,
+        `customerMeters.list('tool_call') → { balance: ${result.balance}, pristine: ${result.pristine} }`,
       )
       if (result.pristine) setPristine(true)
       else timeout = setTimeout(poll, 1000)

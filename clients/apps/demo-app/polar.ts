@@ -1,4 +1,3 @@
-import { RuntimeSDK } from '@polar-sh/polar'
 import { createPolar, errors } from '@polar-sh/sdk/2027-01'
 import { log } from './log'
 import config from './polar.config'
@@ -9,12 +8,6 @@ if (!accessToken) {
   throw new Error('POLAR_ACCESS_TOKEN is required in .env.local')
 }
 
-export const polar = RuntimeSDK(config, {
-  accessToken,
-  environment: 'sandbox',
-  // baseUrl: 'http://127.0.0.1:8000',
-})
-
 // Requests accept only this config's keys where they take an external ID
 const sdk = createPolar({
   accessToken,
@@ -22,6 +15,41 @@ const sdk = createPolar({
   // baseUrl: 'http://127.0.0.1:8000',
   config,
 })
+
+// Awkward: the SDK has no notion of whether a balance includes the events this
+// process tracked, so the demo remembers when it last flushed per customer.
+const lastTrackedAt = new Map<string, Date>()
+
+// Awkward: actor().meter() takes the meter's Polar ID, so read it by external ID
+export const getBalance = async (externalCustomerId: string) => {
+  const { items } = await sdk.customerMeters.list({
+    external_customer_id: externalCustomerId,
+    external_meter_id: 'tool_call',
+    limit: 1,
+  })
+  const meter = items[0]
+  const trackedAt = lastTrackedAt.get(externalCustomerId)
+  const updatedAt = meter && new Date(meter.modified_at ?? meter.created_at)
+  const pristine =
+    trackedAt === undefined ||
+    (updatedAt !== undefined && updatedAt >= trackedAt)
+  if (pristine) lastTrackedAt.delete(externalCustomerId)
+  return { balance: meter?.balance ?? 0, pristine }
+}
+
+// Awkward: no access() helper, so look for an active grant of the benefit
+const hasBenefit = async (
+  externalCustomerId: string,
+  externalBenefitId: 'custom_servers',
+) => {
+  const { items } = await sdk.benefitGrants.list({
+    external_customer_id: externalCustomerId,
+    external_benefit_id: externalBenefitId,
+    is_granted: true,
+    limit: 1,
+  })
+  return items.length > 0
+}
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -123,10 +151,7 @@ export const isPro = async (externalId: string) => {
   if (!(await findActiveSubscription(externalId, 'pro'))) return false
 
   // Benefits are granted asynchronously after the subscription becomes active
-  const { granted } = await polar
-    .actor({ externalCustomerId: externalId })
-    .access('custom_servers')
-  return granted
+  return hasBenefit(externalId, 'custom_servers')
 }
 
 export const ensureFreePlan = async (email: string, externalId: string) => {
@@ -147,10 +172,9 @@ export const ensureFreePlan = async (email: string, externalId: string) => {
   })
 
   // Credits are granted asynchronously after the subscription is created
-  const customer = polar.actor({ externalCustomerId: externalId })
   const span = log.start('Waiting for free credits')
   const start = performance.now()
-  while ((await customer.balance('tool_call')).balance === 0) {
+  while ((await getBalance(externalId)).balance === 0) {
     if (performance.now() - start > 10000) break
     await wait(500)
   }
@@ -171,8 +195,7 @@ export const purchaseTopUp = async (externalId: string, topUp: TopUp) => {
     throw new Error(`The ${topUp} product is not deployed in this environment.`)
   }
 
-  const actor = polar.actor({ externalCustomerId: externalId })
-  const { balance } = await actor.balance('tool_call')
+  const { balance } = await getBalance(externalId)
 
   log('Charging top-up off-session', topUp)
   const order = await sdk.orders.create({
@@ -199,7 +222,7 @@ export const purchaseTopUp = async (externalId: string, topUp: TopUp) => {
   const span = log.start('Waiting for top-up credits')
   const start = performance.now()
   const target = balance + creditedUnits(topUpProduct)
-  while ((await actor.balance('tool_call')).balance < target) {
+  while ((await getBalance(externalId)).balance < target) {
     if (performance.now() - start > 10000) break
     await wait(500)
   }
@@ -216,9 +239,12 @@ export const grantSurveyCredits = async (
 ) => {
   log(`Survey answer: ${answer}`)
 
-  await polar
-    .actor({ externalCustomerId: externalId })
-    .grant('tool_call', SURVEY_CREDITS)
+  // Awkward: no grant() helper, so credit the customer meter directly
+  await sdk.customerMeters.credits({
+    external_customer_id: externalId,
+    external_meter_id: 'tool_call',
+    units: SURVEY_CREDITS,
+  })
 }
 
 export const callTool = async (
@@ -226,12 +252,11 @@ export const callTool = async (
   server: 'builtin' | 'custom',
   count: number,
 ) => {
-  const customer = polar.actor({ externalCustomerId: externalId })
   let granted: boolean | undefined
 
   if (server === 'custom') {
     const benefitsSpan = log.start('Checking benefits')
-    ;({ granted } = await customer.access('custom_servers'))
+    granted = await hasBenefit(externalId, 'custom_servers')
     benefitsSpan.end()
 
     if (!granted) {
@@ -241,26 +266,24 @@ export const callTool = async (
   }
 
   // Doesn't wait for a pristine balance, so it may not reflect the latest calls yet
-  const { balance } = await customer.balance('tool_call')
+  const { balance } = await getBalance(externalId)
 
   if (server === 'builtin' && balance < count) {
     log('Not enough balance, cannot do the thing')
     return { paywall: true, balance, granted }
   }
 
-  // One event per call, so tracking keeps the balance's pristine state accurate
   const ingestSpan = log.start(`Ingesting ${count} tool_call`)
-  await customer.track(
-    Array.from({ length: count }, () => ({
-      name: 'tool_call' as const,
-      metadata: {
-        tool: 'search',
-        server,
-        success: true,
-        duration_ms: 420,
-      },
-    })),
-  )
+  const customer = sdk.actor({ external_customer_id: externalId })
+  for (let call = 0; call < count; call++) {
+    await customer.track({
+      name: 'tool_call',
+      metadata: { tool: 'search', server, success: true, duration_ms: 420 },
+    })
+  }
+  // Awkward: tracking only queues the events, so flush to send them now
+  await sdk.flush()
+  lastTrackedAt.set(externalId, new Date())
   ingestSpan.end()
 
   return { paywall: false, balance, granted }

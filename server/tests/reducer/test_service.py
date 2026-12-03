@@ -449,10 +449,9 @@ class TestRollup:
             ],
         )
 
-        [(hot_hashes, overflowed)] = await get_unique_bucket_hashes(
+        [hot_hashes] = await get_unique_bucket_hashes(
             redis, reducer.id, [BUCKET_START], [(None, "external")]
         )
-        assert overflowed is False
         assert hot_hashes == {hash_unique_value("a"), hash_unique_value("b")}
 
         buckets = await ReducerBucketRepository.from_session(
@@ -534,10 +533,9 @@ class TestRollup:
         ]
 
         await reducer_service.rollup(session, redis, organization.id, events)
-        [(redis_hashes, overflowed)] = await get_unique_bucket_hashes(
+        [redis_hashes] = await get_unique_bucket_hashes(
             redis, reducer.id, [BUCKET_START], [(customer.id, None)]
         )
-        assert overflowed is False
 
         await reducer_service.sync_bucket(
             session, reducer.id, BUCKET_START, customer.id, None

@@ -15,28 +15,34 @@ log: Logger = structlog.get_logger()
 
 REDUCER_BUCKET_TTL = timedelta(days=1)
 UNIQUE_REDUCER_BUCKET_TTL = timedelta(hours=1)
+# Cap per-slot hot sets to protect `noeviction` Valkey from high-cardinality bursts.
+# Known trade-off: live reads (`get_customer_meter_units`, `get_pending_usage`)
+# undercount a 5-minute hot slot past this cap until `sync_bucket` recomputes the
+# exact set from Postgres. Billing reads Postgres only and is unaffected.
 UNIQUE_BUCKET_MAX_HOT_HASHES = 10_000
-UNIQUE_OVERFLOW_SENTINEL = "__overflow__"
 
 _ADD_UNIQUE_BUCKET_SCRIPT = """
 local key = KEYS[1]
 local ttl = tonumber(ARGV[1])
 local cap = tonumber(ARGV[2])
-local overflow = ARGV[3]
-if redis.call('SISMEMBER', key, overflow) == 1 then
-    return 0
+local current = redis.call('SCARD', key)
+if current >= cap then
+    return -1
 end
-for i = 4, #ARGV do
-    redis.call('SADD', key, ARGV[i])
-end
-if redis.call('SCARD', key) > cap then
-    redis.call('DEL', key)
-    redis.call('SADD', key, overflow)
-    redis.call('EXPIRE', key, ttl)
-    return 0
+local capped = 0
+for i = 3, #ARGV do
+    if redis.call('SADD', key, ARGV[i]) == 1 then
+        current = current + 1
+        if current >= cap then
+            if i < #ARGV then
+                capped = 1
+            end
+            break
+        end
+    end
 end
 redis.call('EXPIRE', key, ttl, 'NX')
-return 1
+return capped == 1 and -1 or 0
 """
 
 type BucketId = tuple[Reducer, datetime, uuid.UUID | None, str | None]
@@ -166,33 +172,42 @@ async def add_to_unique_buckets(
     *,
     max_hashes: int = UNIQUE_BUCKET_MAX_HOT_HASHES,
 ) -> None:
-    """Adds unique value hashes to their 5-minute hot bucket sets, flipping a
-    bucket to an overflow sentinel if it exceeds `max_hashes`."""
+    """Adds unique value hashes to their 5-minute hot bucket sets, stopping
+    once a bucket reaches `max_hashes`. Live reads undercount past `max_hashes`
+    until `sync_bucket` recomputes the exact set from Postgres; billing is
+    unaffected."""
     ttl = int(UNIQUE_REDUCER_BUCKET_TTL.total_seconds())
+    dispatched: list[tuple[Reducer, bool]] = []
     async with redis.pipeline(transaction=False) as pipe:
         for bucket_id, hashes in contributions.items():
-            unique_hex = list(dict.fromkeys(h.hex for h in hashes))
-            if not unique_hex:
+            deduped = list(dict.fromkeys(h.hex for h in hashes))
+            if not deduped:
                 continue
+            truncated = len(deduped) > max_hashes
+            unique_hex = deduped[:max_hashes]
             reducer, bucket_start, customer_id, external_customer_id = bucket_id
             key = get_reducer_bucket_key(
                 reducer.id, bucket_start, customer_id, external_customer_id
             )
-            if len(unique_hex) > max_hashes:
-                await pipe.delete(key)
-                await pipe.sadd(key, UNIQUE_OVERFLOW_SENTINEL)
-                await pipe.expire(key, ttl)
-                continue
+            dispatched.append((reducer, truncated))
             await pipe.eval(
                 _ADD_UNIQUE_BUCKET_SCRIPT,
                 1,
                 key,
                 str(ttl),
                 str(max_hashes),
-                UNIQUE_OVERFLOW_SENTINEL,
                 *unique_hex,
             )
-        await pipe.execute()
+        results = await pipe.execute()
+
+    for (reducer, truncated), result in zip(dispatched, results, strict=True):
+        if truncated or result == -1:
+            log.warning(
+                "Unique reducer hot bucket cap reached",
+                organization_id=str(reducer.organization_id),
+                reducer_id=str(reducer.id),
+                max_hashes=max_hashes,
+            )
 
 
 async def get_unique_bucket_hashes(
@@ -200,7 +215,7 @@ async def get_unique_bucket_hashes(
     reducer_id: uuid.UUID,
     bucket_starts: Sequence[datetime],
     identities: Sequence[tuple[uuid.UUID | None, str | None]],
-) -> list[tuple[set[uuid.UUID], bool]]:
+) -> list[set[uuid.UUID]]:
     [hashes] = await get_many_unique_bucket_hashes(
         redis, [(reducer_id, bucket_starts, identities)]
     )
@@ -216,9 +231,8 @@ async def get_many_unique_bucket_hashes(
             Sequence[tuple[uuid.UUID | None, str | None]],
         ]
     ],
-) -> list[list[tuple[set[uuid.UUID], bool]]]:
-    """The `(hashes, overflowed)` of each requested unique bucket, in one round
-    trip."""
+) -> list[list[set[uuid.UUID]]]:
+    """The hashes of each requested unique bucket, in one round trip."""
     async with redis.pipeline(transaction=False) as pipe:
         for reducer_id, bucket_starts, identities in requests:
             for bucket_start in bucket_starts:
@@ -229,21 +243,19 @@ async def get_many_unique_bucket_hashes(
                     await pipe.smembers(key)
         results = iter(await pipe.execute())
 
-    all_hashes: list[list[tuple[set[uuid.UUID], bool]]] = []
+    all_hashes: list[list[set[uuid.UUID]]] = []
     for _, bucket_starts, identities in requests:
-        bucket_hashes: list[tuple[set[uuid.UUID], bool]] = []
+        bucket_hashes: list[set[uuid.UUID]] = []
         for _ in range(len(bucket_starts) * len(identities)):
             members = next(results)
-            decoded = {
-                member.decode() if isinstance(member, bytes) else member
-                for member in members
-            }
-            if UNIQUE_OVERFLOW_SENTINEL in decoded:
-                bucket_hashes.append((set(), True))
-            else:
-                bucket_hashes.append(
-                    ({uuid.UUID(hex=member) for member in decoded}, False)
-                )
+            bucket_hashes.append(
+                {
+                    uuid.UUID(
+                        hex=member.decode() if isinstance(member, bytes) else member
+                    )
+                    for member in members
+                }
+            )
         all_hashes.append(bucket_hashes)
     return all_hashes
 

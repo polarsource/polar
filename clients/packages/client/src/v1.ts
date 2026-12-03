@@ -27466,7 +27466,28 @@ export interface components {
        */
       input_tokens: number
       /**
+       * Uncached Input Tokens
+       * @description The number of LLM input tokens neither read from nor written to the cache. `input_tokens` is the sum of `uncached_input_tokens`, `cache_read_input_tokens` and `cache_write_input_tokens`.
+       */
+      uncached_input_tokens?: number
+      /**
+       * Cache Read Input Tokens
+       * @description The number of LLM input tokens read from the cache. Part of `input_tokens`. Replaces the deprecated `cached_input_tokens`.
+       */
+      cache_read_input_tokens?: number
+      /**
+       * Cache Write Input Tokens
+       * @description The number of LLM input tokens written to the cache, with any retention. Part of `input_tokens`.
+       */
+      cache_write_input_tokens?: number
+      /**
+       * Cache Write 1H Input Tokens
+       * @description The part of `cache_write_input_tokens` written to the cache with a 1-hour retention.
+       */
+      cache_write_1h_input_tokens?: number
+      /**
        * Cached Input Tokens
+       * @deprecated
        * @description The number of LLM cached tokens that were used for the event.
        */
       cached_input_tokens?: number
@@ -27475,6 +27496,11 @@ export interface components {
        * @description The number of LLM output tokens used for the event.
        */
       output_tokens: number
+      /**
+       * Reasoning Output Tokens
+       * @description The number of LLM reasoning (thinking) tokens used for the event. Part of `output_tokens`.
+       */
+      reasoning_output_tokens?: number
       /**
        * Total Tokens
        * @description The total number of LLM tokens used for the event.

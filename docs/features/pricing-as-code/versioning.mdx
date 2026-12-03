@@ -20,7 +20,7 @@ An organization has at most one draft and one current version at a time.
 
 Running `polar config draft` again replaces the draft, and if your file matches the current version again, the draft is discarded.
 
-`polar config publish` publishes the draft, not your file, so if you edit the file after drafting you need to draft again. `publish` warns you when the two differ, and it needs the owner or admin role.
+If you edit the file after drafting, run `polar config draft` again before you publish. `publish` warns you when the two differ, and it needs the owner or admin role.
 
 ## Names
 

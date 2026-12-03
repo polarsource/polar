@@ -113,7 +113,8 @@ A meter selects events with a filter and aggregates them into usage. Create one 
     Turn on [Pricing as Code](/features/pricing-as-code/overview) for your sandbox organization. Read [Before you adopt](/features/pricing-as-code/overview#before-you-adopt) first: from now on, the config is the only way to change your catalog.
 
     ```bash
-    polar config init --sandbox
+    polar auth login --sandbox
+    polar config init
     ```
 
     `init` writes `polar.config.ts` in a JavaScript or TypeScript project, and `polar.config.json` otherwise. Describe the `ai_usage` event, then add the meter under its external ID, `ai_tokens`:

@@ -12,11 +12,12 @@ With Pricing as Code, a pricing change becomes a code change. It can be reviewed
 
 ## Getting started
 
-A billing config is managed through the Polar CLI. Install it, and let it set up your agent if you want:
+A billing config is managed through the Polar CLI. Install it, let it set up your agent if you want, and sign in to your sandbox organization:
 
 ```bash Terminal
 curl -fsSL https://polar.sh/install.sh | bash
 polar agent setup
+polar auth login --sandbox
 ```
 
 You can opt in to Pricing as Code with a single command:

@@ -1,7 +1,8 @@
 import { METER_KEYS, METERS, type MeterKey } from './meters'
-import type { InvoiceLine, Schedule } from './store'
+import type { Invoice, InvoiceLine, Schedule } from './store'
 
-// Monthly periods anchored on the schedule's start date, in UTC. This is
+// Monthly periods anchored on the schedule's start date, in UTC. An invoice
+// run early ends its period there and re-anchors the following ones. This is
 // Halfpipe's logic: Polar never knows when a period starts or ends.
 
 const addMonths = (date: Date, months: number) => {
@@ -18,30 +19,57 @@ const addMonths = (date: Date, months: number) => {
 
 export type Period = { index: number; start: Date; end: Date }
 
-export const periodAt = (schedule: Schedule, index: number): Period => {
-  const anchor = new Date(schedule.startDate)
-  return {
-    index,
-    start: addMonths(anchor, index),
-    end: addMonths(anchor, index + 1),
+// Every period up to and including the current one
+export const periods = (
+  schedule: Schedule,
+  invoices: Invoice[],
+  now = new Date(),
+): Period[] => {
+  const result: Period[] = []
+  let anchor = new Date(schedule.startDate)
+  let months = 0
+  let start = anchor
+  for (let index = 0; ; index++) {
+    const scheduled = addMonths(anchor, months + 1)
+    const invoice = invoices.find(
+      (i) =>
+        i.scheduleId === schedule.id && i.periodStart === start.toISOString(),
+    )
+    const end = invoice ? new Date(invoice.periodEnd) : scheduled
+    result.push({ index, start, end })
+    if (end > now) return result
+    if (end.getTime() === scheduled.getTime()) {
+      months++
+    } else {
+      anchor = end
+      months = 0
+    }
+    start = end
   }
 }
 
-export const currentPeriod = (schedule: Schedule, now = new Date()) => {
-  let index = 0
-  while (periodAt(schedule, index + 1).start <= now) index++
-  return periodAt(schedule, index)
-}
+export const currentPeriod = (
+  schedule: Schedule,
+  invoices: Invoice[],
+  now = new Date(),
+) => periods(schedule, invoices, now).at(-1)!
 
-// Periods that ended and can be invoiced
-export const closedPeriods = (schedule: Schedule, now = new Date()) => {
-  const { index } = currentPeriod(schedule, now)
-  return Array.from({ length: index }, (_, i) => periodAt(schedule, i))
-}
+// Credits only offset usage in their own period, never below zero
+export const appliedCredits = (
+  quantities: Record<MeterKey, number>,
+  credits: Record<MeterKey, number>,
+) =>
+  Object.fromEntries(
+    METER_KEYS.map((key) => [
+      key,
+      Math.min(Math.max(credits[key], 0), quantities[key]),
+    ]),
+  ) as Record<MeterKey, number>
 
 export const buildLines = (
   schedule: Schedule,
   quantities: Record<MeterKey, number>,
+  credits: Record<MeterKey, number>,
 ): InvoiceLine[] => [
   {
     label: 'Platform fee',
@@ -55,6 +83,15 @@ export const buildLines = (
     unitAmount: schedule.rates[key],
     amount: Math.round(quantities[key] * schedule.rates[key]),
   })),
+  ...METER_KEYS.filter((key) => credits[key] > 0).map((key) => {
+    const applied = appliedCredits(quantities, credits)[key]
+    return {
+      label: `${METERS[key].name} credit`,
+      quantity: -applied,
+      unitAmount: schedule.rates[key],
+      amount: -Math.round(applied * schedule.rates[key]),
+    }
+  }),
 ]
 
 export const sum = (lines: InvoiceLine[]) =>

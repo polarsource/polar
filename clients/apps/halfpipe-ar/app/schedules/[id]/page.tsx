@@ -1,17 +1,18 @@
 import { notFound } from 'next/navigation'
 import {
+  appliedCredits,
   buildLines,
-  closedPeriods,
-  currentPeriod,
   formatDate,
   formatMoney,
+  periods as schedulePeriods,
   sum,
 } from '../../../lib/billing'
 import { METER_KEYS, METERS } from '../../../lib/meters'
-import { getQuantities } from '../../../lib/polar'
+import { getCredits, getQuantities } from '../../../lib/polar'
 import { load, type Invoice, type Schedule } from '../../../lib/store'
 import {
   backfillUsage,
+  grantCredits,
   invoicePeriod,
   runBilling,
   sendLiveUsage,
@@ -62,39 +63,45 @@ async function ScheduleDetail({
   invoices: Invoice[]
 }) {
   const now = new Date()
-  const period = currentPeriod(schedule, now)
+  const all = schedulePeriods(schedule, invoices, now)
+  const period = all.at(-1)!
 
-  // Every period so far. Invoiced periods use the quantities frozen on the
+  // Every period so far. Invoiced periods use the lines frozen on the
   // invoice; the rest are read live from Polar.
   const periods = await Promise.all(
-    [...closedPeriods(schedule, now), period].map(async (p) => {
+    all.map(async (p) => {
       const invoice = invoices.find(
         (i) => i.periodStart === p.start.toISOString(),
       )
-      const quantities =
-        invoice?.quantities ??
-        (await getQuantities(
-          schedule.externalCustomerId,
-          p.start,
-          p.end > now ? now : p.end,
-          { log: false },
-        ))
+      const end = p.end > now ? now : p.end
+      const [quantities, credits] = invoice
+        ? [invoice.quantities, null]
+        : await Promise.all([
+            getQuantities(schedule.externalCustomerId, p.start, end, {
+              log: false,
+            }),
+            getCredits(schedule.externalCustomerId, p.start, end),
+          ])
       const status: PeriodStatus = invoice
         ? 'invoiced'
         : p.end <= now
           ? 'ready'
           : 'open'
-      return { ...p, quantities, invoice, status }
+      const amount =
+        invoice?.total ?? sum(buildLines(schedule, quantities, credits!))
+      return { ...p, quantities, credits, amount, invoice, status }
     }),
   )
-  const current = periods.at(-1)!.quantities
+  const { quantities: current, credits: currentCredits } = periods.at(-1)!
+  const credited = appliedCredits(current, currentCredits!)
   const unbilled = periods.filter((p) => p.status === 'ready')
   // Unrounded, so a single API call ($0.0025) visibly moves the total.
   // Invoices still round each line to the cent.
   const projected =
     schedule.baseFee +
     METER_KEYS.reduce(
-      (total, key) => total + current[key] * schedule.rates[key],
+      (total, key) =>
+        total + (current[key] - credited[key]) * schedule.rates[key],
       0,
     )
 
@@ -173,6 +180,38 @@ async function ScheduleDetail({
             </SubmitButton>
           </form>
         </div>
+        <div className="meters">
+          {METER_KEYS.map((key) => (
+            <div key={key} className="meter">
+              <span className="muted small">{METERS[key].name} credits</span>
+              <strong>{number(currentCredits![key])}</strong>
+              <span className="muted small">
+                {number(credited[key])} used ·{' '}
+                {number(currentCredits![key] - credited[key])} left
+              </span>
+            </div>
+          ))}
+        </div>
+        <form className="actions" action={grantCredits.bind(null, schedule.id)}>
+          <span className="muted small">Grant credits</span>
+          <input
+            name="units"
+            type="number"
+            min={1}
+            step={1}
+            defaultValue={100}
+            required
+            aria-label="Units"
+          />
+          <select name="meter" aria-label="Meter">
+            {METER_KEYS.map((key) => (
+              <option key={key} value={key}>
+                {METERS[key].name}
+              </option>
+            ))}
+          </select>
+          <SubmitButton className="secondary small">Grant</SubmitButton>
+        </form>
       </div>
 
       <div className="card">
@@ -186,13 +225,10 @@ async function ScheduleDetail({
             </p>
           </div>
           <form action={runBilling.bind(null, schedule.id)}>
-            <SubmitButton
-              className="primary small"
-              disabled={unbilled.length === 0}
-            >
-              {unbilled.length > 1
-                ? `Invoice all ${unbilled.length} ready`
-                : 'Run billing'}
+            <SubmitButton className="primary small">
+              {unbilled.length > 0
+                ? `Invoice ${unbilled.length} ready + current`
+                : 'Run billing now'}
             </SubmitButton>
           </form>
         </div>
@@ -228,9 +264,7 @@ async function ScheduleDetail({
                   </td>
                 ))}
                 <td className="amount">
-                  {formatMoney(
-                    p.invoice?.total ?? sum(buildLines(schedule, p.quantities)),
-                  )}
+                  {formatMoney(p.amount)}
                   {p.status === 'open' && (
                     <span className="muted small"> so far</span>
                   )}

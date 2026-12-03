@@ -3,17 +3,13 @@
 import { randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { buildLines, periods, sum, type Period } from '../lib/billing'
+import { METER_KEYS, type MeterKey } from '../lib/meters'
 import {
-  buildLines,
-  closedPeriods,
-  currentPeriod,
-  sum,
-  type Period,
-} from '../lib/billing'
-import { METER_KEYS } from '../lib/meters'
-import {
+  creditMeter,
   ensureCustomer,
   ensureMeters,
+  getCredits,
   getQuantities,
   ingest,
   type UsageEvent,
@@ -149,12 +145,9 @@ export async function simulateTick(scheduleId: string) {
 export async function backfillUsage(scheduleId: string) {
   const schedule = await getSchedule(scheduleId)
   const now = new Date()
-  const periods = [
-    ...closedPeriods(schedule, now),
-    currentPeriod(schedule, now),
-  ]
+  const { invoices } = await load()
 
-  const events = periods.flatMap(({ start, end }) =>
+  const events = periods(schedule, invoices, now).flatMap(({ start, end }) =>
     generate(
       start,
       end > now ? now : end,
@@ -167,12 +160,11 @@ export async function backfillUsage(scheduleId: string) {
 }
 
 const invoice = async (schedule: Schedule, period: Period) => {
-  const quantities = await getQuantities(
-    schedule.externalCustomerId,
-    period.start,
-    period.end,
-  )
-  const lines = buildLines(schedule, quantities)
+  const [quantities, credits] = await Promise.all([
+    getQuantities(schedule.externalCustomerId, period.start, period.end),
+    getCredits(schedule.externalCustomerId, period.start, period.end),
+  ])
+  const lines = buildLines(schedule, quantities, credits)
 
   await update((state) => {
     state.invoices.push({
@@ -191,33 +183,51 @@ const invoice = async (schedule: Schedule, period: Period) => {
   })
 }
 
-const unbilledPeriods = async (schedule: Schedule) => {
+// Closed periods without an invoice, and the current one
+const billablePeriods = async (schedule: Schedule, now: Date) => {
   const { invoices } = await load()
+  const all = periods(schedule, invoices, now)
+  const current = all.pop()!
   const billed = new Set(
     invoices
       .filter((i) => i.scheduleId === schedule.id)
       .map((i) => i.periodStart),
   )
-  return closedPeriods(schedule).filter(
-    (period) => !billed.has(period.start.toISOString()),
-  )
+  return {
+    unbilled: all.filter((p) => !billed.has(p.start.toISOString())),
+    current,
+  }
 }
 
 export async function invoicePeriod(scheduleId: string, index: number) {
   const schedule = await getSchedule(scheduleId)
-  const period = (await unbilledPeriods(schedule)).find(
-    (p) => p.index === index,
-  )
+  const { unbilled } = await billablePeriods(schedule, new Date())
+  const period = unbilled.find((p) => p.index === index)
   // Already invoiced, or not closed yet
   if (period) await invoice(schedule, period)
   revalidatePath('/', 'layout')
 }
 
+// Invoices every closed period, then ends the current one early at now so a
+// new period starts
 export async function runBilling(scheduleId: string) {
   const schedule = await getSchedule(scheduleId)
-  for (const period of await unbilledPeriods(schedule)) {
+  const now = new Date()
+  const { unbilled, current } = await billablePeriods(schedule, now)
+  for (const period of unbilled) {
     await invoice(schedule, period)
   }
+  if (current.start < now) await invoice(schedule, { ...current, end: now })
+  revalidatePath('/', 'layout')
+}
+
+export async function grantCredits(scheduleId: string, formData: FormData) {
+  const schedule = await getSchedule(scheduleId)
+  const meter = field(formData, 'meter') as MeterKey
+  if (!METER_KEYS.includes(meter)) throw new Error(`Unknown meter ${meter}`)
+  const units = Number(field(formData, 'units'))
+  if (!Number.isInteger(units) || units <= 0) throw new Error('Invalid units')
+  await creditMeter(schedule.externalCustomerId, meter, units)
   revalidatePath('/', 'layout')
 }
 

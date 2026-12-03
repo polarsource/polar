@@ -194,3 +194,50 @@ export const recentMeterEvents = async (key: MeterKey) => {
   })
   return items
 }
+
+export const creditMeter = async (
+  externalCustomerId: string,
+  key: MeterKey,
+  units: number,
+) => {
+  await ensureMeters()
+  return call(
+    'POST',
+    '/v1/customer-meters/credits',
+    `${units} ${METERS[key].unit} on ${METERS[key].name} for ${externalCustomerId}`,
+    () =>
+      sdk.customerMeters.credits({
+        external_customer_id: externalCustomerId,
+        external_meter_id: meterExternalId(key),
+        units,
+      }),
+  )
+}
+
+// Units credited per meter in [start, end), from Polar's meter.credited events.
+// Reversals are meter.credited events with negative units, so they net out.
+export const getCredits = async (
+  externalCustomerId: string,
+  start: Date,
+  end: Date,
+) => {
+  const ids = await ensureMeters()
+  const keyById = new Map([...ids].map(([key, id]) => [id, key]))
+  // shortcut: first 100 credit events only, paginate if a period can have more
+  const { items } = await sdk.events.list({
+    name: 'meter.credited',
+    external_customer_id: externalCustomerId,
+    start_timestamp: start.toISOString(),
+    end_timestamp: end.toISOString(),
+    limit: 100,
+  })
+  const credits = Object.fromEntries(
+    [...ids.keys()].map((key) => [key, 0]),
+  ) as Record<MeterKey, number>
+  for (const { metadata } of items) {
+    const { meter_id, units } = metadata as { meter_id: string; units: number }
+    const key = keyById.get(meter_id)
+    if (key) credits[key] += units
+  }
+  return credits
+}

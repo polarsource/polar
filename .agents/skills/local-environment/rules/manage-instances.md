@@ -9,11 +9,11 @@ tags: instances, parallel, isolation
 ## What are instances?
 
 An instance is one worktree's isolated app stack (project `polar-app-<N>`). All
-instances share a single infra stack (`polar-shared`), but each gets:
+instances share the root infrastructure project (`polar`). Each gets:
 
 - Its own api/web **host ports** (offset per instance)
 - Its own database `polar_dev_<N>` on the shared postgres
-- Its own redis DB index `<N>` on the shared redis
+- Its own Redis DB index `<N>` (100 for instance 0)
 - Its own S3 buckets `polar-s3-<N>` / `polar-s3-public-<N>` on the shared minio
 
 So instances are cheap: only api/worker/web containers are duplicated, not the
@@ -21,16 +21,15 @@ infra.
 
 ## Port mapping
 
-Only api and web publish host ports. Everything else is shared and reached by
-container name, so there is **no** per-instance `5532`/`6479`/`9100` — those
-ports don't exist in this model.
+Only API and web publish per-worktree ports. The root Compose infrastructure
+publishes one set of shared ports.
 
 | Service | Instance 0 | Instance 1 | Instance 2 |
 |---------|------------|------------|------------|
 | API (host) | 8000 | 8101 | 8102 |
 | Web (host) | 3000 | 3101 | 3102 |
 | DB (logical) | `polar_dev_0` | `polar_dev_1` | `polar_dev_2` |
-| Redis (DB index) | 0 | 1 | 2 |
+| Redis (DB index) | 100 | 1 | 2 |
 | S3 bucket | `polar-s3-0` | `polar-s3-1` | `polar-s3-2` |
 
 **Host-port formula (api/web only):** `Port = Base + Instance` (Base 8100 for
@@ -58,11 +57,11 @@ into tooling like `.claude/launch.json`.
 Most commands auto-detect, but `-i N` targets one explicitly:
 
 ```bash
-dev docker up -i 1 -d       # start instance 1
-dev docker ps -i 1          # status
-dev docker logs -i 1 api    # logs
-dev docker down -i 1        # stop
-dev docker shell -i 1 api   # shell
+dev docker -i 1 up -d       # start instance 1
+dev docker -i 1 ps          # status
+dev docker -i 1 logs api    # logs
+dev docker -i 1 down        # stop
+dev docker -i 1 shell api   # shell
 ```
 
 ## Use cases

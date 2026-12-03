@@ -280,12 +280,10 @@ CatalogKeys = Mapping[tuple[RemovedCatalogItemResource, str], uuid.UUID]
 def _catalog_changes(
     catalog: Catalog,
     members: Mapping[uuid.UUID, CatalogKeys],
-) -> CatalogChanges | None:
+) -> CatalogChanges:
     """Compare a catalog's keys with its parent's: a key listing another item
-    is a new version of it."""
-    if catalog.parent_id is None:
-        return None
-    before = members.get(catalog.parent_id, {})
+    is a new version of it. The first catalog adds every key."""
+    before = members.get(catalog.parent_id, {}) if catalog.parent_id else {}
     after = members.get(catalog.id, {})
     return CatalogChanges(
         added_count=len(after.keys() - before.keys()),
@@ -374,7 +372,7 @@ class CatalogService:
 
     async def get_changes(
         self, session: AsyncReadSession, catalogs: Sequence[Catalog]
-    ) -> dict[uuid.UUID, CatalogChanges | None]:
+    ) -> dict[uuid.UUID, CatalogChanges]:
         catalog_ids = builtins.list(
             {catalog.id for catalog in catalogs}
             | {catalog.parent_id for catalog in catalogs if catalog.parent_id}
@@ -1019,10 +1017,12 @@ class CatalogService:
         auth_subject: AuthSubject[User | Organization | Agent],
         organization: Organization,
         draft: Catalog,
+        *,
+        name: str | None = None,
     ) -> Catalog:
-        """Make the draft live: its new rows become current, the live rows it
-        replaces or leaves out stop being current, and checkout links follow
-        the new product rows. Its new meters start matching events, and the
+        """Make the draft live, named `name` when given: its new rows become
+        current, the live rows it replaces or leaves out stop being current,
+        and checkout links follow the new product rows. Its new meters start matching events, and the
         organization takes the settings it changes.
 
         Publishing needs the `catalogs:write` scope, so a token that can edit
@@ -1125,7 +1125,8 @@ class CatalogService:
                 "status": CatalogStatus.live,
                 "published_at": utc_now(),
                 "settings": _settings(organization),
-                "name": draft.name
+                "name": name
+                or draft.name
                 or await self.get_default_name(session, organization),
             },
             flush=True,

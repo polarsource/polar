@@ -52,6 +52,7 @@ from polar.declarative_config.service import (
     ConfigCatalogPublished,
     ConfigInvalid,
     ConfigMeterConflict,
+    ConfigMultipleSubscriptionsNotSupported,
     ConfigProductConflict,
     ConfigTooManyResources,
     ConfigUnsupportedResources,
@@ -559,6 +560,26 @@ class TestInit:
         ).get_all_by_external_ids(organization.id, ["pro"])
         assert product.id != archived.id
         assert (product.name, product.is_archived) == ("Pro", False)
+
+    async def test_refuses_multiple_subscriptions(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(ConfigMultipleSubscriptionsNotSupported):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+
+        assert not organization.is_config_as_code_enabled
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_allows_unsupported_resources_when_already_enabled(
@@ -1077,7 +1098,7 @@ class TestApply:
         assert version.unit == MeterUnit.custom
         assert version.custom_label == "call"
         assert version.filter.model_dump() == TOOL_CALLS_METER["filter"]
-        assert version.user_metadata == {"team": "sdk"}
+        assert version.user_metadata == {}
         assert version.catalog_id == result.catalog.after.id
 
     @pytest.mark.usefixtures("config_as_code_enabled")
@@ -1151,8 +1172,9 @@ class TestApply:
         assert version.aggregation.func == AggregationFunction.sum
 
     @pytest.mark.usefixtures("config_as_code_enabled")
-    async def test_omitted_metadata_keeps_existing(
+    async def test_omitted_metadata_clears_existing(
         self,
+        mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
@@ -1165,6 +1187,7 @@ class TestApply:
             external_id="my-meter",
             user_metadata={"team": "sdk"},
         )
+        mocker.patch("polar.meter.service.enqueue_job")
 
         result = await declarative_config_service.apply(
             session,
@@ -1173,8 +1196,13 @@ class TestApply:
             Config.model_validate({"meters": [FIXTURE_METER]}),
         )
 
-        assert result.changes[0].action == ConfigAction.unchanged
+        assert result.changes[0].action == ConfigAction.updated
         assert meter.user_metadata == {"team": "sdk"}
+        version = await MeterRepository.from_session(
+            session
+        ).get_by_external_id_and_organization("my-meter", organization.id)
+        assert version is not None
+        assert (version.id != meter.id, version.user_metadata) == (True, {})
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_metadata_update(
@@ -1395,7 +1423,10 @@ class TestApply:
         assert [
             (change.field, change.before, change.after)
             for change in plan.changes[0].diff
-        ] == [("visibility", Visibility.private, Visibility.public)]
+        ] == [
+            ("visibility", Visibility.private, Visibility.public),
+            ("metadata", {"tier": 1}, {}),
+        ]
         assert plan.issues == []
 
         await declarative_config_service.apply(session, redis, auth_subject, default)
@@ -1406,7 +1437,7 @@ class TestApply:
             True,
             Visibility.public,
         )
-        assert current.user_metadata == {"tier": 1}
+        assert current.user_metadata == {}
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_concurrent_benefit_create(
@@ -2303,6 +2334,51 @@ class TestApply:
         ] == [("company", False)]
 
     @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_omitted_metadata_clears_product_and_custom_field(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        metadata = {"metadata": {"team": "sdk"}}
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {
+                    "custom_fields": [{**COMPANY_FIELD, **metadata}],
+                    "products": [{**PACK_PRODUCT, **metadata}],
+                }
+            ),
+        )
+        omitted = Config.model_validate(
+            {"custom_fields": [COMPANY_FIELD], "products": [PACK_PRODUCT]}
+        )
+
+        plan = await declarative_config_service.plan(session, auth_subject, omitted)
+        await declarative_config_service.apply(session, redis, auth_subject, omitted)
+
+        assert {
+            change.resource: [
+                (field.field, field.before, field.after) for field in change.diff
+            ]
+            for change in plan.changes
+        } == {
+            ConfigResource.custom_field: [("metadata", {"team": "sdk"}, {})],
+            ConfigResource.product: [("metadata", {"team": "sdk"}, {})],
+        }
+        [product] = await ProductRepository.from_session(
+            session
+        ).get_all_by_external_ids(organization.id, ["pack"])
+        custom_field = await CustomFieldRepository.from_session(
+            session
+        ).get_by_organization_and_slug(organization.id, "company")
+        assert custom_field is not None
+        assert (product.user_metadata, custom_field.user_metadata) == ({}, {})
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_unlisted_custom_field_leaves_catalog(
         self,
         session: AsyncSession,
@@ -2889,6 +2965,50 @@ class TestPlan:
         assert plan.settings is not None
         assert plan.settings.action == ConfigAction.unchanged
         assert plan.settings.diff == []
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_settings_multiple_subscriptions_not_supported(
+        self, session: AsyncSession, auth_subject: AuthSubject[Organization]
+    ) -> None:
+        plan = await declarative_config_service.plan(
+            session,
+            auth_subject,
+            Config.model_validate(
+                {"settings": {"subscriptions": {"allow_multiple_subscriptions": True}}}
+            ),
+        )
+
+        [issue] = plan.issues
+        assert issue.severity == ConfigIssueSeverity.error
+        assert issue.type == ConfigIssueType.not_supported
+        assert issue.loc == [
+            "body",
+            "settings",
+            "subscriptions",
+            "allow_multiple_subscriptions",
+        ]
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_settings_omitted_with_multiple_subscriptions_enabled(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+
+        plan = await declarative_config_service.plan(
+            session, auth_subject, Config.model_validate({"meters": []})
+        )
+
+        [issue] = plan.issues
+        assert issue.severity == ConfigIssueSeverity.error
+        assert issue.type == ConfigIssueType.not_supported
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_settings_reset_proration_not_enabled(
@@ -3921,6 +4041,13 @@ class TestPlan:
             ),
             pytest.param(
                 None, {"meter_interval": "month"}, "meter_interval", id="added"
+            ),
+            pytest.param(None, {"meter_interval": "year"}, None, id="billing_cycle"),
+            pytest.param(
+                MeterInterval.month,
+                {"meter_interval": "year"},
+                "meter_interval",
+                id="to_billing_cycle",
             ),
         ],
     )
@@ -5591,7 +5718,7 @@ class TestProductRemoval:
         [benefit] = await benefits.get_all_by_external_ids(organization.id, ["beta"])
         assert (product.id, benefit.id) != (old_product.id, old_benefit.id)
         assert product.is_tax_applicable is False
-        assert benefit.user_metadata == {"tier": "gold"}
+        assert benefit.user_metadata == {}
 
 
 @pytest.fixture
@@ -5850,7 +5977,7 @@ ROUND_TRIP_CONFIG: dict[str, Any] = {
     "settings": {
         "payments": {"currency": "usd", "tax": "inclusive"},
         "subscriptions": {
-            "allow_multiple_subscriptions": True,
+            "allow_multiple_subscriptions": False,
             "proration_behavior": "next_period",
             "benefit_revocation_grace_period": 2,
             "trial_ended_reactivation_period": 7,

@@ -1,0 +1,15 @@
+# Development Dockerfile for Polar Web frontend
+# Optimized for hot-reloading with mounted source code
+
+FROM node:24.23.0-slim
+
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable
+
+WORKDIR /app/clients
+
+# Note: Source code is mounted at runtime, not copied
+# This Dockerfile only sets up the environment
+
+EXPOSE 3000

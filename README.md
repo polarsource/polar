@@ -44,6 +44,16 @@ Turn usage into revenue. Polar is the financial layer for a new generation of in
 - **Autonomous agents:** charge per run with step-level granularity, retries without double-billing.
 - **GPU & compute:** meter fine-tuning, hosted inference, and training runs by the second.
 
+## Building with a coding agent
+
+Polar has skills for coding agents that cover setup, checkout, webhooks, billing config, testing and migrations. Install them with the [Polar CLI](https://polar.sh/docs/integrate/cli/introduction):
+
+```bash
+polar agent setup
+```
+
+Or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
+
 ## Pricing
 
 - **Starter** (free): 5.00% + 50¢ per transaction

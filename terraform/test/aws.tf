@@ -28,7 +28,7 @@ module "jwks_signing_key" {
   generations = {
     "2026-09"     = { key_spec = "RSA_2048", can_sign = true }
     "2026-12"     = { key_spec = "ECC_NIST_P256", can_sign = true }
-    "2026-12-rsa" = { key_spec = "RSA_3072", can_sign = false }
+    "2026-12-rsa" = { key_spec = "RSA_3072", can_sign = true }
   }
   current_generation = "2026-12"
 }

@@ -54,8 +54,9 @@ const run = async (
     (_config: unknown, _organization: unknown, _options?: CatalogOptions) =>
       Effect.succeed({ entries: entries ?? [], issues }),
   )
-  const published = vi.fn((_organization: unknown, draft: Catalog) =>
-    Effect.succeed({ ...draft, name: 'v4' }),
+  const published = vi.fn(
+    (_organization: unknown, draft: Catalog, name?: string) =>
+      Effect.succeed({ ...draft, name: name ?? 'v4' }),
   )
   const cli = runCli(publish, args, options)
   const exit = await Effect.runPromiseExit(
@@ -94,6 +95,7 @@ const run = async (
     output: stripAnsi(cli.output()),
     terminal: stripAnsi(cli.terminal()),
     published: published.mock.calls.map(([, draft]) => draft.id),
+    names: published.mock.calls.map(([, , name]) => name),
     planned: planned.mock.calls.map(([, , options]) => options?.catalogId),
     message: Exit.isFailure(exit)
       ? (Cause.squash(exit.cause) as BillingConfigError).message
@@ -110,6 +112,18 @@ describe('polar config publish', () => {
     expect(output).toContain(
       'v4 is live for Acme (sandbox). Existing customers stay on their current versions.',
     )
+  })
+
+  test('names the catalog version with --name', async () => {
+    const { output, published, names } = await run(withDraft, [
+      '--confirm',
+      '--name',
+      'BFCM',
+    ])
+    expect(published).toEqual(['cat-draft'])
+    expect(names).toEqual(['BFCM'])
+    expect(output).toMatch(/Catalog {7}v3 → BFCM/)
+    expect(output).toContain('BFCM is live for Acme (sandbox).')
   })
 
   test('compares the config file with the draft', async () => {

@@ -30,7 +30,7 @@ from polar.models import (
 )
 from polar.models.checkout import CheckoutStatus
 from polar.models.discount import DiscountDuration, DiscountType
-from polar.models.organization import OrganizationStatus
+from polar.models.organization import STATUS_CAPABILITIES, OrganizationStatus
 from polar.models.product_price import ProductPriceSeatUnit
 from polar.models.user_organization import OrganizationRole
 from polar.postgres import AsyncSession
@@ -1429,6 +1429,52 @@ class TestClientGet:
 
         assert response.status_code == 200
         assert "ucp" not in response.json()
+
+    async def test_payment_status_omitted_before_2027_01(
+        self, api_prefix: str, client: AsyncClient, checkout_open: Checkout
+    ) -> None:
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        organization = response.json()["organization"]
+        assert "payment_ready" not in organization
+        assert "payment_unavailable_reason" not in organization
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.parametrize(
+        ("status", "payment_ready", "payment_unavailable_reason"),
+        [
+            (OrganizationStatus.ACTIVE, True, None),
+            (OrganizationStatus.CREATED, False, "test_mode"),
+            (OrganizationStatus.DENIED, False, "denied"),
+            (OrganizationStatus.OFFBOARDED, False, "unavailable"),
+        ],
+    )
+    async def test_payment_status(
+        self,
+        status: OrganizationStatus,
+        payment_ready: bool,
+        payment_unavailable_reason: str | None,
+        api_prefix: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        checkout_open: Checkout,
+    ) -> None:
+        organization = checkout_open.organization
+        organization.status = status
+        organization.capabilities = STATUS_CAPABILITIES[status]
+        await save_fixture(organization)
+
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        json = response.json()["organization"]
+        assert json["payment_ready"] is payment_ready
+        assert json["payment_unavailable_reason"] == payment_unavailable_reason
 
     async def test_excludes_non_public_benefits(
         self,

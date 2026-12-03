@@ -120,15 +120,24 @@ jobs:
         working-directory: ./server
         run: uv sync --dev --frozen
 
+      - name: Install just
+        if: steps.merge-check.outputs.should_run != 'false'
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+
       - name: 🐶 Lint Server (ruff)
         if: steps.merge-check.outputs.should_run != 'false'
         working-directory: ./server
-        run: uv run task lint_check
+        run: just lint
 
-      - name: 🛟 Type Check Server (mypy)
+      - name: 🛟 Type Check Server (mypy and ty)
         if: steps.merge-check.outputs.should_run != 'false'
         working-directory: ./server
-        run: uv run task lint_types
+        run: just typecheck
+
+      - name: Test currency package
+        if: steps.merge-check.outputs.should_run != 'false'
+        working-directory: server/packages/currency
+        run: uv run --locked --isolated --package polar-currency pytest tests
 
   emails:
     name: "Server: Emails 📬"

@@ -1,6 +1,6 @@
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { m } from 'motion/react'
+import * as m from 'motion/react-m'
 import React, { useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { MessageAttachments } from './MessageAttachments'

@@ -20,6 +20,7 @@ import httpx2
 
 from polar.benefit.strategies.base.schemas import BENEFIT_DESCRIPTION_MAX_LENGTH
 from polar.enums import RecurringInterval, TaxBehavior
+from polar.kit.concurrency import create_task_group
 from polar.kit.http import TLS13_CONTEXT
 from polar.kit.schemas import Schema
 
@@ -57,6 +58,9 @@ PAGE_SIZE = 100
 # Each file is listed with a freshly signed download URL; a full page of
 # them can outlast Lemon Squeezy's own timeout and come back as a 500.
 FILES_PAGE_SIZE = 10
+# File pages are slow, so a few are read at once. Low enough to stay well
+# under the rate limit.
+FILES_CONCURRENCY = 5
 # The API allows 300 calls a minute; a large store's full read goes over it.
 RATE_LIMIT_RETRY_DELAYS = (2, 5, 15, 30, 60)
 
@@ -100,6 +104,10 @@ _PHASES = list(LemonSqueezyExtractionPhase)
 class LemonSqueezyExtractionCursor(Schema):
     phase: LemonSqueezyExtractionPhase = LemonSqueezyExtractionPhase.variants
     page: int = 1
+
+
+def _last_page(body: dict[str, Any], default: int) -> int:
+    return int(body.get("meta", {}).get("page", {}).get("lastPage", default))
 
 
 class LemonSqueezyAdapter:
@@ -147,16 +155,44 @@ class LemonSqueezyAdapter:
         *,
         page_size: int = PAGE_SIZE,
     ) -> tuple[list[dict[str, Any]], bool, list[dict[str, Any]]]:
+        body = await self._get_page(path, page, params, page_size=page_size)
+        has_more = page < _last_page(body, page)
+        return body["data"], has_more, body.get("included", [])
+
+    async def _list_all_concurrently(
+        self, path: str, *, page_size: int, concurrency: int
+    ) -> list[dict[str, Any]]:
+        first = await self._get_page(path, 1, page_size=page_size)
+        last_page = _last_page(first, 1)
+        pages: list[list[dict[str, Any]]] = [first["data"], *([[]] * (last_page - 1))]
+        semaphore = asyncio.Semaphore(concurrency)
+
+        async def read(page: int) -> None:
+            async with semaphore:
+                body = await self._get_page(path, page, page_size=page_size)
+                pages[page - 1] = body["data"]
+
+        # A failed page stops the others, so they don't keep using the rate limit.
+        async with create_task_group() as task_group:
+            for page in range(2, last_page + 1):
+                task_group.start_soon(read, page)
+        return [item for data in pages for item in data]
+
+    async def _get_page(
+        self,
+        path: str,
+        page: int,
+        params: dict[str, Any] | None = None,
+        *,
+        page_size: int,
+    ) -> dict[str, Any]:
         response = await self._request(
             "GET",
             path,
             {**(params or {}), "page[number]": page, "page[size]": page_size},
         )
         response.raise_for_status()
-        body = response.json()
-        pagination = body.get("meta", {}).get("page", {})
-        has_more = pagination.get("currentPage", page) < pagination.get("lastPage", 1)
-        return body["data"], has_more, body.get("included", [])
+        return response.json()
 
     async def is_live_key(self) -> bool:
         response = await self._request("GET", "/users/me")
@@ -740,29 +776,21 @@ class LemonSqueezyAdapter:
         """Published files of this store's variants. `/files` has no store
         filter; other stores' files are left out by their variant."""
         files: dict[str, list[CanonicalBenefitFile]] = {}
-        page = 1
-        while True:
-            batch, has_more, _ = await self._list(
-                "/files", page, page_size=FILES_PAGE_SIZE
-            )
-            for file in batch:
-                attributes = file["attributes"]
-                variant_id = str(attributes["variant_id"])
-                if (
-                    variant_id not in variant_ids
-                    or attributes.get("status") != "published"
-                ):
-                    continue
-                files.setdefault(variant_id, []).append(
-                    CanonicalBenefitFile(
-                        source_id=file["id"],
-                        name=attributes["name"],
-                        size=int(attributes.get("size") or 0),
-                    )
+        for file in await self._list_all_concurrently(
+            "/files", page_size=FILES_PAGE_SIZE, concurrency=FILES_CONCURRENCY
+        ):
+            attributes = file["attributes"]
+            variant_id = str(attributes["variant_id"])
+            if variant_id not in variant_ids or attributes.get("status") != "published":
+                continue
+            files.setdefault(variant_id, []).append(
+                CanonicalBenefitFile(
+                    source_id=file["id"],
+                    name=attributes["name"],
+                    size=int(attributes.get("size") or 0),
                 )
-            if not has_more:
-                return files
-            page += 1
+            )
+        return files
 
     async def file_download_url(self, file_source_id: str) -> str:
         """A fresh signed link: Lemon Squeezy's expire after an hour."""

@@ -175,12 +175,14 @@ the API, SDK or dashboard only:
 - Updating the organization: every Settings toggle, localization, tax behavior.
 - Uploading files. Validating, activating or deactivating license keys.
 - Disputes (public API only).
-- Balance, payouts, payout accounts, transactions, taxes, members, SSO, domains, migrations
+- Balance, payouts, payout accounts, transactions, taxes, members, SSO, migrations
   (dashboard only).
 
-CLI only: `polar webhook listen|trigger`, `polar auth token`, `polar agent setup`. MCP only (API
+CLI only: `polar webhook listen|trigger`, `polar auth token`, `polar agent setup`, `polar config`
+(see `docs/integrate/cli/config.mdx`). MCP only (API
 `2027-01`): `benefit_grants_create|update|revoke`, `customer_meters_reverse_credit`,
-`organizations_list_embed_hosts|add_embed_hosts|remove_embed_host`.
+`organizations_list_embed_hosts|add_embed_hosts|remove_embed_host`,
+`organization_domains_list|create|verify|delete`.
 
 ### API versions and gated features
 
@@ -189,8 +191,8 @@ CLI only: `polar webhook listen|trigger`, `polar auth token`, `polar agent setup
   `/api-reference/next/...`. Never hard-code `/api-reference/2027-01/`.
 - A preview feature (granted per organization, e.g. `reset` proration, off-session charges, the
   Slack benefit) gets a `<Note>` saying it's in preview and how to request access.
-- Don't document features behind an internal flag that isn't offered to merchants (config as code,
-  catalog versions, subscription bulk update, `polar config`).
+- Don't document features behind an internal flag that isn't offered to merchants (subscription
+  bulk update).
 - Don't state a limit, policy or number you can't find in the code or confirm with the owner. Leave
   it out rather than guess.
 

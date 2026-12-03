@@ -111,4 +111,4 @@ Call `list` directly when the application needs page metadata. Do not wrap an `i
 - Await `webhooks.validateEvent`, passing the unmodified request body, request headers, and signing secret.
 - Rename old webhook error checks to `webhooks.PolarWebhookVerificationError`, `webhooks.PolarWebhookUnknownTypeError`, and `webhooks.PolarWebhookError`.
 
-Preserve the behavior of acknowledging unknown but correctly signed event types. Read [Webhook processing](webhooks.md) when changing receiver behavior, deduplication, or benefit synchronization. Read [Usage-event ingestion](usage-events.md) before migrating metered event delivery or retry logic.
+Preserve the behavior of acknowledging unknown but correctly signed event types. Read [Webhook validation](webhooks.md) when changing receiver behavior or deduplication. Benefit synchronization is covered by the `polar-integration` skill in [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit). Read [Usage-event ingestion](usage-events.md) before migrating metered event delivery or retry logic.

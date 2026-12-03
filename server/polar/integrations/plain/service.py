@@ -49,6 +49,7 @@ from plain_client import (
     UpsertTenantInput,
 )
 from plain_client.exceptions import GraphQLClientGraphQLMultiError
+from polar_currency import format_currency
 from pydantic_ai import Agent
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import contains_eager, joinedload
@@ -56,7 +57,6 @@ from sqlalchemy.orm import contains_eager, joinedload
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import PolarError
-from polar.kit.currency import format_currency
 from polar.kit.db.postgres import AsyncReadSessionMaker
 from polar.kit.http import TLS13_CONTEXT
 from polar.models import (

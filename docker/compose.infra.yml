@@ -1,0 +1,161 @@
+services:
+  redis:
+    image: redis:alpine
+    command: ["redis-server", "--databases", "101"]
+    ports:
+      - "127.0.0.1:${POLAR_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 10s
+      retries: 10
+
+  db:
+    image: postgres:18.6-bookworm
+    command: ["postgres", "-c", "max_locks_per_transaction=256"]
+    environment:
+      - POSTGRES_USER=${POLAR_POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POLAR_POSTGRES_PWD}
+      - POSTGRES_DB=${POLAR_POSTGRES_DATABASE}
+      - POSTGRES_PORT=${POLAR_POSTGRES_PORT:-5432}
+      - POLAR_READ_USER=${POLAR_POSTGRES_READ_USER:-polar_read}
+      - POLAR_READ_PASSWORD=${POLAR_POSTGRES_READ_PWD}
+    volumes:
+      - postgres18_data:/var/lib/postgresql
+      - ./postgres/init-readonly-user.sql:/docker-entrypoint-initdb.d/init-readonly-user.sql:ro
+    ports:
+      - "127.0.0.1:${POLAR_POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "pg_isready",
+          "-q",
+          "-d",
+          "${POLAR_POSTGRES_DATABASE}",
+          "-U",
+          "${POLAR_POSTGRES_USER}",
+        ]
+      timeout: 40s
+      interval: 2s
+      retries: 20
+
+  minio:
+    image: bitnamilegacy/minio:2024.5.28
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - "minio_data:/minio"
+    environment:
+      - MINIO_ROOT_USER=${POLAR_MINIO_USER}
+      - MINIO_ROOT_PASSWORD=${POLAR_MINIO_PWD}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 10s
+      retries: 10
+
+  minio-setup:
+    image: bitnamilegacy/minio-client:2024.5.24
+    depends_on:
+      minio:
+        condition: service_healthy
+    volumes:
+      - ./minio:/tmp/config:ro
+    environment:
+      - MINIO_HOST=minio
+      - MINIO_ROOT_USER=${POLAR_MINIO_USER}
+      - MINIO_ROOT_PASSWORD=${POLAR_MINIO_PWD}
+      - BUCKET_NAME=${POLAR_S3_FILES_BUCKET_NAME}
+      - PUBLIC_BUCKET_NAME=${POLAR_S3_FILES_PUBLIC_BUCKET_NAME}
+      - POLICY_FILE=/tmp/config/policy.json
+      - ACCESS_KEY=${POLAR_AWS_ACCESS_KEY_ID}
+      - SECRET_ACCESS_KEY=${POLAR_AWS_SECRET_ACCESS_KEY}
+    entrypoint: ["bash", "/tmp/config/configure.sh"]
+
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=1d"
+      - "--web.enable-lifecycle"
+      - "--web.enable-remote-write-receiver"
+    profiles:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=polar
+      - GF_SECURITY_ADMIN_PASSWORD=polar
+      - GF_USERS_ALLOW_SIGN_UP=false
+    depends_on:
+      - prometheus
+    profiles:
+      - monitoring
+
+  tinybird:
+    image: tinybirdco/tinybird-local:latest
+    ports:
+      - "127.0.0.1:${TINYBIRD_PORT:-7181}:7181"
+      - "127.0.0.1:${TINYBIRD_ADMIN_PORT:-7182}:7182"
+    environment:
+      - TB_LOCAL_CSV_WORKERS=1
+      - TB_LOCAL_MCP=false
+      - TB_LOCAL_KAFKA=false
+    volumes:
+      - ../server/tinybird:/tinybird:ro
+      - ./scripts/tinybird-setup.sh:/scripts/tinybird-setup.sh:ro
+    command: ["bash", "/scripts/tinybird-setup.sh"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7181/"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  localstack:
+    # Pinned: newer tags may require a LOCALSTACK_AUTH_TOKEN.
+    image: localstack/localstack:4.4.0
+    ports:
+      - "${LOCALSTACK_PORT:-4566}:4566"
+    environment:
+      - SERVICES=sqs,lambda
+      - DEBUG=${LOCALSTACK_DEBUG:-0}
+      - AWS_DEFAULT_REGION=${POLAR_AWS_REGION:-us-east-2}
+      # LocalStack-spawned Lambda containers join this network so they can
+      # reach `db` and `redis` by service name. Defaults to this project's
+      # network (<project>_default); override if the project name differs.
+      - LAMBDA_DOCKER_NETWORK=${LAMBDA_DOCKER_NETWORK:-${COMPOSE_PROJECT_NAME}_default}
+      - LAMBDA_KEEPALIVE_MS=${LAMBDA_KEEPALIVE_MS:-300000}
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock"
+      - "localstack_data:/var/lib/localstack"
+    healthcheck:
+      test:
+        ["CMD-SHELL", "curl -fs http://localhost:4566/_localstack/health || exit 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    profiles:
+      - sqs
+
+volumes:
+  postgres18_data:
+  minio_data:
+    driver: local
+  prometheus_data:
+  grafana_data:
+  localstack_data:

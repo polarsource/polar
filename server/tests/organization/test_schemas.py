@@ -1,8 +1,8 @@
 import pytest
+from polar_currency import PresentmentCurrency
 from pydantic import ValidationError
 
 from polar.enums import SubscriptionProrationBehavior
-from polar.kit.currency import PresentmentCurrency
 from polar.models.organization import (
     OrganizationSubscriptionSettings,
     resolve_default_customer_email_settings,

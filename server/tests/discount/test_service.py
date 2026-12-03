@@ -3,6 +3,7 @@ from typing import Any, Literal
 from unittest.mock import AsyncMock
 
 import pytest
+from polar_currency import PresentmentCurrency
 from pydantic import ValidationError
 from pytest_mock import MockerFixture
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -18,7 +19,6 @@ from polar.discount.repository import DiscountRepository
 from polar.discount.service import DiscountNotRedeemableError
 from polar.discount.service import discount as discount_service
 from polar.exceptions import PolarRequestValidationError
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.utils import utc_now
 from polar.models import (
     Discount,

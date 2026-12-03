@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Self
 
 from fpdf.enums import Align, TableBordersLayout, XPos, YPos
+from polar_currency import format_currency
 from pydantic import BaseModel, Field
 
 from polar.config import settings
@@ -15,7 +16,6 @@ from polar.invoice.generator import (
     format_date,
 )
 from polar.invoice.seller import get_polar_additional_info
-from polar.kit.currency import format_currency
 from polar.kit.utils import utc_now
 
 if TYPE_CHECKING:

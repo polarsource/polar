@@ -41,10 +41,10 @@ export const AiSetupModalContent = ({
       </Box>
       <Box flexDirection="column" rowGap="l" padding="xl">
         <Text color="muted">
-          Run this prompt in your project with any coding agent. The agent
-          installs the Polar SDK and wires up checkout and webhooks. It also
-          creates a test product and leaves you with a checkout link to verify
-          the flow end-to-end.
+          Run this prompt in your project with any coding agent. It points the
+          agent at the Polar setup skill, which installs the Polar CLI, adds
+          checkout and webhooks to your app and creates a first product to test
+          with.
         </Text>
         {!canManageOrganization && (
           <Alert

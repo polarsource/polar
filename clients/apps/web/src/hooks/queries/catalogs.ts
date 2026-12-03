@@ -1,7 +1,7 @@
 import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import { schemas, unwrap } from '@polar-sh/client'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { defaultRetry } from './retry'
 
 export const useLiveCatalog = (organizationId: string, enabled: boolean) =>
@@ -88,6 +88,43 @@ export const useCatalogs = (
           },
         }),
       ),
+    retry: defaultRetry,
+    // Catalogs are published from the CLI, so refetch on every refocus
+    staleTime: 0,
+  })
+
+// A publish puts a version at the front while pages load, so one can come
+// back twice.
+export const uniqueCatalogs = (
+  pages: schemas['ListResource_Catalog_'][],
+): schemas['Catalog'][] => [
+  ...new Map(
+    pages.flatMap((page) => page.items.map((item) => [item.id, item])),
+  ).values(),
+]
+
+// Every version, newest first, a page at a time as the list scrolls.
+export const useInfiniteCatalogs = (organizationId: string, limit = 30) =>
+  useInfiniteQuery({
+    queryKey: ['catalogs', 'list', 'infinite', { organizationId, limit }],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/v1/catalogs/', {
+          params: {
+            query: {
+              organization_id: organizationId,
+              status: ['live', 'archived', 'draft'],
+              page: pageParam,
+              limit,
+            },
+          },
+        }),
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      lastPageParam < lastPage.pagination.max_page
+        ? lastPageParam + 1
+        : undefined,
     retry: defaultRetry,
     // Catalogs are published from the CLI, so refetch on every refocus
     staleTime: 0,

@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
 from annotated_types import Ge, MaxLen, MinLen
+from polar_currency import PresentmentCurrency
 from pydantic import (
     MISSING,
     UUID4,
@@ -35,7 +36,6 @@ from polar.discount.schemas import (
 )
 from polar.enums import PaymentProcessor, TaxBehavior
 from polar.kit.address import Address, AddressInput
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.email import EmailStrDNS
 from polar.kit.external_id import ExternalID
 from polar.kit.http import SuccessUrl
@@ -70,6 +70,7 @@ from polar.models.checkout import (
     CheckoutStatus,
 )
 from polar.models.discount import DiscountDuration, DiscountType
+from polar.models.organization import OrganizationPaymentUnavailableReason
 from polar.organization.schemas import OrganizationID, OrganizationPublicBase
 from polar.product.schemas import (
     BenefitPublicList,
@@ -794,7 +795,15 @@ class CheckoutBase(CustomFieldDataOutputMixin, TimestampedSchema, IDSchema):
         return self.net_amount
 
 
-class CheckoutOrganization(OrganizationPublicBase): ...
+class CheckoutOrganization(OrganizationPublicBase):
+    payment_ready: Annotated[bool, Version(starting_from=V2027_01)] = Field(
+        validation_alias="can_accept_payments",
+        description="Whether the organization can accept payments.",
+    )
+    payment_unavailable_reason: Annotated[
+        OrganizationPaymentUnavailableReason | None,
+        Version(starting_from=V2027_01),
+    ] = Field(description="Why the organization can't accept payments.")
 
 
 class CheckoutProduct(ProductVersionOutputMixin, ProductBase):

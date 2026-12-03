@@ -3,6 +3,7 @@ import sys
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
+from polar_currency import format_currency
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -14,7 +15,6 @@ from pydantic import (
 
 from polar.benefit.schemas import Benefit
 from polar.enums import TaxBehavior
-from polar.kit.currency import format_currency
 from polar.kit.visibility import Visibility
 from polar.notifications.notification import (
     MaintainerAccountCreditsGrantedNotificationPayload,

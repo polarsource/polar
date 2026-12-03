@@ -1,8 +1,10 @@
 from decimal import Decimal
 from enum import StrEnum
+from functools import cache
 from typing import Annotated, Any, Literal, Self
 
 from annotated_types import Gt
+from polar_currency import PresentmentCurrency
 from pydantic import (
     UUID4,
     AfterValidator,
@@ -13,6 +15,7 @@ from pydantic import (
     Field,
     model_validator,
 )
+from pydantic.json_schema import GenerateJsonSchema, JsonSchemaMode
 
 from polar.benefit.strategies.base.schemas import (
     BENEFIT_DESCRIPTION_MAX_LENGTH,
@@ -38,7 +41,6 @@ from polar.enums import (
     SubscriptionRecurringInterval,
     TaxBehaviorOption,
 )
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputType
 from polar.kit.schemas import IDSchema, Int32, Schema, SetSchemaReference
@@ -520,6 +522,7 @@ class ConfigSettingsSubscriptions(Schema):
         default=False,
         description=(
             "Whether a customer can have several active subscriptions at once. "
+            "Config as code doesn't support it yet, so it must be `false`. "
             "Defaults to `false`."
         ),
     )
@@ -805,6 +808,37 @@ class Config(Schema):
             "**Required unless you use an organization token.**"
         ),
     )
+
+
+class _WithoutModeOverride(GenerateJsonSchema):
+    @property
+    def mode(self) -> JsonSchemaMode:
+        return self._mode
+
+
+@cache
+def config_file_json_schema() -> dict[str, Any]:
+    schema = Config.model_json_schema(schema_generator=_WithoutModeOverride)
+    properties = {
+        name: value
+        for name, value in schema["properties"].items()
+        if name != "organization_id"
+    }
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        **schema,
+        "title": "Polar billing config",
+        "properties": {
+            "$schema": {
+                "type": "string",
+                "description": (
+                    "URL of this JSON Schema. Editors use it to autocomplete "
+                    "and check the file."
+                ),
+            },
+            **properties,
+        },
+    }
 
 
 class ConfigIssueSeverity(StrEnum):

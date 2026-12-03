@@ -111,7 +111,11 @@ export const useCreateOrganization = () =>
       getQueryClient().invalidateQueries({
         queryKey: ['organizations', data.id],
       })
-      await refreshOrganization(data.slug)
+      // The organization exists either way: a failed refresh is reported, not
+      // passed on as a failed creation, which a retry would duplicate.
+      await refreshOrganization(data.slug).catch((error) =>
+        Sentry.captureException(error),
+      )
     },
   })
 

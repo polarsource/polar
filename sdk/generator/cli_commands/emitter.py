@@ -107,11 +107,14 @@ class CLICommandsEmitter(EmitterBase):
 
         for name in (
             ".gitignore",
-            "package.json",
             "tsconfig.json",
             "src/inputs.ts",
         ):
             self.copy_file(self.templates_dir / name, root / name)
+
+        self.render_file(
+            "package.json", root / "package.json", {"version": self.version}
+        )
 
         self.render_file(
             "src/runtime.ts",
@@ -365,6 +368,13 @@ class CLICommandsEmitter(EmitterBase):
 
         has_organization = any(field.name == "organization_id" for field in fields)
         takes_org = method.requires_authentication and not has_organization
+        merge_type = input_type
+        if (
+            has_organization
+            and method.body
+            and not self._every_variant_has_field(method.body, api, "organization_id")
+        ):
+            merge_type = f"{input_type} & {{ organization_id?: string | null }}"
         if takes_org:
             if any(field.name == "org" for field in fields):
                 raise ValueError(
@@ -385,6 +395,7 @@ class CLICommandsEmitter(EmitterBase):
             "sdk_type": "Polar" + "".join(f"[{json.dumps(p)}]" for p in service_path),
             "runtime_path": "../" * len(service_path),
             "input_type": input_type,
+            "merge_type": merge_type,
             "required": [field.name for field in required],
             "example": example,
             "has_organization": has_organization,
@@ -644,6 +655,21 @@ class CLICommandsEmitter(EmitterBase):
             ]
 
         raise ValueError(f"Unsupported request body: {body}")
+
+    def _every_variant_has_field(
+        self, body: TypeRef, api: APIVersion, name: str
+    ) -> bool:
+        if isinstance(body, (UnionRef, UnionType)):
+            union = (
+                next(u for u in api.input_unions if u.name == body.name)
+                if isinstance(body, UnionRef)
+                else body
+            )
+            return all(
+                self._every_variant_has_field(variant, api, name)
+                for variant in union.variants
+            )
+        return any(field.name == name for field in self._body_fields(body, api))
 
     def _is_null(self, type_ref: TypeRef) -> bool:
         return isinstance(type_ref, LiteralType) and type_ref.value is None

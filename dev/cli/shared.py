@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from difflib import get_close_matches
 from pathlib import Path
 
+from dotenv import dotenv_values
 from rich.console import Console, Group
 from rich.live import Live
 from rich.markup import escape
@@ -63,6 +64,11 @@ DEFAULT_DB_PORT = 5432
 DEFAULT_REDIS_PORT = 6379
 DEFAULT_MINIO_PORT = 9000
 DEFAULT_TINYBIRD_PORT = 7181
+
+
+def local_redis_db() -> int:
+    config = dotenv_values(ROOT_DIR / ".env") | dotenv_values(SERVER_DIR / ".env")
+    return int(os.environ.get("POLAR_REDIS_DB") or config.get("POLAR_REDIS_DB") or "0")
 
 
 @dataclass

@@ -8,7 +8,7 @@ tags: docker, stop, cleanup
 
 Commands act on **this instance's app stack** by default; the shared infra
 (postgres/redis/minio/tinybird) keeps running so other worktrees aren't
-disrupted. Reach for the shared stack explicitly only when you mean to.
+disrupted and host development stays connected.
 
 ## Stop services
 
@@ -24,7 +24,7 @@ dev docker down --all
 
 **Stop a specific instance:**
 ```bash
-dev docker down -i 1
+dev docker -i 1 down
 ```
 
 ## Cleanup (destructive)
@@ -36,9 +36,9 @@ infra stays running so other worktrees are unaffected:
 dev docker cleanup -f
 ```
 
-**Wipe everything shared** — this destroys postgres data, MinIO objects,
-Tinybird events, and prometheus/grafana state for **every** instance on the
-machine:
+**Wipe shared data and reset this worktree** — this removes this worktree's app
+volumes and the infrastructure volumes shared by host development and every
+worktree:
 ```bash
 dev docker cleanup --all -f
 ```

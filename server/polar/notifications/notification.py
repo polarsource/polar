@@ -4,10 +4,10 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Literal
 
 import pycountry
+from polar_currency import format_currency
 from pydantic import UUID4, BaseModel, Discriminator, computed_field
 
 from polar.config import settings
-from polar.kit.currency import format_currency
 from polar.kit.schemas import Schema
 from polar.models.order import OrderBillingReasonInternal
 from polar.models.subscription import CustomerCancellationReason

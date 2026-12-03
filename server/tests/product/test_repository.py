@@ -1,6 +1,6 @@
 import pytest
+from polar_currency import PresentmentCurrency
 
-from polar.kit.currency import PresentmentCurrency
 from polar.models import Organization
 from polar.models.product_price import ProductPriceSource
 from polar.postgres import AsyncSession

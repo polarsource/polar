@@ -31,12 +31,14 @@ from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_account,
     create_active_subscription,
     create_benefit,
     create_benefit_grant,
     create_customer,
     create_meter,
     create_order,
+    create_organization,
     create_payment_method,
     create_payment_transaction,
     create_product,
@@ -972,6 +974,90 @@ class TestGetExternal:
 
         json = response.json()
         assert json["default_payment_method_id"] == str(payment_method.id)
+
+
+@pytest.mark.anyio
+class TestExternalAcrossOrganizations:
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("method", "path", "json"),
+        [
+            pytest.param("GET", "/v1/customers/external/cus_dup", None, id="get"),
+            pytest.param(
+                "GET", "/v1/customers/external/cus_dup/state", None, id="state"
+            ),
+            pytest.param(
+                "GET",
+                "/v1/customers/external/cus_dup/payment-methods",
+                None,
+                id="payment-methods",
+            ),
+            pytest.param(
+                "PATCH",
+                "/v1/customers/external/cus_dup",
+                {"metadata": {"test": "test"}},
+                id="update",
+            ),
+            pytest.param("DELETE", "/v1/customers/external/cus_dup", None, id="delete"),
+        ],
+    )
+    async def test_ambiguous(
+        self,
+        method: str,
+        path: str,
+        json: dict[str, object] | None,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        user: User,
+    ) -> None:
+        await create_customer(
+            save_fixture,
+            organization=organization,
+            external_id="cus_dup",
+            email="a@example.com",
+        )
+        other_account = await create_account(save_fixture, user)
+        other_organization = await create_organization(save_fixture, other_account)
+        await save_fixture(UserOrganization(user=user, organization=other_organization))
+        await create_customer(
+            save_fixture,
+            organization=other_organization,
+            external_id="cus_dup",
+            email="b@example.com",
+        )
+
+        response = await client.request(method, path, json=json)
+
+        assert response.status_code == 409
+
+    @pytest.mark.auth
+    async def test_same_external_id_in_inaccessible_organization(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        customer = await create_customer(
+            save_fixture,
+            organization=organization,
+            external_id="cus_dup",
+            email="a@example.com",
+        )
+        await create_customer(
+            save_fixture,
+            organization=organization_second,
+            external_id="cus_dup",
+            email="b@example.com",
+        )
+
+        response = await client.get("/v1/customers/external/cus_dup")
+
+        assert response.status_code == 200
+        assert response.json()["id"] == str(customer.id)
 
 
 @pytest.mark.anyio

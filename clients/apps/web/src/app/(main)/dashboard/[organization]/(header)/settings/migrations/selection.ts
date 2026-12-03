@@ -91,3 +91,14 @@ export function selectionPayload(state: SelectionState): SelectionPayload {
   }
   return { recordIds: [...state.toggled] }
 }
+
+// Continue never prepares new subscriptions, so it sends an empty selection,
+// which the server reads as "import nothing". With no subscriptions at all
+// there is nothing to prepare, and sending no selection lets the discounts
+// import, which an empty one would skip. An unknown count is treated as
+// "there may be subscriptions".
+export function continuePayload(
+  subscriptionTotal: number | undefined,
+): SelectionPayload {
+  return subscriptionTotal === 0 ? {} : { recordIds: [] }
+}

@@ -47,8 +47,11 @@ class Catalog(IDSchema, TimestampedSchema):
     published_at: datetime | None = Field(
         description="When the catalog was published. Null for drafts."
     )
-    changes: CatalogChanges | None = Field(
-        description="What changed since the parent catalog. Null for the first one."
+    changes: CatalogChanges = Field(
+        description=(
+            "What changed since the parent catalog. The first one adds everything "
+            "it lists."
+        )
     )
 
 
@@ -58,6 +61,18 @@ class CatalogUpdate(Schema):
         description=(
             "New name of the catalog. A draft's name can be cleared, so it's named "
             "`v{n}` when published. Published catalogs always keep a name."
+        ),
+    )
+
+
+class CatalogPublish(Schema):
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=255,
+        description=(
+            "Name to publish the draft under. Defaults to the draft's name, or "
+            "`v{n}` if it has none."
         ),
     )
 

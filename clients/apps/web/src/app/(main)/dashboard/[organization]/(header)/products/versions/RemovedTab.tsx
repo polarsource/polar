@@ -7,6 +7,7 @@ import { Box } from '@polar-sh/orbit/Box'
 import { ChevronRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { CatalogEntityLink } from './CatalogEntityLink'
 
 type RemovedItem = schemas['RemovedCatalogItem']
 
@@ -47,11 +48,15 @@ const RemovedRow = ({
         alignItems="center"
         width="100%"
       >
-        <Text color={item.customers_count ? undefined : 'muted'} truncate>
-          <Link href={href} onClick={stop}>
-            {item.name}
-          </Link>
-        </Text>
+        <Box minWidth={0}>
+          <CatalogEntityLink
+            organization={organization}
+            resource={item.resource}
+            id={item.last_item_id}
+            name={item.name}
+            muted={!item.customers_count}
+          />
+        </Box>
         <Box display={{ base: 'none', md: 'flex' }} minWidth={0}>
           <Text
             color="muted"

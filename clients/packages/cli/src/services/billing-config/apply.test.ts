@@ -139,6 +139,19 @@ describe('apply', () => {
     expect(await api.requests[0]?.json()).toEqual(named)
   })
 
+  test('leaves the $schema line out of the request', async () => {
+    api.routes[`POST ${applyUrl}`] = Response.json({ changes: [] })
+    const config = JSON.parse(source)
+
+    await run(
+      await write(
+        JSON.stringify({ $schema: 'https://example.com', ...config }),
+      ),
+    )
+
+    expect(await api.requests[0]?.json()).toEqual(config)
+  })
+
   test('maps 422 validation errors onto the file', async () => {
     api.routes[`POST ${applyUrl}`] = Response.json(
       {

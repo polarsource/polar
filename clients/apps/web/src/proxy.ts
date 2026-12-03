@@ -64,6 +64,10 @@ const getOrCreateDistinctId = (
 }
 
 const isForwardedRoute = (request: NextRequest): boolean => {
+  if (request.nextUrl.pathname === '/.well-known/security.txt') {
+    return true
+  }
+
   if (request.nextUrl.pathname.startsWith('/docs/')) {
     return true
   }

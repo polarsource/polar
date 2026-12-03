@@ -3,12 +3,14 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Wallet } from '@polar-sh/orbit/icons'
 import CreditCardBrandIcon from './CreditCardBrandIcon'
+import WalletBrandIcon, { hasWalletBrandIcon } from './WalletBrandIcon'
 
 export interface PaymentMethodCardInfo {
   brand: string | null
   last4: string | null
   exp_month?: number
   exp_year?: number
+  wallet?: string | null
 }
 
 type CardLikeMetadata = Partial<
@@ -33,6 +35,7 @@ export const getPaymentMethodCardInfo = (paymentMethod: {
     last4,
     exp_month: metadata.exp_month,
     exp_year: metadata.exp_year,
+    wallet: metadata.wallet,
   }
 }
 
@@ -69,15 +72,24 @@ export const PaymentMethodDisplay = ({
     const label = card.brand
       ? capitalize(card.brand)
       : getPaymentMethodTypeLabel(type)
+    const walletLabel =
+      card.wallet && !hasWalletBrandIcon(card.wallet)
+        ? ` · ${getPaymentMethodTypeLabel(card.wallet)}`
+        : ''
     return (
       <Box alignItems="center" columnGap="m" flexGrow={1}>
-        <CreditCardBrandIcon
-          width="3.5em"
-          brand={card.brand ?? 'unknown'}
-          className="dark:border-polar-700 rounded-lg border border-gray-200"
-        />
+        <Box alignItems="center" columnGap="xs">
+          {card.wallet && (
+            <WalletBrandIcon wallet={card.wallet} height="2.333em" />
+          )}
+          <CreditCardBrandIcon
+            width="3.5em"
+            brand={card.brand ?? 'unknown'}
+            className="dark:border-polar-700 rounded-lg border border-gray-200"
+          />
+        </Box>
         <Box flexDirection="column">
-          <Text>{`${label}${card.last4 ? ` •••• ${card.last4}` : ''}`}</Text>
+          <Text>{`${label}${card.last4 ? ` •••• ${card.last4}` : ''}${walletLabel}`}</Text>
           {card.exp_month !== undefined && card.exp_year !== undefined && (
             <Text color="muted" variant="caption">
               Expires {card.exp_month}/{card.exp_year}

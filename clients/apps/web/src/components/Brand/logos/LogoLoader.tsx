@@ -1,6 +1,7 @@
 'use client'
 
-import { cubicBezier, m, useReducedMotion, type Transition } from 'motion/react'
+import { cubicBezier, useReducedMotion, type Transition } from 'motion/react'
+import * as m from 'motion/react-m'
 import { useId } from 'react'
 import {
   LOGO_ICON_VIEWBOX,

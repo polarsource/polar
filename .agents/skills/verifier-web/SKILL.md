@@ -100,7 +100,7 @@ having run; check that the backoffice is styled and rebuild if not.)
 
 Login through the browser **requires** the auth-session cookie domain to match
 the host the frontend uses (`localhost`). This is set in
-`dev/docker/docker-compose.dev.yml`:
+`docker/compose.app.yml`:
 
 ```yaml
 POLAR_USER_SESSION_COOKIE_DOMAIN: localhost

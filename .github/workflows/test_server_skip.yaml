@@ -1,7 +1,7 @@
 name: Server (Skip Non-Server PRs)
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
     paths-ignore:
       - "server/**"

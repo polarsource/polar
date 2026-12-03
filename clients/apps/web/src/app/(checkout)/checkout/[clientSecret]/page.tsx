@@ -13,7 +13,16 @@ import {
 } from '@polar-sh/client'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
+import { cache } from 'react'
 import CheckoutPage from './CheckoutPage'
+
+const client = createClient(getServerURL(), undefined, getSSRHeaders())
+
+const getCheckout = cache((clientSecret: string) =>
+  client.GET('/v1/checkouts/client/{client_secret}', {
+    params: { path: { client_secret: clientSecret } },
+  }),
+)
 
 export async function generateMetadata(props: {
   params: Promise<{ clientSecret: string }>
@@ -21,11 +30,7 @@ export async function generateMetadata(props: {
   const params = await props.params
   const { clientSecret } = params
 
-  const client = createClient(getServerURL(), undefined, getSSRHeaders())
-  const { data: checkout } = await client.GET(
-    '/v1/checkouts/client/{client_secret}',
-    { params: { path: { client_secret: clientSecret } } },
-  )
+  const { data: checkout } = await getCheckout(clientSecret)
 
   if (!checkout?.product) {
     return { title: 'Checkout | Polar' }
@@ -53,15 +58,10 @@ export default async function Page(props: {
   const { clientSecret } = params
 
   const embed = _embed === 'true'
-  const client = createClient(getServerURL(), undefined, getSSRHeaders())
 
   let checkout
   try {
-    checkout = await unwrap(
-      client.GET('/v1/checkouts/client/{client_secret}', {
-        params: { path: { client_secret: clientSecret } },
-      }),
-    )
+    checkout = await unwrap(getCheckout(clientSecret))
   } catch (error) {
     if (error instanceof NotFoundResponseError) {
       notFound()

@@ -17,6 +17,7 @@ from polar.v2027_01.literals import (
     DiscountDuration,
     DiscountType,
     DisputeStatus,
+    Environment,
     EventSource,
     FileServiceTypes,
     FilterConjunction,
@@ -28,6 +29,7 @@ from polar.v2027_01.literals import (
     MetricType,
     OrderBillingReason,
     OrderStatus,
+    OrganizationPaymentUnavailableReason,
     OrganizationSocialPlatforms,
     OrganizationStatus,
     PaymentProcessor,
@@ -188,6 +190,8 @@ class AuthorizeResponseOrganization:
             "products:write": "Create or modify products",
             "benefits:read": "Read benefits",
             "benefits:write": "Create or modify benefits",
+            "catalogs:read": "Read catalogs",
+            "catalogs:write": "Publish catalog changes",
             "events:read": "Read events",
             "events:write": "Create events",
             "meters:read": "Read meters",
@@ -271,6 +275,8 @@ class AuthorizeResponseUser:
             "products:write": "Create or modify products",
             "benefits:read": "Read benefits",
             "benefits:write": "Create or modify benefits",
+            "catalogs:read": "Read catalogs",
+            "catalogs:write": "Publish catalog changes",
             "events:read": "Read events",
             "events:write": "Create events",
             "meters:read": "Read meters",
@@ -3404,6 +3410,12 @@ class CheckoutOrganization:
     allow_customer_updates: bool
     """Whether customers can update their subscriptions from the customer portal."""
 
+    payment_ready: bool
+    """Whether the organization can accept payments."""
+
+    payment_unavailable_reason: OrganizationPaymentUnavailableReason | None
+    """Why the organization can't accept payments."""
+
 
 @dataclasses.dataclass(kw_only=True, slots=True)
 class CheckoutProduct:
@@ -3655,6 +3667,8 @@ class CheckoutPublic:
     payment_method_types: list[str]
     """Payment method types to offer in the payment form."""
 
+    ucp: UCP
+
 
 @dataclasses.dataclass(kw_only=True, slots=True)
 class CheckoutPublicConfirmed:
@@ -3834,6 +3848,8 @@ class CheckoutPublicConfirmed:
 
     payment_method_types: list[str]
     """Payment method types to offer in the payment form."""
+
+    ucp: UCP
 
     customer_session_token: str | None
 
@@ -4776,6 +4792,9 @@ class CustomerOrder:
     tax_amount: int
     """Sales tax amount in cents."""
 
+    tax_behavior: TaxBehavior | None
+    """Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated."""
+
     total_amount: int
     """Amount in cents, after discounts and taxes."""
 
@@ -4799,6 +4818,8 @@ class CustomerOrder:
     """The name of the customer that should appear on the invoice. """
 
     billing_address: Address | None
+
+    tax_id: list[typing.Any] | None
 
     invoice_number: str | None
     """The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize."""
@@ -4827,8 +4848,6 @@ class CustomerOrder:
 
     next_payment_attempt_at: str | None = None
     """When the next automatic payment retry is scheduled. `null` if the order is not in dunning or all retries have been exhausted."""
-
-    tax_id: list[typing.Any] | None
 
     product: CustomerOrderProduct | None
 
@@ -7483,6 +7502,13 @@ class ListResourceOrganization:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class ListResourceOrganizationDomain:
+    items: list[OrganizationDomain]
+
+    pagination: Pagination
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class ListResourcePayment:
     items: list[Payment]
 
@@ -8175,13 +8201,6 @@ class MetricsTotals:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
-class MissingBillingDetails:
-    error: typing.Literal["MissingBillingDetails"]
-
-    detail: str
-
-
-@dataclasses.dataclass(kw_only=True, slots=True)
 class MissingInvoiceBillingDetails:
     error: typing.Literal["MissingInvoiceBillingDetails"]
 
@@ -8198,13 +8217,6 @@ class NotOpenCheckout:
 @dataclasses.dataclass(kw_only=True, slots=True)
 class NotPermitted:
     error: typing.Literal["NotPermitted"]
-
-    detail: str
-
-
-@dataclasses.dataclass(kw_only=True, slots=True)
-class NotTrialEndedSubscription:
-    error: typing.Literal["NotTrialEndedSubscription"]
 
     detail: str
 
@@ -8265,6 +8277,9 @@ class Order:
     tax_amount: int
     """Sales tax amount in cents."""
 
+    tax_behavior: TaxBehavior | None
+    """Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated."""
+
     total_amount: int
     """Amount in cents, after discounts and taxes."""
 
@@ -8288,6 +8303,8 @@ class Order:
     """The name of the customer that should appear on the invoice. """
 
     billing_address: Address | None
+
+    tax_id: list[typing.Any] | None
 
     invoice_number: str | None
     """The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize."""
@@ -8940,9 +8957,6 @@ class Organization:
     dispute_settings: OrganizationDisputeSettings
     """Settings related to disputes"""
 
-    embed_hosts: list[str]
-    """Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on."""
-
     country: CountryAlpha2 | None = None
     """Two-letter country code (ISO 3166-1 alpha-2)."""
 
@@ -9062,6 +9076,57 @@ class OrganizationDisputeSettings:
     """`auto_accept_below_amount` is in Polar's settlement currency (USD)."""
 
     auto_accept_below_amount: int | None
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class OrganizationDomain:
+    created_at: str
+    """Creation timestamp of the object."""
+
+    modified_at: str | None
+    """Last modification timestamp of the object."""
+
+    id: str
+    """The ID of the object."""
+
+    domain: str
+    """Domain name."""
+
+    verified_at: str | None
+    """When Polar verified the domain. `null` while pending."""
+
+    verification_record_name: str
+    """Name of the DNS TXT record that proves ownership."""
+
+    verification_record_value: str | None
+    """Value of the DNS TXT record that proves ownership."""
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class OrganizationDomainAlreadyExists:
+    error: typing.Literal["OrganizationDomainAlreadyExists"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class OrganizationDomainVerificationFailed:
+    error: typing.Literal["OrganizationDomainVerificationFailed"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class OrganizationDomainVerifiedElsewhere:
+    error: typing.Literal["OrganizationDomainVerifiedElsewhere"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class OrganizationEmbedHosts:
+    hosts: list[str]
+    """Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on."""
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
@@ -11318,6 +11383,60 @@ class TrialAlreadyRedeemed:
     error: typing.Literal["TrialAlreadyRedeemed"]
 
     detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class UCP:
+    """Universal Commerce Protocol metadata."""
+
+    version: str
+    """Version of the Universal Commerce Protocol."""
+
+    payment_handlers: dict[str, list[UCPPaymentHandler]]
+    """Payment handlers an agent can pay with, keyed by handler name."""
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class UCPCardInstrument:
+    type: typing.Literal["card"] = "card"
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class UCPLinkInstrument:
+    type: typing.Literal["link"] = "link"
+
+    config: UCPStripeBusinessProfile
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class UCPPaymentHandler:
+    """A payment handler, as defined by the Universal Commerce Protocol."""
+
+    id: str
+
+    version: str
+
+    spec: str
+
+    schema: str
+
+    available_instruments: list[UCPCardInstrument | UCPLinkInstrument]
+
+    config: UCPStripePaymentHandlerConfig
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class UCPStripeBusinessProfile:
+    business_profile: str
+    """ID of the Stripe business profile."""
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class UCPStripePaymentHandlerConfig:
+    business_profile: str
+    """ID of the Stripe business profile."""
+
+    environment: Environment
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)

@@ -19,33 +19,38 @@ Send an event whenever a customer does something you want to measure, whether yo
 ```typescript TypeScript
 import { polar } from "./polar";
 
-await polar.events.ingest({
-  events: [
-    {
-      name: "ai_usage",
-      external_customer_id: "user_123",
-      metadata: {
-        model: "gpt-4.1-nano",
-        total_tokens: 77,
-      },
-    },
-  ],
+await polar.track({
+  name: "ai_usage",
+  external_customer_id: "user_123",
+  metadata: {
+    model: "gpt-4.1-nano",
+    total_tokens: 77,
+  },
 });
+
+await polar.flush();
 ```
 
 ```python Python
-polar.events.ingest(
-    events=[
-        {
-            "name": "ai_usage",
-            "external_customer_id": "user_123",
-            "metadata": {
+import asyncio
+import os
+
+from polar.v2026_10 import PolarAsync
+
+
+async def main() -> None:
+    async with PolarAsync(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox") as polar:
+        await polar.track(
+            name="ai_usage",
+            external_customer_id="user_123",
+            metadata={
                 "model": "gpt-4.1-nano",
                 "total_tokens": 77,
             },
-        }
-    ]
-)
+        )
+
+
+asyncio.run(main())
 ```
 
 ```bash cURL
@@ -64,6 +69,8 @@ curl -X POST https://sandbox-api.polar.sh/v1/events/ingest \
   }'
 ```
 </CodeGroup>
+
+`track()` adds the event to the SDK's queue and returns. The SDK sends queued events in batches in the background. `flush()` waits until they're delivered, and in Python leaving the `async with` block does the same. In Python, `track()` is only on the async client, `PolarAsync`. See [Send events](/features/usage-based-billing/event-ingestion) for running the queue in a server or serverless function.
 
 You don't need to create the customer first. Polar accepts the event now, and links it to the customer once one exists with `external_id` set to `user_123`. You'll do that in [step 3](/quickstart/checkout).
 
@@ -181,7 +188,7 @@ Read the meter's usage for `user_123`. It includes the 77 tokens from your event
 
 | Resource | Description |
 | --- | --- |
-| [Send events](/features/usage-based-billing/event-ingestion) | Batching, balance checks, limits and backdated events |
+| [Send events](/features/usage-based-billing/event-ingestion) | The event queue, duplicates, limits and backdated events |
 | [Meters](/features/usage-based-billing/meters) | Filters, aggregations and units |
 | [Cost insights](/features/cost-insights/introduction) | Track what each customer costs you on the same events |
 

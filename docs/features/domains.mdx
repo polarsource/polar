@@ -9,7 +9,7 @@ A **verified domain** is a domain your organization has proven it owns, by addin
 - **Allow [embedded checkout](/features/checkout/embed) on your sites.** Verifying `example.com` adds `example.com` and `*.example.com` to your embed hosts. See [Settings → Embedding](/features/settings#embedding).
 - **Support your [account review](/merchant-of-record/account-reviews).** A verified domain for your website shows the review that you own it.
 
-<Note>Dashboard only. Domains aren't available from the CLI or MCP server. Only Admins and the Owner can manage them.</Note>
+<Note>Only Admins, the Owner and organization access tokens can manage domains.</Note>
 
 ## Verify a domain
 
@@ -22,6 +22,24 @@ A **verified domain** is a domain your organization has proven it owns, by addin
 Once Polar finds the record, the domain shows **Verified on** and the date. If it doesn't find it yet, wait a few minutes for DNS to propagate and click **Verify** again.
 
 You can also verify your website's domain from the website item on [**Finance → Account**](/merchant-of-record/review-checklist#add-your-product-website). Click **Get DNS record**, add the record, then click **Verify**.
+
+### From the API
+
+<Note>
+  Available from API version 2027-01: [List Organization Domains](/api-reference/next/organization_domains/list-organization-domains), [Create Organization Domain](/api-reference/next/organization_domains/create-organization-domain), [Verify Organization Domain](/api-reference/next/organization_domains/verify-organization-domain) and [Delete Organization Domain](/api-reference/next/organization_domains/delete-organization-domain).
+</Note>
+
+Create the domain. The response carries the TXT record in `verification_record_name` and `verification_record_value`. Add it in your DNS provider, then verify the domain. Verify returns `400` while Polar can't find the record: wait for DNS to propagate and call it again.
+
+### From your agent
+
+```text Prompt
+Add example.com as a domain of my Polar organization, tell me the TXT record to add, and verify it once I've added it.
+```
+
+Uses the `organization_domains_create` and `organization_domains_verify` operations of the [Polar MCP server](/integrate/mcp). `organization_domains_list` shows the record again and `organization_domains_delete` removes a domain.
+
+<Note>Not available from the CLI.</Note>
 
 ## Keep the record in place
 

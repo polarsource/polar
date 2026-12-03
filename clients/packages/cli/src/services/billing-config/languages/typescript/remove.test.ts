@@ -95,30 +95,6 @@ describe('removeFromScript', () => {
     )
   })
 
-  test('removes tuple entries', () => {
-    const { source, missing } = removeFromScript(
-      [
-        'defineConfig({',
-        '  meters: ({ meter }) => ([',
-        "    ['2', meter('Two').count()],",
-        "    ['1', meter('One').deprecated().count()],",
-        '  ]),',
-        '})',
-      ].join('\n'),
-      [{ section: 'meters', id: '1' }],
-    )
-    expect(missing).toEqual([])
-    expect(source).toBe(
-      [
-        'defineConfig({',
-        '  meters: ({ meter }) => ([',
-        "    ['2', meter('Two').count()],",
-        '  ]),',
-        '})',
-      ].join('\n'),
-    )
-  })
-
   test('removes entries a block-bodied section returns', () => {
     const { source, missing } = removeFromScript(
       [

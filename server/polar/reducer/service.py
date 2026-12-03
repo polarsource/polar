@@ -308,10 +308,10 @@ class ReducerService:
         *,
         windows: Sequence[UsageWindow],
         cutoff: datetime,
-    ) -> tuple[dict[UUID, MeterUsage], list[UUID]]:
-        """Seals what `bill` would bill and returns it with the ids of its buckets,
-        without marking them as billed: for an order that doesn't exist yet.
-        `mark_as_billed` then bills exactly those buckets, so usage arriving in
+    ) -> tuple[dict[UUID, MeterUsage], dict[UUID, list[UUID]]]:
+        """Seals what `bill` would bill and returns it with the ids of its buckets
+        per meter, without marking them as billed: for an order that doesn't exist
+        yet. `mark_as_billed` then bills exactly those buckets, so usage arriving in
         between is left to the next order."""
         return await self._settle(
             session,
@@ -340,10 +340,10 @@ class ReducerService:
         order_id: UUID | None,
         windows: Sequence[UsageWindow],
         cutoff: datetime,
-    ) -> tuple[dict[UUID, MeterUsage], list[UUID]]:
+    ) -> tuple[dict[UUID, MeterUsage], dict[UUID, list[UUID]]]:
         """Seals the customer's usage in `windows` and its credits since the latest
         reset, and marks them as billed by the order if there is one. Returns the
-        usage per meter and the ids of its buckets."""
+        usage and the ids of its buckets, per meter."""
         meter_ids = sorted(meter_ids)
         reducers = await self._get_reducers(session, meter_ids, ReducerKind.usage)
         observed = await self._bill_windows(
@@ -360,7 +360,7 @@ class ReducerService:
                 order_id=order_id,
                 reason="boundary_unavailable",
             )
-            return {}, []
+            return {}, {}
         observed_usage, bucket_ids = observed
         credit_reducers = await self._get_reducers(
             session, meter_ids, ReducerKind.credit
@@ -384,7 +384,7 @@ class ReducerService:
                 until=cutoff,
             )
             credits[meter_id] = billed[credit_reducer.id]
-            bucket_ids.extend(credit_bucket_ids)
+            bucket_ids[meter_id].extend(credit_bucket_ids)
         usage = {
             meter_id: MeterUsage(
                 function=reducer.aggregation.func,
@@ -475,10 +475,10 @@ class ReducerService:
         windows: Sequence[UsageWindow],
         *,
         order_id: UUID | None,
-    ) -> tuple[list[WindowUsage], list[UUID]] | None:
+    ) -> tuple[list[WindowUsage], defaultdict[UUID, list[UUID]]] | None:
         """Marks the customer's usage in each window as billed by the order, if
-        any, and returns it with the ids of its buckets, or None if a window's
-        start or end is inside a sealed bucket.
+        any, and returns it with the ids of its buckets per meter, or None if a
+        window's start or end is inside a sealed bucket.
         The windows' starts and ends become bucket boundaries first.
         `reducers` are the usage reducers by meter id, one for each window's meter."""
         repository = ReducerBucketRepository.from_session(session)
@@ -507,7 +507,7 @@ class ReducerService:
                     return None
 
         usage: list[WindowUsage] = []
-        bucket_ids: list[UUID] = []
+        bucket_ids: defaultdict[UUID, list[UUID]] = defaultdict(list)
         for window in windows:
             reducer = reducers[window.meter_id]
             with logfire.span(
@@ -540,7 +540,7 @@ class ReducerService:
                     str(finalize_quantity(summary, reducer.aggregation.func)),
                 )
             usage.append(WindowUsage(window, summary))
-            bucket_ids.extend(row[0] for row in billed)
+            bucket_ids[window.meter_id].extend(row[0] for row in billed)
         return usage, bucket_ids
 
     async def sync_meter(self, session: AsyncSession, meter: Meter) -> Reducer:

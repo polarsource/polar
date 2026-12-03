@@ -21,7 +21,16 @@ export const MeterSentence = ({
     aggregation: schemas['Meter']['aggregation']
   }
 }) => {
-  const { verb, property, eventNames, hasMoreConditions } = describeMeter(meter)
+  const { verb, property, eventNames, matchesNoEvents, hasMoreConditions } =
+    describeMeter(meter)
+  if (matchesNoEvents) {
+    return (
+      <Text as="p" color="muted" wrap="pretty">
+        Matches no events: each event has one name, and this filter requires
+        several. Combine the names in a single OR group instead.
+      </Text>
+    )
+  }
   return (
     <Text as="p" color="muted" wrap="pretty">
       {verb}{' '}

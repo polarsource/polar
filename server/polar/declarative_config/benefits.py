@@ -95,8 +95,7 @@ def benefit_update(
     | BenefitCustomUpdate
 ):
     fields = benefit_config.model_dump(
-        include={"description", "visibility"}
-        | ({"metadata"} & benefit_config.model_fields_set)
+        include={"description", "visibility", "metadata"}
     )
     if isinstance(benefit_config, ConfigBenefitCustom):
         return BenefitCustomUpdate(

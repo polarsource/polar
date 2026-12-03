@@ -54,14 +54,14 @@ describe('CheckoutProductDescription', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('opens the full description when Read more is clicked', () => {
+  it('opens the full description when Read more is clicked', async () => {
     renderDescription()
     layOut(400, 96)
 
     fireEvent.click(screen.getByRole('button', { name: 'Read more' }))
 
     expect(
-      screen.getAllByText('Paragraph 12 of the description.').length,
+      (await screen.findAllByText('Paragraph 12 of the description.')).length,
     ).toBeGreaterThan(1)
   })
 })

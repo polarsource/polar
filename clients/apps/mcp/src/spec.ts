@@ -21,6 +21,25 @@ export const operationFor = (method: string, pathname: string) =>
 export const isAllowedOperation = (method: string, pathname: string) =>
   operationFor(method, pathname) !== undefined
 
+const toggleTrailingSlash = (pathname: string) =>
+  pathname.endsWith('/') ? pathname.slice(0, -1) : `${pathname}/`
+
+export const unexposedHint = (method: string, pathname: string) => {
+  const methods = operations
+    .filter((operation) => operation.pattern.test(pathname))
+    .map((operation) => operation.method)
+  if (methods.length > 0) {
+    return `This path only allows ${methods.join(', ')}, so it cannot be done through this server.`
+  }
+  const versioned = pathname.startsWith('/v1/') ? pathname : `/v1${pathname}`
+  const intended = [versioned, toggleTrailingSlash(versioned)].find(
+    (candidate) => operationFor(method, candidate) !== undefined,
+  )
+  return intended
+    ? `Did you mean ${method} ${intended}?`
+    : 'Use the search tool to find it.'
+}
+
 const literalSegmentsAt: Array<Set<string>> = []
 for (const path of publicPaths) {
   path.split('/').forEach((segment, index) => {

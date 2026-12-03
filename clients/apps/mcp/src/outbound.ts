@@ -1,7 +1,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import { Effect } from 'effect'
 import { HttpClient, HttpClientRequest } from 'effect/http'
-import { isAllowedOperation, spec } from './spec'
+import { isAllowedOperation, spec, unexposedHint } from './spec'
 
 const USER_AGENT = 'polar-mcp'
 
@@ -29,7 +29,7 @@ export class PolarApiOutbound extends WorkerEntrypoint<
       return Response.json(
         {
           error: 'NotFound',
-          detail: `${request.method} ${url.pathname} is not an operation exposed by this server. Use the search tool to find it.`,
+          detail: `${request.method} ${url.pathname} is not an operation exposed by this server. ${unexposedHint(request.method, url.pathname)}`,
         },
         { status: 404 },
       )

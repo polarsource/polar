@@ -822,7 +822,9 @@ test('only engine errors from search scripts send their message to PostHog', asy
       error: "Cannot read properties of undefined (reading 'post')",
       errorName: 'TypeError',
     })
-    await search()
+    expect((await search()).result.content[0].text).toContain(
+      'is not exposed by this server',
+    )
     evaluate.mockResolvedValueOnce({
       error: 'x'.repeat(1_500),
       errorName: 'TypeError',

@@ -48,13 +48,34 @@ test('outbound rejects other origins, writes in read-only mode, and unexposed op
       'NotFound',
       'GET /v1/oauth2/userinfo is not an operation exposed by this server. Use the search tool to find it.',
     ],
+    [
+      'https://api.polar.test/v1/products',
+      'GET',
+      404,
+      'NotFound',
+      'GET /v1/products is not an operation exposed by this server. Did you mean GET /v1/products/?',
+    ],
+    [
+      'https://api.polar.test/products/',
+      'GET',
+      404,
+      'NotFound',
+      'GET /products/ is not an operation exposed by this server. Did you mean GET /v1/products/?',
+    ],
   ] as const) {
     const response = await outbound.fetch(new Request(url, { method }))
     expect(response.status).toBe(status)
     expect(await response.json()).toEqual({ error, detail })
   }
-  expect(fetchMock).not.toHaveBeenCalled()
   props.readOnly = false
+  const unexposedWrite = await outbound.fetch(
+    new Request('https://api.polar.test/v1/checkouts/', { method: 'POST' }),
+  )
+  expect(await unexposedWrite.json()).toMatchObject({
+    detail:
+      'POST /v1/checkouts/ is not an operation exposed by this server. This path only allows GET, so it cannot be done through this server.',
+  })
+  expect(fetchMock).not.toHaveBeenCalled()
   fetchMock.mockResolvedValueOnce(new Response('stream', { status: 201 }))
   const response = await outbound.fetch(
     new Request('https://api.polar.test/v1/products/', {

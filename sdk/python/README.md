@@ -170,7 +170,7 @@ async def record_usage() -> None:
     async with PolarAsync("polar_oat_xxx") as polar:
         actor = polar.actor(external_customer_id="customer_123")
         await actor.track(name="api_request", metadata={"tokens": 42})
-        usage = await actor.meter("meter_uuid")
+        usage = await actor.meter(meter_id="meter_uuid")
 ```
 
 Use `polar.track(...)` or `polar.meter(...)` to pass the customer ID on each call.
@@ -191,7 +191,7 @@ across all configured Outpost reducers before reading a meter.
 async with PolarAsync(token, outpost={"redis": "redis://localhost:6379"}) as polar:
     actor = polar.actor(external_customer_id="customer_123")
     await actor.track(name="api_request")
-    usage = await actor.meter("meter_uuid")
+    usage = await actor.meter(meter_id="meter_uuid")
 ```
 
 For durable delivery, pass a `RedisEventQueue` as `event_queue`. Use a different

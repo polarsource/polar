@@ -1,5 +1,7 @@
 import typing
 
+from polar.actor import ActorBase, validate_actor
+from polar.metering.meter import CustomerMeter
 from polar.base import OutpostOptions, PolarAsyncBase, PolarSyncBase, RequestTimeout, _DefaultEventQueue, resolve_base_url
 from polar.metering.queue import EventQueue, OnAck, OnRejected
 
@@ -35,6 +37,25 @@ class Polar(PolarSyncBase):
 {% endfor %}
 
 
+class Actor(ActorBase):
+{% if meter_selectors | length > 1 %}
+{% for name, type in meter_selectors.items() %}
+    @typing.overload
+    async def meter(self, *, {{ name }}: {{ type | type_annotation }}) -> CustomerMeter | None: ...
+{% endfor %}
+
+    async def meter(self, **selectors: str) -> CustomerMeter | None:
+        return await self._meter(**selectors)
+{% elif meter_selectors %}
+{% for name, type in meter_selectors.items() %}
+    async def meter(self, *, {{ name }}: {{ type | type_annotation }}) -> CustomerMeter | None:
+        return await self._meter({{ name }}={{ name }})
+{% endfor %}
+{% else %}
+    pass
+{% endif %}
+
+
 class PolarAsync(PolarAsyncBase):
     version: str = "{{ api.version }}"
 
@@ -61,4 +82,60 @@ class PolarAsync(PolarAsyncBase):
         self.{{ service.name | service_name }} = {{ service.name }}Async(self._client)
 {% endfor %}
 
-__all__ = ["Environment", "Polar", "PolarAsync"]
+    @typing.overload
+    def actor(
+        self, *, customer_id: str, member_id: str | None = None
+    ) -> Actor: ...
+
+    @typing.overload
+    def actor(
+        self, *, external_customer_id: str, external_member_id: str | None = None
+    ) -> Actor: ...
+
+    def actor(
+        self,
+        *,
+        customer_id: str | None = None,
+        member_id: str | None = None,
+        external_customer_id: str | None = None,
+        external_member_id: str | None = None,
+    ) -> Actor:
+        """Create customer-bound helper.
+
+        Args:
+            customer_id: Polar customer ID; mutually exclusive with external_customer_id.
+            member_id: Polar member ID, paired with customer_id.
+            external_customer_id: Customer ID in your application.
+            external_member_id: Member ID paired with external_customer_id.
+
+        Returns:
+            A helper that attaches this identity to events and reads customer meters.
+
+        Raises:
+            ValueError: Customer or member identifiers are inconsistent.
+        """
+        validate_actor(
+            customer_id, member_id, external_customer_id, external_member_id
+        )
+        return Actor(
+            self,
+            customer_id=customer_id,
+            member_id=member_id,
+            external_customer_id=external_customer_id,
+            external_member_id=external_member_id,
+        )
+
+{% if meter_selectors and customer_selectors %}
+{% for meter, meter_type in meter_selectors.items() %}
+{% for customer, customer_type in customer_selectors.items() %}
+    @typing.overload
+    async def meter(self, *, {{ meter }}: {{ meter_type | type_annotation }}, {{ customer }}: {{ customer_type | type_annotation }}) -> CustomerMeter | None: ...
+{% endfor %}
+{% endfor %}
+
+    async def meter(self, **selectors: str) -> CustomerMeter | None:
+        """Read a customer meter from Outpost or the Polar API."""
+        return await self._meter(**selectors)
+{% endif %}
+
+__all__ = ["Actor", "Environment", "Polar", "PolarAsync"]

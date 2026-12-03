@@ -1397,11 +1397,11 @@ it("uses the API when a rejected event invalidates a legacy bucket extremum", as
     await helper.track(refused);
     ingestRefused = new Set(["refused"]);
     await helper.flush();
-    await expect(helper.meter(meter.meter_id, customer)).resolves.toEqual(apiResult);
+    await expect(helper.meter(meter)).resolves.toEqual(apiResult);
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/v1/customer-meters/"), expect.anything());
     const cutoff = bucket + BUCKET_SIZE;
     await applySnapshot("external:alice:tokens", cutoff, cutoff + 1, 1, 3, 3, 3);
-    expect((await helper.meter(meter.meter_id, customer))?.consumed_units).toBe(3);
+    expect((await helper.meter(meter))?.consumed_units).toBe(3);
   } finally {
     await helper.close();
   }
@@ -1465,7 +1465,7 @@ it("settles the events Polar received and reports them", async () => {
     await helper.flush();
     expect(ingestRequests).toEqual([events]);
     expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
-    expect((await helper.meter(meter.meter_id, customer))?.consumed_units).toBe(20);
+    expect((await helper.meter(meter))?.consumed_units).toBe(20);
   } finally {
     await helper.close();
   }

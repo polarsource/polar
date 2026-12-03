@@ -1,0 +1,34 @@
+server/polar/backoffice/subscriptions/endpoints.py
+  h_6aa6f5c50f181e 193-199
+server/polar/billing_entry/service.py
+  h_6aa6f5c50f181e 116
+server/polar/billing_interval/service.py
+  h_6aa6f5c50f181e 16,161
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 10-20,962-1002
+server/polar/reducer/bucket_repository.py
+  h_6aa6f5c50f181e 14,297-331,333-345,347-389,391-410,516-664,681-682,938-959,978,985-1146,1557-1566,1574,1586-1627,1634-1635,1665-1667,1669,1676-1680,1691
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 207,449-482,562-564,877-878,888-889,909-918,940-945,948-962,973-980,983-1012,1017,1031,1050,1052,1056-1057,1061-1062,1066,1069-1099,1114-1134,1148,1164-1167,1449,1644-1648,1894-1909,1912-1914,1917,1924-1933,1939-1940,1957-1959
+server/polar/reducer/types.py
+  h_6aa6f5c50f181e 25
+server/tests/backoffice/subscriptions/test_endpoints.py
+  h_6aa6f5c50f181e 12,14,32,34,176-252
+server/tests/billing_interval/test_service_usage_windows.py
+  h_6aa6f5c50f181e 20,299-354,359
+server/tests/reducer/test_bucket_repository.py
+  h_6aa6f5c50f181e 208-256
+server/tests/reducer/test_service.py
+  h_6aa6f5c50f181e 47,2313-2512,2853,2859-2866,2872-2904,2912,2915,2917,2924-2927,2933,2938-2951,2957-2958,2963-2985,2993-3065,3275-3344,3597,3603,3606-3619,3633
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7565d141fa42a5367892e57417c306491a95675a",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

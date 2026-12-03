@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { METER_KEYS, METERS, type MeterKey } from '../../lib/meters'
-import { meterQuantities } from '../../lib/polar'
+import { meterQuantities, recentMeterEvents } from '../../lib/polar'
 import { load } from '../../lib/store'
 import { Shell } from '../shell'
 
@@ -30,6 +30,32 @@ const tick = (timestamp: string, range: Range) =>
         ? { month: 'short' }
         : { month: 'short', day: '2-digit' }),
   })
+
+const curl = (event: {
+  name: string
+  external_customer_id: string | null
+  timestamp: string
+  metadata: object
+}) => {
+  const body = {
+    events: [
+      {
+        name: event.name,
+        external_customer_id: event.external_customer_id,
+        timestamp: event.timestamp,
+        ...(Object.keys(event.metadata).length
+          ? { metadata: event.metadata }
+          : {}),
+      },
+    ],
+  }
+  return [
+    `curl -X POST ${process.env.POLAR_BASE_URL ?? 'http://127.0.0.1:8000'}/v1/events/ingest \\`,
+    `  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \\`,
+    `  -H "Content-Type: application/json" \\`,
+    `  -d '${JSON.stringify(body, null, 2)}'`,
+  ].join('\n')
+}
 
 const describe = (key: MeterKey) => {
   const { aggregation, event } = METERS[key]
@@ -95,7 +121,7 @@ async function MeterUsage({
   const start = new Date(end.getTime() - ms)
   const { schedules } = await load()
 
-  const [current, previous, customers] = await Promise.all([
+  const [current, previous, customers, events] = await Promise.all([
     meterQuantities(meter, start, end, interval),
     meterQuantities(meter, new Date(start.getTime() - ms), start, interval),
     Promise.all(
@@ -112,7 +138,12 @@ async function MeterUsage({
         ).total,
       })),
     ),
+    recentMeterEvents(meter),
   ])
+  const clientName = (externalId: string | null) =>
+    schedules.find((s) => s.externalCustomerId === externalId)?.clientName ??
+    externalId ??
+    '—'
 
   const { unit } = METERS[meter]
   const peak = Math.max(...current.quantities.map((q) => q.quantity), 0)
@@ -213,6 +244,43 @@ async function MeterUsage({
           </table>
         ) : (
           <p className="muted small empty">No customers yet.</p>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <h2>Recent events</h2>
+        </div>
+        {events.length > 0 ? (
+          <ul className="events">
+            {events.map((event) => (
+              <li key={event.id}>
+                <details className="event">
+                  <summary>
+                    <span>
+                      {new Date(event.timestamp).toLocaleString('en-US', {
+                        timeZone: 'UTC',
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </span>
+                    <code>{event.name}</code>
+                    <span>{clientName(event.external_customer_id)}</span>
+                    <span className="muted">
+                      {Object.entries(event.metadata)
+                        .map(([k, v]) => `${k}: ${v}`)
+                        .join(', ') || '—'}
+                    </span>
+                  </summary>
+                  <pre>{curl(event)}</pre>
+                </details>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted small empty">
+            No events yet. Events this meter counts show up as they arrive.
+          </p>
         )}
       </div>
     </section>

@@ -676,3 +676,61 @@ button[aria-busy='true'] {
   justify-content: space-between;
   margin-top: -8px;
 }
+
+.events {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.event {
+  border-top: 1px solid var(--border);
+}
+
+.event summary {
+  display: grid;
+  grid-template-columns: 12px 160px 100px 140px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  cursor: pointer;
+  white-space: nowrap;
+  list-style: none;
+}
+
+.event summary::-webkit-details-marker {
+  display: none;
+}
+
+.event summary::before {
+  content: '›';
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  transition: transform 0.15s;
+}
+
+.event[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.event summary > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.event pre {
+  margin: 0 0 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  overflow-x: auto;
+  font:
+    12px/1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}

@@ -23,7 +23,7 @@ export async function Shell({
     : null
   if (!organization) return <Setup />
 
-  const { schedules, apiLog } = await load()
+  const { schedules, invoices, apiLog } = await load()
 
   return (
     <>
@@ -47,7 +47,8 @@ export async function Shell({
                 >
                   <span>{schedule.clientName}</span>
                   <span className="muted small">
-                    Next invoice {formatDate(currentPeriod(schedule).end)}
+                    Next invoice{' '}
+                    {formatDate(currentPeriod(schedule, invoices).end)}
                   </span>
                 </Link>
               ))}

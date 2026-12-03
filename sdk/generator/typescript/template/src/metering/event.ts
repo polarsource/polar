@@ -1,6 +1,7 @@
 import { PolarClientError, PolarNetworkError, PolarServerError, type ClientBase } from "../base";
 import { IngestRejectedError, IngestRetryableError, retryAfterMs } from "./errors";
 import type { Ingest } from "./queue/index";
+import type { EventName, RegisteredResources, Resources } from "../resources";
 
 export interface CostMetadataInput {
   amount: number | string;
@@ -44,6 +45,32 @@ export interface EventExternalCustomerInput extends ContextualEventInput {
 }
 
 export type EventInput = EventCustomerInput | EventExternalCustomerInput;
+
+type EventMetadataField<Metadata> = [Metadata] extends [undefined]
+  ? { metadata?: undefined }
+  : undefined extends Metadata
+    ? { metadata?: Metadata }
+    : Record<never, never> extends Metadata
+      ? { metadata?: Metadata }
+      : { metadata: Metadata };
+
+/**
+ * An event the billing config declares: its name with the metadata it accepts.
+ * Without a config, any name with any metadata.
+ */
+export type TrackedEvent<R extends Resources = RegisteredResources> = {
+  [Name in EventName<R>]: Omit<ContextualEventInput, "name" | "metadata"> & {
+    name: Name;
+  } & EventMetadataField<R["events"][Name]>;
+}[EventName<R>];
+
+type EventIdentity<Input> = Input extends unknown
+  ? Omit<Input, keyof ContextualEventInput>
+  : never;
+
+/** A tracked event with exactly one customer identity. */
+export type TrackedEventInput<R extends Resources = RegisteredResources> = TrackedEvent<R> &
+  EventIdentity<EventInput>;
 
 // The indexes of the events Polar's validation refuses, when each of its errors names one.
 const refusedIndexes = (error: PolarClientError, batchSize: number): Set<number> | undefined => {

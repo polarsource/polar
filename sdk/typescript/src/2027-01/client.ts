@@ -1,4 +1,16 @@
-import type { Actor as MeteringActor } from "../metering/actor";
+import type {
+  ActorInput,
+  Actor as MeteringActor,
+  EventActor as MeteringEventActor,
+} from "../metering/actor";
+import type { CustomerMeter } from "../metering/meter";
+import type {
+  MeterKey,
+  ConfigLike,
+  RegisteredResources,
+  ResolveResources,
+  Resources,
+} from "../resources";
 
 import { ClientBase, ClientOptions, resolveBaseUrl } from "../base";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
@@ -37,23 +49,35 @@ const SERVERS: Record<Environment, string> = {
   sandbox: "https://sandbox-api.polar.sh",
 };
 
-type MeterSelector =
+type MeterSelector<R extends Resources> =
   | { meter_id: string; external_meter_id?: never }
-  | { external_meter_id: string; meter_id?: never };
+  | { external_meter_id: MeterKey<R>; meter_id?: never };
 
-type CustomerSelector =
+type CustomerSelector<R extends Resources> =
   | { customer_id: string; external_customer_id?: never }
   | { external_customer_id: string; customer_id?: never };
 
-export type Actor = MeteringActor<MeterSelector>;
+export type Actor<R extends Resources = RegisteredResources> = MeteringActor<R, MeterSelector<R>>;
+export type EventActor<R extends Resources = RegisteredResources> = MeteringEventActor<
+  R,
+  MeterSelector<R>
+>;
 
-export interface PolarOptions
+export interface PolarCoreOptions
   extends Omit<ClientOptions, "baseUrl" | "version">, PolarEventOptions {
   environment?: Environment;
   baseUrl?: string;
 }
 
-export function createPolarCore(options: PolarOptions) {
+export interface PolarOptions<C extends ConfigLike = ConfigLike> extends PolarCoreOptions {
+  /**
+   * Billing config, such as the default export of `polar.config.ts`. Types the client with its
+   * products, meters, benefits, and events, and validates events against it before sending them.
+   */
+  config?: C;
+}
+
+export function createPolarCore(options: PolarCoreOptions) {
   return new ClientBase({
     ...options,
     baseUrl: resolveBaseUrl(SERVERS, options.environment ?? "production", options.baseUrl),
@@ -63,31 +87,85 @@ export function createPolarCore(options: PolarOptions) {
 
 export type PolarCore = ReturnType<typeof createPolarCore>;
 
-export function createPolar(options: PolarOptions) {
-  const client = createPolarCore(options);
-  const events = new PolarEventClient<MeterSelector>(client, options);
+export type Polar<R extends Resources = RegisteredResources> = {
+  events: ReturnType<typeof createEventsService>;
+  customerPortal: ReturnType<typeof createCustomerPortalService<R>>;
+  customers: ReturnType<typeof createCustomersService>;
+  checkouts: ReturnType<typeof createCheckoutsService<R>>;
+  subscriptions: ReturnType<typeof createSubscriptionsService<R>>;
+  products: ReturnType<typeof createProductsService<R>>;
+  licenseKeys: ReturnType<typeof createLicenseKeysService<R>>;
+  orders: ReturnType<typeof createOrdersService<R>>;
+  organizations: ReturnType<typeof createOrganizationsService>;
+  customerMeters: ReturnType<typeof createCustomerMetersService<R>>;
+  metrics: ReturnType<typeof createMetricsService<R>>;
+  discounts: ReturnType<typeof createDiscountsService>;
+  oauth2: ReturnType<typeof createOauth2Service>;
+  meters: ReturnType<typeof createMetersService<R>>;
+  benefits: ReturnType<typeof createBenefitsService<R>>;
+  payments: ReturnType<typeof createPaymentsService>;
+  disputes: ReturnType<typeof createDisputesService>;
+  refunds: ReturnType<typeof createRefundsService>;
+  webhooks: ReturnType<typeof createWebhooksService>;
+  benefitGrants: ReturnType<typeof createBenefitGrantsService<R>>;
+  checkoutLinks: ReturnType<typeof createCheckoutLinksService>;
+  customerSessions: ReturnType<typeof createCustomerSessionsService>;
+  files: ReturnType<typeof createFilesService>;
+  customerSeats: ReturnType<typeof createCustomerSeatsService>;
+  organizationDomains: ReturnType<typeof createOrganizationDomainsService>;
+  customFields: ReturnType<typeof createCustomFieldsService>;
+  eventTypes: ReturnType<typeof createEventTypesService>;
+  /** Bind a customer, and optionally one of its members, to track events, check benefits, and read or credit meters. */
+  actor(input: ActorInput): Actor<R>;
+  track: PolarEventClient<R>["track"];
+  ingest: PolarEventClient<R>["ingest"];
+  meter(input: CustomerSelector<R> & MeterSelector<R>): Promise<CustomerMeter | null>;
+  flush: PolarEventClient<R>["flush"];
+  close: PolarEventClient<R>["close"];
+};
 
-  const services = {
+/**
+ * Create a Polar client.
+ *
+ * Pass `config` to type the client with a billing config and validate events against it, or
+ * `createPolar<typeof config>(options)` to type it without importing the config at runtime.
+ * Without either, the client uses the resources registered on `Register`, or plain strings.
+ */
+export function createPolar<const C extends ConfigLike = never>(
+  options: PolarOptions<C>,
+): Polar<ResolveResources<C>> {
+  const { config, ...coreOptions } = options;
+  return buildPolar<ResolveResources<C>>(coreOptions, config);
+}
+
+function buildPolar<R extends Resources>(options: PolarCoreOptions, config?: ConfigLike): Polar<R> {
+  const client = createPolarCore(options);
+  const events = new PolarEventClient<R, MeterSelector<R>>(client, options, {
+    apiVersion: "2027-01",
+    config,
+  });
+
+  return {
     events: createEventsService(client),
-    customerPortal: createCustomerPortalService(client),
+    customerPortal: createCustomerPortalService<R>(client),
     customers: createCustomersService(client),
-    checkouts: createCheckoutsService(client),
-    subscriptions: createSubscriptionsService(client),
-    products: createProductsService(client),
-    licenseKeys: createLicenseKeysService(client),
-    orders: createOrdersService(client),
+    checkouts: createCheckoutsService<R>(client),
+    subscriptions: createSubscriptionsService<R>(client),
+    products: createProductsService<R>(client),
+    licenseKeys: createLicenseKeysService<R>(client),
+    orders: createOrdersService<R>(client),
     organizations: createOrganizationsService(client),
-    customerMeters: createCustomerMetersService(client),
-    metrics: createMetricsService(client),
+    customerMeters: createCustomerMetersService<R>(client),
+    metrics: createMetricsService<R>(client),
     discounts: createDiscountsService(client),
     oauth2: createOauth2Service(client),
-    meters: createMetersService(client),
-    benefits: createBenefitsService(client),
+    meters: createMetersService<R>(client),
+    benefits: createBenefitsService<R>(client),
     payments: createPaymentsService(client),
     disputes: createDisputesService(client),
     refunds: createRefundsService(client),
     webhooks: createWebhooksService(client),
-    benefitGrants: createBenefitGrantsService(client),
+    benefitGrants: createBenefitGrantsService<R>(client),
     checkoutLinks: createCheckoutLinksService(client),
     customerSessions: createCustomerSessionsService(client),
     files: createFilesService(client),
@@ -95,16 +173,11 @@ export function createPolar(options: PolarOptions) {
     organizationDomains: createOrganizationDomainsService(client),
     customFields: createCustomFieldsService(client),
     eventTypes: createEventTypesService(client),
-  };
-
-  return {
-    ...services,
     actor: events.actor.bind(events),
     track: events.track.bind(events),
-    meter: (input: CustomerSelector & MeterSelector) => events.meter(input),
+    ingest: events.ingest.bind(events),
+    meter: (input) => events.meter(input),
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };
 }
-
-export type Polar = ReturnType<typeof createPolar>;

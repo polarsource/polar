@@ -291,6 +291,7 @@ const InitFile = {
       status: Schema.Literals(['installed', 'failed', 'skipped']),
     }),
   ),
+  types: Schema.optionalKey(Schema.String),
 }
 
 export const InitResult = Schema.Struct({

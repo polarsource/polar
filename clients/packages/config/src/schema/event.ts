@@ -98,6 +98,10 @@ const noMetadata: StandardSchemaV1 = {
   '~standard': { version: 1, vendor: 'polar', validate: () => ({ value: {} }) },
 }
 
+export const describesMetadataKey: unique symbol = Symbol.for(
+  '~@polar-sh/config/DescribesMetadata',
+)
+
 export class EventDefinition<
   Input = Record<never, never>,
   Output = Record<never, never>,
@@ -135,6 +139,11 @@ export class EventDefinition<
         ? this.extensions
         : [...this.extensions, extension],
     })
+  }
+
+  /** False for an event declared without a schema, which carries no metadata. */
+  get [describesMetadataKey](): boolean {
+    return this.schema !== noMetadata || this.extensions.length > 0
   }
 
   get '~standard'(): StandardSchemaV1.Props<Input, Output> {

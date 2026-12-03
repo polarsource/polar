@@ -13,6 +13,7 @@ import type { CatalogOptions } from '@/services/billing-config/api'
 import { apply } from '@/services/billing-config/apply'
 import { disable } from '@/services/billing-config/disable'
 import {
+  type Counted,
   type Generated,
   type GenerateOptions,
   write,
@@ -106,9 +107,9 @@ export class BillingConfig extends Context.Service<
       approve: ApproveReset<E, R>,
     ) => Effect.Effect<ResetResult, AuthError | BillingConfigError | E, R>
     generate: (
-      config: LoadedConfig,
+      file: string | undefined,
       options: GenerateOptions,
-    ) => Effect.Effect<Generated, BillingConfigError>
+    ) => Effect.Effect<Generated | Counted, BillingConfigError>
   }
 >()('BillingConfig') {}
 
@@ -132,7 +133,7 @@ const make = Effect.gen(function* () {
     publish: publish(clients),
     disable: disable(clients),
     reset: reset(fs, clients),
-    generate: write(fs),
+    generate: write(fs, load),
   })
 })
 

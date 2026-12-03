@@ -1,5 +1,6 @@
 import { createPolar, errors } from '@polar-sh/sdk/2027-01'
 import { log } from './log'
+import config from './polar.config'
 
 const accessToken = process.env.POLAR_ACCESS_TOKEN
 
@@ -9,50 +10,10 @@ if (!accessToken) {
 
 export const polar = createPolar({
   accessToken,
+  config,
   environment: 'sandbox',
   // baseUrl: 'http://127.0.0.1:8000',
 })
-
-// Latest tool_call ingested per customer. The server meters events
-// asynchronously, so a customer meter modified before it isn't up to date yet.
-const latestIngestedAt = new Map<string, Date>()
-
-const markIngested = (externalId: string, timestamp: Date) => {
-  const current = latestIngestedAt.get(externalId)
-  if (current === undefined || timestamp > current) {
-    latestIngestedAt.set(externalId, timestamp)
-  }
-}
-
-export const getBalance = async (externalId: string) => {
-  const { items } = await polar.customerMeters.list({
-    external_customer_id: externalId,
-    external_meter_id: 'tool_call',
-    limit: 1,
-  })
-  const customerMeter = items[0]
-
-  const ingestedAt = latestIngestedAt.get(externalId)
-  const updatedAt = customerMeter
-    ? new Date(customerMeter.modified_at ?? customerMeter.created_at)
-    : undefined
-  const pristine =
-    ingestedAt === undefined ||
-    (updatedAt !== undefined && updatedAt >= ingestedAt)
-  if (pristine) latestIngestedAt.delete(externalId)
-
-  return { balance: customerMeter?.balance ?? 0, pristine }
-}
-
-const hasBenefit = async (externalId: string, externalBenefitId: string) => {
-  const { items } = await polar.benefitGrants.list({
-    external_customer_id: externalId,
-    external_benefit_id: externalBenefitId,
-    is_granted: true,
-    limit: 1,
-  })
-  return items.length > 0
-}
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -154,7 +115,10 @@ export const isPro = async (externalId: string) => {
   if (!(await findActiveSubscription(externalId, 'pro'))) return false
 
   // Benefits are granted asynchronously after the subscription becomes active
-  return hasBenefit(externalId, 'custom_servers')
+  const { granted } = await polar
+    .actor({ external_customer_id: externalId })
+    .access('custom_servers')
+  return granted
 }
 
 export const ensureFreePlan = async (email: string, externalId: string) => {
@@ -177,9 +141,10 @@ export const ensureFreePlan = async (email: string, externalId: string) => {
   })
 
   // Credits are granted asynchronously after the subscription is created
+  const customer = polar.actor({ external_customer_id: externalId })
   const span = log.start('Waiting for free credits')
   const start = performance.now()
-  while ((await getBalance(externalId)).balance === 0) {
+  while ((await customer.balance('tool_call')).balance === 0) {
     if (performance.now() - start > 10000) break
     await wait(500)
   }
@@ -200,7 +165,8 @@ export const purchaseTopUp = async (externalId: string, topUp: TopUp) => {
     throw new Error(`The ${topUp} product is not deployed in this environment.`)
   }
 
-  const { balance } = await getBalance(externalId)
+  const actor = polar.actor({ external_customer_id: externalId })
+  const { balance } = await actor.balance('tool_call')
   const customer = await polar.customers.getExternal(externalId)
 
   log('Charging top-up off-session', topUp)
@@ -228,7 +194,7 @@ export const purchaseTopUp = async (externalId: string, topUp: TopUp) => {
   const span = log.start('Waiting for top-up credits')
   const start = performance.now()
   const target = balance + creditedUnits(topUpProduct)
-  while ((await getBalance(externalId)).balance < target) {
+  while ((await actor.balance('tool_call')).balance < target) {
     if (performance.now() - start > 10000) break
     await wait(500)
   }
@@ -245,13 +211,9 @@ export const grantSurveyCredits = async (
 ) => {
   log(`Survey answer: ${answer}`)
 
-  const event = await polar.customerMeters.credits({
-    external_customer_id: externalId,
-    external_meter_id: 'tool_call',
-    units: SURVEY_CREDITS,
-    rollover: false,
-  })
-  markIngested(externalId, new Date(event.timestamp))
+  await polar
+    .actor({ external_customer_id: externalId })
+    .grant('tool_call', SURVEY_CREDITS)
 }
 
 export const callTool = async (
@@ -259,11 +221,12 @@ export const callTool = async (
   server: 'builtin' | 'custom',
   count: number,
 ) => {
+  const customer = polar.actor({ external_customer_id: externalId })
   let granted: boolean | undefined
 
   if (server === 'custom') {
     const benefitsSpan = log.start('Checking benefits')
-    granted = await hasBenefit(externalId, 'custom_servers')
+    ;({ granted } = await customer.access('custom_servers'))
     benefitsSpan.end()
 
     if (!granted) {
@@ -272,8 +235,8 @@ export const callTool = async (
     }
   }
 
-  // Doesn't wait for a pristine balance, so it may not reflect the latest calls yet
-  const { balance } = await getBalance(externalId)
+  // The balance may not reflect the latest calls yet
+  const { balance } = await customer.balance('tool_call')
 
   if (server === 'builtin' && balance < count) {
     log('Not enough balance, cannot do the thing')
@@ -281,12 +244,9 @@ export const callTool = async (
   }
 
   const ingestSpan = log.start(`Ingesting ${count} tool_call`)
-  const timestamp = new Date()
-  const { inserted } = await polar.events.ingest({
-    events: Array.from({ length: count }, () => ({
-      external_customer_id: externalId,
-      name: 'tool_call',
-      timestamp: timestamp.toISOString(),
+  await customer.ingest(
+    Array.from({ length: count }, () => ({
+      name: 'tool_call' as const,
       metadata: {
         tool: 'search',
         server,
@@ -294,8 +254,7 @@ export const callTool = async (
         duration_ms: 420,
       },
     })),
-  })
-  if (inserted > 0) markIngested(externalId, timestamp)
+  )
   ingestSpan.end()
 
   return { paywall: false, balance, granted }

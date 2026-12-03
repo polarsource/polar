@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { MeterKey, RegisteredResources, Resources } from "../../resources";
 import type {
   CustomerMeter,
   CustomerMeterCreditsExternalIDCreate,
@@ -16,7 +17,9 @@ import {
   ResourceNotFound,
 } from "../errors";
 
-export const listCustomerMeters = (client: ClientBase) => {
+export const listCustomerMeters = <R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) => {
   /**
    * List customer meters.
    *
@@ -36,7 +39,7 @@ export const listCustomerMeters = (client: ClientBase) => {
       customer_id?: string | string[] | null;
       external_customer_id?: string | string[] | null;
       meter_id?: string | string[] | null;
-      external_meter_id?: string | string[] | null;
+      external_meter_id?: MeterKey<R> | MeterKey<R>[] | null;
       page?: number;
       limit?: number;
       sorting?: CustomerMeterSortProperty[] | null;
@@ -80,14 +83,16 @@ export const listCustomerMeters = (client: ClientBase) => {
  * @throws {PolarServerError} When the server returns a 5xx error
  * @throws {HTTPValidationError} Validation Error
  */
-export const iterListCustomerMeters = (client: ClientBase) => {
+export const iterListCustomerMeters = <R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) => {
   return async function* (
     query?: {
       organization_id?: string | string[] | null;
       customer_id?: string | string[] | null;
       external_customer_id?: string | string[] | null;
       meter_id?: string | string[] | null;
-      external_meter_id?: string | string[] | null;
+      external_meter_id?: MeterKey<R> | MeterKey<R>[] | null;
       page?: number;
       limit?: number;
       sorting?: CustomerMeterSortProperty[] | null;
@@ -100,7 +105,10 @@ export const iterListCustomerMeters = (client: ClientBase) => {
     limit = query?.limit;
 
     while (true) {
-      const response = await listCustomerMeters(client)({ ...query, page, limit }, requestOptions);
+      const response = await listCustomerMeters<R>(client)(
+        { ...query, page, limit },
+        requestOptions,
+      );
       for (const item of response.items) {
         yield item;
       }
@@ -145,7 +153,9 @@ export const getCustomerMeters = (client: ClientBase) => {
     });
   };
 };
-export const creditsCustomerMeters = (client: ClientBase) => {
+export const creditsCustomerMeters = <R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) => {
   /**
    * Manually grant credits on a customer meter.
    *
@@ -166,7 +176,7 @@ export const creditsCustomerMeters = (client: ClientBase) => {
    * @throws {HTTPValidationError} Validation Error
    */
   return async (
-    body: CustomerMeterCreditsIDCreate | CustomerMeterCreditsExternalIDCreate,
+    body: CustomerMeterCreditsIDCreate | CustomerMeterCreditsExternalIDCreate<R>,
     requestOptions?: RequestOptions,
   ): Promise<MeterCreditEvent> => {
     const pathParams = {};
@@ -229,14 +239,18 @@ export const reverseCreditCustomerMeters = (client: ClientBase) => {
   };
 };
 
-export function createCustomerMetersService(client: ClientBase) {
+export function createCustomerMetersService<R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) {
   return {
-    list: listCustomerMeters(client),
+    list: listCustomerMeters<R>(client),
     get: getCustomerMeters(client),
-    credits: creditsCustomerMeters(client),
+    credits: creditsCustomerMeters<R>(client),
     reverseCredit: reverseCreditCustomerMeters(client),
-    iterList: iterListCustomerMeters(client),
+    iterList: iterListCustomerMeters<R>(client),
   };
 }
 
-export type CustomerMeters = ReturnType<typeof createCustomerMetersService>;
+export type CustomerMeters<R extends Resources = RegisteredResources> = ReturnType<
+  typeof createCustomerMetersService<R>
+>;

@@ -223,6 +223,7 @@ export const init = Command.make('init', {
               skipped: prepared.skipped,
               already_enabled: prepared.already_enabled,
               ...(install ? { install } : {}),
+              ...(prepared.types ? { types: prepared.types } : {}),
               ...(active ? {} : { org: organization.id }),
               ...(caller ? { caller } : {}),
               ...(agents ? { agents } : {}),

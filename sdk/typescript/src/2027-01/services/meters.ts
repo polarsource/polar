@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { MeterKey, RegisteredResources, Resources } from "../../resources";
 import type {
   AggregationFunction,
   CatalogStatus,
@@ -15,7 +16,7 @@ import type {
 
 import { AmbiguousExternalMeterID, HTTPValidationError, ResourceNotFound } from "../errors";
 
-export const listMeters = (client: ClientBase) => {
+export const listMeters = <R extends Resources = RegisteredResources>(client: ClientBase) => {
   /**
    * List meters.
    *
@@ -32,7 +33,7 @@ export const listMeters = (client: ClientBase) => {
   return async (
     query?: {
       organization_id?: string | string[] | null;
-      external_id?: string | string[] | null;
+      external_id?: MeterKey<R> | MeterKey<R>[] | null;
       catalog_id?: string | string[] | null;
       catalog_status?: CatalogStatus | CatalogStatus[] | null;
       query?: string | null;
@@ -77,11 +78,11 @@ export const listMeters = (client: ClientBase) => {
  * @throws {PolarServerError} When the server returns a 5xx error
  * @throws {HTTPValidationError} Validation Error
  */
-export const iterListMeters = (client: ClientBase) => {
+export const iterListMeters = <R extends Resources = RegisteredResources>(client: ClientBase) => {
   return async function* (
     query?: {
       organization_id?: string | string[] | null;
-      external_id?: string | string[] | null;
+      external_id?: MeterKey<R> | MeterKey<R>[] | null;
       catalog_id?: string | string[] | null;
       catalog_status?: CatalogStatus | CatalogStatus[] | null;
       query?: string | null;
@@ -99,7 +100,7 @@ export const iterListMeters = (client: ClientBase) => {
     limit = query?.limit;
 
     while (true) {
-      const response = await listMeters(client)({ ...query, page, limit }, requestOptions);
+      const response = await listMeters<R>(client)({ ...query, page, limit }, requestOptions);
       for (const item of response.items) {
         yield item;
       }
@@ -134,7 +135,9 @@ export const createMeters = (client: ClientBase) => {
     });
   };
 };
-export const getExternalMeters = (client: ClientBase) => {
+export const getExternalMeters = <R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) => {
   /**
    * Get a meter by external ID.
    *
@@ -150,7 +153,7 @@ export const getExternalMeters = (client: ClientBase) => {
    * @throws {AmbiguousExternalMeterID} The external ID matches meters in several accessible organizations.
    * @throws {HTTPValidationError} Validation Error
    */
-  return async (external_id: string, requestOptions?: RequestOptions): Promise<Meter> => {
+  return async (external_id: MeterKey<R>, requestOptions?: RequestOptions): Promise<Meter> => {
     const pathParams = {
       external_id: external_id,
     };
@@ -291,16 +294,18 @@ export const quantitiesMeters = (client: ClientBase) => {
   };
 };
 
-export function createMetersService(client: ClientBase) {
+export function createMetersService<R extends Resources = RegisteredResources>(client: ClientBase) {
   return {
-    list: listMeters(client),
+    list: listMeters<R>(client),
     create: createMeters(client),
-    getExternal: getExternalMeters(client),
+    getExternal: getExternalMeters<R>(client),
     get: getMeters(client),
     update: updateMeters(client),
     quantities: quantitiesMeters(client),
-    iterList: iterListMeters(client),
+    iterList: iterListMeters<R>(client),
   };
 }
 
-export type Meters = ReturnType<typeof createMetersService>;
+export type Meters<R extends Resources = RegisteredResources> = ReturnType<
+  typeof createMetersService<R>
+>;

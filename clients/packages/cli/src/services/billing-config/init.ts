@@ -20,6 +20,7 @@ import {
   unexpected,
 } from '@/services/billing-config/api'
 import { apply } from '@/services/billing-config/apply'
+import { declareTypes } from '@/services/billing-config/generate/write'
 import { loader } from '@/services/billing-config/load'
 import { configCommand } from '@/utils/billing-config/command'
 import { type Unkeyed, unkeyed } from '@/utils/billing-config/keys'
@@ -49,6 +50,7 @@ interface PreparedFile {
   readonly install: ReadonlyArray<string> | undefined
   readonly installDirectory: string | undefined
   readonly already_enabled: boolean
+  readonly types?: string
 }
 
 export type Prepared =
@@ -372,7 +374,7 @@ export type NameResources<E, R> = (
   catalog: ConfigExport,
 ) => Effect.Effect<ReadonlyArray<ExternalIdAssignment>, E, R>
 
-export const init =
+const prepare =
   (fs: FileSystem.FileSystem, clients: Clients) =>
   <E, R>(
     organization: ActiveOrganization,
@@ -428,3 +430,27 @@ export const init =
         ...(yield* packageToInstall(fs, language, path)),
       } satisfies Prepared
     })
+
+const typesFor = (fs: FileSystem.FileSystem, file: string) =>
+  declareTypes(fs, resolve(file)).pipe(
+    Effect.map((types) =>
+      types === undefined ? {} : { types: display(types) },
+    ),
+    Effect.orElseSucceed(() => ({})),
+  )
+
+export const init =
+  (fs: FileSystem.FileSystem, clients: Clients) =>
+  <E, R>(
+    organization: ActiveOrganization,
+    target: InitTarget,
+    name: NameResources<E, R>,
+  ) =>
+    prepare(fs, clients)(organization, target, name).pipe(
+      Effect.flatMap((prepared) =>
+        Effect.map(typesFor(fs, prepared.file), (types): Prepared => ({
+          ...prepared,
+          ...types,
+        })),
+      ),
+    )

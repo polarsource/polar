@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends, Query
 
 from polar.exceptions import PolarRequestValidationError, ResourceNotFound
+from polar.kit.external_id import ExternalMeterReference
 from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.time_queries import is_under_limits
@@ -110,7 +111,7 @@ async def list(
 )
 @version(starting_from=V2027_01)
 async def get_external(
-    external_id: str,
+    external_id: ExternalMeterReference,
     auth_subject: auth.MeterRead,
     session: AsyncReadSession = Depends(get_db_read_session),
 ) -> Meter:

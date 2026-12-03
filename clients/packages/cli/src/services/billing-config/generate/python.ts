@@ -1,6 +1,6 @@
 import type {
   Constant,
-  Generator,
+  NamesGenerator,
   Section,
 } from '@/services/billing-config/generate/contract'
 
@@ -42,7 +42,8 @@ const section = (section: Section) =>
     union(section),
   ].join('\n')
 
-export const python: Generator = {
+export const python: NamesGenerator = {
+  kind: 'names',
   title: 'Python',
   file: 'polar_types.py',
   manifests: ['pyproject.toml', 'requirements.txt', 'setup.py', 'Pipfile'],

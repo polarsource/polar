@@ -1,3 +1,4 @@
+import { dirname, extname, relative, resolve, sep } from 'node:path'
 import { type Names, namesOf } from '@/services/billing-config/generate/names'
 
 export interface Constant {
@@ -13,15 +14,30 @@ export interface Section {
   readonly open: boolean
 }
 
-export interface Generator {
+interface Target {
   readonly title: string
   readonly file: string
   readonly manifests: ReadonlyArray<string>
   readonly comment: string
   readonly directives: ReadonlyArray<string>
+}
+
+/** Writes the names a config holds, read from the loaded config. */
+export interface NamesGenerator extends Target {
+  readonly kind: 'names'
   readonly reserved: ReadonlySet<string>
   readonly render: (sections: ReadonlyArray<Section>) => string
 }
+
+/** Writes a file that imports the config's types, so it never needs regenerating when the config changes. */
+export interface LinkGenerator extends Target {
+  readonly kind: 'link'
+  /** The config file extensions it can import, mapped to the extension the import names. */
+  readonly configs: Readonly<Record<string, string>>
+  readonly render: (specifier: string) => string
+}
+
+export type Generator = NamesGenerator | LinkGenerator
 
 const SECTIONS = [
   {
@@ -91,18 +107,49 @@ const marker = ({ comment }: Generator) =>
 export const isGenerated = (source: string, generator: Generator) =>
   source.startsWith(marker(generator))
 
-export const generate = (
-  input: unknown,
-  generator: Generator,
-  configFile: string,
-) => {
-  const { comment, directives, reserved, render } = generator
-  const from = configFile.replaceAll(/[^\x20-\x7E]/g, '?')
-  return [
-    `${marker(generator)} from ${from}. Do not edit.`,
-    ...directives.map((directive) => `${comment} ${directive}`),
+const printable = (text: string) => text.replaceAll(/[^\x20-\x7E]/g, '?')
+
+const withHeader = (generator: Generator, configFile: string, body: string) =>
+  [
+    `${marker(generator)} from ${printable(configFile)}. Do not edit.`,
+    ...generator.directives.map(
+      (directive) => `${generator.comment} ${directive}`,
+    ),
     '',
-    render(sectionsOf(namesOf(input), reserved)),
+    body,
     '',
   ].join('\n')
+
+export const generate = (
+  input: unknown,
+  generator: NamesGenerator,
+  configFile: string,
+) =>
+  withHeader(
+    generator,
+    configFile,
+    generator.render(sectionsOf(namesOf(input), generator.reserved)),
+  )
+
+/** The import specifier from `file` to `configFile`, or undefined when the generator cannot import that config. */
+export const specifierOf = (
+  generator: LinkGenerator,
+  configFile: string,
+  file: string,
+) => {
+  const extension = extname(configFile)
+  const imported = generator.configs[extension]
+  if (imported === undefined) return undefined
+  const path = relative(dirname(resolve(file)), resolve(configFile))
+    .split(sep)
+    .join('/')
+  const specifier = `${path.slice(0, -extension.length)}${imported}`
+  return specifier.startsWith('../') ? specifier : `./${specifier}`
 }
+
+export const link = (
+  generator: LinkGenerator,
+  configFile: string,
+  specifier: string,
+) =>
+  withHeader(generator, configFile, generator.render(JSON.stringify(specifier)))

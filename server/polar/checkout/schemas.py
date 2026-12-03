@@ -37,7 +37,11 @@ from polar.discount.schemas import (
 from polar.enums import PaymentProcessor, TaxBehavior
 from polar.kit.address import Address, AddressInput
 from polar.kit.email import EmailStrDNS
-from polar.kit.external_id import ExternalID
+from polar.kit.external_id import (
+    ConfigRef,
+    ExternalProductID,
+    ExternalProductReference,
+)
 from polar.kit.http import SuccessUrl
 from polar.kit.locale import Locale
 from polar.kit.metadata import (
@@ -418,7 +422,7 @@ class CheckoutProductsExternalCreate(CheckoutCreateBase):
     """
 
     currency: CheckoutCurrency | None = None
-    external_products: list[str] = Field(
+    external_products: list[ExternalProductReference] = Field(
         description=(
             "List of product external IDs available to select at that checkout. "
             "The first one will be selected by default."
@@ -440,7 +444,10 @@ class CheckoutProductsExternalCreate(CheckoutCreateBase):
             raise ValueError("Product external IDs must be unique.")
         return v
 
-    prices: dict[str, ProductPriceCreateList] | None = Field(
+    prices: (
+        Annotated[dict[str, ProductPriceCreateList], ConfigRef("products", keys=True)]
+        | None
+    ) = Field(
         default=None,
         description=(
             "Optional mapping of product external IDs to a list of ad-hoc prices "
@@ -499,7 +506,7 @@ class CheckoutUpdate(
     """Update an existing checkout session using an access token."""
 
     external_product_id: Annotated[
-        Omissible[ExternalID],
+        Omissible[ExternalProductID],
         Version(starting_from=V2027_01),
         Field(
             description=(
@@ -956,7 +963,8 @@ class CheckoutListParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_product_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[ExternalProductReference] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None,
         title="ExternalProductID Filter",

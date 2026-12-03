@@ -47,20 +47,25 @@ const GenerateOutput = Schema.Struct({
   language: Schema.Literals(GENERATED_LANGUAGES),
   status: Schema.Literals(['written', 'unchanged', 'outdated', 'missing']),
   command: Schema.String,
-  events: Schema.Finite,
-  meters: Schema.Finite,
-  benefits: Schema.Finite,
-  products: Schema.Finite,
+  events: Schema.optionalKey(Schema.Finite),
+  meters: Schema.optionalKey(Schema.Finite),
+  benefits: Schema.optionalKey(Schema.Finite),
+  products: Schema.optionalKey(Schema.Finite),
 })
 type GenerateOutput = typeof GenerateOutput.Type
 
-const summary = (result: GenerateOutput) =>
-  [
-    plural(result.meters, 'meter'),
-    plural(result.benefits, 'benefit'),
-    plural(result.products, 'product'),
-    plural(result.events, 'event'),
-  ].join(', ')
+const summary = ({ meters, benefits, products, events }: GenerateOutput) =>
+  meters === undefined ||
+  benefits === undefined ||
+  products === undefined ||
+  events === undefined
+    ? undefined
+    : [
+        plural(meters, 'meter'),
+        plural(benefits, 'benefit'),
+        plural(products, 'product'),
+        plural(events, 'event'),
+      ].join(', ')
 
 const render = (result: GenerateOutput) => {
   if (result.status === 'outdated' || result.status === 'missing') {
@@ -69,11 +74,20 @@ const render = (result: GenerateOutput) => {
   if (result.status === 'unchanged') {
     return [ui.blank, ui.success(`${result.file} is up to date`), ui.blank]
   }
+  const names = summary(result)
+  if (names === undefined) {
+    return [
+      ui.blank,
+      ui.success(
+        `${result.file} written: it types @polar-sh/sdk from ${result.config}`,
+      ),
+      `${ui.INDENT}${ui.INDENT}${ui.dim(`It follows the config as you edit it. Keep it in the files your tsconfig.json includes. In CI, ${result.command} --check fails when it is missing.`)}`,
+      ui.blank,
+    ]
+  }
   return [
     ui.blank,
-    ui.success(
-      `${result.file} written from ${result.config}: ${summary(result)}`,
-    ),
+    ui.success(`${result.file} written from ${result.config}: ${names}`),
     `${ui.INDENT}${ui.INDENT}${ui.dim(`Import its names in your code. In CI, ${result.command} --check fails when it is out of date.`)}`,
     ui.blank,
   ]
@@ -86,13 +100,18 @@ export const generate = Command.make('generate', {
   check,
 }).pipe(
   Command.withDescription(
-    'Write the names in a billing config (its meters, benefits, products and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time',
+    'Write the names in a billing config (its meters, benefits, products and the events its meters count) to a file your application code imports, or for TypeScript a polar-env.d.ts that types @polar-sh/sdk from polar.config.ts. A misspelled name then fails in your type checker instead of at run time',
   ),
   Command.withExamples([
     {
       command: 'polar config generate',
       description:
         'Write the names next to the config, in the language of the project',
+    },
+    {
+      command: 'polar config generate --language ts',
+      description:
+        'Write polar-env.d.ts, which types @polar-sh/sdk from polar.config.ts and never goes stale',
     },
     {
       command: 'polar config generate --out app/polar_types.py',
@@ -115,15 +134,13 @@ export const generate = Command.make('generate', {
         const given = Option.getOrUndefined(file)
         const requested = Option.getOrUndefined(language)
         const path = Option.getOrUndefined(out)
-        const config = yield* billing.load(given)
-        const result = yield* billing.generate(config, {
+        const result = yield* billing.generate(given, {
           language: requested,
           out: path,
           check,
           directory: process.cwd(),
         })
         return {
-          config: config.file,
           ...result,
           command: [
             'polar config generate',

@@ -5,6 +5,7 @@ from pydantic import UUID4, Field
 
 from polar.customer.schemas.customer import CustomerID
 from polar.customer.schemas.customer import CustomerResponse as Customer
+from polar.kit.external_id import ExternalMeterReference
 from polar.kit.schemas import (
     CUSTOMER_ID_EXAMPLE,
     METER_ID_EXAMPLE,
@@ -88,7 +89,7 @@ class CustomerMeterCreditsExternalIDCreate(CustomerMeterCreditsCreateBase):
     external_customer_id: str = Field(
         description="The external ID of the customer.", examples=["usr_1337"]
     )
-    external_meter_id: str = Field(
+    external_meter_id: ExternalMeterReference = Field(
         min_length=1,
         description="The external ID of the meter, as set by config as code.",
         examples=["tool_call"],
@@ -116,7 +117,8 @@ class CustomerMeterListParams(QuerySchema):
         None, title="MeterID Filter", description="Filter by meter ID."
     )
     external_meter_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[ExternalMeterReference] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None, title="ExternalMeterID Filter", description="Filter by meter external ID."
     )

@@ -15,13 +15,26 @@ from pydantic import (
 
 from generator.casing import to_pascal_case
 
+CONFIG_REF = "x-polar-config-ref"
+CONFIG_REF_KEYS = "x-polar-config-ref-keys"
+
+type ConfigRefKind = typing.Literal[
+    "products", "meters", "benefits", "customFields", "events"
+]
+
 
 class PrimitiveType(BaseModel):
-    """A scalar value type: string, integer, number, boolean, or unknown."""
+    """
+    A scalar value type: string, integer, number, boolean, or unknown.
+
+    config_ref is set when the value is the key of an entity declared in a
+    billing config, such as a product external ID.
+    """
 
     kind: typing.Literal["primitive"]
     type: typing.Literal["string", "integer", "number", "boolean", "unknown"]
     format: str | None = None
+    config_ref: ConfigRefKind | None = None
     minimum: float | None = None
     exclusive_minimum: float | None = None
     maximum: float | None = None
@@ -117,12 +130,14 @@ class MapType(BaseModel):
     A dictionary with typed values.
 
     Produced by schemas that use additionalProperties without declaring explicit
-    properties. key_type defaults to string when absent.
+    properties. key_type defaults to string when absent. key_config_ref is set
+    when the keys are keys of entities declared in a billing config.
     """
 
     kind: typing.Literal["map"]
     value_type: TypeRef
     key_type: TypeRef | None = None
+    key_config_ref: ConfigRefKind | None = None
 
 
 type TypeRef = typing.Annotated[
@@ -662,6 +677,7 @@ def _convert_typeref(
             min_length=schema.minLength,
             max_length=schema.maxLength,
             pattern=schema.pattern,
+            config_ref=_schema_extension(schema, CONFIG_REF),
         )
 
     if schema_type == "null":
@@ -703,7 +719,11 @@ def _convert_typeref(
                 *context_sets,
                 normalize_model_name=normalize_model_name,
             )
-            return MapType(kind="map", value_type=value_type)
+            return MapType(
+                kind="map",
+                value_type=value_type,
+                key_config_ref=_schema_extension(schema, CONFIG_REF_KEYS),
+            )
         if schema.title:
             name = normalize_model_name(schema.title)
             if name not in inline_schemas:
@@ -732,6 +752,12 @@ def _schema_to_enum(name: str, schema: op.Schema) -> Enum:
         description=schema.description or None,
         values=values,
     )
+
+
+def _schema_extension(
+    schema: op.Schema | op.Reference, extension: str
+) -> typing.Any | None:
+    return (schema.__pydantic_extra__ or {}).get(extension)
 
 
 def _destructive_condition(

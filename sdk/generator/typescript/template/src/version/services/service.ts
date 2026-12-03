@@ -1,4 +1,7 @@
 import type { ClientBase{% if service.methods %}, RequestOptions{% endif %} } from "{{ base_import }}";
+{% if imports.resources %}
+import type { {{ imports.resources | join(", ") }} } from "{{ resources_import }}";
+{% endif %}
 {% if imports.models %}
 import type { {% for name in imports.models %}{{ name }}{% if not loop.last %}, {% endif %}{% endfor %} } from "{{ models_import }}";
 {% endif %}
@@ -10,7 +13,9 @@ import { create{{ sub_service.name }}Service } from "./{{ sub_service.name | sna
 {% endfor %}
 
 {% for method in service.methods %}
-export const {{ method.name | exported_operation_name(service.name) }} = (
+{% set method_type_parameters = resources_type_parameters if method | uses_resources(generics) else "" %}
+{% set method_type_arguments = "<R>" if method | uses_resources(generics) else "" %}
+export const {{ method.name | exported_operation_name(service.name) }} = {{ method_type_parameters }}(
   client: ClientBase,
 ) => {
 /**
@@ -44,16 +49,16 @@ export const {{ method.name | exported_operation_name(service.name) }} = (
 */
   return async (
     {% for param in method.path_params %}
-    {{ param.parameter_name }}: {{ param.type | ts_type }},
+    {{ param.parameter_name }}: {{ param.type | ts_type(generics=generics) }},
     {% endfor %}
     {% if method.query_params %}
     query{{ "?" if not method.query_params | selectattr("required", "eq", true) | list else "" }}: {
       {% for param in method.query_params %}
-      {{ param.name }}{% if not param.required %}?{% endif %}: {{ param.type | ts_type }};{% endfor %}
+      {{ param.name }}{% if not param.required %}?{% endif %}: {{ param.type | ts_type(generics=generics) }};{% endfor %}
     },
     {% endif %}
     {% if method.body %}
-    body: {{ method.body | ts_type }},
+    body: {{ method.body | ts_type(generics=generics) }},
     {% endif %}
     requestOptions?: RequestOptions,
   ): Promise<{{ method.response | ts_type if method.response_type == 'json' else 'string' if method.response_type == 'text' else 'void' }}> => {
@@ -106,21 +111,21 @@ export const {{ method.name | exported_operation_name(service.name) }} = (
 * @throws {{'{'}}{{ error.name }}{{'}'}} {{ error.description or 'Error with status code ' + error.status_code }}
 {% endfor %}
 */
-export const {{ method.name | exported_paginator_name(service.name) }} = (
+export const {{ method.name | exported_paginator_name(service.name) }} = {{ method_type_parameters }}(
   client: ClientBase,
 ) => {
   return async function* (
     {% for param in method.path_params %}
-    {{ param.parameter_name }}: {{ param.type | ts_type }},
+    {{ param.parameter_name }}: {{ param.type | ts_type(generics=generics) }},
     {% endfor %}
     {% if method.query_params %}
     query{{ "?" if not method.query_params | selectattr("required", "eq", true) | list else "" }}: {
       {% for param in method.query_params %}
-      {{ param.name }}{% if not param.required %}?{% endif %}: {{ param.type | ts_type }};{% endfor %}
+      {{ param.name }}{% if not param.required %}?{% endif %}: {{ param.type | ts_type(generics=generics) }};{% endfor %}
     },
     {% endif %}
     {% if method.body %}
-    body: {{ method.body | ts_type }},
+    body: {{ method.body | ts_type(generics=generics) }},
     {% endif %}
     requestOptions?: RequestOptions,
   ): AsyncGenerator<{{ method.pagination.item_schema | ts_type }}> {
@@ -144,7 +149,7 @@ export const {{ method.name | exported_paginator_name(service.name) }} = (
     {% endif %}
 
     while (true) {
-      const response = await {{ method.name | exported_operation_name(service.name) }}(client)(
+      const response = await {{ method.name | exported_operation_name(service.name) }}{{ method_type_arguments }}(client)(
         {% for param in method.path_params %}
         {{ param.parameter_name }},
         {% endfor %}
@@ -171,17 +176,19 @@ export const {{ method.name | exported_paginator_name(service.name) }} = (
 {% endif %}
 {% endfor %}
 
-export function create{{ service.name }}Service(client: ClientBase) {
+{% set service_type_parameters = resources_type_parameters if service | uses_resources(generics) else "" %}
+{% set service_type_arguments = "<R>" if service | uses_resources(generics) else "" %}
+export function create{{ service.name }}Service{{ service_type_parameters }}(client: ClientBase) {
   return {
     {% for method in service.methods %}
-    {{ method.name | operation_name }}: {{ method.name | exported_operation_name(service.name) }}(client),{% endfor %}
+    {{ method.name | operation_name }}: {{ method.name | exported_operation_name(service.name) }}{{ "<R>" if method | uses_resources(generics) else "" }}(client),{% endfor %}
     {% for method in service.methods %}
     {% if method.pagination %}
-    {{ method.name | paginator_name }}: {{ method.name | exported_paginator_name(service.name) }}(client),{% endif %}
+    {{ method.name | paginator_name }}: {{ method.name | exported_paginator_name(service.name) }}{{ "<R>" if method | uses_resources(generics) else "" }}(client),{% endif %}
     {% endfor %}
     {% for sub_service in service.services %}
-    {{ sub_service.name | service_name }}: create{{ sub_service.name }}Service(client),{% endfor %}
+    {{ sub_service.name | service_name }}: create{{ sub_service.name }}Service{{ "<R>" if sub_service | uses_resources(generics) else "" }}(client),{% endfor %}
   };
 }
 
-export type {{ service.name }} = ReturnType<typeof create{{ service.name }}Service >;
+export type {{ service.name }}{{ service_type_parameters }} = ReturnType<typeof create{{ service.name }}Service{{ service_type_arguments }}>;

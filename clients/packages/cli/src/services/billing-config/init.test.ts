@@ -140,9 +140,13 @@ describe('init', () => {
       install: ['npm', 'install', '@polar-sh/config'],
       installDirectory: directory,
       already_enabled: false,
+      types: 'polar-env.d.ts',
     })
     expect(await read('polar.config.ts')).toContain(
       "import { defineConfig } from '@polar-sh/config'",
+    )
+    expect(await read('polar-env.d.ts')).toContain(
+      'resources: ResourcesOf<typeof import("./polar.config.js").default>;',
     )
     expect(api.requests[0]!.headers.get('Polar-Organization')).toBe('org-1')
   })
@@ -209,7 +213,32 @@ describe('init', () => {
     const result = await run()
 
     expect(result.file).toBe('../polar.config.ts')
+    expect(result.types).toBe('../polar-env.d.ts')
     expect(await read('polar.config.ts')).toContain('defineConfig')
+  })
+
+  test('leaves a polar-env.d.ts it did not write alone', async () => {
+    await project()
+    await writeFile(join(directory, 'polar-env.d.ts'), 'export {}\n')
+
+    const result = await run()
+
+    expect(result.types).toBeUndefined()
+    expect(await read('polar-env.d.ts')).toBe('export {}\n')
+  })
+
+  test('writes polar-env.d.ts next to a TypeScript config it keeps', async () => {
+    await writeFile(
+      join(directory, 'polar.config.ts'),
+      'export default { products: [{ external_id: "pro", name: "Pro" }] }\n',
+    )
+
+    const result = await run()
+
+    expect(result).toMatchObject({ status: 'kept', types: 'polar-env.d.ts' })
+    expect(await read('polar-env.d.ts')).toContain(
+      'import("./polar.config.js")',
+    )
   })
 
   test('writes an empty JSON config with nothing to install without a package.json', async () => {

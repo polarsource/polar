@@ -1,4 +1,5 @@
 import pathlib
+import typing
 
 from generator.casing import to_camel_case, to_pascal_case, to_snake_case
 from generator.emitter import EmitterBase, Prerelease
@@ -18,11 +19,16 @@ from typescript.naming import (
     service_name,
 )
 from typescript.types import (
+    RESOURCES_TYPE_PARAMETERS,
+    collect_config_ref_types,
     collect_enum_names,
+    collect_models_config_ref_types,
+    collect_resources_generics,
     collect_type_imports,
     collect_union_imports,
     convert_additional_properties_to_typescript,
     convert_type_to_typescript,
+    uses_resources,
 )
 from typescript.utils import format_default_value_ts, format_description
 
@@ -37,6 +43,9 @@ class TypeScriptEmitter(EmitterBase):
         super().__init__(
             ir, version, EMITTER_DIRECTORY / "template", prerelease=prerelease
         )
+        self._resources_generics = {
+            api.version: collect_resources_generics(api) for api in ir.versions
+        }
 
     def emit(self, root_directory: pathlib.Path | str) -> None:
         """Emit the TypeScript SDK files to the specified root directory."""
@@ -127,6 +136,11 @@ class TypeScriptEmitter(EmitterBase):
             self.get_context(),
         )
         self.render_file(
+            "src/resources.ts",
+            src_dir / "resources.ts",
+            self.get_context(),
+        )
+        self.render_file(
             "src/portability.test.ts",
             src_dir / "portability.test.ts",
             self.get_context(),
@@ -187,6 +201,14 @@ class TypeScriptEmitter(EmitterBase):
             for service in api.services:
                 self._emit_service(service, api, version_dir / "services")
 
+    def get_version_context(self, api: APIVersion) -> dict[str, typing.Any]:
+        """Add the models and unions taking the resources type parameter."""
+        return {
+            **super().get_version_context(api),
+            "generics": self._resources_generics[api.version],
+            "resources_type_parameters": RESOURCES_TYPE_PARAMETERS,
+        }
+
     def get_version_string(self, api: APIVersion) -> str:
         """Return the version string for a given API version."""
         return api.version
@@ -200,11 +222,17 @@ class TypeScriptEmitter(EmitterBase):
     def setup_environment(self) -> None:
         """Add TypeScript-specific filters to the Jinja2 environment."""
         super().setup_environment()
-        self.env.filters["ts_type"] = lambda type_ref, ref_suffix="": (
-            convert_type_to_typescript(type_ref, ref_suffix)
+        self.env.filters["ts_type"] = (
+            lambda type_ref, ref_suffix="", generics=(frozenset()): (
+                convert_type_to_typescript(type_ref, ref_suffix, generics=generics)
+            )
         )
         self.env.filters["ts_additional_properties_type"] = (
             convert_additional_properties_to_typescript
+        )
+        self.env.filters["uses_resources"] = uses_resources
+        self.env.filters["config_ref_types"] = lambda type_refs: sorted(
+            set().union(*(collect_config_ref_types(t) for t in type_refs))
         )
         self.env.filters["camel"] = to_camel_case
         self.env.filters["operation_name"] = operation_name
@@ -229,14 +257,27 @@ class TypeScriptEmitter(EmitterBase):
 
     def _emit_models(self, version_dir: pathlib.Path, api: APIVersion) -> None:
         """Emit models.ts file directly in the version directory."""
+        context = self.get_version_context(api)
+        resources_imports: list[str] = []
+        if context["generics"]:
+            resources_imports = sorted(
+                {
+                    "RegisteredResources",
+                    "Resources",
+                    *collect_models_config_ref_types(
+                        [*api.all_models, *api.all_unions]
+                    ),
+                }
+            )
         self.render_file(
             "src/version/models.ts",
             version_dir / "models.ts",
             {
-                **self.get_version_context(api),
+                **context,
                 "enums": api.enums,
                 "models": api.all_models,
                 "unions": api.all_unions,
+                "resources_imports": resources_imports,
             },
         )
 
@@ -284,6 +325,7 @@ class TypeScriptEmitter(EmitterBase):
             service_path = output_path / f"{to_snake_case(service.name)}.ts"
 
         base_import = "../" + "../" * import_depth + "base"
+        resources_import = "../" + "../" * import_depth + "resources"
         models_import = "../" * import_depth + "models"
         errors_import = "../" * import_depth + "errors"
 
@@ -292,6 +334,7 @@ class TypeScriptEmitter(EmitterBase):
             "service": service,
             "imports": imports,
             "base_import": base_import,
+            "resources_import": resources_import,
             "models_import": models_import,
             "errors_import": errors_import,
         }
@@ -341,9 +384,18 @@ class TypeScriptEmitter(EmitterBase):
             "models": set(),
             "errors": set(),
             "services": set(),
+            "resources": set(),
         }
+        if uses_resources(service, self._resources_generics[api.version]):
+            imports["resources"].update({"RegisteredResources", "Resources"})
 
         for method in service.methods:
+            for type_ref in [
+                method.body,
+                *(param.type for param in method.path_params + method.query_params),
+            ]:
+                imports["resources"].update(collect_config_ref_types(type_ref))
+
             # Collect all type imports from body
             if method.body is not None:
                 imports["models"].update(collect_type_imports(method.body, api))
@@ -391,4 +443,5 @@ class TypeScriptEmitter(EmitterBase):
             "models": sorted(imports["models"]),
             "errors": sorted(imports["errors"]),
             "services": sorted(imports["services"]),
+            "resources": sorted(imports["resources"]),
         }

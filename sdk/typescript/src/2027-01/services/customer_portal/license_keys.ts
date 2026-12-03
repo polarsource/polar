@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../../base";
+import type { RegisteredResources, Resources } from "../../../resources";
 import type {
   LicenseKeyActivate,
   LicenseKeyActivationCreated,
@@ -181,7 +182,9 @@ export const rotateLicenseKeys = (client: ClientBase) => {
     });
   };
 };
-export const validateLicenseKeys = (client: ClientBase) => {
+export const validateLicenseKeys = <R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) => {
   /**
    * Validate a license key.
    *
@@ -201,7 +204,7 @@ export const validateLicenseKeys = (client: ClientBase) => {
    * @throws {HTTPValidationError} Validation Error
    */
   return async (
-    body: LicenseKeyValidate,
+    body: LicenseKeyValidate<R>,
     requestOptions?: RequestOptions,
   ): Promise<ValidatedLicenseKey> => {
     const pathParams = {};
@@ -297,16 +300,20 @@ export const deactivateLicenseKeys = (client: ClientBase) => {
   };
 };
 
-export function createLicenseKeysService(client: ClientBase) {
+export function createLicenseKeysService<R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) {
   return {
     list: listLicenseKeys(client),
     get: getLicenseKeys(client),
     rotate: rotateLicenseKeys(client),
-    validate: validateLicenseKeys(client),
+    validate: validateLicenseKeys<R>(client),
     activate: activateLicenseKeys(client),
     deactivate: deactivateLicenseKeys(client),
     iterList: iterListLicenseKeys(client),
   };
 }
 
-export type LicenseKeys = ReturnType<typeof createLicenseKeysService>;
+export type LicenseKeys<R extends Resources = RegisteredResources> = ReturnType<
+  typeof createLicenseKeysService<R>
+>;

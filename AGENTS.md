@@ -166,7 +166,7 @@ Detailed, review-enforced patterns live next to the code — read the relevant f
 **i18n:** add new translatable strings only to `clients/packages/i18n/src/locales/en.ts` — a CI
 job auto-translates the rest. Don't edit other locale files. (More in `clients/AGENTS.md`.)
 
-**Effect** (`clients/apps/mcp`, `clients/packages/{cli,polar,ingestion}`, `sdk/cli-commands`,
+**Effect** (`clients/apps/mcp`, `clients/packages/{cli,ingestion}`, `sdk/cli-commands`,
 `sdk/generator/cli_commands/template`): don't write Effect from memory. Before writing or changing
 Effect code, search the Effect and opencode sources for the established pattern (errors, services
 and layers, schemas, CLI, HTTP, testing). Clone them if missing (`git -C <dir> pull` refreshes them):

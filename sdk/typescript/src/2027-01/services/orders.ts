@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { ProductKey, RegisteredResources, Resources } from "../../resources";
 import type {
   ListResourceOrder,
   MetadataQuery,
@@ -28,7 +29,7 @@ import {
   ResourceNotFound,
 } from "../errors";
 
-export const listOrders = (client: ClientBase) => {
+export const listOrders = <R extends Resources = RegisteredResources>(client: ClientBase) => {
   /**
    * List orders.
    *
@@ -46,7 +47,7 @@ export const listOrders = (client: ClientBase) => {
     query?: {
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?: ProductKey<R> | ProductKey<R>[] | null;
       product_billing_type?: ProductBillingType | ProductBillingType[] | null;
       discount_id?: string | string[] | null;
       customer_id?: string | string[] | null;
@@ -104,12 +105,12 @@ export const listOrders = (client: ClientBase) => {
  * @throws {PolarServerError} When the server returns a 5xx error
  * @throws {HTTPValidationError} Validation Error
  */
-export const iterListOrders = (client: ClientBase) => {
+export const iterListOrders = <R extends Resources = RegisteredResources>(client: ClientBase) => {
   return async function* (
     query?: {
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?: ProductKey<R> | ProductKey<R>[] | null;
       product_billing_type?: ProductBillingType | ProductBillingType[] | null;
       discount_id?: string | string[] | null;
       customer_id?: string | string[] | null;
@@ -133,7 +134,7 @@ export const iterListOrders = (client: ClientBase) => {
     limit = query?.limit;
 
     while (true) {
-      const response = await listOrders(client)({ ...query, page, limit }, requestOptions);
+      const response = await listOrders<R>(client)({ ...query, page, limit }, requestOptions);
       for (const item of response.items) {
         yield item;
       }
@@ -144,7 +145,7 @@ export const iterListOrders = (client: ClientBase) => {
     }
   };
 };
-export const createOrders = (client: ClientBase) => {
+export const createOrders = <R extends Resources = RegisteredResources>(client: ClientBase) => {
   /**
    * Create a draft order for an off-session charge against a saved payment
    * method. The order is created with `status=draft` and no invoice number;
@@ -170,8 +171,8 @@ export const createOrders = (client: ClientBase) => {
     body:
       | OrderCreate
       | OrderCreateExternalCustomer
-      | OrderCreateExternalProduct
-      | OrderCreateExternal,
+      | OrderCreateExternalProduct<R>
+      | OrderCreateExternal<R>,
     requestOptions?: RequestOptions,
   ): Promise<Order> => {
     const pathParams = {};
@@ -459,10 +460,10 @@ export const receiptOrders = (client: ClientBase) => {
   };
 };
 
-export function createOrdersService(client: ClientBase) {
+export function createOrdersService<R extends Resources = RegisteredResources>(client: ClientBase) {
   return {
-    list: listOrders(client),
-    create: createOrders(client),
+    list: listOrders<R>(client),
+    create: createOrders<R>(client),
     export: exportOrders(client),
     get: getOrders(client),
     update: updateOrders(client),
@@ -470,8 +471,10 @@ export function createOrdersService(client: ClientBase) {
     invoice: invoiceOrders(client),
     generateInvoice: generateInvoiceOrders(client),
     receipt: receiptOrders(client),
-    iterList: iterListOrders(client),
+    iterList: iterListOrders<R>(client),
   };
 }
 
-export type Orders = ReturnType<typeof createOrdersService>;
+export type Orders<R extends Resources = RegisteredResources> = ReturnType<
+  typeof createOrdersService<R>
+>;

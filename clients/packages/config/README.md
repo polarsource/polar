@@ -223,7 +223,7 @@ benefits: ({ flag, credits, slackChannel, custom, licenseKey }) => ({
 
 Every benefit supports `.metadata()` and `.deprecated()`, and every benefit except Slack channels supports `.private()` and `.public()`.
 
-A Slack channel or license key benefit can't be changed from the config yet. You can add one, deprecate it or remove it.
+Changing a license key benefit doesn't reissue keys. Customers keep their key, and it gets the new limits when they move to the new version.
 
 ### Products
 

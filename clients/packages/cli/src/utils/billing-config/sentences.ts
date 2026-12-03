@@ -220,7 +220,10 @@ const licenseKeyFacts = (properties: Record<string, unknown>) => {
     ])
   }
   if (activations !== undefined) {
-    facts.push(['activations', count(activations['limit'])])
+    facts.push([
+      'activations',
+      `${count(activations['limit'])}${activations['enable_customer_admin'] === false ? ", customers can't deactivate" : ''}`,
+    ])
   }
   if (isSet(properties['limit_usage'])) {
     facts.push(['usage limit', count(properties['limit_usage'])])
@@ -342,6 +345,26 @@ const customFieldProperties = (
     }))
 }
 
+// A license key's properties show as one row each, like when it is created.
+const licenseKeyProperties = (
+  change: AppliedEntry['diff'][number],
+): AppliedEntry['diff'] => {
+  const before = new Map(licenseKeyFacts(record(change.before) ?? {}))
+  const after = new Map(licenseKeyFacts(record(change.after) ?? {}))
+  const shown = (fact: string | undefined) =>
+    fact === undefined ? undefined : new Rendered(fact)
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .filter((field) => before.get(field) !== after.get(field))
+    .map((field) => ({
+      field,
+      before: shown(before.get(field)),
+      after: shown(after.get(field)),
+    }))
+}
+
+const isLicenseKey = ({ before, after }: AppliedEntry['diff'][number]) =>
+  'limit_usage' in (record(after) ?? record(before) ?? {})
+
 export const shownDiff = (
   section: string,
   raw: AppliedEntry['diff'],
@@ -352,6 +375,13 @@ export const shownDiff = (
     return diff.flatMap((change) =>
       change.field === 'properties'
         ? customFieldProperties(change, record(document)?.['type'])
+        : [change],
+    )
+  }
+  if (section === 'benefits') {
+    return diff.flatMap((change) =>
+      change.field === 'properties' && isLicenseKey(change)
+        ? licenseKeyProperties(change)
         : [change],
     )
   }

@@ -1,7 +1,7 @@
+import { Expandable, ToggleChevron } from '@/components/Shared/Expandable'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ChevronDown, ChevronRight } from '@polar-sh/orbit/icons'
 import { useId, useState } from 'react'
 import { Field } from './EventDetailField'
 import { LLMTokenGroup, llmTokenGroups } from './llmTokenGroups'
@@ -21,17 +21,16 @@ const TokenGroupRows = ({ group }: { group: LLMTokenGroup }) => {
     )
   }
 
-  const Chevron = expanded ? ChevronDown : ChevronRight
-
   return (
     <>
       <button
         type="button"
+        className="w-full cursor-pointer text-left"
         aria-expanded={expanded}
         aria-controls={breakdownId}
         onClick={(event) => {
           event.stopPropagation()
-          setExpanded(!expanded)
+          setExpanded((open) => !open)
         }}
       >
         <Box
@@ -40,34 +39,29 @@ const TokenGroupRows = ({ group }: { group: LLMTokenGroup }) => {
           alignItems="center"
           gap="m"
           minHeight={26}
-          cursor="pointer"
-          textAlign="left"
         >
           <Box as="span" display="block" width={84} flexShrink={0}>
             <Text as="span" color="muted">
               {group.label}
             </Text>
           </Box>
-          <Box as="span" display="flex" alignItems="center" gap="xs">
+          <Box as="span" display="flex" alignItems="center">
             <Text as="span" tabularNums>
               {formatCount(group.tokens)}
             </Text>
-            <Box as="span" display="flex" color="text-secondary">
-              <Chevron size={14} aria-hidden />
-            </Box>
+            <ToggleChevron expanded={expanded} />
           </Box>
         </Box>
       </button>
-      <Box id={breakdownId} flexDirection="column">
-        {expanded &&
-          group.breakdown.map(({ label, tokens }) => (
-            <Field key={label} label={label}>
-              <Text tabularNums color="muted">
-                {formatCount(tokens)}
-              </Text>
-            </Field>
-          ))}
-      </Box>
+      <Expandable expanded={expanded} id={breakdownId}>
+        {group.breakdown.map(({ label, tokens }) => (
+          <Field key={label} label={label}>
+            <Text tabularNums color="muted">
+              {formatCount(tokens)}
+            </Text>
+          </Field>
+        ))}
+      </Expandable>
     </>
   )
 }

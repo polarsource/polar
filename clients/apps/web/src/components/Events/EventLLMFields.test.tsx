@@ -14,20 +14,21 @@ const llm: schemas['LLMMetadata'] = {
 }
 
 describe('EventLLMFields', () => {
-  it('collapses the input breakdown until the row is clicked', () => {
+  it('keeps the input breakdown inert until the row is clicked', () => {
     render(<EventLLMFields llm={llm} />)
 
     const input = screen.getByRole('button', { name: /Input/ })
+    const breakdown = document.getElementById(
+      input.getAttribute('aria-controls')!,
+    )!
     expect(input).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('Cache read')).toBeNull()
+    expect(breakdown).toHaveAttribute('inert')
+    expect(breakdown).toHaveTextContent('Cache read600')
 
     fireEvent.click(input)
 
     expect(input).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText('Cache read')).toBeInTheDocument()
-    expect(
-      document.getElementById(input.getAttribute('aria-controls')!),
-    ).toHaveTextContent('Cache read600')
+    expect(breakdown).not.toHaveAttribute('inert')
   })
 
   it('renders rows without a breakdown as plain fields', () => {

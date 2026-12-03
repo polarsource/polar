@@ -19,7 +19,9 @@ const acme: ActiveOrganization = {
 const preview = {
   dry_run: true,
   subscriptions_count: 2,
-  skipped_subscriptions_count: 1,
+  scheduled_subscriptions_count: 0,
+  canceling_subscriptions_count: 1,
+  changing_subscriptions_count: 0,
   customers_count: 0,
 }
 

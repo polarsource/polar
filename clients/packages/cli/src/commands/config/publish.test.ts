@@ -80,7 +80,9 @@ const run = async (
           previewMigration: () =>
             Effect.succeed({
               subscriptions_count: toMigrate,
-              skipped_subscriptions_count: 0,
+              scheduled_subscriptions_count: 0,
+              canceling_subscriptions_count: 0,
+              changing_subscriptions_count: 0,
               customers_count: 0,
               products: [],
             }),

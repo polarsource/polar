@@ -33,20 +33,56 @@ const dryRun = Flag.Boolean('dry-run').pipe(
 
 const subscriptions = (count: number) => plural(count, 'subscription')
 
-const summary = (organization: ActiveOrganization, preview: MigrationPreview) =>
-  section(
-    'Summary',
-    ui.keyValue([
-      ['Organization', organization.name],
-      ['Environment', organization.environment],
-      ['Moving', subscriptions(preview.subscriptions_count)],
-      ['Staying', subscriptions(preview.skipped_subscriptions_count)],
-      [
-        'Unused credits',
-        `${plural(preview.customers_count, 'customer')}, right away`,
-      ],
-    ]),
-  )
+const nonZero = (count: number, label: string, detail: string) =>
+  count > 0 ? [[label, `${subscriptions(count)}, ${detail}`] as const] : []
+
+const summary = (
+  organization: ActiveOrganization,
+  preview: MigrationPreview,
+) => {
+  const staying = [
+    ...nonZero(
+      preview.canceling_subscriptions_count,
+      'Canceling',
+      'ending at renewal',
+    ),
+    ...nonZero(
+      preview.changing_subscriptions_count,
+      'Changing',
+      'keeping their scheduled change',
+    ),
+  ]
+  return [
+    ...section(
+      'Summary',
+      ui.keyValue([
+        ['Organization', organization.name],
+        ['Environment', organization.environment],
+      ]),
+    ),
+    ...section(
+      'Moving to the live catalog',
+      ui.keyValue([
+        [
+          'Subscriptions',
+          `${preview.subscriptions_count}, at their next renewal`,
+        ],
+        [
+          'Unused credits',
+          `${plural(preview.customers_count, 'customer')}, right away`,
+        ],
+        ...nonZero(
+          preview.scheduled_subscriptions_count,
+          'Already scheduled',
+          'from an earlier migration or change',
+        ),
+      ]),
+    ),
+    ...(staying.length > 0
+      ? section('Staying as they are', ui.keyValue(staying))
+      : []),
+  ]
+}
 
 const empty = (preview: MigrationPreview) =>
   preview.subscriptions_count === 0 && preview.customers_count === 0
@@ -101,7 +137,7 @@ const render = (
       ui.keyValue([
         [
           'Subscriptions',
-          `${migration.subscriptions_count} at their next renewal`,
+          `${migration.subscriptions_count}, at their next renewal`,
         ],
         [
           'Unused credits',

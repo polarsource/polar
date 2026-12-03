@@ -21,13 +21,17 @@ const acme = {
 
 const outdated: MigrationPreview = {
   subscriptions_count: 212,
-  skipped_subscriptions_count: 3,
+  scheduled_subscriptions_count: 40,
+  canceling_subscriptions_count: 2,
+  changing_subscriptions_count: 1,
   customers_count: 14,
 }
 
 const current: MigrationPreview = {
   subscriptions_count: 0,
-  skipped_subscriptions_count: 0,
+  scheduled_subscriptions_count: 0,
+  canceling_subscriptions_count: 0,
+  changing_subscriptions_count: 0,
   customers_count: 0,
 }
 
@@ -100,10 +104,16 @@ describe('polar config migrate', () => {
     const { output, migrated, message } = await run(outdated, ['--confirm'])
     expect(message).toBeUndefined()
     expect(migrated).toEqual([[]])
-    expect(output).toMatch(/Moving {10}212 subscriptions/)
-    expect(output).toMatch(/Staying {9}3 subscriptions/)
-    expect(output).toMatch(/Unused credits {2}14 customers, right away/)
-    expect(output).toMatch(/Subscriptions {3}212 at their next renewal/)
+    expect(output).toMatch(/Subscriptions {6}212, at their next renewal/)
+    expect(output).toMatch(/Unused credits {5}14 customers, right away/)
+    expect(output).toMatch(
+      /Already scheduled {2}40 subscriptions, from an earlier migration or change/,
+    )
+    expect(output).toMatch(/Canceling {2}2 subscriptions, ending at renewal/)
+    expect(output).toMatch(
+      /Changing {3}1 subscription, keeping their scheduled change/,
+    )
+    expect(output).toMatch(/Subscriptions {3}212, at their next renewal/)
     expect(output).toMatch(/Unused credits {2}9 customers, moved now/)
     expect(output).toContain('Migrated Acme (sandbox) to the live catalog')
   })
@@ -112,7 +122,7 @@ describe('polar config migrate', () => {
     const { output, migrated, message } = await run(outdated, ['--dry-run'])
     expect(message).toBeUndefined()
     expect(migrated).toEqual([])
-    expect(output).toMatch(/Moving {10}212 subscriptions/)
+    expect(output).toMatch(/Subscriptions {6}212, at their next renewal/)
   })
 
   test('migrates only the given customers', async () => {
@@ -131,6 +141,8 @@ describe('polar config migrate', () => {
     const { output, migrated } = await run(current, ['--confirm'])
     expect(migrated).toEqual([])
     expect(output).toContain('Nothing to migrate for Acme (sandbox)')
+    expect(output).not.toContain('Already scheduled')
+    expect(output).not.toContain('Staying as they are')
   })
 
   test('migrates after confirmation', async () => {
@@ -182,7 +194,7 @@ describe('polar config migrate', () => {
         subscriptions_count: 100,
       },
     )
-    expect(output).toMatch(/Subscriptions {3}100 at their next renewal/)
+    expect(output).toMatch(/Subscriptions {3}100, at their next renewal/)
     expect(output).toContain('Still migrating Acme (sandbox)')
   })
 

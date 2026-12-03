@@ -3,10 +3,12 @@ from datetime import datetime
 from typing import Annotated
 
 from apscheduler.triggers.cron import CronTrigger
+from sqlalchemy.orm import joinedload
 
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import PolarTaskError
+from polar.models import Customer
 from polar.observability.task_logging import LoggableField
 from polar.worker import (
     AsyncSessionMaker,
@@ -51,6 +53,23 @@ async def seal(
         )
         await reducer_service.seal(
             session, customer, meter_id, at=seal_at, boundaries=boundaries
+        )
+
+
+@actor(actor_name="reducer.resend_billed_versions", priority=TaskPriority.MEDIUM)
+async def resend_billed_versions(
+    customer_id: Annotated[uuid.UUID, LoggableField],
+) -> None:
+    async with AsyncSessionMaker() as session:
+        customer = await CustomerRepository.from_session(session).get_by_id(
+            customer_id,
+            include_deleted=True,
+            options=(joinedload(Customer.organization),),
+        )
+        if customer is None:
+            raise CustomerDoesNotExist(customer_id)
+        await reducer_service.resend_billed_versions(
+            session, customer, customer.organization
         )
 
 

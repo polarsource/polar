@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { describeMeter, type Meter } from '../../lib/meters'
-import { meterQuantities, recentMeterEvents } from '../../lib/polar'
+import { curl, meterQuantities, recentMeterEvents } from '../../lib/polar'
 import { load } from '../../lib/store'
 import { Shell } from '../shell'
 
@@ -31,7 +31,7 @@ const tick = (timestamp: string, range: Range) =>
         : { month: 'short', day: '2-digit' }),
   })
 
-const curl = (event: {
+const ingestCurl = (event: {
   name: string
   external_customer_id: string | null
   timestamp: string
@@ -49,12 +49,7 @@ const curl = (event: {
       },
     ],
   }
-  return [
-    `curl -X POST ${process.env.POLAR_BASE_URL ?? 'http://127.0.0.1:8000'}/v1/events/ingest \\`,
-    `  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \\`,
-    `  -H "Content-Type: application/json" \\`,
-    `  -d '${JSON.stringify(body, null, 2)}'`,
-  ].join('\n')
+  return curl('POST', '/v1/events/ingest', { body })
 }
 
 export default async function UsagePage({
@@ -272,7 +267,7 @@ async function MeterUsage({
                         .join(', ') || '—'}
                     </span>
                   </summary>
-                  <pre>{curl(event)}</pre>
+                  <pre>{ingestCurl(event)}</pre>
                 </details>
               </li>
             ))}

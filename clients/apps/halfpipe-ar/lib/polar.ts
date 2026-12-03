@@ -7,10 +7,40 @@ export const ORGANIZATION_ID =
   process.env.POLAR_ORGANIZATION_ID ?? '18788976-eaf1-459d-a0b5-b453dc4a9dfd'
 
 // The page shows a setup screen instead when the token is missing
+const BASE_URL = process.env.POLAR_BASE_URL ?? 'http://127.0.0.1:8000'
+
 const sdk = createPolar({
   accessToken: process.env.POLAR_ACCESS_TOKEN ?? '',
-  baseUrl: process.env.POLAR_BASE_URL ?? 'http://127.0.0.1:8000',
+  baseUrl: BASE_URL,
 })
+
+type Request = {
+  path?: string
+  query?: Record<string, string | undefined>
+  body?: unknown
+}
+
+export const curl = (
+  method: string,
+  path: string,
+  { query, body }: Request,
+) => {
+  const params = new URLSearchParams(
+    Object.entries(query ?? {}).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
+  ).toString()
+  return [
+    `curl -X ${method} "${BASE_URL}${path}${params ? `?${params}` : ''}"`,
+    `  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN"`,
+    ...(body === undefined
+      ? []
+      : [
+          `  -H "Content-Type: application/json"`,
+          `  -d '${JSON.stringify(body, null, 2)}'`,
+        ]),
+  ].join(' \\\n')
+}
 
 // Records every Polar call so the demo can show what Halfpipe sends
 const call = async <T>(
@@ -18,6 +48,7 @@ const call = async <T>(
   path: string,
   detail: string,
   fn: () => Promise<T>,
+  request: Request = {},
 ): Promise<T> => {
   const record = (ok: boolean) =>
     update((state) => {
@@ -27,6 +58,7 @@ const call = async <T>(
         path,
         detail,
         ok,
+        curl: curl(method, request.path ?? path, request),
       })
       state.apiLog.length = Math.min(state.apiLog.length, 50)
     })
@@ -59,6 +91,19 @@ const ensureMeter = async (meter: Meter) => {
     throw error
   })
 
+  const body = {
+    external_id: externalId,
+    name: meter.name,
+    unit: 'custom' as const,
+    custom_label: meter.unit,
+    filter: {
+      conjunction: 'and' as const,
+      clauses: [
+        { property: 'name', operator: 'eq' as const, value: meter.event },
+      ],
+    },
+    aggregation: meter.aggregation,
+  }
   const id =
     existing?.id ??
     (
@@ -66,20 +111,8 @@ const ensureMeter = async (meter: Meter) => {
         'POST',
         '/v1/meters',
         `${meter.name}: ${meter.aggregation.func} of "${meter.event}"`,
-        () =>
-          sdk.meters.create({
-            external_id: externalId,
-            name: meter.name,
-            unit: 'custom',
-            custom_label: meter.unit,
-            filter: {
-              conjunction: 'and',
-              clauses: [
-                { property: 'name', operator: 'eq', value: meter.event },
-              ],
-            },
-            aggregation: meter.aggregation,
-          }),
+        () => sdk.meters.create(body),
+        { body },
       )
     ).id
 
@@ -107,8 +140,13 @@ export const ensureCustomer = async (
   } catch (error) {
     if (!isNotFound(error)) throw error
   }
-  return call('POST', '/v1/customers', `external_id=${externalId}`, () =>
-    sdk.customers.create({ external_id: externalId, email, name }),
+  const body = { external_id: externalId, email, name }
+  return call(
+    'POST',
+    '/v1/customers',
+    `external_id=${externalId}`,
+    () => sdk.customers.create(body),
+    { body },
   )
 }
 
@@ -128,25 +166,26 @@ export const ingest = async (
     return acc
   }, {})
 
+  const body = {
+    events: events.map(({ meter, timestamp, value }) => ({
+      // Halfpipe's own ID, so retried batches are deduplicated
+      external_id: randomUUID(),
+      name: meter.event,
+      external_customer_id: externalCustomerId,
+      timestamp: timestamp.toISOString(),
+      ...(meter.aggregation.func !== 'count' && value !== undefined
+        ? { metadata: { [meter.aggregation.property]: value } }
+        : {}),
+    })),
+  }
   return call(
     'POST',
     '/v1/events/ingest',
     `${Object.entries(counts)
       .map(([name, count]) => `${count}× ${name}`)
       .join(', ')} for ${externalCustomerId}`,
-    () =>
-      sdk.events.ingest({
-        events: events.map(({ meter, timestamp, value }) => ({
-          // Halfpipe's own ID, so retried batches are deduplicated
-          external_id: randomUUID(),
-          name: meter.event,
-          external_customer_id: externalCustomerId,
-          timestamp: timestamp.toISOString(),
-          ...(meter.aggregation.func !== 'count' && value !== undefined
-            ? { metadata: { [meter.aggregation.property]: value } }
-            : {}),
-        })),
-      }),
+    () => sdk.events.ingest(body),
+    { body },
   )
 }
 
@@ -158,19 +197,20 @@ export const getQuantities = async (
 ) => {
   const entries = await Promise.all(
     (await ensureMeters()).map(async ({ meter, id }) => {
-      const fetch = () =>
-        sdk.meters.quantities(id, {
-          start_timestamp: start.toISOString(),
-          end_timestamp: end.toISOString(),
-          interval: 'day',
-          external_customer_id: externalCustomerId,
-        })
+      const query = {
+        start_timestamp: start.toISOString(),
+        end_timestamp: end.toISOString(),
+        interval: 'day' as const,
+        external_customer_id: externalCustomerId,
+      }
+      const fetch = () => sdk.meters.quantities(id, query)
       const { total } = log
         ? await call(
             'GET',
             `/v1/meters/${meterExternalId(meter.key)}/quantities`,
             `${externalCustomerId}, ${start.toISOString().slice(0, 10)} → ${end.toISOString().slice(0, 10)}`,
             fetch,
+            { path: `/v1/meters/${id}/quantities`, query },
           )
         : await fetch()
       return [meter.key, total] as const
@@ -211,16 +251,17 @@ export const creditMeter = async (
   units: number,
 ) => {
   await ensureMeter(meter)
+  const body = {
+    external_customer_id: externalCustomerId,
+    external_meter_id: meterExternalId(meter.key),
+    units,
+  }
   const event = await call(
     'POST',
     '/v1/customer-meters/credits',
     `${units} ${meter.unit} on ${meter.name} for ${externalCustomerId}`,
-    () =>
-      sdk.customerMeters.credits({
-        external_customer_id: externalCustomerId,
-        external_meter_id: meterExternalId(meter.key),
-        units,
-      }),
+    () => sdk.customerMeters.credits(body),
+    { body },
   )
   // Event listing reads from Tinybird, which gets the event shortly after
   for (let attempt = 0; attempt < 20; attempt++) {

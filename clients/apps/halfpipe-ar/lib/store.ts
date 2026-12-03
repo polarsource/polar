@@ -45,6 +45,7 @@ export type ApiCall = {
   path: string
   detail: string
   ok: boolean
+  curl?: string
 }
 
 type State = {

@@ -140,13 +140,18 @@ function ApiLog({ calls }: { calls: ApiCall[] }) {
       <ol className="calls">
         {calls.map((call) => (
           <li key={`${call.at}-${call.path}-${call.detail}`} className="call">
-            <div className="call-line">
-              <span className={`method ${call.ok ? '' : 'failed'}`}>
-                {call.method}
-              </span>
-              <code>{call.path}</code>
-            </div>
-            <span className="call-detail">{call.detail}</span>
+            <details>
+              <summary>
+                <span className="call-line">
+                  <span className={`method ${call.ok ? '' : 'failed'}`}>
+                    {call.method}
+                  </span>
+                  <code>{call.path}</code>
+                </span>
+                <span className="call-detail">{call.detail}</span>
+              </summary>
+              {call.curl && <pre>{call.curl}</pre>}
+            </details>
           </li>
         ))}
         {calls.length === 0 && (

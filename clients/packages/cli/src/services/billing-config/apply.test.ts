@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
 import { Effect, FileSystem, Layer } from 'effect'
 import type { ActiveOrganization } from '@/schemas/Auth'
+import { CONFIG_SCHEMA_URL } from '@/services/api'
 import { Auth } from '@/services/auth'
 import { apply } from '@/services/billing-config/apply'
 import { loader } from '@/services/billing-config/load'
@@ -13,6 +14,9 @@ import { fakeHttp } from '@/utils/test-utils/http'
 import { fakeAuth } from '@/utils/test-utils/services'
 
 const applyUrl = 'https://sandbox-api.polar.sh/v1/config/draft'
+
+const schema = (version: string) =>
+  `${CONFIG_SCHEMA_URL.split('?')[0]}?version=${encodeURIComponent(version)}`
 
 const acme: ActiveOrganization = {
   id: 'org-1',
@@ -150,6 +154,74 @@ describe('apply', () => {
     )
 
     expect(await api.requests[0]?.json()).toEqual(config)
+  })
+
+  test('sends the version in $schema as the Polar-Version header', async () => {
+    api.routes[`POST ${applyUrl}`] = Response.json({ changes: [] })
+    const config = JSON.parse(source)
+
+    await run(
+      await write(JSON.stringify({ $schema: schema('2027-01'), ...config })),
+    )
+
+    expect(api.requests[0]?.headers.get('Polar-Version')).toBe('2027-01')
+    expect(await api.requests[0]?.json()).toEqual(config)
+  })
+
+  test.each([
+    ['no $schema', {}],
+    ['a $schema without a version', { $schema: schema('').split('?')[0] }],
+    [
+      'a $schema that is not the config one',
+      { $schema: 'https://example.com/schema.json?version=3' },
+    ],
+  ])('sends no Polar-Version header for a file with %s', async (_, keys) => {
+    api.routes[`POST ${applyUrl}`] = Response.json({ changes: [] })
+
+    await run(await write(JSON.stringify({ ...keys, ...JSON.parse(source) })))
+
+    expect(api.requests[0]?.headers.has('Polar-Version')).toBe(false)
+  })
+
+  test('explains an API version Polar does not support', async () => {
+    api.routes[`POST ${applyUrl}`] = Response.json(
+      { detail: 'Not Found' },
+      { status: 404 },
+    )
+    const file = await write(JSON.stringify({ $schema: schema('2020-01') }))
+
+    const error = await failure(run(file))
+
+    expect(error.message).toBe(
+      `${file} asks for API version 2020-01, which Polar does not support`,
+    )
+    expect(error.hint).toBe(`Set "$schema" to "${CONFIG_SCHEMA_URL}".`)
+  })
+
+  test('rejects a malformed API version without calling the API', async () => {
+    const error = await failure(
+      run(
+        await write(JSON.stringify({ $schema: schema('2027\u0007-01\rdone') })),
+      ),
+    )
+
+    expect(error.message).toContain('asks for API version 2027-01done,')
+    expect(api.requests).toEqual([])
+  })
+
+  test('keeps the message of a 404 that is not about the API version', async () => {
+    api.routes[`POST ${applyUrl}`] = Response.json(
+      { error: 'CatalogNotFound', detail: 'Not found' },
+      { status: 404, headers: { 'Polar-Version': '2027-01' } },
+    )
+
+    const error = await failure(
+      run(await write(JSON.stringify({ $schema: schema('2027-01') }))),
+    )
+
+    expect(error.message).toBe(
+      'Config commands are not available in sandbox yet',
+    )
   })
 
   test('maps 422 validation errors onto the file', async () => {

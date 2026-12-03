@@ -8,7 +8,7 @@ from pytest_mock import MockerFixture
 
 from polar.auth.models import AuthSubject, is_organization
 from polar.auth.scope import Scope
-from polar.enums import SubscriptionRecurringInterval
+from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
 from polar.models import (
     Catalog,
@@ -16,6 +16,7 @@ from polar.models import (
     Customer,
     CustomerMeter,
     Organization,
+    SubscriptionUpdate,
     User,
 )
 from polar.models.benefit import BenefitType
@@ -157,13 +158,15 @@ class TestCreate:
         assert response.json() == {
             "dry_run": True,
             "subscriptions_count": 1,
-            "skipped_subscriptions_count": 0,
+            "scheduled_subscriptions_count": 0,
+            "canceling_subscriptions_count": 0,
+            "changing_subscriptions_count": 0,
             "customers_count": 0,
         }
         enqueue_job.assert_not_called()
 
     @pytest.mark.auth(*WRITERS)
-    async def test_dry_run_skipped(
+    async def test_dry_run_left_alone(
         self,
         client: AsyncClient,
         save_fixture: SaveFixture,
@@ -178,15 +181,33 @@ class TestCreate:
             external_id="pro",
             is_current=False,
         )
-        await create_product(
+        live = await create_product(
             save_fixture,
             organization=organization,
             recurring_interval=SubscriptionRecurringInterval.month,
             external_id="pro",
         )
+        other = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="team",
+        )
         await create_active_subscription(
             save_fixture, product=archived, customer=customer, cancel_at_period_end=True
         )
+        for product in (live, live, other):
+            subscription = await create_active_subscription(
+                save_fixture, product=archived, customer=customer
+            )
+            await save_fixture(
+                SubscriptionUpdate(
+                    subscription=subscription,
+                    product=product,
+                    applies_at=subscription.current_period_end,
+                    proration_behavior=SubscriptionProrationBehavior.next_period,
+                )
+            )
 
         response = await client.post(
             "/v1/catalogs/migrations/",
@@ -196,7 +217,9 @@ class TestCreate:
         assert response.status_code == 200
         json = response.json()
         assert json["subscriptions_count"] == 0
-        assert json["skipped_subscriptions_count"] == 1
+        assert json["scheduled_subscriptions_count"] == 2
+        assert json["canceling_subscriptions_count"] == 1
+        assert json["changing_subscriptions_count"] == 1
 
     @pytest.mark.auth(*WRITERS)
     @pytest.mark.usefixtures("subscription_on_archived_version")
@@ -273,7 +296,9 @@ class TestPreview:
         assert response.json() == {
             "dry_run": True,
             "subscriptions_count": 1,
-            "skipped_subscriptions_count": 0,
+            "scheduled_subscriptions_count": 0,
+            "canceling_subscriptions_count": 0,
+            "changing_subscriptions_count": 0,
             "customers_count": 0,
         }
 

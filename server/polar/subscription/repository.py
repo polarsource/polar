@@ -179,6 +179,39 @@ class SubscriptionRepository(
             statement = statement.where(Subscription.id > after_id)
         return statement
 
+    async def count_catalog_migration_skipped(
+        self,
+        organization_id: UUID,
+        *,
+        customer_ids: Sequence[UUID] | None = None,
+    ) -> tuple[int, int, int]:
+        """Split the subscriptions a catalog migration leaves alone into canceling,
+        already switching to the live version, and with another change pending."""
+        live_product = aliased(Product)
+        switching = sa.exists().where(
+            SubscriptionUpdate.subscription_id == Subscription.id,
+            SubscriptionUpdate.applied_at.is_(None),
+            SubscriptionUpdate.deleted_at.is_(None),
+            SubscriptionUpdate.product_id == live_product.id,
+            live_product.organization_id == Product.organization_id,
+            live_product.external_id == Product.external_id,
+            live_product.is_current,
+            ~live_product.is_archived,
+            live_product.deleted_at.is_(None),
+        )
+        canceling = Subscription.cancel_at_period_end
+        statement = self.get_catalog_migration_statement(
+            organization_id, customer_ids=customer_ids, movable=False
+        ).with_only_columns(
+            sa.func.count().filter(canceling),
+            sa.func.count().filter(~canceling, switching),
+            sa.func.count().filter(~canceling, ~switching),
+        )
+        canceling_count, switching_count, changing_count = (
+            await self.session.execute(statement)
+        ).one()
+        return canceling_count, switching_count, changing_count
+
     async def release_scheduler_lock(self, subscription: Subscription) -> Subscription:
         statement = (
             sa.update(Subscription)

@@ -94,8 +94,7 @@ async def create_migration(
     right away, for example a pack bought by a customer without a subscription.
     Canceling subscriptions and those with a pending change are left alone.
 
-    With `dry_run`, nothing changes: you get counts of what would move, split
-    by product."""
+    With `dry_run`, nothing changes: you get counts of what would move."""
     result = await catalog_migration_service.create(
         session, auth_subject, migration_create
     )

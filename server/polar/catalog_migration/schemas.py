@@ -42,19 +42,6 @@ class CatalogMigrationCreate(Schema):
     )
 
 
-class CatalogMigrationPreviewProduct(Schema):
-    """The subscriptions of one product that a migration would move."""
-
-    product_id: UUID4 = Field(
-        description="The live version of the product they would switch to."
-    )
-    external_id: str = Field(description="The key of the product in the config.")
-    name: str = Field(description="The name of the live version of the product.")
-    subscriptions_count: int = Field(
-        description="Subscriptions on an archived version of this product."
-    )
-
-
 class CatalogMigrationPreview(Schema):
     """What a migration would move if it started now."""
 
@@ -70,12 +57,6 @@ class CatalogMigrationPreview(Schema):
             "Active subscriptions on an archived product version that would stay "
             "on it: they are canceling or have a pending change, such as a move "
             "an earlier migration scheduled."
-        )
-    )
-    products: list[CatalogMigrationPreviewProduct] = Field(
-        description=(
-            "`subscriptions_count` split by product, the one with the most "
-            "subscriptions first."
         )
     )
     customers_count: int = Field(

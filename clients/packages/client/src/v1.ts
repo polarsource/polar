@@ -6768,8 +6768,7 @@ export interface paths {
      *     right away, for example a pack bought by a customer without a subscription.
      *     Canceling subscriptions and those with a pending change are left alone.
      *
-     *     With `dry_run`, nothing changes: you get counts of what would move, split
-     *     by product.
+     *     With `dry_run`, nothing changes: you get counts of what would move.
      *
      *     **Scopes**: `subscriptions:write`
      */
@@ -14982,42 +14981,10 @@ export interface components {
        */
       skipped_subscriptions_count: number
       /**
-       * Products
-       * @description `subscriptions_count` split by product, the one with the most subscriptions first.
-       */
-      products: components['schemas']['CatalogMigrationPreviewProduct'][]
-      /**
        * Customers Count
        * @description Upper bound on the customers whose credits would move right away: customers with a meter version that has a live version. When it runs, meters without unused credits, or still used by one of their subscriptions, are skipped.
        */
       customers_count: number
-    }
-    /**
-     * CatalogMigrationPreviewProduct
-     * @description The subscriptions of one product that a migration would move.
-     */
-    CatalogMigrationPreviewProduct: {
-      /**
-       * Product Id
-       * Format: uuid4
-       * @description The live version of the product they would switch to.
-       */
-      product_id: string
-      /**
-       * External Id
-       * @description The key of the product in the config.
-       */
-      external_id: string
-      /**
-       * Name
-       * @description The name of the live version of the product.
-       */
-      name: string
-      /**
-       * Subscriptions Count
-       * @description Subscriptions on an archived version of this product.
-       */
-      subscriptions_count: number
     }
     /** CatalogMigrationRunning */
     CatalogMigrationRunning: {

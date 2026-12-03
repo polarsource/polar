@@ -26,11 +26,7 @@ from polar.subscription.service import subscription as subscription_service
 from polar.worker import JobQueueManager, enqueue_job
 
 from .repository import CatalogMigrationRepository
-from .schemas import (
-    CatalogMigrationCreate,
-    CatalogMigrationPreview,
-    CatalogMigrationPreviewProduct,
-)
+from .schemas import CatalogMigrationCreate, CatalogMigrationPreview
 
 log: Logger = structlog.get_logger()
 
@@ -92,22 +88,11 @@ class CatalogMigrationService:
         ):
             raise NoLiveCatalog()
         subscription_repository = SubscriptionRepository.from_session(session)
-        products = [
-            CatalogMigrationPreviewProduct(
-                product_id=product_id,
-                external_id=external_id,
-                name=name,
-                subscriptions_count=count,
-            )
-            for (
-                product_id,
-                external_id,
-                name,
-                count,
-            ) in await subscription_repository.count_catalog_migration_by_product(
+        subscriptions_count = await subscription_repository.count(
+            subscription_repository.get_catalog_migration_statement(
                 organization.id, customer_ids=customer_ids
             )
-        ]
+        )
         skipped_subscriptions_count = await subscription_repository.count(
             subscription_repository.get_catalog_migration_statement(
                 organization.id, customer_ids=customer_ids, movable=False
@@ -117,9 +102,8 @@ class CatalogMigrationService:
             session
         ).count_retired_meter_customers(organization.id, customer_ids=customer_ids)
         return CatalogMigrationPreview(
-            subscriptions_count=sum(p.subscriptions_count for p in products),
+            subscriptions_count=subscriptions_count,
             skipped_subscriptions_count=skipped_subscriptions_count,
-            products=products,
             customers_count=customers_count,
         )
 

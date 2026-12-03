@@ -419,9 +419,7 @@ class CheckoutProductsExternalCreate(CheckoutCreateBase):
     """
 
     currency: CheckoutCurrency | None = None
-    external_products: list[
-        Annotated[str, ConfigReference("products", deprecated=False)]
-    ] = Field(
+    external_products: list[Annotated[str, ConfigReference("products")]] = Field(
         description=(
             "List of product external IDs available to select at that checkout. "
             "The first one will be selected by default."
@@ -445,7 +443,7 @@ class CheckoutProductsExternalCreate(CheckoutCreateBase):
 
     prices: (
         dict[
-            Annotated[str, ConfigReference("products", deprecated=False)],
+            Annotated[str, ConfigReference("products")],
             ProductPriceCreateList,
         ]
         | None
@@ -508,7 +506,7 @@ class CheckoutUpdate(
     """Update an existing checkout session using an access token."""
 
     external_product_id: Annotated[
-        Omissible[Annotated[ExternalID, ConfigReference("products", deprecated=False)]],
+        Omissible[Annotated[ExternalID, ConfigReference("products")]],
         Version(starting_from=V2027_01),
         Field(
             description=(

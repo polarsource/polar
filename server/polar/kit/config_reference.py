@@ -1,4 +1,4 @@
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
@@ -7,7 +7,6 @@ from pydantic_core import CoreSchema
 CONFIG_REFERENCE = "x-polar-config-reference"
 
 type ConfigResource = Literal["products", "benefits", "meters", "custom_fields"]
-type ConfigFilterValue = str | bool
 
 
 class ConfigReference:
@@ -16,8 +15,7 @@ class ConfigReference:
     product's external ID or a custom field's slug.
 
     Adds `x-polar-config-reference` to the string's JSON schema, so the SDKs can
-    type it with the keys of the user's config. `where` narrows them to entries
-    with these properties in the config, like `billing="once"`.
+    type it with the keys of the user's config.
 
     **Example**
 
@@ -27,15 +25,11 @@ class ConfigReference:
         ```
     """
 
-    def __init__(self, resource: ConfigResource, **where: ConfigFilterValue) -> None:
+    def __init__(self, resource: ConfigResource) -> None:
         self.resource = resource
-        self.where = where
 
     def __get_pydantic_json_schema__(
         self, core_schema: CoreSchema, handler: GetJsonSchemaHandler
     ) -> JsonSchemaValue:
         json_schema = handler(core_schema)
-        reference: dict[str, Any] = {"resource": self.resource}
-        if self.where:
-            reference["where"] = self.where
-        return {**json_schema, CONFIG_REFERENCE: reference}
+        return {**json_schema, CONFIG_REFERENCE: {"resource": self.resource}}

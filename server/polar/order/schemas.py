@@ -419,9 +419,7 @@ class OrderProductIDReference(Schema):
 
 
 class OrderExternalProductIDReference(Schema):
-    external_product_id: Annotated[
-        ExternalID, ConfigReference("products", billing="once", deprecated=False)
-    ] = Field(
+    external_product_id: Annotated[ExternalID, ConfigReference("products")] = Field(
         description="The ID of the one-time product in your system to charge for. "
         "Resolves to the current version of the product. "
         "Must belong to the order's organization. "

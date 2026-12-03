@@ -404,7 +404,7 @@ class SubscriptionCreateExternal(MetadataInputMixin, Schema):
     )
     external_product_id: Annotated[
         ExternalID,
-        ConfigReference("products", billing="recurring", deprecated=False),
+        ConfigReference("products"),
     ] = Field(
         description=(
             "The ID of the recurring product in your system to subscribe to. "
@@ -470,7 +470,7 @@ class SubscriptionUpdateBase(MetadataInputMixin, Schema):
         Omissible[
             Annotated[
                 ExternalID,
-                ConfigReference("products", billing="recurring", deprecated=False),
+                ConfigReference("products"),
             ]
         ],
         Version(starting_from=V2027_01),

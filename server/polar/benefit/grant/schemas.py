@@ -48,9 +48,7 @@ class BenefitGrantCreateExternal(Schema):
         description="The ID of the customer in your system.",
         examples=["usr_1337"],
     )
-    external_benefit_id: Annotated[
-        ExternalID, ConfigReference("benefits", deprecated=False)
-    ] = Field(
+    external_benefit_id: Annotated[ExternalID, ConfigReference("benefits")] = Field(
         description=(
             "The ID of the benefit in your system. "
             "Resolves to the current version of the benefit."

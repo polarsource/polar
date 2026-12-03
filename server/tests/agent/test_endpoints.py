@@ -467,6 +467,7 @@ class TestAuthMd:
                 [
                     "This is Polar's sandbox",
                     "POLAR_ENVIRONMENT=sandbox POLAR_ACCESS_TOKEN=",
+                    "sandbox POLAR_ACCESS_TOKEN=<access_token> polar config publish",
                     "## Step 6: Go live",
                     "When you finish testing here, remind the human",
                     f"{PRODUCTION_AUTH_MD} from Step 1",
@@ -480,6 +481,7 @@ class TestAuthMd:
                     "## Step 0: Start in the sandbox",
                     f"Follow {SANDBOX_AUTH_MD} now",
                     "```sh\nPOLAR_ACCESS_TOKEN=",
+                    "\nPOLAR_ACCESS_TOKEN=<access_token> polar config publish --confirm",
                 ],
                 ["This is Polar's sandbox", "POLAR_ENVIRONMENT=sandbox", "Step 6"],
             ),

@@ -9,8 +9,10 @@ from sqlalchemy import (
     ColumnElement,
     ColumnExpressionArgument,
     Select,
+    String,
     and_,
     case,
+    cast,
     func,
     or_,
     select,
@@ -270,8 +272,20 @@ class SubscriptionRepository(
     ) -> bool:
         """Whether a billable subscription of the customer bills or credits the
         meter."""
-        bills_meter, credits_meter = self._meter_use_clauses(customer_id, meter_id)
         statement = select(
+            self.get_meter_used_by_customer_clause(customer_id, meter_id)
+        )
+        return bool(await self.session.scalar(statement))
+
+    def get_meter_used_by_customer_clause(
+        self,
+        customer_id: UUID | ColumnExpressionArgument[UUID],
+        meter_id: UUID | ColumnExpressionArgument[UUID],
+    ) -> ColumnElement[bool]:
+        """`is_meter_used_by_customer` as a clause, which can correlate to
+        columns such as `CustomerMeter.customer_id`."""
+        bills_meter, credits_meter = self._meter_use_clauses(customer_id, meter_id)
+        return (
             self.get_base_statement()
             .where(
                 self._customer_subscription_clause(customer_id),
@@ -281,10 +295,11 @@ class SubscriptionRepository(
             )
             .exists()
         )
-        return bool(await self.session.scalar(statement))
 
     def _meter_use_clauses(
-        self, customer_id: UUID, meter_id: UUID
+        self,
+        customer_id: UUID | ColumnExpressionArgument[UUID],
+        meter_id: UUID | ColumnExpressionArgument[UUID],
     ) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
         """Correlated clauses: the subscription bills the customer's meter, and it
         credits it through a granted meter-credit benefit."""
@@ -304,6 +319,7 @@ class SubscriptionRepository(
                 price.is_metered,
                 price.ProductPriceMeteredUnit.meter_id == meter_id,
             )
+            .correlate_except(SubscriptionProductPrice, price)
             .exists()
         )
         credits_meter = (
@@ -315,21 +331,29 @@ class SubscriptionRepository(
                 BenefitGrant.is_granted,
                 ~BenefitGrant.is_deleted,
                 Benefit.type == BenefitType.meter_credit,
-                Benefit.properties["meter_id"].as_string() == str(meter_id),
+                Benefit.properties["meter_id"].as_string()
+                == (
+                    str(meter_id)
+                    if isinstance(meter_id, UUID)
+                    else cast(meter_id, String)
+                ),
             )
+            .correlate_except(BenefitGrant, Benefit)
             .exists()
         )
         return bills_meter, credits_meter
 
-    def _customer_subscription_clause(self, customer_id: UUID) -> ColumnElement[bool]:
+    def _customer_subscription_clause(
+        self, customer_id: UUID | ColumnExpressionArgument[UUID]
+    ) -> ColumnElement[bool]:
         """Subscriptions the customer pays for or holds a grant on, such as a
         seat. Narrows the scan before the correlated meter clauses."""
         return or_(
             Subscription.customer_id == customer_id,
             Subscription.id.in_(
-                select(BenefitGrant.subscription_id).where(
-                    BenefitGrant.customer_id == customer_id
-                )
+                select(BenefitGrant.subscription_id)
+                .where(BenefitGrant.customer_id == customer_id)
+                .correlate_except(BenefitGrant)
             ),
         )
 

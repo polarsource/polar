@@ -1,5 +1,6 @@
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from httpx2 import AsyncClient
@@ -9,11 +10,26 @@ from polar.auth.models import AuthSubject, is_organization
 from polar.auth.scope import Scope
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
-from polar.models import Catalog, CatalogMigration, Customer, Organization, User
+from polar.models import (
+    Catalog,
+    CatalogMigration,
+    Customer,
+    CustomerMeter,
+    Organization,
+    User,
+)
+from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_active_subscription, create_product
+from tests.fixtures.random_objects import (
+    create_active_subscription,
+    create_benefit,
+    create_benefit_grant,
+    create_customer,
+    create_meter,
+    create_product,
+)
 
 WRITERS = (
     AuthSubjectFixture(subject="user", scopes={Scope.subscriptions_write}),
@@ -260,6 +276,82 @@ class TestPreview:
             "skipped_subscriptions_count": 0,
             "customers_count": 0,
         }
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_customers_with_credits_to_move(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        retired = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            external_id="tokens",
+            is_current=False,
+        )
+        await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            external_id="tokens",
+        )
+        with_credits, moved, subscribed, granted = [
+            await create_customer(
+                save_fixture, organization=organization, email=f"{name}@example.com"
+            )
+            for name in ("credits", "moved", "subscribed", "granted")
+        ]
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(retired, Decimal(1), None, "usd")],
+        )
+        await create_active_subscription(
+            save_fixture, product=product, customer=subscribed
+        )
+        credits_benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(retired.id), "units": 100, "rollover": False},
+        )
+        granted_subscription = await create_active_subscription(
+            save_fixture,
+            product=await create_product(
+                save_fixture,
+                organization=organization,
+                recurring_interval=SubscriptionRecurringInterval.month,
+            ),
+            customer=granted,
+        )
+        await create_benefit_grant(
+            save_fixture,
+            granted,
+            credits_benefit,
+            granted=True,
+            subscription=granted_subscription,
+        )
+        for customer, balance in (
+            (with_credits, 300),
+            (moved, 0),
+            (subscribed, 100),
+            (granted, 100),
+        ):
+            await save_fixture(
+                CustomerMeter(customer=customer, meter=retired, balance=balance)
+            )
+
+        response = await client.get(
+            "/v1/catalogs/migrations/preview",
+            params={"organization_id": str(organization.id)},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["customers_count"] == 1
 
     @pytest.mark.auth
     async def test_not_member(

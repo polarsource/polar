@@ -16,7 +16,7 @@ from polar.exceptions import NotPermitted, PolarError
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.models import CatalogMigration, Organization, Subscription
+from polar.models import CatalogMigration, CustomerMeter, Organization, Subscription
 from polar.organization.repository import OrganizationRepository
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncReadSession, AsyncSession
@@ -119,7 +119,13 @@ class CatalogMigrationService:
         )
         customers_count = await CustomerMeterRepository.from_session(
             session
-        ).count_retired_meter_customers(organization.id, customer_ids=customer_ids)
+        ).count_retired_meter_customers_with_credits(
+            organization.id,
+            meter_used_by_customer=subscription_repository.get_meter_used_by_customer_clause(
+                CustomerMeter.customer_id, CustomerMeter.meter_id
+            ),
+            customer_ids=customer_ids,
+        )
         return CatalogMigrationPreview(
             subscriptions_count=subscriptions_count,
             skipped_subscriptions_count=skipped_subscriptions_count,

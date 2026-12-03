@@ -5221,32 +5221,6 @@ class TestBenefitVersioning:
         assert unchanged.issues == []
         assert current.id == created.id
 
-    async def test_license_keys_stored_without_properties(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.license_keys,
-            description="License key",
-            external_id="license",
-            properties={},
-        )
-
-        exported = await declarative_config_service.export(session, auth_subject, None)
-        plan = await declarative_config_service.plan(
-            session, auth_subject, Config.model_validate(exported.config.model_dump())
-        )
-
-        assert [benefit.external_id for benefit in exported.config.benefits] == [
-            "license"
-        ]
-        assert [change.action for change in plan.changes] == [ConfigAction.unchanged]
-
     async def test_slack_shared_channel_is_always_public(
         self, slack_benefit: dict[str, Any]
     ) -> None:

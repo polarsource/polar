@@ -48,7 +48,7 @@ router = APIRouter(prefix="/catalogs/migrations", tags=["catalogs", APITag.priva
         },
     },
 )
-async def create(
+async def create_migration(
     migration_create: CatalogMigrationCreate,
     auth_subject: auth.CatalogMigrationWrite,
     response: Response,
@@ -81,7 +81,7 @@ async def create(
         }
     },
 )
-async def get(
+async def get_migration(
     id: UUID4,
     auth_subject: auth.CatalogRead,
     session: AsyncReadSession = Depends(get_db_read_session),

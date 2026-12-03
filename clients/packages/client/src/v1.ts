@@ -6765,7 +6765,7 @@ export interface paths {
      *
      *     **Scopes**: `subscriptions:write`
      */
-    post: operations['catalogs:create']
+    post: operations['catalogs:create_migration']
     delete?: never
     options?: never
     head?: never
@@ -6785,7 +6785,7 @@ export interface paths {
      *
      *     **Scopes**: `catalogs:read` `catalogs:write`
      */
-    get: operations['catalogs:get']
+    get: operations['catalogs:get_migration']
     put?: never
     post?: never
     delete?: never
@@ -68147,7 +68147,7 @@ export interface operations {
       }
     }
   }
-  'catalogs:create': {
+  'catalogs:create_migration': {
     parameters: {
       query?: never
       header?: never
@@ -68211,7 +68211,7 @@ export interface operations {
       }
     }
   }
-  'catalogs:get': {
+  'catalogs:get_migration': {
     parameters: {
       query?: never
       header?: never

@@ -113,7 +113,7 @@ export const PlanCard = ({
           <Text color="muted">
             {formatFee(plan.transaction_fee)} per transaction
             {isEarlyMemberPlan(plan) &&
-              `, +${(EARLY_MEMBER_SUBSCRIPTION_SURCHARGE_BPS / 100).toFixed(2)}% on subscription payments`}
+              ` + ${(EARLY_MEMBER_SUBSCRIPTION_SURCHARGE_BPS / 100).toFixed(2)}% on subscription payments`}
           </Text>
         )}
       </Box>

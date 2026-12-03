@@ -29,14 +29,10 @@ export const AudiencePicker = ({ selected }: AudiencePickerProps) => (
             height="100%"
             flexDirection="column"
             rowGap="s"
-            padding="xl"
-            borderRadius="l"
-            borderWidth={1}
-            borderStyle="solid"
-            borderColor="border-primary"
+            padding={{ base: 'xl', md: '2xl' }}
             backgroundColor={{
-              base: isSelected ? 'background-accent' : 'background-card',
-              hover: isSelected ? 'background-accent' : 'background-secondary',
+              base: isSelected ? 'background-card' : 'background-secondary',
+              hover: 'background-card',
             }}
             transitionProperty="common"
             transitionDuration="fast"

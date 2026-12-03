@@ -44,28 +44,28 @@ export const ProspectPanel = ({
   const [showSalesForm, setShowSalesForm] = useState(initialShowSalesForm)
 
   return (
-    <Box flexDirection="column" rowGap={{ base: '3xl', md: '4xl' }}>
+    <Box flexDirection="column">
       <PanelSection
         title="Can I sell this on Polar?"
-        description="Polar is built for software and digital products. Pick what you sell to see how it fits."
+        subtitle="Built for software and digital products"
       >
         <EligibilityCheck />
       </PanelSection>
 
-      <PanelSection title="Common questions">
+      <PanelSection
+        title="Common questions"
+        subtitle="Reviews, payouts and pricing"
+      >
         <FAQList faqs={FAQS} />
       </PanelSection>
 
-      <PanelSection
-        title="Talk to sales"
-        description="For established businesses moving meaningful volume, migrating from another provider, or needing custom terms."
-      >
+      <PanelSection title="Talk to sales" subtitle="For established businesses">
         {showSalesForm ? (
           <SalesForm />
         ) : (
           <ActionCard
             title="Planning a larger rollout?"
-            description="Tell us about your business and someone from our team will reply by email."
+            description="Moving meaningful volume, migrating from another provider or need custom terms? Tell us about your business and someone from our team will reply by email."
             action={
               <Button
                 variant="secondary"

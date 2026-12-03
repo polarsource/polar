@@ -10,15 +10,16 @@ const chatUsage = {
   prompt_tokens: 10,
   completion_tokens: 5,
   total_tokens: 15,
-  prompt_tokens_details: { cached_tokens: 4 },
+  prompt_tokens_details: { cached_tokens: 4, cache_write_tokens: 2 },
+  completion_tokens_details: { reasoning_tokens: 3 },
 }
 
 const responsesUsage = {
   input_tokens: 10,
   output_tokens: 5,
   total_tokens: 15,
-  input_tokens_details: { cached_tokens: 4 },
-  output_tokens_details: { reasoning_tokens: 0 },
+  input_tokens_details: { cached_tokens: 4, cache_write_tokens: 2 },
+  output_tokens_details: { reasoning_tokens: 3 },
 }
 
 const completion = {
@@ -103,7 +104,20 @@ const llm = {
   totalTokens: 15,
 }
 
-const tenTokens = [{ ...llm, strategy: 'LLM', _llm: llm }, { customerId }]
+const tenTokens = [
+  {
+    ...llm,
+    strategy: 'LLM',
+    _llm: {
+      ...llm,
+      uncachedInputTokens: 4,
+      cacheReadInputTokens: 4,
+      cacheWriteInputTokens: 2,
+      reasoningOutputTokens: 3,
+    },
+  },
+  { customerId },
+]
 
 describe('LLMStrategy with an OpenAI client', () => {
   it('should ingest the usage of a chat completion', async () => {
@@ -227,11 +241,15 @@ describe('LLMStrategy with an OpenAI client', () => {
     expect(execute).toHaveBeenCalledExactlyOnceWith(...tenTokens)
   })
 
-  it('should ingest usage whose cached tokens are null', async () => {
+  it('should ingest usage whose token details are null', async () => {
     const { client, execute } = track(() =>
       json({
         ...completion,
-        usage: { ...chatUsage, prompt_tokens_details: { cached_tokens: null } },
+        usage: {
+          ...chatUsage,
+          prompt_tokens_details: { cached_tokens: null },
+          completion_tokens_details: null,
+        },
       }),
     )
 
@@ -240,7 +258,11 @@ describe('LLMStrategy with an OpenAI client', () => {
     const uncached = { ...llm, cachedInputTokens: 0 }
 
     expect(execute).toHaveBeenCalledExactlyOnceWith(
-      { ...uncached, strategy: 'LLM', _llm: uncached },
+      {
+        ...uncached,
+        strategy: 'LLM',
+        _llm: { ...uncached, uncachedInputTokens: 10 },
+      },
       { customerId },
     )
   })
@@ -295,5 +317,100 @@ describe('LLMStrategy with an OpenAI client', () => {
     ).rejects.toThrow('Bad request')
 
     expect(execute).not.toHaveBeenCalled()
+  })
+})
+
+describe('LLMStrategy with OpenRouter through an OpenAI client', () => {
+  const byok = { cost: 0.0001, is_byok: true }
+
+  const costed = (cost: object) =>
+    track(() => json({ ...completion, usage: { ...chatUsage, ...cost } }))
+
+  it.each([
+    [{ cost: 0.0042, is_byok: false }, 0.42],
+    [{ cost: 0.0042 }, 0.42],
+    [{ ...byok, cost_details: { upstream_inference_cost: 0.002 } }, 0.21],
+    [
+      {
+        ...byok,
+        cost_details: {
+          upstream_inference_cost: null,
+          upstream_inference_prompt_cost: 0.0015,
+          upstream_inference_completions_cost: 0.0005,
+        },
+      },
+      0.21,
+    ],
+  ])('should ingest the cost of %o in cents', async (cost, amount) => {
+    const { client, execute } = costed(cost)
+
+    await client.chat.completions.create({ model, messages })
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(
+      { ...tenTokens[0], _cost: { amount, currency: 'usd' } },
+      { customerId },
+    )
+  })
+
+  it.each([
+    {},
+    byok,
+    { ...byok, cost_details: { upstream_inference_cost: null } },
+    { cost: -0.0042 },
+    { cost: '0.0042' },
+  ])('should ingest no cost for %o', async (cost) => {
+    const { client, execute } = costed(cost)
+
+    await client.chat.completions.create({ model, messages })
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(...tenTokens)
+  })
+
+  it('should ingest the cost of a streamed chat completion', async () => {
+    const { client, execute } = track(() =>
+      events([
+        chunk({ role: 'assistant', content: 'Hi' }),
+        chunk({}, { ...chatUsage, cost: 0.0042, is_byok: false }),
+      ]),
+    )
+
+    const stream = await client.chat.completions.create({
+      model,
+      messages,
+      stream: true,
+    })
+    await stream.toReadableStream().pipeTo(new WritableStream())
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(
+      { ...tenTokens[0], _cost: { amount: 0.42, currency: 'usd' } },
+      { customerId },
+    )
+  })
+
+  it('should ingest the BYOK cost of a streamed response', async () => {
+    const usage = {
+      ...responsesUsage,
+      ...byok,
+      cost_details: {
+        upstream_inference_cost: null,
+        upstream_inference_input_cost: 0.0015,
+        upstream_inference_output_cost: 0.0005,
+      },
+    }
+    const { client, execute } = track(() =>
+      events([{ type: 'response.completed', response: response(usage) }]),
+    )
+
+    const stream = await client.responses.create({
+      model,
+      input: 'Hello',
+      stream: true,
+    })
+    await stream.toReadableStream().pipeTo(new WritableStream())
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(
+      { ...tenTokens[0], _cost: { amount: 0.21, currency: 'usd' } },
+      { customerId },
+    )
   })
 })

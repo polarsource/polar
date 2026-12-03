@@ -37,6 +37,8 @@ METER = {
     "custom_label": "call",
 }
 
+COMPANY_FIELD = {"type": "text", "slug": "company", "name": "Company", "properties": {}}
+
 
 @pytest.mark.anyio
 class TestInit:
@@ -190,6 +192,18 @@ class TestDraft:
         response = await client.post("/v1/config/draft", json={"meters": [METER]})
 
         assert response.status_code == 200
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_agent_custom_fields(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/config/draft", json={"custom_fields": [COMPANY_FIELD]}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["changes"] == [
+            {"resource": "custom_field", "external_id": "company", "action": "created"}
+        ]
 
     @pytest.mark.auth(
         AuthSubjectFixture(subject="organization", scopes={Scope.meters_write}),

@@ -61,13 +61,6 @@ export type Prepared =
       readonly drafted: ReadonlyArray<AppliedEntry>
     })
 
-const EXPORT_SCOPES = [
-  'organizations:read',
-  'meters:read',
-  'benefits:read',
-  'products:read',
-]
-
 const UnsupportedResources = Schema.Struct({
   error: Schema.Literals([
     'ConfigUnsupportedResources',
@@ -130,7 +123,7 @@ export const exportConfig = (
       if (unsupported._tag === 'Some') return yield* unsupported.value
     }
     if (response.status !== 200) {
-      return yield* unexpected(response, organization, EXPORT_SCOPES)
+      return yield* unexpected(response, organization)
     }
     return withoutDefaultSettings(
       yield* HttpClientResponse.schemaBodyJson(ConfigExport)(response),
@@ -142,12 +135,6 @@ export const exportConfig = (
       SchemaError: transportErrors.SchemaError,
     }),
   )
-
-const SECTION_SCOPES = {
-  meter: 'meters:write',
-  benefit: 'benefits:write',
-  product: 'products:write',
-} as const
 
 const rejected = (
   response: HttpClientResponse.HttpClientResponse,
@@ -202,10 +189,7 @@ const enableConfig = (
       if (unsupported._tag === 'Some') return yield* unsupported.value
     }
     if (response.status !== 204) {
-      return yield* unexpected(response, organization, [
-        'organizations:write',
-        ...new Set(assignments.map(({ resource }) => SECTION_SCOPES[resource])),
-      ])
+      return yield* unexpected(response, organization)
     }
   }).pipe(
     Effect.scoped,

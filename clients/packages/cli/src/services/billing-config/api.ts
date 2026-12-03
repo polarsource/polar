@@ -323,33 +323,63 @@ export const withDefaultCurrency = (
     )
   })
 
-// Settings, custom fields, benefits and products sections need their own scope on top of the meters one
-export const requiredScopes = (
-  config: LoadedConfig,
-  access: 'read' | 'write',
-) => {
-  const input =
-    typeof config.input === 'object' && config.input !== null
-      ? config.input
-      : {}
-  return ['meters', 'custom_fields', 'benefits', 'products', 'settings']
-    .filter((section) => section === 'meters' || section in input)
-    .map(
-      (section) =>
-        `${section === 'settings' ? 'organizations' : section}:${access}`,
-    )
-}
-
 export const importCatalogHint = (organization: ActiveOrganization) =>
   `Move your config file aside and run polar config init --org ${organization.id} to import ${organization.name}'s catalog into a new file, then bring your changes over.`
+
+// Polar errors carry a `detail`, OAuth2 scope errors an `error_description`
+const Refusal = Schema.Struct({
+  error: Schema.optional(Schema.String),
+  detail: Schema.optional(Schema.Unknown),
+  error_description: Schema.optional(Schema.String),
+})
+
+const refusal = (response: HttpClientResponse.HttpClientResponse) =>
+  HttpClientResponse.schemaBodyJson(Refusal)(response).pipe(
+    Effect.orElseSucceed((): typeof Refusal.Type => ({})),
+  )
+
+// The API names the scopes that grant access in WWW-Authenticate, any one of them is enough
+const grantingScopes = (response: HttpClientResponse.HttpClientResponse) =>
+  response.headers['www-authenticate']
+    ?.match(/scope="([^"]*)"/)?.[1]
+    ?.split(' ')
+    .filter((scope) => scope !== '') ?? []
+
+const scopeHint = (scopes: ReadonlyArray<string>) => {
+  if (scopes.length === 0) return undefined
+  return scopes.length === 1
+    ? `The token needs the ${scopes[0]} scope.`
+    : `The token needs one of the ${scopes.join(', ')} scopes.`
+}
+
+const forbidden = (
+  response: HttpClientResponse.HttpClientResponse,
+  { error, detail, error_description }: typeof Refusal.Type,
+  organization: ActiveOrganization,
+) => {
+  const scopes = grantingScopes(response)
+  if (error === 'insufficient_scope' || scopes.length > 0) {
+    return new BillingConfigError({
+      message:
+        error_description ??
+        `The token is missing a scope needed for ${organization.name}`,
+      hint: scopeHint(scopes),
+    })
+  }
+  const message =
+    typeof detail === 'string' && detail !== '' ? detail : error_description
+  return new BillingConfigError({
+    message: message ?? `You do not have access to ${organization.name}`,
+  })
+}
 
 export const unexpected = (
   response: HttpClientResponse.HttpClientResponse,
   organization: ActiveOrganization,
-  scopes: ReadonlyArray<string>,
 ) =>
   Effect.gen(function* () {
-    const error = yield* errorName(response)
+    const body = yield* refusal(response)
+    const { error } = body
     if (response.status === 409) {
       return yield* new BillingConfigError({
         message: 'Another request changed this config at the same time',
@@ -363,10 +393,7 @@ export const unexpected = (
       })
     }
     if (response.status === 403) {
-      return yield* new BillingConfigError({
-        message: `You do not have access to ${organization.name}`,
-        hint: `The token needs the ${scopes.join(', ')} ${scopes.length > 1 ? 'scopes' : 'scope'}.`,
-      })
+      return yield* forbidden(response, body, organization)
     }
     if (response.status === 404) {
       return yield* new BillingConfigError({

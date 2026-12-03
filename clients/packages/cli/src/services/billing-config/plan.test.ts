@@ -366,19 +366,23 @@ describe('plan', () => {
     )
   })
 
-  test('asks for the read scope on other 403s', async () => {
+  test('relays why the API refuses to read a section', async () => {
     api.routes[`POST ${planUrl}`] = Response.json(
-      { error: 'NotPermitted', detail: 'Not permitted' },
+      {
+        error: 'NotPermitted',
+        detail: "You don't have permission to view custom fields",
+      },
       { status: 403 },
     )
 
     const error = await failure(
-      run(await write(JSON.stringify({ meters: [], benefits: [] }))),
+      run(await write(JSON.stringify({ meters: [], custom_fields: [] }))),
     )
 
-    expect(error.hint).toBe(
-      'The token needs the meters:read, benefits:read scopes.',
+    expect(error.message).toBe(
+      "You don't have permission to view custom fields",
     )
+    expect(error.hint).toBeUndefined()
   })
 
   test('lists settings changes first, grouped by section', async () => {
@@ -416,18 +420,25 @@ describe('plan', () => {
     ])
   })
 
-  test('asks for the organizations scope for settings', async () => {
+  test('names the scopes the API asks for when a section needs one', async () => {
     api.routes[`POST ${planUrl}`] = Response.json(
-      { error: 'NotPermitted', detail: 'Not permitted' },
-      { status: 403 },
+      { error: 'insufficient_scope' },
+      {
+        status: 403,
+        headers: {
+          'WWW-Authenticate':
+            'Bearer realm="polar", scope="organizations:read organizations:write", error="insufficient_scope"',
+        },
+      },
     )
 
     const error = await failure(
       run(await write(JSON.stringify({ settings: {}, meters: [] }))),
     )
 
+    expect(error.message).toBe('The token is missing a scope needed for Acme')
     expect(error.hint).toBe(
-      'The token needs the meters:read, organizations:read scopes.',
+      'The token needs one of the organizations:read, organizations:write scopes.',
     )
   })
 })

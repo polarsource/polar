@@ -11,7 +11,7 @@ In this step you'll set up the production organization and switch your applicati
 
 ## Create the production organization
 
-Sign up at [polar.sh/start](https://polar.sh/start) and create an organization. Your sandbox account and organization don't exist in production.
+Sandbox and production are two separate environments, each with its own accounts. Sign up at [polar.sh/start](https://polar.sh/start) and create your production organization.
 
 <Visibility for="agents">
   Don't switch anything to production until the user confirms the sandbox integration works and asks to go live. Production calls move real money.
@@ -19,7 +19,28 @@ Sign up at [polar.sh/start](https://polar.sh/start) and create an organization. 
 
 ## Recreate your catalog
 
-Products, meters, benefits, discounts and Checkout Links from the sandbox don't copy over. Recreate them in the production organization the way you created them in [step 2](/quickstart/catalog). Their IDs change, so update every ID your application stores, such as product and meter IDs.
+Your production organization starts with an empty catalog. Set it up again, and expect every product, meter and benefit to get a new ID.
+
+### With Pricing as Code
+
+A billing config doesn't record which organization it belongs to, so the file you built in sandbox works for production as is. Switch to the production organization, turn Pricing as Code on and publish:
+
+```bash
+polar auth login --production
+polar auth org
+polar config init
+polar config publish
+```
+
+Your code refers to the catalog by external ID, such as `pro` and `ai_tokens`, and those are the same in both organizations, so it needs no changes.
+
+From then on, ship every pricing change from the same file to sandbox first, then to production once you've tested it. Pass `--org` to `polar config draft` and `polar config publish` to pick the organization, or publish from your deploy pipeline with [Run it in CI](/integrate/cli/config#run-it-in-ci).
+
+Discounts and Checkout Links aren't part of a billing config. Recreate them under **Catalog → Discounts** and **Catalog → Checkout Links**.
+
+### Without Pricing as Code
+
+Recreate the catalog in the production organization the way you created it in [step 2](/quickstart/catalog), then set `POLAR_PRODUCT_ID` and `POLAR_METER_ID` in your production environment to the new IDs.
 
 <Tabs>
   <Tab title="Dashboard">
@@ -43,16 +64,6 @@ Products, meters, benefits, discounts and Checkout Links from the sandbox don't 
     ```
 
     Uses the `products_list`, `meters_list`, `products_create` and `meters_create` operations on both the `polar-sandbox` and `polar` [MCP servers](/integrate/mcp).
-  </Tab>
-  <Tab title="Pricing as Code">
-    ```bash
-    polar auth login --production
-    polar auth org
-    polar config init
-    polar config publish
-    ```
-
-    `init` keeps your existing billing config, turns Pricing as Code on for the production organization and saves the file as its draft. `publish` makes it live. External IDs are the same in both organizations, so code that refers to them needs no changes. See [Sandbox and production](/integrate/cli/config#sandbox-and-production).
   </Tab>
 </Tabs>
 

@@ -595,34 +595,45 @@ class ReducerService:
         if not reducers:
             return 0
 
-        numeric_reducers = [
-            reducer
-            for reducer in reducers
-            if not isinstance(reducer.aggregation, UniqueAggregation)
-        ]
-        unique_reducers = [
-            reducer
-            for reducer in reducers
-            if isinstance(reducer.aggregation, UniqueAggregation)
-        ]
+        numeric_reducers: list[Reducer] = []
+        unique_reducers: list[Reducer] = []
+        for reducer in reducers:
+            if isinstance(reducer.aggregation, UniqueAggregation):
+                unique_reducers.append(reducer)
+            else:
+                numeric_reducers.append(reducer)
 
         now = utc_now()
         current_bucket_start = get_reducer_bucket_start(now)
         oldest_active_bucket_start = current_bucket_start - REDUCER_BUCKET_SIZE
-        contributions = _reduce_events_to_bucket_contributions(numeric_reducers, events)
-        unique_contributions = _reduce_events_to_unique_contributions(
-            unique_reducers, events
+        contributions: Contributions = (
+            _reduce_events_to_bucket_contributions(numeric_reducers, events)
+            if numeric_reducers
+            else {}
         )
-        contributions_to_active_buckets = {
-            bucket_id: [value for _, value in values]
-            for bucket_id, values in contributions.items()
-            if bucket_id[1] >= oldest_active_bucket_start
-        }
-        unique_contributions_to_active_buckets = {
-            bucket_id: [value for _, value in values]
-            for bucket_id, values in unique_contributions.items()
-            if bucket_id[1] >= oldest_active_bucket_start
-        }
+        unique_contributions: UniqueContributions = (
+            _reduce_events_to_unique_contributions(unique_reducers, events)
+            if unique_reducers
+            else {}
+        )
+        contributions_to_active_buckets = (
+            {
+                bucket_id: [value for _, value in values]
+                for bucket_id, values in contributions.items()
+                if bucket_id[1] >= oldest_active_bucket_start
+            }
+            if contributions
+            else {}
+        )
+        unique_contributions_to_active_buckets = (
+            {
+                bucket_id: [value for _, value in values]
+                for bucket_id, values in unique_contributions.items()
+                if bucket_id[1] >= oldest_active_bucket_start
+            }
+            if unique_contributions
+            else {}
+        )
         if contributions_to_active_buckets or unique_contributions_to_active_buckets:
             # Roll up active events into buckets in Redis
             try:
@@ -643,16 +654,24 @@ class ReducerService:
                     event_count=len(events),
                 )
 
-        contributions_to_closed_buckets = {
-            bucket_id: values
-            for bucket_id, values in contributions.items()
-            if bucket_id[1] < current_bucket_start
-        }
-        unique_contributions_to_closed_buckets = {
-            bucket_id: values
-            for bucket_id, values in unique_contributions.items()
-            if bucket_id[1] < current_bucket_start
-        }
+        contributions_to_closed_buckets = (
+            {
+                bucket_id: values
+                for bucket_id, values in contributions.items()
+                if bucket_id[1] < current_bucket_start
+            }
+            if contributions
+            else {}
+        )
+        unique_contributions_to_closed_buckets = (
+            {
+                bucket_id: values
+                for bucket_id, values in unique_contributions.items()
+                if bucket_id[1] < current_bucket_start
+            }
+            if unique_contributions
+            else {}
+        )
         if contributions_to_closed_buckets or unique_contributions_to_closed_buckets:
             await self._add_to_closed_buckets(
                 session,
@@ -1824,7 +1843,6 @@ def _reduce_events_to_bucket_contributions(
 ) -> Contributions:
     """The timestamped values each event adds to the buckets of the reducers it
     matches."""
-    contributions: Contributions = defaultdict(list)
     prepared = [
         (
             reducer,
@@ -1835,6 +1853,9 @@ def _reduce_events_to_bucket_contributions(
         )
         for reducer in reducers
     ]
+    if not prepared:
+        return {}
+    contributions: Contributions = defaultdict(list)
     for event in events:
         timestamp = event.timestamp
         bucket_start = get_reducer_bucket_start(timestamp)
@@ -1862,12 +1883,14 @@ def _reduce_events_to_unique_contributions(
 ) -> UniqueContributions:
     """The timestamped unique value hashes each event adds to the buckets of the
     unique reducers it matches."""
-    contributions: UniqueContributions = defaultdict(list)
     prepared = [
         (reducer, reducer.filter, reducer.aggregation)
         for reducer in reducers
         if isinstance(reducer.aggregation, UniqueAggregation)
     ]
+    if not prepared:
+        return {}
+    contributions: UniqueContributions = defaultdict(list)
     for event in events:
         timestamp = event.timestamp
         bucket_start = get_reducer_bucket_start(timestamp)

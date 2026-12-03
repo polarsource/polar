@@ -51,8 +51,7 @@ polar/
 ├── sdk/                    # SDKs and generators
 │   ├── generator/              # Internal SDK code generator
 │   ├── python/                 # Generated Python SDK
-│   ├── typescript/             # Generated TypeScript SDK
-│   └── overlays/               # OpenAPI Overlay tweaks for Speakeasy-generated SDKs
+│   └── typescript/             # Generated TypeScript SDK
 ├── .agents/                # Agent Skills (Cursor, Claude, Codex)
 └── .claude/                # Claude Code config (settings, hooks). skills/ → ../.agents/skills
 ```

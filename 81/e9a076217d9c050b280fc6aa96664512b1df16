@@ -1,0 +1,96 @@
+sdk/generator/generator/ir.py
+  s_92a8e066d7ba00::t_2d7d1558a227bc 382-383,398
+  s_92a8e066d7ba00::t_645dbb7dc5da74 378-381,384-397
+sdk/generator/typescript/template/src/outpost/client.test.ts
+  s_92a8e066d7ba00::t_2d7d1558a227bc 1400,1404,1468
+sdk/generator/python/template/tests/test_base.py
+  s_92a8e066d7ba00::t_2d7d1558a227bc 637,802,859
+  s_92a8e066d7ba00::t_c0286ed76303a2 579-609
+sdk/generator/python/template/README.md
+  s_92a8e066d7ba00::t_2d7d1558a227bc 175,196
+sdk/generator/python/template/polar/version/client.py
+  s_92a8e066d7ba00::t_2d7d1558a227bc 3-4,40-58,85-139
+  s_92a8e066d7ba00::t_2786ba143e246b 141
+  s_92a8e066d7ba00::t_ae614f6b8a0658 140
+sdk/generator/typescript/template/src/base.test.ts
+  s_92a8e066d7ba00::t_2d7d1558a227bc 429,432,464,549,558,593,635,639
+  s_92a8e066d7ba00::t_c0286ed76303a2 13-33,35-36,50-53
+  s_92a8e066d7ba00::t_33f72924eb5a08 47,49
+  s_92a8e066d7ba00::t_645dbb7dc5da74 34,37-46,48
+sdk/generator/typescript/template/src/version/client.ts
+  s_92a8e066d7ba00::t_2d7d1558a227bc 2,17-28,51,64
+sdk/generator/typescript/template/src/version/index.ts
+  s_92a8e066d7ba00::t_2d7d1558a227bc 2-3
+sdk/generator/python/template/polar/actor.py
+  s_92a8e066d7ba00::t_2d7d1558a227bc 11,71,73,75
+sdk/generator/python/template/polar/version/__init__.py
+  s_92a8e066d7ba00::t_2786ba143e246b 1,3
+sdk/generator/typescript/template/src/metering/actor.ts
+  s_92a8e066d7ba00::t_2d7d1558a227bc 21,34,37
+sdk/generator/python/template/polar/base.py
+  s_92a8e066d7ba00::t_2d7d1558a227bc 24,450,455,461
+sdk/generator/typescript/template/src/metering/client.ts
+  s_92a8e066d7ba00::t_2d7d1558a227bc 22,45,104,119,129,132,137,146
+sdk/generator/typescript/template/README.md
+  s_92a8e066d7ba00::t_2d7d1558a227bc 123,207-208,212
+sdk/generator/generator/emitter.py
+  s_92a8e066d7ba00::t_645dbb7dc5da74 129-134
+sdk/python/README.md
+  s_92a8e066d7ba00::t_2c52f04518345a 173,194
+sdk/python/polar/actor.py
+  s_92a8e066d7ba00::t_d0924693a37ac4 10,70,72,74-75
+sdk/python/polar/base.py
+  s_92a8e066d7ba00::t_f6ff711eff80c9 24,463,468,474
+sdk/python/polar/v2026_04/__init__.py
+  s_92a8e066d7ba00::t_407f7097036e12 1,3
+sdk/python/polar/v2026_04/client.py
+  s_92a8e066d7ba00::t_5f4597db48d65f 3,12,99-103,160-211,213
+sdk/python/polar/v2026_10/__init__.py
+  s_92a8e066d7ba00::t_1c70e55699b90f 1,3
+sdk/python/polar/v2026_10/client.py
+  s_92a8e066d7ba00::t_404e0115852178 3,12,99-103,160-211,213
+sdk/python/polar/v2027_01/__init__.py
+  s_92a8e066d7ba00::t_0355d250aab3bb 1,3
+sdk/python/polar/v2027_01/client.py
+  s_92a8e066d7ba00::t_1582b691070747 3,12,104-113,171-230,232
+sdk/python/tests/test_base.py
+  s_92a8e066d7ba00::t_3adde66330a089 613-650,678,859,927-930
+sdk/typescript/README.md
+  s_92a8e066d7ba00::t_9bb1fff3de1efc 123,207-208,212
+sdk/typescript/src/2026-04/client.ts
+  s_92a8e066d7ba00::t_b0ce4e53348b87 1-2,39-46,65,100
+sdk/typescript/src/2026-04/index.ts
+  s_92a8e066d7ba00::t_5fe11a6799af13 2-3
+sdk/typescript/src/2026-10/client.ts
+  s_92a8e066d7ba00::t_9d8267a881aad1 1-2,39-46,65,100
+sdk/typescript/src/2026-10/index.ts
+  s_92a8e066d7ba00::t_37755cf7f250d7 2-3
+sdk/typescript/src/2027-01/client.ts
+  s_92a8e066d7ba00::t_998aede455c2b3 1-2,40-49,68,104
+sdk/typescript/src/2027-01/index.ts
+  s_92a8e066d7ba00::t_6bafc9c04fbb82 2-3
+sdk/typescript/src/base.test.ts
+  s_92a8e066d7ba00::t_2edb76e0abd2d3 8,14-52,406,409-411,444-446,532,541,578,624,628-630
+sdk/typescript/src/metering/actor.ts
+  s_92a8e066d7ba00::t_7d755fb0b5368c 21,34,37
+sdk/typescript/src/metering/client.ts
+  s_92a8e066d7ba00::t_4d0d70a82ea4eb 23,46,105,121,131,134,139,148
+sdk/typescript/src/outpost/client.test.ts
+  s_92a8e066d7ba00::t_c1d8d0966de93d 1455,1462,1529
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "81e9a076217d9c050b280fc6aa96664512b1df16",
+  "prompts": {},
+  "sessions": {
+    "s_92a8e066d7ba00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23b73-9a9a-7961-969e-43ebca4293d1",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

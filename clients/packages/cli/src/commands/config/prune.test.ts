@@ -73,6 +73,8 @@ const run = async (
           prune: (_config, unused) => Effect.sync(() => removed(unused)),
           catalogs: () => Effect.die('unused'),
           publish: () => Effect.die('unused'),
+          previewMigration: () => Effect.die('unused'),
+          migrate: () => Effect.die('unused'),
         }),
       ),
       Effect.provideService(Auth, fakeAuth().auth),

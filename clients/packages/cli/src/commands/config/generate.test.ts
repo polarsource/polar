@@ -59,6 +59,8 @@ const run = async (
           prune: () => Effect.die('unused'),
           catalogs: () => Effect.die('unused'),
           publish: () => Effect.die('unused'),
+          previewMigration: () => Effect.die('unused'),
+          migrate: () => Effect.die('unused'),
           generate: write(fs),
         }),
       ),

@@ -112,10 +112,18 @@ const approve = (
     }
   })
 
+const migrateHint = (toMigrate: number | null) =>
+  toMigrate
+    ? next(
+        `${ui.INDENT}Run ${ui.command('polar config migrate')} to move ${plural(toMigrate, 'subscription')} on older versions.`,
+      )
+    : []
+
 const render = (
   organization: ActiveOrganization,
   { live }: Catalogs,
   published: boolean,
+  toMigrate: number | null,
 ) =>
   published && live
     ? [
@@ -123,6 +131,7 @@ const render = (
         ui.success(
           `${live.name ?? 'The draft'} is live for ${target(organization)}. Existing customers stay on their current versions.`,
         ),
+        ...migrateHint(toMigrate),
         ui.blank,
       ]
     : [
@@ -230,7 +239,13 @@ export const publish = Command.make('publish', {
           'columns',
         )
         if (catalogs.draft === null) {
-          return { organization, catalogs, published: false, drift }
+          return {
+            organization,
+            catalogs,
+            published: false,
+            drift,
+            toMigrate: null,
+          }
         }
         const rename = Option.getOrUndefined(name)
         const draft =
@@ -247,20 +262,28 @@ export const publish = Command.make('publish', {
           catalogs.draft,
           rename,
         )
+        const toMigrate = yield* billing
+          .previewMigration(organization, [])
+          .pipe(
+            Effect.map((preview) => preview.subscriptions_count),
+            Effect.orElseSucceed(() => null),
+          )
         return {
           organization,
           catalogs: { live, draft: null },
           published: true,
           drift,
+          toMigrate,
         }
       }),
-    render: ({ organization, catalogs, published }) =>
-      render(organization, catalogs, published),
-    json: ({ organization, catalogs, published, drift }) => ({
+    render: ({ organization, catalogs, published, toMigrate }) =>
+      render(organization, catalogs, published, toMigrate),
+    json: ({ organization, catalogs, published, drift, toMigrate }) => ({
       organization,
       ...catalogs,
       published,
       drift: drift?.entries ?? null,
+      subscriptions_to_migrate: toMigrate,
     }),
     telemetry: publishUsage,
   }),

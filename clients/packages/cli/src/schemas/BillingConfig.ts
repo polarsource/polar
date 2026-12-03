@@ -233,11 +233,40 @@ export const Catalogs = Schema.Struct({
 })
 export type Catalogs = typeof Catalogs.Type
 
+export const MigrationPreview = Schema.Struct({
+  subscriptions_count: Schema.Finite,
+  skipped_subscriptions_count: Schema.Finite,
+  customers_count: Schema.Finite,
+  products: Schema.Array(
+    Schema.Struct({
+      external_id: Schema.String,
+      name: Schema.String,
+      subscriptions_count: Schema.Finite,
+    }),
+  ),
+})
+export type MigrationPreview = typeof MigrationPreview.Type
+
+export const Migration = Schema.Struct({
+  id: Schema.String,
+  status: Schema.Literals(['running', 'completed']),
+  subscriptions_count: Schema.Finite,
+  customers_count: Schema.Finite,
+})
+export type Migration = typeof Migration.Type
+
+export const MigrateOutput = Schema.Struct({
+  organization: ActiveOrganization,
+  preview: MigrationPreview,
+  migration: Schema.NullOr(Migration),
+})
+
 export const PublishOutput = Schema.Struct({
   organization: ActiveOrganization,
   ...Catalogs.fields,
   published: Schema.Boolean,
   drift: Schema.NullOr(Schema.Array(AppliedEntry)),
+  subscriptions_to_migrate: Schema.NullOr(Schema.Finite),
 })
 
 export const ConfigDocument = Schema.Record(

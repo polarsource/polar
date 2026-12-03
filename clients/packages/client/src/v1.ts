@@ -6743,6 +6743,57 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/catalogs/migrations/': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Create Catalog Migration
+     * @description Move the customers on archived catalog versions to the live catalog.
+     *
+     *     Each subscription switches to the live version of its product at its next
+     *     renewal, and its unused rollover credits move to the live meters then.
+     *     Customers without a subscription get their unused credits moved right away.
+     *     Canceling subscriptions and those with a pending change are left alone.
+     *
+     *     With `dry_run`, nothing changes: you get counts of what would move.
+     *
+     *     **Scopes**: `subscriptions:write`
+     */
+    post: operations['catalogs:create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/catalogs/migrations/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Catalog Migration
+     * @description Get the progress of a catalog migration.
+     *
+     *     **Scopes**: `catalogs:read` `catalogs:write`
+     */
+    get: operations['catalogs:get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/catalogs/': {
     parameters: {
       query?: never
@@ -14818,6 +14869,121 @@ export interface components {
        * @description The meter version in this catalog.
        */
       meter_id: string
+    }
+    /**
+     * CatalogMigration
+     * @description Moves customers on archived catalog versions to the live catalog.
+     */
+    CatalogMigration: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Organization Id
+       * Format: uuid4
+       * @description The organization ID.
+       * @example 1dbfc517-0bbf-4301-9ba8-555ca42b9737
+       */
+      organization_id: string
+      /**
+       * Catalog Id
+       * Format: uuid4
+       * @description The live catalog customers move to.
+       */
+      catalog_id: string
+      /**
+       * Customer Ids
+       * @description The customers it migrates. Null for all of them.
+       */
+      customer_ids: string[] | null
+      /**
+       * Status
+       * @description `completed` once every subscription and customer was handled.
+       * @enum {string}
+       */
+      status: 'running' | 'completed'
+      /**
+       * Subscriptions Count
+       * @description Subscriptions scheduled to switch to the live product version at their next renewal so far.
+       */
+      subscriptions_count: number
+      /**
+       * Customers Count
+       * @description Customers without a subscription whose credits moved so far.
+       */
+      customers_count: number
+      /**
+       * Completed At
+       * @description When the migration finished. Null while running.
+       */
+      completed_at: string | null
+    }
+    /** CatalogMigrationCreate */
+    CatalogMigrationCreate: {
+      /**
+       * Organization Id
+       * @description The organization to migrate. Required unless you use an organization token.
+       */
+      organization_id?: string | null
+      /**
+       * Customer Ids
+       * @description Only migrate these customers. Defaults to all of them.
+       */
+      customer_ids?: string[] | null
+      /**
+       * Dry Run
+       * @description Only count what would move, without changing anything or starting a migration.
+       * @default false
+       */
+      dry_run: boolean
+    }
+    /**
+     * CatalogMigrationPreview
+     * @description What a migration would move if it started now.
+     */
+    CatalogMigrationPreview: {
+      /**
+       * Dry Run
+       * @default true
+       * @constant
+       */
+      dry_run: true
+      /**
+       * Subscriptions Count
+       * @description Subscriptions that would switch to the live product version at their next renewal.
+       */
+      subscriptions_count: number
+      /**
+       * Customers Count
+       * @description Customers with credits on a meter version that has a live version. Their credits move when no subscription of theirs uses that meter.
+       */
+      customers_count: number
+    }
+    /** CatalogMigrationRunning */
+    CatalogMigrationRunning: {
+      /**
+       * Error
+       * @example CatalogMigrationRunning
+       * @constant
+       */
+      error: 'CatalogMigrationRunning'
+      /** Detail */
+      detail: string
     }
     /** CatalogMissingCurrency */
     CatalogMissingCurrency: {
@@ -30670,6 +30836,17 @@ export interface components {
        * @constant
        */
       error: 'NoActiveListener'
+      /** Detail */
+      detail: string
+    }
+    /** NoLiveCatalog */
+    NoLiveCatalog: {
+      /**
+       * Error
+       * @example NoLiveCatalog
+       * @constant
+       */
+      error: 'NoLiveCatalog'
       /** Detail */
       detail: string
     }
@@ -67970,6 +68147,110 @@ export interface operations {
       }
     }
   }
+  'catalogs:create': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CatalogMigrationCreate']
+      }
+    }
+    responses: {
+      /** @description Dry run: what the migration would move. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogMigrationPreview']
+        }
+      }
+      /** @description Migration started. */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['CatalogMigration']
+            | components['schemas']['CatalogMigrationPreview']
+        }
+      }
+      /** @description You can't move this organization's subscriptions, or it doesn't use config as code. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description The organization has no live catalog, or a migration is already running. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['NoLiveCatalog']
+            | components['schemas']['CatalogMigrationRunning']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'catalogs:get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogMigration']
+        }
+      }
+      /** @description Catalog migration not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'catalogs:list': {
     parameters: {
       query?: {
@@ -76533,6 +76814,9 @@ export const canonicalPaymentMethodTypeValues: ReadonlyArray<
   'paypal',
   'other',
 ]
+export const catalogMigrationStatusValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['CatalogMigration']['status']
+> = ['running', 'completed']
 export const catalogStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['CatalogStatus']
 > = ['draft', 'live', 'archived']

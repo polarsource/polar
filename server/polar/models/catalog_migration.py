@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 from sqlalchemy import TIMESTAMP, ForeignKey, Index, Integer, Uuid, text
@@ -59,6 +59,10 @@ class CatalogMigration(RecordModel):
     completed_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True, default=None
     )
+
+    @property
+    def status(self) -> Literal["running", "completed"]:
+        return "running" if self.completed_at is None else "completed"
 
     @declared_attr
     def organization(cls) -> Mapped["Organization"]:

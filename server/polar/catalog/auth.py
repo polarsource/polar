@@ -19,3 +19,11 @@ _CatalogWrite = Authenticator(
 CatalogWrite = Annotated[
     AuthSubject[User | Organization | Agent], Depends(_CatalogWrite)
 ]
+
+_CatalogMigrationWrite = Authenticator(
+    required_scopes={Scope.subscriptions_write},
+    allowed_subjects={User, Organization, Agent},
+)
+CatalogMigrationWrite = Annotated[
+    AuthSubject[User | Organization | Agent], Depends(_CatalogMigrationWrite)
+]

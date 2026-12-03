@@ -4,23 +4,28 @@ from collections.abc import Sequence
 import structlog
 from sqlalchemy.exc import IntegrityError
 
+from polar.auth.models import Agent, AuthSubject, User
+from polar.auth.permission import OrganizationPermission
+from polar.authz.service import get_accessible_org_ids
 from polar.catalog.repository import CatalogRepository
 from polar.customer.repository import CustomerRepository
 from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionProrationBehavior
-from polar.exceptions import PolarError
+from polar.exceptions import NotPermitted, PolarError
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import CatalogMigration, Organization, Subscription
 from polar.organization.repository import OrganizationRepository
-from polar.postgres import AsyncSession
+from polar.organization.resolver import get_payload_organization
+from polar.postgres import AsyncReadSession, AsyncSession
 from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import SubscriptionUpdateContext
 from polar.subscription.service import subscription as subscription_service
 from polar.worker import JobQueueManager, enqueue_job
 
 from .repository import CatalogMigrationRepository
+from .schemas import CatalogMigrationCreate, CatalogMigrationPreview
 
 log: Logger = structlog.get_logger()
 
@@ -41,6 +46,68 @@ class CatalogMigrationRunning(CatalogMigrationError):
 
 
 class CatalogMigrationService:
+    async def create(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User | Organization | Agent],
+        migration_create: CatalogMigrationCreate,
+    ) -> CatalogMigration | CatalogMigrationPreview:
+        organization = await get_payload_organization(
+            session, auth_subject, migration_create
+        )
+        if organization.id not in await get_accessible_org_ids(
+            session, auth_subject, permission=OrganizationPermission.sales_manage
+        ):
+            raise NotPermitted("You can't move this organization's subscriptions.")
+        if not organization.is_config_as_code_enabled:
+            raise NotPermitted("Config as code isn't enabled for this organization.")
+        if migration_create.dry_run:
+            return await self.preview(
+                session, organization, customer_ids=migration_create.customer_ids
+            )
+        return await self.start(
+            session, organization, customer_ids=migration_create.customer_ids
+        )
+
+    async def preview(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        *,
+        customer_ids: Sequence[uuid.UUID] | None = None,
+    ) -> CatalogMigrationPreview:
+        """Count what a migration started now would move, without writing."""
+        if (
+            await CatalogRepository.from_session(session).get_live(organization.id)
+            is None
+        ):
+            raise NoLiveCatalog()
+        subscription_repository = SubscriptionRepository.from_session(session)
+        subscriptions_count = await subscription_repository.count(
+            subscription_repository.get_catalog_migration_statement(
+                organization.id, customer_ids=customer_ids
+            )
+        )
+        customers_count = await CustomerMeterRepository.from_session(
+            session
+        ).count_retired_meter_customers(organization.id, customer_ids=customer_ids)
+        return CatalogMigrationPreview(
+            subscriptions_count=subscriptions_count, customers_count=customers_count
+        )
+
+    async def get(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User | Organization | Agent],
+        id: uuid.UUID,
+    ) -> CatalogMigration | None:
+        org_ids = await get_accessible_org_ids(
+            session, auth_subject, permission=OrganizationPermission.sales_read
+        )
+        return await CatalogMigrationRepository.from_session(
+            session
+        ).get_readable_by_id(set(org_ids), id)
+
     async def start(
         self,
         session: AsyncSession,

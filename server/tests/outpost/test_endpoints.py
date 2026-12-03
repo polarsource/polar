@@ -18,6 +18,7 @@ from pytest_mock import MockerFixture
 from sqlalchemy import event as sqlalchemy_event
 
 from polar.auth.scope import Scope
+from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import UniqueAggregation
@@ -41,9 +42,11 @@ from polar.reducer.service import reducer as reducer_service
 from tests.fixtures import AuthSubjectFixture, SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
+    create_active_subscription,
     create_customer,
     create_event,
     create_meter,
+    create_product,
     create_reducer,
 )
 
@@ -916,6 +919,61 @@ class TestRequests:
         [payload] = response.json()
         assert payload["external_customer_id"] == "unknown"
         assert payload["customer_exists"] is False
+        assert payload["is_billed"] is False
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_meter_usage_billed_version(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        previous, current = [
+            await create_meter(
+                save_fixture,
+                organization=organization,
+                id=uuid.uuid4(),
+                external_id="api_calls",
+                is_current=is_current,
+            )
+            for is_current in (False, True)
+        ]
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(previous, Decimal(100), None, "usd")],
+        )
+        await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        reducers = {
+            (meter.id, kind): await create_reducer(
+                save_fixture, organization=organization, meters=[meter], kind=kind
+            )
+            for meter in (previous, current)
+            for kind in ReducerKind
+        }
+
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {"reducer_id": str(reducer.id), "customer_id": str(customer.id)}
+                    for reducer in reducers.values()
+                ]
+            },
+        )
+
+        assert response.status_code == 200
+        billed = {
+            payload["reducer_id"]: payload["is_billed"] for payload in response.json()
+        }
+        assert billed == {
+            str(reducer.id): meter_id == previous.id
+            for (meter_id, _), reducer in reducers.items()
+        }
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_meter_usage_queries_do_not_grow_with_the_customers(
@@ -1187,6 +1245,34 @@ class TestRequests:
                 "max": 1.0,
             },
         }
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_confirm_known_customer(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        bucket_start = get_reducer_bucket_start(utc_now()) - timedelta(minutes=30)
+
+        response = await client.post(
+            "/v1/outpost/confirm",
+            json={
+                "reducer_id": str(reducer.id),
+                "customer_id": str(customer.id),
+                "bucket_start": to_epoch_microseconds(bucket_start),
+                "ids": ["unknown"],
+            },
+        )
+
+        assert response.status_code == 200
+        snapshot = response.json()["snapshot"]
+        assert (snapshot["customer_exists"], snapshot["is_billed"]) == (True, False)
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_confirm_split_bucket(

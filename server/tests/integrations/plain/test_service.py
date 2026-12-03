@@ -14,6 +14,11 @@ from plain_client import (
 )
 from pytest_mock import MockerFixture
 
+from polar.contact.schemas import (
+    SalesBillingPlatform,
+    SalesContact,
+    SalesMonthlyVolume,
+)
 from polar.integrations.plain.schemas import (
     CustomerCardCustomer,
     CustomerCardKey,
@@ -23,6 +28,7 @@ from polar.integrations.plain.service import (
     CUSTOMER_CARD_TTL_SECONDS,
     PlainCustomerError,
     PlainService,
+    SalesContactThreadCreationError,
 )
 from polar.models import Customer, Feedback, Organization, Product, User
 from polar.models.feedback import FeedbackType
@@ -451,3 +457,108 @@ class TestGetOrderCard:
         assert card is not None
         assert card.key == CustomerCardKey.order
         assert f"/orders/{order.id}" in json.dumps(card.components)
+
+
+def _sales_contact(**overrides: Any) -> SalesContact:
+    values: dict[str, Any] = {
+        "first_name": "Jane",
+        "last_name": "Doe",
+        "email": "jane@acme.test",
+        "company": "Acme",
+        "website": "acme.test",
+        "monthly_volume": SalesMonthlyVolume.from_50k_to_250k,
+        "current_billing_platform": SalesBillingPlatform.stripe,
+        "message": "We'd like to move our subscriptions over to Polar.",
+    }
+    values.update(overrides)
+    return SalesContact.model_validate(values)
+
+
+@pytest.fixture
+def sales_thread_client(plain_client: MagicMock) -> MagicMock:
+    plain_client.upsert_customer.return_value = _upsert_customer_payload()
+    thread_result = _ok_result()
+    thread_result.thread.id = "t_456"
+    plain_client.create_thread = AsyncMock(return_value=thread_result)
+    plain_client.reply_to_thread = AsyncMock(return_value=_ok_result())
+    return plain_client
+
+
+def _thread_details(thread_input: Any) -> dict[str, str]:
+    rows = thread_input.components[0].component_container.container_content
+    return {
+        row.component_row.row_main_content[
+            0
+        ].component_text.text: row.component_row.row_main_content[1].component_text.text
+        for row in rows
+    }
+
+
+@pytest.mark.anyio
+class TestCreateSalesContactThread:
+    async def test_creates_thread_and_posts_message_as_customer(
+        self,
+        plain_service: PlainService,
+        sales_thread_client: MagicMock,
+    ) -> None:
+        url = await plain_service.create_sales_contact_thread(_sales_contact())
+
+        assert url == (
+            "https://app.plain.com/workspace/w_01JE9TRRX9KT61D8P2CH77XDQM/thread/t_456"
+        )
+        upsert_input = sales_thread_client.upsert_customer.call_args.args[0]
+        assert upsert_input.identifier.email_address == "jane@acme.test"
+        assert upsert_input.on_create.full_name == "Jane Doe"
+
+        thread_input = sales_thread_client.create_thread.call_args.args[0]
+        assert thread_input.title == "Sales inquiry: Acme"
+        details = _thread_details(thread_input)
+        assert details["Email type"] == "Work"
+        assert details["Monthly volume"] == "$50k to $250k"
+        assert details["Current billing platform"] == "Stripe"
+        assert details["Polar organization"] == "None"
+
+        reply_input = sales_thread_client.reply_to_thread.call_args.args[0]
+        assert reply_input.thread_id == "t_456"
+        assert reply_input.text_content == (
+            "We'd like to move our subscriptions over to Polar."
+        )
+        assert (
+            reply_input.impersonation.as_customer.customer_identifier.customer_id
+            == "c_123"
+        )
+
+    async def test_flags_personal_email(
+        self,
+        plain_service: PlainService,
+        sales_thread_client: MagicMock,
+    ) -> None:
+        await plain_service.create_sales_contact_thread(
+            _sales_contact(email="jane@gmail.com", current_billing_platform=None)
+        )
+
+        thread_input = sales_thread_client.create_thread.call_args.args[0]
+        details = _thread_details(thread_input)
+        assert details["Email type"] == "Personal"
+        assert details["Current billing platform"] == "Not specified"
+
+    async def test_raises_on_customer_error(
+        self,
+        plain_service: PlainService,
+        sales_thread_client: MagicMock,
+    ) -> None:
+        sales_thread_client.upsert_customer.return_value = _upsert_customer_payload(
+            error={
+                "__typename": "MutationError",
+                "message": "boom",
+                "type": "VALIDATION",
+                "code": "duplicate_email",
+                "fields": [],
+            },
+            with_customer=False,
+        )
+
+        with pytest.raises(SalesContactThreadCreationError):
+            await plain_service.create_sales_contact_thread(_sales_contact())
+
+        sales_thread_client.create_thread.assert_not_called()

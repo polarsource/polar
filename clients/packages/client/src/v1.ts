@@ -6662,6 +6662,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/contact/sales': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Submit Sales */
+    post: operations['contact:submit_sales']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/email-update/request': {
     parameters: {
       query?: never
@@ -39225,6 +39242,49 @@ export interface components {
       detail: string
     }
     /**
+     * SalesBillingPlatform
+     * @enum {string}
+     */
+    SalesBillingPlatform:
+      | 'none'
+      | 'stripe'
+      | 'paddle'
+      | 'lemon_squeezy'
+      | 'chargebee'
+      | 'in_house'
+      | 'other'
+    /** SalesContactCreate */
+    SalesContactCreate: {
+      /** First Name */
+      first_name: string
+      /** Last Name */
+      last_name: string
+      /**
+       * Email
+       * Format: email
+       */
+      email: string
+      /** Company */
+      company: string
+      /** Website */
+      website: string
+      monthly_volume: components['schemas']['SalesMonthlyVolume']
+      current_billing_platform?:
+        | components['schemas']['SalesBillingPlatform']
+        | null
+      /** Polar Organization Slug */
+      polar_organization_slug?: string | null
+      /** Message */
+      message: string
+      /** Turnstile Token */
+      turnstile_token: string
+    }
+    /**
+     * SalesMonthlyVolume
+     * @enum {string}
+     */
+    SalesMonthlyVolume: '10k_50k' | '50k_250k' | '250k_1m' | '1m_plus'
+    /**
      * Scope
      * @enum {string}
      */
@@ -67864,6 +67924,48 @@ export interface operations {
       }
     }
   }
+  'contact:submit_sales': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SalesContactCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Turnstile verification failed */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'email-update:request_email_update': {
     parameters: {
       query?: never
@@ -79604,6 +79706,20 @@ export const rotatedLicenseKeyStatusValues: ReadonlyArray<
 export const sSOFactorTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['SSOFactor']['type']
 > = ['sso']
+export const salesBillingPlatformValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['SalesBillingPlatform']
+> = [
+  'none',
+  'stripe',
+  'paddle',
+  'lemon_squeezy',
+  'chargebee',
+  'in_house',
+  'other',
+]
+export const salesMonthlyVolumeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['SalesMonthlyVolume']
+> = ['10k_50k', '50k_250k', '250k_1m', '1m_plus']
 export const scopeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['Scope']
 > = [

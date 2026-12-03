@@ -4,14 +4,14 @@ import Link from 'next/link'
 import { ActionCard, PanelSection } from './PanelSection'
 
 export const MerchantPanel = () => (
-  <Box flexDirection="column" rowGap={{ base: '3xl', md: '4xl' }}>
+  <Box flexDirection="column">
     <PanelSection
       title="Get help from your dashboard"
-      description="Questions sent from the dashboard include your organization’s details, so we can answer without back-and-forth. Paid plans are prioritized."
+      subtitle="Your account details come with it"
     >
       <ActionCard
         title="Ask Polar support"
-        description="Click Support at the bottom of the dashboard sidebar. You get an instant answer from the docs, and can send it to our team as a question, bug or feedback if that doesn’t solve it."
+        description="Click Support at the bottom of the dashboard sidebar. You get an instant answer from the docs, and can send it to our team if that doesn’t solve it. Your organization’s details are attached, so we can answer without back-and-forth, and paid plans are prioritized."
         action={
           <Link href="/dashboard">
             <Button>Open dashboard</Button>
@@ -32,7 +32,10 @@ export const MerchantPanel = () => (
       />
     </PanelSection>
 
-    <PanelSection title="Find answers yourself">
+    <PanelSection
+      title="Find answers yourself"
+      subtitle="Docs and service status"
+    >
       <ActionCard
         title="Documentation"
         description="Setup guides, API reference and policies. Your agent can search them too, through the Polar MCP server."
@@ -53,7 +56,10 @@ export const MerchantPanel = () => (
       />
     </PanelSection>
 
-    <PanelSection title="Can’t sign in?">
+    <PanelSection
+      title="Can’t sign in?"
+      subtitle="Email us from your account address"
+    >
       <Text variant="body" color="muted" wrap="pretty">
         If you&apos;ve lost access to your account, email{' '}
         <a href="mailto:support@polar.sh" className="underline">

@@ -55,6 +55,11 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import contains_eager, joinedload
 
 from polar.config import settings
+from polar.contact.schemas import (
+    SalesBillingPlatform,
+    SalesContact,
+    SalesMonthlyVolume,
+)
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import PolarError
 from polar.kit.db.postgres import AsyncReadSessionMaker
@@ -83,6 +88,43 @@ from .schemas import (
 log = structlog.get_logger(__name__)
 
 PLAIN_WORKSPACE_ID = "w_01JE9TRRX9KT61D8P2CH77XDQM"
+
+FREE_EMAIL_DOMAINS = frozenset(
+    {
+        "gmail.com",
+        "googlemail.com",
+        "outlook.com",
+        "hotmail.com",
+        "live.com",
+        "yahoo.com",
+        "icloud.com",
+        "me.com",
+        "proton.me",
+        "protonmail.com",
+        "aol.com",
+        "gmx.com",
+        "mail.com",
+        "qq.com",
+        "163.com",
+    }
+)
+
+SALES_MONTHLY_VOLUME_LABELS: dict[SalesMonthlyVolume, str] = {
+    SalesMonthlyVolume.from_10k_to_50k: "$10k to $50k",
+    SalesMonthlyVolume.from_50k_to_250k: "$50k to $250k",
+    SalesMonthlyVolume.from_250k_to_1m: "$250k to $1M",
+    SalesMonthlyVolume.above_1m: "$1M+",
+}
+
+SALES_BILLING_PLATFORM_LABELS: dict[SalesBillingPlatform, str] = {
+    SalesBillingPlatform.none: "None",
+    SalesBillingPlatform.stripe: "Stripe",
+    SalesBillingPlatform.paddle: "Paddle",
+    SalesBillingPlatform.lemon_squeezy: "Lemon Squeezy",
+    SalesBillingPlatform.chargebee: "Chargebee",
+    SalesBillingPlatform.in_house: "In-house",
+    SalesBillingPlatform.other: "Other",
+}
 
 # Plain caches customer cards for this duration. Keep it short so dynamic fields
 # like the organization status stay in sync with the dashboard.
@@ -214,6 +256,12 @@ class TenantOperationError(PlainServiceError):
         super().__init__(
             f"Plain tenant {operation} failed for {tenant_external_id!r}: {message}"
         )
+
+
+class SalesContactThreadCreationError(PlainServiceError):
+    def __init__(self, message: str) -> None:
+        self.message = message
+        super().__init__(f"Error creating sales contact thread in Plain: {message}")
 
 
 class FeedbackThreadCreationError(PlainServiceError):
@@ -1950,6 +1998,122 @@ class PlainService:
                 )
 
             return thread_result.thread.id
+
+    async def create_sales_contact_thread(self, sales_contact: SalesContact) -> str:
+        """
+        Open a Plain thread for a sales inquiry from the public contact page.
+
+        The visitor's details go in the thread's first entry, and their message
+        is posted as if they sent it, so the team can reply by email.
+        """
+        if not self.enabled:
+            raise SalesContactThreadCreationError("Plain integration is disabled")
+
+        full_name = f"{sales_contact.first_name} {sales_contact.last_name}"
+        email_domain = sales_contact.email.rsplit("@", 1)[-1].lower()
+        details: list[tuple[str, str]] = [
+            ("Name", full_name),
+            ("Email", sales_contact.email),
+            (
+                "Email type",
+                "Personal" if email_domain in FREE_EMAIL_DOMAINS else "Work",
+            ),
+            ("Company", sales_contact.company),
+            ("Website", sales_contact.website),
+            (
+                "Monthly volume",
+                SALES_MONTHLY_VOLUME_LABELS[sales_contact.monthly_volume],
+            ),
+            (
+                "Current billing platform",
+                SALES_BILLING_PLATFORM_LABELS[sales_contact.current_billing_platform]
+                if sales_contact.current_billing_platform
+                else "Not specified",
+            ),
+            (
+                "Polar organization",
+                sales_contact.polar_organization_slug or "None",
+            ),
+        ]
+
+        async with self._get_plain_client() as plain:
+            customer_result = await plain.upsert_customer(
+                UpsertCustomerInput(
+                    identifier=UpsertCustomerIdentifierInput(
+                        email_address=sales_contact.email
+                    ),
+                    on_create=UpsertCustomerOnCreateInput(
+                        full_name=full_name,
+                        email=EmailAddressInput(
+                            email=sales_contact.email, is_verified=False
+                        ),
+                    ),
+                    on_update=UpsertCustomerOnUpdateInput(),
+                )
+            )
+            if customer_result.error is not None:
+                raise SalesContactThreadCreationError(customer_result.error.message)
+            if customer_result.customer is None:
+                raise SalesContactThreadCreationError("No customer returned")
+            customer_identifier = CustomerIdentifierInput(
+                customer_id=customer_result.customer.id
+            )
+
+            thread_result = await plain.create_thread(
+                CreateThreadInput(
+                    customer_identifier=customer_identifier,
+                    title=f"Sales inquiry: {sales_contact.company}",
+                    components=[
+                        ComponentInput(
+                            component_container=ComponentContainerInput(
+                                container_content=[
+                                    ComponentContainerContentInput(
+                                        component_row=ComponentRowInput(
+                                            row_main_content=[
+                                                ComponentRowContentInput(
+                                                    component_text=ComponentTextInput(
+                                                        text=label,
+                                                        text_size=ComponentTextSize.S,
+                                                        text_color=ComponentTextColor.MUTED,
+                                                    )
+                                                ),
+                                                ComponentRowContentInput(
+                                                    component_text=ComponentTextInput(
+                                                        text=value
+                                                    )
+                                                ),
+                                            ],
+                                            row_aside_content=[],
+                                        )
+                                    )
+                                    for label, value in details
+                                ]
+                            )
+                        )
+                    ],
+                )
+            )
+            if thread_result.error is not None:
+                raise SalesContactThreadCreationError(thread_result.error.message)
+            if thread_result.thread is None:
+                raise SalesContactThreadCreationError("No thread returned")
+            thread_id = thread_result.thread.id
+
+            reply_result = await plain.reply_to_thread(
+                ReplyToThreadInput(
+                    thread_id=thread_id,
+                    text_content=sales_contact.message,
+                    impersonation=ImpersonationInput(
+                        as_customer=CustomerImpersonationInput(
+                            customer_identifier=customer_identifier
+                        )
+                    ),
+                )
+            )
+            if reply_result.error is not None:
+                raise SalesContactThreadCreationError(reply_result.error.message)
+
+            return plain_thread_url(thread_id)
 
 
 plain = PlainService()

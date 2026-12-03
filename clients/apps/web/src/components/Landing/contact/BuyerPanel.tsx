@@ -64,10 +64,10 @@ const reportHref = `mailto:support@polar.sh?subject=${encodeURIComponent(
 )}&body=${encodeURIComponent(REPORT_BODY)}`
 
 export const BuyerPanel = () => (
-  <Box flexDirection="column" rowGap={{ base: '3xl', md: '4xl' }}>
+  <Box flexDirection="column">
     <PanelSection
-      title="The store you bought from can help fastest"
-      description="Polar processes payments for the store, but the store provides the product and support for it."
+      title="Bought from a store on Polar?"
+      subtitle="The store can help you fastest"
     >
       <Box as="ol" flexDirection="column" rowGap="m">
         {STEPS.map((step, i) => (
@@ -76,9 +76,8 @@ export const BuyerPanel = () => (
             key={step.title}
             display="flex"
             columnGap="l"
-            padding="xl"
-            borderRadius="l"
-            backgroundColor="background-card"
+            padding={{ base: 'xl', md: '2xl' }}
+            backgroundColor="background-secondary"
           >
             <Text variant="heading-xxs" as="span" color="muted">
               {i + 1}
@@ -96,11 +95,17 @@ export const BuyerPanel = () => (
       </Box>
     </PanelSection>
 
-    <PanelSection title="Common questions">
+    <PanelSection
+      title="Common questions"
+      subtitle="Charges, cancellations and refunds"
+    >
       <FAQList faqs={FAQS} />
     </PanelSection>
 
-    <PanelSection title="Still need Polar?">
+    <PanelSection
+      title="Still need Polar?"
+      subtitle="Only for charges you didn’t make"
+    >
       <ActionCard
         title="Report a charge you didn’t make"
         description="For unauthorized or fraudulent charges only. For refunds and product questions, contact the store you bought from."

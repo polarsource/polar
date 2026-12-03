@@ -13,6 +13,7 @@ from polar.catalog_migration.endpoints import router as catalog_migration_router
 from polar.checkout.endpoints import router as checkout_router
 from polar.checkout_link.endpoints import router as checkout_link_router
 from polar.cli.endpoints import router as cli_router
+from polar.contact.endpoints import router as contact_router
 from polar.custom_field.endpoints import router as custom_field_router
 from polar.customer.endpoints import router as customer_router
 from polar.customer_meter.endpoints import router as customer_meter_router
@@ -192,6 +193,8 @@ router.include_router(payment_retry_alert_router)
 router.include_router(discord_router)
 # /feedbacks
 router.include_router(feedback_router)
+# /contact
+router.include_router(contact_router)
 # /update-email
 router.include_router(email_update_router)
 # /catalogs

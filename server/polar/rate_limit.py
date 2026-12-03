@@ -129,6 +129,12 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
     "^/v1/feedbacks/": [
         Rule(hour=5, block_time=3600, zone="feedback-submit"),
     ],
+    # Public form: each submission opens a support thread. No `block_time`, so a
+    # blocked visitor can still use the rest of the site.
+    "^/v1/contact/": [
+        Rule(method="POST", hour=5, zone="contact-submit"),
+        Rule(group=RateLimitGroup.web, method="POST", hour=5, zone="contact-submit"),
+    ],
     # Product name check validation in the dashboard product creation flow
     "^/v1/products/name-check": [
         Rule(minute=60, hour=500, zone="product-name-check"),

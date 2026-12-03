@@ -3,6 +3,7 @@ from polar.backoffice.auth import tasks as backoffice_auth
 from polar.benefit import tasks as benefit
 from polar.catalog_migration import tasks as catalog_migration
 from polar.checkout import tasks as checkout
+from polar.contact import tasks as contact
 from polar.customer import tasks as customer
 from polar.customer_email_update import tasks as customer_email_update
 from polar.customer_meter import tasks as customer_meter
@@ -58,6 +59,7 @@ __all__ = [
     "catalog_migration",
     "chargeback_stop",
     "checkout",
+    "contact",
     "customer",
     "customer_email_update",
     "customer_meter",

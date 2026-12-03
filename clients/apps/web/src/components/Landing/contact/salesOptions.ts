@@ -1,25 +1,36 @@
-export const MONTHLY_VOLUME_OPTIONS = [
-  { value: 'Not selling yet', qualifies: false },
-  { value: 'Under $10k', qualifies: false },
-  { value: '$10k to $50k', qualifies: true },
-  { value: '$50k to $250k', qualifies: true },
-  { value: '$250k to $1M', qualifies: true },
-  { value: '$1M+', qualifies: true },
-] as const
+import { schemas } from '@polar-sh/client'
 
-export const QUALIFYING_VOLUMES = MONTHLY_VOLUME_OPTIONS.filter(
-  (option) => option.qualifies,
-).map((option) => option.value)
+export type MonthlyVolumeOption =
+  | 'not_selling'
+  | 'under_10k'
+  | schemas['SalesMonthlyVolume']
 
-export const BILLING_PLATFORM_OPTIONS = [
-  'None',
-  'Stripe',
-  'Paddle',
-  'Lemon Squeezy',
-  'Chargebee',
-  'In-house',
-  'Other',
-] as const
+export const MONTHLY_VOLUME_OPTIONS: {
+  value: MonthlyVolumeOption
+  label: string
+}[] = [
+  { value: 'not_selling', label: 'Not selling yet' },
+  { value: 'under_10k', label: 'Under $10k' },
+  { value: '10k_50k', label: '$10k to $50k' },
+  { value: '50k_250k', label: '$50k to $250k' },
+  { value: '250k_1m', label: '$250k to $1M' },
+  { value: '1m_plus', label: '$1M+' },
+]
 
-export const isQualifyingVolume = (value: string) =>
-  QUALIFYING_VOLUMES.some((qualifying) => qualifying === value)
+export const isQualifyingVolume = (
+  value: MonthlyVolumeOption | '',
+): value is schemas['SalesMonthlyVolume'] =>
+  value !== '' && value !== 'not_selling' && value !== 'under_10k'
+
+export const BILLING_PLATFORM_OPTIONS: {
+  value: schemas['SalesBillingPlatform']
+  label: string
+}[] = [
+  { value: 'none', label: 'None' },
+  { value: 'stripe', label: 'Stripe' },
+  { value: 'paddle', label: 'Paddle' },
+  { value: 'lemon_squeezy', label: 'Lemon Squeezy' },
+  { value: 'chargebee', label: 'Chargebee' },
+  { value: 'in_house', label: 'In-house' },
+  { value: 'other', label: 'Other' },
+]

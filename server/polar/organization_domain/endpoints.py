@@ -21,6 +21,7 @@ from .schemas import OrganizationDomain as OrganizationDomainSchema
 from .schemas import OrganizationDomainCreate
 from .service import (
     OrganizationDomainAlreadyExists,
+    OrganizationDomainRequiredBySSO,
     OrganizationDomainVerificationFailed,
     OrganizationDomainVerifiedElsewhere,
 )
@@ -103,7 +104,16 @@ async def create(
     "/{domain_id}",
     summary="Delete Organization Domain",
     status_code=204,
-    responses={403: NotPermittedResponse, 404: OrganizationDomainNotFound},
+    responses={
+        403: NotPermittedResponse,
+        404: OrganizationDomainNotFound,
+        409: {
+            "description": (
+                "The organization enforces SSO and this is its last verified domain."
+            ),
+            "model": OrganizationDomainRequiredBySSO.schema(),
+        },
+    },
     openapi_extra=open_world(),
 )
 @version(starting_from=V2027_01)

@@ -63,6 +63,15 @@ class OrganizationDomainVerifiedElsewhere(PolarError):
         )
 
 
+class OrganizationDomainRequiredBySSO(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This organization enforces SSO. Disable SSO enforcement or verify "
+            "another domain before removing its last verified domain.",
+            409,
+        )
+
+
 async def _lookup_txt(name: str) -> set[str]:
     try:
         answer = await dns.asyncresolver.resolve(name, "TXT", lifetime=5)
@@ -127,8 +136,16 @@ class OrganizationDomainService:
         organization: Organization,
         organization_domain: OrganizationDomain,
     ) -> None:
-        await self.unregister_payment_method_domains(session, organization)
         repository = OrganizationDomainRepository.from_session(session)
+        if organization_domain.verified_at is not None:
+            await session.refresh(organization, with_for_update=True)
+            if organization.sso_enforced:
+                statement = repository.get_verified_statement_by_organization(
+                    organization.id
+                ).where(OrganizationDomain.id != organization_domain.id)
+                if await repository.count(statement) == 0:
+                    raise OrganizationDomainRequiredBySSO()
+        await self.unregister_payment_method_domains(session, organization)
         await repository.soft_delete(organization_domain)
 
     async def verify(

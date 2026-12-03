@@ -112,17 +112,21 @@ class CatalogMigrationService:
                 organization.id, customer_ids=customer_ids
             )
         )
-        skipped_subscriptions_count = await subscription_repository.count(
-            subscription_repository.get_catalog_migration_statement(
-                organization.id, customer_ids=customer_ids, movable=False
-            )
+        (
+            canceling_subscriptions_count,
+            scheduled_subscriptions_count,
+            changing_subscriptions_count,
+        ) = await subscription_repository.count_catalog_migration_skipped(
+            organization.id, customer_ids=customer_ids
         )
         customers_count = await CustomerMeterRepository.from_session(
             session
         ).count_retired_meter_customers(organization.id, customer_ids=customer_ids)
         return CatalogMigrationPreview(
             subscriptions_count=subscriptions_count,
-            skipped_subscriptions_count=skipped_subscriptions_count,
+            scheduled_subscriptions_count=scheduled_subscriptions_count,
+            canceling_subscriptions_count=canceling_subscriptions_count,
+            changing_subscriptions_count=changing_subscriptions_count,
             customers_count=customers_count,
         )
 

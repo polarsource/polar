@@ -62,11 +62,24 @@ class CatalogMigrationPreview(Schema):
             "their next renewal."
         )
     )
-    skipped_subscriptions_count: int = Field(
+    scheduled_subscriptions_count: int = Field(
         description=(
-            "Active subscriptions on an archived product version that would stay "
-            "on it: they are canceling or have a pending change, such as a move "
-            "an earlier migration scheduled."
+            "Subscriptions on an archived product version that already switch to "
+            "the live version at their next renewal, for example because an "
+            "earlier migration scheduled it. Not counted in `subscriptions_count`."
+        )
+    )
+    canceling_subscriptions_count: int = Field(
+        description=(
+            "Subscriptions on an archived product version that end at their next "
+            "renewal. They stay on it."
+        )
+    )
+    changing_subscriptions_count: int = Field(
+        description=(
+            "Subscriptions on an archived product version with another change "
+            "pending, such as a different product or seat count. They stay on it, "
+            "and the change applies as scheduled."
         )
     )
     customers_count: int = Field(

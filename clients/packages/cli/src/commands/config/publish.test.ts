@@ -49,6 +49,7 @@ const run = async (
   options: Parameters<typeof runCli>[2] = {},
   entries: ReadonlyArray<AppliedEntry> | null = [],
   issues: ReadonlyArray<ConfigIssue> = [],
+  toMigrate = 0,
 ) => {
   const planned = vi.fn(
     (_config: unknown, _organization: unknown, _options?: CatalogOptions) =>
@@ -76,6 +77,14 @@ const run = async (
           prune: () => Effect.die('unused'),
           catalogs: () => Effect.succeed(catalogs),
           publish: published,
+          previewMigration: () =>
+            Effect.succeed({
+              subscriptions_count: toMigrate,
+              skipped_subscriptions_count: 0,
+              customers_count: 0,
+              products: [],
+            }),
+          migrate: () => Effect.die('unused'),
           init: () => Effect.die('unused'),
           install: () => Effect.die('unused'),
           disable: () => Effect.die('unused'),
@@ -111,6 +120,13 @@ describe('polar config publish', () => {
     expect(output).toMatch(/Catalog {7}v3 → draft/)
     expect(output).toContain(
       'v4 is live for Acme (sandbox). Existing customers stay on their current versions.',
+    )
+  })
+
+  test('points to migrate when subscriptions are on older versions', async () => {
+    const { output } = await run(withDraft, ['--confirm'], {}, [], [], 212)
+    expect(output).toContain(
+      'Run polar config migrate to move 212 subscriptions on older versions.',
     )
   })
 
@@ -251,6 +267,7 @@ describe('polar config publish', () => {
       live: { id: 'cat-draft', name: 'v4' },
       draft: null,
       published: true,
+      subscriptions_to_migrate: 0,
       drift: [],
     })
   })

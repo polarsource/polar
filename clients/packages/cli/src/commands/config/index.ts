@@ -3,6 +3,7 @@ import { disable } from '@/commands/config/disable'
 import { draft } from '@/commands/config/draft'
 import { generate } from '@/commands/config/generate'
 import { init } from '@/commands/config/init'
+import { migrate } from '@/commands/config/migrate'
 import { prune } from '@/commands/config/prune'
 import { publish } from '@/commands/config/publish'
 import { reset } from '@/commands/config/reset'
@@ -15,6 +16,7 @@ export const config = Command.make('config').pipe(
     validate,
     draft,
     publish,
+    migrate,
     reset,
     generate,
     prune,

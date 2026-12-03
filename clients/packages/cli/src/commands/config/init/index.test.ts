@@ -111,6 +111,8 @@ const run = async (
           prune: () => Effect.die('unused'),
           catalogs: () => Effect.die('unused'),
           publish: () => Effect.die('unused'),
+          previewMigration: () => Effect.die('unused'),
+          migrate: () => Effect.die('unused'),
           init: (organization, target, name) =>
             Effect.gen(function* () {
               calls.push({ organization, target })

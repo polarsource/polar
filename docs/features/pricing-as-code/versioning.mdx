@@ -42,18 +42,63 @@ Publishing changes what new customers buy, not existing subscriptions or what cu
 
 ## Use external IDs in your code
 
-The external ID is the lookup key you give each meter, benefit and product in your config, and it stays the same in every version. A Polar ID belongs to one version of an entry, so it can change when you publish. Look resources up by external ID:
+<Note>Available from API version 2027-01.</Note>
 
-- A checkout for a product ID from an archived version fails, because that version is no longer sold.
-- Subscriptions, orders and benefit grants keep the Polar ID of the version they were created from. To check which plan a customer has, compare `product.external_id`, not `product.id`.
+The external ID is the lookup key you give each meter, benefit and product in your config, and it stays the same in every version. A Polar ID belongs to one version of an entry, so it changes when you publish a change to that entry. A stored Polar ID can go stale: a checkout for a product ID from an archived version fails, because that version is no longer sold.
+
+Pass the external ID instead. Polar resolves it to the version on sale.
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2027-01";
+
+const polar = createPolar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
+  environment: "sandbox",
+});
+
+const checkout = await polar.checkouts.create({
+  external_products: ["pro"],
+  external_customer_id: "user_123",
+});
+```
+
+```python Python
+import os
+
+from polar.v2027_01 import Polar
+
+polar = Polar(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox")
+
+checkout = polar.checkouts.create(
+    external_products=["pro"],
+    external_customer_id="user_123",
+)
+```
+
+```bash cURL
+curl -s -X POST https://sandbox-api.polar.sh/v1/checkouts/ \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2027-01" \
+  -H "Content-Type: application/json" \
+  -d '{ "external_products": ["pro"], "external_customer_id": "user_123" }'
+```
+</CodeGroup>
+
+| Your app wants to | Pass |
+| --- | --- |
+| Sell a product | `external_products` when creating a checkout |
+| Change a subscription's plan | `external_product_id` when updating the subscription |
+| Check or grant a customer's benefit | `external_benefit_id` when listing or creating benefit grants |
+| Read or credit a customer's meter | `external_meter_id` on customer meters |
+| Filter subscriptions by product | `external_product_id` |
+| Fetch the product, benefit or meter itself | `external_id` and `catalog_status=live` when listing products, benefits or meters |
+
+Keep `catalog_status=live` when you list. Without it the list also returns drafted and archived versions. Products and meters also expose `catalog_id` and `is_current`.
+
+Subscriptions, orders and benefit grants keep the Polar ID of the version they were created from. To check which plan a customer has, compare `product.external_id`, not `product.id`.
 
 Checkout links and discounts follow along on their own. When you publish, checkout links switch to the new version of their products and drop the products you removed, and a discount limited to a product applies to every version of it.
-
-<Note>
-  Available from API version 2027-01: products, meters, benefits and custom
-  fields can be listed with `catalog_status=live` to return only the current
-  version. Products and meters also expose `catalog_id` and `is_current`.
-</Note>
 
 ## Stop selling something
 

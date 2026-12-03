@@ -1,80 +1,32 @@
 ---
 title: "Billing config"
 tag: "Beta"
-description: "Keep your pricing in your repository, review every change like code and ship it from your terminal."
+description: "Create, write, check, draft and publish a Pricing as Code billing config with the polar config commands."
 ---
 
-A **billing config** is one file in your repository that declares your organization's meters, benefits and products. The CLI compares the file with what is on Polar, then drafts and publishes the difference. A pricing change is reviewed like any other code change.
+A **billing config** is the file behind [Pricing as Code](/features/pricing-as-code/overview): one file in your repository that declares your organization's meters, benefits and products. This page covers the `polar config` commands that create, check, draft and publish it. For what Pricing as Code changes for your organization, read the [overview](/features/pricing-as-code/overview). For drafts, versions and existing customers, read [Versioning](/features/pricing-as-code/versioning).
 
 | File | For |
 | --- | --- |
 | `polar.config.ts` | JavaScript and TypeScript projects |
 | `polar.config.json` | Every other project: Python, Go, Ruby, PHP and so on |
 
-## With a coding agent
-
-Install the Polar CLI and let it set up your agent. On Windows, or to install with a package manager, see [Installation](/integrate/cli/introduction#installation).
-
-```bash Terminal
-curl -fsSL https://polar.sh/install.sh | bash
-polar agent setup
-```
-
-Then ask your agent:
-
-```text Prompt
-Move my pricing into a Polar billing config, using my sandbox organization.
-```
-
-See [Skills and plugins](/agents/skills-and-plugins).
-
 <Visibility for="agents">
-  Work in the sandbox until the user asks for production. Run `polar` commands with `--json` and read the fields, not the text. `validate` changes nothing. `init`, `draft`, `publish` and `disable` change the organization: run each only after the user agrees to what it will do. Never invent a product, price, currency or billing interval. Never store a Polar product, benefit or meter ID in code or env files: pass the external ID.
+  Work in sandbox until the user asks for production. Run `polar` commands with `--json` and read the fields, not the text. `validate` changes nothing. `init`, `draft`, `publish` and `disable` change the organization: run each only after the user agrees to what it will do. Never invent a product, price, currency or billing interval. Never store a Polar product, benefit or meter ID in code or env files: pass the external ID.
 </Visibility>
 
-## How it works
-
-- `polar config validate` shows what the file would change. It changes nothing.
-- `polar config draft` saves the file to the **draft catalog**. Customers see no difference yet.
-- `polar config publish` makes the draft the **live catalog**. New checkouts sell it. Existing customers stay on the version they bought.
-
-Each publish creates a new catalog version. It is named `v1`, `v2` and so on, unless you name the draft with `polar config draft --name` or name it as you publish with `polar config publish --name`.
-
-## What a config covers
-
-| Section | What it holds |
-| --- | --- |
-| Meters | What usage to measure: a filter on your events and an aggregation |
-| Benefits | Feature flags, meter credits, Slack channels and custom benefits |
-| Products | Fixed, free, seat-based, unit-based and metered prices, flat or tiered, in one or more currencies. Recurring or one-time, with an optional trial |
-| Custom fields | The questions checkout asks: text, number, date, checkbox and select |
-| Settings | Organization-wide settings. See [Organization settings](#organization-settings) |
-
-A TypeScript config can also declare the events your app sends, with a schema for each, so meters are type-checked against them.
-
-The examples on this page are small. For every option, read the types of `@polar-sh/config` in TypeScript. In JSON, `polar config validate` names the field and the values it accepts when something is wrong.
-
-**Not covered:**
-
-- License key, file download, Discord and GitHub repository benefits, and pay-what-you-want prices. If your organization has any of these, `init` stops and lists them.
-- Discounts and checkout links. They aren't part of a config, so you keep managing them in the dashboard.
-
-A config holds at most 100 meters, 100 benefits, 100 products and 100 custom fields.
-
-## Before you start
-
-All you need is the [Polar CLI](/integrate/cli/introduction#installation). Start in the [sandbox](/integrate/sandbox): it's a separate organization with its own catalog, so you can try the whole flow without touching what you sell today.
-
-<Note>
-  `polar config init` turns config on for the organization. From then on, the file is the one place to change products, benefits, meters and custom fields. The dashboard and the API become read-only for those. `polar config disable` undoes this, but only until a second catalog version is published.
-</Note>
-
 ## Create the config
+
+Install the [Polar CLI](/integrate/cli/introduction#installation), sign in to your [sandbox](/integrate/sandbox) organization and run `init`:
 
 ```bash Terminal
 polar auth login --sandbox
 polar config init --sandbox
 ```
+
+<Warning>
+  `init` turns Pricing as Code on: the dashboard and the API become read-only for products, benefits, meters and custom fields. Read [Before you adopt](/features/pricing-as-code/overview#before-you-adopt) first. `polar config disable` undoes it, but only until a second catalog version is published.
+</Warning>
 
 `init` writes the file from the meters, benefits and products your organization already has. For a new organization the sections are empty.
 
@@ -83,6 +35,19 @@ polar config init --sandbox
 - **Skipped resources.** `init` lists any resource it left out of the file. Those stay on Polar as they are.
 
 ## Write the config
+
+| Section | What it holds |
+| --- | --- |
+| Events | TypeScript only. The events your app sends, with a schema for each, so meters are type-checked against them |
+| Meters | What usage to measure: a filter on your events and an aggregation |
+| Benefits | Feature flags, meter credits, Slack channels and custom benefits |
+| Products | Fixed, free, seat-based, unit-based and metered prices, flat or tiered, in one or more currencies. Recurring or one-time, with an optional trial |
+| Custom fields | The questions checkout asks: text, number, date, checkbox and select |
+| Settings | Organization-wide settings. See [Organization settings](#organization-settings) |
+
+A config holds at most 100 meters, 100 benefits, 100 products and 100 custom fields. For what can't be in a config yet, see [Before you adopt](/features/pricing-as-code/overview#before-you-adopt).
+
+The examples below are small. For every option, read the types of `@polar-sh/config` in TypeScript. In JSON, `polar config validate` names the field and the values it accepts when something is wrong.
 
 <Tabs>
   <Tab title="TypeScript">
@@ -207,11 +172,11 @@ An optional `settings` section holds organization-wide settings: payments, subsc
     polar config publish
     ```
 
-    `publish` makes the draft live. It needs the owner or admin role.
+    `publish` makes the draft the live catalog. It needs the owner or admin role.
   </Step>
 </Steps>
 
-`publish` ships the draft, not the file. If you edit the file after `draft`, run `draft` again before you publish. `publish` warns when the file has changes the draft is missing.
+`publish` ships the draft, not the file. If you edit the file after `draft`, run `draft` again before you publish. `publish` warns when the file has changes the draft is missing. Name a version with `--name` on either command. See [Versioning](/features/pricing-as-code/versioning) for what a publish changes for existing customers.
 
 ### When the draft and the file disagree
 
@@ -225,64 +190,6 @@ An optional `settings` section holds organization-wide settings: payments, subsc
 ### Sandbox and production
 
 Sandbox and production are separate organizations with separate catalogs. The file does not record which organization it belongs to, so the same file works for both. Check the active one with `polar auth whoami`, or pass `--org` for a single command.
-
-## Use external IDs in your app
-
-<Note>Available from API version 2027-01.</Note>
-
-When you publish a change to a product, benefit or meter, that one gets a new Polar ID. Its external ID stays the same, and anything you didn't change keeps its ID. A stored Polar ID can go stale: a checkout with an old product ID fails because that version is no longer sold.
-
-Pass the external ID. Polar resolves it to the version on sale.
-
-<CodeGroup>
-```typescript TypeScript
-import { createPolar } from "@polar-sh/sdk/2027-01";
-
-const polar = createPolar({
-  accessToken: process.env.POLAR_ACCESS_TOKEN!,
-  environment: "sandbox",
-});
-
-const checkout = await polar.checkouts.create({
-  external_products: ["pro"],
-  external_customer_id: "user_123",
-});
-```
-
-```python Python
-import os
-
-from polar.v2027_01 import Polar
-
-polar = Polar(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox")
-
-checkout = polar.checkouts.create(
-    external_products=["pro"],
-    external_customer_id="user_123",
-)
-```
-
-```bash cURL
-curl -s -X POST https://sandbox-api.polar.sh/v1/checkouts/ \
-  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
-  -H "Polar-Version: 2027-01" \
-  -H "Content-Type: application/json" \
-  -d '{ "external_products": ["pro"], "external_customer_id": "user_123" }'
-```
-</CodeGroup>
-
-| Your app wants to | Pass |
-| --- | --- |
-| Sell a product | `external_products` when creating a checkout |
-| Change a subscription's plan | `external_product_id` when updating the subscription |
-| Check or grant a customer's benefit | `external_benefit_id` when listing or creating benefit grants |
-| Read or credit a customer's meter | `external_meter_id` on customer meters |
-| Filter subscriptions by product | `external_product_id` |
-| Fetch the product, benefit or meter itself | `external_id` and `catalog_status=live` when listing products, benefits or meters |
-
-Keep `catalog_status=live` when you list. Without it the list also returns drafted and retired versions.
-
-Subscriptions, orders and benefit grants keep the version the customer bought, so their Polar IDs can be old. Compare `subscription.product.external_id`, not the product ID.
 
 ## Generate types
 
@@ -316,12 +223,12 @@ Events.api_call   # "api_call", from the meters' filters
 | You want to | Do this |
 | --- | --- |
 | Rename what customers see | Change the name. Keep the external ID. |
-| Change a price | Edit it, draft and publish. Existing subscribers keep their price. |
-| Stop selling a product | Mark it deprecated, draft and publish. Don't delete the entry while it has active subscriptions. |
+| Change a price | Edit it, then `draft` and `publish`. Existing subscribers keep their price. |
+| Stop selling a product | Add `.deprecated()` in TypeScript or `"deprecated": true` in JSON, then `draft` and `publish`. |
 | Change what a meter counts | Add a new meter under a new external ID and deprecate the old one. Polar rejects a change to the filter or aggregation of a meter with billed usage. |
 | Clean up the file | Run `polar config prune`. It removes deprecated entries nothing uses any more and changes nothing on Polar. |
 
-Deprecate with `.deprecated()` in TypeScript and `"deprecated": true` in JSON. A deprecated entry stays for the customers who have it, and nothing new can use it.
+See [Stop selling something](/features/pricing-as-code/versioning#stop-selling-something) for what a deprecated entry keeps.
 
 ## Run it in CI
 
@@ -414,8 +321,7 @@ To adapt it:
 
 | Resource | Description |
 | --- | --- |
+| [Pricing as Code](/features/pricing-as-code/overview) | What it is and what changes when you adopt it |
+| [Versioning](/features/pricing-as-code/versioning) | Drafts, versions, external IDs and what existing customers keep |
 | [`polar config` reference](/integrate/cli/reference/config) | Every command, argument and flag |
-| [Products](/concepts/products) | Prices, billing intervals and what a product grants |
-| [Benefits](/concepts/benefits) | Feature flags and meter credits |
 | [Usage](/concepts/usage) | Events, meters and metered prices |
-| [External IDs](/integrate/external-ids) | Using your own IDs for customers |

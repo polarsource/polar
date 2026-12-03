@@ -206,6 +206,55 @@ class TestAddUniqueContributions:
 
 
 @pytest.mark.anyio
+class TestGetWindowTotals:
+    async def test_unique_reducer_deduplicates_hashes_per_group(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        unique_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        reducer = await reducer_service.sync_meter(session, unique_meter)
+        h1 = hash_unique_value("alice")
+        h2 = hash_unique_value("bob")
+        h3 = hash_unique_value("carol")
+        assert h1 is not None
+        assert h2 is not None
+        assert h3 is not None
+
+        for bucket_start, hashes in (
+            (BUCKET_START, sorted([h1, h2])),
+            (BUCKET_END, sorted([h2, h3])),
+        ):
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=reducer,
+                    customer_id=customer.id,
+                    bucket_start=bucket_start,
+                    bucket_end=bucket_start + timedelta(minutes=5),
+                    count=len(hashes),
+                    sum=Decimal(0),
+                    hashes=hashes,
+                )
+            )
+
+        totals = await ReducerBucketRepository.from_session(session).get_window_totals(
+            reducer,
+            [(customer.id, None)],
+            [(BUCKET_START, BUCKET_END + timedelta(minutes=5))],
+        )
+        [bucket_totals] = totals.values()
+        assert bucket_totals.summary.count == 4
+        assert bucket_totals.summary.unique_hashes == frozenset({h1, h2, h3})
+
+
+@pytest.mark.anyio
 class TestAggregateEventsBatch:
     async def test_returns_stored_and_staged_summaries_per_request(
         self,

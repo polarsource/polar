@@ -1093,13 +1093,12 @@ class TestIngest:
 
         assert cast(bytes | None, await redis.get(key(count_reducer))) == b"2"
         assert cast(bytes | None, await redis.get(key(sum_reducer))) == b"7"
-        [(unique_hashes, overflowed)] = await get_unique_bucket_hashes(
+        [unique_hashes] = await get_unique_bucket_hashes(
             redis,
             unique_reducer.id,
             [get_reducer_bucket_start(timestamp)],
             [(None, "test")],
         )
-        assert overflowed is False
         assert unique_hashes == {hash_unique_value(3), hash_unique_value(4)}
         assert await redis.exists(key(archived_reducer)) == 0
         assert await redis.exists(key(count_reducer, late_timestamp)) == 0

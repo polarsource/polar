@@ -2,6 +2,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from pytest_mock import MockerFixture
 
 from polar.meter.aggregation import UniqueAggregation
 from polar.meter.filter import Filter, FilterConjunction
@@ -67,49 +68,58 @@ class TestUniqueBuckets:
         await add_to_unique_buckets(redis, {bucket_id: [h2, h3]})
         assert await redis.ttl(key) <= 30
 
-        [(hashes, overflowed)] = await get_unique_bucket_hashes(
+        [hashes] = await get_unique_bucket_hashes(
             redis, reducer.id, [BUCKET_START], [(None, "external")]
         )
-        assert overflowed is False
         assert hashes == {h1, h2, h3}
 
-    async def test_overflow_across_calls_sets_sentinel(self, redis: Redis) -> None:
+    async def test_caps_hashes_across_calls_in_place(
+        self, mocker: MockerFixture, redis: Redis
+    ) -> None:
+        log_warning = mocker.patch("polar.reducer.redis_store.log.warning")
         reducer = _make_unique_reducer()
         bucket_id = (reducer, BUCKET_START, None, "external")
         h1, h2, h3 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
 
         await add_to_unique_buckets(redis, {bucket_id: [h1, h2]}, max_hashes=2)
-        [(hashes, overflowed)] = await get_unique_bucket_hashes(
+        [hashes] = await get_unique_bucket_hashes(
             redis, reducer.id, [BUCKET_START], [(None, "external")]
         )
-        assert overflowed is False
         assert hashes == {h1, h2}
+        log_warning.assert_not_called()
 
         await add_to_unique_buckets(redis, {bucket_id: [h3]}, max_hashes=2)
-        [(hashes, overflowed)] = await get_unique_bucket_hashes(
+        [hashes] = await get_unique_bucket_hashes(
             redis, reducer.id, [BUCKET_START], [(None, "external")]
         )
-        assert overflowed is True
-        assert hashes == set()
-
-        await add_to_unique_buckets(redis, {bucket_id: [uuid.uuid4()]}, max_hashes=2)
-        [(hashes, overflowed)] = await get_unique_bucket_hashes(
-            redis, reducer.id, [BUCKET_START], [(None, "external")]
+        assert hashes == {h1, h2}
+        log_warning.assert_called_once_with(
+            "Unique reducer hot bucket cap reached",
+            organization_id=str(reducer.organization_id),
+            reducer_id=str(reducer.id),
+            max_hashes=2,
         )
-        assert overflowed is True
-        assert hashes == set()
 
-    async def test_overflow_in_single_batch_sets_sentinel(self, redis: Redis) -> None:
+    async def test_caps_hashes_within_single_batch(
+        self, mocker: MockerFixture, redis: Redis
+    ) -> None:
+        log_warning = mocker.patch("polar.reducer.redis_store.log.warning")
         reducer = _make_unique_reducer()
         bucket_id = (reducer, BUCKET_START, None, "external")
+        h1, h2, h3 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
 
         await add_to_unique_buckets(
             redis,
-            {bucket_id: [uuid.uuid4(), uuid.uuid4(), uuid.uuid4()]},
+            {bucket_id: [h1, h1, h2, h3]},
             max_hashes=2,
         )
-        [(hashes, overflowed)] = await get_unique_bucket_hashes(
+        [hashes] = await get_unique_bucket_hashes(
             redis, reducer.id, [BUCKET_START], [(None, "external")]
         )
-        assert overflowed is True
-        assert hashes == set()
+        assert hashes == {h1, h2}
+        log_warning.assert_called_once_with(
+            "Unique reducer hot bucket cap reached",
+            organization_id=str(reducer.organization_id),
+            reducer_id=str(reducer.id),
+            max_hashes=2,
+        )

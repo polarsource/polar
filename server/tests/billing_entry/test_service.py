@@ -2597,29 +2597,18 @@ class TestCreateOrderItemsFromReducers:
                 await create()
 
 
-SWITCH_CREDIT_ORDERS = pytest.mark.parametrize(
-    "switch_credits",
-    [
-        pytest.param((-10, 20), id="revoke_then_grant"),
-        pytest.param((20, -10), id="grant_then_revoke"),
-    ],
-)
-
-
 @pytest.mark.anyio
 class TestProductSwitchWithMeterCredits:
     """A product granting 10 credits is switched mid-period to one granting 20.
     8 units are used before the switch and 15 after, both at $1 per unit. The
-    switch revokes the old credits (-10) and grants the new ones (+20), in an
-    order that depends on which benefit task runs first.
+    switch revokes the old credits (-10), then grants the new ones (+20): the
+    grants are only enqueued once the revokes complete.
 
     Over the period the customer used 23 units and holds 20 credits, which is
     what their customer meter shows: 3 units of overage."""
 
-    @SWITCH_CREDIT_ORDERS
     async def test_legacy(
         self,
-        switch_credits: tuple[int, int],
         save_fixture: SaveFixture,
         session: AsyncSession,
         customer: Customer,
@@ -2657,7 +2646,7 @@ class TestProductSwitchWithMeterCredits:
         ]
         await save_fixture(metered_subscription)
 
-        for units in switch_credits:
+        for units in (-10, 20):
             await create_credit_billing_entry(
                 save_fixture,
                 customer=customer,
@@ -2684,17 +2673,13 @@ class TestProductSwitchWithMeterCredits:
 
         # Credits are summed per price, each with a running sum floored at 0:
         # the old price keeps its 10 credits for the 8 units used on it, and the
-        # new price gets 20 or 10 depending on the order of the benefit tasks.
+        # revoke floors at 0 on the new price, which then gets the full 20. The
+        # customer is effectively credited 30, so the 3 units of overage are free.
         assert amounts[old_price] == 0
-        if switch_credits == (-10, 20):
-            assert amounts[new_price] == 0
-        else:
-            assert amounts[new_price] == 5_00
+        assert amounts[new_price] == 0
 
-    @SWITCH_CREDIT_ORDERS
     async def test_reducer(
         self,
-        switch_credits: tuple[int, int],
         save_fixture: SaveFixture,
         session: AsyncSession,
         customer: Customer,
@@ -2735,10 +2720,8 @@ class TestProductSwitchWithMeterCredits:
         buckets = [
             (credit_reducer, usage_bucket.bucket_start, 10),
             (usage_bucket.reducer, changed_at, 15),
-            *(
-                (credit_reducer, changed_at + timedelta(minutes=5 * (i + 1)), units)
-                for i, units in enumerate(switch_credits)
-            ),
+            (credit_reducer, changed_at + timedelta(minutes=5), -10),
+            (credit_reducer, changed_at + timedelta(minutes=10), 20),
         ]
         for reducer, bucket_start, units in buckets:
             await save_fixture(
@@ -2763,8 +2746,7 @@ class TestProductSwitchWithMeterCredits:
                 save_fixture, customer=customer, order_items=list(order_items)
             )
 
-        # Credits are summed across the period (10 - 10 + 20 = 20) whatever the
-        # order, and come off the oldest price first: 8 on the old price, the
+        # Credits are summed across the period (10 - 10 + 20 = 20) and come off the oldest price first: 8 on the old price, the
         # remaining 12 on the new one, leaving 3 units charged.
         assert amounts[old_price] == 0
         assert amounts[new_price] == 3_00

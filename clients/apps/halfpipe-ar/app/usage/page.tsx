@@ -69,26 +69,21 @@ export default async function UsagePage({
     <Shell
       section="usage"
       sidebar={
-        <aside className="sidebar">
-          <div className="sidebar-header">
-            <h2>Meters</h2>
-          </div>
-          <nav className="schedules">
-            {meters.map(({ key, name, unit, aggregation }) => (
-              <Link
-                key={key}
-                href={href(key, range)}
-                className="schedule-link"
-                aria-current={key === meter?.key ? 'page' : undefined}
-              >
-                <span>{name}</span>
-                <span className="muted small">
-                  {aggregation.func} of {unit}
-                </span>
-              </Link>
-            ))}
-          </nav>
-        </aside>
+        <div className="subnav">
+          {meters.map(({ key, name, unit, aggregation }) => (
+            <Link
+              key={key}
+              href={href(key, range)}
+              className="subnav-item"
+              aria-current={key === meter?.key ? 'page' : undefined}
+            >
+              <span>{name}</span>
+              <span className="muted small">
+                {aggregation.func} of {unit}
+              </span>
+            </Link>
+          ))}
+        </div>
       }
     >
       {meter ? (

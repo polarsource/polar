@@ -21,14 +21,6 @@ const preview = {
   subscriptions_count: 2,
   skipped_subscriptions_count: 1,
   customers_count: 0,
-  products: [
-    {
-      product_id: 'product-1',
-      external_id: 'pro',
-      name: 'Pro',
-      subscriptions_count: 2,
-    },
-  ],
 }
 
 const running = {

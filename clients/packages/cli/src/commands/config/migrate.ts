@@ -41,22 +41,9 @@ const summary = (organization: ActiveOrganization, preview: MigrationPreview) =>
       ['Environment', organization.environment],
       ['Moving', subscriptions(preview.subscriptions_count)],
       ['Staying', subscriptions(preview.skipped_subscriptions_count)],
-      ['Credits', `up to ${plural(preview.customers_count, 'customer')}`],
+      ['Credits', plural(preview.customers_count, 'customer')],
     ]),
   )
-
-const products = ({ products }: MigrationPreview) =>
-  products.length === 0
-    ? []
-    : section(
-        'Products',
-        ui.keyValue(
-          products.map(({ name, subscriptions_count }) => [
-            name,
-            String(subscriptions_count),
-          ]),
-        ),
-      )
 
 const empty = (preview: MigrationPreview) =>
   preview.subscriptions_count === 0 && preview.customers_count === 0
@@ -164,7 +151,7 @@ export const migrate = Command.make('migrate', {
           Option.getOrUndefined(org),
         )
         const preview = yield* billing.previewMigration(organization, customers)
-        yield* say([...summary(organization, preview), ...products(preview)])
+        yield* say(summary(organization, preview))
         if (dryRun || empty(preview)) {
           return { organization, preview, migration: null }
         }

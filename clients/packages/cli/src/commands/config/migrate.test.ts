@@ -23,17 +23,12 @@ const outdated: MigrationPreview = {
   subscriptions_count: 212,
   skipped_subscriptions_count: 3,
   customers_count: 14,
-  products: [
-    { external_id: 'pro', name: 'Pro', subscriptions_count: 180 },
-    { external_id: 'team', name: 'Team', subscriptions_count: 32 },
-  ],
 }
 
 const current: MigrationPreview = {
   subscriptions_count: 0,
   skipped_subscriptions_count: 0,
   customers_count: 0,
-  products: [],
 }
 
 const completed: Migration = {
@@ -107,9 +102,7 @@ describe('polar config migrate', () => {
     expect(migrated).toEqual([[]])
     expect(output).toMatch(/Moving {8}212 subscriptions/)
     expect(output).toMatch(/Staying {7}3 subscriptions/)
-    expect(output).toMatch(/Credits {7}up to 14 customers/)
-    expect(output).toMatch(/Pro {3}180/)
-    expect(output).toMatch(/Team {2}32/)
+    expect(output).toMatch(/Credits {7}14 customers/)
     expect(output).toMatch(/Subscriptions {2}212 at their next renewal/)
     expect(output).toMatch(/Credits {8}9 customers/)
     expect(output).toContain('Migrated Acme (sandbox) to the live catalog')

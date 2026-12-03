@@ -10,7 +10,6 @@ from polar.kit.utils import utc_now
 from polar.meter.unit import MeterUnit
 from polar.models import Organization, UserOrganization
 from polar.models.benefit import BenefitType
-from polar.models.custom_field import CustomFieldType
 from polar.models.user_organization import OrganizationRole
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession
@@ -19,7 +18,6 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
     create_benefit,
-    create_custom_field,
     create_event,
     create_meter,
 )
@@ -441,20 +439,6 @@ class TestValidate:
             "issues": [],
         }
 
-    @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
-    @pytest.mark.usefixtures("config_as_code_enabled")
-    async def test_agent_custom_fields(self, client: AsyncClient) -> None:
-        response = await client.post(
-            "/v1/config/validate", json={"custom_fields": [COMPANY_FIELD]}
-        )
-
-        assert response.status_code == 200
-        json = response.json()
-        assert json["issues"] == []
-        assert [(c["resource"], c["action"]) for c in json["changes"]] == [
-            ("custom_field", "created")
-        ]
-
     @pytest.mark.auth
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_billed_meter_change_gets_a_new_version(
@@ -787,24 +771,6 @@ class TestExport:
         assert response.status_code == 200
         [meter] = response.json()["config"]["meters"]
         assert meter["external_id"] == "my-meter"
-
-    @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
-    @pytest.mark.usefixtures("config_as_code_enabled")
-    async def test_agent_custom_fields(
-        self, save_fixture: SaveFixture, client: AsyncClient, organization: Organization
-    ) -> None:
-        await create_custom_field(
-            save_fixture,
-            type=CustomFieldType.text,
-            slug="company",
-            organization=organization,
-        )
-
-        response = await client.get("/v1/config/")
-
-        assert response.status_code == 200
-        [custom_field] = response.json()["config"]["custom_fields"]
-        assert custom_field["slug"] == "company"
 
     @pytest.mark.auth
     @pytest.mark.usefixtures("config_as_code_enabled")

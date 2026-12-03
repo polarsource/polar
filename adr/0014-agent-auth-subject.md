@@ -39,8 +39,8 @@ stay as they are.
   `@pytest.mark.auth(AuthSubjectFixture(subject="agent"))`. Check the existing `if is_user(...) else`
   branches: code that treats every non-user as an `Organization` will misread an `Agent`.
 - Only endpoints that set up the org's catalog may accept `Agent`: organizations, products, meters,
-  benefits, discounts, custom fields, events and config. Endpoints that hold buyer data or move money
-  never do: orders, subscriptions, refunds, customers and payouts. Neither do members or webhooks,
+  benefits, discounts, events and config. Endpoints that hold buyer data or move money never do:
+  orders, subscriptions, refunds, customers and payouts. Neither do members or webhooks,
   including config's webhook section, because a webhook set up before the claim keeps receiving data
   after it. In production the org can't go live before the claim; in sandbox it can.
 - Checkout sessions and checkout links accept `Agent`, in sandbox and production alike, so the agent

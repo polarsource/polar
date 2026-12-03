@@ -6779,6 +6779,30 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/catalogs/migrations/preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Preview Catalog Migration
+     * @description Count what a migration of the whole organization would move if it
+     *     started now. To preview one limited to some customers, create it with
+     *     `dry_run`.
+     *
+     *     **Scopes**: `catalogs:read` `catalogs:write`
+     */
+    get: operations['catalogs:preview_migration']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/catalogs/migrations/{id}': {
     parameters: {
       query?: never
@@ -68235,6 +68259,58 @@ export interface operations {
         }
       }
       /** @description You can't move this organization's subscriptions, or it doesn't use config as code. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description The organization has no live catalog, or a migration is already running. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['NoLiveCatalog']
+            | components['schemas']['CatalogMigrationRunning']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'catalogs:preview_migration': {
+    parameters: {
+      query?: {
+        /** @description The organization to preview. Required unless you use an organization token. */
+        organization_id?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogMigrationPreview']
+        }
+      }
+      /** @description You can't read this organization's subscriptions, or it doesn't use config as code. */
       403: {
         headers: {
           [name: string]: unknown

@@ -236,6 +236,44 @@ class TestCreate:
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled", "live_catalog")
+class TestPreview:
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user", scopes={Scope.catalogs_read}),
+        AuthSubjectFixture(subject="organization", scopes={Scope.catalogs_read}),
+    )
+    @pytest.mark.usefixtures("user_organization", "subscription_on_archived_version")
+    async def test_valid(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        auth_subject: AuthSubject[User | Organization],
+    ) -> None:
+        response = await client.get(
+            "/v1/catalogs/migrations/preview", params=_body(organization, auth_subject)
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "dry_run": True,
+            "subscriptions_count": 1,
+            "skipped_subscriptions_count": 0,
+            "customers_count": 0,
+        }
+
+    @pytest.mark.auth
+    async def test_not_member(
+        self, client: AsyncClient, organization: Organization
+    ) -> None:
+        response = await client.get(
+            "/v1/catalogs/migrations/preview",
+            params={"organization_id": str(organization.id)},
+        )
+
+        assert response.status_code == 422
+
+
+@pytest.mark.anyio
 @pytest.mark.usefixtures("config_as_code_enabled")
 class TestList:
     @pytest.mark.auth

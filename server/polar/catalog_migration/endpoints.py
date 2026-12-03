@@ -21,6 +21,7 @@ from .schemas import (
     CatalogMigrationCreate,
     CatalogMigrationListParams,
     CatalogMigrationPreview,
+    CatalogMigrationPreviewParams,
 )
 from .service import CatalogMigrationRunning, NoLiveCatalog
 from .service import catalog_migration as catalog_migration_service
@@ -101,6 +102,38 @@ async def create_migration(
     if isinstance(result, CatalogMigrationPreview):
         response.status_code = 200
     return result
+
+
+@router.get(
+    "/preview",
+    summary="Preview Catalog Migration",
+    response_model=CatalogMigrationPreview,
+    responses={
+        403: {
+            "description": (
+                "You can't read this organization's subscriptions, or it "
+                "doesn't use config as code."
+            ),
+            "model": NotPermitted.schema(),
+        },
+        409: {
+            "description": (
+                "The organization has no live catalog, or a migration is "
+                "already running."
+            ),
+            "model": NoLiveCatalog.schema() | CatalogMigrationRunning.schema(),
+        },
+    },
+)
+async def preview_migration(
+    params: Annotated[CatalogMigrationPreviewParams, Query()],
+    auth_subject: auth.CatalogRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> CatalogMigrationPreview:
+    """Count what a migration of the whole organization would move if it
+    started now. To preview one limited to some customers, create it with
+    `dry_run`."""
+    return await catalog_migration_service.get_preview(session, auth_subject, params)
 
 
 @router.get(

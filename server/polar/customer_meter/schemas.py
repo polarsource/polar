@@ -105,18 +105,28 @@ class CustomerMeterListParams(QuerySchema):
         None, title="OrganizationID Filter", description="Filter by organization ID."
     )
     customer_id: MultipleQueryFilter[CustomerID] | None = Field(
-        None, title="CustomerID Filter", description="Filter by customer ID."
+        json_schema_extra={"x-polar-metering": "customer"},
+        default=None,
+        title="CustomerID Filter",
+        description="Filter by customer ID.",
     )
     external_customer_id: MultipleQueryFilter[str] | None = Field(
-        None,
+        json_schema_extra={"x-polar-metering": "customer"},
+        default=None,
         title="ExternalCustomerID Filter",
         description="Filter by external customer ID.",
     )
     meter_id: MultipleQueryFilter[MeterID] | None = Field(
-        None, title="MeterID Filter", description="Filter by meter ID."
+        json_schema_extra={"x-polar-metering": "meter"},
+        default=None,
+        title="MeterID Filter",
+        description="Filter by meter ID.",
     )
     external_meter_id: Annotated[
         MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
     ] = Field(
-        None, title="ExternalMeterID Filter", description="Filter by meter external ID."
+        json_schema_extra={"x-polar-metering": "meter"},
+        default=None,
+        title="ExternalMeterID Filter",
+        description="Filter by meter external ID.",
     )

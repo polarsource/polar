@@ -4,11 +4,12 @@ import { ClientBase, PolarClientError, PolarNetworkError, resolveBaseUrl } from 
 import type { EventInput } from "./metering/event";
 
 import { createPolar } from "./{{ (ir.versions[-2] | default(ir.versions[0])).version }}/client";
+{% if external_meter_version %}
+import { createPolar as createExternalMeterPolar } from "./{{ external_meter_version }}/client";
+{% endif %}
 import { Outpost, outpost } from "./outpost/client";
-import { NotReadyError, UnavailableRedisError } from "./outpost/errors";
+import { NotReadyError } from "./outpost/errors";
 import type { EventQueueStartOptions } from "./metering/queue/index";
-import type { ActorInput } from "./metering/actor";
-import { UnknownMeterError } from "./metering/errors";
 
 const servers = {
   production: "https://api.polar.sh",
@@ -362,71 +363,39 @@ test("enqueues before reducing and shares delivery hooks with Outpost", async ()
   );
 });
 
-test.each([
-  new NotReadyError("pending snapshot"),
-  new UnknownMeterError("unknown meter"),
-])("reads from Outpost and falls back to the API on %s", async (error) => {
-  vi.spyOn(Outpost.prototype, "start").mockImplementation(async function (this: Outpost) {
-    return this;
-  });
-  vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
-  const local = { meter_id: "meter", consumed_units: 2, credited_units: 3, balance: 1 };
-  vi.spyOn(Outpost.prototype, "meter")
-    .mockResolvedValueOnce(local)
-    .mockRejectedValueOnce(error);
-  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify({ items: [{ ...local, balance: 0 }] })),
-  );
-  const polar = createPolar({
-    accessToken: "token",
-    eventQueue: null,
-    outpost: outpost({ redis: "redis://localhost" }),
-  });
-  try {
-    const actor = polar.actor({ external_customer_id: "alice" });
-    expect(Outpost.prototype.start).not.toHaveBeenCalled();
-    await expect(actor.meter("meter")).resolves.toEqual(local);
-    await expect(actor.track({ name: "usage" })).rejects.toThrow("Configure an eventQueue");
-    expect(fetch).not.toHaveBeenCalled();
-    await expect(polar.meter("meter", event)).resolves.toEqual({ ...local, balance: 0 });
-  } finally {
-    await polar.close();
-  }
-});
-
-test.each([
-  {},
-  { customer_id: "customer", external_customer_id: "customer" },
-  { member_id: "member" },
-  { external_member_id: "member" },
-  { customer_id: "customer", external_member_id: "member" },
-  { external_customer_id: "customer", member_id: "member" },
-])("rejects an invalid actor before starting the queue: %j", async (input) => {
-  const queue = { start: vi.fn(), enqueue: vi.fn(), close: vi.fn(), flush: vi.fn() };
-  const polar = createPolar({ accessToken: "token", eventQueue: queue });
-  try {
-    expect(() => polar.actor(input as unknown as ActorInput)).toThrow(TypeError);
-    await expect(polar.track({ name: "usage", ...input } as EventInput)).rejects.toBeInstanceOf(
-      TypeError,
-    );
-    expect(queue.start).not.toHaveBeenCalled();
-  } finally {
-    await polar.close();
-  }
-});
-
 test("propagates meter API errors without opening the delivery queue", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("Forbidden", { status: 403 }));
   const queue = { start: vi.fn(), enqueue: vi.fn(), close: vi.fn(), flush: vi.fn() };
   const polar = createPolar({ accessToken: "token", eventQueue: queue });
   try {
-    await expect(polar.meter("meter", { customer_id: "customer" })).rejects.toThrow("403");
+    await expect(polar.meter({ meter_id: "meter", customer_id: "customer" })).rejects.toThrow("403");
     expect(queue.start).not.toHaveBeenCalled();
   } finally {
     await polar.close();
   }
 });
 
+{% if external_meter_version %}
+test("sends external meter IDs to the API", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    new Response(JSON.stringify({ items: [] })),
+  );
+  const polar = createExternalMeterPolar({ accessToken: "token" });
+  try {
+    const actor = polar.actor({ external_customer_id: "alice" });
+    await expect(polar.meter({ external_meter_id: "usage", customer_id: "customer" })).resolves.toBeNull();
+    await expect(actor.meter({ external_meter_id: "usage" })).resolves.toBeNull();
+    expect(fetch.mock.calls.map(([url]) => Object.fromEntries(new URL(String(url)).searchParams)))
+      .toEqual([
+        { external_meter_id: "usage", customer_id: "customer", limit: "1" },
+        { external_meter_id: "usage", external_customer_id: "alice", limit: "1" },
+      ]);
+  } finally {
+    await polar.close();
+  }
+});
+
+{% endif %}
 test("closing an unused helper does not start resources", async () => {
   const strategy = { start: vi.fn(), enqueue: vi.fn(), close: vi.fn() };
   const polar = createPolar({ accessToken: "token", eventQueue: { ...strategy, flush: vi.fn() } });
@@ -485,51 +454,11 @@ test("warms the actor's customer without starting the delivery queue", async () 
   }
 });
 
-test("reads Polar's API during an Outpost startup failure and retries on the next operation", async () => {
-  const failure = new UnavailableRedisError();
-  const startOutpost = vi.spyOn(Outpost.prototype, "start")
-    .mockRejectedValueOnce(failure)
-    .mockImplementation(async function (this: Outpost) {
-      return this;
-    });
-  vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
-  const local = { meter_id: "meter", consumed_units: 2, credited_units: 3, balance: 1 };
-  vi.spyOn(Outpost.prototype, "meter").mockResolvedValue(local);
-  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response('{"items":[]}'));
-  const queue = { start: vi.fn(), enqueue: vi.fn(), close: vi.fn(), flush: vi.fn() };
-  const polar = createPolar({
-    accessToken: "token",
-    eventQueue: queue,
-    outpost: outpost({ redis: "redis://localhost" }),
-  });
-  try {
-    const actor = polar.actor({ external_customer_id: "alice" });
-    await Promise.all([
-      expect(actor.meter("meter")).resolves.toBeNull(),
-      expect(actor.warmup()).resolves.toBeUndefined(),
-      expect(polar.track(event)).rejects.toBe(failure),
-      expect(polar.flush()).rejects.toBe(failure),
-    ]);
-    expect(startOutpost).toHaveBeenCalledOnce();
-    expect(queue.start).not.toHaveBeenCalled();
-    expect(fetch).toHaveBeenCalledOnce();
-
-    await expect(actor.meter("meter")).resolves.toEqual(local);
-    await polar.flush();
-    expect(startOutpost).toHaveBeenCalledTimes(2);
-    expect(queue.start).toHaveBeenCalledOnce();
-    expect(queue.flush).toHaveBeenCalledOnce();
-  } finally {
-    await polar.close();
-  }
-});
-
 test("closes Outpost on a queue startup failure and retries both on the next read", async () => {
   const startOutpost = vi.spyOn(Outpost.prototype, "start").mockImplementation(async function (this: Outpost) {
     return this;
   });
   const closeOutpost = vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
-  vi.spyOn(Outpost.prototype, "meter").mockResolvedValue(null);
   vi.spyOn(Outpost.prototype, "actor").mockResolvedValue(undefined);
   const failure = new Error("queue startup failed");
   const queue = {
@@ -548,10 +477,7 @@ test("closes Outpost on a queue startup failure and retries both on the next rea
     await expect(polar.track(event)).rejects.toBe(failure);
     expect(closeOutpost).toHaveBeenCalledOnce();
     expect(queue.enqueue).not.toHaveBeenCalled();
-    await Promise.all([
-      expect(polar.meter("meter", event)).resolves.toBeNull(),
-      polar.actor(event).warmup(),
-    ]);
+    await polar.actor(event).warmup();
     expect(queue.start).toHaveBeenCalledTimes(2);
     expect(startOutpost).toHaveBeenCalledTimes(2);
     expect(closeOutpost.mock.invocationCallOrder[0]).toBeLessThan(
@@ -562,45 +488,6 @@ test("closes Outpost on a queue startup failure and retries both on the next rea
     await polar.close();
   }
   expect(closeOutpost).toHaveBeenCalledTimes(2);
-});
-
-test("reads Polar's API while the queue cannot reach Redis, and locally once it can", async () => {
-  vi.spyOn(Outpost.prototype, "start").mockImplementation(async function (this: Outpost) {
-    return this;
-  });
-  vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
-  vi.spyOn(Outpost.prototype, "actor").mockResolvedValue(undefined);
-  const local = { meter_id: "meter", consumed_units: 2, credited_units: 3, balance: 1 };
-  vi.spyOn(Outpost.prototype, "meter").mockResolvedValue(local);
-  const refused = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:6379"), {
-    code: "ECONNREFUSED",
-  });
-  const queue = {
-    start: vi.fn().mockRejectedValueOnce(refused).mockRejectedValueOnce(refused).mockResolvedValue(undefined),
-    enqueue: vi.fn(),
-    flush: vi.fn(),
-    close: vi.fn(),
-  };
-  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response('{"items":[]}'));
-  const polar = createPolar({
-    accessToken: "token",
-    eventQueue: queue,
-    outpost: outpost({ redis: "redis://localhost" }),
-  });
-  try {
-    await expect(polar.track(event)).rejects.toBe(refused);
-    // Redis is still down: the read goes to Polar, the warmup does nothing.
-    await Promise.all([
-      expect(polar.meter("meter", event)).resolves.toBeNull(),
-      expect(polar.actor(event).warmup()).resolves.toBeUndefined(),
-    ]);
-    expect(fetch).toHaveBeenCalledOnce();
-    await expect(polar.meter("meter", event)).resolves.toEqual(local);
-    expect(queue.start).toHaveBeenCalledTimes(3);
-    expect(fetch).toHaveBeenCalledOnce();
-  } finally {
-    await polar.close();
-  }
 });
 
 test("startup that outlives a close deadline cleans up when it eventually completes", async () => {

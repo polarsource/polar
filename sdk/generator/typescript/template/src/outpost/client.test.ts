@@ -1374,39 +1374,6 @@ it.each([false, true])("rejection wins over local reduction (before apply: %s)",
   expect(await redis.hmget(key, `bucket:${bucket}:count`, `bucket:${bucket}:min`, `bucket:${bucket}:max`)).toEqual(["2", "3", "5"]);
 });
 
-it("uses the API when a rejected event invalidates a legacy bucket extremum", async () => {
-  reducers[0].aggregation = { func: "max", property: "tokens" };
-  await seed(0);
-  await redis.hset(key, {
-    [`bucket:${bucket}:count`]: 1,
-    [`bucket:${bucket}:sum`]: 3,
-    [`bucket:${bucket}:min`]: 3,
-    [`bucket:${bucket}:max`]: 3,
-  });
-  const transport = new RedisEventQueue(redisServer.socket, { stream: "outpost:v1:org-1:queue" });
-  const helper = new PolarEventClient(core, { eventQueue: transport, outpost: outpost({ redis: redisServer.socket, snapshotTimeout: 100 }) });
-  const actualFetch = globalThis.fetch;
-  const apiResult = { meter_id: meter.meter_id, consumed_units: 7, credited_units: 100, balance: 93 };
-  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((url, options) =>
-    String(url).includes("/v1/customer-meters/")
-      ? Promise.resolve(new Response(JSON.stringify({ items: [apiResult] })))
-      : actualFetch(url, options),
-  );
-  try {
-    const refused = usage("refused", 8);
-    await helper.track(refused);
-    ingestRefused = new Set(["refused"]);
-    await helper.flush();
-    await expect(helper.meter(meter.meter_id, customer)).resolves.toEqual(apiResult);
-    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/v1/customer-meters/"), expect.anything());
-    const cutoff = bucket + BUCKET_SIZE;
-    await applySnapshot("external:alice:tokens", cutoff, cutoff + 1, 1, 3, 3, 3);
-    expect((await helper.meter(meter.meter_id, customer))?.consumed_units).toBe(3);
-  } finally {
-    await helper.close();
-  }
-});
-
 it("keeps a cold bucket's events pending on Polar's receipt until a snapshot counts them", async () => {
   const outpost = await warm();
   const events = [usage("event-0", 10), usage("event-1", 10)];
@@ -1465,7 +1432,7 @@ it("settles the events Polar received and reports them", async () => {
     await helper.flush();
     expect(ingestRequests).toEqual([events]);
     expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
-    expect((await helper.meter(meter.meter_id, customer))?.consumed_units).toBe(20);
+    expect((await helper.meter(meter))?.consumed_units).toBe(20);
   } finally {
     await helper.close();
   }

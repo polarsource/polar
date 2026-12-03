@@ -10,6 +10,7 @@ from generator.ir import (
     Service,
     UnionRef,
 )
+from generator.metering import Metering, metering_from_ir
 from typescript.naming import (
     exported_operation_name,
     exported_paginator_name,
@@ -104,7 +105,22 @@ class TypeScriptEmitter(EmitterBase):
         self.render_file(
             "src/base.test.ts",
             src_dir / "base.test.ts",
-            self.get_context(),
+            {
+                **self.get_context(),
+                "external_meter_version": next(
+                    (
+                        api.version
+                        for api in reversed(self.ir.versions)
+                        if (metering := metering_from_ir(api))
+                        and any(
+                            field.name == "external_meter_id"
+                            for model in metering.actor_meter
+                            for field in model.fields
+                        )
+                    ),
+                    None,
+                ),
+            },
         )
         self.render_file(
             "src/webhooks.ts",
@@ -158,15 +174,17 @@ class TypeScriptEmitter(EmitterBase):
 
         for api in self.ir.versions:
             version_dir = src_dir / self.get_version_string(api)
+            metering = metering_from_ir(api)
+            context = {**self.get_version_context(api), "metering": metering}
             self.render_file(
                 "src/version/index.ts",
                 version_dir / "index.ts",
-                self.get_version_context(api),
+                context,
             )
             self.render_file(
                 "src/version/client.ts",
                 version_dir / "client.ts",
-                self.get_version_context(api),
+                context,
             )
 
             errors = self._collect_all_errors(api)
@@ -181,7 +199,7 @@ class TypeScriptEmitter(EmitterBase):
             )
 
             # Emit models
-            self._emit_models(version_dir, api)
+            self._emit_models(version_dir, api, metering)
             self._emit_webhooks(version_dir, api)
             # Emit services
             for service in api.services:
@@ -227,7 +245,9 @@ class TypeScriptEmitter(EmitterBase):
         self.run_command("just typecheck", cwd=root_directory)
         self.run_command("just test", cwd=root_directory)
 
-    def _emit_models(self, version_dir: pathlib.Path, api: APIVersion) -> None:
+    def _emit_models(
+        self, version_dir: pathlib.Path, api: APIVersion, metering: Metering | None
+    ) -> None:
         """Emit models.ts file directly in the version directory."""
         self.render_file(
             "src/version/models.ts",
@@ -235,7 +255,7 @@ class TypeScriptEmitter(EmitterBase):
             {
                 **self.get_version_context(api),
                 "enums": api.enums,
-                "models": api.all_models,
+                "models": api.all_models + (metering.models if metering else []),
                 "unions": api.all_unions,
             },
         )

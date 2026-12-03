@@ -36,6 +36,8 @@ from polar.metering.queue.memory import MemoryEventQueue
 from polar.outpost import Outpost
 from polar.outpost.errors import NotReadyError, UnavailableRedisError
 from polar.v2026_04 import Polar, PolarAsync
+from polar.v2027_01 import PolarAsync as ExternalMeterPolarAsync
+from polar.v2027_01.inputs import ActorMeterByExternalMeterId
 
 SERVERS = {
     "production": "https://api.polar.sh",
@@ -549,30 +551,6 @@ def test_checkout_discount_rejects_unknown_discriminator(tag: str) -> None:
         )
 
 
-@pytest.mark.anyio
-@pytest.mark.parametrize(
-    "identity",
-    [
-        {},
-        {"customer_id": "customer", "external_customer_id": "customer"},
-        {"member_id": "member"},
-        {"external_member_id": "member"},
-        {"customer_id": "customer", "external_member_id": "member"},
-        {"external_customer_id": "customer", "member_id": "member"},
-    ],
-)
-async def test_invalid_actor(identity: dict[str, typing.Any]) -> None:
-    queue = AsyncMock(spec=EventQueue)
-    queue.open.return_value.__aenter__.return_value = queue
-    async with PolarAsync("token", event_queue=queue) as polar:
-        with pytest.raises(ValueError):
-            polar.actor(**identity)
-
-        with pytest.raises(ValueError):
-            await polar.track(name="usage", **identity)
-        queue.enqueue.assert_not_awaited()
-
-
 def test_actor_without_outpost_dependencies() -> None:
     subprocess.run(
         [
@@ -637,7 +615,7 @@ async def test_meter_api_fallback(
         monkeypatch.setattr(polar._client, "send_request", send)
         if external:
             actor = polar.actor(external_customer_id="external")
-            result = await actor.meter("meter")
+            result = await actor.meter(meter_id="meter")
         else:
             result = await polar.meter(meter_id="meter", customer_id="customer")
     if missing:
@@ -669,6 +647,31 @@ async def test_meter_api_error_propagates(monkeypatch: pytest.MonkeyPatch) -> No
         )
         with pytest.raises(PolarClientError):
             await polar.meter(meter_id="meter", external_customer_id="customer")
+
+
+@pytest.mark.anyio
+async def test_external_meter_id_is_sent_to_the_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    send = AsyncMock(return_value=httpx2.Response(200, json={"items": []}))
+    async with ExternalMeterPolarAsync("token") as polar:
+        monkeypatch.setattr(polar._client, "send_request", send)
+        actor = polar.actor(external_customer_id="customer")
+        selector: ActorMeterByExternalMeterId = {"external_meter_id": "usage"}
+        assert await polar.meter(customer_id="customer", **selector) is None
+        assert await actor.meter(**selector) is None
+
+    client_request, actor_request = (call.args[0] for call in send.await_args_list)
+    assert dict(client_request.url.params) == {
+        "external_meter_id": "usage",
+        "customer_id": "customer",
+        "limit": "1",
+    }
+    assert dict(actor_request.url.params) == {
+        "external_meter_id": "usage",
+        "external_customer_id": "customer",
+        "limit": "1",
+    }
 
 
 @pytest.mark.anyio
@@ -818,7 +821,7 @@ async def test_metering_wires_hooks_and_reduces_the_enqueued_event(
         ]
         caller_ack.assert_awaited_once_with([event])
         caller_rejected.assert_awaited_once_with([event], "permanent_error")
-        assert await actor.meter("meter") == consumed
+        assert await actor.meter(meter_id="meter") == consumed
     if hook_fails:
         assert "Event acknowledgement hook failed (RuntimeError)" in caplog.messages
         assert "Event rejection hook failed (RuntimeError)" in caplog.messages
@@ -868,31 +871,7 @@ async def test_actor_warmup_uses_customer_identity_without_a_queue(
         actor = polar.actor(external_customer_id="alice", external_member_id="member")
         outpost.actor.assert_not_awaited()
         await actor.warmup()
-    outpost.actor.assert_awaited_once_with(
-        customer_id=None, external_customer_id="alice"
-    )
-
-
-@pytest.mark.anyio
-async def test_meter_uses_api_when_outpost_cannot_answer(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    outpost = AsyncMock(spec=Outpost)
-    monkeypatch.setattr(Outpost, "create", MagicMock(return_value=outpost))
-    outpost.__aenter__.return_value = outpost
-    outpost.meter.side_effect = NotReadyError("no snapshot yet")
-    async with PolarAsync(
-        "token", event_queue=None, outpost={"redis": "redis://localhost"}
-    ) as polar:
-        send = AsyncMock(return_value=httpx2.Response(200, json={"items": []}))
-        monkeypatch.setattr(polar._client, "send_request", send)
-        assert await polar.actor(external_customer_id="alice").meter("meter") is None
-        with pytest.raises(RuntimeError, match="Configure an event_queue"):
-            await polar.actor(external_customer_id="alice").track(name="usage")
-        outpost.track.assert_not_awaited()
-        send.assert_awaited_once()
-    outpost.__aenter__.assert_awaited_once()
-    outpost.__aexit__.assert_awaited_once()
+    outpost.actor.assert_awaited_once_with(external_customer_id="alice")
 
 
 @pytest.mark.anyio

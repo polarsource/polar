@@ -21,15 +21,13 @@ from adaptix.provider import CannotProvide, Mediator
 
 from polar import _httpx_compat
 from polar._errors import PolarError
-from polar.actor import Actor, validate_actor
 from polar.logging import get_logger
 from polar.metering.errors import (
     DropReason,
     MeteringTimeoutError,
-    UnknownMeterError,
     validate_timeout,
 )
-from polar.metering.events import EventCustomerInput, EventExternalCustomerInput, EventInput, ingest_events
+from polar.metering.events import EventInput, ingest_events
 from polar.metering.meter import CustomerMeter, CustomerMeterList
 from polar.metering.queue import EventQueue, OnAck, OnRejected
 from polar.metering.queue.memory import MemoryEventQueue
@@ -404,15 +402,7 @@ class PolarAsyncBase:
         except TimeoutError as error:
             raise MeteringTimeoutError(timeout) from error
 
-    @typing.overload
-    async def track(self, **event: typing.Unpack[EventCustomerInput]) -> None: ...
-
-    @typing.overload
-    async def track(
-        self, **event: typing.Unpack[EventExternalCustomerInput]
-    ) -> None: ...
-
-    async def track(self, **event: typing.Any) -> None:
+    async def _track(self, **event: typing.Any) -> None:
         """Enqueue an event and apply it to Outpost when enabled.
 
         Args:
@@ -423,15 +413,8 @@ class PolarAsyncBase:
 
         Raises:
             RuntimeError: The client has no open event queue.
-            ValueError: Customer or member identifiers are inconsistent.
         """
         queue = self._require_event_queue()
-        validate_actor(
-            event.get("customer_id"),
-            event.get("member_id"),
-            event.get("external_customer_id"),
-            event.get("external_member_id"),
-        )
         event.setdefault("timestamp", datetime.datetime.now(datetime.UTC).isoformat())
         if not event.get("external_id"):
             event["external_id"] = str(uuid.uuid4())
@@ -447,103 +430,15 @@ class PolarAsyncBase:
                 )
 
 
-    @typing.overload
-    def actor(
-        self, *, customer_id: str, member_id: str | None = None
-    ) -> Actor: ...
-
-    @typing.overload
-    def actor(
-        self, *, external_customer_id: str, external_member_id: str | None = None
-    ) -> Actor: ...
-
-    def actor(
-        self,
-        *,
-        customer_id: str | None = None,
-        member_id: str | None = None,
-        external_customer_id: str | None = None,
-        external_member_id: str | None = None,
-    ) -> Actor:
-        """Create customer-bound helper.
-
-        Args:
-            customer_id: Polar customer ID; mutually exclusive with external_customer_id.
-            member_id: Polar member ID, paired with customer_id.
-            external_customer_id: Customer ID in your application.
-            external_member_id: Member ID paired with external_customer_id.
-
-        Returns:
-            A helper that attaches this identity to events and reads customer meters.
-
-        Raises:
-            ValueError: Customer or member identifiers are inconsistent.
-        """
-        validate_actor(
-            customer_id, member_id, external_customer_id, external_member_id
-        )
-        return Actor(
-            self,
-            customer_id=customer_id,
-            member_id=member_id,
-            external_customer_id=external_customer_id,
-            external_member_id=external_member_id,
-        )
-
-    @typing.overload
-    async def meter(
-        self, meter_id: str, *, customer_id: str
-    ) -> CustomerMeter | None: ...
-
-    @typing.overload
-    async def meter(
-        self, meter_id: str, *, external_customer_id: str
-    ) -> CustomerMeter | None: ...
-
-    async def meter(
-        self,
-        meter_id: str,
-        *,
-        customer_id: str | None = None,
-        external_customer_id: str | None = None,
-    ) -> CustomerMeter | None:
-        """Read a meter value.
-
-        If enabled, the local value from Outpost will be read. Otherwise, it'll
-        fall back to the Polar API.
-
-        Args:
-            meter_id: Polar meter ID.
-            customer_id: Polar customer ID; mutually exclusive with external_customer_id.
-            external_customer_id: Customer ID in your application.
-
-        Returns:
-            Consumption, credits, and balance, or None if no meter is found.
-
-        Raises:
-            ValueError: Exactly one customer identifier was not provided.
-        """
-        validate_actor(customer_id, None, external_customer_id, None)
+    async def _meter(self, **filters: typing.Any) -> CustomerMeter | None:
         if self.outpost is not None:
-            from polar.outpost.errors import PolarOutpostError
-
-            try:
-                return await self.outpost.meter(
-                    meter_id=meter_id,
-                    customer_id=customer_id,
-                    external_customer_id=external_customer_id,
-                )
-            except (UnknownMeterError, PolarOutpostError):
-                pass
+            local = await self.outpost.meter(**filters)
+            if local is not None:
+                return local
         request = self._client.build_request(
             method="GET",
             url="/v1/customer-meters/",
-            query_params={
-                "meter_id": meter_id,
-                "customer_id": customer_id,
-                "external_customer_id": external_customer_id,
-                "limit": 1,
-            },
+            query_params={**filters, "limit": 1},
         )
         response = await self._client.send_request(request)
         result: CustomerMeterList = parse_response_json(response, CustomerMeterList)

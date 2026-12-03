@@ -38,7 +38,7 @@ from redis.exceptions import TimeoutError as RedisTimeoutError
 from polar import __version__
 from polar._redis import REDIS_CONNECTIONS, RedisReconnectBackoff
 from polar.metering.errors import UnknownMeterError
-from polar.metering.events import EventInput
+from polar.metering.events import EventExternalCustomerInput, EventInput
 from polar.metering.queue.redis import RedisEventQueue
 from polar.outpost import NotReadyError
 from polar.outpost.client import (
@@ -2084,7 +2084,9 @@ async def _seal(redis: Redis, cutoff: int, count: int = 0, total: int = 0) -> No
     await _credit(redis, 100)
 
 
-def _usage(external_id: str, tokens: int, timestamp: str = TIMESTAMP) -> EventInput:
+def _usage(
+    external_id: str, tokens: int, timestamp: str = TIMESTAMP
+) -> EventExternalCustomerInput:
     return {
         "name": "call",
         "external_customer_id": "alice",
@@ -2211,7 +2213,7 @@ async def test_settles_a_hot_buckets_events_on_polars_receipt(
     await _seal(redis, BUCKET)
     async with Outpost(url, client=polar_client) as outpost:
         await outpost.actor(external_customer_id="alice")
-        events = [_usage("event-0", 10), _usage("event-1", 10)]
+        events: list[EventInput] = [_usage("event-0", 10), _usage("event-1", 10)]
         for event in events:
             await outpost.track(event)
         await outpost.on_ack(events)
@@ -2294,7 +2296,7 @@ async def test_keeps_a_cold_buckets_events_pending_on_polars_receipt(
     await _seal(redis, BUCKET)
     async with Outpost(url, client=polar_client) as outpost:
         await outpost.actor(external_customer_id="alice")
-        events = [_usage("event-0", 10), _usage("event-1", 10)]
+        events: list[EventInput] = [_usage("event-0", 10), _usage("event-1", 10)]
         for event in events:
             await outpost.track(event)
         await _seal(redis, BUCKET + BUCKET_SIZE)

@@ -606,10 +606,13 @@ class Outpost:
     async def meter(
         self,
         *,
-        meter_id: str,
+        meter_id: str | None = None,
         customer_id: str | None = None,
         external_customer_id: str | None = None,
+        **filters: typing.Any,
     ) -> CustomerMeter | None:
+        if meter_id is None or any(value is not None for value in filters.values()):
+            return None
         with self._measure_read("meter") as read:
             customer = self._customer_key(customer_id, external_customer_id)
             self._require_running()

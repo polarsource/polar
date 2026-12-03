@@ -51,3 +51,12 @@ To publish a prerelease, run `just release-pre X.Y.Z alpha.1` (labels: `alpha`, 
 the `next` dist-tag, so users opt in with `@polar-sh/sdk@next`. Prereleases leave
 `[Unreleased]` in the changelog untouched and skip the GitHub release and the adapter/CLI update
 PR. Use `just release-dry` or `just release-pre-dry` to preview the steps.
+
+## Metering helpers
+
+Both SDKs derive metering helper inputs from the versioned schemas for
+`events:ingest` and `customer_meters:list`. On an ingest event field,
+`x-polar-metering: actor` binds it to the actor. Other event fields go to
+`track()`. On a customer meter query parameter, tag a lookup alternative
+`customer` or `meter`, or tag an additional lookup field `filter`.
+Regenerate the SDKs after changing the tagged schemas.

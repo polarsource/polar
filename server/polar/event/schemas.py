@@ -224,11 +224,13 @@ class EventCreateBase(Schema):
 
 class EventCreateCustomer(EventCreateBase):
     customer_id: UUID4 = Field(
+        json_schema_extra={"x-polar-metering": "actor"},
         description=(
             "ID of the customer in your Polar organization associated with the event."
-        )
+        ),
     )
     member_id: UUID4 | None = Field(
+        json_schema_extra={"x-polar-metering": "actor"},
         default=None,
         description=(
             "ID of the member within the customer's organization "
@@ -239,9 +241,11 @@ class EventCreateCustomer(EventCreateBase):
 
 class EventCreateExternalCustomer(EventCreateBase):
     external_customer_id: str = Field(
-        description="ID of the customer in your system associated with the event."
+        json_schema_extra={"x-polar-metering": "actor"},
+        description="ID of the customer in your system associated with the event.",
     )
     external_member_id: str | None = Field(
+        json_schema_extra={"x-polar-metering": "actor"},
         default=None,
         description=(
             "ID of the member in your system within the customer's organization "

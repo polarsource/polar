@@ -20,7 +20,13 @@ import type { EventInput } from "../metering/event";
 import type { CustomerMeter } from "../metering/meter";
 import type { TelemetryBuffer } from "./telemetry";
 
-import { ClientBase, PolarClientError, PolarError, PolarRateLimitError } from "../base";
+import {
+  ClientBase,
+  PolarClientError,
+  PolarError,
+  PolarRateLimitError,
+  type QueryParams,
+} from "../base";
 import { type DropReason, UnknownMeterError, retryAfterMs } from "../metering/errors";
 import {
   DEFAULT_TIMEOUT,
@@ -544,17 +550,22 @@ export class Outpost {
     }
   }
 
-  async meter(input: Customer & { meter_id: string }): Promise<CustomerMeter | null> {
+  async meter(input: QueryParams): Promise<CustomerMeter | null> {
+    const { meter_id, customer_id, external_customer_id, ...filters } = input;
+    if (typeof meter_id !== "string" || Object.values(filters).some((value) => value != null)) {
+      return null;
+    }
     return this.measureRead("meter", async (read) => {
-      const customer = customerKey(input);
+      const identity = { customer_id, external_customer_id } as Customer;
+      const customer = customerKey(identity);
       this.requireRunning();
       await this.refresh();
-      const reducer = this.findReducer("usage", input.meter_id);
+      const reducer = this.findReducer("usage", meter_id);
       if (!reducer) {
         read.outcome = "unknown_meter";
-        throw new UnknownMeterError(`Outpost reduces no meter ${input.meter_id}`);
+        throw new UnknownMeterError(`Outpost reduces no meter ${meter_id}`);
       }
-      const creditReducer = this.findReducer("credit", input.meter_id);
+      const creditReducer = this.findReducer("credit", meter_id);
       const reducers = creditReducer ? [reducer, creditReducer] : [reducer];
       const [state, creditState] = await this.read(customer, reducers, reducers.map(statisticsOf));
       if (state === "missing" || creditState === "missing") {
@@ -570,7 +581,10 @@ export class Outpost {
         ? consumedUnits(creditState, creditReducer.aggregation.func)
         : 0;
       return {
-        ...input,
+        meter_id,
+        ...(identity.customer_id === undefined
+          ? { external_customer_id: identity.external_customer_id }
+          : { customer_id: identity.customer_id }),
         consumed_units: consumed,
         credited_units: credited,
         balance: credited - consumed,

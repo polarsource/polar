@@ -4412,6 +4412,102 @@ class WebhookEndpointUpdate(typing.TypedDict):
     """Whether the webhook endpoint is enabled."""
 
 
+class TrackEventCreateCustomer(typing_extensions.TypedDict, closed=True):
+    timestamp: typing.NotRequired[str]
+
+    name: str
+
+    organization_id: typing.NotRequired[str | None]
+
+    external_id: typing.NotRequired[str | None]
+
+    parent_id: typing.NotRequired[str | None]
+
+    metadata: typing.NotRequired[EventMetadataInput]
+
+    customer_id: str
+
+    member_id: typing.NotRequired[str | None]
+
+
+class TrackEventCreateExternalCustomer(typing_extensions.TypedDict, closed=True):
+    timestamp: typing.NotRequired[str]
+
+    name: str
+
+    organization_id: typing.NotRequired[str | None]
+
+    external_id: typing.NotRequired[str | None]
+
+    parent_id: typing.NotRequired[str | None]
+
+    metadata: typing.NotRequired[EventMetadataInput]
+
+    external_customer_id: str
+
+    external_member_id: typing.NotRequired[str | None]
+
+
+class ActorEventCreateCustomer(typing_extensions.TypedDict, closed=True):
+    customer_id: str
+
+    member_id: typing.NotRequired[str | None]
+
+
+class ActorEventCreateExternalCustomer(typing_extensions.TypedDict, closed=True):
+    external_customer_id: str
+
+    external_member_id: typing.NotRequired[str | None]
+
+
+class ActorEventInput(typing_extensions.TypedDict, closed=True):
+    timestamp: typing.NotRequired[str]
+
+    name: str
+
+    organization_id: typing.NotRequired[str | None]
+
+    external_id: typing.NotRequired[str | None]
+
+    parent_id: typing.NotRequired[str | None]
+
+    metadata: typing.NotRequired[EventMetadataInput]
+
+
+class ActorMeterByMeterId(typing_extensions.TypedDict, closed=True):
+    meter_id: str
+
+
+class ActorMeterByExternalMeterId(typing_extensions.TypedDict, closed=True):
+    external_meter_id: str
+
+
+class MeterByMeterIdForCustomerId(typing_extensions.TypedDict, closed=True):
+    meter_id: str
+
+    customer_id: str
+
+
+class MeterByMeterIdForExternalCustomerId(typing_extensions.TypedDict, closed=True):
+    meter_id: str
+
+    external_customer_id: str
+
+
+class MeterByExternalMeterIdForCustomerId(typing_extensions.TypedDict, closed=True):
+    external_meter_id: str
+
+    customer_id: str
+
+
+class MeterByExternalMeterIdForExternalCustomerId(
+    typing_extensions.TypedDict, closed=True
+):
+    external_meter_id: str
+
+    external_customer_id: str
+
+
 BenefitCreate: typing.TypeAlias = typing.Annotated[
     BenefitCustomCreate
     | BenefitDiscordCreate

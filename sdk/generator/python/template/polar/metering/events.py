@@ -33,7 +33,7 @@ class EventMetadataInput(
     _llm: typing.NotRequired[LLMMetadata]
 
 
-class ContextualEventInput(typing.TypedDict):
+class ContextualEventInput(typing_extensions.TypedDict):
     name: str
     timestamp: typing.NotRequired[str]
     organization_id: typing.NotRequired[str | None]

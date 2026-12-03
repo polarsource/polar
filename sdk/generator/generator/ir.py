@@ -175,6 +175,7 @@ class DestructiveCondition(BaseModel):
 class Field(BaseModel):
     """A single property of a Model, with optional read/write and deprecation metadata."""
 
+    metering: str | None = None
     name: str
     type: TypeRef
     required: bool
@@ -251,6 +252,7 @@ class ErrorResponse(BaseModel):
 class Parameter(BaseModel):
     """A path or query parameter on a Method."""
 
+    metering: str | None = None
     name: str
     parameter_name: str
     destructive_when: DestructiveCondition | None = None
@@ -726,6 +728,12 @@ def _destructive_condition(
     return DestructiveCondition.model_validate(extras[TOOL_DESTRUCTIVE_WHEN])
 
 
+def _metering_role(schema: op.Schema | op.Reference | None) -> str | None:
+    if isinstance(schema, op.Schema):
+        return (schema.model_extra or {}).get("x-polar-metering")
+    return None
+
+
 def _schema_to_model(
     name: str,
     schema: op.Schema,
@@ -764,6 +772,7 @@ def _schema_to_model(
         fields.append(
             Field(
                 name=prop_name,
+                metering=_metering_role(prop),
                 type=field_type,
                 required=prop_name in required_set,
                 description=description,
@@ -1025,6 +1034,7 @@ def _convert_parameter_ir(
     return Parameter(
         name=parameter.name,
         parameter_name=parameter_name,
+        metering=_metering_role(parameter.param_schema),
         type=type_,
         required=parameter.required or False,
         description=parameter.description or None,

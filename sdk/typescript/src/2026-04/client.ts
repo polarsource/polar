@@ -1,3 +1,7 @@
+import type { Actor as BoundActor } from "../metering/actor";
+import type { CustomerMeter } from "../metering/meter";
+import type * as Models from "./models";
+
 import { ClientBase, ClientOptions, resolveBaseUrl } from "../base";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
 import { createBenefitGrantsService } from "./services/benefit_grants";
@@ -50,6 +54,22 @@ export function createPolarCore(options: PolarOptions) {
 
 export type PolarCore = ReturnType<typeof createPolarCore>;
 
+type UnionKeys<T> = T extends unknown ? keyof T : never;
+type Exclusive<T, All = T> = T extends unknown
+  ? T & Partial<Record<Exclude<UnionKeys<All>, keyof T>, never>>
+  : never;
+
+export type ActorInput = Exclusive<
+  Models.ActorEventCreateCustomer | Models.ActorEventCreateExternalCustomer
+>;
+type ActorBoundFields = Partial<Record<UnionKeys<ActorInput>, never>>;
+type ActorMeterInput = Exclusive<Models.ActorMeterByMeterId> & ActorBoundFields;
+export type Actor = BoundActor<Models.ActorEventInput & ActorBoundFields, ActorMeterInput>;
+type TrackInput = Exclusive<Models.EventCreateCustomer | Models.EventCreateExternalCustomer>;
+type MeterInput = Exclusive<
+  Models.MeterByMeterIdForCustomerId | Models.MeterByMeterIdForExternalCustomerId
+>;
+
 export function createPolar(options: PolarOptions) {
   const client = createPolarCore(options);
   const events = new PolarEventClient(client, options);
@@ -85,9 +105,10 @@ export function createPolar(options: PolarOptions) {
 
   return {
     ...services,
-    actor: events.actor.bind(events),
-    track: events.track.bind(events),
-    meter: events.meter.bind(events),
+    actor: (identity: ActorInput): Actor =>
+      events.actor<ActorMeterInput>({ ...identity }, ["customer_id", "external_customer_id"]),
+    track: (event: TrackInput): Promise<void> => events.track(event),
+    meter: (filters: MeterInput): Promise<CustomerMeter | null> => events.meter({ ...filters }),
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

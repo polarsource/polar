@@ -1,4 +1,26 @@
+{% macro helper(name, models, result, action, doc, sync=false) %}
+{% if models | length > 1 %}
+{% for model in models %}
+    @typing.overload
+    {{ "async " if not sync else "" }}def {{ name }}(self, **kwargs: typing.Unpack[{{ model.name }}]) -> {{ result }}: ...
+
+{% endfor %}
+{% endif %}
+    {{ "async " if not sync else "" }}def {{ name }}(self, **kwargs: {% if models | length == 1 %}typing.Unpack[{{ models[0].name }}]{% else %}typing.Any{% endif %}) -> {{ result }}:
+        """{{ doc }}"""
+        {{ action }}
+
+{% endmacro %}
 import typing
+{% if metering %}
+from polar.actor import Actor as ActorBase
+from polar.metering.meter import CustomerMeter
+from polar.{{ version }}.inputs import (
+{% for model in helper_inputs %}
+    {{ model.name }},
+{% endfor %}
+)
+{% endif %}
 
 from polar.base import OutpostOptions, PolarAsyncBase, PolarSyncBase, RequestTimeout, _DefaultEventQueue, resolve_base_url
 from polar.metering.queue import EventQueue, OnAck, OnRejected
@@ -35,6 +57,14 @@ class Polar(PolarSyncBase):
 {% endfor %}
 
 
+{% if metering %}
+class Actor(ActorBase):
+    _customer_keys = ({% for key in metering.customer_keys %}"{{ key }}", {% endfor %})
+
+{{ helper("track", [metering.actor_event], "None", "await self._track(**kwargs)", "Track an event with this actor's identifiers.") }}
+{{ helper("meter", metering.actor_meter, "CustomerMeter | None", "return await self._meter(**kwargs)", "Read this customer's meter.") }}
+
+{% endif %}
 class PolarAsync(PolarAsyncBase):
     version: str = "{{ api.version }}"
 
@@ -61,4 +91,9 @@ class PolarAsync(PolarAsyncBase):
         self.{{ service.name | service_name }} = {{ service.name }}Async(self._client)
 {% endfor %}
 
+{% if metering %}
+{{ helper("track", track, "None", "await self._track(**kwargs)", "Enqueue an event.") }}
+{{ helper("actor", metering.actor, "Actor", "return Actor(self, **kwargs)", "Bind event tracking and meter reads to a customer.", sync=true) }}
+{{ helper("meter", metering.meter, "CustomerMeter | None", "return await self._meter(**kwargs)", "Read usage, credits, and balance for a customer's meter.") }}
+{% endif %}
 __all__ = ["Environment", "Polar", "PolarAsync"]

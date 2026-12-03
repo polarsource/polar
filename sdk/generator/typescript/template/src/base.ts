@@ -49,7 +49,7 @@ type QueryParamValue =
   | boolean[]
   | null
   | undefined;
-interface QueryParams {
+export interface QueryParams {
   [key: string]: QueryParamValue | QueryParams;
 }
 

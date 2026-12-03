@@ -170,18 +170,21 @@ async def record_usage() -> None:
     async with PolarAsync("polar_oat_xxx") as polar:
         actor = polar.actor(external_customer_id="customer_123")
         await actor.track(name="api_request", metadata={"tokens": 42})
-        usage = await actor.meter("meter_uuid")
+        usage = await actor.meter(meter_id="meter_uuid")
 ```
 
 Use `polar.track(...)` or `polar.meter(...)` to pass the customer ID on each call.
+Starting with API version `2027-01`, pass `external_meter_id="api-requests"`
+in place of `meter_id` to look up a meter by its external ID.
 Meter reads are customer-wide and work without a queue. `track()` requires a queue
 and an open client context. It assigns a timestamp and external ID when omitted.
 
 ### Local reduction with Outpost
 
 Pass `outpost={"redis": redis_url}` to `PolarAsync` to enable local meter reads.
-Outpost applies events locally after enqueue succeeds. If it cannot answer a
-meter read, the client queries the Polar API. Install the `outpost` extra with
+Outpost applies events locally after enqueue succeeds. The client queries the
+Polar API on a local meter miss. Outpost errors propagate to the caller.
+Install the `outpost` extra with
 `uv add "polar-sdk[outpost]"`.
 
 Call `await actor.warmup()` inside the client context to warm the customer's state
@@ -191,7 +194,7 @@ across all configured Outpost reducers before reading a meter.
 async with PolarAsync(token, outpost={"redis": "redis://localhost:6379"}) as polar:
     actor = polar.actor(external_customer_id="customer_123")
     await actor.track(name="api_request")
-    usage = await actor.meter("meter_uuid")
+    usage = await actor.meter(meter_id="meter_uuid")
 ```
 
 For durable delivery, pass a `RedisEventQueue` as `event_queue`. Use a different

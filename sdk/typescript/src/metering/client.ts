@@ -1,10 +1,10 @@
-import type { CustomerMeter, MeterInput } from "./meter";
+import type { Actor } from "./actor";
+import type { CustomerMeter, MeterIdentifier, MeterInput } from "./meter";
 import type { EventQueue, EventQueueHooks, EventQueueStartOptions } from "./queue/index";
 import type { RedisEventQueue } from "./queue/redis";
 
-import { PolarError, type ClientBase } from "../base";
+import { PolarError, type ClientBase, type QueryParams } from "../base";
 import { isRedisConnectionError } from "../outpost/errors";
-import { validateActor, type Actor, type ActorInput } from "./actor";
 import {
   MeteringTimeoutError,
   deliveryTimeout,
@@ -12,7 +12,7 @@ import {
   type DeliveryOptions,
   type DropReason,
 } from "./errors";
-import { createIngest, type EventInput } from "./event";
+import { createIngest, type ContextualEventInput, type EventInput } from "./event";
 import { MemoryEventQueue } from "./queue/memory";
 
 interface OutpostBackend {
@@ -20,15 +20,13 @@ interface OutpostBackend {
   close(): Promise<void>;
   track(event: EventInput): Promise<void>;
   actor(input: MeterInput): Promise<void>;
-  meter(input: MeterInput & { meter_id: string }): Promise<CustomerMeter | null>;
+  meter(input: QueryParams): Promise<CustomerMeter | null>;
   flush(): Promise<void>;
   onAck(events: EventInput[]): Promise<void>;
   onRejected(events: EventInput[], reason: DropReason): Promise<void>;
   redisForUrl(url: string | undefined): object | undefined;
 }
 
-// What Outpost or its queue throws while Redis or Polar is out of reach, startup included: a read
-// goes to Polar's API instead, and a warmup does nothing.
 const isUnavailable = (error: unknown): boolean =>
   error instanceof PolarError || isRedisConnectionError(error);
 
@@ -68,15 +66,15 @@ export class PolarEventClient {
    * @param event Event fields with exactly one customer_id or external_customer_id.
    * Member IDs must match the identifier kind. An event without a timestamp is dated now,
    * once, before the queue sees it. A missing external ID is also assigned here.
-   * @throws TypeError if customer or member identifiers are inconsistent.
    */
-  async track(event: EventInput): Promise<void> {
-    validateActor(event);
+  async track<T extends Pick<EventInput, "name" | "timestamp" | "external_id">>(
+    event: T,
+  ): Promise<void> {
     const queued = {
       ...event,
       timestamp: event.timestamp ?? new Date().toISOString(),
       external_id: event.external_id || crypto.randomUUID(),
-    };
+    } as unknown as EventInput;
     const queue = this.requireQueue();
     this.begin();
     try {
@@ -100,59 +98,38 @@ export class PolarEventClient {
    *
    * @param input Customer identity and optional matching member identity.
    * @returns A helper that attaches this identity to events and reads customer meters.
-   * @throws TypeError if customer or member identifiers are inconsistent.
    */
-  actor(input: ActorInput): Actor {
-    validateActor(input);
-    const identity: ActorInput =
-      input.customer_id != null
-        ? { customer_id: input.customer_id, member_id: input.member_id }
-        : {
-            external_customer_id: input.external_customer_id,
-            external_member_id: input.external_member_id,
-          };
-    const customer: MeterInput =
-      identity.customer_id != null
-        ? { customer_id: identity.customer_id }
-        : { external_customer_id: identity.external_customer_id };
+  actor<Selector extends object = MeterIdentifier & QueryParams>(
+    identity: Record<string, unknown>,
+    customerKeys = ["customer_id", "external_customer_id"],
+  ): Actor<ContextualEventInput, Selector> {
+    const customer = Object.fromEntries(
+      customerKeys.filter((key) => key in identity).map((key) => [key, identity[key]]),
+    ) as MeterInput;
     return {
       warmup: () => this.warmup(customer),
       track: (event) => this.track({ ...event, ...identity }),
-      meter: (meterId) => this.meter(meterId, customer),
+      meter: (meter) => this.meter({ ...meter, ...customer }),
     };
   }
 
   /**
    * Read a meter value.
    *
-   * If enabled, the local value from Outpost will be read. Otherwise, it'll
-   * fall back to the Polar API.
-   *
-   * @param meterId Polar meter ID.
-   * @param input Exactly one customer identifier.
+   * @param input Meter identifier, customer identifier, and optional filters.
    * @returns Consumption, credits, and balance, or null if no meter is found.
-   * @throws TypeError if exactly one customer identifier was not provided.
    */
-  async meter(meterId: string, input: MeterInput): Promise<CustomerMeter | null> {
-    validateActor(input);
+  async meter(input: QueryParams): Promise<CustomerMeter | null> {
     this.begin();
     try {
-      try {
-        const outpost = await this.startOutpostForRead();
-        if (outpost) return await outpost.meter({ ...input, meter_id: meterId });
-      } catch (error) {
-        if (!isUnavailable(error)) throw error;
-      }
+      const outpost = await this.startOutpostForRead();
+      const local = await outpost?.meter(input);
+      if (local) return local;
       const request = this.client.buildRequest(
         "GET",
         "/v1/customer-meters/",
         {},
-        {
-          meter_id: meterId,
-          customer_id: input.customer_id,
-          external_customer_id: input.external_customer_id,
-          limit: 1,
-        },
+        { ...input, limit: 1 },
       );
       const response = await this.client.sendRequest(request);
       const result = await this.client.parseResponse<{ items: CustomerMeter[] }>(response, "json");

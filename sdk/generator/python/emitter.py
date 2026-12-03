@@ -10,6 +10,7 @@ from generator.ir import (
     ErrorResponse,
     LiteralType,
     MapType,
+    Model,
     ModelRef,
     NullableType,
     Service,
@@ -18,6 +19,7 @@ from generator.ir import (
     UnionRef,
     UnionType,
 )
+from generator.metering import metering_from_ir
 from python.naming import operation_name, paginator_name, service_name
 from python.types import (
     collect_enum_imports,
@@ -86,6 +88,9 @@ class PythonEmitter(EmitterBase):
     def emit(self, root_directory: pathlib.Path | str) -> None:
         """Emit the Python SDK files to the specified root directory."""
         root_directory = self.ensure_directory(root_directory)
+        metering_by_version = {
+            api.version: metering_from_ir(api) for api in self.ir.versions
+        }
 
         for file in {
             (".zed", "settings.json"),
@@ -192,7 +197,24 @@ class PythonEmitter(EmitterBase):
             self.render_file(
                 "/".join(file),
                 root_directory.joinpath(*file),
-                self.get_context(),
+                {
+                    **self.get_context(),
+                    "external_meter_version": next(
+                        (
+                            self.get_version_string(api)
+                            for api in reversed(self.ir.versions)
+                            if (metering := metering_by_version[api.version])
+                            and any(
+                                field.name == "external_meter_id"
+                                for model in metering.actor_meter
+                                for field in model.fields
+                            )
+                        ),
+                        None,
+                    ),
+                }
+                if file == ("tests", "test_base.py")
+                else self.get_context(),
             )
         self.copy_file(
             BENCHMARK_DATA_DIRECTORY / "outpost.json",
@@ -215,6 +237,16 @@ class PythonEmitter(EmitterBase):
 
         for api in self.ir.versions:
             version_dir = root_directory / "polar" / self.get_version_string(api)
+            metering = metering_by_version[api.version]
+            track = (
+                [
+                    Model(name=f"Track{model.name}", fields=model.fields)
+                    for model in metering.track
+                ]
+                if metering
+                else []
+            )
+            helper_inputs = [*track, *metering.models] if metering else []
             self.render_file(
                 "polar/version/__init__.py",
                 version_dir / "__init__.py",
@@ -227,6 +259,9 @@ class PythonEmitter(EmitterBase):
                 version_dir / "client.py",
                 {
                     **self.get_version_context(api),
+                    "metering": metering,
+                    "track": track,
+                    "helper_inputs": helper_inputs,
                 },
             )
             self.render_file(
@@ -242,7 +277,10 @@ class PythonEmitter(EmitterBase):
                 version_dir / "inputs.py",
                 {
                     **self.get_version_context(api),
-                    "input_enum_imports": self._get_input_enum_imports(api),
+                    "helper_inputs": helper_inputs,
+                    "input_enum_imports": self._get_input_enum_imports(
+                        api, helper_inputs
+                    ),
                     "input_uses_extra_items": any(
                         model.fields and model.additional_properties is not None
                         for model in api.input_models
@@ -390,9 +428,11 @@ class PythonEmitter(EmitterBase):
             if enum.type == "string" and enum.name not in discriminator_enums
         }
 
-    def _get_input_enum_imports(self, api: APIVersion) -> set[str]:
+    def _get_input_enum_imports(
+        self, api: APIVersion, helper_inputs: list[Model]
+    ) -> set[str]:
         enum_imports: set[str] = set()
-        for model in api.input_models:
+        for model in api.input_models + helper_inputs:
             for field in model.fields:
                 collect_enum_imports(field.type, enum_imports, api)
         return enum_imports

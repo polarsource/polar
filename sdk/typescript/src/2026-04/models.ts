@@ -24028,6 +24028,112 @@ export interface WebhookEvent {
 }
 
 /**
+ * ActorEventCreateCustomer
+ */
+export interface ActorEventCreateCustomer {
+  /**
+   * ID of the customer in your Polar organization associated with the event.
+   */
+  customer_id: string;
+  /**
+   * ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B.
+   */
+  member_id?: string | null;
+}
+
+/**
+ * ActorEventCreateExternalCustomer
+ */
+export interface ActorEventCreateExternalCustomer {
+  /**
+   * ID of the customer in your system associated with the event.
+   */
+  external_customer_id: string;
+  /**
+   * ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B.
+   */
+  external_member_id?: string | null;
+}
+
+/**
+ * ActorEventInput
+ */
+export interface ActorEventInput {
+  /**
+   * The timestamp of the event.
+   */
+  timestamp?: string;
+  /**
+   * The name of the event.
+   */
+  name: string;
+  /**
+   * The ID of the organization owning the event. **Required unless you use an organization token.**
+   */
+  organization_id?: string | null;
+  /**
+   * Your unique identifier for this event. Useful for deduplication and parent-child relationships.
+   */
+  external_id?: string | null;
+  /**
+   * The ID of the parent event. Can be either a Polar event ID (UUID) or an external event ID.
+   */
+  parent_id?: string | null;
+  /**
+   * Key-value object allowing you to store additional information about the event. Some keys like `_llm` are structured data that are handled specially by Polar.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**.
+   */
+  metadata?: EventMetadataInput;
+}
+
+/**
+ * ActorMeterByMeterId
+ */
+export interface ActorMeterByMeterId {
+  /**
+   * meter_id
+   */
+  meter_id: string;
+}
+
+/**
+ * MeterByMeterIdForCustomerId
+ */
+export interface MeterByMeterIdForCustomerId {
+  /**
+   * meter_id
+   */
+  meter_id: string;
+  /**
+   * customer_id
+   */
+  customer_id: string;
+}
+
+/**
+ * MeterByMeterIdForExternalCustomerId
+ */
+export interface MeterByMeterIdForExternalCustomerId {
+  /**
+   * meter_id
+   */
+  meter_id: string;
+  /**
+   * external_customer_id
+   */
+  external_customer_id: string;
+}
+
+/**
  * Benefit
  */
 export type Benefit =

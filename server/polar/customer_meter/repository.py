@@ -249,12 +249,19 @@ class CustomerMeterRepository(
         result = await self.session.execute(statement.limit(limit))
         return result.scalars().all()
 
-    async def count_retired_meter_customers(
-        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None = None
+    async def count_retired_meter_customers_with_credits(
+        self,
+        organization_id: UUID,
+        *,
+        meter_used_by_customer: ColumnElement[bool],
+        customer_ids: Sequence[UUID] | None = None,
     ) -> int:
+        """Customers with a positive balance on a retired meter that
+        `meter_used_by_customer`, correlated to `CustomerMeter`, says none of
+        their subscriptions uses: the ones a migration moves credits for."""
         statement = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
-        )
+        ).where(CustomerMeter.balance > 0, ~meter_used_by_customer)
         count = await self.session.scalar(
             select(func.count()).select_from(statement.subquery())
         )

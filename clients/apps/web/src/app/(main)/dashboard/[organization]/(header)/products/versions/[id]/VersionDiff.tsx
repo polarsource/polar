@@ -22,6 +22,7 @@ import {
   Line,
 } from './diff'
 import {
+  benefitFields,
   customFieldFields,
   fieldLabel,
   isListField,
@@ -475,8 +476,8 @@ export const VersionDiff = ({
         <DiffSection
           title="Benefits"
           noun="benefit"
-          before={parentConfig?.benefits ?? []}
-          after={config.benefits}
+          before={parentConfig?.benefits.map(benefitFields) ?? []}
+          after={config.benefits.map(benefitFields)}
           nameField="description"
           link={(externalId, name, muted) =>
             link('benefit', benefitIds, externalId, name, muted)

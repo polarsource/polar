@@ -3,9 +3,10 @@ from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 from sqlalchemy import update
 
+from polar.auth.models import AuthSubject
 from polar.kit.utils import utc_now
 from polar.kit.versioning import APIVersion
-from polar.models import Organization, OrganizationDomain, UserOrganization
+from polar.models import Organization, OrganizationDomain, User, UserOrganization
 from polar.postgres import AsyncSession
 from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
@@ -316,6 +317,85 @@ class TestDeleteOrganizationDomain:
             "organization_domain.unregister_payment_method_domains",
             domains=["acme.com"],
         )
+
+    @pytest.mark.auth
+    async def test_last_verified_domain_sso_enforced(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.sso_enforced = True
+        await save_fixture(organization)
+        auth_subject.organization_ids = frozenset({organization.id})
+        domain = OrganizationDomain(
+            organization=organization, domain="acme.com", verified_at=utc_now()
+        )
+        await save_fixture(domain)
+
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/domains/{domain.id}"
+        )
+
+        assert response.status_code == 409
+        response = await client.get(f"/v1/organizations/{organization.id}/domains/")
+        assert response.json()["pagination"]["total_count"] == 1
+
+    @pytest.mark.auth
+    async def test_pending_domain_sso_enforced(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.sso_enforced = True
+        await save_fixture(organization)
+        auth_subject.organization_ids = frozenset({organization.id})
+        await save_fixture(
+            OrganizationDomain(
+                organization=organization, domain="acme.com", verified_at=utc_now()
+            )
+        )
+        pending = OrganizationDomain(organization=organization, domain="acme.dev")
+        await save_fixture(pending)
+
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/domains/{pending.id}"
+        )
+
+        assert response.status_code == 204
+
+    @pytest.mark.auth
+    async def test_other_verified_domain_sso_enforced(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.sso_enforced = True
+        await save_fixture(organization)
+        auth_subject.organization_ids = frozenset({organization.id})
+        await save_fixture(
+            OrganizationDomain(
+                organization=organization, domain="acme.com", verified_at=utc_now()
+            )
+        )
+        domain = OrganizationDomain(
+            organization=organization, domain="acme.dev", verified_at=utc_now()
+        )
+        await save_fixture(domain)
+
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/domains/{domain.id}"
+        )
+
+        assert response.status_code == 204
 
 
 @pytest.mark.anyio

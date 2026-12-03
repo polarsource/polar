@@ -34,8 +34,11 @@ uv sync  # Installs Locust and dependencies
 ### Run Your First Load Test
 
 ```bash
-# 1. Start local services (if testing locally)
-docker compose up -d  # Start PostgreSQL, Redis, MinIO
+# 1. Start local services from the workspace root (if testing locally)
+cd "$(git rev-parse --show-toplevel)"
+./dev/setup-environment
+docker compose up -d
+cd server
 uv run task api       # Start API server
 uv run task worker    # Start background worker
 

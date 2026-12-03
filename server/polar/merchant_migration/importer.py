@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any, TypeVar
 from uuid import UUID
 
+from polar_currency import PresentmentCurrency
 from sqlalchemy.orm import joinedload, selectinload
 
 from polar.auth.models import AuthSubject
@@ -18,7 +19,6 @@ from polar.discount.schemas import DiscountFixedCreate, DiscountPercentageCreate
 from polar.discount.service import discount as discount_service
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.address import Address, CountryAlpha2
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.postgres import AsyncSession
 from polar.models import (
     Customer,

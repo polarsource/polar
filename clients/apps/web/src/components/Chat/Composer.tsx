@@ -1,6 +1,7 @@
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
 import { LoaderCircle as Loader2, Paperclip, Send } from '@polar-sh/orbit/icons'
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { AttachmentChips } from './AttachmentChips'

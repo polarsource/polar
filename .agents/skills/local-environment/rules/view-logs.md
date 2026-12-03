@@ -8,7 +8,7 @@ tags: logs, debugging, troubleshooting
 
 `dev docker logs` **follows by default** (`-f` is on). It auto-routes by service
 name: app services (api/worker/web) come from this instance's `polar-app-<N>`
-project, and infra services (db/redis/minio/...) from `polar-shared`.
+project, and infra services (db/redis/minio/...) from the root `polar` project.
 
 ## Commands
 
@@ -30,7 +30,7 @@ command blocks streaming. (This maps to a foreground `docker compose logs`.)
 dev docker logs api
 dev docker logs worker
 dev docker logs web
-dev docker logs db       # auto-routed to polar-shared
+dev docker logs db       # auto-routed to the root project
 dev docker logs redis
 dev docker logs minio
 ```

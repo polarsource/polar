@@ -1,4 +1,5 @@
 import copy
+import json
 import pathlib
 import re
 import typing
@@ -169,6 +170,20 @@ def test_regeneration_is_deterministic_and_removes_stale_commands(
         for p in tmp_path.rglob("*")
         if p.is_file()
     } == original
+
+
+def test_sdk_peer_dependency_is_the_generated_version(
+    cli_spec: dict, tmp_path: pathlib.Path
+) -> None:
+    CLICommandsEmitter(
+        generate_ir(
+            op.OpenAPI.model_validate(cli_spec),
+            is_private_operation=is_private_cli_operation,
+        ),
+        "1.2.3",
+    ).emit(tmp_path)
+    package = json.loads((tmp_path / "package.json").read_text())
+    assert package["peerDependencies"]["@polar-sh/sdk"] == "1.2.3"
 
 
 def test_confirmation_uses_merged_input(cli_spec: dict, tmp_path: pathlib.Path) -> None:
@@ -647,6 +662,27 @@ def test_organization_flag_defaults_to_the_active_organization(
         'Flag.withDescription("The owner. Defaults to the active organization.")'
         in _flag(source, "organization_id")
     )
+
+
+@pytest.mark.parametrize("every_variant", [True, False])
+def test_organization_is_destructured_from_union_bodies(
+    create_spec: dict, tmp_path: pathlib.Path, every_variant: bool
+) -> None:
+    if not every_variant:
+        del create_spec["components"]["schemas"]["WidgetCreateOneTime"]["properties"][
+            "organization_id"
+        ]
+    _emit(create_spec, tmp_path)
+    source = (tmp_path / "src/widgets/create.ts").read_text()
+    merge_type = (
+        "Body" if every_variant else "Body & { organization_id?: string | null }"
+    )
+    assert (
+        "const { organization_id: organizationId, ...body } = "
+        f"mergeInput<{merge_type}>("
+    ) in source
+    assert "      organizationId,\n" in source
+    assert "invoke: (client) => client.widgets.create(body)," in source
 
 
 def test_optional_and_required_strings_merge_into_a_string_flag(

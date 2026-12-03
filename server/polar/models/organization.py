@@ -15,6 +15,7 @@ from typing import (
 from urllib.parse import urlparse
 from uuid import UUID
 
+from polar_currency import PresentmentCurrency
 from pydantic import Field
 from pydantic.json_schema import WithJsonSchema
 from sqlalchemy import (
@@ -47,7 +48,6 @@ from polar.enums import (
     TaxBehaviorOption,
 )
 from polar.exceptions import PolarError
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.models import RateLimitGroupMixin, RecordModel
 from polar.kit.extensions.sqlalchemy import StringEnum
 from polar.kit.versioning import Version
@@ -283,6 +283,12 @@ class OrganizationStatus(StrEnum):
     @classmethod
     def review_statuses(cls) -> set[Self]:
         return {cls.REVIEW, cls.SNOOZED}  # pyright: ignore
+
+
+class OrganizationPaymentUnavailableReason(StrEnum):
+    TEST_MODE = "test_mode"
+    DENIED = "denied"
+    UNAVAILABLE = "unavailable"
 
 
 class SnoozeType(StrEnum):
@@ -860,6 +866,18 @@ class Organization(RateLimitGroupMixin, RecordModel):
     @classmethod
     def _can_accept_payments_expression(cls) -> ColumnElement[bool]:
         return cls.capabilities["checkout_payments"].as_boolean()
+
+    @property
+    def payment_unavailable_reason(
+        self,
+    ) -> OrganizationPaymentUnavailableReason | None:
+        if self.status == OrganizationStatus.DENIED:
+            return OrganizationPaymentUnavailableReason.DENIED
+        if self.can_accept_payments:
+            return None
+        if self.status == OrganizationStatus.CREATED:
+            return OrganizationPaymentUnavailableReason.TEST_MODE
+        return OrganizationPaymentUnavailableReason.UNAVAILABLE
 
     @hybrid_property
     def can_renew_subscriptions(self) -> bool:

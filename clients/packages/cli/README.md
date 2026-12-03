@@ -39,6 +39,16 @@ bun install -g --trust @polar-sh/cli
 
 Check that it works with `polar --version`.
 
+## Building with a coding agent
+
+Polar has skills for coding agents that cover setup, checkout, webhooks, billing config, testing and migrations. Install them with the CLI:
+
+```bash
+polar agent setup
+```
+
+Or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
+
 ## Development
 
 From `clients/`, install dependencies with `pnpm install`, then use
@@ -80,7 +90,8 @@ and templates live in `sdk/generator/cli_commands`; the CLI supplies the Effect
 runtime implementation in `src/api-runtime.ts`.
 
 Regenerate the commands after an API change with `pnpm generate`. Generation is
-explicit, and the generated files are committed. See
+explicit, and the generated files are committed. After each stable SDK release,
+the SDK dependency update PR also regenerates them from the released API. See
 [the package README](../../../sdk/cli-commands/README.md) for the generated
 files, setup, and limitations.
 

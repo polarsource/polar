@@ -20,6 +20,7 @@ import { createMetersService } from "./services/meters";
 import { createMetricsService } from "./services/metrics";
 import { createOauth2Service } from "./services/oauth2";
 import { createOrdersService } from "./services/orders";
+import { createOrganizationDomainsService } from "./services/organization_domains";
 import { createOrganizationsService } from "./services/organizations";
 import { createPaymentsService } from "./services/payments";
 import { createProductsService } from "./services/products";
@@ -79,6 +80,7 @@ export function createPolar(options: PolarOptions) {
     customerSessions: createCustomerSessionsService(client),
     files: createFilesService(client),
     customerSeats: createCustomerSeatsService(client),
+    organizationDomains: createOrganizationDomainsService(client),
     customFields: createCustomFieldsService(client),
     eventTypes: createEventTypesService(client),
   };

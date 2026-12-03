@@ -15,7 +15,7 @@ LOG="$TMP/polar-session-start.log"
 CONTAINERD_PIDFILE=/run/docker/containerd/containerd.pid
 DOCKERD_PIDFILE=/var/run/docker.pid
 DOCKERD_LOG="$TMP/polar-dockerd.log"
-COMPOSE=(docker compose --project-directory "$ROOT/server")
+COMPOSE=(docker compose --project-directory "$ROOT" --env-file "$ROOT/.env")
 # uv needs ~/.local/bin first; /usr/local/bin is appended because its node symlink is
 # older than the one already on PATH and the workspace does not support it.
 export PATH="$HOME/.local/bin:$PATH:/usr/local/bin"
@@ -23,6 +23,13 @@ export PATH="$HOME/.local/bin:$PATH:/usr/local/bin"
 
 FAILURES=()
 NOTES=()
+
+# The environment's setup script installs Node; this catches it drifting from .nvmrc.
+NODE_WANTED="v$(tr -d '[:space:]v' < "$ROOT/.nvmrc" 2>/dev/null)"
+NODE_ACTIVE="$(node --version 2>/dev/null)"
+if [ "$NODE_ACTIVE" != "$NODE_WANTED" ]; then
+  NOTES+=("Node is ${NODE_ACTIVE:-missing} but .nvmrc pins $NODE_WANTED. Update NODE_VERSION in the cloud environment's setup script.")
+fi
 
 step() {
   local name="$1" start rc=0
@@ -125,9 +132,8 @@ ensure_dockerd() {
 DOCKER_LAUNCHED=0
 step "docker daemon" launch_dockerd && DOCKER_LAUNCHED=1
 
-# Must precede compose, which interpolates the Postgres credentials and MinIO bucket
-# names from server/.env and silently starts dead containers without them.
-if [ ! -f "$ROOT/server/.env" ] ||
+# Compose needs the workspace .env for PostgreSQL and MinIO.
+if [ ! -f "$ROOT/.env" ] || [ ! -f "$ROOT/server/.env" ] ||
   [ ! -f "$ROOT/clients/apps/web/.env.local" ]; then
   step "env files" "$ROOT/dev/setup-environment"
 fi
@@ -228,7 +234,7 @@ fi
 
 # mypy is the only CPU-bound step, so it overlaps the frontend install, not the pull.
 MYPY_LOG="$TMP/polar-mypy-warm.log"
-uv run --directory "$ROOT/server" task lint_types >"$MYPY_LOG" 2>&1 &
+uv run --directory "$ROOT/server" mypy --num-workers 4 polar scripts tests benchmarks >"$MYPY_LOG" 2>&1 &
 MYPY_PID=$!
 
 # Warms bytecode and absorbs a first-run database flake. Needs Postgres even though these

@@ -7,7 +7,7 @@ from typing import Any
 import structlog
 from pydantic import MISSING, TypeAdapter
 from sqlalchemy import UnaryExpression, asc, desc, func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, MultipleResultsFound
 from sqlalchemy.orm import joinedload
 from sqlalchemy.sql.elements import OrderByList
 
@@ -37,7 +37,7 @@ from polar.kit.time_queries import TimeInterval, is_under_limits
 from polar.kit.utils import utc_now
 from polar.kit.versioning import all_api_versions
 from polar.member.repository import MemberRepository
-from polar.member.service import member_service
+from polar.member.service import AmbiguousExternalCustomerID, member_service
 from polar.member_session.service import member_session as member_session_service
 from polar.models import (
     BenefitGrant,
@@ -223,7 +223,10 @@ class CustomerService:
             .where(Customer.external_id == external_id)
             .options(joinedload(Customer.organization))
         )
-        return await repository.get_one_or_none(statement)
+        try:
+            return await repository.get_one_or_none(statement)
+        except MultipleResultsFound as e:
+            raise AmbiguousExternalCustomerID(external_id) from e
 
     async def create(
         self,

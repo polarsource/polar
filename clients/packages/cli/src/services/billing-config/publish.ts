@@ -59,7 +59,8 @@ export const catalogs =
     }).pipe(Effect.scoped, Effect.catchTags(requestErrors))
 
 export const publish =
-  (clients: Clients) => (organization: ActiveOrganization, draft: Catalog) =>
+  (clients: Clients) =>
+  (organization: ActiveOrganization, draft: Catalog, name?: string) =>
     Effect.gen(function* () {
       const url = yield* apiUrl(
         organization.environment,
@@ -68,7 +69,9 @@ export const publish =
       const response = yield* execute(
         clients,
         organization,
-        HttpClientRequest.post(url),
+        yield* HttpClientRequest.post(url).pipe(
+          HttpClientRequest.bodyJson({ name }),
+        ),
       )
       if (response.status === 200) {
         return yield* HttpClientResponse.schemaBodyJson(Catalog)(response)
@@ -118,4 +121,10 @@ export const publish =
         organization,
         scope?.split(' ') ?? ['products:write', 'catalogs:write'],
       )
-    }).pipe(Effect.scoped, Effect.catchTags(requestErrors))
+    }).pipe(
+      Effect.scoped,
+      Effect.catchTags({
+        ...requestErrors,
+        HttpBodyError: transportErrors.HttpBodyError,
+      }),
+    )

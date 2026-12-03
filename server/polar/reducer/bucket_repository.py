@@ -1116,14 +1116,22 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
     def get_event_billed_by_other_order_clause(
         self,
         reducer: Reducer,
-        order_id: UUID,
+        order_id: UUID | None,
         identities: Sequence[tuple[UUID | None, str | None]],
         *,
         bucket_size: timedelta,
     ) -> ColumnElement[bool]:
         """Whether the reducer billed the event, of one of `identities`, in an order
         other than `order_id`: the first generation still open at its ingestion
-        holds it."""
+        holds it. `order_id` is None for an order that doesn't exist yet."""
+        billed_by_other_order: ColumnElement[bool] = ReducerBucket.billed_at.is_not(
+            None
+        )
+        if order_id is not None:
+            billed_by_other_order = and_(
+                billed_by_other_order,
+                ReducerBucket.order_id.is_distinct_from(order_id),
+            )
         # One subquery per identity, bounded by the bucket size: Postgres won't
         # serve a correlated identity or an open-ended start from the identity index.
         return or_(
@@ -1131,12 +1139,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             *(
                 and_(
                     _is_customer(Event, customer_id, external_customer_id),
-                    select(
-                        and_(
-                            ReducerBucket.billed_at.is_not(None),
-                            ReducerBucket.order_id.is_distinct_from(order_id),
-                        )
-                    )
+                    select(billed_by_other_order)
                     .where(
                         ReducerBucket.organization_id == reducer.organization_id,
                         ReducerBucket.reducer_id == reducer.id,

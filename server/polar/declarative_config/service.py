@@ -184,6 +184,16 @@ class ConfigUnsupportedResources(PolarError):
         )
 
 
+class ConfigMultipleSubscriptionsNotSupported(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Config as code doesn't support multiple subscriptions per customer. "
+            "Turn off multiple subscriptions in the organization's settings, "
+            "then try again.",
+            409,
+        )
+
+
 class ConfigTooManyResources(PolarError):
     def __init__(self, over: Sequence[tuple[str, int, int]]) -> None:
         counts = ", ".join(f"{count} {section}" for section, count, _ in over)
@@ -382,6 +392,8 @@ class DeclarativeConfigService:
     async def _assert_expressible(
         self, session: AsyncReadSession, organization: Organization
     ) -> None:
+        if organization.allow_multiple_subscriptions:
+            raise ConfigMultipleSubscriptionsNotSupported()
         benefit_names = await BenefitRepository.from_session(
             session
         ).get_descriptions_excluding_types(organization.id, CONFIG_BENEFIT_TYPES)
@@ -1044,18 +1056,6 @@ class DeclarativeConfigService:
                         meter = await meter_service.create_for_organization(
                             session, organization, change.config, draft=draft
                         )
-                        # Metadata left out of the config is kept, as on update.
-                        if (
-                            change.existing is not None
-                            and "metadata" not in change.config.model_fields_set
-                        ):
-                            await repository.update(
-                                meter,
-                                update_dict={
-                                    "user_metadata": change.existing.user_metadata
-                                },
-                                flush=True,
-                            )
                 except IntegrityError as e:
                     if _constraint_name(e) != _METER_EXTERNAL_ID_INDEX:
                         raise
@@ -1116,11 +1116,7 @@ class DeclarativeConfigService:
                                 slug=config.slug,
                                 name=config.name,
                                 properties=config.properties,
-                                # Metadata left out of the config is kept.
-                                user_metadata=config.metadata
-                                if change.existing is None
-                                or "metadata" in config.model_fields_set
-                                else change.existing.user_metadata,
+                                user_metadata=config.metadata,
                                 is_current=not draft,
                                 organization=organization,
                             ),
@@ -1206,9 +1202,6 @@ class DeclarativeConfigService:
                             update_dict["is_tax_applicable"] = (
                                 previous.is_tax_applicable
                             )
-                            # Metadata left out of the config is kept, as on update.
-                            if "metadata" not in change.config.model_fields_set:
-                                update_dict["user_metadata"] = previous.user_metadata
                         await repository.update(
                             benefit, update_dict=update_dict, flush=True
                         )

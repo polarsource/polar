@@ -17,6 +17,7 @@ from polar.v2026_04.literals import (
     FilterOperator,
     Format,
     Func,
+    IdTokenSignedResponseAlg,
     LicenseKeyStatus,
     MemberRole,
     MeterUnit,
@@ -2426,6 +2427,9 @@ class OAuth2ClientConfiguration(typing.TypedDict):
 
     response_types: typing.NotRequired[list[typing.Literal["code"]]]
 
+    id_token_signed_response_alg: typing.NotRequired[IdTokenSignedResponseAlg]
+    """Signing algorithm for ID tokens. Defaults to RS256."""
+
     scope: typing.NotRequired[str]
 
     client_name: str
@@ -2451,6 +2455,9 @@ class OAuth2ClientConfigurationUpdate(typing.TypedDict):
     ]
 
     response_types: typing.NotRequired[list[typing.Literal["code"]]]
+
+    id_token_signed_response_alg: typing.NotRequired[IdTokenSignedResponseAlg]
+    """Signing algorithm for ID tokens. Defaults to RS256."""
 
     scope: typing.NotRequired[str]
 
@@ -2762,8 +2769,6 @@ class OrganizationUpdate(typing.TypedDict):
 
     dispute_settings: typing.NotRequired[OrganizationDisputeSettingsUpdate | None]
 
-    embed_hosts: typing.NotRequired[list[str] | None]
-
     default_presentment_currency: typing.NotRequired[PresentmentCurrency | None]
     """Default presentment currency for the organization"""
 
@@ -2772,6 +2777,8 @@ class OrganizationUpdate(typing.TypedDict):
 
     sso_enforced: typing.NotRequired[bool | None]
     """Whether members must access this organization through its SSO connection. Turning this on requires an active SSO session for this organization and at least one enabled SSO connection."""
+
+    embed_hosts: typing.NotRequired[list[str] | None]
 
 
 class ProductBenefitsUpdate(typing.TypedDict):

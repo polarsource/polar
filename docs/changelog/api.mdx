@@ -12,6 +12,41 @@ as `2026-10`, and apply to API requests, responses, webhook payloads, and SDK ty
 
 **This will become the Current version on January 1, 2027.**
 
+### Changes to make before upgrading
+
+- **Update requests.** Omit a field to keep its current value. Sending `null` for a non-nullable field, such as a product's `name`, now returns a validation error. Fields that support clearing still accept `null`.
+- **Event ingestion.** `POST /v1/events/ingest` requires a credential scoped to one organization. If you ingest for multiple organizations, send a separate request with each organization's credential. A multi-organization credential receives HTTP 403.
+- **Seat-based prices.** Replace `seat_tiers` with `tiers`. Move `seat_tier_type` to `tiers.type` and express each tier with an upper `bound` and a `unit_amount` per seat. Set the smallest purchasable seat count with `minimum_units` (defaults to 1). Price responses include `maximum_units` and drop the top-level `price_per_seat`. See [seat-based pricing](/features/seat-based-pricing).
+- **Checkout creation.** Send Polar product IDs in a `products` array when creating a Checkout Session or Checkout Link, even for one product. The single-value `product_id` and `product_price_id` create formats have been removed. Checkout Session updates and confirmations no longer accept `product_price_id`, and responses no longer include it.
+- **Embed hosts.** Migrate from the organization's `embed_hosts` field to `/v1/organizations/{id}/embed-hosts`. Use `GET` to list hosts, `POST` to add hosts, and `DELETE` to remove one host. Adding hosts preserves existing entries.
+- **Product updates.** `recurring_interval` and `recurring_interval_count` have been removed from product update requests. Set the billing interval when creating a recurring product.
+
+### Orders, subscriptions, and checkout
+
+- Use `auto` proration to prorate upgrades and schedule downgrades for the next billing period. Pending subscription updates expose `discount_id` and `discount_unset` so you can tell whether a discount will be applied or removed. Subscription responses now type `started_at` as a non-null timestamp.
+- Use `PATCH /v1/customer-portal/orders/{id}/pay` to submit payment. HTTP 202 returns the order for asynchronous settlement. Use `is_payment_required` and `is_payment_setup_required` to tell whether the customer owes money or needs to save a payment method for future charges. If the payment requires customer authentication, use the returned `payment_processor_metadata` to complete it. A failed payment returns HTTP 402.
+
+### External IDs and list filters
+
+- Products, benefits, and meters accept `external_id` on create and update and can be filtered by it. Fetch a meter directly with `GET /v1/meters/external/{external_id}`. Customer state includes `external_product_id` on active subscriptions, `external_benefit_id` on granted benefits, and `external_meter_id` on meters.
+- Create a Checkout Session with `external_products`, or switch an existing checkout or subscription to an `external_product_id`. When creating a subscription, you can pair `external_product_id` with `external_customer_id`. For organizations with access to off-session charges, draft orders accept either a Polar ID or an external ID independently for the customer and product.
+- Filter checkouts, subscriptions, orders, order exports, and metrics by `external_product_id`. Filter products by `meter_id`, customer meters by `external_meter_id`, and benefit grants by `external_benefit_id`, `member_id`, or `external_member_id`.
+- Search orders and subscriptions with `query` using a customer name, email, or external ID. Order search also accepts an invoice number. Filter Checkout Sessions by `created_after` and `created_before`, and Customer Portal orders by `status`.
+
+### Benefits, metering, and webhooks
+
+- Manually grant a benefit with `POST /v1/benefit-grants/`, revoke a grant with `DELETE /v1/benefit-grants/{id}`, or undo the revocation with `PATCH` by setting `manually_revoked_at` to `null`. Fulfillment is asynchronous. Grant responses and webhooks expose `manually_granted_at` and `manually_revoked_at`. The Events API records `benefit.manually_granted`, `benefit.manually_revoked`, and `benefit.unrevoked`.
+- For meter credits, use `POST /v1/customer-meters/credits`. Supply an `external_id` to retry without granting the credit twice. Reverse unused units once with `POST /v1/customer-meters/credits/{id}/reverse`, within seven days and in the same billing period. The `meter.credited` event identifies the source in its metadata with `reason` set to `manual` or `benefit`.
+- Validate a license key against `external_benefit_id` or `external_customer_id`. Validation and activation responses identify the subscription or one-time order that granted the key. Reactivating a key whose grant was manually revoked returns HTTP 403.
+- Webhook payloads include an `event_id`. Use it to discard duplicate deliveries. Webhook endpoints expose `external_id`, and the endpoint list accepts a `format` filter.
+
+### Other response changes
+
+- Creating a product or benefit at the organization's limit returns HTTP 403. Enforcing SSO without a verified organization domain returns HTTP 409.
+- Organization feature settings no longer include `member_model_enabled`, `meter_cycling_enabled`, or `compass_enabled`.
+
+### Other removed fields
+
 Removed the following obsolete fields, including fields that were already hidden from the API documentation and SDKs. Response field removals also apply to webhook payloads. Earlier API versions retain these fields.
 
 - Fixed discounts: removed `amount` and `currency` from create and update requests, responses, and webhook payloads. Use `amounts` instead; it is required when creating a fixed discount. Removed input fields are ignored.

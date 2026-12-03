@@ -12,6 +12,7 @@ from polar.v2026_04.outputs import (
     CustomerSeat,
     CustomerState,
     Discount,
+    Dispute,
     Member,
     Order,
     Organization,
@@ -332,6 +333,36 @@ class WebhookDiscountUpdatedPayload:
     api_version: str
 
     data: Discount
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class WebhookDisputeCreatedPayload:
+    """Sent when a dispute is opened on a payment.
+
+    **Discord & Slack support:** Basic"""
+
+    type: typing.Literal["dispute.created"]
+
+    timestamp: str
+
+    api_version: str
+
+    data: Dispute
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class WebhookDisputeUpdatedPayload:
+    """Sent when the status of a dispute changes.
+
+    **Discord & Slack support:** Basic"""
+
+    type: typing.Literal["dispute.updated"]
+
+    timestamp: str
+
+    api_version: str
+
+    data: Dispute
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
@@ -770,6 +801,8 @@ WebhookPayload: typing.TypeAlias = typing.Annotated[
     | WebhookDiscountCreatedPayload
     | WebhookDiscountDeletedPayload
     | WebhookDiscountUpdatedPayload
+    | WebhookDisputeCreatedPayload
+    | WebhookDisputeUpdatedPayload
     | WebhookMemberCreatedPayload
     | WebhookMemberDeletedPayload
     | WebhookMemberUpdatedPayload
@@ -815,6 +848,8 @@ WebhookPayload: typing.TypeAlias = typing.Annotated[
             ("discount.created", WebhookDiscountCreatedPayload),
             ("discount.deleted", WebhookDiscountDeletedPayload),
             ("discount.updated", WebhookDiscountUpdatedPayload),
+            ("dispute.created", WebhookDisputeCreatedPayload),
+            ("dispute.updated", WebhookDisputeUpdatedPayload),
             ("member.created", WebhookMemberCreatedPayload),
             ("member.deleted", WebhookMemberDeletedPayload),
             ("member.updated", WebhookMemberUpdatedPayload),
@@ -863,6 +898,8 @@ _KNOWN_EVENT_TYPES = frozenset(
         "discount.created",
         "discount.deleted",
         "discount.updated",
+        "dispute.created",
+        "dispute.updated",
         "member.created",
         "member.deleted",
         "member.updated",
@@ -924,6 +961,8 @@ __all__ = [
     "WebhookDiscountCreatedPayload",
     "WebhookDiscountDeletedPayload",
     "WebhookDiscountUpdatedPayload",
+    "WebhookDisputeCreatedPayload",
+    "WebhookDisputeUpdatedPayload",
     "WebhookMemberCreatedPayload",
     "WebhookMemberDeletedPayload",
     "WebhookMemberUpdatedPayload",

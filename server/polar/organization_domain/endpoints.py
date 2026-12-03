@@ -2,11 +2,12 @@ from uuid import UUID
 
 from fastapi import Depends
 
-from polar.authz.dependencies import AuthorizeOrgManageRead, AuthorizeOrgManageUser
+from polar.authz.dependencies import AuthorizeOrgManage, AuthorizeOrgManageRead
 from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.pagination import ListResource, PaginationParamsQuery
+from polar.kit.versioning import version
 from polar.models import OrganizationDomain
-from polar.openapi import APITag
+from polar.openapi import APITag, open_world
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -14,6 +15,7 @@ from polar.postgres import (
     get_db_session,
 )
 from polar.routing import APIRouter
+from polar.version import V2027_01
 
 from .schemas import OrganizationDomain as OrganizationDomainSchema
 from .schemas import OrganizationDomainCreate
@@ -26,7 +28,7 @@ from .service import organization_domain as organization_domain_service
 
 router = APIRouter(
     prefix="/organizations/{id}/domains",
-    tags=["organization_domains", APITag.private],
+    tags=["organization_domains", APITag.public, APITag.mcp, APITag.cli],
 )
 
 OrganizationNotFound = {
@@ -40,7 +42,7 @@ OrganizationDomainNotFound = {
 }
 
 NotPermittedResponse = {
-    "description": "The user doesn't have the permission to manage the organization.",
+    "description": "You don't have the permission to manage the organization.",
     "model": NotPermitted.schema(),
 }
 
@@ -51,11 +53,13 @@ NotPermittedResponse = {
     response_model=ListResource[OrganizationDomainSchema],
     responses={403: NotPermittedResponse, 404: OrganizationNotFound},
 )
-async def list_organization_domains(
+@version(starting_from=V2027_01)
+async def list(
     authz: AuthorizeOrgManageRead,
     pagination: PaginationParamsQuery,
     session: AsyncReadSession = Depends(get_db_read_session),
 ) -> ListResource[OrganizationDomainSchema]:
+    """List the domains of an organization, verified or pending."""
     results, count = await organization_domain_service.list(
         session, authz.organization, pagination=pagination
     )
@@ -80,11 +84,18 @@ async def list_organization_domains(
         },
     },
 )
-async def create_organization_domain(
+@version(starting_from=V2027_01)
+async def create(
     create: OrganizationDomainCreate,
-    authz: AuthorizeOrgManageUser,
+    authz: AuthorizeOrgManage,
     session: AsyncSession = Depends(get_db_session),
 ) -> OrganizationDomain:
+    """
+    Add a domain to an organization, pending verification.
+
+    Add a DNS TXT record with the returned `verification_record_name` and
+    `verification_record_value`, then verify the domain.
+    """
     return await organization_domain_service.create(session, authz.organization, create)
 
 
@@ -93,12 +104,20 @@ async def create_organization_domain(
     summary="Delete Organization Domain",
     status_code=204,
     responses={403: NotPermittedResponse, 404: OrganizationDomainNotFound},
+    openapi_extra=open_world(),
 )
-async def delete_organization_domain(
+@version(starting_from=V2027_01)
+async def delete(
     domain_id: UUID,
-    authz: AuthorizeOrgManageUser,
+    authz: AuthorizeOrgManage,
     session: AsyncSession = Depends(get_db_session),
 ) -> None:
+    """
+    Remove a domain from an organization.
+
+    Apple Pay and Google Pay stop on its hosts. The domain stays in the embed
+    hosts.
+    """
     organization_domain = await organization_domain_service.get(
         session, authz.organization, domain_id
     )
@@ -125,12 +144,22 @@ async def delete_organization_domain(
             "model": OrganizationDomainVerifiedElsewhere.schema(),
         },
     },
+    openapi_extra=open_world(),
 )
-async def verify_organization_domain(
+@version(starting_from=V2027_01)
+async def verify(
     domain_id: UUID,
-    authz: AuthorizeOrgManageUser,
+    authz: AuthorizeOrgManage,
     session: AsyncSession = Depends(get_db_session),
 ) -> OrganizationDomain:
+    """
+    Verify a domain by looking up its DNS TXT record.
+
+    Adds the domain and its subdomains to the embed hosts. Once the organization
+    can take payments, Apple Pay and Google Pay work on them. DNS changes can
+    take a few minutes to propagate: retry on a 400. Verifying a verified domain
+    returns it unchanged.
+    """
     organization_domain = await organization_domain_service.get(
         session, authz.organization, domain_id
     )

@@ -34,7 +34,7 @@ from polar.auth.oauth2.google import get_google_factor
 from polar.authz.dependencies import AuthorizeWebUserRead, AuthorizeWebUserWriteFresh
 from polar.config import settings
 from polar.exceptions import NotPermitted, ResourceNotFound
-from polar.kit.http import get_ip_address, get_safe_return_url
+from polar.kit.http import ReturnTo, get_ip_address, get_safe_return_url
 from polar.openapi import APITag
 from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
@@ -95,10 +95,14 @@ router.include_router(sso_login_router)
 
 @router.get("/logout")
 async def logout(
-    request: Request, session: AsyncSession = Depends(get_db_session)
+    request: Request,
+    return_to: ReturnTo,
+    session: AsyncSession = Depends(get_db_session),
 ) -> RedirectResponse:
     user_session = await auth_service.authenticate(session, request)
-    return await auth_service.get_logout_response(session, request, user_session)
+    return await auth_service.get_logout_response(
+        session, request, user_session, return_to=return_to
+    )
 
 
 @router.post("/start", status_code=201)

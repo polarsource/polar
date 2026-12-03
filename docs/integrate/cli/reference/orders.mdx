@@ -154,4 +154,4 @@ polar orders update [flags] <id>
 | `--org` | `string` | Organization ID or slug for this invocation only |
 | `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
 | `--billing-name` | `string` | The name of the customer that should appear on the invoice. |
-| `--billing-address` | `string` | The address of the customer that should appear on the invoice. Address fields used for tax calculation cannot be updated. JSON: &#123;"country": "AD" \| "AE" \| "AF" \| "AG" \| "AI" \| ..., ...&#125; |
+| `--billing-address` | `string` | The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders. JSON: &#123;"country": "AD" \| "AE" \| "AF" \| "AG" \| "AI" \| ..., ...&#125; |

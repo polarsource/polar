@@ -12,7 +12,7 @@ import { toast } from '@/components/Toast/use-toast'
 import { useAuth } from '@/hooks/auth'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { schemas } from '@polar-sh/client'
-import { Alert, Avatar, Button, Text } from '@polar-sh/orbit'
+import { Alert, Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import CopyToClipboardInput from '@polar-sh/ui/components/atoms/CopyToClipboardInput'
 import { Form } from '@polar-sh/ui/components/ui/form'
@@ -105,38 +105,23 @@ export default function CLITokenPage() {
 
   return (
     <OnboardingLayout
+      image="token"
       branding={
         <Box color="text-primary">
           <PolarLogotype
             logoVariant="logotype"
             logoClassName="ml-0"
-            size={89}
+            size={84}
           />
         </Box>
       }
-      introduction={
-        <Text variant="body">
-          Create an organization access token for{' '}
-          <span className="font-semibold text-gray-900 dark:text-white">
-            {organization.name}
-          </span>{' '}
-          to use in your app.
-        </Text>
-      }
       footer={
         currentUser && (
-          <Box alignItems="center" gap="s">
-            <Avatar
-              className="h-8 w-8"
-              avatar_url={currentUser.avatar_url}
-              name={currentUser.email}
-            />
-            <Box flexDirection="column">
-              <Text variant="caption" color="muted">
-                Signed in as
-              </Text>
-              <Text variant="label">{currentUser.email}</Text>
-            </Box>
+          <Box flexDirection="column">
+            <Text variant="caption" color="muted">
+              Signed in as
+            </Text>
+            <Text variant="label">{currentUser.email}</Text>
           </Box>
         )
       }
@@ -151,8 +136,8 @@ export default function CLITokenPage() {
           : step.name === 'created'
             ? 'Store it somewhere safe, like your .env file. You won’t be able to see it again.'
             : handoff
-              ? 'Pick the permissions your app needs. The token is encrypted and sent straight to the Polar CLI on this computer.'
-              : 'Pick the permissions your app needs.'
+              ? `For ${organization.name}. It's encrypted and sent straight to the Polar CLI on this computer.`
+              : `For ${organization.name}, with the permissions your app needs.`
       }
       actions={actions}
     >
@@ -165,7 +150,7 @@ export default function CLITokenPage() {
             rowGap="2xl"
             onSubmit={form.handleSubmit(onSubmit)}
           >
-            <AccessTokenForm />
+            <AccessTokenForm collapsedScopes />
           </Box>
         </Form>
       )}

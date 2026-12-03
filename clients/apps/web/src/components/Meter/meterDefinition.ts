@@ -117,10 +117,74 @@ export const countClauses = (filter: schemas['Filter']): number =>
     0,
   )
 
+// The names an event must have one of to match `filter`, or null when it
+// also tests anything other than an exact name. An empty list means no event
+// can match: an AND of different names, since an event has a single name.
+const getRequiredEventNames = (
+  filter: schemas['Filter'] | schemas['FilterClause'],
+): string[] | null => {
+  if (isClause(filter)) {
+    return filter.property === 'name' &&
+      filter.operator === 'eq' &&
+      typeof filter.value === 'string' &&
+      filter.value !== ''
+      ? [filter.value]
+      : null
+  }
+  if (filter.clauses.length === 0) return null
+  const sets: string[][] = []
+  for (const clause of filter.clauses) {
+    const names = getRequiredEventNames(clause)
+    if (names === null) return null
+    sets.push(names)
+  }
+  return filter.conjunction === 'or'
+    ? [...new Set(sets.flat())]
+    : sets.reduce((common, names) => common.filter((n) => names.includes(n)))
+}
+
+// The event names a filter restricts matches to, null when it doesn't, and
+// how many of its clauses test something else.
+const summarizeFilter = (
+  filter: schemas['Filter'],
+): { eventNames: string[] | null; otherClauses: number } => {
+  const names = getRequiredEventNames(filter)
+  if (names !== null) return { eventNames: names, otherClauses: 0 }
+  if (filter.conjunction === 'or') {
+    return { eventNames: null, otherClauses: countClauses(filter) }
+  }
+  let eventNames: string[] | null = null
+  let otherClauses = 0
+  for (const clause of filter.clauses) {
+    const nested =
+      !isClause(clause) && clause.conjunction === 'and'
+        ? summarizeFilter(clause)
+        : null
+    const clauseNames = nested
+      ? nested.eventNames
+      : getRequiredEventNames(clause)
+    if (nested) {
+      otherClauses += nested.otherClauses
+    } else if (clauseNames === null) {
+      otherClauses += isClause(clause) ? 1 : countClauses(clause)
+    }
+    if (clauseNames !== null) {
+      eventNames =
+        eventNames === null
+          ? clauseNames
+          : eventNames.filter((name) => clauseNames.includes(name))
+    }
+  }
+  return { eventNames, otherClauses }
+}
+
 export interface MeterSentence {
   verb: string
   property: string | null
   eventNames: string[]
+  // The filter requires an event to have several names at once, so it can
+  // never match.
+  matchesNoEvents: boolean
   // Clauses beyond the event names, which the sentence leaves out.
   hasMoreConditions: boolean
 }
@@ -131,12 +195,14 @@ export const describeMeter = (meter: {
   filter: schemas['Filter']
   aggregation: schemas['Meter']['aggregation']
 }): MeterSentence => {
-  const eventNames = getEventNames(meter.filter)
+  const { eventNames, otherClauses } = summarizeFilter(meter.filter)
+  const matchesNoEvents = eventNames !== null && eventNames.length === 0
   return {
     verb: AGGREGATION_VERBS[meter.aggregation.func],
     property: getAggregationProperty(meter.aggregation),
-    eventNames,
-    hasMoreConditions: countClauses(meter.filter) > eventNames.length,
+    eventNames: eventNames ?? [],
+    matchesNoEvents,
+    hasMoreConditions: !matchesNoEvents && otherClauses > 0,
   }
 }
 

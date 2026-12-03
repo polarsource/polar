@@ -3,9 +3,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from polar_currency import PresentmentCurrency
 
 from polar.enums import TaxBehavior
-from polar.kit.currency import PresentmentCurrency
 from polar.merchant_migration.canonical import (
     CanonicalCollectionMethod,
     CanonicalCustomer,

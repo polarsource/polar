@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
 import { Effect, FileSystem, Layer } from 'effect'
 import type { ActiveOrganization } from '@/schemas/Auth'
+import { CONFIG_SCHEMA_URL } from '@/services/api'
 import { Auth } from '@/services/auth'
 import {
   init,
@@ -226,6 +227,7 @@ describe('init', () => {
       already_enabled: false,
     })
     expect(JSON.parse(await read('polar.config.json'))).toEqual({
+      $schema: CONFIG_SCHEMA_URL,
       meters: [],
       benefits: [],
       products: [],
@@ -249,6 +251,7 @@ describe('init', () => {
     await run()
 
     expect(JSON.parse(await read('polar.config.json'))).toEqual({
+      $schema: CONFIG_SCHEMA_URL,
       settings: { payments: { tax: 'inclusive' } },
       ...EMPTY,
     })
@@ -268,6 +271,7 @@ describe('init', () => {
     await run()
 
     expect(JSON.parse(await read('polar.config.json'))).toEqual({
+      $schema: CONFIG_SCHEMA_URL,
       settings: {},
       ...EMPTY,
     })

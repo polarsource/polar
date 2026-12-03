@@ -229,40 +229,20 @@ const assertNotDeprecated = (
   }
 }
 
-const toEntries = <Definition>(
-  definitions:
-    | Readonly<Record<string, Definition>>
-    | ReadonlyArray<readonly [string, Definition]>,
-): ReadonlyArray<readonly [string, Definition]> =>
-  Array.isArray(definitions) ? definitions : Object.entries(definitions)
+type MeterEntries = Readonly<Record<string, MeterDefinition>>
 
-type MeterEntries =
-  | Readonly<Record<string, MeterDefinition>>
-  | ReadonlyArray<readonly [externalId: string, meter: MeterDefinition]>
+// Distributive, so a section left out (`never`) has no keys: `keyof never` is every key.
+type MeterKey<Meters extends MeterEntries> = Meters extends unknown
+  ? keyof Meters & string
+  : never
 
-type MeterKey<Meters extends MeterEntries> =
-  Meters extends ReadonlyArray<readonly [infer Key, MeterDefinition]>
-    ? Key & string
-    : keyof Meters & string
-
-type EntryAt<Entries, Key extends string> =
-  Entries extends ReadonlyArray<infer Entry>
-    ? Extract<Entry, readonly [Key, unknown]>[1]
-    : Entries[Key & keyof Entries]
+type EntryAt<Entries, Key extends string> = Entries[Key & keyof Entries]
 
 // Intersected with a config section's entries: `Checks` holds what each
 // entry must also satisfy, by external ID.
-type ValidEntries<Entries, Checks> =
-  Entries extends ReadonlyArray<unknown>
-    ? {
-        readonly [Index in keyof Entries]: Entries[Index] extends readonly [
-          infer Key,
-          unknown,
-        ]
-          ? readonly [Key, Checks[Key & keyof Checks]]
-          : Entries[Index]
-      }
-    : { readonly [Key in keyof Entries]: Checks[Key & keyof Checks] }
+type ValidEntries<Entries, Checks> = {
+  readonly [Key in keyof Entries]: Checks[Key & keyof Checks]
+}
 
 type DeprecatedMeterKey<Meters extends MeterEntries> = {
   [Key in MeterKey<Meters>]: EntryAt<Meters, Key> extends Deprecated
@@ -309,16 +289,13 @@ type ValidBenefits<
   }
 >
 
-type BenefitEntries<Meter extends string = string> =
-  | Readonly<Record<string, BenefitDefinition<Meter>>>
-  | ReadonlyArray<
-      readonly [externalId: string, benefit: BenefitDefinition<Meter>]
-    >
+type BenefitEntries<Meter extends string = string> = Readonly<
+  Record<string, BenefitDefinition<Meter>>
+>
 
-type BenefitKey<Benefits extends BenefitEntries> =
-  Benefits extends ReadonlyArray<readonly [infer Key, BenefitDefinition]>
-    ? Key & string
-    : keyof Benefits & string
+type BenefitKey<Benefits extends BenefitEntries> = Benefits extends unknown
+  ? keyof Benefits & string
+  : never
 
 type WithMetadata<Benefit, Values> = Benefit extends unknown
   ? Omit<Benefit, 'metadata'> & { readonly metadata: Values }
@@ -338,16 +315,10 @@ type ConnectedBenefit<Definition> =
 type DeclaredEvents<Events extends EventDefinitions | undefined> =
   Events extends EventDefinitions ? Events : Record<never, never>
 
-type CustomFieldEntries =
-  | Readonly<Record<string, CustomFieldDefinition>>
-  | ReadonlyArray<readonly [slug: string, field: CustomFieldDefinition]>
+type CustomFieldEntries = Readonly<Record<string, CustomFieldDefinition>>
 
 type CustomFieldKey<CustomFields extends CustomFieldEntries> =
-  CustomFields extends ReadonlyArray<
-    readonly [infer Key, CustomFieldDefinition]
-  >
-    ? Key & string
-    : keyof CustomFields & string
+  CustomFields extends unknown ? keyof CustomFields & string : never
 
 type SlugCharacters = 'abcdefghijklmnopqrstuvwxyz0123456789-_'
 
@@ -378,14 +349,7 @@ type ProductEntries<
   Meter extends string = string,
   Benefit extends string = string,
   Field extends string = string,
-> =
-  | Readonly<Record<string, ProductDefinition<Meter, Benefit, Benefit, Field>>>
-  | ReadonlyArray<
-      readonly [
-        externalId: string,
-        product: ProductDefinition<Meter, Benefit, Benefit, Field>,
-      ]
-    >
+> = Readonly<Record<string, ProductDefinition<Meter, Benefit, Benefit, Field>>>
 
 type ProductGrant<Product> =
   Product extends ProductDefinition<string, string, infer Granted>
@@ -431,10 +395,9 @@ type ValidProducts<
   }
 >
 
-type ProductKey<Products extends ProductEntries> =
-  Products extends ReadonlyArray<readonly [infer Key, ProductDefinition]>
-    ? Key & string
-    : keyof Products & string
+type ProductKey<Products extends ProductEntries> = Products extends unknown
+  ? keyof Products & string
+  : never
 
 type ConnectedConfig<
   Meters extends MeterEntries,
@@ -461,22 +424,14 @@ export interface Config<
 }
 
 const byExternalId = <Resource extends { readonly external_id: string }>(
-  kind: 'meter' | 'benefit',
   resources: ReadonlyArray<Resource>,
-): Record<string, Resource> => {
-  const byId = Object.fromEntries(
+): Record<string, Resource> =>
+  Object.fromEntries(
     structuredClone(resources).map((resource) => [
       resource.external_id,
       resource,
     ]),
   )
-  if (Object.keys(byId).length !== resources.length) {
-    throw new Error(
-      `Cannot connect a config with duplicate ${kind} external IDs.`,
-    )
-  }
-  return byId
-}
 
 type BenefitsInput<
   Meters extends MeterEntries,
@@ -562,7 +517,7 @@ export const defineConfig = <
     >,
 ): Config<Meters, Benefits, Events> => {
   const events = input.events?.({ event }) as Events
-  const entries = toEntries<MeterDefinition>(
+  const entries = Object.entries<MeterDefinition>(
     input.meters?.({
       meter: meter<DeclaredEvents<Events>>,
       events: createEventReferences((events ?? {}) as DeclaredEvents<Events>),
@@ -575,8 +530,7 @@ export const defineConfig = <
     ),
   )
   const benefits = input.benefits?.({ flag, credits, slackChannel, custom })
-  const benefitEntries =
-    benefits === undefined ? [] : toEntries<BenefitDefinition>(benefits)
+  const benefitEntries = Object.entries<BenefitDefinition>(benefits ?? {})
   const benefitIds = new Set(benefitEntries.map(([external_id]) => external_id))
   const deprecatedBenefitIds = new Set(
     benefitEntries.flatMap(([external_id, definition]) =>
@@ -590,10 +544,9 @@ export const defineConfig = <
     checkbox,
     select,
   })
-  const customFieldEntries =
-    customFields === undefined
-      ? []
-      : toEntries<CustomFieldDefinition>(customFields)
+  const customFieldEntries = Object.entries<CustomFieldDefinition>(
+    customFields ?? {},
+  )
   const customFieldSlugs = new Set(customFieldEntries.map(([slug]) => slug))
   const products = input.products?.({
     product,
@@ -604,8 +557,7 @@ export const defineConfig = <
     tier,
     meter: metered,
   })
-  const productEntries =
-    products === undefined ? [] : toEntries<ProductDefinition>(products)
+  const productEntries = Object.entries<ProductDefinition>(products ?? {})
   const config = Schema.decodeUnknownSync(PolarConfig, {
     errors: 'all',
     onExcessProperty: 'error',
@@ -748,8 +700,8 @@ export const defineConfig = <
     [runtimeConfig]: () =>
       ({
         ...(events !== undefined && { events }),
-        meters: byExternalId('meter', config.meters),
-        benefits: byExternalId('benefit', config.benefits ?? []),
+        meters: byExternalId(config.meters),
+        benefits: byExternalId(config.benefits ?? []),
       }) as Connected,
   }
 }

@@ -2,6 +2,7 @@ from collections.abc import Collection, Sequence
 from typing import cast
 from uuid import UUID
 
+from polar_currency import PresentmentCurrency
 from sqlalchemy import (
     ColumnElement,
     Select,
@@ -23,7 +24,6 @@ from sqlalchemy.orm import (
 )
 
 from polar.authz.types import AccessibleOrganizationID
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.locking import pg_advisory_xact_lock
 from polar.kit.metadata import get_metadata_clause
 from polar.kit.repository import (

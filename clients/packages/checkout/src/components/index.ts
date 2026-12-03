@@ -10,6 +10,7 @@ import CheckoutProductSwitcher, {
 import { CheckoutPWYWForm } from './CheckoutPWYWForm'
 import CheckoutSeatSelector from './CheckoutSeatSelector'
 import CheckoutUnitSelector from './CheckoutUnitSelector'
+import { LazyMarkdown } from './LazyMarkdown'
 import { MandateText } from './MandateText'
 import MeteredPricesDisplay from './MeteredPricesDisplay'
 import ProductPriceLabel from './ProductPriceLabel'
@@ -24,6 +25,7 @@ export {
   CheckoutPWYWForm,
   CheckoutSeatSelector,
   CheckoutUnitSelector,
+  LazyMarkdown,
   MandateText,
   MeteredPricesDisplay,
   ProductPriceLabel,

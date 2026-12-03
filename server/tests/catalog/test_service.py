@@ -2,6 +2,7 @@ import uuid
 from datetime import timedelta
 
 import pytest
+from polar_currency import PresentmentCurrency
 from pytest_mock import MockerFixture
 from sqlalchemy import update
 
@@ -19,7 +20,6 @@ from polar.catalog.service import (
 from polar.catalog.service import catalog as catalog_service
 from polar.enums import TaxBehaviorOption
 from polar.exceptions import NotPermitted
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import UniqueAggregation
 from polar.models import (
@@ -327,6 +327,30 @@ class TestPublishDraft:
         await catalog_service.publish_draft(session, auth_subject, organization, draft)
 
         send_mock.assert_not_called()
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.products_write, Scope.catalogs_write},
+        )
+    )
+    async def test_name_replaces_draft_name(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
+    ) -> None:
+        _, _, draft, _ = catalogs
+        draft.name = "Spring launch"
+        await save_fixture(draft)
+
+        published = await catalog_service.publish_draft(
+            session, auth_subject, organization, draft, name="BFCM"
+        )
+
+        assert published.name == "BFCM"
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_currency_missing_on_product(

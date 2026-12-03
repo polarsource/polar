@@ -38,6 +38,10 @@ from polar.v2027_01.services.meters import MetersAsync, MetersSync
 from polar.v2027_01.services.metrics import MetricsAsync, MetricsSync
 from polar.v2027_01.services.oauth2 import Oauth2Async, Oauth2Sync
 from polar.v2027_01.services.orders import OrdersAsync, OrdersSync
+from polar.v2027_01.services.organization_domains import (
+    OrganizationDomainsAsync,
+    OrganizationDomainsSync,
+)
 from polar.v2027_01.services.organizations import OrganizationsAsync, OrganizationsSync
 from polar.v2027_01.services.payments import PaymentsAsync, PaymentsSync
 from polar.v2027_01.services.products import ProductsAsync, ProductsSync
@@ -90,6 +94,7 @@ class Polar(PolarSyncBase):
         self.customer_sessions = CustomerSessionsSync(self._client)
         self.files = FilesSync(self._client)
         self.customer_seats = CustomerSeatsSync(self._client)
+        self.organization_domains = OrganizationDomainsSync(self._client)
         self.custom_fields = CustomFieldsSync(self._client)
         self.event_types = EventTypesSync(self._client)
 
@@ -147,6 +152,7 @@ class PolarAsync(PolarAsyncBase):
         self.customer_sessions = CustomerSessionsAsync(self._client)
         self.files = FilesAsync(self._client)
         self.customer_seats = CustomerSeatsAsync(self._client)
+        self.organization_domains = OrganizationDomainsAsync(self._client)
         self.custom_fields = CustomFieldsAsync(self._client)
         self.event_types = EventTypesAsync(self._client)
 

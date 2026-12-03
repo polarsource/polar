@@ -3,6 +3,8 @@ import type {
   ListResourceOrganization,
   Organization,
   OrganizationCreate,
+  OrganizationEmbedHosts,
+  OrganizationEmbedHostsAdd,
   OrganizationSortProperty,
   OrganizationUpdate,
 } from "../models";
@@ -210,6 +212,126 @@ export const updateOrganizations = (client: ClientBase) => {
     });
   };
 };
+export const listEmbedHostsOrganizations = (client: ClientBase) => {
+  /**
+   * List the hosts allowed to embed an organization's checkout.
+   *
+   * **Scopes**: `organizations:read` `organizations:write`
+   *
+   * @param id
+   * @param requestOptions - Request options
+   * @returns {OrganizationEmbedHosts}
+   * @throws {PolarNetworkError} When a network error occurs
+   * @throws {PolarRateLimitError} When the rate limit is exceeded
+   * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {ResourceNotFound} Organization not found.
+   * @throws {HTTPValidationError} Validation Error
+   */
+  return async (id: string, requestOptions?: RequestOptions): Promise<OrganizationEmbedHosts> => {
+    const pathParams = {
+      id: id,
+    };
+    const queryParams = {};
+    const request = client.buildRequest(
+      "GET",
+      "/v1/organizations/{id}/embed-hosts",
+      pathParams,
+      queryParams,
+      undefined,
+    );
+    const response = await client.sendRequest(request, requestOptions);
+    return client.parseResponse<OrganizationEmbedHosts>(response, "json", {
+      404: ResourceNotFound,
+      422: HTTPValidationError,
+    });
+  };
+};
+export const addEmbedHostsOrganizations = (client: ClientBase) => {
+  /**
+   * Allow hosts to embed an organization's checkout.
+   *
+   * Hosts already on the list are left as they are.
+   *
+   * **Scopes**: `organizations:write`
+   *
+   * @param id
+   * @param body - Request body
+   * @param requestOptions - Request options
+   * @returns {OrganizationEmbedHosts}
+   * @throws {PolarNetworkError} When a network error occurs
+   * @throws {PolarRateLimitError} When the rate limit is exceeded
+   * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {ResourceNotFound} Organization not found.
+   * @throws {HTTPValidationError} Validation Error
+   */
+  return async (
+    id: string,
+    body: OrganizationEmbedHostsAdd,
+    requestOptions?: RequestOptions,
+  ): Promise<OrganizationEmbedHosts> => {
+    const pathParams = {
+      id: id,
+    };
+    const queryParams = {};
+    const request = client.buildRequest(
+      "POST",
+      "/v1/organizations/{id}/embed-hosts",
+      pathParams,
+      queryParams,
+      body,
+    );
+    const response = await client.sendRequest(request, requestOptions);
+    return client.parseResponse<OrganizationEmbedHosts>(response, "json", {
+      404: ResourceNotFound,
+      422: HTTPValidationError,
+    });
+  };
+};
+export const removeEmbedHostOrganizations = (client: ClientBase) => {
+  /**
+   * Stop a host from embedding an organization's checkout.
+   *
+   * Embeds on that host stop working at once.
+   *
+   * **Scopes**: `organizations:write`
+   *
+   * @param id
+   * @param query - Query parameters
+   * @param requestOptions - Request options
+   * @returns {OrganizationEmbedHosts}
+   * @throws {PolarNetworkError} When a network error occurs
+   * @throws {PolarRateLimitError} When the rate limit is exceeded
+   * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {ResourceNotFound} Organization not found.
+   * @throws {HTTPValidationError} Validation Error
+   */
+  return async (
+    id: string,
+    query: {
+      host: string;
+    },
+    requestOptions?: RequestOptions,
+  ): Promise<OrganizationEmbedHosts> => {
+    const pathParams = {
+      id: id,
+    };
+    const queryParams = {
+      host: query.host,
+    };
+    const request = client.buildRequest(
+      "DELETE",
+      "/v1/organizations/{id}/embed-hosts",
+      pathParams,
+      queryParams,
+      undefined,
+    );
+    const response = await client.sendRequest(request, requestOptions);
+    return client.parseResponse<OrganizationEmbedHosts>(response, "json", {
+      404: ResourceNotFound,
+      422: HTTPValidationError,
+    });
+  };
+};
 
 export function createOrganizationsService(client: ClientBase) {
   return {
@@ -217,6 +339,9 @@ export function createOrganizationsService(client: ClientBase) {
     create: createOrganizations(client),
     get: getOrganizations(client),
     update: updateOrganizations(client),
+    listEmbedHosts: listEmbedHostsOrganizations(client),
+    addEmbedHosts: addEmbedHostsOrganizations(client),
+    removeEmbedHost: removeEmbedHostOrganizations(client),
     iterList: iterListOrganizations(client),
   };
 }

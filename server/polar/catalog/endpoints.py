@@ -19,6 +19,7 @@ from . import auth
 from .schemas import Catalog as CatalogSchema
 from .schemas import (
     CatalogListParams,
+    CatalogPublish,
     CatalogUpdate,
     CatalogVersion,
     RemovedCatalogItem,
@@ -162,6 +163,7 @@ async def update(
 async def publish(
     id: UUID4,
     auth_subject: auth.CatalogWrite,
+    catalog_publish: CatalogPublish | None = None,
     session: AsyncSession = Depends(get_db_session),
 ) -> CatalogSchema:
     """Publish the draft catalog. Its new products and benefits replace the live
@@ -174,7 +176,11 @@ async def publish(
     admin role."""
     draft = await catalog_service.get_draft_for_write(session, auth_subject, id)
     catalog = await catalog_service.publish_draft(
-        session, auth_subject, draft.organization, draft
+        session,
+        auth_subject,
+        draft.organization,
+        draft,
+        name=catalog_publish.name if catalog_publish is not None else None,
     )
     changes = await catalog_service.get_changes(session, [catalog])
     return CatalogSchema.model_validate_overlay(catalog, changes=changes[catalog.id])

@@ -1,9 +1,9 @@
 'use client'
 
+import { LazyMarkdown } from '@polar-sh/checkout/components'
 import { Modal } from '@polar-sh/orbit'
 import { markdownOptions } from '@/utils/markdown'
 import { AcceptedLocale, useTranslations } from '@polar-sh/i18n'
-import Markdown from 'markdown-to-jsx'
 import { useEffect, useRef, useState } from 'react'
 
 const proseClassName =
@@ -43,7 +43,7 @@ export const CheckoutProductDescription = ({
           id="description"
           className={`${proseClassName} line-clamp-4 md:line-clamp-none`}
         >
-          <Markdown options={markdownOptions}>{description}</Markdown>
+          <LazyMarkdown options={markdownOptions}>{description}</LazyMarkdown>
         </div>
         {isClamped && (
           <button
@@ -60,7 +60,7 @@ export const CheckoutProductDescription = ({
         hide={() => setIsModalOpen(false)}
         modalContent={
           <div className={`${proseClassName} p-6`}>
-            <Markdown options={markdownOptions}>{description}</Markdown>
+            <LazyMarkdown options={markdownOptions}>{description}</LazyMarkdown>
           </div>
         }
       />

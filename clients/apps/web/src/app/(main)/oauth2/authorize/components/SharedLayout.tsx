@@ -75,7 +75,7 @@ export default function SharedLayout({
   const branding = (
     <Box alignItems="center" gap="m">
       <Box color="text-primary">
-        <PolarLogotype logoVariant="logotype" logoClassName="ml-0" size={89} />
+        <PolarLogotype logoVariant="logotype" logoClassName="ml-0" size={84} />
       </Box>
       {client?.logo_uri && (
         <>
@@ -93,6 +93,7 @@ export default function SharedLayout({
 
   return (
     <OnboardingLayout
+      image="authorize"
       branding={branding}
       introduction={introduction}
       footer={footer}

@@ -1,4 +1,4 @@
 interface:
   display_name: "Polar TypeScript SDK"
-  short_description: "Build reliable Polar billing integrations"
-  default_prompt: "Use $polar-typescript-sdk to implement a secure Polar billing integration in my TypeScript application."
+  short_description: "Call the Polar API with the TypeScript SDK"
+  default_prompt: "Use $polar-typescript-sdk to call the Polar API correctly from my TypeScript application."

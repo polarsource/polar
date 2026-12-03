@@ -10,10 +10,15 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ## [Unreleased]
 
-## [1.4.0] - 2026-11-30
+## [1.4.0] - 2026-12-02
 
 ### Added
 
+- `dispute.created` and `dispute.updated` webhooks.
+- `catalogs:read` and `catalogs:write` scopes.
+- OAuth2 clients accept `id_token_signed_response_alg` (`RS256` or `ES256`) to choose how ID tokens are signed.
+- 2027-01: `organizations.listEmbedHosts`, `organizations.addEmbedHosts` and `organizations.removeEmbedHost` manage the hosts allowed to embed an organization's checkout.
+- 2027-01: `organizationDomains` (`organization_domains` in Python) lists, creates, verifies and deletes an organization's domains. Verifying a domain adds it and its subdomains to the embed hosts. Errors: `OrganizationDomainAlreadyExists`, `OrganizationDomainVerificationFailed` and `OrganizationDomainVerifiedElsewhere`.
 - 2027-01: customer state (`customers.getState`, `customers.getStateExternal` and the `customer.state_changed` webhook) includes the external ID next to each Polar ID: `external_product_id` on `active_subscriptions`, `external_benefit_id` on `granted_benefits` and `external_meter_id` on `active_meters`. Each is `null` when the product, benefit or meter has no external ID.
 - 2027-01: `orders.create` references the customer by `customer_id` or `external_customer_id`, and the product by `product_id` or `external_product_id`. It also accepts `currency`, `amount`, `units` and `description`, and throws `OffSessionChargesNotEnabled` (403).
 - 2027-01: `subscriptions.create` accepts `external_customer_id` together with `external_product_id`.
@@ -21,17 +26,31 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 - 2027-01: `subscriptions.update` accepts `external_product_id` to change the subscription's product by external ID.
 - 2027-01: `license_keys.validate` and `customer_portal.license_keys.validate` accept `external_benefit_id` and `external_customer_id`.
 - 2027-01: `customer_portal.orders.list` accepts a `status` filter.
+- 2027-01: `customer_portal.orders.pay` accepts a Stripe shared payment token (`shared_payment_token_id`).
+- 2027-01: `products.list` accepts a `meter_id` filter.
+- 2027-01: orders include `tax_id` and `tax_behavior`. Customer portal orders include `tax_behavior`.
+- 2027-01: public checkouts include `ucp` (Universal Commerce Protocol metadata), and their organization includes `payment_ready` and `payment_unavailable_reason`.
+- Python: ASGI and FastAPI integrations. `PolarMiddleware` opens a shared client at startup and drains its event queue before closing it at shutdown, and `PolarDependency` injects the client into FastAPI endpoints. Install the `asgi` or `fastapi` extra.
 
 ### Changed
 
+- The bundled agent skills (`polar-typescript-sdk` and `polar-python-sdk`) cover the SDK only: client setup, calling conventions, webhook validation, usage-event ingestion, error handling and migrating from the old SDK. For setting up Polar and building checkout, portal or entitlement flows they point to the Polar skills in [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
 - 2027-01: `currency` on `subscriptions.create` is no longer nullable. Leave it out instead of sending `null`.
 - 2027-01: `activation_id`, `benefit_id`, `customer_id` and `increment_usage` on `license_keys.validate` and `customer_portal.license_keys.validate` are no longer nullable. Leave them out instead of sending `null`.
 
 ### Removed
 
+- 2027-01: `embed_hosts` on organizations, in the read and update schemas. Use the embed hosts methods on `organizations` instead.
+- 2027-01: reactivating a subscription whose trial ended through `customer_portal.subscriptions.update`, with its `NotTrialEndedSubscription` and `MissingBillingDetails` errors.
 - 2027-01: `external_id` on discounts, in the create, update and read schemas and the `discounts.list` filter.
 - 2027-01: `webhooks.getExternalWebhookEndpoint` and its `AmbiguousExternalWebhookEndpointID` error.
 - 2027-01: the `staged_events_ingest_enabled` and `lemon_squeezy_migration_enabled` organization feature settings.
+
+### Fixed
+
+- Outpost no longer reduces meters whose aggregation it doesn't support, such as unique values. It treats them as unknown meters.
+- The Redis event queue recovers when Redis drops a connection while the instance sleeps or is delivering events: an event queued on the closed connection is retried once, and a flusher frees its slot once Redis is back.
+- Python: an event Redis may have queued before an enqueue failed is still drained.
 
 ## [1.3.3] - 2026-11-23
 

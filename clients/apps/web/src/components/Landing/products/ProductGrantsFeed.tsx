@@ -1,7 +1,8 @@
 'use client'
 
 import { Switch } from '@polar-sh/orbit'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
 import { memo, useEffect, useState } from 'react'
 
 // ── Plan definitions ────────────────────────────────────────────────────────

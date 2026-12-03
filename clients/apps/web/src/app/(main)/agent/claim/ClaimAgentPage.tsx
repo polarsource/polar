@@ -61,8 +61,9 @@ export default function ClaimAgentPage({
   pacingMs?: number
   autoClose?: boolean
 }) {
+  const returnTo = `/agent/claim?token=${encodeURIComponent(linkToken)}`
   const { currentUser } = useAuth()
-  const logout = useLogout()
+  const logout = useLogout(returnTo)
   const signedIn = Boolean(currentUser)
   const { data: preview, error: previewError } = useAgentClaimPreview(
     linkToken,
@@ -206,7 +207,7 @@ export default function ClaimAgentPage({
             <Auth
               authenticationSession={authenticationSession}
               lastLoginMethod={lastLoginMethod}
-              returnTo={`/agent/claim?token=${encodeURIComponent(linkToken)}`}
+              returnTo={returnTo}
               signup
               onCodeSent={setCodeSentTo}
             />

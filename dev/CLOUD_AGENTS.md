@@ -82,11 +82,13 @@ exist and the daemon may run as root on `overlayfs`; check `docker info` rather 
 (`server/emails/bin/react-email-pkg`, built by `dev up` / `uv run task emails`) → pydantic
 `EMAIL_RENDERER_BINARY_PATH` error. `server/.env` is **not** among them for tests:
 under `POLAR_ENV=testing` (which `tests/conftest.py` forces) `polar/config.py` loads the
-committed `server/.env.testing`. `server/.env` is still required before `docker compose up -d`,
-which interpolates it. `dev status` reports "Worker unknown (check manually)" by design —
+committed `server/.env.testing`. Run `./dev/setup-environment` before starting
+Docker Compose from the workspace root so it has its root `.env`.
+`dev status` reports "Worker unknown (check manually)" by design —
 confirm with `pgrep -af dramatiq` or the `polar` tmux pane.
 
 **Tests need no manual DB setup** — an autouse `sqlalchemy_utils` fixture creates and drops
-`polar_test_<worker_id>` (`polar_test_master` without xdist), not `polar_test` itself. Run
-`uv run task test_fast` or a subset with `POLAR_ENV=testing uv run python -m pytest <path>`.
+`polar_test_<worker_id>` (`polar_test_master` without xdist), not `polar_test` itself. From `server/`, run
+`POLAR_ENV=testing uv run --locked python -m pytest -n auto --dist=loadgroup`.
+Append a test path to run a subset.
 `dev/create-test-db` creates a plain, unmigrated `polar_test` and is not part of this path.

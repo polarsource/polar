@@ -7,6 +7,9 @@ from datetime import datetime
 import sentry_sdk
 import stripe as stripe_lib
 import structlog
+from polar_currency import (
+    get_presentment_currency,
+)
 from pydantic import MISSING, UUID4
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, select
@@ -66,9 +69,6 @@ from polar.integrations.stripe.utils import (
 )
 from polar.kit.address import STATE_REQUIRED_COUNTRIES, AddressInput
 from polar.kit.crypto import generate_token
-from polar.kit.currency import (
-    get_presentment_currency,
-)
 from polar.kit.db.locking import is_lock_not_available_error
 from polar.kit.email import EmailNotValidError, validate_email_syntax
 from polar.kit.operator import attrgetter

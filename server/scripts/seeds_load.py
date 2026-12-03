@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import dramatiq
 import typer
+from polar_currency import PresentmentCurrency
 from sqlalchemy import delete, func, select
 from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy.orm import joinedload, selectinload
@@ -49,7 +50,6 @@ from polar.integrations.tinybird.client import client as tinybird_client
 from polar.integrations.tinybird.service import DATASOURCE_EVENTS
 from polar.integrations.tinybird.service import ingest_events as tinybird_ingest_events
 from polar.kit.crypto import generate_token, generate_token_hash_pair
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.postgres import create_async_sessionmaker  # lint-skip: dry-run
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import generate_uuid, utc_now

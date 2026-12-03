@@ -141,7 +141,7 @@ def update_xcode_clt() -> bool:
 
 
 def run(ctx: Context) -> bool:
-    """Check and install prerequisites: Docker, uv, pnpm, Node.js."""
+    """Check and install required development tools."""
     prereqs_ok = True
     system = platform.system()
 
@@ -212,6 +212,15 @@ def run(ctx: Context) -> bool:
     # uv (already installed by bootstrap wrapper)
     version = get_command_version("uv")
     step_status(True, "uv", version or "")
+
+    version = get_command_version("just")
+    if not version and check_command_exists("brew"):
+        with step_spinner("Installing Just via Homebrew..."):
+            run_command(["brew", "install", "just"], capture=False)
+        version = get_command_version("just")
+    step_status(bool(version), "Just", version or "install Just: https://just.systems/man/en/installation.html")
+    if not version:
+        prereqs_ok = False
 
     # pnpm - just report status, step 02 handles installation after Node is set up
     if check_command_exists("pnpm"):

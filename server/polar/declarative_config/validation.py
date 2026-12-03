@@ -7,6 +7,8 @@ from dataclasses import field as dataclass_field
 from decimal import Decimal
 from typing import Any, cast
 
+from polar_currency import PresentmentCurrency
+
 from polar.benefit.repository import BenefitRepository
 from polar.benefit.strategies.custom.schemas import BenefitCustomProperties
 from polar.benefit.strategies.meter_credit.properties import (
@@ -25,7 +27,6 @@ from polar.custom_field.repository import CustomFieldRepository
 from polar.enums import SubscriptionProrationBehavior
 from polar.event.system import SystemEvent
 from polar.event_type.repository import EventTypeRepository
-from polar.kit.currency import PresentmentCurrency
 from polar.meter.filter import Filter, FilterOperator
 from polar.meter.repository import MeterRepository
 from polar.meter.schemas import MeterCreateBase
@@ -514,18 +515,43 @@ def reset_proration_not_enabled(
     ]
 
 
+def multiple_subscriptions_not_supported(
+    current: Mapping[str, Any], settings: ConfigSettings | None
+) -> list[ConfigIssue]:
+    field = "subscriptions.allow_multiple_subscriptions"
+    allowed = (
+        current[SETTINGS_FIELDS[field]]
+        if settings is None
+        else _setting(settings, field)
+    )
+    if not allowed:
+        return []
+    return [
+        ConfigIssue(
+            severity=ConfigIssueSeverity.error,
+            type=ConfigIssueType.not_supported,
+            loc=_settings_loc(field),
+            msg="Config as code doesn't support multiple subscriptions per customer.",
+            input=True,
+        )
+    ]
+
+
 def _changed_interval(
-    change: ProductChange, product: Product, label: str, names: tuple[str, str]
+    change: ProductChange,
+    product: Product,
+    label: str,
+    names: tuple[str, str],
+    stored: tuple[Any, Any],
 ) -> ConfigIssue | None:
-    for name in names:
-        value = getattr(change.config, name)
+    for name, value in zip(names, stored):
         if getattr(product, name) != value:
             return ConfigIssue(
                 severity=ConfigIssueSeverity.error,
                 type=ConfigIssueType.interval_changed,
                 loc=_loc(ConfigResource.product, change.index, name),
                 msg=f"The {label} of an existing product can't be changed.",
-                input=value,
+                input=getattr(change.config, name),
             )
     return None
 
@@ -536,15 +562,28 @@ def changed_intervals(changes: Sequence[ProductChange]) -> list[ConfigIssue]:
         product = change.existing or change.previous
         if product is None:
             continue
-        intervals = [
-            ("billing interval", ("recurring_interval", "recurring_interval_count"))
-        ]
-        if change.config.meter_interval is not None:
-            intervals.append(
-                ("meter cycle", ("meter_interval", "meter_interval_count"))
+        config = change.config
+        billing_cycle = (config.recurring_interval, config.recurring_interval_count)
+        intervals: list[tuple[str, tuple[str, str], tuple[Any, Any]]] = [
+            (
+                "billing interval",
+                ("recurring_interval", "recurring_interval_count"),
+                billing_cycle,
             )
-        for label, names in intervals:
-            issue = _changed_interval(change, product, label, names)
+        ]
+        if config.meter_interval is not None:
+            meter_cycle: tuple[Any, Any] = (
+                config.meter_interval,
+                config.meter_interval_count,
+            )
+            # The product stores a meter cycle equal to the billing cycle as none.
+            if meter_cycle == billing_cycle:
+                meter_cycle = (None, None)
+            intervals.append(
+                ("meter cycle", ("meter_interval", "meter_interval_count"), meter_cycle)
+            )
+        for label, names, stored in intervals:
+            issue = _changed_interval(change, product, label, names, stored)
             if issue is not None:
                 issues.append(issue)
     return issues
@@ -703,9 +742,7 @@ def _get_meter_update_dict(
         value = getattr(meter_config, field)
         if getattr(meter, field, None) != value:
             update_dict[field] = value
-    if "metadata" in meter_config.model_fields_set and (
-        getattr(meter, "user_metadata", None) != meter_config.metadata
-    ):
+    if getattr(meter, "user_metadata", {}) != meter_config.metadata:
         update_dict["user_metadata"] = meter_config.metadata
     return update_dict
 
@@ -812,10 +849,7 @@ def _get_benefit_update_dict(
     config_properties = _config_benefit_properties(benefit_config)
     if properties != config_properties:
         update_dict["properties"] = config_properties
-    if (
-        "metadata" in benefit_config.model_fields_set
-        and benefit.user_metadata != benefit_config.metadata
-    ):
+    if benefit.user_metadata != benefit_config.metadata:
         update_dict["user_metadata"] = benefit_config.metadata
     return update_dict
 
@@ -1072,10 +1106,7 @@ def _get_product_update_dict(
     ]
     if custom_fields is not None and custom_fields != config_custom_fields:
         update_dict["custom_fields"] = config_custom_fields
-    if (
-        "metadata" in product_config.model_fields_set
-        and product.user_metadata != product_config.metadata
-    ):
+    if product.user_metadata != product_config.metadata:
         update_dict["user_metadata"] = product_config.metadata
     return update_dict
 
@@ -1206,9 +1237,7 @@ def custom_field_update_dict(
         value = getattr(custom_field_config, name)
         if getattr(custom_field, name, None) != value:
             update_dict[name] = value
-    if "metadata" in custom_field_config.model_fields_set and (
-        getattr(custom_field, "user_metadata", None) != custom_field_config.metadata
-    ):
+    if getattr(custom_field, "user_metadata", {}) != custom_field_config.metadata:
         update_dict["user_metadata"] = custom_field_config.metadata
     return update_dict
 
@@ -1386,6 +1415,9 @@ async def check(
     )
     settings = diff_settings(current_settings, config.settings)
     issues.extend(reset_proration_not_enabled(organization, settings))
+    issues.extend(
+        multiple_subscriptions_not_supported(current_settings, config.settings)
+    )
     new_currency = (
         None if settings is None else settings.update_dict.get("payments.currency")
     )

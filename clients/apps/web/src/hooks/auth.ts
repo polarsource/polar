@@ -47,13 +47,16 @@ export const useAuth = (): {
   }
 }
 
-export const useLogout = (): (() => void) => {
+export const useLogout = (returnTo?: string): (() => void) => {
   const posthog = usePostHog()
 
   return useCallback(() => {
     posthog.reset()
-    window.location.href = `${CONFIG.BASE_URL}/v1/auth/logout`
-  }, [posthog])
+    const query = returnTo
+      ? `?${new URLSearchParams({ return_to: returnTo })}`
+      : ''
+    window.location.href = `${CONFIG.BASE_URL}/v1/auth/logout${query}`
+  }, [posthog, returnTo])
 }
 
 export const useAuthSessionStart = () => {

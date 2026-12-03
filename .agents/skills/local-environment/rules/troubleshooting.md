@@ -92,8 +92,8 @@ dev docker logs db
 dev docker exec db psql -U polar -d polar_dev_<N> -c "SELECT 1"
 ```
 
-Shared infra (db/redis/minio) is on the `polar-shared` Docker network with no
-host port — reach it through `dev docker exec` or `docker exec polar-shared-<svc>-1`.
+Shared infrastructure publishes ports once for the root Compose project.
+Use `dev docker exec` to run commands in those service containers.
 
 ## Hot-Reload Not Working
 
@@ -155,18 +155,18 @@ clash.
 ## MinIO/S3 Issues
 
 Shared MinIO exposes ports 9000 (API) and 9001 (console) on localhost. Access
-the console at http://localhost:9001 with credentials `polar-development` /
-`polar123456789`.
+the console at http://localhost:9001 with `POLAR_MINIO_USER` and
+`POLAR_MINIO_PWD` from the root `.env`.
 
-**Check minio-setup logs:**
+**Check MinIO setup output** in `dev docker up`, or view the host Compose
+setup job:
 ```bash
 dev docker logs minio-setup
 ```
 
 **List this instance's buckets:**
 ```bash
-dev docker exec minio mc alias set local http://localhost:9000 \
-  polar-development polar123456789
+dev docker exec minio sh -c 'mc alias set local http://localhost:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"'
 dev docker exec minio mc ls local
 ```
 Buckets are per-instance: `polar-s3-<N>` and `polar-s3-public-<N>`.
@@ -209,8 +209,7 @@ uv run alembic downgrade -1
 
 ## Stale Connections After Shared DB Recycle
 
-If `polar-shared-db-1` was recreated (e.g. you ran `dev docker down` on the
-shared stack, or it was replaced by an unrelated `docker compose` run), the
+If the shared database container (`polar-db-1` by default) was recreated, the
 running api/worker still hold connections to the old container and surface
 errors like:
 
@@ -225,17 +224,11 @@ sqlalchemy.dialects.postgresql.asyncpg.InterfaceError
 docker restart polar-app-<N>-api-1 polar-app-<N>-worker-1
 ```
 
-## Don't Mix `dev docker` and Bare `docker compose`
+## Shared Infrastructure
 
-`dev docker` runs the shared infra under the project name `polar-shared` on
-the `polar-shared` network. Running `cd server && docker compose up` from the
-same checkout creates a parallel stack on `server_default` with `server-`
-prefixed containers. They don't conflict by name, but: they double the
-memory footprint, `docker ps` shows two of everything, and a later
-`docker compose down` on one stack will leave the other half running with
-broken cross-network references.
-
-Pick one. For everything in this skill, prefer `dev docker`.
+Root `docker compose` and `dev docker` manage the same infrastructure project.
+Stopping the root project interrupts the host app and all Docker worktrees.
+Use `dev docker down` to stop only the current worktree's app containers.
 
 ## Complete Reset
 

@@ -1,0 +1,24 @@
+set positional-arguments
+
+lint:
+    uv run --locked ruff format --check .
+    uv run --locked ruff check .
+    just lint-ast
+
+lint-fix:
+    uv run --locked ruff format .
+    uv run --locked ruff check --fix .
+    just lint-ast
+
+lint-ast *args:
+    uv run --locked python -m scripts.linters "$@"
+
+typecheck:
+    uv run --locked mypy --num-workers 4 polar scripts tests benchmarks
+    uv run --locked ty check packages/
+
+test *args:
+    POLAR_ENV=testing uv run --locked python -m pytest -n auto --dist=loadgroup -p no:sugar -p no:cov -p no:codspeed -p no:locust -p no:split "$@"
+
+test-coverage *args:
+    POLAR_ENV=testing uv run --locked python -m pytest --cov polar/ --cov packages/ --cov-report=term-missing "$@"

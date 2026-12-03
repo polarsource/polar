@@ -1,5 +1,6 @@
 import json
 import uuid
+from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -1664,7 +1665,7 @@ class TestBill:
             "_bill_windows",
             return_value=(
                 [WindowUsage(window, UsageSummary(3, Decimal(3), None, None))],
-                [],
+                defaultdict(list),
             ),
         )
         seal = mocker.patch.object(reducer_service, "_seal_buckets")
@@ -1844,10 +1845,10 @@ class TestBill:
             cutoff=NEXT_BUCKET_START,
         )
         billed = await reducer_service.mark_as_billed(
-            session, bucket_ids, order_id=order.id
+            session, bucket_ids[meter.id], order_id=order.id
         )
 
-        assert billed == len(bucket_ids)
+        assert billed == len(bucket_ids[meter.id])
         assert [
             (bucket.generation, bucket.count, bucket.order_id)
             for bucket in await get_buckets(session)
@@ -1895,7 +1896,9 @@ class TestBill:
             windows=windows,
             cutoff=NEXT_BUCKET_START,
         )
-        await reducer_service.mark_as_billed(session, bucket_ids, order_id=order.id)
+        await reducer_service.mark_as_billed(
+            session, bucket_ids[meter.id], order_id=order.id
+        )
 
         assert [
             (bucket.generation, bucket.count, bucket.order_id)

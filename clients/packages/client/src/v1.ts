@@ -5598,15 +5598,22 @@ export interface paths {
     }
     /**
      * List Organization Domains
-     * @description **Scopes**: `organizations:read` `organizations:write`
+     * @description List the domains of an organization, verified or pending.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
      */
-    get: operations['organization_domains:list_organization_domains']
+    get: operations['organization_domains:list']
     put?: never
     /**
      * Create Organization Domain
-     * @description **Scopes**: `organizations:write`
+     * @description Add a domain to an organization, pending verification.
+     *
+     *     Add a DNS TXT record with the returned `verification_record_name` and
+     *     `verification_record_value`, then verify the domain.
+     *
+     *     **Scopes**: `organizations:write`
      */
-    post: operations['organization_domains:create_organization_domain']
+    post: operations['organization_domains:create']
     delete?: never
     options?: never
     head?: never
@@ -5625,9 +5632,14 @@ export interface paths {
     post?: never
     /**
      * Delete Organization Domain
-     * @description **Scopes**: `organizations:write`
+     * @description Remove a domain from an organization.
+     *
+     *     Apple Pay and Google Pay stop on its hosts. The domain stays in the embed
+     *     hosts.
+     *
+     *     **Scopes**: `organizations:write`
      */
-    delete: operations['organization_domains:delete_organization_domain']
+    delete: operations['organization_domains:delete']
     options?: never
     head?: never
     patch?: never
@@ -5644,9 +5656,16 @@ export interface paths {
     put?: never
     /**
      * Verify Organization Domain
-     * @description **Scopes**: `organizations:write`
+     * @description Verify a domain by looking up its DNS TXT record.
+     *
+     *     Adds the domain and its subdomains to the embed hosts. Once the organization
+     *     can take payments, Apple Pay and Google Pay work on them. DNS changes can
+     *     take a few minutes to propagate: retry on a 400. Verifying a verified domain
+     *     returns it unchanged.
+     *
+     *     **Scopes**: `organizations:write`
      */
-    post: operations['organization_domains:verify_organization_domain']
+    post: operations['organization_domains:verify']
     delete?: never
     options?: never
     head?: never
@@ -6881,7 +6900,8 @@ export interface paths {
      *     of each section the assignments touch.
      *
      *     Enabling also requires `benefits:read` and `products:read`, to check that
-     *     config can manage every benefit and product.
+     *     config can manage every benefit and product. Organizations that allow
+     *     multiple subscriptions per customer can't enable it.
      *
      *     The products and benefits that have an `external_id` are published as the
      *     first catalog, unless one is already live. Disabling reverts to it.
@@ -14637,6 +14657,13 @@ export interface components {
        * @example 4242
        */
       last4: string
+      /**
+       * Wallet
+       * @description The digital wallet the card was paid through, if any, e.g. Apple Pay or Google Pay.
+       * @example apple_pay
+       * @example google_pay
+       */
+      wallet: string | null
     }
     /** CaseAlreadyExistsError */
     CaseAlreadyExistsError: {
@@ -14718,8 +14745,8 @@ export interface components {
        * @description When the catalog was published. Null for drafts.
        */
       published_at: string | null
-      /** @description What changed since the parent catalog. Null for the first one. */
-      changes: components['schemas']['CatalogChanges'] | null
+      /** @description What changed since the parent catalog. The first one adds everything it lists. */
+      changes: components['schemas']['CatalogChanges']
     }
     /** CatalogBenefit */
     CatalogBenefit: {
@@ -14839,6 +14866,14 @@ export interface components {
        */
       product_id: string
     }
+    /** CatalogPublish */
+    CatalogPublish: {
+      /**
+       * Name
+       * @description Name to publish the draft under. Defaults to the draft's name, or `v{n}` if it has none.
+       */
+      name?: string | null
+    }
     /**
      * CatalogStatus
      * @enum {string}
@@ -14910,8 +14945,8 @@ export interface components {
        * @description When the catalog was published. Null for drafts.
        */
       published_at: string | null
-      /** @description What changed since the parent catalog. Null for the first one. */
-      changes: components['schemas']['CatalogChanges'] | null
+      /** @description What changed since the parent catalog. The first one adds everything it lists. */
+      changes: components['schemas']['CatalogChanges']
       /**
        * Products
        * @description The products in this version, ordered by key.
@@ -16081,6 +16116,15 @@ export interface components {
        * @description Whether customers can update their subscriptions from the customer portal.
        */
       allow_customer_updates: boolean
+      /**
+       * Payment Ready
+       * @description Whether the organization can accept payments.
+       */
+      payment_ready: boolean
+      /** @description Why the organization can't accept payments. */
+      payment_unavailable_reason:
+        | components['schemas']['OrganizationPaymentUnavailableReason']
+        | null
     }
     CheckoutPaymentError:
       | components['schemas']['PaymentError']
@@ -18342,6 +18386,17 @@ export interface components {
         | components['schemas']['UniqueAggregation']
       metadata: components['schemas']['MetadataOutputType']
     }
+    /** ConfigMultipleSubscriptionsNotSupported */
+    ConfigMultipleSubscriptionsNotSupported: {
+      /**
+       * Error
+       * @example ConfigMultipleSubscriptionsNotSupported
+       * @constant
+       */
+      error: 'ConfigMultipleSubscriptionsNotSupported'
+      /** Detail */
+      detail: string
+    }
     /** ConfigPlan */
     ConfigPlan: {
       /** Changes */
@@ -19036,7 +19091,7 @@ export interface components {
     ConfigSettingsSubscriptions: {
       /**
        * Allow Multiple Subscriptions
-       * @description Whether a customer can have several active subscriptions at once. Defaults to `false`.
+       * @description Whether a customer can have several active subscriptions at once. Config as code doesn't support it yet, so it must be `false`. Defaults to `false`.
        * @default false
        */
       allow_multiple_subscriptions: boolean
@@ -27407,17 +27462,17 @@ export interface components {
       response?: string | null
       /**
        * Input Tokens
-       * @description The number of LLM input tokens used for the event. Equals `uncached_input_tokens` + `cache_read_input_tokens` + `cache_write_input_tokens`.
+       * @description The number of LLM input tokens used for the event.
        */
       input_tokens: number
       /**
        * Uncached Input Tokens
-       * @description The number of LLM input tokens neither read from nor written to the cache. Part of `input_tokens`.
+       * @description The number of LLM input tokens neither read from nor written to the cache. `input_tokens` is the sum of `uncached_input_tokens`, `cache_read_input_tokens` and `cache_write_input_tokens`.
        */
       uncached_input_tokens?: number
       /**
        * Cache Read Input Tokens
-       * @description The number of LLM input tokens read from the cache. Part of `input_tokens`.
+       * @description The number of LLM input tokens read from the cache. Part of `input_tokens`. Replaces the deprecated `cached_input_tokens`.
        */
       cache_read_input_tokens?: number
       /**
@@ -27433,12 +27488,12 @@ export interface components {
       /**
        * Cached Input Tokens
        * @deprecated
-       * @description Same as `cache_read_input_tokens`. Deprecated: use `cache_read_input_tokens` instead.
+       * @description The number of LLM cached tokens that were used for the event.
        */
       cached_input_tokens?: number
       /**
        * Output Tokens
-       * @description The number of LLM output tokens used for the event, including `reasoning_output_tokens`.
+       * @description The number of LLM output tokens used for the event.
        */
       output_tokens: number
       /**
@@ -29121,6 +29176,8 @@ export interface components {
     }
     /** MerchantMigrationBenefits */
     MerchantMigrationBenefits: {
+      /** @description loading while Polar reads the source, ready once `items` holds what it found, failed when the read failed. Ask again to retry. */
+      status: components['schemas']['MerchantMigrationBenefitsStatus']
       /**
        * Items
        * @description What the source gives buyers, as Polar benefits.
@@ -29146,6 +29203,11 @@ export interface components {
        */
       grant_past_purchases: boolean
     }
+    /**
+     * MerchantMigrationBenefitsStatus
+     * @enum {string}
+     */
+    MerchantMigrationBenefitsStatus: 'loading' | 'ready' | 'failed'
     /**
      * MerchantMigrationCardStatus
      * @enum {string}
@@ -34349,6 +34411,8 @@ export interface components {
       exp_month: number
       /** Exp Year */
       exp_year: number
+      /** Wallet */
+      wallet: string | null
     }
     /** OrganizationPaymentMethodGeneric */
     OrganizationPaymentMethodGeneric: {
@@ -34374,6 +34438,11 @@ export interface components {
        */
       onboarding_resubmission_requested_at: string | null
     }
+    /**
+     * OrganizationPaymentUnavailableReason
+     * @enum {string}
+     */
+    OrganizationPaymentUnavailableReason: 'test_mode' | 'denied' | 'unavailable'
     /** OrganizationPayoutAccountSet */
     OrganizationPayoutAccountSet: {
       /**
@@ -62700,7 +62769,9 @@ export interface operations {
   }
   'auth:logout': {
     parameters: {
-      query?: never
+      query?: {
+        return_to?: string | null
+      }
       header?: never
       path?: never
       cookie?: never
@@ -62714,6 +62785,15 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
         }
       }
     }
@@ -64551,7 +64631,7 @@ export interface operations {
       }
     }
   }
-  'organization_domains:list_organization_domains': {
+  'organization_domains:list': {
     parameters: {
       query?: {
         /** @description Page number, defaults to 1. */
@@ -64576,7 +64656,7 @@ export interface operations {
           'application/json': components['schemas']['ListResource_OrganizationDomain_']
         }
       }
-      /** @description The user doesn't have the permission to manage the organization. */
+      /** @description You don't have the permission to manage the organization. */
       403: {
         headers: {
           [name: string]: unknown
@@ -64605,7 +64685,7 @@ export interface operations {
       }
     }
   }
-  'organization_domains:create_organization_domain': {
+  'organization_domains:create': {
     parameters: {
       query?: never
       header?: never
@@ -64629,7 +64709,7 @@ export interface operations {
           'application/json': components['schemas']['OrganizationDomain']
         }
       }
-      /** @description The user doesn't have the permission to manage the organization. */
+      /** @description You don't have the permission to manage the organization. */
       403: {
         headers: {
           [name: string]: unknown
@@ -64667,7 +64747,7 @@ export interface operations {
       }
     }
   }
-  'organization_domains:delete_organization_domain': {
+  'organization_domains:delete': {
     parameters: {
       query?: never
       header?: never
@@ -64686,7 +64766,7 @@ export interface operations {
         }
         content?: never
       }
-      /** @description The user doesn't have the permission to manage the organization. */
+      /** @description You don't have the permission to manage the organization. */
       403: {
         headers: {
           [name: string]: unknown
@@ -64715,7 +64795,7 @@ export interface operations {
       }
     }
   }
-  'organization_domains:verify_organization_domain': {
+  'organization_domains:verify': {
     parameters: {
       query?: never
       header?: never
@@ -64745,7 +64825,7 @@ export interface operations {
           'application/json': components['schemas']['OrganizationDomainVerificationFailed']
         }
       }
-      /** @description The user doesn't have the permission to manage the organization. */
+      /** @description You don't have the permission to manage the organization. */
       403: {
         headers: {
           [name: string]: unknown
@@ -68019,7 +68099,11 @@ export interface operations {
       }
       cookie?: never
     }
-    requestBody?: never
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['CatalogPublish'] | null
+      }
+    }
     responses: {
       /** @description Successful Response */
       200: {
@@ -68121,7 +68205,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description Config as code isn't enabled and config can't manage some of the organization's benefits or products, or a section has more resources than a config holds. */
+      /** @description Config as code isn't enabled and config can't manage some of the organization's benefits or products, the organization allows multiple subscriptions, or a section has more resources than a config holds. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68129,6 +68213,7 @@ export interface operations {
         content: {
           'application/json':
             | components['schemas']['ConfigUnsupportedResources']
+            | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
         }
       }
@@ -68172,7 +68257,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, a section has more resources than a config holds, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68180,6 +68265,7 @@ export interface operations {
         content: {
           'application/json':
             | components['schemas']['ConfigUnsupportedResources']
+            | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
@@ -77456,6 +77542,9 @@ export const merchantMigrationBenefitTypeValues: ReadonlyArray<
 export const merchantMigrationBenefitExpires_timeframeAnyOf0Values: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MerchantMigrationBenefit']['expires_timeframe']
 > = ['day', 'month', 'year']
+export const merchantMigrationBenefitsStatusValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['MerchantMigrationBenefitsStatus']
+> = ['loading', 'ready', 'failed']
 export const merchantMigrationCardStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MerchantMigrationCardStatus']
 > = ['ready', 'india_card', 'expired_card', 'no_card']
@@ -78419,6 +78508,9 @@ export const organizationKYCCountryAnyOf0Values: ReadonlyArray<
 export const organizationMemberRoleUpdateRoleValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationMemberRoleUpdate']['role']
 > = ['admin', 'finance', 'member']
+export const organizationPaymentUnavailableReasonValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OrganizationPaymentUnavailableReason']
+> = ['test_mode', 'denied', 'unavailable']
 export const organizationPermissionValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationPermission']
 > = [

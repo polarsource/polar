@@ -15,6 +15,7 @@ polar customer_meters <subcommand> [flags]
 - [`polar customer_meters credits`](#polar-customer_meters-credits) Manually grant credits on a customer meter. (preview, API 2027-01)
 - [`polar customer_meters get`](#polar-customer_meters-get) Get a customer meter by ID.
 - [`polar customer_meters list`](#polar-customer_meters-list) List customer meters.
+- [`polar customer_meters reverse_credit`](#polar-customer_meters-reverse_credit) Reverse a manual credit, removing the units the customer hasn't used yet. (preview, API 2027-01)
 
 ## polar customer_meters credits
 
@@ -82,3 +83,25 @@ polar customer_meters list [flags]
 | `--page` | `integer` | Page number, defaults to 1. |
 | `--limit` | `integer` | Size of a page, defaults to 10. Maximum is 100. |
 | `--sorting` | `choice` | Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order. (choices: created_at, -created_at, modified_at, -modified_at, customer_id, -customer_id, customer_name, -customer_name, meter_id, -meter_id, meter_name, -meter_name, consumed_units, -consumed_units, credited_units, -credited_units, balance, -balance) |
+
+## polar customer_meters reverse_credit
+
+Reverse a manual credit, removing the units the customer hasn't used yet. (preview, API 2027-01)
+
+```bash
+polar customer_meters reverse_credit [flags] <id>
+```
+
+**Arguments**
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `id` | `string` |  |
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--confirm`, `-c` | `boolean` | Skip the confirmation prompt for destructive requests |
+| `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
+| `--org` | `string` | Organization ID or slug for this invocation only |

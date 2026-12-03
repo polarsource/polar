@@ -19,6 +19,7 @@ reauth = false
 
 [manifest]
 members = [
+    "event-mover",
     "polar",
     "polar-currency",
     "polar-internal-sdk",
@@ -1119,6 +1120,37 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/c0/4d/f5e9d9de19f4b8f9e33d802fe3efb0ef96e88d4d6d45d604f335bef2f1ef/email_validator-2.4.0.tar.gz", hash = "sha256:be487bc50bc3bd832a98515a55a15649d9bec06d954fa178663190714b6c4ee1", size = 55168, upload-time = "2026-11-14T20:21:28.125Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b8/8b/99e715c59560afa0bf68f21ed16eec794d94293945f57934b70c5255d741/email_validator-2.4.0-py3-none-any.whl", hash = "sha256:4454e41c4e1c6b6caee34a1dc71d5e736791562be8fd179b02e298f796522684", size = 36810, upload-time = "2026-11-14T20:21:27.14Z" },
+]
+
+[[package]]
+name = "event-mover"
+version = "0.0.0"
+source = { editable = "services/event-mover" }
+dependencies = [
+    { name = "dramatiq" },
+    { name = "logfire" },
+    { name = "polar" },
+    { name = "structlog" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-mock" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dramatiq", specifier = ">=2.2.1" },
+    { name = "logfire", specifier = ">=5.2.0" },
+    { name = "polar", editable = "." },
+    { name = "structlog", specifier = ">=26.1.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = "<9.2" },
+    { name = "pytest-mock", specifier = ">=3.10.0" },
 ]
 
 [[package]]
@@ -2903,7 +2935,7 @@ wheels = [
 [[package]]
 name = "polar"
 version = "0.0.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "aiocsv" },
     { name = "alembic" },
@@ -2984,6 +3016,7 @@ dev = [
     { name = "boto3-stubs", extra = ["s3", "scheduler", "sqs"] },
     { name = "coverage" },
     { name = "dramatiq", extra = ["watch"] },
+    { name = "event-mover" },
     { name = "fakeredis", extra = ["lua"] },
     { name = "gepa" },
     { name = "locust" },
@@ -3083,6 +3116,7 @@ dev = [
     { name = "boto3-stubs", extras = ["s3", "sqs", "scheduler"], specifier = ">=1.43.26" },
     { name = "coverage", specifier = ">=7.14.1" },
     { name = "dramatiq", extras = ["watch"], specifier = ">=2.2.1" },
+    { name = "event-mover", editable = "services/event-mover" },
     { name = "fakeredis", extras = ["lua"], specifier = ">=2.36.1" },
     { name = "gepa", specifier = ">=0.1.0" },
     { name = "locust", specifier = ">=2.44.1" },

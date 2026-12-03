@@ -1,0 +1,18 @@
+server/polar/meter/aggregation.py
+  h_6aa6f5c50f181e 37,44-46,53,56
+server/tests/meter/test_aggregation.py
+  h_6aa6f5c50f181e 1,350-354,359-362,365-375,417,425-437
+server/tests/reducer/test_service.py
+  h_6aa6f5c50f181e 488-558
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "94b58f010af2f72ff25e0126786fe1faffbf7f13",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

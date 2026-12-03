@@ -20,6 +20,8 @@ export interface State {
   pending: Map<number, BucketStatistics>;
   // The pull's reset count when Polar last answered for it.
   confirmedAfterResets?: number;
+  // The customer is billed on this reducer's meter version.
+  is_billed?: boolean;
 }
 
 // A customer's state for one reducer, or `missing` while Polar does not know the customer.
@@ -62,6 +64,7 @@ export const decodeState = (value: string[]): State => {
       state.cold[field.slice(COLD_PREFIX.length) as keyof BucketStatistics] = number(raw);
     else if (field === "cold_until") state.coldUntil = number(raw);
     else if (field === "reset") state.confirmedAfterResets = number(raw);
+    else if (field === "is_billed") state.is_billed = raw === "1";
   }
   return state;
 };

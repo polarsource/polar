@@ -17,7 +17,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import type { OutpostFactory } from "../metering/client";
 import type { EventInput } from "../metering/event";
-import type { CustomerMeter } from "../metering/meter";
+import type { CustomerMeter, MeterSelector } from "../metering/meter";
 import type { TelemetryBuffer } from "./telemetry";
 
 import { ClientBase, PolarClientError, PolarError, PolarRateLimitError } from "../base";
@@ -47,6 +47,7 @@ import {
   getBucketStart,
   BUCKET_SIZE,
   type Reducer,
+  type ReducerMeter,
   type ReducerMatchers,
   type BucketStatistics,
   emptyStatistics,
@@ -69,6 +70,7 @@ import {
   number,
   statisticsOf,
   type Read,
+  type State,
 } from "./state";
 
 // Shared by every Outpost SDK: sdk/generator/redis/constants.toml says what each one means.
@@ -94,11 +96,18 @@ const FETCH_CONCURRENCY = 3;
 const FETCH_RETRY_DELAY = 100;
 const PULL_CHECK_INTERVAL = 1000;
 type Customer = Parameters<typeof customerKey>[0];
+interface MeterVersion {
+  meter: ReducerMeter;
+  usage: Reducer;
+  credit?: Reducer;
+}
 interface Snapshot {
   reducer_id: string;
   customer_id: string | null;
   external_customer_id: string | null;
   customer_exists: boolean;
+  // The customer is billed on the reducer's meter version.
+  is_billed?: boolean;
   cold_until: number;
   version: number;
   count: number;
@@ -544,33 +553,45 @@ export class Outpost {
     }
   }
 
-  async meter(input: Customer & { meter_id: string }): Promise<CustomerMeter | null> {
+  async meter(input: Customer & MeterSelector): Promise<CustomerMeter | null> {
     return this.measureRead("meter", async (read) => {
       const customer = customerKey(input);
       this.requireRunning();
       await this.refresh();
-      const reducer = this.findReducer("usage", input.meter_id);
-      if (!reducer) {
+      const versions = this.findVersions(input);
+      if (!versions.length) {
         read.outcome = "unknown_meter";
-        throw new UnknownMeterError(`Outpost reduces no meter ${input.meter_id}`);
+        throw new UnknownMeterError(
+          `Outpost reduces no meter ${input.meter_id ?? input.external_meter_id}`,
+        );
       }
-      const creditReducer = this.findReducer("credit", input.meter_id);
-      const reducers = creditReducer ? [reducer, creditReducer] : [reducer];
-      const [state, creditState] = await this.read(customer, reducers, reducers.map(statisticsOf));
-      if (state === "missing" || creditState === "missing") {
+      const reducers = versions.flatMap(({ usage, credit }) =>
+        credit ? [usage, credit] : [usage],
+      );
+      const reads = await this.read(customer, reducers, reducers.map(statisticsOf));
+      if (reads.includes("missing")) {
         read.outcome = "unknown_customer";
         return null;
       }
+      const states = reads as State[];
       // A balance without its credits would read as overdrawn.
-      if (state.coldUntil === undefined || (creditReducer && creditState.coldUntil === undefined))
+      if (states.some((state) => state.coldUntil === undefined))
         throw new NotReadyError("Customer snapshot is not ready");
       read.outcome = "ready";
-      const consumed = consumedUnits(state, reducer.aggregation.func);
-      const credited = creditReducer
-        ? consumedUnits(creditState, creditReducer.aggregation.func)
-        : 0;
+      const stateOf = (reducer: Reducer) => states[reducers.indexOf(reducer)];
+      const billed = versions.filter(({ usage }) => stateOf(usage).is_billed);
+      // A customer moving to another version can be billed on both until Polar's snapshots
+      // of the move all arrive: the current version wins. Billed on none: the current one too.
+      const candidates = billed.length ? billed : versions;
+      const { meter, usage, credit } =
+        candidates.find(({ meter }) => meter.is_current) ?? candidates[0];
+      const consumed = consumedUnits(stateOf(usage), usage.aggregation.func);
+      const credited = credit ? consumedUnits(stateOf(credit), credit.aggregation.func) : 0;
       return {
-        ...input,
+        ...(input.customer_id !== undefined
+          ? { customer_id: input.customer_id }
+          : { external_customer_id: input.external_customer_id }),
+        meter_id: meter.id,
         consumed_units: consumed,
         credited_units: credited,
         balance: credited - consumed,
@@ -749,7 +770,21 @@ export class Outpost {
 
   private findReducer(kind: Reducer["kind"], meterId: string): Reducer | undefined {
     return this.reducers.find(
-      (reducer) => reducer.kind === kind && reducer.meter_ids?.includes(meterId),
+      (reducer) => reducer.kind === kind && reducer.meters?.some((meter) => meter.id === meterId),
+    );
+  }
+
+  private findVersions(selector: MeterSelector): MeterVersion[] {
+    return this.reducers.flatMap((usage) =>
+      usage.kind !== "usage"
+        ? []
+        : (usage.meters ?? [])
+            .filter((meter) =>
+              selector.meter_id !== undefined
+                ? meter.id === selector.meter_id
+                : meter.external_id === selector.external_meter_id,
+            )
+            .map((meter) => ({ meter, usage, credit: this.findReducer("credit", meter.id) })),
     );
   }
 
@@ -1297,6 +1332,7 @@ export class Outpost {
       snapshot.min ?? "",
       snapshot.max ?? "",
       resets ?? "",
+      snapshot.is_billed ? "1" : "",
     ];
     await this.trace(
       "outpost.snapshot.received",

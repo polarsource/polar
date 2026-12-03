@@ -58,7 +58,8 @@ async def create_migration(
 
     Each subscription switches to the live version of its product at its next
     renewal, and its unused rollover credits move to the live meters then.
-    Customers without a subscription get their unused credits moved right away.
+    Credits on a meter version none of the customer's subscriptions use move
+    right away, for example a pack bought by a customer without a subscription.
     Canceling subscriptions and those with a pending change are left alone.
 
     With `dry_run`, nothing changes: you get counts of what would move."""

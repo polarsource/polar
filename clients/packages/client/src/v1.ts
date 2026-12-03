@@ -6758,7 +6758,8 @@ export interface paths {
      *
      *     Each subscription switches to the live version of its product at its next
      *     renewal, and its unused rollover credits move to the live meters then.
-     *     Customers without a subscription get their unused credits moved right away.
+     *     Credits on a meter version none of the customer's subscriptions use move
+     *     right away, for example a pack bought by a customer without a subscription.
      *     Canceling subscriptions and those with a pending change are left alone.
      *
      *     With `dry_run`, nothing changes: you get counts of what would move.
@@ -14970,7 +14971,7 @@ export interface components {
       subscriptions_count: number
       /**
        * Customers Count
-       * @description Customers with credits on a meter version that has a live version. Their credits move when no subscription of theirs uses that meter.
+       * @description Upper bound on the customers whose credits would move right away: customers with a meter version that has a live version. When it runs, meters without unused credits, or still used by one of their subscriptions, are skipped.
        */
       customers_count: number
     }

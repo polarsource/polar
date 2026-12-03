@@ -42,8 +42,10 @@ class CatalogMigrationPreview(Schema):
     )
     customers_count: int = Field(
         description=(
-            "Customers with credits on a meter version that has a live version. "
-            "Their credits move when no subscription of theirs uses that meter."
+            "Upper bound on the customers whose credits would move right away: "
+            "customers with a meter version that has a live version. When it "
+            "runs, meters without unused credits, or still used by one of their "
+            "subscriptions, are skipped."
         )
     )
 

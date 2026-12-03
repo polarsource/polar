@@ -2595,3 +2595,176 @@ class TestCreateOrderItemsFromReducers:
         else:
             with pytest.raises(ReducerUsageAlreadyBilled):
                 await create()
+
+
+SWITCH_CREDIT_ORDERS = pytest.mark.parametrize(
+    "switch_credits",
+    [
+        pytest.param((-10, 20), id="revoke_then_grant"),
+        pytest.param((20, -10), id="grant_then_revoke"),
+    ],
+)
+
+
+@pytest.mark.anyio
+class TestProductSwitchWithMeterCredits:
+    """A product granting 10 credits is switched mid-period to one granting 20.
+    8 units are used before the switch and 15 after, both at $1 per unit. The
+    switch revokes the old credits (-10) and grants the new ones (+20), in an
+    order that depends on which benefit task runs first.
+
+    Over the period the customer used 23 units and holds 20 credits, which is
+    what their customer meter shows: 3 units of overage."""
+
+    @SWITCH_CREDIT_ORDERS
+    async def test_legacy(
+        self,
+        switch_credits: tuple[int, int],
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        organization: Organization,
+        product_metered_unit: Product,
+        metered_subscription: Subscription,
+    ) -> None:
+        old_price = product_metered_unit.prices[0]
+        await create_credit_billing_entry(
+            save_fixture,
+            customer=customer,
+            price=old_price,
+            subscription=metered_subscription,
+            meter=meter,
+            units=10,
+        )
+        await create_metered_event_billing_entry(
+            save_fixture,
+            customer=customer,
+            price=old_price,
+            subscription=metered_subscription,
+            tokens=8,
+        )
+
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(meter, Decimal(100), None, "usd")],
+        )
+        new_price = new_product.prices[0]
+        metered_subscription.subscription_product_prices = [
+            SubscriptionProductPrice.from_price(new_price)
+        ]
+        await save_fixture(metered_subscription)
+
+        for units in switch_credits:
+            await create_credit_billing_entry(
+                save_fixture,
+                customer=customer,
+                price=new_price,
+                subscription=metered_subscription,
+                meter=meter,
+                units=units,
+            )
+        await create_metered_event_billing_entry(
+            save_fixture,
+            customer=customer,
+            price=new_price,
+            subscription=metered_subscription,
+            tokens=15,
+        )
+
+        async with billing_entry_service.create_order_items_from_pending(
+            session, metered_subscription
+        ) as order_items:
+            amounts = {item.product_price: item.amount for item in order_items}
+            await create_order(
+                save_fixture, customer=customer, order_items=list(order_items)
+            )
+
+        # Credits are summed per price, each with a running sum floored at 0:
+        # the old price keeps its 10 credits for the 8 units used on it, and the
+        # new price gets 20 or 10 depending on the order of the benefit tasks.
+        assert amounts[old_price] == 0
+        if switch_credits == (-10, 20):
+            assert amounts[new_price] == 0
+        else:
+            assert amounts[new_price] == 5_00
+
+    @SWITCH_CREDIT_ORDERS
+    async def test_reducer(
+        self,
+        switch_credits: tuple[int, int],
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        product_metered_unit: Product,
+        metered_subscription: Subscription,
+    ) -> None:
+        old_price = product_metered_unit.prices[0]
+        usage_bucket = await enable_reducer_billing(
+            save_fixture, session, metered_subscription, old_price, meter, tokens=8
+        )
+        changed_at = REDUCER_CUTOFF - timedelta(minutes=30)
+        (old_interval,) = await BillingIntervalRepository.from_session(
+            session
+        ).get_by_subscription(metered_subscription.id)
+        old_interval.period_end = changed_at
+        await save_fixture(old_interval)
+        new_price = await create_product_price_metered_unit(
+            save_fixture,
+            product=product_metered_unit,
+            meter=meter,
+            unit_amount=Decimal(100),
+        )
+        await save_fixture(
+            BillingInterval(
+                organization=customer.organization,
+                subscription=metered_subscription,
+                customer=customer,
+                meter=meter,
+                product_price=new_price,
+                period_start=changed_at,
+                usage_policy=UsagePolicy.charge,
+            )
+        )
+        credit_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(meter.id, ReducerKind.credit)
+        buckets = [
+            (credit_reducer, usage_bucket.bucket_start, 10),
+            (usage_bucket.reducer, changed_at, 15),
+            *(
+                (credit_reducer, changed_at + timedelta(minutes=5 * (i + 1)), units)
+                for i, units in enumerate(switch_credits)
+            ),
+        ]
+        for reducer, bucket_start, units in buckets:
+            await save_fixture(
+                ReducerBucket(
+                    organization=customer.organization,
+                    reducer=reducer,
+                    customer=customer,
+                    bucket_start=bucket_start,
+                    bucket_end=bucket_start + timedelta(minutes=5),
+                    count=1,
+                    sum=Decimal(units),
+                    min=Decimal(units),
+                    max=Decimal(units),
+                )
+            )
+
+        async with billing_entry_service.create_order_items_from_pending(
+            session, metered_subscription, reducer_cutoff=REDUCER_CUTOFF
+        ) as order_items:
+            amounts = {item.product_price: item.amount for item in order_items}
+            await create_order(
+                save_fixture, customer=customer, order_items=list(order_items)
+            )
+
+        # Credits are summed across the period (10 - 10 + 20 = 20) whatever the
+        # order, and come off the oldest price first: 8 on the old price, the
+        # remaining 12 on the new one, leaving 3 units charged.
+        assert amounts[old_price] == 0
+        assert amounts[new_price] == 3_00

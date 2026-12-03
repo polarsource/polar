@@ -217,7 +217,7 @@ button[aria-busy='true'] {
 
 .shell {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 360px;
+  grid-template-columns: 240px minmax(0, 1fr) 440px;
   min-height: calc(100dvh - 56px);
 }
 
@@ -564,6 +564,45 @@ button[aria-busy='true'] {
 
 .call:first-child {
   background: #ffffff0d;
+}
+
+.call summary {
+  display: grid;
+  gap: 2px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.call summary::-webkit-details-marker {
+  display: none;
+}
+
+.call summary .call-line::before {
+  content: '›';
+  width: 8px;
+  color: var(--code-muted);
+  transition: transform 0.15s;
+}
+
+.call details[open] .call-line::before {
+  transform: rotate(90deg);
+}
+
+.call summary .call-detail {
+  padding-left: 16px;
+}
+
+.call pre {
+  margin: 8px 0 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: #00000040;
+  overflow-x: auto;
+  font:
+    11px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
 }
 
 .call-line {

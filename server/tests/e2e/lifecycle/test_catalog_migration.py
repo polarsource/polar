@@ -13,16 +13,19 @@ from typing import Any
 import pytest
 import time_machine
 from httpx2 import AsyncClient
+from sqlalchemy import select
 
 from polar.auth.scope import Scope
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionRecurringInterval
+from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.versioning import VERSION_HEADER
 from polar.meter.aggregation import AggregationFunction, PropertyAggregation
-from polar.models import Catalog, Customer, Meter, Organization, Product
+from polar.models import Catalog, Customer, Event, Meter, Organization, Product
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
+from polar.models.event import EventSource
 from polar.reducer.service import reducer as reducer_service
 from polar.version import V2027_01
 from tests.e2e.infra import DrainFn, SchedulerSimulator, StripeSimulator
@@ -236,6 +239,33 @@ class Scenario:
             )
             return Decimal(rollover + non_rollover)
 
+    async def then_the_moved_credits(
+        self,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """The reset that moved credits off a meter, and the credits it moved."""
+        events = (
+            await self.session.scalars(
+                select(Event).where(
+                    Event.customer_id == uuid.UUID(self.customer_id),
+                    Event.source == EventSource.system,
+                    Event.name.in_(
+                        [SystemEvent.meter_reset, SystemEvent.meter_credited]
+                    ),
+                )
+            )
+        ).all()
+        resets = [
+            event
+            for event in events
+            if event.name == SystemEvent.meter_reset
+            and "to_meter_id" in event.user_metadata
+        ]
+        assert len(resets) == 1
+        reset = resets[0]
+        credits = [event for event in events if event.parent_id == reset.id]
+        assert all(credit.root_id == reset.root_id for credit in credits)
+        return reset.user_metadata, [credit.user_metadata for credit in credits]
+
     async def then_the_latest_renewal_usage_lines(self) -> list[tuple[str, int]]:
         response = await self.client.get("/v1/orders/", params={"limit": 20})
         assert response.status_code == 200
@@ -312,3 +342,19 @@ class TestCatalogMigration:
                     0,
                 )
             ]
+        # The move is auditable: which meter, why, and what moved it.
+        reset, credits = await scenario.then_the_moved_credits()
+        assert reset == {
+            "meter_id": str(tokens_v1.id),
+            "to_meter_id": str(tokens_v2.id),
+        }
+        assert credits == [
+            {
+                "meter_id": str(tokens_v2.id),
+                "units": 500,
+                "rollover": True,
+                "reason": "meter_version_change",
+                "from_meter_id": str(tokens_v1.id),
+                "subscription_id": scenario.subscription_id,
+            }
+        ]

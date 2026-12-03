@@ -55,6 +55,8 @@ from polar.enums import (
 )
 from polar.event.service import event as event_service
 from polar.event.system import (
+    MeterCreditedMetadata,
+    MeterResetMetadata,
     SubscriptionCanceledMetadata,
     SubscriptionCreatedMetadata,
     SubscriptionCycledMetadata,
@@ -1537,6 +1539,7 @@ class SubscriptionService:
                 meter,
                 reset_at=reset_at,
                 to_meter=successor,
+                subscription=subscription,
             )
 
         if revoke:
@@ -1845,6 +1848,7 @@ class SubscriptionService:
         reset_at: datetime | None = None,
         to_meter: Meter | None = None,
         include_non_rollover: bool = False,
+        subscription: Subscription | None = None,
     ) -> None:
         """
         Reset the customer's meter, crediting back its unused rollover units.
@@ -1853,6 +1857,10 @@ class SubscriptionService:
         version the customer no longer uses hands them to its live version. With
         `include_non_rollover`, unused non-rollover units are carried too, for a
         meter no renewal would reset.
+
+        A move is auditable: the reset names `to_meter_id`, and each credit is a
+        child of the reset with reason `meter_version_change`, `from_meter_id`
+        and the `subscription_id` that moved it.
         """
         (
             rollover_units,
@@ -1860,38 +1868,48 @@ class SubscriptionService:
         ) = await customer_meter_service.get_unused_units(
             session, customer, meter, cutoff=reset_at
         )
-        await event_service.create_event(
+        reset_metadata: MeterResetMetadata = {"meter_id": str(meter.id)}
+        if to_meter is not None:
+            reset_metadata["to_meter_id"] = str(to_meter.id)
+        reset_event = await event_service.create_event(
             session,
             build_system_event(
                 SystemEvent.meter_reset,
                 customer=customer,
                 organization=organization,
-                metadata={"meter_id": str(meter.id)},
+                metadata=reset_metadata,
                 timestamp=reset_at,
             ),
         )
-        credited_meter = to_meter or meter
         for units, rollover in (
             (non_rollover_units if include_non_rollover else 0, False),
             (rollover_units, True),
         ):
             if units <= 0:
                 continue
-            await event_service.create_event(
-                session,
-                build_system_event(
-                    SystemEvent.meter_credited,
-                    customer=customer,
-                    organization=organization,
-                    metadata={
-                        "meter_id": str(credited_meter.id),
-                        "units": units,
-                        "rollover": rollover,
-                        "reason": "benefit",
-                    },
-                    timestamp=reset_at,
-                ),
+            metadata: MeterCreditedMetadata = {
+                "meter_id": str(meter.id),
+                "units": units,
+                "rollover": rollover,
+                "reason": "benefit",
+            }
+            if to_meter is not None:
+                metadata["meter_id"] = str(to_meter.id)
+                metadata["reason"] = "meter_version_change"
+                metadata["from_meter_id"] = str(meter.id)
+                if subscription is not None:
+                    metadata["subscription_id"] = str(subscription.id)
+            event = build_system_event(
+                SystemEvent.meter_credited,
+                customer=customer,
+                organization=organization,
+                metadata=metadata,
+                timestamp=reset_at,
             )
+            if to_meter is not None:
+                event.parent_id = reset_event.id
+                event.root_id = reset_event.root_id
+            await event_service.create_event(session, event)
 
     def _enqueue_meter_cycle_order(
         self, subscription: Subscription, cutoff: datetime

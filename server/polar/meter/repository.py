@@ -202,6 +202,35 @@ class MeterRepository(
         )
         return await self.get_one_or_none(statement)
 
+    async def get_billed_versions(
+        self,
+        organization_id: UUID,
+        customer_ids: Collection[UUID],
+        external_ids: Collection[str],
+    ) -> dict[UUID, set[UUID]]:
+        """The meter version each customer is billed on, for each external ID: the
+        newest when they are billed on several."""
+        if not customer_ids or not external_ids:
+            return {}
+        billed_meters = _get_billed_meters_statement(customer_ids).subquery()
+        statement = (
+            select(billed_meters.c.customer_id, Meter.external_id, Meter.id)
+            .join(Meter, Meter.id == billed_meters.c.meter_id)
+            .where(
+                Meter.organization_id == organization_id,
+                Meter.external_id.in_(external_ids),
+                Meter.deleted_at.is_(None),
+            )
+            .order_by(Meter.created_at.desc(), Meter.id.desc())
+        )
+        newest: dict[tuple[UUID, str | None], UUID] = {}
+        for customer_id, external_id, meter_id in await self.session.execute(statement):
+            newest.setdefault((customer_id, external_id), meter_id)
+        versions: dict[UUID, set[UUID]] = {}
+        for (customer_id, _), meter_id in newest.items():
+            versions.setdefault(customer_id, set()).add(meter_id)
+        return versions
+
     async def count_billed_customers_by_external_ids(
         self, organization_id: UUID, external_ids: Sequence[str]
     ) -> dict[str, int]:

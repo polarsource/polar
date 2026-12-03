@@ -19,6 +19,7 @@ from polar.kit.repository.base import Options
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
 from polar.models import Customer, CustomerMeter, Meter
+from polar.subscription.repository import SubscriptionRepository
 
 from .sorting import CustomerMeterSortProperty
 
@@ -240,7 +241,8 @@ class CustomerMeterRepository(
         after_id: UUID | None = None,
     ) -> Sequence[UUID]:
         """Ids of the customers with a meter on an archived version whose
-        `external_id` has a live version, in id order."""
+        `external_id` has a live version and that none of their subscriptions
+        uses, in id order."""
         statement = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
         ).order_by(CustomerMeter.customer_id)
@@ -249,19 +251,14 @@ class CustomerMeterRepository(
         result = await self.session.execute(statement.limit(limit))
         return result.scalars().all()
 
-    async def count_retired_meter_customers_with_credits(
-        self,
-        organization_id: UUID,
-        *,
-        meter_used_by_customer: ColumnElement[bool],
-        customer_ids: Sequence[UUID] | None = None,
+    async def count_retired_meter_customers(
+        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None = None
     ) -> int:
-        """Customers with a positive balance on a retired meter that
-        `meter_used_by_customer`, correlated to `CustomerMeter`, says none of
-        their subscriptions uses: the ones a migration moves credits for."""
+        """Like `get_retired_meter_customer_ids`, counting only the meters with
+        a positive balance."""
         statement = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
-        ).where(CustomerMeter.balance > 0, ~meter_used_by_customer)
+        ).where(CustomerMeter.balance > 0)
         count = await self.session.scalar(
             select(func.count()).select_from(statement.subquery())
         )
@@ -279,6 +276,7 @@ class CustomerMeterRepository(
                 Customer.deleted_at.is_(None),
                 CustomerMeter.deleted_at.is_(None),
                 self._retired_meter_clause(),
+                ~self._meter_used_by_customer_clause(),
             )
             .distinct()
         )
@@ -306,11 +304,19 @@ class CustomerMeterRepository(
                 CustomerMeter.deleted_at.is_(None),
                 ~Meter.is_current,
                 Meter.deleted_at.is_(None),
+                ~self._meter_used_by_customer_clause(),
             )
             .order_by(Meter.id)
         )
         result = await self.session.execute(statement)
         return [(meter, live) for meter, live in result.tuples()]
+
+    def _meter_used_by_customer_clause(self) -> ColumnElement[bool]:
+        return SubscriptionRepository.from_session(
+            self.session
+        ).get_meter_used_by_customer_clause(
+            CustomerMeter.customer_id, CustomerMeter.meter_id
+        )
 
     @staticmethod
     def _retired_meter_clause() -> ColumnElement[bool]:

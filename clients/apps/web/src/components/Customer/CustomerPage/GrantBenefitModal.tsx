@@ -61,10 +61,17 @@ const GrantBenefitForm = ({
   const benefitOptions = benefits.data?.items ?? []
 
   const members = useMembers(isTeam ? customer.id : '', { limit: 100 })
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = members
+  const {
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = members
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) {
+      void fetchNextPage()
+    }
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
   const normalizedMemberQuery = memberQuery.trim().toLowerCase()
   const memberOptions = (
     members.data?.pages.flatMap((page) => page.items) ?? []

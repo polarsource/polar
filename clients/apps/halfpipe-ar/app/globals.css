@@ -620,3 +620,59 @@ button[aria-busy='true'] {
     grid-template-columns: 1fr;
   }
 }
+
+/* Usage */
+
+.ranges {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+.ranges a {
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ranges [aria-current] {
+  background: var(--surface);
+  box-shadow: var(--ring);
+  color: var(--text);
+  font-weight: 550;
+}
+
+.total strong {
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 180px;
+  border-bottom: 1px solid var(--border);
+}
+
+.chart span {
+  flex: 1;
+  min-height: 1px;
+  border-radius: 3px 3px 0 0;
+  background: var(--text);
+}
+
+.chart span:hover {
+  background: var(--accent);
+}
+
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -8px;
+}

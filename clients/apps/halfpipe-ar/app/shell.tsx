@@ -11,9 +11,11 @@ const USER = { name: 'Tony Stock', initials: 'TS' }
 // The app chrome: top bar, schedule list and the Polar API log
 export async function Shell({
   activeId,
+  sidebar,
   children,
 }: {
   activeId?: string
+  sidebar?: ReactNode
   children: ReactNode
 }) {
   const organization = process.env.POLAR_ACCESS_TOKEN
@@ -25,37 +27,39 @@ export async function Shell({
 
   return (
     <>
-      <TopBar business={organization.name} />
+      <TopBar business={organization.name} usage={!!sidebar} />
       <div className="shell">
-        <aside className="sidebar">
-          <div className="sidebar-header">
-            <h2>Billing schedules</h2>
-            <Link href="/schedules/new" className="button secondary small">
-              New
-            </Link>
-          </div>
-          <nav className="schedules">
-            {schedules.map((schedule) => (
-              <Link
-                key={schedule.id}
-                href={`/schedules/${schedule.id}`}
-                className="schedule-link"
-                aria-current={schedule.id === activeId ? 'page' : undefined}
-              >
-                <span>{schedule.clientName}</span>
-                <span className="muted small">
-                  Next invoice {formatDate(currentPeriod(schedule).end)}
-                </span>
+        {sidebar ?? (
+          <aside className="sidebar">
+            <div className="sidebar-header">
+              <h2>Billing schedules</h2>
+              <Link href="/schedules/new" className="button secondary small">
+                New
               </Link>
-            ))}
-            {schedules.length === 0 && (
-              <p className="muted small">No schedules yet.</p>
-            )}
-          </nav>
-          <form action={resetDemo} className="reset">
-            <SubmitButton className="ghost small">Reset demo</SubmitButton>
-          </form>
-        </aside>
+            </div>
+            <nav className="schedules">
+              {schedules.map((schedule) => (
+                <Link
+                  key={schedule.id}
+                  href={`/schedules/${schedule.id}`}
+                  className="schedule-link"
+                  aria-current={schedule.id === activeId ? 'page' : undefined}
+                >
+                  <span>{schedule.clientName}</span>
+                  <span className="muted small">
+                    Next invoice {formatDate(currentPeriod(schedule).end)}
+                  </span>
+                </Link>
+              ))}
+              {schedules.length === 0 && (
+                <p className="muted small">No schedules yet.</p>
+              )}
+            </nav>
+            <form action={resetDemo} className="reset">
+              <SubmitButton className="ghost small">Reset demo</SubmitButton>
+            </form>
+          </aside>
+        )}
 
         <main className="main">{children}</main>
 
@@ -65,7 +69,7 @@ export async function Shell({
   )
 }
 
-function TopBar({ business }: { business: string }) {
+function TopBar({ business, usage }: { business: string; usage: boolean }) {
   return (
     <header className="topbar">
       <div className="brand">
@@ -73,10 +77,12 @@ function TopBar({ business }: { business: string }) {
         Halfpipe
       </div>
       <nav className="nav">
-        <span>Home</span>
-        <span>Cards</span>
-        <span>Bill Pay</span>
-        <span aria-current="page">Accounts receivable</span>
+        <Link href="/" aria-current={usage ? undefined : 'page'}>
+          AR
+        </Link>
+        <Link href="/usage" aria-current={usage ? 'page' : undefined}>
+          Usage
+        </Link>
       </nav>
       <div className="user">
         <div className="user-text">

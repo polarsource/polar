@@ -92,6 +92,7 @@ from polar.models import (
     Benefit,
     BenefitGrant,
     BillingEntry,
+    CatalogMigration,
     Checkout,
     Customer,
     Discount,
@@ -1849,6 +1850,7 @@ class SubscriptionService:
         to_meter: Meter | None = None,
         include_non_rollover: bool = False,
         subscription: Subscription | None = None,
+        catalog_migration: CatalogMigration | None = None,
     ) -> None:
         """
         Reset the customer's meter, crediting back its unused rollover units.
@@ -1860,7 +1862,7 @@ class SubscriptionService:
 
         A move is auditable: the reset names `to_meter_id`, and each credit is a
         child of the reset with reason `meter_version_change`, `from_meter_id`
-        and the `subscription_id` that moved it.
+        and the `subscription_id` or `catalog_migration_id` that moved it.
         """
         (
             rollover_units,
@@ -1899,6 +1901,8 @@ class SubscriptionService:
                 metadata["from_meter_id"] = str(meter.id)
                 if subscription is not None:
                     metadata["subscription_id"] = str(subscription.id)
+                if catalog_migration is not None:
+                    metadata["catalog_migration_id"] = str(catalog_migration.id)
             event = build_system_event(
                 SystemEvent.meter_credited,
                 customer=customer,

@@ -29959,6 +29959,8 @@ export interface components {
       from_meter_id?: string
       /** Subscription Id */
       subscription_id?: string
+      /** Catalog Migration Id */
+      catalog_migration_id?: string
     }
     /** MeterQuantities */
     MeterQuantities: {

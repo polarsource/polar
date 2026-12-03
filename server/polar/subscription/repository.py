@@ -5,8 +5,17 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 import sqlalchemy as sa
-from sqlalchemy import ColumnElement, Select, and_, case, func, or_, select
-from sqlalchemy.orm import contains_eager, undefer, with_polymorphic
+from sqlalchemy import (
+    ColumnElement,
+    ColumnExpressionArgument,
+    Select,
+    and_,
+    case,
+    func,
+    or_,
+    select,
+)
+from sqlalchemy.orm import aliased, contains_eager, undefer, with_polymorphic
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.strategy_options import joinedload, raiseload, selectinload
 
@@ -89,6 +98,18 @@ class SubscriptionRepository(
 ):
     model = Subscription
 
+    def _get_movable_clauses(self) -> tuple[ColumnExpressionArgument[bool], ...]:
+        """Active, not canceling, and without a pending change."""
+        return (
+            Subscription.active,
+            ~Subscription.cancel_at_period_end,
+            ~sa.exists().where(
+                SubscriptionUpdate.subscription_id == Subscription.id,
+                SubscriptionUpdate.applied_at.is_(None),
+                SubscriptionUpdate.deleted_at.is_(None),
+            ),
+        )
+
     def get_bulk_update_statement(
         self,
         organization_id: UUID,
@@ -106,15 +127,47 @@ class SubscriptionRepository(
                 Product.organization_id == organization_id,
                 Product.external_id == product_external_id,
                 Subscription.product_id != exclude_product_id,
-                Subscription.active,
-                ~Subscription.cancel_at_period_end,
-                ~sa.exists().where(
-                    SubscriptionUpdate.subscription_id == Subscription.id,
-                    SubscriptionUpdate.applied_at.is_(None),
-                    SubscriptionUpdate.deleted_at.is_(None),
-                ),
+                *self._get_movable_clauses(),
             )
         )
+        if after_id is not None:
+            statement = statement.where(Subscription.id > after_id)
+        return statement
+
+    def get_catalog_migration_statement(
+        self,
+        organization_id: UUID,
+        *,
+        customer_ids: Sequence[UUID] | None = None,
+        after_id: UUID | None = None,
+    ) -> Select[Subscription]:
+        """Active subscriptions on an archived product version whose `external_id`
+        has a live version: not canceling, and without a pending change."""
+        live_product = aliased(Product)
+        has_live_version = (
+            select(live_product.id)
+            .where(
+                live_product.organization_id == Product.organization_id,
+                live_product.external_id == Product.external_id,
+                live_product.is_current,
+                ~live_product.is_archived,
+                live_product.deleted_at.is_(None),
+            )
+            .exists()
+        )
+        statement = (
+            self.get_base_statement()
+            .join(Product, Product.id == Subscription.product_id)
+            .where(
+                Product.organization_id == organization_id,
+                Product.external_id.is_not(None),
+                ~Product.is_current,
+                has_live_version,
+                *self._get_movable_clauses(),
+            )
+        )
+        if customer_ids is not None:
+            statement = statement.where(Subscription.customer_id.in_(customer_ids))
         if after_id is not None:
             statement = statement.where(Subscription.id > after_id)
         return statement
@@ -206,6 +259,24 @@ class SubscriptionRepository(
         return await self._exists_other_billable(
             subscription, customer_id, or_(bills_meter, credits_meter)
         )
+
+    async def is_meter_used_by_customer(
+        self, customer_id: UUID, meter_id: UUID
+    ) -> bool:
+        """Whether a billable subscription of the customer bills or credits the
+        meter."""
+        bills_meter, credits_meter = self._meter_use_clauses(customer_id, meter_id)
+        statement = select(
+            self.get_base_statement()
+            .where(
+                self._customer_subscription_clause(customer_id),
+                Subscription.billable,
+                Subscription.ended_at.is_(None),
+                or_(bills_meter, credits_meter),
+            )
+            .exists()
+        )
+        return bool(await self.session.scalar(statement))
 
     def _meter_use_clauses(
         self, customer_id: UUID, meter_id: UUID

@@ -1,5 +1,5 @@
 """
-E2E: Lifecycle — moving a subscription from an archived catalog version to the live one.
+E2E: Lifecycle — moving customers from an archived catalog version to the live one.
 
 The live version changed the meter, so it's a new meter row. Credits the customer
 hasn't used must follow them to the live meter instead of staying on the old one.
@@ -16,6 +16,9 @@ from httpx2 import AsyncClient
 from sqlalchemy import select
 
 from polar.auth.scope import Scope
+from polar.catalog_migration.service import (
+    catalog_migration as catalog_migration_service,
+)
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
@@ -35,6 +38,7 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
     create_benefit,
+    create_customer,
     create_meter,
     create_product,
     set_product_benefits,
@@ -85,6 +89,7 @@ class Scenario:
         self.save_fixture = save_fixture
         self.customer_id: str
         self.subscription_id: str
+        self.catalog_migration_id: str
 
     async def _drain(self) -> None:
         await self.drain(ignored_actors={"email.send"})
@@ -168,6 +173,12 @@ class Scenario:
         self.customer_id = purchase.order["customer_id"]
         self.subscription_id = purchase.order["subscription_id"]
 
+    async def given_a_customer_without_subscription(self) -> None:
+        customer = await create_customer(
+            self.save_fixture, organization=self.organization
+        )
+        self.customer_id = str(customer.id)
+
     async def when_a_pack_is_credited(
         self, units: int, *, meter: Meter, at: datetime
     ) -> None:
@@ -204,17 +215,12 @@ class Scenario:
             assert response.status_code == 200, response.text
             await self._drain()
 
-    async def when_the_plan_change_is_scheduled(self, *, at: datetime) -> None:
+    async def when_the_catalog_migration_runs(self, *, at: datetime) -> None:
         with time_machine.travel(at, tick=False):
-            response = await self.client.patch(
-                f"/v1/subscriptions/{self.subscription_id}",
-                json={
-                    "external_product_id": "max",
-                    "proration_behavior": "next_period",
-                },
-                headers={VERSION_HEADER: str(V2027_01)},
+            migration = await catalog_migration_service.start(
+                self.session, self.organization
             )
-            assert response.status_code == 200, response.text
+            self.catalog_migration_id = str(migration.id)
             await self._drain()
 
     async def when_the_subscription_renews(self, *, at: datetime) -> None:
@@ -322,7 +328,7 @@ class TestCatalogMigration:
             "Max v2", meter=tokens_v2, base=20000, credits=2000, metered=metered
         )
 
-        await scenario.when_the_plan_change_is_scheduled(at=JAN_16)
+        await scenario.when_the_catalog_migration_runs(at=JAN_16)
         subscription = await scenario.then_the_subscription()
         assert subscription["product"]["name"] == "Max v1"
         assert subscription["pending_update"] is not None
@@ -356,5 +362,38 @@ class TestCatalogMigration:
                 "reason": "meter_version_change",
                 "from_meter_id": str(tokens_v1.id),
                 "subscription_id": scenario.subscription_id,
+            }
+        ]
+
+    @auth_subject_fixture
+    async def test_credits_of_a_customer_without_subscription_move_right_away(
+        self, scenario: Scenario
+    ) -> None:
+        await scenario.given_an_organization_on_reducer_billing()
+        tokens_v1 = await scenario.given_a_meter("Tokens v1")
+        await scenario.given_a_customer_without_subscription()
+        await scenario.when_a_pack_is_credited(500, meter=tokens_v1, at=JAN_1)
+        await scenario.when_usage_is_reported(200, at=JAN_5)
+
+        await scenario.given_a_new_catalog_version(tokens_v1)
+        tokens_v2 = await scenario.given_a_meter("Tokens v2")
+
+        await scenario.when_the_catalog_migration_runs(at=JAN_16)
+
+        assert await scenario.then_the_balance_on(tokens_v1, at=JAN_16) == 0
+        assert await scenario.then_the_balance_on(tokens_v2, at=JAN_16) == 300
+        reset, credits = await scenario.then_the_moved_credits()
+        assert reset == {
+            "meter_id": str(tokens_v1.id),
+            "to_meter_id": str(tokens_v2.id),
+        }
+        assert credits == [
+            {
+                "meter_id": str(tokens_v2.id),
+                "units": 300,
+                "rollover": True,
+                "reason": "meter_version_change",
+                "from_meter_id": str(tokens_v1.id),
+                "catalog_migration_id": scenario.catalog_migration_id,
             }
         ]

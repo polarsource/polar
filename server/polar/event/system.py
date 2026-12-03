@@ -123,6 +123,7 @@ class MeterCreditedMetadata(TypedDict):
     # credits came from, and what moved them.
     from_meter_id: Annotated[NotRequired[str], Version(starting_from=V2027_01)]
     subscription_id: Annotated[NotRequired[str], Version(starting_from=V2027_01)]
+    catalog_migration_id: Annotated[NotRequired[str], Version(starting_from=V2027_01)]
 
 
 class MeterCreditedEvent(Event):

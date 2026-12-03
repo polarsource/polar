@@ -9,8 +9,6 @@ description: "Create a plan with a base fee, metered usage and included credits.
 
 In this step you'll create a **Pro** plan: $20 a month, including 100,000 tokens, with usage beyond that billed per token.
 
-The examples use the sandbox client from the [quickstart overview](/quickstart/overview#prerequisites), on API version `2026-10`.
-
 ## Create the credits benefit
 
 A [Meter Credits benefit](/features/usage-based-billing/credits) adds units to a customer's meter balance at the start of every billing cycle. Usage draws the balance down before anything is billed.
@@ -27,9 +25,9 @@ A [Meter Credits benefit](/features/usage-based-billing/credits) adds units to a
   </Tab>
   <Tab title="CLI">
     ```bash
-    export BENEFIT_ID=$(polar benefits create --type meter_credit \
+    export POLAR_BENEFIT_ID=$(polar benefits create --type meter_credit \
       --description "100,000 AI tokens per month" \
-      --properties '{"meter_id": "'"$METER_ID"'", "units": 100000, "rollover": false}' | jq -r .id)
+      --properties '{"meter_id": "'"$POLAR_METER_ID"'", "units": 100000, "rollover": false}' | jq -r .id)
     ```
 
     See [`polar benefits`](/integrate/cli/reference/benefits).
@@ -41,51 +39,20 @@ A [Meter Credits benefit](/features/usage-based-billing/credits) adds units to a
 
     Uses the `benefits_create` operation of the [Polar MCP server](/integrate/mcp).
   </Tab>
+  <Tab title="Pricing as Code">
+    Add a `benefits` section after `meters` in your billing config. Credits refer to the meter by its external ID:
+
+    ```ts polar.config.ts
+    benefits: ({ credits }) => ({
+      ai_tokens_monthly: credits('100,000 AI tokens per month')
+        .meter('ai_tokens')
+        .units(100_000),
+    }),
+    ```
+
+    You'll draft and publish it together with the product.
+  </Tab>
 </Tabs>
-
-From your code:
-
-<CodeGroup>
-```typescript TypeScript
-const credits = await polar.benefits.create({
-  type: "meter_credit",
-  description: "100,000 AI tokens per month",
-  properties: {
-    meter_id: meter.id,
-    units: 100_000,
-    rollover: false,
-  },
-});
-```
-
-```python Python
-credits = polar.benefits.create(
-    type="meter_credit",
-    description="100,000 AI tokens per month",
-    properties={
-        "meter_id": meter.id,
-        "units": 100_000,
-        "rollover": False,
-    },
-)
-```
-
-```bash cURL
-export BENEFIT_ID=$(curl -s -X POST https://sandbox-api.polar.sh/v1/benefits/ \
-  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
-  -H "Polar-Version: 2026-10" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "type": "meter_credit",
-    "description": "100,000 AI tokens per month",
-    "properties": {
-      "meter_id": "'"$METER_ID"'",
-      "units": 100000,
-      "rollover": false
-    }
-  }' | jq -r .id)
-```
-</CodeGroup>
 
 ## Create the product
 
@@ -104,13 +71,13 @@ Create a monthly product with two prices: a fixed base fee and a metered price o
   </Tab>
   <Tab title="CLI">
     ```bash
-    export PRODUCT_ID=$(polar products create --name "Pro" --recurring-interval month \
+    export POLAR_PRODUCT_ID=$(polar products create --name "Pro" --recurring-interval month \
       --prices '[
         { "amount_type": "fixed", "price_amount": 2000 },
-        { "amount_type": "metered_unit", "meter_id": "'"$METER_ID"'", "unit_amount": "0.002" }
+        { "amount_type": "metered_unit", "meter_id": "'"$POLAR_METER_ID"'", "unit_amount": "0.002" }
       ]' | jq -r .id)
 
-    polar products update_benefits $PRODUCT_ID --data '{ "benefits": ["'"$BENEFIT_ID"'"] }'
+    polar products update_benefits $POLAR_PRODUCT_ID --data '{ "benefits": ["'"$POLAR_BENEFIT_ID"'"] }'
     ```
 
     See [`polar products`](/integrate/cli/reference/products).
@@ -122,60 +89,45 @@ Create a monthly product with two prices: a fixed base fee and a metered price o
 
     Uses the `products_create` and `products_update_benefits` operations of the [Polar MCP server](/integrate/mcp).
   </Tab>
+  <Tab title="Pricing as Code">
+    Add the product, then draft and publish. The full billing config now reads:
+
+    ```ts polar.config.ts
+    import { defineConfig, perMillion, usd } from '@polar-sh/config'
+    import { z } from 'zod'
+
+    export default defineConfig({
+      events: ({ event }) => ({
+        ai_usage: event(z.object({ model: z.string(), total_tokens: z.number() })),
+      }),
+      meters: ({ meter, events }) => ({
+        ai_tokens: meter('AI tokens').on(events.ai_usage).sum('total_tokens'),
+      }),
+      benefits: ({ credits }) => ({
+        ai_tokens_monthly: credits('100,000 AI tokens per month')
+          .meter('ai_tokens')
+          .units(100_000),
+      }),
+      products: ({ product, fixed, meter }) => ({
+        pro: product('Pro')
+          .prices(
+            fixed().amount(usd(20)),
+            meter('ai_tokens').flat().amount(perMillion(usd(20))),
+          )
+          .recurring('monthly')
+          .grants(['ai_tokens_monthly']),
+      }),
+    })
+    ```
+
+    ```bash
+    polar config draft
+    polar config publish
+    ```
+
+    `perMillion(usd(20))` is $0.00002 per token. See [Billing config](/integrate/cli/config).
+  </Tab>
 </Tabs>
-
-From your code. Amounts are in cents:
-
-<CodeGroup>
-```typescript TypeScript
-const product = await polar.products.create({
-  name: "Pro",
-  recurring_interval: "month",
-  prices: [
-    { amount_type: "fixed", price_amount: 2000 },
-    { amount_type: "metered_unit", meter_id: meter.id, unit_amount: "0.002" },
-  ],
-});
-
-await polar.products.updateBenefits(product.id, {
-  benefits: [credits.id],
-});
-```
-
-```python Python
-product = polar.products.create(
-    name="Pro",
-    recurring_interval="month",
-    prices=[
-        {"amount_type": "fixed", "price_amount": 2000},
-        {"amount_type": "metered_unit", "meter_id": meter.id, "unit_amount": "0.002"},
-    ],
-)
-
-polar.products.update_benefits(product.id, benefits=[credits.id])
-```
-
-```bash cURL
-export PRODUCT_ID=$(curl -s -X POST https://sandbox-api.polar.sh/v1/products/ \
-  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
-  -H "Polar-Version: 2026-10" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Pro",
-    "recurring_interval": "month",
-    "prices": [
-      { "amount_type": "fixed", "price_amount": 2000 },
-      { "amount_type": "metered_unit", "meter_id": "'"$METER_ID"'", "unit_amount": "0.002" }
-    ]
-  }' | jq -r .id)
-
-curl -X POST "https://sandbox-api.polar.sh/v1/products/$PRODUCT_ID/benefits" \
-  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
-  -H "Polar-Version: 2026-10" \
-  -H "Content-Type: application/json" \
-  -d '{ "benefits": ["'"$BENEFIT_ID"'"] }'
-```
-</CodeGroup>
 
 Customers now pay $20 a month. The first 100,000 tokens each month are covered by credits, and every token after that costs $0.00002.
 
@@ -195,7 +147,7 @@ Customers now pay $20 a month. The first 100,000 tokens each month are covered b
   </Tab>
   <Tab title="CLI">
     ```bash
-    polar products get $PRODUCT_ID
+    polar products get $POLAR_PRODUCT_ID
     ```
   </Tab>
   <Tab title="Prompt">
@@ -207,6 +159,12 @@ Customers now pay $20 a month. The first 100,000 tokens each month are covered b
   </Tab>
 </Tabs>
 
+Save the product's ID as `POLAR_PRODUCT_ID` in your application's environment for [step 3](/quickstart/checkout). In the dashboard, open **Pro**'s menu and click **Copy Product ID**. The CLI example exports it already.
+
+<Tip>
+  Using [Pricing as Code](/features/pricing-as-code/overview)? Skip this and refer to the product by its external ID, `pro`. A Polar ID changes when a new [catalog version](/features/pricing-as-code/versioning) changes the product, but the external ID stays the same across versions.
+</Tip>
+
 
 ## Learn more
 
@@ -216,6 +174,7 @@ Customers now pay $20 a month. The first 100,000 tokens each month are covered b
 | [Usage-based pricing](/features/usage-based-billing/billing) | Unit, volume and graduated rates, caps and meter cycles |
 | [Credits](/features/usage-based-billing/credits) | Credits-only spending and manual grants |
 | [Benefits](/concepts/benefits) | License keys, feature flags, file downloads and more |
+| [Pricing as Code](/features/pricing-as-code/overview) | Manage your catalog from a billing config in your repository |
 
 <Card title="Next: Integrate checkout & customers" icon="arrow-right" href="/quickstart/checkout" horizontal>
   Link customers to your users and let them buy Pro.

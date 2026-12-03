@@ -44,6 +44,16 @@ Products, meters, benefits, discounts and Checkout Links from the sandbox don't 
 
     Uses the `products_list`, `meters_list`, `products_create` and `meters_create` operations on both the `polar-sandbox` and `polar` [MCP servers](/integrate/mcp).
   </Tab>
+  <Tab title="Pricing as Code">
+    ```bash
+    polar auth login --production
+    polar auth org
+    polar config init
+    polar config publish
+    ```
+
+    `init` keeps your existing billing config, turns Pricing as Code on for the production organization and saves the file as its draft. `publish` makes it live. External IDs are the same in both organizations, so code that refers to them needs no changes. See [Sandbox and production](/integrate/cli/config#sandbox-and-production).
+  </Tab>
 </Tabs>
 
 ## Create a production access token

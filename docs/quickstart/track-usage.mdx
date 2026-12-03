@@ -95,7 +95,7 @@ A meter selects events with a filter and aggregates them into usage. Create one 
   </Tab>
   <Tab title="CLI">
     ```bash
-    export METER_ID=$(polar meters create --name "AI tokens" \
+    export POLAR_METER_ID=$(polar meters create --name "AI tokens" \
       --filter '{"conjunction":"and","clauses":[{"property":"name","operator":"eq","value":"ai_usage"}]}' \
       --aggregation '{"func":"sum","property":"total_tokens"}' | jq -r .id)
     ```
@@ -109,54 +109,51 @@ A meter selects events with a filter and aggregates them into usage. Create one 
 
     Uses the `meters_create` operation of the [Polar MCP server](/integrate/mcp).
   </Tab>
+  <Tab title="Pricing as Code">
+    Turn on [Pricing as Code](/features/pricing-as-code/overview) for your sandbox organization. Read [Before you adopt](/features/pricing-as-code/overview#before-you-adopt) first: from now on, the config is the only way to change your catalog.
+
+    ```bash
+    polar config init --sandbox
+    ```
+
+    `init` writes `polar.config.ts` in a JavaScript or TypeScript project, and `polar.config.json` otherwise. Describe the `ai_usage` event, then add the meter under its external ID, `ai_tokens`:
+
+    ```ts polar.config.ts
+    import { defineConfig } from '@polar-sh/config'
+    import { z } from 'zod'
+
+    export default defineConfig({
+      events: ({ event }) => ({
+        ai_usage: event(z.object({ model: z.string(), total_tokens: z.number() })),
+      }),
+      meters: ({ meter, events }) => ({
+        ai_tokens: meter('AI tokens').on(events.ai_usage).sum('total_tokens'),
+      }),
+    })
+    ```
+
+    The event's key is its name, so the meter counts only `ai_usage` events. Summing a property the event doesn't have is a type error. The example uses Zod (`npm install zod`), but any [Standard Schema](https://standardschema.dev) validator works.
+
+    Then save it as a draft and publish it:
+
+    ```bash
+    polar config draft
+    polar config publish
+    ```
+
+    See [Billing config](/integrate/cli/config) for the JSON format.
+  </Tab>
 </Tabs>
-
-From your code:
-
-<CodeGroup>
-```typescript TypeScript
-const meter = await polar.meters.create({
-  name: "AI tokens",
-  filter: {
-    conjunction: "and",
-    clauses: [{ property: "name", operator: "eq", value: "ai_usage" }],
-  },
-  aggregation: { func: "sum", property: "total_tokens" },
-});
-```
-
-```python Python
-meter = polar.meters.create(
-    name="AI tokens",
-    filter={
-        "conjunction": "and",
-        "clauses": [{"property": "name", "operator": "eq", "value": "ai_usage"}],
-    },
-    aggregation={"func": "sum", "property": "total_tokens"},
-)
-```
-
-```bash cURL
-export METER_ID=$(curl -s -X POST https://sandbox-api.polar.sh/v1/meters/ \
-  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
-  -H "Polar-Version: 2026-10" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "AI tokens",
-    "filter": {
-      "conjunction": "and",
-      "clauses": [{ "property": "name", "operator": "eq", "value": "ai_usage" }]
-    },
-    "aggregation": { "func": "sum", "property": "total_tokens" }
-  }' | jq -r .id)
-```
-</CodeGroup>
 
 Metadata keys are used directly as properties, without a `metadata.` prefix.
 
 Polar backfills a new meter from events you've already sent, so your first event counts.
 
-Keep the meter's `id`. You'll use it in the next step. The CLI and cURL examples save it as `METER_ID`.
+Save the meter's ID as `POLAR_METER_ID` in your application's environment. You'll use it in [step 2](/quickstart/catalog) and to check balances in [step 4](/quickstart/webhooks). In the dashboard, open the **AI tokens** meter and click **Copy meter ID**. The CLI example exports it already.
+
+<Tip>
+  Using [Pricing as Code](/features/pricing-as-code/overview)? Skip this and refer to the meter by its external ID, `ai_tokens`. A Polar ID changes when a new [catalog version](/features/pricing-as-code/versioning) changes the meter, but the external ID stays the same across versions.
+</Tip>
 
 ## Verify it works
 
@@ -170,7 +167,7 @@ Read the meter's usage for `user_123`. It includes the 77 tokens from your event
   </Tab>
   <Tab title="CLI">
     ```bash
-    polar meters quantities $METER_ID --external-customer-id user_123 \
+    polar meters quantities $POLAR_METER_ID --external-customer-id user_123 \
       --start-timestamp 2026-11-01T00:00:00Z --end-timestamp 2026-12-01T00:00:00Z --interval month
     ```
   </Tab>

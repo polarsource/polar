@@ -58,7 +58,6 @@ from polar.models import (
     ProductPriceMeteredTiers,
     ProductPriceMeteredUnit,
     Subscription,
-    SubscriptionBulkUpdate,
     SubscriptionMeter,
     SubscriptionProductPrice,
     SubscriptionUpdate,
@@ -109,30 +108,6 @@ class SubscriptionRepository(
                 SubscriptionUpdate.deleted_at.is_(None),
             ),
         )
-
-    def get_bulk_update_statement(
-        self,
-        organization_id: UUID,
-        product_external_id: str,
-        *,
-        exclude_product_id: UUID,
-        after_id: UUID | None = None,
-    ) -> Select[Subscription]:
-        """Active subscriptions of any version of a product that a bulk update can
-        move: not canceling, and without a pending change."""
-        statement = (
-            self.get_base_statement()
-            .join(Product, Product.id == Subscription.product_id)
-            .where(
-                Product.organization_id == organization_id,
-                Product.external_id == product_external_id,
-                Subscription.product_id != exclude_product_id,
-                *self._get_movable_clauses(),
-            )
-        )
-        if after_id is not None:
-            statement = statement.where(Subscription.id > after_id)
-        return statement
 
     def get_catalog_migration_statement(
         self,
@@ -1199,29 +1174,3 @@ class SubscriptionUpdateRepository(
             .options(*options)
         )
         return await self.get_one_or_none(statement)
-
-
-class SubscriptionBulkUpdateRepository(
-    RepositorySoftDeletionIDMixin[SubscriptionBulkUpdate, UUID],
-    RepositorySoftDeletionMixin[SubscriptionBulkUpdate],
-    RepositoryBase[SubscriptionBulkUpdate],
-):
-    model = SubscriptionBulkUpdate
-
-    def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization]
-    ) -> Select[SubscriptionBulkUpdate]:
-        statement = self.get_base_statement()
-        if is_user(auth_subject):
-            statement = statement.where(
-                SubscriptionBulkUpdate.organization_id.in_(
-                    select_accessible_org_ids(
-                        auth_subject, permission=OrganizationPermission.sales_read
-                    )
-                )
-            )
-        elif is_organization(auth_subject):
-            statement = statement.where(
-                SubscriptionBulkUpdate.organization_id == auth_subject.subject.id
-            )
-        return statement

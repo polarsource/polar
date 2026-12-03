@@ -193,6 +193,7 @@
               "features/discounts",
               {
                 "group": "Pricing as Code",
+                "tag": "Beta",
                 "pages": [
                   "features/pricing-as-code/overview",
                   "features/pricing-as-code/versioning"

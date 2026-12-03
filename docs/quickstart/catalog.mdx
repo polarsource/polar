@@ -39,7 +39,7 @@ A [Meter Credits benefit](/features/usage-based-billing/credits) adds units to a
 
     Uses the `benefits_create` operation of the [Polar MCP server](/integrate/mcp).
   </Tab>
-  <Tab title="Pricing as Code">
+  <Tab title={<>Pricing as Code <Badge color="gray" size="sm">Beta</Badge></>}>
     Add a `benefits` section after `meters` in your billing config. Credits refer to the meter by its external ID:
 
     ```ts polar.config.ts
@@ -89,7 +89,7 @@ Create a monthly product with two prices: a fixed base fee and a metered price o
 
     Uses the `products_create` and `products_update_benefits` operations of the [Polar MCP server](/integrate/mcp).
   </Tab>
-  <Tab title="Pricing as Code">
+  <Tab title={<>Pricing as Code <Badge color="gray" size="sm">Beta</Badge></>}>
     Add the product, then draft and publish. The full billing config now reads:
 
     ```ts polar.config.ts

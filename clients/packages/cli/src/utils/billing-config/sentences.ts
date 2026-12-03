@@ -205,6 +205,29 @@ export const productSentence = (input: unknown) => {
   ]
 }
 
+const licenseKeyFacts = (properties: Record<string, unknown>) => {
+  const expires = record(properties['expires'])
+  const activations = record(properties['activations'])
+  const facts: (readonly [string, string])[] = [['type', 'license key']]
+  if (isSet(properties['prefix'])) {
+    facts.push(['prefix', name(properties['prefix'])])
+  }
+  if (expires !== undefined) {
+    const plural = expires['ttl'] === 1 ? '' : 's'
+    facts.push([
+      'expires',
+      `after ${count(expires['ttl'])} ${name(expires['timeframe'])}${plural}`,
+    ])
+  }
+  if (activations !== undefined) {
+    facts.push(['activations', count(activations['limit'])])
+  }
+  if (isSet(properties['limit_usage'])) {
+    facts.push(['usage limit', count(properties['limit_usage'])])
+  }
+  return facts
+}
+
 export const benefitSentence = (input: unknown) => {
   const benefit = record(input)
   if (benefit === undefined) return undefined
@@ -230,6 +253,9 @@ export const benefitSentence = (input: unknown) => {
       ['channel', name(properties['channel_name_template'])],
       ...visibility,
     ])
+  }
+  if (benefit['type'] === 'license_keys' && properties !== undefined) {
+    return fields([...licenseKeyFacts(properties), ...visibility])
   }
   return fields([
     [

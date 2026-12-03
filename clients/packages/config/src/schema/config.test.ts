@@ -372,6 +372,44 @@ test('custom benefits serialize their note', () => {
   ])
 })
 
+test('license keys serialize their options', () => {
+  const config = defineConfig({
+    meters: () => ({}),
+    benefits: ({ licenseKey }) => ({
+      license: licenseKey('License key')
+        .prefix('ACME')
+        .expires(2, 'years')
+        .activations(3, { customerAdmin: false })
+        .usageLimit(100),
+      plain: licenseKey('Plain key'),
+    }),
+  })
+  expect(config.toJSON().benefits).toEqual([
+    {
+      external_id: 'license',
+      type: 'license_keys',
+      description: 'License key',
+      properties: {
+        prefix: 'ACME',
+        expires: { ttl: 2, timeframe: 'year' },
+        activations: { limit: 3, enable_customer_admin: false },
+        limit_usage: 100,
+      },
+    },
+    {
+      external_id: 'plain',
+      type: 'license_keys',
+      description: 'Plain key',
+      properties: {
+        prefix: null,
+        expires: null,
+        activations: null,
+        limit_usage: null,
+      },
+    },
+  ])
+})
+
 test('meter credits only accept declared meter keys', () => {
   expect(() =>
     defineConfig({

@@ -353,6 +353,28 @@ const cases: [string, PolarConfig][] = [
       .toJSON(),
   ],
   [
+    'license key benefits',
+    api
+      .defineConfig({
+        meters: () => ({}),
+        benefits: ({ licenseKey }) => ({
+          license: licenseKey('License key')
+            .prefix('ACME')
+            .expires(1, 'year')
+            .activations(3)
+            .usageLimit(100),
+          trial: licenseKey('Trial key')
+            .expires(30, 'days')
+            .activations(1, { customerAdmin: false })
+            .private()
+            .metadata({ tier: 2 })
+            .deprecated(),
+          plain: licenseKey(),
+        }),
+      })
+      .toJSON(),
+  ],
+  [
     'deprecated meters, benefits and products',
     api
       .defineConfig({

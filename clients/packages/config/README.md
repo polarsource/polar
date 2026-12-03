@@ -71,7 +71,7 @@ import { defineConfig } from '@polar-sh/config'
 export default defineConfig({
   events: ({ event }) => ({ ... }),
   meters: ({ meter, events }) => ({ ... }),
-  benefits: ({ flag, credits, slackChannel, custom }) => ({ ... }),
+  benefits: ({ flag, credits, slackChannel, custom, licenseKey }) => ({ ... }),
   products: ({ product, free, fixed, seats, units, tier, meter }) => ({ ... }),
   customFields: ({ text, number, date, checkbox, select }) => ({ ... }),
   settings: { ... },
@@ -200,7 +200,7 @@ meter('Input tokens')
 Benefits are what customers get when they buy a product, like access to a feature, usage credits or a shared Slack channel. Products grant them with `.grants()`.
 
 ```ts
-benefits: ({ flag, credits, slackChannel, custom }) => ({
+benefits: ({ flag, credits, slackChannel, custom, licenseKey }) => ({
   api_access: flag('API access'),
   included_calls: credits('1,000 calls').meter('api_calls').units(1000).rollover(),
   support_channel: slackChannel('Support channel')
@@ -209,17 +209,21 @@ benefits: ({ flag, credits, slackChannel, custom }) => ({
     .welcome('Welcome!')
     .invite('U012ABCDEF'),
   priority_support: custom('Priority support').note('Email support@acme.com'),
+  license: licenseKey('License key').prefix('ACME').activations(3),
 }),
 ```
 
-| Benefit       | Syntax                                                                                                                                                                                                                                                                                                                 |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Feature flag  | `flag(name?)` gives access to a feature that your app checks for.                                                                                                                                                                                                                                                      |
-| Meter credits | `credits(name?).meter(meterKey).units(n)` gives `n` credits on a meter each cycle (or once, for a one-time product), which are used up before any usage is charged. Add `.rollover()` to carry unused credits over to the next cycle instead of expiring them.                                                         |
-| Slack channel | `slackChannel(name?).integration(id).channel(template)` creates a Slack Connect channel shared with each customer. Channels are private and are archived when the benefit is revoked, unless you chain `.publicChannel()` or `.keepOnRevoke()`. You can also chain `.welcome(message)` and `.invite(...slackUserIds)`. |
-| Custom        | `custom(name?)` covers anything else, like priority support. Add `.note(text)` to show customers who have the benefit a note, like how to reach you.                                                                                                                                                                   |
+| Benefit       | Syntax                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature flag  | `flag(name?)` gives access to a feature that your app checks for.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Meter credits | `credits(name?).meter(meterKey).units(n)` gives `n` credits on a meter each cycle (or once, for a one-time product), which are used up before any usage is charged. Add `.rollover()` to carry unused credits over to the next cycle instead of expiring them.                                                                                                                                                                                                                              |
+| Slack channel | `slackChannel(name?).integration(id).channel(template)` creates a Slack Connect channel shared with each customer. Channels are private and are archived when the benefit is revoked, unless you chain `.publicChannel()` or `.keepOnRevoke()`. You can also chain `.welcome(message)` and `.invite(...slackUserIds)`.                                                                                                                                                                      |
+| Custom        | `custom(name?)` covers anything else, like priority support. Add `.note(text)` to show customers who have the benefit a note, like how to reach you.                                                                                                                                                                                                                                                                                                                                        |
+| License key   | `licenseKey(name?)` issues a license key to each customer, which your app validates. Chain `.prefix(text)` to start keys with a prefix, `.activations(n)` to limit how many devices can activate a key, `.usageLimit(n)` to limit how many times it can be used, and `.expires(count, timeframe)` to expire keys from one-time purchases, like `.expires(1, 'year')`. Customers can deactivate devices in the customer portal, unless you pass `.activations(n, { customerAdmin: false })`. |
 
 Every benefit supports `.metadata()` and `.deprecated()`, and every benefit except Slack channels supports `.private()` and `.public()`.
+
+A Slack channel or license key benefit can't be changed from the config yet. You can add one, deprecate it or remove it.
 
 ### Products
 

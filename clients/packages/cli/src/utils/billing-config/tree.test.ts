@@ -363,6 +363,40 @@ describe('formatTree', () => {
     )
   })
 
+  test('shows the options of a created license key benefit', () => {
+    const output = stripAnsi(
+      formatTree(
+        {
+          ...input,
+          benefits: [
+            {
+              external_id: 'license',
+              description: 'License key',
+              type: 'license_keys',
+              properties: {
+                prefix: 'ACME',
+                expires: { ttl: 1, timeframe: 'year' },
+                activations: { limit: 3, enable_customer_admin: true },
+                limit_usage: null,
+              },
+            },
+          ],
+        },
+        [entry('benefits', 'license', 'created', [])],
+      ),
+    )
+    expect(output).toBe(
+      [
+        '  benefits',
+        '  + license',
+        '      type         license key',
+        '      prefix       ACME',
+        '      expires      after 1 year',
+        '      activations  3',
+      ].join('\n'),
+    )
+  })
+
   test('lists the meters a created product charges for as nodes', () => {
     const metered = (price_currency: string, unit_amount: string) => ({
       amount_type: 'metered_unit',

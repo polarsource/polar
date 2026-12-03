@@ -16,6 +16,15 @@ const benefitFields = {
   deprecated: Schema.optionalKey(Schema.Literal(true)),
 }
 
+const PositiveInt32 = Schema.Int.check(
+  Schema.isGreaterThan(0),
+  Schema.isLessThanOrEqualTo(2147483647),
+)
+
+const LicenseKeyTimeframe = Schema.Literals(['year', 'month', 'day'])
+
+type LicenseKeyTimeframe = typeof LicenseKeyTimeframe.Type
+
 export const BenefitConfig = Schema.Union([
   Schema.Struct({
     ...benefitFields,
@@ -26,10 +35,7 @@ export const BenefitConfig = Schema.Union([
     type: Schema.Literal('meter_credit'),
     properties: Schema.Struct({
       meter: Schema.String.check(Schema.isMinLength(1)),
-      units: Schema.Int.check(
-        Schema.isGreaterThan(0),
-        Schema.isLessThanOrEqualTo(2147483647),
-      ),
+      units: PositiveInt32,
       rollover: Schema.Boolean,
     }),
   }),
@@ -58,9 +64,46 @@ export const BenefitConfig = Schema.Union([
       note: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),
   }),
+  Schema.Struct({
+    ...benefitFields,
+    type: Schema.Literal('license_keys'),
+    properties: Schema.Struct({
+      prefix: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      expires: Schema.optionalKey(
+        Schema.NullOr(
+          Schema.Struct({
+            ttl: PositiveInt32,
+            timeframe: LicenseKeyTimeframe,
+          }),
+        ),
+      ),
+      activations: Schema.optionalKey(
+        Schema.NullOr(
+          Schema.Struct({
+            limit: PositiveInt32,
+            enable_customer_admin: Schema.Boolean,
+          }),
+        ),
+      ),
+      limit_usage: Schema.optionalKey(Schema.NullOr(PositiveInt32)),
+    }),
+  }),
 ])
 
 export type BenefitConfig = typeof BenefitConfig.Type
+
+type LicenseKeyProperties = {
+  readonly prefix: string | null
+  readonly expires: {
+    readonly ttl: number
+    readonly timeframe: LicenseKeyTimeframe
+  } | null
+  readonly activations: {
+    readonly limit: number
+    readonly enable_customer_admin: boolean
+  } | null
+  readonly limit_usage: number | null
+}
 
 type SlackChannelProperties = Extract<
   BenefitConfig,
@@ -96,6 +139,13 @@ export type BenefitDefinition<Meter extends string = string> =
       readonly name: string | undefined
       readonly type: 'custom'
       readonly properties: { readonly note: string | null }
+    } & HasMetadata &
+      HasVisibility &
+      HasDeprecation)
+  | ({
+      readonly name: string | undefined
+      readonly type: 'license_keys'
+      readonly properties: LicenseKeyProperties
     } & HasMetadata &
       HasVisibility &
       HasDeprecation)
@@ -230,6 +280,76 @@ class CustomDefinition extends withDeprecation(
 export const custom = (name?: string): CustomDefinition =>
   new CustomDefinition(name)
 
+class LicenseKeyDefinition extends withDeprecation(
+  withMetadata(withVisibility(Builder)),
+) {
+  readonly type = 'license_keys'
+  readonly properties: LicenseKeyProperties = {
+    prefix: null,
+    expires: null,
+    activations: null,
+    limit_usage: null,
+  }
+
+  constructor(readonly name: string | undefined) {
+    super()
+  }
+
+  private withProperties(patch: Partial<LicenseKeyProperties>): this {
+    return this.with({ properties: { ...this.properties, ...patch } })
+  }
+
+  /** Starts every key with this prefix, like `ACME` for `ACME-1234…`. */
+  prefix(prefix: string): this {
+    return this.withProperties({ prefix })
+  }
+
+  /**
+   * Expires keys this long after they are issued, like `.expires(1, 'year')`.
+   * Only applies to one-time purchases: a subscription's key lasts as long as
+   * the subscription.
+   */
+  expires(
+    count: number,
+    timeframe: LicenseKeyTimeframe | `${LicenseKeyTimeframe}s`,
+  ): this {
+    return this.withProperties({
+      expires: {
+        ttl: count,
+        timeframe: (timeframe.endsWith('s')
+          ? timeframe.slice(0, -1)
+          : timeframe) as LicenseKeyTimeframe,
+      },
+    })
+  }
+
+  /**
+   * Limits how many devices or instances can activate a key. Customers can
+   * deactivate them from the customer portal, unless you pass
+   * `{ customerAdmin: false }`.
+   */
+  activations(
+    limit: number,
+    options: { readonly customerAdmin?: boolean } = {},
+  ): this {
+    return this.withProperties({
+      activations: {
+        limit,
+        enable_customer_admin: options.customerAdmin ?? true,
+      },
+    })
+  }
+
+  /** Limits how many times a key can be used, counted when your app validates it with a usage increment. */
+  usageLimit(limit: number): this {
+    return this.withProperties({ limit_usage: limit })
+  }
+}
+
+/** A license key issued to each customer, which your app validates. The name defaults to its key in `benefits`. */
+export const licenseKey = (name?: string): LicenseKeyDefinition =>
+  new LicenseKeyDefinition(name)
+
 export type BenefitHelpers<Meter extends string> = {
   /** A feature your app checks a customer has. The name defaults to its key in `benefits`. */
   readonly flag: typeof flag
@@ -244,4 +364,6 @@ export type BenefitHelpers<Meter extends string> = {
   readonly slackChannel: typeof slackChannel
   /** Anything that doesn't fit the other benefits, like priority support. The name defaults to its key in `benefits`. */
   readonly custom: typeof custom
+  /** A license key issued to each customer, which your app validates. The name defaults to its key in `benefits`. */
+  readonly licenseKey: typeof licenseKey
 }

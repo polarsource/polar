@@ -42,6 +42,7 @@ from polar.declarative_config.guard import (
 from polar.event.repository import EventRepository
 from polar.event.tinybird_repository import TinybirdEventRepository
 from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
+from polar.kit.concurrency import create_task_group
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause, get_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -193,11 +194,22 @@ class MeterService:
         org_ids = await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.products_read
         )
-        last_events = await repository.get_last_events(id, org_ids)
-        return [
-            MeterActivity(meter_id=meter_id, last_event_id=event_id, last_event_at=at)
-            for meter_id, (event_id, at) in last_events.items()
-        ]
+        meters = await repository.get_all_readable_by_ids(id, org_ids)
+        tinybird_repository = TinybirdEventRepository()
+        async with create_task_group() as tg:
+            last_events = [
+                (meter, tg.create_task(tinybird_repository.get_meter_last_event(meter)))
+                for meter in meters
+            ]
+        activity: builtins.list[MeterActivity] = []
+        for meter, task in last_events:
+            event_id, at = task.return_value or (None, None)
+            activity.append(
+                MeterActivity(
+                    meter_id=meter.id, last_event_id=event_id, last_event_at=at
+                )
+            )
+        return activity
 
     async def get_external(
         self,

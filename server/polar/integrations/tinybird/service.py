@@ -30,7 +30,7 @@ from sqlalchemy import (
     select,
     true,
 )
-from sqlalchemy.sql import Select
+from sqlalchemy.sql import Select, visitors
 from sqlalchemy.sql.util import ClauseAdapter
 
 from polar.event.repository import EventRepository
@@ -133,6 +133,13 @@ events_table = Table(
     Column("llm_output_tokens", Float),
     Column("user_metadata", String),
     Column("ancestors", String),
+)
+
+events_by_ingested_at_table = Table(
+    "events_by_ingested_at",
+    metadata,
+    *(Column(column.name, column.type) for column in events_table.columns),
+    Column("ingested_at", DateTime),
 )
 
 event_types_by_customer_id_table = Table(
@@ -551,6 +558,19 @@ def _adapt_filter_to_alias(clause: Any, alias: Any) -> Any:
     return ClauseAdapter(alias).traverse(clause)
 
 
+def _adapt_filter_to_table(
+    clause: ColumnElement[bool], table: Table
+) -> ColumnElement[bool]:
+    def replace(
+        element: visitors.ExternallyTraversible, **kw: Any
+    ) -> visitors.ExternallyTraversible | None:
+        if isinstance(element, Column) and element.table is events_table:
+            return table.c[element.name]
+        return None
+
+    return visitors.replacement_traverse(clause, {}, replace)
+
+
 class TinybirdEventsQuery:
     """
     Query builder for the raw events table.
@@ -905,6 +925,25 @@ class TinybirdEventsQuery:
         event_ids = [str(row["id"]) for row in id_rows]
 
         return event_ids, total
+
+    async def get_last_event(self) -> tuple[UUID, datetime] | None:
+        table = events_by_ingested_at_table
+        statement = (
+            sqlalchemy.select(table.c.id, table.c.ingested_at)
+            .where(
+                *(
+                    _adapt_filter_to_table(clause, table)
+                    for clause in (self._get_organization_filter(), *self._filters)
+                )
+            )
+            .order_by(table.c.ingested_at.desc(), table.c.id.desc())
+            .limit(1)
+        )
+        sql, params = _compile(statement)
+        rows = await client.query(sql, parameters=params, db_statement=sql)
+        if not rows:
+            return None
+        return _parse_uuid(rows[0]["id"]), _parse_datetime(rows[0]["ingested_at"])
 
     async def get_distinct_customer_ids(self) -> tuple[list[str], list[str]]:
         base_filter = self._get_organization_filter()

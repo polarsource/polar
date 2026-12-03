@@ -237,6 +237,12 @@ class TinybirdEventRepository:
         )
         return count > 0
 
+    async def get_meter_last_event(self, meter: Meter) -> tuple[UUID, datetime] | None:
+        tinybird_query = TinybirdEventsQuery((meter.organization_id,))
+        tinybird_query.filter_by_filter(meter.filter)
+        tinybird_query.filter_by_aggregation(meter.aggregation)
+        return await tinybird_query.get_last_event()
+
     async def get_meter_customer_ids(
         self, meter: Meter
     ) -> tuple[list[UUID], list[str]]:

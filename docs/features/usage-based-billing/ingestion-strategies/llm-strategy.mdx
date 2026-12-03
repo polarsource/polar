@@ -5,7 +5,7 @@ description: "Send token usage for every LLM call from TypeScript or Python, rec
 
 To track LLM usage, send one event per model call with its token counts, and create a meter that sums them. Bill for the meter, or use it only to see what each customer consumes and costs you. This page shows both, plus how to record what each call cost you.
 
-The examples use the sandbox and API version `2027-01`, with the sample customer `user_123` and the event name `ai_usage`. See [Usage](/concepts/usage) for how events and meters work.
+The examples use the sandbox and API version `2026-10`, with the sample customer `user_123` and the event name `ai_usage`. See [Usage](/concepts/usage) for how events and meters work.
 
 ## TypeScript
 
@@ -23,7 +23,7 @@ Requires Node.js 24 or later and `@polar-sh/sdk` 1.4.0 or later. Strategies for 
 Every example imports one shared Polar client. It queues events and sends them to Polar in batches:
 
 ```typescript polar.ts
-import { createPolar } from "@polar-sh/sdk/2027-01";
+import { createPolar } from "@polar-sh/sdk/2026-10";
 
 export const polar = createPolar({
   accessToken: process.env.POLAR_ACCESS_TOKEN!,
@@ -301,7 +301,7 @@ from pydantic_ai import Agent
 
 from my_app.auth import User
 from polar.integrations.fastapi import PolarDependency, PolarMiddleware
-from polar.v2027_01 import PolarAsync
+from polar.v2026_10 import PolarAsync
 
 app = FastAPI()
 app.add_middleware(

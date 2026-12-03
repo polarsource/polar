@@ -14,7 +14,7 @@ An **ingestion strategy** wraps a client you already use, like an LLM client, an
 
 For Python, or for events no strategy covers, send events with the SDK. See [Send events](/features/usage-based-billing/event-ingestion).
 
-The examples on this page use the sandbox and API version `2027-01`.
+The examples on this page use the sandbox and API version `2026-10`.
 
 <Note>
   Strategies run in your application code. There's no dashboard, CLI or MCP equivalent.
@@ -33,7 +33,7 @@ The package requires Node.js 24 or later and `@polar-sh/sdk` 1.4.0 or later.
 Create one Polar client and share it across your app. It queues events and sends them to Polar in batches, so a busy route doesn't make one request per event.
 
 ```typescript polar.ts
-import { createPolar } from "@polar-sh/sdk/2027-01";
+import { createPolar } from "@polar-sh/sdk/2026-10";
 
 export const polar = createPolar({
   accessToken: process.env.POLAR_ACCESS_TOKEN!,
@@ -266,6 +266,10 @@ const s3Ingestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, ser
 ```
 
 `accessToken` defaults to the `POLAR_ACCESS_TOKEN` environment variable. To switch to batching, create the client and pass `polar` instead. The rest of your code stays the same.
+
+<Note>
+  With an access token, the package sends events on API version `2027-01`, whatever version the rest of your app uses. That version only accepts a credential scoped to one organization, like an [organization access token](/integrate/oat). A credential for several organizations gets a `403`. Passing the client avoids this, because events then go out on your client's version.
+</Note>
 
 <Visibility for="agents">
   Create one `createPolar` client per app and pass it to `Ingestion()`. Flush it with `after(() => polar.flush())` in Next.js route handlers, or `await polar.flush()` before a serverless function returns. Use the app's user ID as `externalCustomerId`, never a placeholder. Use the sandbox until the user says otherwise.

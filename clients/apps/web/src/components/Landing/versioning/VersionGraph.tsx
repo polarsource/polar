@@ -269,7 +269,7 @@ const Graph = ({
  */
 export const VersionGraph = () => (
   <>
-    <Graph layout={WIDE} className="hidden md:block" />
-    <Graph layout={NARROW} className="md:hidden" />
+    <Graph layout={WIDE} className="hidden lg:block" />
+    <Graph layout={NARROW} className="lg:hidden" />
   </>
 )

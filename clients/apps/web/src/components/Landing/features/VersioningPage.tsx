@@ -52,11 +52,9 @@ export const VersioningPage = () => (
           </Box>
           <Box alignItems="center" columnGap="m">
             <GetStartedButton size="lg" text="Get Started" />
-            <a href={DOCS}>
-              <Button size="lg" variant="secondary">
-                Documentation
-              </Button>
-            </a>
+            <Button asChild size="lg" variant="secondary">
+              <a href={DOCS}>Documentation</a>
+            </Button>
           </Box>
         </Box>
         <Box

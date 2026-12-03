@@ -1,6 +1,10 @@
-export type MeterInput =
-  | { customer_id: string; external_customer_id?: never }
-  | { external_customer_id: string; customer_id?: never };
+export type MeterInput<CustomerId = string, ExternalCustomerId = string> =
+  | { customer_id: CustomerId; external_customer_id?: never }
+  | { external_customer_id: ExternalCustomerId; customer_id?: never };
+
+export type MeterIdentifier<MeterId = string, ExternalMeterId = string> =
+  | { meter_id: MeterId; external_meter_id?: never }
+  | { external_meter_id: ExternalMeterId; meter_id?: never };
 
 /**
  * Customer-wide usage and credits for a meter.

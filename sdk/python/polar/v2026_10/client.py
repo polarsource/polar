@@ -108,9 +108,9 @@ class Actor(ActorBase):
         """Track an event with this actor's identifiers attached."""
         await self._track(**event)
 
-    async def meter(self, meter_id: str) -> CustomerMeter | None:
+    async def meter(self, *, meter_id: str) -> CustomerMeter | None:
         """Read this customer's meter by Polar ID."""
-        return await self._meter(meter_id)
+        return await self._meter(meter_id=meter_id)
 
 
 class PolarAsync(PolarAsyncBase):
@@ -193,24 +193,24 @@ class PolarAsync(PolarAsyncBase):
 
     @typing.overload
     async def meter(
-        self, meter_id: str, *, customer_id: str
+        self, *, meter_id: str, customer_id: str
     ) -> CustomerMeter | None: ...
 
     @typing.overload
     async def meter(
-        self, meter_id: str, *, external_customer_id: str
+        self, *, meter_id: str, external_customer_id: str
     ) -> CustomerMeter | None: ...
 
     async def meter(
         self,
-        meter_id: str,
         *,
+        meter_id: str,
         customer_id: str | None = None,
         external_customer_id: str | None = None,
     ) -> CustomerMeter | None:
         """Read usage, credits, and balance for a customer's meter."""
         return await self._meter(
-            meter_id,
+            meter_id=meter_id,
             customer_id=customer_id,
             external_customer_id=external_customer_id,
         )

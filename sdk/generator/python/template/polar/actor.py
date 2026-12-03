@@ -57,9 +57,9 @@ class Actor:
         """Track an event with this actor's identifiers attached."""
         await self._track(**event)
 
-    async def meter(self, meter_id: str) -> CustomerMeter | None:
+    async def meter(self, *, meter_id: str) -> CustomerMeter | None:
         """Read this customer's meter by Polar ID."""
-        return await self._meter(meter_id)
+        return await self._meter(meter_id=meter_id)
 
     async def _track(self, **event: typing.Any) -> None:
         if self.customer_id is not None:
@@ -75,10 +75,10 @@ class Actor:
             )
 
     async def _meter(
-        self, meter_id: str | None, *, external_meter_id: str | None = None
+        self, *, meter_id: str | None, external_meter_id: str | None = None
     ) -> CustomerMeter | None:
         return await self.polar._meter(
-            meter_id,
+            meter_id=meter_id,
             external_meter_id=external_meter_id,
             customer_id=self.customer_id,
             external_customer_id=self.external_customer_id,

@@ -606,7 +606,7 @@ async def test_meter_api_fallback(
         monkeypatch.setattr(polar._client, "send_request", send)
         if external:
             actor = polar.actor(external_customer_id="external")
-            result = await actor.meter("meter")
+            result = await actor.meter(meter_id="meter")
         else:
             result = await polar.meter(meter_id="meter", customer_id="customer")
     if missing:
@@ -791,7 +791,7 @@ async def test_metering_wires_hooks_and_reduces_the_enqueued_event(
         ]
         caller_ack.assert_awaited_once_with([event])
         caller_rejected.assert_awaited_once_with([event], "permanent_error")
-        assert await actor.meter("meter") == consumed
+        assert await actor.meter(meter_id="meter") == consumed
     if hook_fails:
         assert "Event acknowledgement hook failed (RuntimeError)" in caplog.messages
         assert "Event rejection hook failed (RuntimeError)" in caplog.messages
@@ -848,7 +848,7 @@ async def test_meter_uses_api_when_outpost_cannot_answer(
     async with PolarAsync("token", event_queue=None, outpost={"redis": "redis://localhost"}) as polar:
         send = AsyncMock(return_value=httpx2.Response(200, json={"items": []}))
         monkeypatch.setattr(polar._client, "send_request", send)
-        assert await polar.actor(external_customer_id="alice").meter("meter") is None
+        assert await polar.actor(external_customer_id="alice").meter(meter_id="meter") is None
         with pytest.raises(RuntimeError, match="Configure an event_queue"):
             await polar.actor(external_customer_id="alice").track(name="usage")
         outpost.track.assert_not_awaited()

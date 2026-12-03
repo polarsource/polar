@@ -1,5 +1,5 @@
 import type { Actor as MeteringActor, ActorInput as MeteringActorInput } from "../metering/actor";
-import type { CustomerMeter } from "../metering/meter";
+import type { CustomerMeter, MeterIdentifier, MeterInput } from "../metering/meter";
 import type { EventCreateCustomer, EventCreateExternalCustomer, EventsIngest } from "./models";
 import type { CustomerMeters } from "./services/customer_meters";
 
@@ -59,22 +59,20 @@ export type ActorInput = MeteringActorInput<EventCreateCustomer, EventCreateExte
 type TrackEvent = EventsIngest["events"][number] & ActorInput;
 type ActorEvent = Omit<TrackEvent, keyof ActorInput> & { [Key in keyof ActorInput]?: never };
 type MeterQuery = NonNullable<Parameters<CustomerMeters["list"]>[0]>;
-type MeterIdentifier = Extract<MeterQuery["meter_id"], string>;
-type MeterInput =
-  | { customer_id: Extract<MeterQuery["customer_id"], string>; external_customer_id?: never }
-  | {
-      external_customer_id: Extract<MeterQuery["external_customer_id"], string>;
-      customer_id?: never;
-    };
+type MeterSelector = MeterIdentifier<Extract<MeterQuery["meter_id"], string>, never>;
+type MeterCustomer = MeterInput<
+  Extract<MeterQuery["customer_id"], string>,
+  Extract<MeterQuery["external_customer_id"], string>
+>;
 
-export type Actor = MeteringActor<ActorEvent, MeterIdentifier>;
+export type Actor = MeteringActor<ActorEvent, MeterSelector>;
 
 export function createPolar(options: PolarOptions) {
   const client = createPolarCore(options);
   const events = new PolarEventClient(client, options);
   const actor: (input: ActorInput) => Actor = events.actor.bind(events);
   const track: (event: TrackEvent) => Promise<void> = events.track.bind(events);
-  const meter: (meterId: MeterIdentifier, input: MeterInput) => Promise<CustomerMeter | null> =
+  const meter: (input: MeterSelector & MeterCustomer) => Promise<CustomerMeter | null> =
     events.meter.bind(events);
 
   const services = {

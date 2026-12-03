@@ -120,7 +120,7 @@ const polar = createPolar({ accessToken: "polar_oat_xxx" });
 async function recordUsage() {
     const actor = polar.actor({ external_customer_id: "customer_123" });
     await actor.track({ name: "api_request", metadata: { tokens: 42 } });
-    const usage = await actor.meter("meter_uuid");
+    const usage = await actor.meter({ meter_id: "meter_uuid" });
 }
 ```
 
@@ -204,13 +204,17 @@ termination still requires external durable storage and replay for strict no-los
 Read a customer's meter directly or through an actor:
 
 ```typescript
-const meter = await polar.meter("meter_uuid", {
+const meter = await polar.meter({
+    meter_id: "meter_uuid",
     external_customer_id: "customer_123",
 });
 const actor = polar.actor({ external_customer_id: "customer_123" });
-const actorMeter = await actor.meter("meter_uuid");
+const actorMeter = await actor.meter({ meter_id: "meter_uuid" });
 if (meter !== null) console.log(meter.consumed_units, meter.credited_units, meter.balance);
 ```
+
+Starting with API version `2027-01`, use `external_meter_id` in the same object
+to look up a meter by its external ID.
 
 ### Local reduction with Outpost
 

@@ -1,4 +1,4 @@
-import type { CustomerMeter, MeterInput } from "./meter";
+import type { CustomerMeter, MeterIdentifier, MeterInput } from "./meter";
 import type { EventQueue, EventQueueHooks, EventQueueStartOptions } from "./queue/index";
 import type { RedisEventQueue } from "./queue/redis";
 
@@ -26,8 +26,6 @@ interface OutpostBackend {
   onRejected(events: EventInput[], reason: DropReason): Promise<void>;
   redisForUrl(url: string | undefined): object | undefined;
 }
-
-type MeterIdentifier = string | { external_meter_id: string; meter_id?: never };
 
 // What Outpost or its queue throws while Redis or Polar is out of reach, startup included: a read
 // goes to Polar's API instead, and a warmup does nothing.
@@ -121,34 +119,32 @@ export class PolarEventClient {
     return {
       warmup: () => this.warmup(customer),
       track: (event) => this.track({ ...event, ...identity }),
-      meter: (meterId) => this.meter(meterId, customer),
+      meter: (meter) => this.meter({ ...meter, ...customer }),
     };
   }
 
   /**
    * Read a meter value.
    *
-   * If enabled, the local value from Outpost will be read. Otherwise, it'll
-   * fall back to the Polar API.
+   * Polar meter IDs use Outpost when available. External IDs use the Polar API.
    *
-   * @param meterId Polar meter ID, or an external ID on supported API versions.
-   * @param input Exactly one customer identifier.
+   * @param input One meter identifier and one customer identifier.
    * @returns Consumption, credits, and balance, or null if no meter is found.
    * @throws TypeError if a customer or meter identifier is invalid.
    */
-  async meter(meterId: MeterIdentifier, input: MeterInput): Promise<CustomerMeter | null> {
+  async meter(input: MeterIdentifier & MeterInput): Promise<CustomerMeter | null> {
     validateActor(input);
+    const { meter_id: meterId, external_meter_id: externalMeterId } = input;
     if (
-      typeof meterId !== "string" &&
-      (!this.supportsExternalMeterId ||
-        typeof meterId?.external_meter_id !== "string" ||
-        meterId.meter_id != null)
+      meterId == null
+        ? !this.supportsExternalMeterId || typeof externalMeterId !== "string"
+        : typeof meterId !== "string" || externalMeterId != null
     ) {
       throw new TypeError("Invalid meter identifier");
     }
     this.begin();
     try {
-      if (typeof meterId === "string") {
+      if (meterId != null) {
         try {
           const outpost = await this.startOutpostForRead();
           if (outpost) return await outpost.meter({ ...input, meter_id: meterId });
@@ -161,8 +157,8 @@ export class PolarEventClient {
         "/v1/customer-meters/",
         {},
         {
-          meter_id: typeof meterId === "string" ? meterId : undefined,
-          external_meter_id: typeof meterId === "string" ? undefined : meterId.external_meter_id,
+          meter_id: meterId,
+          external_meter_id: externalMeterId,
           customer_id: input.customer_id,
           external_customer_id: input.external_customer_id,
           limit: 1,

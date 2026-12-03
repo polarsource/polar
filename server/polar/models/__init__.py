@@ -17,6 +17,7 @@ from .catalog import Catalog
 from .catalog_benefit import CatalogBenefit
 from .catalog_custom_field import CatalogCustomField
 from .catalog_meter import CatalogMeter
+from .catalog_migration import CatalogMigration
 from .catalog_product import CatalogProduct
 from .checkout import Checkout
 from .checkout_link import CheckoutLink
@@ -169,6 +170,7 @@ __all__ = [
     "CatalogBenefit",
     "CatalogCustomField",
     "CatalogMeter",
+    "CatalogMigration",
     "CatalogProduct",
     "Checkout",
     "CheckoutLink",

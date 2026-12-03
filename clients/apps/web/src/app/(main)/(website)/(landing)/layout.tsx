@@ -24,7 +24,7 @@ const jsonLd = {
         '@type': 'ContactPoint',
         contactType: 'customer support',
         email: 'support@polar.sh',
-        url: 'https://polar.sh/docs/support',
+        url: 'https://polar.sh/contact',
       },
       address: {
         '@type': 'PostalAddress',

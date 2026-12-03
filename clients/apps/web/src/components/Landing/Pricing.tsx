@@ -68,7 +68,7 @@ export const Pricing = () => (
         actions={
           <>
             <GetStartedButton size="default" />
-            <Link href="mailto:support@polar.sh">
+            <Link href="/contact?for=sales">
               <Button variant="secondary">Contact Sales</Button>
             </Link>
           </>

@@ -514,6 +514,28 @@ def reset_proration_not_enabled(
     ]
 
 
+def multiple_subscriptions_not_supported(
+    current: Mapping[str, Any], settings: ConfigSettings | None
+) -> list[ConfigIssue]:
+    field = "subscriptions.allow_multiple_subscriptions"
+    allowed = (
+        current[SETTINGS_FIELDS[field]]
+        if settings is None
+        else _setting(settings, field)
+    )
+    if not allowed:
+        return []
+    return [
+        ConfigIssue(
+            severity=ConfigIssueSeverity.error,
+            type=ConfigIssueType.not_supported,
+            loc=_settings_loc(field),
+            msg="Config as code doesn't support multiple subscriptions per customer.",
+            input=True,
+        )
+    ]
+
+
 def _changed_interval(
     change: ProductChange,
     product: Product,
@@ -1392,6 +1414,9 @@ async def check(
     )
     settings = diff_settings(current_settings, config.settings)
     issues.extend(reset_proration_not_enabled(organization, settings))
+    issues.extend(
+        multiple_subscriptions_not_supported(current_settings, config.settings)
+    )
     new_currency = (
         None if settings is None else settings.update_dict.get("payments.currency")
     )

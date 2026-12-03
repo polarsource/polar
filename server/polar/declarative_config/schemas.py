@@ -522,6 +522,7 @@ class ConfigSettingsSubscriptions(Schema):
         default=False,
         description=(
             "Whether a customer can have several active subscriptions at once. "
+            "Config as code doesn't support it yet, so it must be `false`. "
             "Defaults to `false`."
         ),
     )

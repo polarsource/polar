@@ -52,6 +52,7 @@ from polar.declarative_config.service import (
     ConfigCatalogPublished,
     ConfigInvalid,
     ConfigMeterConflict,
+    ConfigMultipleSubscriptionsNotSupported,
     ConfigProductConflict,
     ConfigTooManyResources,
     ConfigUnsupportedResources,
@@ -559,6 +560,26 @@ class TestInit:
         ).get_all_by_external_ids(organization.id, ["pro"])
         assert product.id != archived.id
         assert (product.name, product.is_archived) == ("Pro", False)
+
+    async def test_refuses_multiple_subscriptions(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(ConfigMultipleSubscriptionsNotSupported):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+
+        assert not organization.is_config_as_code_enabled
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_allows_unsupported_resources_when_already_enabled(
@@ -2944,6 +2965,50 @@ class TestPlan:
         assert plan.settings is not None
         assert plan.settings.action == ConfigAction.unchanged
         assert plan.settings.diff == []
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_settings_multiple_subscriptions_not_supported(
+        self, session: AsyncSession, auth_subject: AuthSubject[Organization]
+    ) -> None:
+        plan = await declarative_config_service.plan(
+            session,
+            auth_subject,
+            Config.model_validate(
+                {"settings": {"subscriptions": {"allow_multiple_subscriptions": True}}}
+            ),
+        )
+
+        [issue] = plan.issues
+        assert issue.severity == ConfigIssueSeverity.error
+        assert issue.type == ConfigIssueType.not_supported
+        assert issue.loc == [
+            "body",
+            "settings",
+            "subscriptions",
+            "allow_multiple_subscriptions",
+        ]
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_settings_omitted_with_multiple_subscriptions_enabled(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+
+        plan = await declarative_config_service.plan(
+            session, auth_subject, Config.model_validate({"meters": []})
+        )
+
+        [issue] = plan.issues
+        assert issue.severity == ConfigIssueSeverity.error
+        assert issue.type == ConfigIssueType.not_supported
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_settings_reset_proration_not_enabled(
@@ -5912,7 +5977,7 @@ ROUND_TRIP_CONFIG: dict[str, Any] = {
     "settings": {
         "payments": {"currency": "usd", "tax": "inclusive"},
         "subscriptions": {
-            "allow_multiple_subscriptions": True,
+            "allow_multiple_subscriptions": False,
             "proration_behavior": "next_period",
             "benefit_revocation_grace_period": 2,
             "trial_ended_reactivation_period": 7,

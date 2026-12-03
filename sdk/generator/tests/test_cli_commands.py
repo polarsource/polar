@@ -664,6 +664,27 @@ def test_organization_flag_defaults_to_the_active_organization(
     )
 
 
+@pytest.mark.parametrize("every_variant", [True, False])
+def test_organization_is_destructured_from_union_bodies(
+    create_spec: dict, tmp_path: pathlib.Path, every_variant: bool
+) -> None:
+    if not every_variant:
+        del create_spec["components"]["schemas"]["WidgetCreateOneTime"]["properties"][
+            "organization_id"
+        ]
+    _emit(create_spec, tmp_path)
+    source = (tmp_path / "src/widgets/create.ts").read_text()
+    merge_type = (
+        "Body" if every_variant else "Body & { organization_id?: string | null }"
+    )
+    assert (
+        "const { organization_id: organizationId, ...body } = "
+        f"mergeInput<{merge_type}>("
+    ) in source
+    assert "      organizationId,\n" in source
+    assert "invoke: (client) => client.widgets.create(body)," in source
+
+
 def test_optional_and_required_strings_merge_into_a_string_flag(
     create_spec: dict, tmp_path: pathlib.Path
 ) -> None:

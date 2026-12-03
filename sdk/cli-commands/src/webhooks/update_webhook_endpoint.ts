@@ -34,7 +34,7 @@ export const command = Command.make(
       name: nullableStringFlag('name').pipe(
         Flag.optional,
         Flag.withDescription(
-          'An optional name for the webhook endpoint to help organize and identify it.',
+          'An optional name for the webhook endpoint. Set to `null` to clear it.',
         ),
       ),
       api_version: Flag.Literals('api-version', ['2026-04', '2026-10']).pipe(
@@ -78,6 +78,8 @@ export const command = Command.make(
         'subscription.migrated',
         'refund.created',
         'refund.updated',
+        'dispute.created',
+        'dispute.updated',
         'product.created',
         'product.updated',
         'discount.created',

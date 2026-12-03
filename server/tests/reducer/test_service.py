@@ -603,8 +603,16 @@ class TestRollup:
         )
 
         outpost_mock = mocker.patch("polar.reducer.service.enqueue_outpost_event")
+        mocker.patch("polar.reducer.redis_store.UNIQUE_BUCKET_MAX_HOT_HASHES", 2)
+        log_warning = mocker.patch("polar.reducer.service.log.warning")
         await reducer_service.sync_bucket(
             session, reducer.id, BUCKET_START, customer.id, None
+        )
+        log_warning.assert_called_once_with(
+            "High-cardinality unique reducer bucket",
+            organization_id=str(organization.id),
+            reducer_id=str(reducer.id),
+            unique_hash_count=2,
         )
         outpost_mock.assert_called_once_with(
             organization.id,

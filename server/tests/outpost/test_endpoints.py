@@ -1617,6 +1617,71 @@ class TestRequests:
         )
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_unique_meter_usage_warns_on_high_cardinality_snapshot(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            "reducer_billing_enabled": True,
+            "reducer_unique_meters_enabled": True,
+        }
+        await save_fixture(organization)
+        visitors = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            name="Visitors",
+            aggregation=UniqueAggregation(property="visitor"),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[visitors]
+        )
+        h_alice = hash_unique_value("alice")
+        h_bob = hash_unique_value("bob")
+        assert h_alice is not None
+        assert h_bob is not None
+        bucket_start = get_reducer_bucket_start(utc_now()) - timedelta(minutes=30)
+        bucket_end = bucket_start + timedelta(minutes=5)
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducer,
+                external_customer_id="ext-1",
+                bucket_start=bucket_start,
+                bucket_end=bucket_end,
+                count=2,
+                sum=Decimal(0),
+                hashes=sorted([h_alice, h_bob]),
+                synced_at=bucket_end,
+            )
+        )
+
+        mocker.patch("polar.outpost.service.UNIQUE_SNAPSHOT_WARN_HASHES", 2)
+        log_warning = mocker.patch("polar.outpost.service.log.warning")
+
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {
+                        "reducer_id": str(reducer.id),
+                        "external_customer_id": "ext-1",
+                    }
+                ]
+            },
+        )
+        assert response.status_code == 200
+        log_warning.assert_called_once_with(
+            "High-cardinality unique outpost snapshot",
+            organization_id=str(organization.id),
+            reducer_id=str(reducer.id),
+            unique_hash_count=2,
+        )
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_confirm_split_bucket(
         self,
         save_fixture: SaveFixture,

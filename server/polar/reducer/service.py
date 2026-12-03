@@ -1686,6 +1686,16 @@ class ReducerService:
             )
             if count == 0:
                 continue
+            if (
+                hashes is not None
+                and len(hashes) >= redis_store.UNIQUE_BUCKET_MAX_HOT_HASHES
+            ):
+                log.warning(
+                    "High-cardinality unique reducer bucket",
+                    organization_id=str(reducer.organization_id),
+                    reducer_id=str(reducer.id),
+                    unique_hash_count=len(hashes),
+                )
             statistics = {
                 "count": count,
                 "sum": total,

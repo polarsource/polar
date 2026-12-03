@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 from datetime import timedelta
 
 import logfire
+import structlog
 from google.protobuf.message import DecodeError
 from logfire._internal.forwarding import ForwardExportRequestResponse
 from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import (
@@ -20,6 +21,7 @@ from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import BadRequest, NotPermitted, ResourceNotFound
 from polar.kit.db.postgres import AsyncReadSession
+from polar.logging import Logger
 from polar.meter.aggregation import UniqueAggregation
 from polar.meter.repository import MeterRepository
 from polar.models import Customer, MeterReducer, Organization, Reducer
@@ -44,6 +46,8 @@ from .schemas import (
 )
 from .stream import MAX_SEQUENCE, Cursor, ReducerBucketOutpostEvent
 
+log: Logger = structlog.get_logger()
+
 type Identity = tuple[uuid.UUID | None, str | None]
 
 # Buckets that started earlier than this have been synced.
@@ -58,6 +62,7 @@ CURSOR_MAX_AGE = stream.CHANGES_RETENTION / 2
 CHANGES_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
 SNAPSHOT_BASE_ESTIMATE_BYTES = 256
 CHANGES_BATCH_SIZE = 32
+UNIQUE_SNAPSHOT_WARN_HASHES = 10_000
 
 
 def _estimate_snapshot_bytes(snapshot: Snapshot) -> int:
@@ -531,6 +536,13 @@ class OutpostService:
                         (reducer.id, identity)
                     ]
                     if hashes is not None:
+                        if len(hashes) >= UNIQUE_SNAPSHOT_WARN_HASHES:
+                            log.warning(
+                                "High-cardinality unique outpost snapshot",
+                                organization_id=str(organization_id),
+                                reducer_id=str(reducer.id),
+                                unique_hash_count=len(hashes),
+                            )
                         unique_hashes = encode_unique_hashes(hashes)
                 customer_id, external_customer_id = identity
                 payloads.append(

@@ -1,4 +1,9 @@
-import { generateText, streamText } from 'ai'
+import {
+  generateText,
+  type JSONValue,
+  type ProviderMetadata,
+  streamText,
+} from 'ai'
 import {
   convertArrayToReadableStream,
   MockLanguageModelV3,
@@ -184,6 +189,104 @@ describe('LLMStrategy with a Vercel AI Gateway model', () => {
     { cost: '1000' },
   ])('should not report a cost for %o', async (metadata) => {
     const { model, execute } = track(gateway(metadata))
+
+    await generateText({ model, prompt })
+
+    const [context] = execute.mock.calls[0] ?? []
+    expect(context).not.toHaveProperty('_cost')
+  })
+})
+
+describe('LLMStrategy with an OpenRouter model', () => {
+  const openrouter = (
+    raw: Record<string, JSONValue> | undefined,
+    providerMetadata: ProviderMetadata = {
+      openrouter: { provider: 'Anthropic', usage: { cost: 0.0001 } },
+    },
+  ) => {
+    const usage = { ...breakdown, raw }
+
+    return new MockLanguageModelV4({
+      doGenerate: {
+        content,
+        warnings,
+        finishReason: stop,
+        usage,
+        providerMetadata,
+      },
+      doStream: {
+        stream: convertArrayToReadableStream([
+          {
+            type: 'finish' as const,
+            finishReason: stop,
+            usage,
+            providerMetadata,
+          },
+        ]),
+      },
+    })
+  }
+
+  const byok = { cost: 0.0001, is_byok: true }
+
+  const costs = (amount: number) =>
+    expect.objectContaining({ _cost: { amount, currency: 'usd' } })
+
+  it.each([
+    [{ cost: 0.0042, is_byok: false }, 0.42],
+    [{ ...byok, cost_details: { upstream_inference_cost: 0.002 } }, 0.21],
+  ])('should ingest the cost of %o in cents', async (raw, amount) => {
+    const { model, execute } = track(openrouter(raw))
+
+    await streamText({ model, prompt }).consumeStream()
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(costs(amount), {
+      customerId,
+    })
+  })
+
+  it('should not report a cost on AI SDK 5', async () => {
+    const providerMetadata = {
+      openrouter: {
+        usage: { cost: 0.0001, costDetails: { upstreamInferenceCost: 0.002 } },
+      },
+    }
+    const model = {
+      ...v2(),
+      doGenerate: async () => ({
+        ...(await v2().doGenerate()),
+        providerMetadata,
+      }),
+    }
+    const { model: client, execute } = track(model)
+
+    await generateText({ model: client, prompt })
+
+    const [context] = execute.mock.calls[0] ?? []
+    expect(context).not.toHaveProperty('_cost')
+  })
+
+  it('should prefer the cost of the Vercel AI Gateway', async () => {
+    const { model, execute } = track(
+      openrouter(
+        { cost: 0.0042 },
+        { gateway: { cost: '0.00007' }, openrouter: {} },
+      ),
+    )
+
+    await generateText({ model, prompt })
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(costs(0.007), {
+      customerId,
+    })
+  })
+
+  it.each([
+    { raw: byok },
+    { raw: { ...byok, cost_details: { upstream_inference_cost: null } } },
+    { raw: { cost: 0.0042 }, providerMetadata: {} },
+  ])('should not report a cost for %o', async ({ raw, providerMetadata }) => {
+    const { model, execute } = track(openrouter(raw, providerMetadata))
 
     await generateText({ model, prompt })
 

@@ -1,5 +1,6 @@
 import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
+import { reportedCost } from './cost'
 import { type FetchClient, meteredClient, postedPath } from './fetch'
 import type { Ingest, Usage } from './usage'
 
@@ -23,6 +24,13 @@ const OutputTokensDetails = Schema.optional(
   Schema.NullOr(Schema.Struct({ reasoning_tokens: Tokens })),
 )
 
+// Decoded on its own, so a cost in an unexpected shape keeps the token counts
+const Cost = {
+  cost: Schema.optional(Schema.Unknown),
+  is_byok: Schema.optional(Schema.Unknown),
+  cost_details: Schema.optional(Schema.Unknown),
+}
+
 const OpenAIPayload = Schema.Struct({
   model: Schema.optional(Schema.String),
   usage: Schema.Union([
@@ -32,6 +40,7 @@ const OpenAIPayload = Schema.Struct({
       total_tokens: Schema.optional(Schema.Number),
       prompt_tokens_details: InputTokensDetails,
       completion_tokens_details: OutputTokensDetails,
+      ...Cost,
     }),
     Schema.Struct({
       input_tokens: Schema.Number,
@@ -39,6 +48,7 @@ const OpenAIPayload = Schema.Struct({
       total_tokens: Schema.optional(Schema.Number),
       input_tokens_details: InputTokensDetails,
       output_tokens_details: OutputTokensDetails,
+      ...Cost,
     }),
   ]),
 })
@@ -73,6 +83,7 @@ const openAIUsage = ({ usage }: typeof OpenAIPayload.Type): Usage =>
           usage.prompt_tokens_details,
           usage.completion_tokens_details,
         ),
+        cost: reportedCost(usage),
       }
     : {
         inputTokens: usage.input_tokens,
@@ -82,6 +93,7 @@ const openAIUsage = ({ usage }: typeof OpenAIPayload.Type): Usage =>
           usage.input_tokens_details,
           usage.output_tokens_details,
         ),
+        cost: reportedCost(usage),
       }
 
 const generation = (input: string | URL | Request, init?: RequestInit) =>

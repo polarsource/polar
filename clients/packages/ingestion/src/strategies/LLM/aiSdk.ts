@@ -1,5 +1,6 @@
 import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
+import { cents, reportedCost } from './cost'
 import type { Ingest, Usage } from './usage'
 
 const TokenBreakdown = Schema.Struct({
@@ -18,14 +19,22 @@ type AISDKUsage = {
   totalTokens?: number | undefined
   cachedInputTokens?: number | undefined
   reasoningTokens?: number | undefined
+  // AI SDK 6 and later, the usage object as the provider sent it
+  raw?: unknown
 }
 
-// Vercel AI Gateway reports the cost of a call in USD, as a decimal string
-const GatewayMetadata = Schema.Struct({
-  gateway: Schema.Struct({
-    cost: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
-  }),
+const ProviderMetadata = Schema.Struct({
+  // Vercel AI Gateway reports the cost of a call in USD, as a decimal string
+  gateway: Schema.optional(
+    Schema.Struct({
+      cost: Schema.optional(Schema.Union([Schema.Finite, Schema.String])),
+    }),
+  ),
+  // Present for @openrouter/ai-sdk-provider models
+  openrouter: Schema.optional(Schema.Unknown),
 })
+
+type ProviderMetadata = typeof ProviderMetadata.Type
 
 // The part of an AI SDK language model the strategy reads, in any spec version
 export type LLMStrategyAISDK = {
@@ -51,20 +60,26 @@ const total = (tokens: TokenCount) =>
 const breakdown = (tokens: TokenCount) =>
   isBreakdown(tokens) ? tokens : undefined
 
-const decodeGatewayMetadata = Schema.decodeUnknownOption(GatewayMetadata)
+const decodeMetadata = Schema.decodeUnknownOption(ProviderMetadata)
 
-const MAX_COST_CENTS = 100_000
+const decodeProviderMetadata = (metadata: unknown) =>
+  Option.getOrUndefined(decodeMetadata(metadata))
 
-// Polar rejects an event whose cost has more than 12 decimals or is too large
-const cents = (usd: number | string | undefined) => {
-  const amount = Number((Number(usd) * 100).toFixed(10))
+// OpenRouter's own usage object, as usage.raw, says whether a call used the
+// user's provider key. AI SDK 5 has no usage.raw, and a BYOK cost without it
+// would be only OpenRouter's fee, so AI SDK 5 reports no OpenRouter cost.
+const openRouterCost = (usage: AISDKUsage, metadata: ProviderMetadata) =>
+  metadata.openrouter != null && usage.raw != null
+    ? reportedCost(usage.raw)
+    : undefined
 
-  return amount > 0 && amount < MAX_COST_CENTS ? amount : undefined
-}
+const cost = (usage: AISDKUsage, metadata: ProviderMetadata | undefined) =>
+  cents(metadata?.gateway?.cost) ??
+  (metadata ? openRouterCost(usage, metadata) : undefined)
 
 const aiSdkUsage = (
   usage: AISDKUsage | undefined,
-  metadata: typeof GatewayMetadata.Type | undefined,
+  metadata: ProviderMetadata | undefined,
 ): Usage | undefined =>
   usage && {
     inputTokens: total(usage.inputTokens),
@@ -75,7 +90,7 @@ const aiSdkUsage = (
     cacheWriteInputTokens: breakdown(usage.inputTokens)?.cacheWrite,
     reasoningOutputTokens:
       usage.reasoningTokens ?? breakdown(usage.outputTokens)?.reasoning,
-    cost: cents(metadata?.gateway.cost),
+    cost: cost(usage, metadata),
   }
 
 export const aiSdkMethods = (model: LLMStrategyAISDK, ingest: Ingest) => {
@@ -84,11 +99,13 @@ export const aiSdkMethods = (model: LLMStrategyAISDK, ingest: Ingest) => {
   return {
     doGenerate: async (options: never) => {
       const result = await model.doGenerate(options)
-      const metadata = decodeGatewayMetadata(result.providerMetadata)
 
       await ingest(
         identity,
-        aiSdkUsage(result.usage, Option.getOrUndefined(metadata)),
+        aiSdkUsage(
+          result.usage,
+          decodeProviderMetadata(result.providerMetadata),
+        ),
       )
 
       return result
@@ -102,11 +119,12 @@ export const aiSdkMethods = (model: LLMStrategyAISDK, ingest: Ingest) => {
           new TransformStream({
             transform: async (chunk, controller) => {
               if (chunk.type === 'finish') {
-                const metadata = decodeGatewayMetadata(chunk.providerMetadata)
-
                 await ingest(
                   identity,
-                  aiSdkUsage(chunk.usage, Option.getOrUndefined(metadata)),
+                  aiSdkUsage(
+                    chunk.usage,
+                    decodeProviderMetadata(chunk.providerMetadata),
+                  ),
                 )
               }
 

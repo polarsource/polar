@@ -974,13 +974,6 @@ class SubscriptionListParams(QuerySchema):
         title="ExternalProductID Filter",
         description="Filter by product external ID.",
     )
-    product_is_current: Annotated[bool | None, Version(starting_from=V2027_01)] = Field(
-        None,
-        description=(
-            "Filter by subscriptions on the live version of their product, or "
-            "with `false`, on an archived version."
-        ),
-    )
     customer_id: MultipleQueryFilter[CustomerID] | None = Field(
         None, title="CustomerID Filter", description="Filter by customer ID."
     )

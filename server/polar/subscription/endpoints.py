@@ -100,7 +100,6 @@ async def list(
         organization_id=filters.organization_id,
         product_id=filters.product_id,
         external_product_id=filters.external_product_id,
-        product_is_current=filters.product_is_current,
         customer_id=filters.customer_id,
         external_customer_id=filters.external_customer_id,
         discount_id=filters.discount_id,

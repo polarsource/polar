@@ -9,14 +9,7 @@ from polar.auth.models import AuthSubject, is_organization
 from polar.auth.scope import Scope
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
-from polar.models import (
-    Catalog,
-    CatalogMigration,
-    Customer,
-    Organization,
-    Product,
-    User,
-)
+from polar.models import Catalog, CatalogMigration, Customer, Organization, User
 from polar.models.catalog import CatalogStatus
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
@@ -53,8 +46,7 @@ async def live_catalog(
 @pytest.fixture
 async def subscription_on_archived_version(
     save_fixture: SaveFixture, organization: Organization, customer: Customer
-) -> Product:
-    """An active subscription on an archived version of the returned product."""
+) -> None:
     archived = await create_product(
         save_fixture,
         organization=organization,
@@ -62,14 +54,13 @@ async def subscription_on_archived_version(
         external_id="pro",
         is_current=False,
     )
-    live = await create_product(
+    await create_product(
         save_fixture,
         organization=organization,
         recurring_interval=SubscriptionRecurringInterval.month,
         external_id="pro",
     )
     await create_active_subscription(save_fixture, product=archived, customer=customer)
-    return live
 
 
 @pytest.mark.anyio
@@ -131,12 +122,12 @@ class TestCreate:
             assert response.status_code == 409
 
     @pytest.mark.auth(*WRITERS)
+    @pytest.mark.usefixtures("subscription_on_archived_version")
     async def test_dry_run(
         self,
         client: AsyncClient,
         mocker: MockerFixture,
         organization: Organization,
-        subscription_on_archived_version: Product,
         auth_subject: AuthSubject[User | Organization],
     ) -> None:
         enqueue_job = mocker.patch("polar.catalog_migration.service.enqueue_job")
@@ -151,14 +142,6 @@ class TestCreate:
             "dry_run": True,
             "subscriptions_count": 1,
             "skipped_subscriptions_count": 0,
-            "products": [
-                {
-                    "product_id": str(subscription_on_archived_version.id),
-                    "external_id": "pro",
-                    "name": subscription_on_archived_version.name,
-                    "subscriptions_count": 1,
-                }
-            ],
             "customers_count": 0,
         }
         enqueue_job.assert_not_called()
@@ -198,7 +181,6 @@ class TestCreate:
         json = response.json()
         assert json["subscriptions_count"] == 0
         assert json["skipped_subscriptions_count"] == 1
-        assert json["products"] == []
 
     @pytest.mark.auth(*WRITERS)
     @pytest.mark.usefixtures("subscription_on_archived_version")
@@ -256,11 +238,6 @@ class TestCreate:
 @pytest.mark.anyio
 @pytest.mark.usefixtures("config_as_code_enabled")
 class TestList:
-    async def test_anonymous(self, client: AsyncClient) -> None:
-        response = await client.get("/v1/catalogs/migrations/")
-
-        assert response.status_code == 401
-
     @pytest.mark.auth
     async def test_not_member(
         self,

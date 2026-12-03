@@ -219,44 +219,6 @@ class TestListSubscriptions:
         }
 
     @pytest.mark.auth
-    @pytest.mark.api_version(V2027_01)
-    async def test_product_is_current(
-        self,
-        save_fixture: SaveFixture,
-        client: AsyncClient,
-        user_organization: UserOrganization,
-        organization: Organization,
-        customer: Customer,
-    ) -> None:
-        old_pro = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            external_id="pro",
-            is_current=False,
-        )
-        new_pro = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            external_id="pro",
-        )
-        for product in (old_pro, new_pro):
-            await create_active_subscription(
-                save_fixture, product=product, customer=customer
-            )
-
-        for product_is_current, product in ((False, old_pro), (True, new_pro)):
-            response = await client.get(
-                "/v1/subscriptions/", params={"product_is_current": product_is_current}
-            )
-
-            assert response.status_code == 200
-            assert [item["product_id"] for item in response.json()["items"]] == [
-                str(product.id)
-            ]
-
-    @pytest.mark.auth
     async def test_customer_cancellation_reason(
         self,
         save_fixture: SaveFixture,

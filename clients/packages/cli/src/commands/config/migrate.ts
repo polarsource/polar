@@ -41,7 +41,10 @@ const summary = (organization: ActiveOrganization, preview: MigrationPreview) =>
       ['Environment', organization.environment],
       ['Moving', subscriptions(preview.subscriptions_count)],
       ['Staying', subscriptions(preview.skipped_subscriptions_count)],
-      ['Credits', plural(preview.customers_count, 'customer')],
+      [
+        'Unused credits',
+        `${plural(preview.customers_count, 'customer')}, right away`,
+      ],
     ]),
   )
 
@@ -100,7 +103,10 @@ const render = (
           'Subscriptions',
           `${migration.subscriptions_count} at their next renewal`,
         ],
-        ['Credits', plural(migration.customers_count, 'customer')],
+        [
+          'Unused credits',
+          `${plural(migration.customers_count, 'customer')}, moved now`,
+        ],
       ]),
     ),
     ui.blank,

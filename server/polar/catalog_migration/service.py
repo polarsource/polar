@@ -77,6 +77,10 @@ class CatalogMigrationService:
         customer_ids: Sequence[uuid.UUID] | None = None,
     ) -> CatalogMigrationPreview:
         """Count what a migration started now would move, without writing."""
+        if await CatalogMigrationRepository.from_session(session).has_running(
+            organization.id
+        ):
+            raise CatalogMigrationRunning()
         if (
             await CatalogRepository.from_session(session).get_live(organization.id)
             is None

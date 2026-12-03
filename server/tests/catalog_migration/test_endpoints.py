@@ -189,10 +189,12 @@ class TestCreate:
             "catalog_migration.run", migration_id=uuid.UUID(json["id"])
         )
 
-        response = await client.post(
-            "/v1/catalogs/migrations/", json=_body(organization, auth_subject)
-        )
-        assert response.status_code == 409
+        for dry_run in (True, False):
+            response = await client.post(
+                "/v1/catalogs/migrations/",
+                json={**_body(organization, auth_subject), "dry_run": dry_run},
+            )
+            assert response.status_code == 409
 
 
 @pytest.mark.anyio

@@ -27,6 +27,7 @@ from polar.enums import (
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
 )
+from polar.kit.config_reference import ConfigReference
 from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputMixin
 from polar.kit.schemas import (
@@ -401,7 +402,10 @@ class SubscriptionCreateExternal(MetadataInputMixin, Schema):
         ),
         examples=["usr_1337"],
     )
-    external_product_id: ExternalID = Field(
+    external_product_id: Annotated[
+        ExternalID,
+        ConfigReference("products", billing="recurring", deprecated=False),
+    ] = Field(
         description=(
             "The ID of the recurring product in your system to subscribe to. "
             "Resolves to the current version of the product. "
@@ -463,7 +467,12 @@ class SubscriptionUpdateBase(MetadataInputMixin, Schema):
         examples=[PRODUCT_ID_EXAMPLE],
     )
     external_product_id: Annotated[
-        Omissible[ExternalID],
+        Omissible[
+            Annotated[
+                ExternalID,
+                ConfigReference("products", billing="recurring", deprecated=False),
+            ]
+        ],
         Version(starting_from=V2027_01),
         Field(
             description=(
@@ -923,7 +932,8 @@ class SubscriptionListParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_product_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[Annotated[str, ConfigReference("products")]] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None,
         title="ExternalProductID Filter",

@@ -10,15 +10,16 @@ const chatUsage = {
   prompt_tokens: 10,
   completion_tokens: 5,
   total_tokens: 15,
-  prompt_tokens_details: { cached_tokens: 4 },
+  prompt_tokens_details: { cached_tokens: 4, cache_write_tokens: 2 },
+  completion_tokens_details: { reasoning_tokens: 3 },
 }
 
 const responsesUsage = {
   input_tokens: 10,
   output_tokens: 5,
   total_tokens: 15,
-  input_tokens_details: { cached_tokens: 4 },
-  output_tokens_details: { reasoning_tokens: 0 },
+  input_tokens_details: { cached_tokens: 4, cache_write_tokens: 2 },
+  output_tokens_details: { reasoning_tokens: 3 },
 }
 
 const completion = {
@@ -103,7 +104,20 @@ const llm = {
   totalTokens: 15,
 }
 
-const tenTokens = [{ ...llm, strategy: 'LLM', _llm: llm }, { customerId }]
+const tenTokens = [
+  {
+    ...llm,
+    strategy: 'LLM',
+    _llm: {
+      ...llm,
+      uncachedInputTokens: 4,
+      cacheReadInputTokens: 4,
+      cacheWriteInputTokens: 2,
+      reasoningOutputTokens: 3,
+    },
+  },
+  { customerId },
+]
 
 describe('LLMStrategy with an OpenAI client', () => {
   it('should ingest the usage of a chat completion', async () => {
@@ -227,11 +241,15 @@ describe('LLMStrategy with an OpenAI client', () => {
     expect(execute).toHaveBeenCalledExactlyOnceWith(...tenTokens)
   })
 
-  it('should ingest usage whose cached tokens are null', async () => {
+  it('should ingest usage whose token details are null', async () => {
     const { client, execute } = track(() =>
       json({
         ...completion,
-        usage: { ...chatUsage, prompt_tokens_details: { cached_tokens: null } },
+        usage: {
+          ...chatUsage,
+          prompt_tokens_details: { cached_tokens: null },
+          completion_tokens_details: null,
+        },
       }),
     )
 
@@ -240,7 +258,11 @@ describe('LLMStrategy with an OpenAI client', () => {
     const uncached = { ...llm, cachedInputTokens: 0 }
 
     expect(execute).toHaveBeenCalledExactlyOnceWith(
-      { ...uncached, strategy: 'LLM', _llm: uncached },
+      {
+        ...uncached,
+        strategy: 'LLM',
+        _llm: { ...uncached, uncachedInputTokens: 10 },
+      },
       { customerId },
     )
   })

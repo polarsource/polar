@@ -5,6 +5,8 @@ import type { Ingest, Usage } from './usage'
 const TokenBreakdown = Schema.Struct({
   total: Schema.optional(Schema.Number),
   cacheRead: Schema.optional(Schema.Number),
+  cacheWrite: Schema.optional(Schema.Number),
+  reasoning: Schema.optional(Schema.Number),
 })
 
 // AI SDK 5 reports plain numbers, 6 and later a breakdown per direction
@@ -15,6 +17,7 @@ type AISDKUsage = {
   outputTokens: TokenCount
   totalTokens?: number | undefined
   cachedInputTokens?: number | undefined
+  reasoningTokens?: number | undefined
 }
 
 // Vercel AI Gateway reports the cost of a call in USD, as a decimal string
@@ -45,8 +48,8 @@ const isBreakdown = Schema.is(TokenBreakdown)
 const total = (tokens: TokenCount) =>
   (isBreakdown(tokens) ? tokens.total : tokens) ?? 0
 
-const cacheRead = (tokens: TokenCount) =>
-  isBreakdown(tokens) ? tokens.cacheRead : undefined
+const breakdown = (tokens: TokenCount) =>
+  isBreakdown(tokens) ? tokens : undefined
 
 const decodeGatewayMetadata = Schema.decodeUnknownOption(GatewayMetadata)
 
@@ -67,7 +70,11 @@ const aiSdkUsage = (
     inputTokens: total(usage.inputTokens),
     outputTokens: total(usage.outputTokens),
     totalTokens: usage.totalTokens,
-    cachedInputTokens: usage.cachedInputTokens ?? cacheRead(usage.inputTokens),
+    cachedInputTokens:
+      usage.cachedInputTokens ?? breakdown(usage.inputTokens)?.cacheRead,
+    cacheWriteInputTokens: breakdown(usage.inputTokens)?.cacheWrite,
+    reasoningOutputTokens:
+      usage.reasoningTokens ?? breakdown(usage.outputTokens)?.reasoning,
     cost: cents(metadata?.gateway.cost),
   }
 

@@ -10,6 +10,14 @@ export const isAnthropic = (model: object): model is LLMStrategyAnthropic =>
 
 const Tokens = Schema.optional(Schema.NullOr(Schema.Number))
 
+const CacheCreation = Schema.optional(
+  Schema.NullOr(Schema.Struct({ ephemeral_1h_input_tokens: Tokens })),
+)
+
+const OutputTokensDetails = Schema.optional(
+  Schema.NullOr(Schema.Struct({ thinking_tokens: Tokens })),
+)
+
 const Message = Schema.Struct({
   model: Schema.String,
   usage: Schema.Struct({
@@ -17,6 +25,8 @@ const Message = Schema.Struct({
     output_tokens: Schema.Number,
     cache_read_input_tokens: Tokens,
     cache_creation_input_tokens: Tokens,
+    cache_creation: CacheCreation,
+    output_tokens_details: OutputTokensDetails,
   }),
 })
 
@@ -35,6 +45,8 @@ const decodePayload = Schema.decodeUnknownOption(
           output_tokens: Tokens,
           cache_read_input_tokens: Tokens,
           cache_creation_input_tokens: Tokens,
+          cache_creation: CacheCreation,
+          output_tokens_details: OutputTokensDetails,
         }),
       }),
       Schema.Struct({ type: Schema.Literal('message_stop') }),
@@ -60,7 +72,13 @@ export const anthropicClient = (client: LLMStrategyAnthropic, ingest: Ingest) =>
               (usage.cache_read_input_tokens ?? 0) +
               (usage.cache_creation_input_tokens ?? 0),
             outputTokens: usage.output_tokens,
-            cachedInputTokens: usage.cache_read_input_tokens ?? 0,
+            cachedInputTokens: usage.cache_read_input_tokens ?? undefined,
+            cacheWriteInputTokens:
+              usage.cache_creation_input_tokens ?? undefined,
+            cacheWrite1hInputTokens:
+              usage.cache_creation?.ephemeral_1h_input_tokens ?? undefined,
+            reasoningOutputTokens:
+              usage.output_tokens_details?.thinking_tokens ?? undefined,
           },
         )
 
@@ -86,6 +104,9 @@ export const anthropicClient = (client: LLMStrategyAnthropic, ingest: Ingest) =>
               cache_creation_input_tokens:
                 delta.cache_creation_input_tokens ??
                 usage.cache_creation_input_tokens,
+              cache_creation: delta.cache_creation ?? usage.cache_creation,
+              output_tokens_details:
+                delta.output_tokens_details ?? usage.output_tokens_details,
             },
           }
         } else if (payload?.type === 'message_stop' && streamed) {

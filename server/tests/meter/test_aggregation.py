@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 import pytest
 from pydantic import ValidationError
@@ -347,12 +347,32 @@ class TestUniqueHashing:
             ("value", {"value": "1"}, "1"),
             ("value", {"value": "true"}, "true"),
             ("value", {"value": "héllo🚀"}, "héllo🚀"),
+            (
+                "value",
+                {"value": 'quote"\\slash\nline\ttab'},
+                'quote"\\slash\nline\ttab',
+            ),
             ("value", {"value": "x" * 500}, "x" * 500),
             ("value", {"value": 1}, 1),
             ("value", {"value": 1.0}, 1.0),
             ("value", {"value": 1.5}, 1.5),
+            ("value", {"value": -1}, -1),
+            ("value", {"value": -1.0}, -1.0),
+            ("value", {"value": -1.5}, -1.5),
+            ("value", {"value": -0.0001}, -0.0001),
             ("value", {"value": 100}, 100),
             ("value", {"value": 1e2}, 1e2),
+            ("value", {"value": 1e-12}, 1e-12),
+            ("value", {"value": 1e-20}, 1e-20),
+            ("value", {"value": 1e20}, 1e20),
+            ("value", {"value": 0.1}, 0.1),
+            ("value", {"value": 0.1 + 0.2}, 0.1 + 0.2),
+            ("value", {"value": 9007199254740993}, 9007199254740993),
+            (
+                "value",
+                {"value": 12345678901234567890123456789},
+                12345678901234567890123456789,
+            ),
             ("value", {"value": 0}, 0),
             ("value", {"value": -0.0}, -0.0),
             ("value", {"value": True}, True),
@@ -394,6 +414,7 @@ class TestUniqueHashing:
 
     def test_canonical_equivalence_and_type_separation(self) -> None:
         assert hash_unique_value(1) == hash_unique_value(1.0)
+        assert hash_unique_value(-1) == hash_unique_value(-1.0)
         assert hash_unique_value(100) == hash_unique_value(1e2)
         assert hash_unique_value(0) == hash_unique_value(-0.0)
 
@@ -401,6 +422,19 @@ class TestUniqueHashing:
         assert hash_unique_value("true") != hash_unique_value(True)
         assert hash_unique_value(1) != hash_unique_value(True)
         assert hash_unique_value(0) != hash_unique_value(False)
+        assert hash_unique_value(12345678901234567890123456789) != hash_unique_value(
+            12345678901234567890123456790
+        )
+
+    def test_decimal_context_precision_does_not_affect_hash(self) -> None:
+        large_int = 12345678901234567890123456789
+        expected = hash_unique_value(large_int)
+        with localcontext() as ctx:
+            ctx.prec = 5
+            assert hash_unique_value(large_int) == expected
+            assert hash_unique_value(Decimal("123456789.12345678900")) == (
+                hash_unique_value(Decimal("123456789.123456789"))
+            )
 
     @pytest.mark.parametrize(
         "metadata",

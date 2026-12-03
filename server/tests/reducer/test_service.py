@@ -485,6 +485,77 @@ class TestRollup:
         )
         assert buckets[0].hashes == expected_closed
 
+    async def test_unique_python_redis_and_sql_sync_produce_identical_hashes(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="value"),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        raw_values: list[Any] = [
+            "alice",
+            "1",
+            "true",
+            'quote"\\slash\nline',
+            "héllo🚀",
+            1,
+            1.0,
+            -1.5,
+            0,
+            -0.0,
+            1e-12,
+            1e20,
+            12345678901234567890123456789,
+            True,
+            False,
+            None,
+            {"nested": 1},
+            [1, 2],
+        ]
+        events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=BUCKET_START + timedelta(seconds=i),
+                ingested_at=BUCKET_START + timedelta(seconds=i),
+                metadata={"value": value},
+            )
+            for i, value in enumerate(raw_values)
+        ]
+
+        await reducer_service.rollup(session, redis, organization.id, events)
+        [(redis_hashes, overflowed)] = await get_unique_bucket_hashes(
+            redis, reducer.id, [BUCKET_START], [(customer.id, None)]
+        )
+        assert overflowed is False
+
+        await reducer_service.sync_bucket(
+            session, reducer.id, BUCKET_START, customer.id, None
+        )
+        [bucket] = await ReducerBucketRepository.from_session(
+            session
+        ).get_all_starting_within(
+            reducer, BUCKET_START, NEXT_BUCKET_START, customer.id, None
+        )
+
+        expected = {
+            h for value in raw_values if (h := hash_unique_value(value)) is not None
+        }
+        assert len(expected) == 13
+        assert redis_hashes == expected
+        assert bucket.hashes == sorted(expected)
+        assert bucket.count == 15
+
     async def test_unique_sync_and_split_seal(
         self,
         save_fixture: SaveFixture,

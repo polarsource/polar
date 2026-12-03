@@ -34,27 +34,26 @@ UNIQUE_SCALAR_JSONB_TYPES = ("string", "number", "boolean")
 
 def hash_unique_value(value: Any) -> UUID | None:
     if isinstance(value, bool):
-        canonical = "b:1" if value else "b:0"
+        canonical = "b:true" if value else "b:false"
     elif isinstance(value, str):
         canonical = f"s:{value}"
     elif isinstance(value, int | float | Decimal):
         decimal_value = Decimal(str(value))
         if not decimal_value.is_finite():
             return None
-        canonical = "n:0" if decimal_value == 0 else f"n:{decimal_value.normalize():f}"
+        raw = f"{decimal_value:f}"
+        normalized = raw.rstrip("0").rstrip(".") if "." in raw else raw
+        canonical = "n:0" if normalized in ("0", "-0") else f"n:{normalized}"
     else:
         return None
     return UUID(bytes=hashlib.sha256(canonical.encode("utf-8")).digest()[:16])
 
 
 def get_unique_hash_sql(attr: Any) -> ColumnElement[UUID]:
-    numeric_value = cast(attr.astext, Numeric)
+    numeric_value = cast(attr, Numeric)
     canonical = case(
         (func.jsonb_typeof(attr) == "string", literal("s:") + attr.astext),
-        (
-            func.jsonb_typeof(attr) == "boolean",
-            case((attr.astext == "true", literal("b:1")), else_=literal("b:0")),
-        ),
+        (func.jsonb_typeof(attr) == "boolean", literal("b:") + attr.astext),
         (
             func.jsonb_typeof(attr) == "number",
             literal("n:")

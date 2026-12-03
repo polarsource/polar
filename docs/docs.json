@@ -126,6 +126,7 @@
                       "integrate/cli/reference/meters",
                       "integrate/cli/reference/metrics",
                       "integrate/cli/reference/orders",
+                      "integrate/cli/reference/organization_domains",
                       "integrate/cli/reference/organizations",
                       "integrate/cli/reference/payments",
                       "integrate/cli/reference/products",

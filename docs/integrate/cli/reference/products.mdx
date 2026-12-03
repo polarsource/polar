@@ -143,13 +143,13 @@ polar products update [flags] <id>
 | `--trial-interval-count` | `integer` | The number of interval units for the trial period. |
 | `--name` | `string` | name |
 | `--description` | `string` | The description of the product. |
-| `--recurring-interval` | `choice` | The recurring interval of the product. If `None`, the product is a one-time purchase. Can only be set on legacy recurring products. Once set, it can't be changed. (choices: day, week, month, year) |
-| `--recurring-interval-count` | `integer` | Number of interval units of the subscription. If this is set to 1 the charge will happen every interval (e.g. every month), if set to 2 it will be every other month, and so on. Once set, it can't be changed. |
 | `--is-archived` | `boolean` | Whether the product is archived. If `true`, the product won't be available for purchase anymore. Existing customers will still have access to their benefits, and subscriptions will continue normally. |
 | `--visibility` | `choice` | The visibility of the product. (choices: draft, private, public) |
 | `--prices` | `string` | List of available prices for this product. If you want to keep existing prices, include them in the list as an `ExistingProductPrice` object. JSON: array of (&#123;"id": string&#125; \| &#123;"amount_type": "fixed", "price_amount": integer, ...&#125; \| &#123;"amount_type": "custom", ...&#125; \| &#123;"amount_type": "seat_based", "seat_tiers": &#123;"tiers": array of &#123;...&#125;, ...&#125;, ...&#125; \| &#123;"amount_type": "unit_based", "tiers": &#123;"type": "volume" \| "graduated", "tiers": array of &#123;...&#125;&#125;, ...&#125; \| &#123;"amount_type": "metered_unit", "meter_id": string, "unit_amount": number \| string, ...&#125; \| &#123;"amount_type": "metered_tiers", "meter_id": string, "tiers": &#123;"type": "volume" \| "graduated", "tiers": array of &#123;...&#125;&#125;, ...&#125;) |
 | `--medias` | `string` | List of file IDs. Each one must be on the same organization as the product, of type `product_media` and correctly uploaded. |
 | `--attached-custom-fields` | `string` | attached_custom_fields JSON: array of &#123;"custom_field_id": string, "required": boolean&#125; |
+| `--recurring-interval` | `choice` | The recurring interval of the product. If `None`, the product is a one-time purchase. Can only be set on legacy recurring products. Once set, it can't be changed. (choices: day, week, month, year) |
+| `--recurring-interval-count` | `integer` | Number of interval units of the subscription. If this is set to 1 the charge will happen every interval (e.g. every month), if set to 2 it will be every other month, and so on. Once set, it can't be changed. |
 
 ## polar products update_benefits
 

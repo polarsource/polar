@@ -11,11 +11,16 @@ export const MerchantPanel = () => (
     >
       <ActionCard
         title="Ask Polar support"
-        description="Click Support at the bottom of the dashboard sidebar. You get an instant answer from the docs, and can send it to our team if that doesn’t solve it. Your organization’s details are attached, so we can answer without back-and-forth, and paid plans are prioritized."
+        description="Get an instant answer from the docs, and send it to our team if that doesn’t solve it. Your organization’s details are attached, so we can answer without back-and-forth, and paid plans are prioritized."
         action={
-          <Link href="/dashboard">
-            <Button>Open dashboard</Button>
-          </Link>
+          <Box flexDirection="column" alignItems="start" rowGap="s">
+            <Link href="/dashboard?support">
+              <Button>Open support</Button>
+            </Link>
+            <Text variant="caption" color="muted">
+              You&apos;ll be asked to sign in first if you aren&apos;t already.
+            </Text>
+          </Box>
         }
       />
       <ActionCard

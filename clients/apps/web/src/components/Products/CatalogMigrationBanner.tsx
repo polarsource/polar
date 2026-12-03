@@ -205,6 +205,10 @@ export const CatalogMigrationBanner = ({
     watched: latest && latest.id === watchedId ? latest : null,
     now,
   })
+  const staying = preview
+    ? preview.canceling_subscriptions_count +
+      preview.changing_subscriptions_count
+    : 0
 
   const onConfirm = async () => {
     const { error } = await start.mutateAsync()
@@ -244,11 +248,11 @@ export const CatalogMigrationBanner = ({
             .filter(Boolean)
             .join(' ')}
           body={
-            preview.skipped_subscriptions_count > 0 ? (
+            staying > 0 ? (
               <Text color="muted">
-                {preview.skipped_subscriptions_count === 1
-                  ? '1 subscription is canceling or has a scheduled update, so it stays as it is.'
-                  : `${count(preview.skipped_subscriptions_count)} subscriptions are canceling or have a scheduled update, so they stay as they are.`}
+                {staying === 1
+                  ? '1 subscription is canceling or has another change scheduled, so it stays as it is.'
+                  : `${count(staying)} subscriptions are canceling or have another change scheduled, so they stay as they are.`}
               </Text>
             ) : undefined
           }

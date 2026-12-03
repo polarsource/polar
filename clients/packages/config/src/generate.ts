@@ -155,6 +155,34 @@ const renderBenefit = (
       ...renderDeprecated(benefit.deprecated),
     ].join('\n')
   }
+  if (benefit.type === 'license_keys') {
+    helpers.add('licenseKey')
+    const { prefix, expires, activations, limit_usage } = benefit.properties
+    return [
+      `licenseKey(${name})`,
+      ...call('prefix', prefix ?? undefined),
+      ...(expires
+        ? [
+            `.expires(${literal(expires.ttl)}, ${literal(
+              expires.ttl === 1 ? expires.timeframe : `${expires.timeframe}s`,
+            )})`,
+          ]
+        : []),
+      ...(activations
+        ? [
+            `.activations(${literal(activations.limit)}${
+              activations.enable_customer_admin
+                ? ''
+                : ', { customerAdmin: false }'
+            })`,
+          ]
+        : []),
+      ...call('usageLimit', limit_usage ?? undefined),
+      ...renderMetadata(benefit.metadata),
+      ...renderVisibility(benefit.visibility),
+      ...renderDeprecated(benefit.deprecated),
+    ].join('\n')
+  }
   if (benefit.type === 'slack_shared_channel') {
     helpers.add('slackChannel')
     const properties = benefit.properties

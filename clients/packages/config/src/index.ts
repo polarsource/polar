@@ -25,7 +25,13 @@ export type {
   MeterFilter,
 } from './schema/meter'
 export { ExternalId } from './schema/external-id'
-export { flag, credits, slackChannel, custom } from './schema/benefit'
+export {
+  flag,
+  credits,
+  slackChannel,
+  custom,
+  licenseKey,
+} from './schema/benefit'
 export type { BenefitConfig, BenefitDefinition } from './schema/benefit'
 export type {
   CustomFieldConfig,

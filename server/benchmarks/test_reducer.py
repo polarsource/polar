@@ -282,7 +282,7 @@ def _seal_288_buckets(
         return customer, reducer
 
     customer, reducer = run(seed())
-    meter_id = reducer.meter_ids[0]
+    meter_id = reducer.meters[0].id
     savepoint: typing.Any = None
 
     def begin() -> None:

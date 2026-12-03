@@ -19336,6 +19336,18 @@ export interface components {
       /** Reducers */
       reducers: components['schemas']['ConfigurationReducer'][]
     }
+    /** ConfigurationMeter */
+    ConfigurationMeter: {
+      /**
+       * Id
+       * Format: uuid4
+       */
+      id: string
+      /** External Id */
+      external_id: string | null
+      /** Is Current */
+      is_current: boolean
+    }
     /** ConfigurationReducer */
     ConfigurationReducer: {
       /**
@@ -19351,8 +19363,8 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
-      /** Meter Ids */
-      meter_ids: string[]
+      /** Meters */
+      meters: components['schemas']['ConfigurationMeter'][]
     }
     /** Confirmation */
     Confirmation: {

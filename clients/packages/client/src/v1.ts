@@ -27407,17 +27407,17 @@ export interface components {
       response?: string | null
       /**
        * Input Tokens
-       * @description The number of LLM input tokens used for the event. Equals `uncached_input_tokens` + `cache_read_input_tokens` + `cache_write_input_tokens`.
+       * @description The number of LLM input tokens used for the event.
        */
       input_tokens: number
       /**
        * Uncached Input Tokens
-       * @description The number of LLM input tokens neither read from nor written to the cache. Part of `input_tokens`.
+       * @description The number of LLM input tokens neither read from nor written to the cache. `input_tokens` is the sum of `uncached_input_tokens`, `cache_read_input_tokens` and `cache_write_input_tokens`.
        */
       uncached_input_tokens?: number
       /**
        * Cache Read Input Tokens
-       * @description The number of LLM input tokens read from the cache. Part of `input_tokens`.
+       * @description The number of LLM input tokens read from the cache. Part of `input_tokens`. Replaces the deprecated `cached_input_tokens`.
        */
       cache_read_input_tokens?: number
       /**
@@ -27433,12 +27433,12 @@ export interface components {
       /**
        * Cached Input Tokens
        * @deprecated
-       * @description Same as `cache_read_input_tokens`. Deprecated: use `cache_read_input_tokens` instead.
+       * @description The number of LLM cached tokens that were used for the event.
        */
       cached_input_tokens?: number
       /**
        * Output Tokens
-       * @description The number of LLM output tokens used for the event, including `reasoning_output_tokens`.
+       * @description The number of LLM output tokens used for the event.
        */
       output_tokens: number
       /**

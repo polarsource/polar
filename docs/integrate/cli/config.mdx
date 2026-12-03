@@ -25,7 +25,7 @@ polar config init --sandbox
 ```
 
 <Warning>
-  `init` turns Pricing as Code on, which makes the dashboard and the API read-only for products, benefits, meters and custom fields, so read [Before you adopt](/features/pricing-as-code/overview#before-you-adopt) first. You can undo it with `polar config disable` as long as you haven't published a version.
+  `init` turns Pricing as Code on, which makes the dashboard and the API read-only for products, benefits, meters and custom fields, so read [Before you adopt](/features/pricing-as-code/overview#before-you-adopt) first. You can undo it with `polar config disable` until a publish replaces your live catalog. That's your first `polar config publish` if your organization already had a catalog when you ran `init`, or your second if it started from scratch.
 </Warning>
 
 `init` writes the file from your current catalog. A new organization starts from scratch.

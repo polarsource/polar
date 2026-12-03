@@ -21892,7 +21892,6 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
-          "Agent",
           "Organization",
           "User"
         ],
@@ -21998,7 +21997,6 @@
         "x-tool-title": "Create Custom Field",
         "x-tool-description": "Create a custom field.",
         "x-polar-allowed-subjects": [
-          "Agent",
           "Organization",
           "User"
         ],
@@ -22102,7 +22100,6 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
-          "Agent",
           "Organization",
           "User"
         ],
@@ -22227,7 +22224,6 @@
         "x-tool-title": "Update Custom Field",
         "x-tool-description": "Update a custom field.",
         "x-polar-allowed-subjects": [
-          "Agent",
           "Organization",
           "User"
         ],
@@ -22318,7 +22314,6 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
-          "Agent",
           "Organization",
           "User"
         ],

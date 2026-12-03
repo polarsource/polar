@@ -53117,8 +53117,6 @@ export interface operations {
         product_id?: string | string[] | null
         /** @description Filter by product external ID. */
         external_product_id?: string | string[] | null
-        /** @description Filter by subscriptions on the live version of their product, or with `false`, on an archived version. */
-        product_is_current?: boolean | null
         /** @description Filter by customer ID. */
         customer_id?: string | string[] | null
         /** @description Filter by customer external ID. */

@@ -53,6 +53,18 @@ SYNCED_LOOKBACK = timedelta(hours=1)
 # room for the clocks of the API and Redis to disagree.
 CURSOR_MAX_AGE = stream.CHANGES_RETENTION / 2
 
+# Soft-cap total snapshot payload size per /changes response by processing
+# entries in bounded batches when unique meters are enabled.
+CHANGES_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
+SNAPSHOT_BASE_ESTIMATE_BYTES = 256
+CHANGES_BATCH_SIZE = 32
+
+
+def _estimate_snapshot_bytes(snapshot: Snapshot) -> int:
+    return SNAPSHOT_BASE_ESTIMATE_BYTES + (
+        len(snapshot.unique_hashes) if snapshot.unique_hashes is not None else 0
+    )
+
 
 def _get_identity(payload: MeterUsageIdentity | ConfirmRequest) -> Identity:
     if isinstance(payload, CustomerMeterUsageIdentity | CustomerConfirmRequest):
@@ -98,21 +110,57 @@ class OutpostService:
             organization_id=str(organization.id),
             entries=len(entries),
         ) as span:
-            events: dict[tuple[uuid.UUID, Identity], ReducerBucketOutpostEvent] = {}
-            configuration_changed = False
-            for _, event in entries:
-                match event["type"]:
-                    case "reducer_bucket":
-                        identity = (event["customer_id"], event["external_customer_id"])
-                        events[(event["reducer_id"], identity)] = event
-                    case "configuration":
-                        configuration_changed = True
-            changes = await self._get_reducer_bucket_usage(
-                session, organization, list(events.values())
+            batch_size = (
+                CHANGES_BATCH_SIZE
+                if organization.is_reducer_unique_meters_enabled
+                else max(len(entries), 1)
             )
+            changes: list[Snapshot] = []
+            seen_events: set[tuple[uuid.UUID, Identity]] = set()
+            seen_snapshots: set[tuple[uuid.UUID, Identity]] = set()
+            reducers: Mapping[uuid.UUID, Reducer] | None = None
+            payload_bytes = 0
+            configuration_changed = False
+            last = after
+            for offset in range(0, len(entries), batch_size):
+                chunk = entries[offset : offset + batch_size]
+                events: dict[tuple[uuid.UUID, Identity], ReducerBucketOutpostEvent] = {}
+                for _, event in chunk:
+                    match event["type"]:
+                        case "reducer_bucket":
+                            key = (
+                                event["reducer_id"],
+                                (event["customer_id"], event["external_customer_id"]),
+                            )
+                            if key not in seen_events:
+                                events[key] = event
+                        case "configuration":
+                            configuration_changed = True
+                seen_events.update(events)
+                if events and reducers is None:
+                    reducers = await self._get_reducers(session, organization)
+                for snapshot in await self._get_reducer_bucket_usage(
+                    session, organization, list(events.values()), reducers=reducers
+                ):
+                    snapshot_key = (
+                        snapshot.reducer_id,
+                        (snapshot.customer_id, snapshot.external_customer_id),
+                    )
+                    if snapshot_key in seen_snapshots:
+                        continue
+                    seen_snapshots.add(snapshot_key)
+                    changes.append(snapshot)
+                    payload_bytes += _estimate_snapshot_bytes(snapshot)
+                last = chunk[-1][0]
+                if (
+                    offset + batch_size < len(entries)
+                    and payload_bytes >= CHANGES_MAX_PAYLOAD_BYTES
+                ):
+                    has_more = True
+                    break
             span.set_attribute("changes", len(changes))
+            span.set_attribute("payload_bytes", payload_bytes)
 
-        last = entries[-1][0] if entries else after
         return Changes(
             changes=changes,
             cursor=str(last if has_more else max(last, seen)),
@@ -330,10 +378,13 @@ class OutpostService:
         session: AsyncReadSession,
         organization: Organization,
         events: Sequence[ReducerBucketOutpostEvent],
+        *,
+        reducers: Mapping[uuid.UUID, Reducer] | None = None,
     ) -> list[Snapshot]:
         if not events:
             return []
-        reducers = await self._get_reducers(session, organization)
+        if reducers is None:
+            reducers = await self._get_reducers(session, organization)
         customers = await self._get_customers(
             session,
             organization,

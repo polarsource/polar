@@ -9,7 +9,7 @@ An **ingestion strategy** wraps a client you already use, like an LLM client, an
 | --- | --- | --- |
 | [LLM](/features/usage-based-billing/ingestion-strategies/llm-strategy) | An AI SDK model, a TanStack AI adapter, or an OpenAI or Anthropic client | Input, output and total tokens |
 | [S3](#s3) | An AWS SDK v3 `S3Client` | Bytes uploaded |
-| [Stream](#stream) | A Node.js stream | Bytes read or written |
+| [Stream](#stream) | A readable Node.js stream | Bytes read |
 | [Delta time](#delta-time) | A clock function | Elapsed time |
 
 For Python, or for events no strategy covers, send events with the SDK. See [Send events](/features/usage-based-billing/event-ingestion).
@@ -128,7 +128,7 @@ Each request with a body sends one event. Requests without one, like reads, send
 
 ## Stream
 
-Wrap a readable or writable Node.js stream to send the bytes that pass through it.
+Wrap a readable Node.js stream to send the bytes read from it.
 
 ```typescript
 import { createReadStream, type ReadStream } from "node:fs";

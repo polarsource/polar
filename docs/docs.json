@@ -3612,6 +3612,30 @@
     {
       "source": "/api-reference",
       "destination": "/api-reference/2026-10/introduction"
+    },
+    {
+      "source": "/merchant-of-record/payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/features/payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/features/license-keys",
+      "destination": "/features/benefits/license-keys"
+    },
+    {
+      "source": "/features/checkout-links",
+      "destination": "/features/checkout/links"
+    },
+    {
+      "source": "/features/webhooks",
+      "destination": "/integrate/webhooks/endpoints"
     }
   ]
 }

@@ -397,6 +397,38 @@ describe('formatTree', () => {
     )
   })
 
+  test('shows one row for each changed option of a license key benefit', () => {
+    const properties = {
+      prefix: 'ACME',
+      expires: null,
+      activations: { limit: 3, enable_customer_admin: true },
+      limit_usage: null,
+    }
+    const output = stripAnsi(
+      formatTree(input, [
+        entry('benefits', 'license', 'updated', [
+          {
+            field: 'properties',
+            before: properties,
+            after: {
+              ...properties,
+              activations: { limit: 5, enable_customer_admin: false },
+              limit_usage: 100,
+            },
+          },
+        ]),
+      ]),
+    )
+    expect(output).toBe(
+      [
+        '  benefits',
+        '  ~ license',
+        "      activations  3 → 5, customers can't deactivate",
+        '      usage limit  unset → 100',
+      ].join('\n'),
+    )
+  })
+
   test('lists the meters a created product charges for as nodes', () => {
     const metered = (price_currency: string, unit_amount: string) => ({
       amount_type: 'metered_unit',

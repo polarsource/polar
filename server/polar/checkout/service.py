@@ -65,7 +65,6 @@ from polar.integrations.stripe.service import stripe as stripe_service
 from polar.integrations.stripe.utils import (
     get_fingerprint,
     get_next_action_type,
-    get_shared_payment_token_mismatch,
 )
 from polar.kit.address import STATE_REQUIRED_COUNTRIES, AddressInput
 from polar.kit.crypto import generate_token
@@ -77,8 +76,6 @@ from polar.kit.sorting import Sorting
 from polar.kit.utils import generate_uuid, utc_now
 from polar.kit.visibility import Visibility
 from polar.logging import Logger
-from polar.mcp_event.service import InvalidSharedPaymentTokenCallback
-from polar.mcp_event.service import mcp_event as mcp_event_service
 from polar.member.service import member_service
 from polar.models import (
     Checkout,
@@ -131,6 +128,10 @@ from polar.product.repository import ProductPriceRepository, ProductRepository
 from polar.product.schemas import ProductPriceCreateList
 from polar.product.service import product as product_service
 from polar.product.unit_price import validate_unit_limits
+from polar.shared_payment_token.service import SharedPaymentTokenGrantError
+from polar.shared_payment_token.service import (
+    shared_payment_token as shared_payment_token_service,
+)
 from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import subscription as subscription_service
 from polar.tax.calculation import TaxCode
@@ -1560,22 +1561,16 @@ class CheckoutService:
 
         assert checkout.product is not None
         assert checkout.product.recurring_interval is not None
-        mismatch = get_shared_payment_token_mismatch(
-            granted_token,
-            currency=checkout.currency,
-            recurring_interval=checkout.product.recurring_interval,
-            recurring_interval_count=checkout.product.recurring_interval_count or 1,
-        )
-        if mismatch is not None:
-            raise SharedPaymentTokenError(checkout, mismatch)
-
         try:
-            await mcp_event_service.subscribe_shared_payment_token_callback(
+            await shared_payment_token_service.validate_recurring_grant(
                 session,
                 checkout.organization,
-                granted_token.get("shared_metadata") or {},
+                granted_token,
+                currency=checkout.currency,
+                recurring_interval=checkout.product.recurring_interval,
+                recurring_interval_count=checkout.product.recurring_interval_count or 1,
             )
-        except InvalidSharedPaymentTokenCallback as e:
+        except SharedPaymentTokenGrantError as e:
             raise SharedPaymentTokenError(checkout, e.message) from e
 
     async def handle_success(

@@ -74,8 +74,6 @@ from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.mcp_event.service import InvalidSharedPaymentTokenCallback
-from polar.mcp_event.service import mcp_event as mcp_event_service
 from polar.models import (
     Checkout,
     Customer,
@@ -127,6 +125,10 @@ from polar.product.repository import ProductRepository
 from polar.product.service import product as product_service
 from polar.product.unit_price import validate_unit_limits
 from polar.receipt.service import receipt as receipt_service
+from polar.shared_payment_token.service import SharedPaymentTokenGrantError
+from polar.shared_payment_token.service import (
+    shared_payment_token as shared_payment_token_service,
+)
 from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import SubscriptionUpdateContext
 from polar.subscription.service import subscription as subscription_service
@@ -2444,7 +2446,7 @@ class OrderService:
             or order.next_payment_attempt_at is not None
         ):
             return
-        await mcp_event_service.notify_shared_payment_token_required(
+        await shared_payment_token_service.notify_token_required(
             session,
             order.organization,
             granted_token,
@@ -2673,20 +2675,16 @@ class OrderService:
         except stripe_lib.InvalidRequestError as e:
             raise InvalidSharedPaymentToken("Shared payment token is invalid.") from e
 
-        mismatch = get_shared_payment_token_mismatch(
-            granted_token,
-            currency=order.currency,
-            recurring_interval=subscription.recurring_interval,
-            recurring_interval_count=subscription.recurring_interval_count,
-        )
-        if mismatch is not None:
-            raise InvalidSharedPaymentToken(mismatch)
-
         try:
-            await mcp_event_service.subscribe_shared_payment_token_callback(
-                session, order.organization, granted_token.get("shared_metadata") or {}
+            await shared_payment_token_service.validate_recurring_grant(
+                session,
+                order.organization,
+                granted_token,
+                currency=order.currency,
+                recurring_interval=subscription.recurring_interval,
+                recurring_interval_count=subscription.recurring_interval_count,
             )
-        except InvalidSharedPaymentTokenCallback as e:
+        except SharedPaymentTokenGrantError as e:
             raise InvalidSharedPaymentToken(e.message) from e
 
     async def handle_payment(

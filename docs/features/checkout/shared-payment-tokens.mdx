@@ -1,0 +1,310 @@
+---
+title: "Shared payment tokens"
+sidebarTitle: "Shared payment tokens"
+description: "Pay a Polar checkout and its renewals from a buyer's AI agent with a Stripe shared payment token, handle the callback when the token can no longer pay, and replace the token with a signed proof."
+---
+
+A **shared payment token** is a Stripe token (`spt_…`) that a buyer's AI agent issues to a merchant, with limits on amount, currency and time. The agent pays a Polar checkout with it instead of filling in the card form, and Polar charges the same token on each renewal.
+
+This page is for the developer of a buyer's agent. You issue the token on Stripe, which Polar is built on. See Stripe's [shared payment tokens](https://docs.stripe.com/agentic-commerce/concepts/shared-payment-tokens).
+
+<Note>Available from API version 2027-01.</Note>
+
+```mermaid
+flowchart LR
+  A[Agent issues a token] --> B[Confirm the checkout]
+  B --> C[Polar charges renewals]
+  C --> D[Token can't pay]
+  D --> E[Polar calls the agent back]
+  E --> F[Agent pays with a new token]
+```
+
+The examples use the sandbox and API version `2027-01`.
+
+## Set up the token
+
+Polar reads three optional keys from the token's `shared_metadata`. Set them when you issue the token:
+
+| Key | Value | Used to |
+| --- | --- | --- |
+| `polar_callback_url` | A public HTTPS URL | [Call you back](#get-a-callback) when the token can no longer pay |
+| `polar_callback_secret` | `whsec_` followed by 24 to 64 base64-encoded bytes | Sign the callback |
+| `polar_public_key` | An Ed25519 public key, as a JWK | Verify your proof when you [replace the token](#replace-a-token) |
+
+Stripe limits each value to 500 characters. Set the callback URL and secret together, or neither. Polar reads these keys only when the token pays a subscription. It rejects the confirmation when one is malformed.
+
+Polar never returns these values in the API or in the merchant's webhooks.
+
+Generate one Ed25519 key pair per token. Keep the private key: it signs the proof.
+
+<CodeGroup>
+```typescript TypeScript
+import { exportJWK, generateKeyPair } from "jose";
+
+const { publicKey, privateKey } = await generateKeyPair("EdDSA", {
+  crv: "Ed25519",
+  extractable: true,
+});
+
+// The value of `polar_public_key`
+const publicJwk = JSON.stringify(await exportJWK(publicKey));
+```
+
+```python Python
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from jwt.algorithms import OKPAlgorithm
+
+private_key = Ed25519PrivateKey.generate()
+
+# The value of `polar_public_key`
+public_jwk = OKPAlgorithm.to_jwk(private_key.public_key())
+```
+</CodeGroup>
+
+## Pay a checkout
+
+Confirm the [Checkout Session](/features/checkout/session) with the token in `shared_payment_token_id`. No access token: the session's `client_secret` authorizes the call.
+
+<CodeGroup>
+```typescript TypeScript
+const response = await fetch(
+  `https://sandbox-api.polar.sh/v1/checkouts/client/${clientSecret}/confirm`,
+  {
+    method: "POST",
+    headers: { "Polar-Version": "2027-01", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      shared_payment_token_id: sptId,
+      customer_name: "Jane Doe",
+      customer_email: "jane@example.com",
+      customer_billing_address: { country: "US" },
+    }),
+  },
+);
+```
+
+```python Python
+import httpx
+
+response = httpx.post(
+    f"https://sandbox-api.polar.sh/v1/checkouts/client/{client_secret}/confirm",
+    headers={"Polar-Version": "2027-01"},
+    json={
+        "shared_payment_token_id": spt_id,
+        "customer_name": "Jane Doe",
+        "customer_email": "jane@example.com",
+        "customer_billing_address": {"country": "US"},
+    },
+)
+```
+
+```bash cURL
+curl -X POST https://sandbox-api.polar.sh/v1/checkouts/client/$CLIENT_SECRET/confirm \
+  -H "Polar-Version: 2027-01" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "shared_payment_token_id": "'"$SPT_ID"'",
+    "customer_name": "Jane Doe",
+    "customer_email": "jane@example.com",
+    "customer_billing_address": { "country": "US" }
+  }'
+```
+</CodeGroup>
+
+<Note>API only. Not available from the CLI or MCP server.</Note>
+
+The response is the confirmed checkout. Read these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `confirmed` once Polar has created the payment |
+| `payment_processor_metadata.intent_status` | The Stripe payment status. `succeeded` when the charge goes through |
+| `payment_processor_metadata.intent_next_action_type` | `shared_payment_token_action` when the card issuer asks the buyer to authenticate. Stripe sends you `shared_payment.issued_token.requires_action` |
+
+## What Polar checks
+
+Polar rejects the confirmation with a `400` when:
+
+- The checkout is free or starts with a trial. A token only pays an amount due now.
+- The product is a subscription and the token's limits don't match it. `usage_limits.currency` must be the checkout currency. `usage_limits.recurring.interval` and `usage_limits.recurring.interval_count` must match the product's billing interval.
+- A key in `shared_metadata` is malformed, or the callback URL fails its [challenge](#answer-the-challenge).
+- Stripe doesn't know the token or refuses the charge.
+
+Stripe enforces the token's `max_amount` and `expires_at` on every charge. Polar doesn't repeat those checks.
+
+## Renewals
+
+A subscription paid with a token keeps that token as its payment method. On each renewal Polar checks the token's limits against the subscription again, then charges the token.
+
+When the charge fails, the subscription becomes `past_due` and Polar retries on the [same schedule](/features/subscriptions/failed-payments) as a card. A retry charges the same token. It can succeed after a declined card, but not when the token's limits no longer match the subscription. Then send a new token.
+
+## Get a callback
+
+Polar calls `polar_callback_url` when a token can no longer pay its subscription.
+
+Polar keeps one secret per URL and per merchant. A later token with the same URL and another secret replaces it, once the new secret passes the challenge.
+
+### Verify the signature
+
+Polar signs the challenge and every callback with your secret, following [Standard Webhooks](https://www.standardwebhooks.com/). Verify the `webhook-id`, `webhook-timestamp` and `webhook-signature` headers with any Standard Webhooks library before you trust the body.
+
+### Answer the challenge
+
+Before it accepts the token, Polar sends a signed challenge to the URL:
+
+```json
+{ "type": "verification", "challenge": "kqs7…" }
+```
+
+Answer within 10 seconds with a `2xx` status and the same value:
+
+```json
+{ "challenge": "kqs7…" }
+```
+
+Polar doesn't follow redirects. A failed challenge fails the confirmation, or the order payment when the token is a replacement. Polar skips the challenge when the URL is already registered with the same secret for this merchant.
+
+### The callback
+
+The callback is always `subscription.shared_payment_token_required`:
+
+```json
+{
+  "eventId": "0b1f6c0e-7c1a-4f0a-9f4e-2f6a6d0c9b11",
+  "name": "subscription.shared_payment_token_required",
+  "timestamp": "2027-01-15T10:00:00.123456+00:00",
+  "data": {
+    "subscription_id": "5d3f0a1c-2b7e-4f1d-8a57-6c2e9b0f4d21",
+    "order_id": "9a4c7e2b-1d3f-4b6a-8c5e-7f0a1b2c3d4e",
+    "shared_payment_token_id": "spt_123",
+    "reason": "declined"
+  },
+  "cursor": null
+}
+```
+
+`shared_payment_token_id` is the token you issued. `order_id` is the order to pay with the new token. It's `null` when Stripe deactivated the token outside a charge.
+
+| `reason` | What happened |
+| --- | --- |
+| `declined` | The card issuer declined a charge |
+| `grant_mismatch` | The token's currency or interval no longer matches the subscription |
+| `consumed` | The token's remaining amount doesn't cover the order, or its `max_amount` is used up |
+| `expired` | The token expired |
+| `revoked` | The token was revoked |
+
+Polar sends a callback with an `order_id` once per unpaid order, on the first failed attempt. It sends none for the retries that follow.
+
+**One overlap:** Stripe also sends `shared_payment.issued_token.deactivated` to your own Stripe account for `consumed`, `expired` and `revoked`. Polar's callback adds the subscription and, when a charge failed, the order. A token that expires and then fails a renewal gets two callbacks: one without an order, one with. `declined` and `grant_mismatch` come from Polar only.
+
+### Retries
+
+Polar tries each callback up to 8 times. Answer `410` to stop receiving callbacks at this URL. Polar also stops after 10 callbacks in a row fail. A later token with the same URL registers it again.
+
+## Replace a token
+
+Pay the unpaid order with a new token. Take the `order_id` from the [callback](#the-callback).
+
+No session and no access token: you prove you issued the old token, the one that still pays the subscription. The **proof** is a JWT signed with the private key that pairs with that token's `polar_public_key`. It carries these claims:
+
+| Claim | Value |
+| --- | --- |
+| `order_id` | The order you pay |
+| `shared_payment_token_id` | The new token |
+| `iat` | The current Unix time, in seconds |
+| `exp` | At most 5 minutes after `iat` |
+
+<CodeGroup>
+```typescript TypeScript
+import { SignJWT } from "jose";
+
+const proof = await new SignJWT({ order_id: orderId, shared_payment_token_id: newSptId })
+  .setProtectedHeader({ alg: "EdDSA" })
+  .setIssuedAt()
+  .setExpirationTime("1m")
+  .sign(privateKey);
+
+const response = await fetch(
+  `https://sandbox-api.polar.sh/v1/shared-payment-tokens/orders/${orderId}/pay`,
+  {
+    method: "POST",
+    headers: { "Polar-Version": "2027-01", "Content-Type": "application/json" },
+    body: JSON.stringify({ shared_payment_token_id: newSptId, proof }),
+  },
+);
+```
+
+```python Python
+import time
+
+import httpx
+import jwt
+
+now = int(time.time())
+proof = jwt.encode(
+    {
+        "order_id": order_id,
+        "shared_payment_token_id": new_spt_id,
+        "iat": now,
+        "exp": now + 60,
+    },
+    private_key,
+    algorithm="EdDSA",
+)
+
+response = httpx.post(
+    f"https://sandbox-api.polar.sh/v1/shared-payment-tokens/orders/{order_id}/pay",
+    headers={"Polar-Version": "2027-01"},
+    json={"shared_payment_token_id": new_spt_id, "proof": proof},
+)
+```
+
+```bash cURL
+curl -X POST https://sandbox-api.polar.sh/v1/shared-payment-tokens/orders/$ORDER_ID/pay \
+  -H "Polar-Version: 2027-01" \
+  -H "Content-Type: application/json" \
+  -d '{ "shared_payment_token_id": "'"$NEW_SPT_ID"'", "proof": "'"$PROOF"'" }'
+```
+</CodeGroup>
+
+<Note>API only. Not available from the CLI or MCP server.</Note>
+
+Polar creates the charge and answers `202`. The body holds the order's `id`, `status`, `intent_status` and `intent_next_action_type`. The order becomes `paid` once Stripe confirms the charge. The subscription returns to `active` once every unpaid order is paid. The new token then pays each renewal.
+
+| Status | Meaning |
+| --- | --- |
+| `401` | The proof is invalid: wrong key, wrong order or token, expired, or `exp` more than 5 minutes after `iat` |
+| `402` | Stripe refused the charge |
+| `404` | No such order, or the subscription's token has no `polar_public_key` |
+| `409` | The order isn't open for payment, or a payment is in progress |
+| `422` | The new token's limits don't match the subscription, or a key in its `shared_metadata` is malformed. The error is on `shared_payment_token_id` |
+| `429` | Too many payment attempts on this order |
+
+**Set `polar_public_key` on the new token too.** The old token stays the payment method until the order is paid, so keep the old private key until then. After that, sign the next proof with the new token's private key. Without `polar_public_key` on the new token, the next replacement needs a [customer session](#without-a-public-key).
+
+### Without a public key
+
+To replace a token without `polar_public_key`, call the Customer Portal API: `PATCH /v1/customer-portal/orders/{id}/pay` with a [customer session](/features/customer-portal/custom-portal#create-a-customer-session) token.
+
+**One trade-off:** you can't create that session yourself. The merchant creates it and hands you its token. It lasts one hour.
+
+<Visibility for="agents">
+  To pay a Polar subscription with a shared payment token:
+
+  1. Generate an Ed25519 key pair. Issue the token on Stripe with `usage_limits.currency` set to the checkout currency and `usage_limits.recurring` set to the product's billing interval. In `shared_metadata`, set `polar_public_key` (the public JWK), `polar_callback_url` and `polar_callback_secret`.
+  2. Answer Polar's `{"type": "verification"}` challenge with the same `challenge` value.
+  3. Get the user's confirmation, then call `POST /v1/checkouts/client/{client_secret}/confirm` once. It charges the buyer.
+  4. On a `subscription.shared_payment_token_required` callback, verify the signature. When `order_id` is set, issue a new token with a new key pair, sign the proof, a JWT, with the old private key (claims `order_id`, `shared_payment_token_id`, `iat`, `exp` at most 5 minutes later), and send it as `proof` with the new `shared_payment_token_id` to `POST /v1/shared-payment-tokens/orders/{order_id}/pay`. Keep both private keys until the order is paid, then drop the old one.
+
+  Use the sandbox until the user says otherwise.
+</Visibility>
+
+## Learn more
+
+| Resource | Description |
+| --- | --- |
+| [Checkout for AI agents](/features/checkout/agents) | Create checkouts with an agent, and complete one in the browser |
+| [Recovering failed payments](/features/subscriptions/failed-payments) | The `past_due` status and the retry schedule |
+| [Build your own portal](/features/customer-portal/custom-portal) | Customer sessions and the Customer Portal API |
+| [Handle webhook deliveries](/integrate/webhooks/delivery#custom-validation) | The Standard Webhooks headers and how to verify them |
+| [Confirm Checkout Session API](/api-reference/next/checkouts/confirm-checkout-session-from-client) | API reference |
+| [Pay Order with a Shared Payment Token API](/api-reference/next/shared_payment_tokens/pay-order-with-a-shared-payment-token) | API reference |

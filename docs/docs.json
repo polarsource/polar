@@ -212,7 +212,8 @@
                   "features/custom-fields",
                   "features/checkout/payment-methods",
                   "features/checkout/localization",
-                  "features/checkout/agents"
+                  "features/checkout/agents",
+                  "features/checkout/shared-payment-tokens"
                 ]
               },
               {
@@ -1416,6 +1417,12 @@
                       "GET /v1/checkouts/client/{client_secret}",
                       "PATCH /v1/checkouts/client/{client_secret}",
                       "POST /v1/checkouts/client/{client_secret}/confirm"
+                    ]
+                  },
+                  {
+                    "group": "Shared Payment Tokens",
+                    "pages": [
+                      "POST /v1/shared-payment-tokens/orders/{id}/pay"
                     ]
                   },
                   {

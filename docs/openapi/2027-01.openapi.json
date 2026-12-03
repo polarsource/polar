@@ -22362,6 +22362,133 @@
         ]
       }
     },
+    "/v1/shared-payment-tokens/orders/{id}/pay": {
+      "post": {
+        "tags": [
+          "shared_payment_tokens",
+          "public"
+        ],
+        "summary": "Pay Order with a Shared Payment Token",
+        "description": "Replace the shared payment token of a subscription by paying its order\nwith a new one. The agent proves it issued the current token.",
+        "operationId": "shared_payment_tokens:pay_order",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The order ID.",
+              "title": "Id"
+            },
+            "description": "The order ID."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedPaymentTokenOrderPay"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedPaymentTokenOrder"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The proof is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidSharedPaymentTokenProof"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found, or not paid by a token with a public key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Order is not eligible for retry or payment is already in progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OrderNotEligibleForRetry"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PaymentAlreadyInProgress"
+                    }
+                  ],
+                  "title": "Response 409 Shared Payment Tokens:Pay Order"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Manual retry limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualRetryLimitExceeded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-speakeasy-group": "shared_payment_tokens",
+        "x-speakeasy-name-override": "pay_order",
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.shared_payment_tokens.pay_order(\n    '00000000-0000-4000-8000-000000000000',\n    shared_payment_token_id='spt_example',\n    proof='string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.sharedPaymentTokens.payOrder(\n  \"00000000-0000-4000-8000-000000000000\",\n  {\n    \"shared_payment_token_id\": \"spt_example\",\n    \"proof\": \"string\"\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
     "/v1/customer-sessions/": {
       "post": {
         "tags": [
@@ -61145,6 +61272,28 @@
         ],
         "title": "IntrospectTokenResponse"
       },
+      "InvalidSharedPaymentTokenProof": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "InvalidSharedPaymentTokenProof",
+            "title": "Error",
+            "examples": [
+              "InvalidSharedPaymentTokenProof"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "InvalidSharedPaymentTokenProof"
+      },
       "KrCardPayment": {
         "properties": {
           "created_at": {
@@ -77749,6 +77898,72 @@
           "detail"
         ],
         "title": "SharedPaymentTokenError"
+      },
+      "SharedPaymentTokenOrder": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Id",
+            "description": "The ID of the object."
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "intent_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intent Status",
+            "description": "Status of the Stripe payment."
+          },
+          "intent_next_action_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intent Next Action Type",
+            "description": "`shared_payment_token_action` when the card issuer asks the buyer to authenticate."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "intent_status",
+          "intent_next_action_type"
+        ],
+        "title": "SharedPaymentTokenOrder"
+      },
+      "SharedPaymentTokenOrderPay": {
+        "properties": {
+          "shared_payment_token_id": {
+            "type": "string",
+            "pattern": "^spt_[A-Za-z0-9_]+$",
+            "title": "Shared Payment Token Id",
+            "description": "ID of the new Stripe shared payment token (`spt_...`)."
+          },
+          "proof": {
+            "type": "string",
+            "title": "Proof",
+            "description": "A JWT signed with the key of the token that pays the subscription today. Its `order_id` and `shared_payment_token_id` claims match this request, and `exp` is at most 5 minutes after `iat`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "shared_payment_token_id",
+          "proof"
+        ],
+        "title": "SharedPaymentTokenOrderPay"
       },
       "SubType": {
         "type": "string",

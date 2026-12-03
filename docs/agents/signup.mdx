@@ -98,7 +98,7 @@ Then complete the [account review](/merchant-of-record/account-reviews) so the o
 
 ## Manage your Pricing as Code <Badge color="gray">Beta</Badge>
 
-Because the sandbox and production catalogs are separate, we recommend asking the agent to set up [Pricing as Code](/features/pricing-as-code/overview) with `polar config init`. The billing config in your repository then drafts and publishes the catalog to both organizations, and every later pricing change is a pull request that ships as a new catalog version.
+Because the sandbox and production catalogs are separate, we recommend asking the agent to set up [Pricing as Code](/features/pricing-as-code/overview) with `polar config init`. The same billing config in your repository works for both organizations: the agent publishes it to sandbox first, then to production once you've tested it, one organization at a time. Every later pricing change is a pull request that ships as a new catalog version.
 
 ```text Prompt
 Move my pricing into a Polar billing config, using my sandbox organization.

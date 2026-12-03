@@ -13,6 +13,7 @@ from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionProrationBehavior
 from polar.exceptions import NotPermitted, PolarError
+from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import CatalogMigration, Organization, Subscription
@@ -25,7 +26,11 @@ from polar.subscription.service import subscription as subscription_service
 from polar.worker import JobQueueManager, enqueue_job
 
 from .repository import CatalogMigrationRepository
-from .schemas import CatalogMigrationCreate, CatalogMigrationPreview
+from .schemas import (
+    CatalogMigrationCreate,
+    CatalogMigrationPreview,
+    CatalogMigrationPreviewProduct,
+)
 
 log: Logger = structlog.get_logger()
 
@@ -87,16 +92,57 @@ class CatalogMigrationService:
         ):
             raise NoLiveCatalog()
         subscription_repository = SubscriptionRepository.from_session(session)
-        subscriptions_count = await subscription_repository.count(
-            subscription_repository.get_catalog_migration_statement(
+        products = [
+            CatalogMigrationPreviewProduct(
+                product_id=product_id,
+                external_id=external_id,
+                name=name,
+                subscriptions_count=count,
+            )
+            for (
+                product_id,
+                external_id,
+                name,
+                count,
+            ) in await subscription_repository.count_catalog_migration_by_product(
                 organization.id, customer_ids=customer_ids
+            )
+        ]
+        skipped_subscriptions_count = await subscription_repository.count(
+            subscription_repository.get_catalog_migration_statement(
+                organization.id, customer_ids=customer_ids, movable=False
             )
         )
         customers_count = await CustomerMeterRepository.from_session(
             session
         ).count_retired_meter_customers(organization.id, customer_ids=customer_ids)
         return CatalogMigrationPreview(
-            subscriptions_count=subscriptions_count, customers_count=customers_count
+            subscriptions_count=sum(p.subscriptions_count for p in products),
+            skipped_subscriptions_count=skipped_subscriptions_count,
+            products=products,
+            customers_count=customers_count,
+        )
+
+    async def list(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User | Organization | Agent],
+        *,
+        organization_id: Sequence[uuid.UUID] | None = None,
+        pagination: PaginationParams,
+    ) -> tuple[Sequence[CatalogMigration], int]:
+        org_ids: set[uuid.UUID] = set(
+            await get_accessible_org_ids(
+                session, auth_subject, permission=OrganizationPermission.sales_read
+            )
+        )
+        if organization_id is not None:
+            org_ids &= set(organization_id)
+        repository = CatalogMigrationRepository.from_session(session)
+        return await repository.paginate(
+            repository.get_statement_by_org_ids(org_ids),
+            limit=pagination.limit,
+            page=pagination.page,
         )
 
     async def get(

@@ -1,8 +1,11 @@
-from fastapi import Depends, Response
+from typing import Annotated
+
+from fastapi import Depends, Query, Response
 from pydantic import UUID4
 
 from polar.catalog import auth
 from polar.exceptions import NotPermitted, ResourceNotFound
+from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.models import CatalogMigration
 from polar.openapi import APITag
 from polar.postgres import (
@@ -14,11 +17,40 @@ from polar.postgres import (
 from polar.routing import APIRouter
 
 from .schemas import CatalogMigration as CatalogMigrationSchema
-from .schemas import CatalogMigrationCreate, CatalogMigrationPreview
+from .schemas import (
+    CatalogMigrationCreate,
+    CatalogMigrationListParams,
+    CatalogMigrationPreview,
+)
 from .service import CatalogMigrationRunning, NoLiveCatalog
 from .service import catalog_migration as catalog_migration_service
 
 router = APIRouter(prefix="/catalogs/migrations", tags=["catalogs", APITag.private])
+
+
+@router.get(
+    "/",
+    summary="List Catalog Migrations",
+    response_model=ListResource[CatalogMigrationSchema],
+)
+async def list_migrations(
+    filters: Annotated[CatalogMigrationListParams, Query()],
+    auth_subject: auth.CatalogRead,
+    pagination: PaginationParamsQuery,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> ListResource[CatalogMigrationSchema]:
+    """List catalog migrations, newest first."""
+    results, count = await catalog_migration_service.list(
+        session,
+        auth_subject,
+        organization_id=filters.organization_id,
+        pagination=pagination,
+    )
+    return ListResource.from_paginated_results(
+        [CatalogMigrationSchema.model_validate(result) for result in results],
+        count,
+        pagination,
+    )
 
 
 @router.post(
@@ -62,7 +94,8 @@ async def create_migration(
     right away, for example a pack bought by a customer without a subscription.
     Canceling subscriptions and those with a pending change are left alone.
 
-    With `dry_run`, nothing changes: you get counts of what would move."""
+    With `dry_run`, nothing changes: you get counts of what would move, split
+    by product."""
     result = await catalog_migration_service.create(
         session, auth_subject, migration_create
     )

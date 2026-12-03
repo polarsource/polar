@@ -140,21 +140,19 @@ class SubscriptionRepository(
         *,
         customer_ids: Sequence[UUID] | None = None,
         after_id: UUID | None = None,
+        movable: bool = True,
     ) -> Select[Subscription]:
         """Active subscriptions on an archived product version whose `external_id`
-        has a live version: not canceling, and without a pending change."""
+        has a live version: not canceling, and without a pending change.
+
+        With `movable=False`, the ones a migration leaves alone instead."""
         live_product = aliased(Product)
         has_live_version = (
             select(live_product.id)
-            .where(
-                live_product.organization_id == Product.organization_id,
-                live_product.external_id == Product.external_id,
-                live_product.is_current,
-                ~live_product.is_archived,
-                live_product.deleted_at.is_(None),
-            )
+            .where(*self._get_live_version_clauses(live_product))
             .exists()
         )
+        movable_clauses = self._get_movable_clauses()
         statement = (
             self.get_base_statement()
             .join(Product, Product.id == Subscription.product_id)
@@ -163,7 +161,8 @@ class SubscriptionRepository(
                 Product.external_id.is_not(None),
                 ~Product.is_current,
                 has_live_version,
-                *self._get_movable_clauses(),
+                Subscription.active,
+                sa.and_(*movable_clauses) if movable else ~sa.and_(*movable_clauses),
             )
         )
         if customer_ids is not None:
@@ -171,6 +170,41 @@ class SubscriptionRepository(
         if after_id is not None:
             statement = statement.where(Subscription.id > after_id)
         return statement
+
+    async def count_catalog_migration_by_product(
+        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None = None
+    ) -> Sequence[sa.Row[UUID, str, str, int]]:
+        """The subscriptions a catalog migration would move, counted per live
+        product version: `(product_id, external_id, name, count)`."""
+        live_product = aliased(Product)
+        statement = (
+            self.get_catalog_migration_statement(
+                organization_id, customer_ids=customer_ids
+            )
+            .join(live_product, sa.and_(*self._get_live_version_clauses(live_product)))
+            .with_only_columns(
+                live_product.id,
+                sa.type_coerce(live_product.external_id, sa.String),
+                live_product.name,
+                func.count(),
+            )
+            .group_by(live_product.id)
+            .order_by(func.count().desc(), live_product.name)
+        )
+        result = await self.session.execute(statement)
+        return result.all()
+
+    def _get_live_version_clauses(
+        self, live_product: type[Product]
+    ) -> tuple[ColumnExpressionArgument[bool], ...]:
+        """`live_product` is the live version of the joined `Product`."""
+        return (
+            live_product.organization_id == Product.organization_id,
+            live_product.external_id == Product.external_id,
+            live_product.is_current,
+            ~live_product.is_archived,
+            live_product.deleted_at.is_(None),
+        )
 
     async def release_scheduler_lock(self, subscription: Subscription) -> Subscription:
         statement = (

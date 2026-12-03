@@ -638,6 +638,7 @@ class SubscriptionService:
         organization_id: Sequence[uuid.UUID] | None = None,
         product_id: Sequence[uuid.UUID] | None = None,
         external_product_id: Sequence[str] | None = None,
+        product_is_current: bool | None = None,
         customer_id: Sequence[uuid.UUID] | None = None,
         external_customer_id: Sequence[str] | None = None,
         discount_id: Sequence[uuid.UUID] | None = None,
@@ -675,6 +676,9 @@ class SubscriptionService:
 
         if external_product_id is not None:
             statement = statement.where(Product.external_id.in_(external_product_id))
+
+        if product_is_current is not None:
+            statement = statement.where(Product.is_current.is_(product_is_current))
 
         if customer_id is not None:
             statement = statement.where(Subscription.customer_id.in_(customer_id))

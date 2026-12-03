@@ -8052,6 +8052,24 @@
             "description": "Filter by product external ID."
           },
           {
+            "name": "product_is_current",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by subscriptions on the live version of their product, or with `false`, on an archived version.",
+              "title": "Product Is Current"
+            },
+            "description": "Filter by subscriptions on the live version of their product, or with `false`, on an archived version."
+          },
+          {
             "name": "customer_id",
             "in": "query",
             "required": false,
@@ -24384,6 +24402,7 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -24489,6 +24508,7 @@
         "x-tool-title": "Create Custom Field",
         "x-tool-description": "Create a custom field.",
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -24592,6 +24612,7 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -24716,6 +24737,7 @@
         "x-tool-title": "Update Custom Field",
         "x-tool-description": "Update a custom field.",
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -24806,6 +24828,7 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -64188,10 +64211,23 @@
             "type": "string",
             "enum": [
               "benefit",
-              "manual"
+              "manual",
+              "meter_version_change"
             ],
             "title": "Reason",
             "default": "benefit"
+          },
+          "from_meter_id": {
+            "type": "string",
+            "title": "From Meter Id"
+          },
+          "subscription_id": {
+            "type": "string",
+            "title": "Subscription Id"
+          },
+          "catalog_migration_id": {
+            "type": "string",
+            "title": "Catalog Migration Id"
           }
         },
         "type": "object",
@@ -64402,6 +64438,10 @@
           "meter_id": {
             "type": "string",
             "title": "Meter Id"
+          },
+          "to_meter_id": {
+            "type": "string",
+            "title": "To Meter Id"
           }
         },
         "type": "object",

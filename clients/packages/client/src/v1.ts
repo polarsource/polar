@@ -6750,7 +6750,13 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    get?: never
+    /**
+     * List Catalog Migrations
+     * @description List catalog migrations, newest first.
+     *
+     *     **Scopes**: `catalogs:read` `catalogs:write`
+     */
+    get: operations['catalogs:list_migrations']
     put?: never
     /**
      * Create Catalog Migration
@@ -6762,7 +6768,8 @@ export interface paths {
      *     right away, for example a pack bought by a customer without a subscription.
      *     Canceling subscriptions and those with a pending change are left alone.
      *
-     *     With `dry_run`, nothing changes: you get counts of what would move.
+     *     With `dry_run`, nothing changes: you get counts of what would move, split
+     *     by product.
      *
      *     **Scopes**: `subscriptions:write`
      */
@@ -14970,10 +14977,47 @@ export interface components {
        */
       subscriptions_count: number
       /**
+       * Skipped Subscriptions Count
+       * @description Active subscriptions on an archived product version that would stay on it: they are canceling or have a pending change, such as a move an earlier migration scheduled.
+       */
+      skipped_subscriptions_count: number
+      /**
+       * Products
+       * @description `subscriptions_count` split by product, the one with the most subscriptions first.
+       */
+      products: components['schemas']['CatalogMigrationPreviewProduct'][]
+      /**
        * Customers Count
        * @description Upper bound on the customers whose credits would move right away: customers with a meter version that has a live version. When it runs, meters without unused credits, or still used by one of their subscriptions, are skipped.
        */
       customers_count: number
+    }
+    /**
+     * CatalogMigrationPreviewProduct
+     * @description The subscriptions of one product that a migration would move.
+     */
+    CatalogMigrationPreviewProduct: {
+      /**
+       * Product Id
+       * Format: uuid4
+       * @description The live version of the product they would switch to.
+       */
+      product_id: string
+      /**
+       * External Id
+       * @description The key of the product in the config.
+       */
+      external_id: string
+      /**
+       * Name
+       * @description The name of the live version of the product.
+       */
+      name: string
+      /**
+       * Subscriptions Count
+       * @description Subscriptions on an archived version of this product.
+       */
+      subscriptions_count: number
     }
     /** CatalogMigrationRunning */
     CatalogMigrationRunning: {
@@ -28277,6 +28321,12 @@ export interface components {
     ListResource_Benefit_: {
       /** Items */
       items: components['schemas']['Benefit'][]
+      pagination: components['schemas']['Pagination']
+    }
+    /** ListResource[CatalogMigration] */
+    ListResource_CatalogMigration_: {
+      /** Items */
+      items: components['schemas']['CatalogMigration'][]
       pagination: components['schemas']['Pagination']
     }
     /** ListResource[Catalog] */
@@ -53100,6 +53150,8 @@ export interface operations {
         product_id?: string | string[] | null
         /** @description Filter by product external ID. */
         external_product_id?: string | string[] | null
+        /** @description Filter by subscriptions on the live version of their product, or with `false`, on an archived version. */
+        product_is_current?: boolean | null
         /** @description Filter by customer ID. */
         customer_id?: string | string[] | null
         /** @description Filter by customer external ID. */
@@ -68135,6 +68187,42 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'catalogs:list_migrations': {
+    parameters: {
+      query?: {
+        /** @description Filter by organization ID. */
+        organization_id?: string | string[] | null
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_CatalogMigration_']
         }
       }
       /** @description Validation Error */

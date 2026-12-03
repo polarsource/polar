@@ -37,6 +37,7 @@ from polar.outpost import Outpost
 from polar.outpost.errors import NotReadyError, UnavailableRedisError
 from polar.v2026_04 import Polar, PolarAsync
 from polar.v2027_01 import PolarAsync as ExternalMeterPolarAsync
+from polar.v2027_01.inputs import ExternalMeterIdInput
 
 SERVERS = {
     "production": "https://api.polar.sh",
@@ -678,10 +679,9 @@ async def test_external_meter_id(monkeypatch: pytest.MonkeyPatch) -> None:
     async with ExternalMeterPolarAsync("token") as polar:
         monkeypatch.setattr(polar._client, "send_request", send)
         actor = polar.actor(external_customer_id="customer")
-        assert (
-            await polar.meter(external_meter_id="usage", customer_id="customer") is None
-        )
-        assert await actor.meter(external_meter_id="usage") is None
+        selector: ExternalMeterIdInput = {"external_meter_id": "usage"}
+        assert await polar.meter(customer_id="customer", **selector) is None
+        assert await actor.meter(**selector) is None
 
     client_request, actor_request = (call.args[0] for call in send.await_args_list)
     assert dict(client_request.url.params) == {

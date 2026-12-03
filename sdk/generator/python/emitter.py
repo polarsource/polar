@@ -1,6 +1,6 @@
 import pathlib
 
-from generator.casing import to_snake_case
+from generator.casing import to_pascal_case, to_snake_case
 from generator.emitter import EmitterBase, Prerelease
 from generator.ir import (
     APIIR,
@@ -8,6 +8,7 @@ from generator.ir import (
     ArrayType,
     EnumRef,
     ErrorResponse,
+    Field,
     LiteralType,
     MapType,
     Model,
@@ -70,7 +71,7 @@ def _collect_type_ref_names(
     return names
 
 
-def _scalar_filter_annotation(type_ref: TypeRef) -> str:
+def _scalar_filter_type(type_ref: TypeRef) -> TypeRef:
     if isinstance(type_ref, NullableType):
         type_ref = type_ref.inner
     if isinstance(type_ref, UnionType):
@@ -79,7 +80,7 @@ def _scalar_filter_annotation(type_ref: TypeRef) -> str:
             for variant in type_ref.variants
             if not isinstance(variant, ArrayType)
         )
-    return convert_type_to_annotation(type_ref)
+    return type_ref
 
 
 class PythonEmitter(EmitterBase):
@@ -247,7 +248,20 @@ class PythonEmitter(EmitterBase):
             track_inputs, actor_identities, actor_event = self._get_metering_inputs(
                 metering
             )
-            helper_inputs = [*actor_identities]
+            meter_inputs = [
+                Model(
+                    name=f"{to_pascal_case(name)}Input",
+                    fields=[
+                        Field(
+                            name=name,
+                            type=_scalar_filter_type(parameter.type),
+                            required=True,
+                        )
+                    ],
+                )
+                for name, parameter in metering.meter_selectors.items()
+            ]
+            helper_inputs = [*actor_identities, *meter_inputs]
             if actor_event is not None:
                 helper_inputs.append(actor_event)
             self.render_file(
@@ -267,6 +281,7 @@ class PythonEmitter(EmitterBase):
                     "actor_identities": actor_identities,
                     "actor_event": actor_event,
                     "helper_inputs": helper_inputs,
+                    "meter_inputs": meter_inputs,
                 },
             )
             self.render_file(
@@ -361,7 +376,7 @@ class PythonEmitter(EmitterBase):
         """Add Python-specific filters to the Jinja2 environment."""
         super().setup_environment()
         self.env.filters["type_annotation"] = convert_type_to_annotation
-        self.env.filters["scalar_filter_annotation"] = _scalar_filter_annotation
+        self.env.filters["scalar_filter_type"] = _scalar_filter_type
         self.env.filters["wrap_nullable"] = wrap_nullable_type
         self.env.filters["snake"] = to_snake_case
         self.env.filters["operation_name"] = operation_name

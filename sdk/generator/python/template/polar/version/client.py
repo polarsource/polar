@@ -1,3 +1,13 @@
+{% macro meter_parameters() %}
+{% for model in meter_inputs %}
+        {{ model.fields[0].name }}: {{ model.fields[0].type | type_annotation }}{% if meter_inputs | length > 1 %} | None = None{% endif %},
+{% endfor %}
+{% endmacro %}
+{% macro meter_arguments() %}
+{% for selector in metering.meter_selectors %}
+            {{ selector }}={{ selector }},
+{% endfor %}
+{% endmacro %}
 import typing
 
 {% if actor_event %}
@@ -57,21 +67,23 @@ class Actor(ActorBase):
         """Track an event with this actor's identifiers attached."""
         await self._track(**event)
 
-{% if metering.supports_external_meter_id %}
-{% for selector, parameter in metering.meter_selectors.items() %}
+{% if meter_inputs %}
+{% if meter_inputs | length > 1 %}
+{% for model in meter_inputs %}
     @typing.overload
-    async def meter(self, *, {{ selector }}: {{ parameter.type | scalar_filter_annotation }}) -> CustomerMeter | None: ...
+    async def meter(self, **meter: typing.Unpack[{{ model.name }}]) -> CustomerMeter | None: ...
 
 {% endfor %}
+{% endif %}
     async def meter(
-        self, *, meter_id: str | None = None, external_meter_id: str | None = None
+        self,
+        *,
+{{ meter_parameters() }}
     ) -> CustomerMeter | None:
-        """Read this customer's meter by Polar or external ID."""
-        return await self._meter(meter_id=meter_id, external_meter_id=external_meter_id)
-{% elif "meter_id" in metering.meter_selectors %}
-    async def meter(self, *, meter_id: {{ metering.meter_selectors.meter_id.type | scalar_filter_annotation }}) -> CustomerMeter | None:
-        """Read this customer's meter by Polar ID."""
-        return await self._meter(meter_id=meter_id)
+        """Read this customer's meter."""
+        return await self._meter(
+{{ meter_arguments() }}
+        )
 {% endif %}
 
 
@@ -126,12 +138,12 @@ class PolarAsync(PolarAsyncBase):
         return self._actor(Actor, **identity)
 
 {% endif %}
-{% if metering.meter_selectors %}
+{% if meter_inputs %}
 {% for customer, customer_parameter in metering.meter_customers.items() %}
-{% for selector, parameter in metering.meter_selectors.items() %}
+{% for model in meter_inputs %}
     @typing.overload
     async def meter(
-        self, *, {{ selector }}: {{ parameter.type | scalar_filter_annotation }}, {{ customer }}: {{ customer_parameter.type | scalar_filter_annotation }}
+        self, *, {{ customer }}: {{ customer_parameter.type | scalar_filter_type | type_annotation }}, **meter: typing.Unpack[{{ model.name }}]
     ) -> CustomerMeter | None: ...
 
 {% endfor %}
@@ -139,19 +151,13 @@ class PolarAsync(PolarAsyncBase):
     async def meter(
         self,
         *,
-        meter_id: {% if metering.supports_external_meter_id %}str | None = None{% else %}str{% endif %},
-{% if metering.supports_external_meter_id %}
-        external_meter_id: str | None = None,
-{% endif %}
+{{ meter_parameters() }}
         customer_id: str | None = None,
         external_customer_id: str | None = None,
     ) -> CustomerMeter | None:
         """Read usage, credits, and balance for a customer's meter."""
         return await self._meter(
-            meter_id=meter_id,
-{% if metering.supports_external_meter_id %}
-            external_meter_id=external_meter_id,
-{% endif %}
+{{ meter_arguments() }}
             customer_id=customer_id,
             external_customer_id=external_customer_id,
         )

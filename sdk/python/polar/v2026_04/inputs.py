@@ -3943,6 +3943,10 @@ class ActorExternalCustomerInput(typing_extensions.TypedDict, closed=True):
     external_member_id: typing.NotRequired[str | None]
 
 
+class MeterIdInput(typing_extensions.TypedDict, closed=True):
+    meter_id: str
+
+
 class ActorEventInput(typing_extensions.TypedDict, closed=True):
     timestamp: typing.NotRequired[str]
 

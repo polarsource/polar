@@ -15,6 +15,8 @@ from polar.v2027_01.inputs import (
     ActorCustomerInput,
     ActorEventInput,
     ActorExternalCustomerInput,
+    ExternalMeterIdInput,
+    MeterIdInput,
     TrackCustomerInput,
     TrackExternalCustomerInput,
 )
@@ -114,16 +116,26 @@ class Actor(ActorBase):
         await self._track(**event)
 
     @typing.overload
-    async def meter(self, *, meter_id: str) -> CustomerMeter | None: ...
+    async def meter(
+        self, **meter: typing.Unpack[MeterIdInput]
+    ) -> CustomerMeter | None: ...
 
     @typing.overload
-    async def meter(self, *, external_meter_id: str) -> CustomerMeter | None: ...
+    async def meter(
+        self, **meter: typing.Unpack[ExternalMeterIdInput]
+    ) -> CustomerMeter | None: ...
 
     async def meter(
-        self, *, meter_id: str | None = None, external_meter_id: str | None = None
+        self,
+        *,
+        meter_id: str | None = None,
+        external_meter_id: str | None = None,
     ) -> CustomerMeter | None:
-        """Read this customer's meter by Polar or external ID."""
-        return await self._meter(meter_id=meter_id, external_meter_id=external_meter_id)
+        """Read this customer's meter."""
+        return await self._meter(
+            meter_id=meter_id,
+            external_meter_id=external_meter_id,
+        )
 
 
 class PolarAsync(PolarAsyncBase):
@@ -207,22 +219,22 @@ class PolarAsync(PolarAsyncBase):
 
     @typing.overload
     async def meter(
-        self, *, meter_id: str, customer_id: str
+        self, *, customer_id: str, **meter: typing.Unpack[MeterIdInput]
     ) -> CustomerMeter | None: ...
 
     @typing.overload
     async def meter(
-        self, *, external_meter_id: str, customer_id: str
+        self, *, customer_id: str, **meter: typing.Unpack[ExternalMeterIdInput]
     ) -> CustomerMeter | None: ...
 
     @typing.overload
     async def meter(
-        self, *, meter_id: str, external_customer_id: str
+        self, *, external_customer_id: str, **meter: typing.Unpack[MeterIdInput]
     ) -> CustomerMeter | None: ...
 
     @typing.overload
     async def meter(
-        self, *, external_meter_id: str, external_customer_id: str
+        self, *, external_customer_id: str, **meter: typing.Unpack[ExternalMeterIdInput]
     ) -> CustomerMeter | None: ...
 
     async def meter(

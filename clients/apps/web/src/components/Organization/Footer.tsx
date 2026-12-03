@@ -80,6 +80,7 @@ const Footer = () => {
               Cost Insights
             </FooterLink>
             <FooterLink href="/features/finance">Finance</FooterLink>
+            <FooterLink href="/features/versioning">Versioning</FooterLink>
             <FooterLink href="/features/merchant-of-record">
               Merchant of Record
             </FooterLink>

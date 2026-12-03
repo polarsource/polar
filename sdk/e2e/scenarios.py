@@ -1,7 +1,7 @@
 import itertools
 
 from polar.outpost.client import Snapshot
-from polar.outpost.reducer import BUCKET_SIZE, Reducer
+from polar.outpost.reducer import BUCKET_SIZE, Reducer, ReducerMeter
 
 from harness import (
     DisconnectStep,
@@ -21,11 +21,15 @@ from harness import (
 BUCKET = 1791806400000000
 
 
+def meter(id: str) -> ReducerMeter:
+    return {"id": id, "external_id": None, "is_current": True}
+
+
 def credit_reducer(meter_id: str) -> Reducer:
     return {
         "id": f"credits-{meter_id}",
         "kind": "credit",
-        "meter_ids": [meter_id],
+        "meters": [meter(meter_id)],
         "filter": {
             "conjunction": "and",
             "clauses": [
@@ -41,7 +45,7 @@ def credit_reducer(meter_id: str) -> Reducer:
 TOKENS: Reducer = {
     "id": "tokens",
     "kind": "usage",
-    "meter_ids": ["meter"],
+    "meters": [meter("meter")],
     "filter": {"conjunction": "and", "clauses": []},
     "aggregation": {"func": "sum", "property": "tokens"},
 }
@@ -245,11 +249,11 @@ SCENARIOS = [
         "independent reducer snapshots and weighted average",
         {
             "reducers": [
-                {**TOKENS, "meter_ids": ["meter", "shared"]},
+                {**TOKENS, "meters": [meter("meter"), meter("shared")]},
                 {
                     "id": "average",
                     "kind": "usage",
-                    "meter_ids": ["average-meter"],
+                    "meters": [meter("average-meter")],
                     "filter": {"conjunction": "and", "clauses": []},
                     "aggregation": {"func": "avg", "property": "tokens"},
                 },

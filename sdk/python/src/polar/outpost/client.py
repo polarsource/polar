@@ -64,6 +64,7 @@ from polar.outpost.reducer import (
     BucketStatistics,
     Reducer,
     ReducerMatcher,
+    ReducerMeter,
     get_bucket_start,
     is_reducible,
     match_event,
@@ -664,6 +665,8 @@ class Snapshot(typing.TypedDict):
     customer_id: str | None
     external_customer_id: str | None
     customer_exists: bool
+    # The customer is billed on the reducer's meter version.
+    is_billed: typing.NotRequired[bool]
     version: int
     cold_until: int
     count: int
@@ -968,40 +971,66 @@ class Outpost:
     async def meter(
         self,
         *,
-        meter_id: str,
+        meter_id: str | None = None,
+        external_meter_id: str | None = None,
         customer_id: str | None = None,
         external_customer_id: str | None = None,
     ) -> CustomerMeter | None:
         with self._measure_read("meter") as read:
             customer = self._customer_key(customer_id, external_customer_id)
+            if (meter_id is None) == (external_meter_id is None):
+                raise ValueError("Provide exactly one meter_id or external_meter_id")
             self._require_running()
             await self._refresh()
-            usage = self._find_reducer("usage", meter_id)
-            if usage is None:
+            versions = self._find_versions(meter_id, external_meter_id)
+            if not versions:
                 read.outcome = "unknown_meter"
-                raise UnknownMeterError(f"Outpost reduces no meter {meter_id}")
-            credit = self._find_reducer("credit", meter_id)
-            reducers = [usage] if credit is None else [usage, credit]
+                raise UnknownMeterError(
+                    f"Outpost reduces no meter {meter_id or external_meter_id}"
+                )
+            reducers = [
+                reducer
+                for _, usage, credit in versions
+                for reducer in ((usage,) if credit is None else (usage, credit))
+            ]
             states = await self._read(
                 customer, reducers, [_statistics_of(reducer) for reducer in reducers]
             )
-            state = states[0]
-            credit_state = states[1] if credit is not None else None
-            if state is None or (credit is not None and credit_state is None):
+            if any(state is None for state in states):
                 read.outcome = "unknown_customer"
                 return None
+            by_reducer = {
+                reducer["id"]: state
+                for reducer, state in zip(reducers, states, strict=True)
+                if state is not None
+            }
             # A balance without its credits would read as overdrawn.
-            if state.cold_until is None or (
-                credit_state is not None and credit_state.cold_until is None
-            ):
+            if any(state.cold_until is None for state in by_reducer.values()):
                 raise NotReadyError("Customer snapshot is not ready")
             read.outcome = "ready"
-            consumed = consumed_units(state, usage["aggregation"]["func"])
+            billed = [
+                version
+                for version in versions
+                if by_reducer[version[1]["id"]].is_billed
+            ]
+            # A customer moving to another version can be billed on both until Polar's
+            # snapshots of the move all arrive: the current version wins. Billed on none:
+            # the current one too.
+            candidates = billed or versions
+            meter, usage, credit = next(
+                (version for version in candidates if version[0]["is_current"]),
+                candidates[0],
+            )
+            consumed = consumed_units(
+                by_reducer[usage["id"]], usage["aggregation"]["func"]
+            )
             credited: int | float = 0
-            if credit is not None and credit_state is not None:
-                credited = consumed_units(credit_state, credit["aggregation"]["func"])
+            if credit is not None:
+                credited = consumed_units(
+                    by_reducer[credit["id"]], credit["aggregation"]["func"]
+                )
             return CustomerMeter(
-                meter_id=meter_id,
+                meter_id=meter["id"],
                 customer_id=customer_id,
                 external_customer_id=external_customer_id,
                 consumed_units=consumed,
@@ -1218,10 +1247,28 @@ class Outpost:
             (
                 reducer
                 for reducer in self._reducers
-                if reducer["kind"] == kind and meter_id in reducer.get("meter_ids", [])
+                if reducer["kind"] == kind
+                and any(meter["id"] == meter_id for meter in reducer.get("meters", []))
             ),
             None,
         )
+
+    def _find_versions(
+        self, meter_id: str | None, external_meter_id: str | None
+    ) -> list[tuple[ReducerMeter, Reducer, Reducer | None]]:
+        """The meter its ID names, or every version sharing its external ID, with its
+        usage and credit reducers."""
+        return [
+            (meter, usage, self._find_reducer("credit", meter["id"]))
+            for usage in self._reducers
+            if usage["kind"] == "usage"
+            for meter in usage.get("meters", [])
+            if (
+                meter["id"] == meter_id
+                if meter_id is not None
+                else meter["external_id"] == external_meter_id
+            )
+        ]
 
     def _parse_event(self, event: EventInput) -> Event:
         customer = self._customer_key(
@@ -1921,6 +1968,7 @@ class Outpost:
             snapshot["min"] if snapshot["min"] is not None else "",
             snapshot["max"] if snapshot["max"] is not None else "",
             resets if resets is not None else "",
+            "1" if snapshot.get("is_billed") else "",
         ]
         confirmed = {
             bucket_start: ids

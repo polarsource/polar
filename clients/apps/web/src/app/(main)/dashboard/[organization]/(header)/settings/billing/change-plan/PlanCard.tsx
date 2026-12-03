@@ -1,4 +1,8 @@
 import { CheckOutlined } from '@polar-sh/orbit/icons'
+import {
+  EARLY_MEMBER_SUBSCRIPTION_SURCHARGE_BPS,
+  isEarlyMemberPlan,
+} from '@/utils/planSavings'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
@@ -108,6 +112,8 @@ export const PlanCard = ({
         {plan.transaction_fee && (
           <Text color="muted">
             {formatFee(plan.transaction_fee)} per transaction
+            {isEarlyMemberPlan(plan) &&
+              ` + ${(EARLY_MEMBER_SUBSCRIPTION_SURCHARGE_BPS / 100).toFixed(2)}% on subscription payments`}
           </Text>
         )}
       </Box>

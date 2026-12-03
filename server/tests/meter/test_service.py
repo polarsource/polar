@@ -53,6 +53,7 @@ from polar.models.customer_seat import SeatStatus
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
+from polar.reducer.service import REDUCER_BUCKET_SIZE, get_reducer_bucket_start
 from polar.subscription.repository import SubscriptionProductPriceRepository
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
@@ -65,6 +66,7 @@ from tests.fixtures.random_objects import (
     create_meter,
     create_organization,
     create_product,
+    create_reducer,
     create_subscription_with_seats,
 )
 
@@ -1619,6 +1621,80 @@ class TestGetQuantities:
         assert len(result.quantities) == 1
         assert result.quantities[0].quantity == 2
         assert result.total == 2
+
+    @pytest.mark.parametrize(
+        ("aggregation", "expected_quantities", "expected_total"),
+        [
+            (CountAggregation(), [3, 1], 4),
+            (
+                PropertyAggregation(func=AggregationFunction.avg, property="tokens"),
+                [10, 30],
+                15,
+            ),
+        ],
+    )
+    async def test_reducer(
+        self,
+        aggregation: Aggregation,
+        expected_quantities: list[float],
+        expected_total: float,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        customer_second: Customer,
+    ) -> None:
+        organization = customer.organization
+        meter = await create_meter(
+            save_fixture, organization=organization, aggregation=aggregation
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        now = utc_now()
+        yesterday = get_reducer_bucket_start(now - timedelta(days=1))
+        unsynced = get_reducer_bucket_start(now) - REDUCER_BUCKET_SIZE
+        for bucket_customer, bucket_start in (
+            (customer, yesterday),
+            (customer_second, yesterday),
+            (customer, unsynced),
+        ):
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=reducer,
+                    customer_id=bucket_customer.id,
+                    bucket_start=bucket_start,
+                    bucket_end=bucket_start + REDUCER_BUCKET_SIZE,
+                    count=3,
+                    sum=Decimal(30),
+                    min=Decimal(10),
+                    max=Decimal(10),
+                )
+            )
+        for timestamp in (yesterday, now):
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=timestamp,
+                metadata={"tokens": 30},
+            )
+
+        result = await meter_service.get_quantities(
+            session,
+            meter,
+            customer_id=[customer.id],
+            start_timestamp=now - timedelta(days=1),
+            end_timestamp=now,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            customer_aggregation_function=AggregationFunction.sum,
+        )
+
+        assert [quantity.quantity for quantity in result.quantities] == (
+            expected_quantities
+        )
+        assert result.total == expected_total
 
 
 @pytest.mark.anyio

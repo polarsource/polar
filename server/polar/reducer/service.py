@@ -1,6 +1,13 @@
 import math
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Collection,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, assert_never
@@ -9,10 +16,12 @@ from uuid import UUID
 import logfire
 import structlog
 from redis.exceptions import RedisError
+from sqlalchemy import ColumnElement, CompoundSelect, func
 
 from polar.event.repository import EventRepository
 from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncReadSession
+from polar.kit.time_queries import TimeInterval
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.meter.aggregation import (
@@ -791,6 +800,76 @@ class ReducerService:
             bucket_end=bucket_end,
             synced_end=synced_end,
         )
+
+    async def get_usage_reducers(
+        self, session: AsyncReadSession, meter_ids: Collection[UUID]
+    ) -> dict[UUID, Reducer]:
+        """The meters' usage reducers with buckets, by meter id."""
+        reducers = await ReducerRepository.from_session(session).get_by_meters_and_kind(
+            meter_ids, ReducerKind.usage
+        )
+        return {
+            meter_id: reducer
+            for meter_id, reducer in reducers.items()
+            if not isinstance(reducer.aggregation, UniqueAggregation)
+        }
+
+    def get_usage_by_period_statement(
+        self,
+        session: AsyncReadSession,
+        reducer: Reducer,
+        interval: TimeInterval,
+        start: datetime,
+        end: datetime,
+        *,
+        customers: tuple[Collection[UUID], Collection[str]] | None,
+    ) -> CompoundSelect[*tuple[Any, ...]]:
+        """count, sum, min and max of the reducer's usage from `start` to `end`, per
+        period of the interval and resolved customer: from its buckets in Postgres,
+        and from its events for the slots still in Redis."""
+        return ReducerBucketRepository.from_session(
+            session
+        ).get_usage_by_period_statement(
+            reducer,
+            interval,
+            start,
+            end,
+            synced_before=get_reducer_bucket_start(utc_now()) - REDUCER_BUCKET_SIZE,
+            customers=customers,
+        )
+
+    async def get_last_events(
+        self, session: AsyncReadSession, reducers: Sequence[Reducer]
+    ) -> dict[UUID, tuple[UUID, datetime]]:
+        """The id and ingestion time of each reducer's latest event, by reducer id:
+        among those of the slots still in Redis, or else of the slot of its latest
+        bucket. Reducers without one are left out."""
+        if not reducers:
+            return {}
+        repository = ReducerBucketRepository.from_session(session)
+        now = utc_now()
+        synced_before = get_reducer_bucket_start(now) - REDUCER_BUCKET_SIZE
+        last_events = await repository.get_last_events(
+            [
+                (reducer, synced_before, now + REDUCER_BUCKET_SIZE)
+                for reducer in reducers
+            ]
+        )
+        idle = [reducer for reducer in reducers if reducer.id not in last_events]
+        if not idle:
+            return last_events
+        latest_bucket_starts = await repository.get_latest_bucket_starts(idle)
+        slots = [
+            (reducer, slot_start, slot_start + REDUCER_BUCKET_SIZE)
+            for reducer in idle
+            if reducer.id in latest_bucket_starts
+            for slot_start in (
+                get_reducer_bucket_start(latest_bucket_starts[reducer.id]),
+            )
+        ]
+        if slots:
+            last_events.update(await repository.get_last_events(slots))
+        return last_events
 
     async def get_database_now(self, session: AsyncReadSession) -> datetime:
         return await ReducerBucketRepository.from_session(session).get_database_now()
@@ -1707,6 +1786,28 @@ def finalize_quantity(summary: UsageSummary, function: AggregationFunction) -> D
             return summary.minimum if summary.minimum is not None else Decimal(0)
         case AggregationFunction.max:
             return summary.maximum if summary.maximum is not None else Decimal(0)
+        case AggregationFunction.unique:
+            raise ValueError("Unique aggregations have no reducer buckets")
+
+
+def get_sql_quantity(
+    function: AggregationFunction,
+    count: ColumnElement[Any],
+    total: ColumnElement[Any],
+    minimum: ColumnElement[Any],
+    maximum: ColumnElement[Any],
+) -> ColumnElement[Any]:
+    match function:
+        case AggregationFunction.cnt:
+            return count
+        case AggregationFunction.sum:
+            return total
+        case AggregationFunction.avg:
+            return total / func.nullif(count, 0)
+        case AggregationFunction.min:
+            return minimum
+        case AggregationFunction.max:
+            return maximum
         case AggregationFunction.unique:
             raise ValueError("Unique aggregations have no reducer buckets")
 

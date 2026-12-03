@@ -7,8 +7,10 @@ from zoneinfo import ZoneInfo
 
 from pydantic import MISSING
 from sqlalchemy import (
+    CTE,
     ColumnElement,
     ColumnExpressionArgument,
+    ScalarSelect,
     Select,
     UnaryExpression,
     and_,
@@ -58,12 +60,14 @@ from polar.models import (
     ProductPrice,
     ProductPriceMeteredTiers,
     ProductPriceMeteredUnit,
+    Reducer,
     SubscriptionProductPrice,
 )
 from polar.models.catalog import CatalogStatus
 from polar.organization.repository import OrganizationRepository
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncReadSession, AsyncSession
+from polar.reducer.service import get_sql_quantity
 from polar.reducer.service import reducer as reducer_service
 from polar.subscription.repository import SubscriptionProductPriceRepository
 from polar.worker import enqueue_job, make_bulk_job_delay_calculator
@@ -194,6 +198,12 @@ class MeterService:
             session, auth_subject, permission=OrganizationPermission.products_read
         )
         last_events = await repository.get_last_events(id, org_ids)
+        reducers = await reducer_service.get_usage_reducers(session, last_events.keys())
+        reducer_last_events = await reducer_service.get_last_events(
+            session, list(reducers.values())
+        )
+        for meter_id, reducer in reducers.items():
+            last_events[meter_id] = reducer_last_events.get(reducer.id, (None, None))
         return [
             MeterActivity(meter_id=meter_id, last_event_id=event_id, last_event_at=at)
             for meter_id, (event_id, at) in last_events.items()
@@ -549,167 +559,93 @@ class MeterService:
         )
         timestamp_column: ColumnElement[datetime] = timestamp_series.c.timestamp
 
-        event_clauses: list[ColumnExpressionArgument[bool]] = [
-            Event.organization_id == meter.organization_id,
-        ]
-        event_repository = EventRepository.from_session(session)
-        customer_repository = CustomerRepository.from_session(session)
+        customers: tuple[set[uuid.UUID], set[str]] | None = None
         if customer_id is not None or external_customer_id is not None:
-            resolved_customer_identifiers = (
-                await customer_repository.resolve_customer_identifiers(
-                    meter.organization_id,
-                    customer_id or (),
-                    external_customer_id or (),
-                )
+            resolved_customer_identifiers = await CustomerRepository.from_session(
+                session
+            ).resolve_customer_identifiers(
+                meter.organization_id,
+                customer_id or (),
+                external_customer_id or (),
             )
-            resolved_customer_ids = {
-                customer_id
-                for customer_id, _ in resolved_customer_identifiers
-                if customer_id is not None
-            }
-            resolved_external_customer_ids = {
-                external_customer_id
-                for _, external_customer_id in resolved_customer_identifiers
-                if external_customer_id is not None
-            }
-            event_clauses.append(
-                event_repository.get_customer_filter_clause(
-                    meter.organization_id,
-                    resolved_customer_ids,
-                    resolved_external_customer_ids,
-                )
+            customers = (
+                {
+                    customer_id
+                    for customer_id, _ in resolved_customer_identifiers
+                    if customer_id is not None
+                },
+                {
+                    external_customer_id
+                    for _, external_customer_id in resolved_customer_identifiers
+                    if external_customer_id is not None
+                },
             )
-        if metadata is not None:
-            event_clauses.append(get_metadata_clause(Event, metadata))
-        event_clauses.append(event_repository.get_meter_clause(meter))
 
-        day_column = interval.sql_date_trunc(Event.timestamp)
-        truncated_timestamp = interval.sql_date_trunc(timestamp_column)
-
-        # Determine if we can use the optimized CTE path for the total calculation.
-        # - Summable aggregations (count, sum): sum of daily values = correct total
-        # - Max/Min: max/min of daily values = correct total
-        # - Avg/Unique: cannot be computed from daily aggregates, need direct query
-        use_optimized_total = (
-            meter.aggregation.is_summable()
-            or meter.aggregation.func
-            in (
-                AggregationFunction.max,
-                AggregationFunction.min,
+        reducer = (
+            None
+            if metadata is not None
+            else (await reducer_service.get_usage_reducers(session, [meter.id])).get(
+                meter.id
             )
         )
-
-        if use_optimized_total:
-            if meter.aggregation.is_summable():
-                total_agg_func = AggregationFunction.sum.get_sql_function
-            else:
-                total_agg_func = meter.aggregation.func.get_sql_function
-
-        if customer_aggregation_function is not None:
-            daily_metrics = cte(
-                select(
-                    day_column.label("day"),
-                    Event.resolved_customer_id.label("customer"),
-                    meter.aggregation.get_sql_column(Event).label("quantity"),
-                )
-                .where(and_(*event_clauses))
-                .group_by(day_column, Event.resolved_customer_id)
-            )
-            daily_aggregated = cte(
-                select(
-                    daily_metrics.c.day.label("day"),
-                    customer_aggregation_function.get_sql_function(
-                        daily_metrics.c.quantity
-                    ).label("quantity"),
-                ).group_by(daily_metrics.c.day)
-            )
-
-            if use_optimized_total:
-                total_column = func.coalesce(
-                    total_agg_func(daily_aggregated.c.quantity).over(
-                        order_by=timestamp_column
-                    ),
-                    0,
-                )
-            else:
-                # For avg/unique: compute total directly over all events via subquery
-                # This is slower but necessary for correctness
-                total_subquery = (
-                    select(meter.aggregation.get_sql_column(Event))
-                    .where(
-                        and_(
-                            *event_clauses,
-                            Event.timestamp >= start_timestamp,
-                            Event.timestamp <= end_timestamp,
-                        )
-                    )
-                    .scalar_subquery()
-                )
-                total_column = func.coalesce(total_subquery, 0)
-
-            statement = (
-                select(
-                    timestamp_column.label("timestamp"),
-                    func.coalesce(daily_aggregated.c.quantity, 0).label("quantity"),
-                    total_column.label("total"),
-                )
-                .select_from(
-                    timestamp_series.join(
-                        daily_aggregated,
-                        onclause=daily_aggregated.c.day == truncated_timestamp,
-                        isouter=True,
-                    )
-                )
-                .order_by(timestamp_column.asc())
+        if reducer is None:
+            quantities_cte, total_subquery = self._get_event_quantities(
+                session,
+                meter,
+                start_timestamp=start_timestamp,
+                end_timestamp=end_timestamp,
+                interval=interval,
+                customers=customers,
+                metadata=metadata,
+                customer_aggregation_function=customer_aggregation_function,
             )
         else:
-            daily_metrics = cte(
-                select(
-                    day_column.label("day"),
-                    meter.aggregation.get_sql_column(Event).label("quantity"),
-                )
-                .where(and_(*event_clauses))
-                .group_by(day_column)
+            quantities_cte, total_subquery = await self._get_reducer_quantities(
+                session,
+                reducer,
+                timestamp_series,
+                start_timestamp=start_timestamp,
+                interval=interval,
+                customers=customers,
+                customer_aggregation_function=customer_aggregation_function,
             )
 
-            if use_optimized_total:
-                total_column = func.coalesce(
-                    total_agg_func(daily_metrics.c.quantity).over(
-                        order_by=timestamp_column
-                    ),
-                    0,
-                )
-            else:
-                # For avg/unique: compute total directly over all events via subquery
-                # This is slower but necessary for correctness
-                total_subquery = (
-                    select(meter.aggregation.get_sql_column(Event))
-                    .where(
-                        and_(
-                            *event_clauses,
-                            Event.timestamp >= start_timestamp,
-                            Event.timestamp <= end_timestamp,
-                        )
-                    )
-                    .scalar_subquery()
-                )
-                total_column = func.coalesce(total_subquery, 0)
-
-            statement = (
-                select(
-                    timestamp_column.label("timestamp"),
-                    func.coalesce(daily_metrics.c.quantity, 0).label("quantity"),
-                    total_column.label("total"),
-                )
-                .select_from(
-                    timestamp_series.join(
-                        daily_metrics,
-                        onclause=daily_metrics.c.day == truncated_timestamp,
-                        isouter=True,
-                    )
-                )
-                .order_by(timestamp_column.asc())
+        # Summable aggregations (count, sum): sum of daily values = correct total
+        # Max/Min: max/min of daily values = correct total
+        # Avg/Unique: cannot be computed from daily aggregates, need direct query
+        if meter.aggregation.is_summable():
+            total_column = func.coalesce(
+                func.sum(quantities_cte.c.quantity).over(order_by=timestamp_column), 0
             )
+        elif meter.aggregation.func in (
+            AggregationFunction.max,
+            AggregationFunction.min,
+        ):
+            total_column = func.coalesce(
+                meter.aggregation.func.get_sql_function(quantities_cte.c.quantity).over(
+                    order_by=timestamp_column
+                ),
+                0,
+            )
+        else:
+            total_column = func.coalesce(total_subquery, 0)
+
+        statement = (
+            select(
+                timestamp_column.label("timestamp"),
+                func.coalesce(quantities_cte.c.quantity, 0).label("quantity"),
+                total_column.label("total"),
+            )
+            .select_from(
+                timestamp_series.join(
+                    quantities_cte,
+                    onclause=quantities_cte.c.day
+                    == interval.sql_date_trunc(timestamp_column),
+                    isouter=True,
+                )
+            )
+            .order_by(timestamp_column.asc())
+        )
 
         total = 0.0
         quantities: list[MeterQuantity] = []
@@ -722,6 +658,133 @@ class MeterService:
             total = row.total
 
         return MeterQuantities(quantities=quantities, total=total)
+
+    def _get_event_quantities(
+        self,
+        session: AsyncReadSession,
+        meter: Meter,
+        *,
+        start_timestamp: datetime,
+        end_timestamp: datetime,
+        interval: TimeInterval,
+        customers: tuple[set[uuid.UUID], set[str]] | None,
+        metadata: MetadataQuery | None,
+        customer_aggregation_function: AggregationFunction | None,
+    ) -> tuple[CTE, ScalarSelect[Any]]:
+        event_repository = EventRepository.from_session(session)
+        event_clauses: list[ColumnExpressionArgument[bool]] = [
+            Event.organization_id == meter.organization_id,
+        ]
+        if customers is not None:
+            event_clauses.append(
+                event_repository.get_customer_filter_clause(
+                    meter.organization_id, *customers
+                )
+            )
+        if metadata is not None:
+            event_clauses.append(get_metadata_clause(Event, metadata))
+        event_clauses.append(event_repository.get_meter_clause(meter))
+
+        day_column = interval.sql_date_trunc(Event.timestamp)
+        if customer_aggregation_function is not None:
+            daily_metrics = cte(
+                select(
+                    day_column.label("day"),
+                    Event.resolved_customer_id.label("customer"),
+                    meter.aggregation.get_sql_column(Event).label("quantity"),
+                )
+                .where(and_(*event_clauses))
+                .group_by(day_column, Event.resolved_customer_id)
+            )
+            quantities_cte = cte(
+                select(
+                    daily_metrics.c.day.label("day"),
+                    customer_aggregation_function.get_sql_function(
+                        daily_metrics.c.quantity
+                    ).label("quantity"),
+                ).group_by(daily_metrics.c.day)
+            )
+        else:
+            quantities_cte = cte(
+                select(
+                    day_column.label("day"),
+                    meter.aggregation.get_sql_column(Event).label("quantity"),
+                )
+                .where(and_(*event_clauses))
+                .group_by(day_column)
+            )
+
+        # For avg/unique: compute total directly over all events via subquery
+        # This is slower but necessary for correctness
+        total_subquery = (
+            select(meter.aggregation.get_sql_column(Event))
+            .where(
+                and_(
+                    *event_clauses,
+                    Event.timestamp >= start_timestamp,
+                    Event.timestamp <= end_timestamp,
+                )
+            )
+            .scalar_subquery()
+        )
+        return quantities_cte, total_subquery
+
+    async def _get_reducer_quantities(
+        self,
+        session: AsyncReadSession,
+        reducer: Reducer,
+        timestamp_series: CTE,
+        *,
+        start_timestamp: datetime,
+        interval: TimeInterval,
+        customers: tuple[set[uuid.UUID], set[str]] | None,
+        customer_aggregation_function: AggregationFunction | None,
+    ) -> tuple[CTE, ScalarSelect[Any]]:
+        """The quantities of the reducer's usage over the periods of the series."""
+        range_result = await session.execute(
+            select(
+                func.min(timestamp_series.c.timestamp),
+                func.max(timestamp_series.c.timestamp) + interval.sql_interval(),
+            )
+        )
+        start, end = range_result.one()
+        if start is None:
+            start = end = start_timestamp
+        usage = cte(
+            reducer_service.get_usage_by_period_statement(
+                session, reducer, interval, start, end, customers=customers
+            )
+        )
+
+        quantity = get_sql_quantity(
+            reducer.aggregation.func,
+            func.sum(usage.c.count),
+            func.sum(usage.c.sum),
+            func.min(usage.c.min),
+            func.max(usage.c.max),
+        )
+
+        if customer_aggregation_function is not None:
+            customer_quantities = cte(
+                select(
+                    usage.c.period.label("day"), quantity.label("quantity")
+                ).group_by(usage.c.period, usage.c.customer)
+            )
+            quantities_cte = cte(
+                select(
+                    customer_quantities.c.day.label("day"),
+                    customer_aggregation_function.get_sql_function(
+                        customer_quantities.c.quantity
+                    ).label("quantity"),
+                ).group_by(customer_quantities.c.day)
+            )
+        else:
+            quantities_cte = cte(
+                select(
+                    usage.c.period.label("day"), quantity.label("quantity")
+                ).group_by(usage.c.period)
+            )
+        return quantities_cte, select(quantity).scalar_subquery()
 
     async def enqueue_billing(self, session: AsyncSession) -> None:
         repository = MeterRepository.from_session(session)

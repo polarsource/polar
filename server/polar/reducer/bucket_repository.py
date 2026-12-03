@@ -1,4 +1,4 @@
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -11,6 +11,7 @@ from sqlalchemy import (
     BigInteger,
     ColumnElement,
     ColumnExpressionArgument,
+    CompoundSelect,
     Numeric,
     Row,
     Select,
@@ -42,6 +43,7 @@ from polar.event.repository import EventRepository
 from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
 from polar.kit.db.locking import pg_advisory_xact_locks
 from polar.kit.repository import RepositoryBase
+from polar.kit.time_queries import TimeInterval
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import AggregationFunction, PropertyAggregation
 from polar.models import (
@@ -182,6 +184,27 @@ def _starts_within(
         ReducerBucket.bucket_start >= start,
         ReducerBucket.bucket_start < end,
         _is_customer(ReducerBucket, customer_id, external_customer_id),
+    )
+
+
+def _resolved_customer(
+    model: type[Event | StagedEvent | ReducerBucket],
+) -> ColumnElement[str | None]:
+    """Like `Event.resolved_customer_id`."""
+    return case(
+        (model.customer_id.is_not(None), cast(model.customer_id, String)),
+        else_=model.external_customer_id,
+    )
+
+
+def _is_of_customers(
+    model: type[Event | StagedEvent | ReducerBucket],
+    customers: tuple[Collection[UUID], Collection[str]],
+) -> ColumnElement[bool]:
+    customer_ids, external_customer_ids = customers
+    return or_(
+        model.customer_id.in_(customer_ids),
+        model.external_customer_id.in_(external_customer_ids),
     )
 
 
@@ -1201,3 +1224,102 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .exists()
         )
         return bool(await self.session.scalar(statement))
+
+    def get_usage_by_period_statement(
+        self,
+        reducer: Reducer,
+        interval: TimeInterval,
+        start: datetime,
+        end: datetime,
+        *,
+        synced_before: datetime,
+        customers: tuple[Collection[UUID], Collection[str]] | None,
+    ) -> CompoundSelect[*tuple[Any, ...]]:
+        """count, sum, min and max of the reducer's usage from `start` to `end`, per
+        period of the interval and resolved customer: from its buckets before
+        `synced_before`, from its stored and staged events after."""
+        bucket_period = interval.sql_date_trunc(ReducerBucket.bucket_start)
+        bucket_customer = _resolved_customer(ReducerBucket)
+        statements: list[Select[*tuple[Any, ...]]] = [
+            select(
+                bucket_period.label("period"),
+                bucket_customer.label("customer"),
+                func.sum(ReducerBucket.count).label("count"),
+                func.sum(ReducerBucket.sum).label("sum"),
+                func.min(ReducerBucket.min).label("min"),
+                func.max(ReducerBucket.max).label("max"),
+            )
+            .where(
+                ReducerBucket.organization_id == reducer.organization_id,
+                ReducerBucket.reducer_id == reducer.id,
+                ReducerBucket.bucket_start >= start,
+                ReducerBucket.bucket_start < min(end, synced_before),
+                true()
+                if customers is None
+                else _is_of_customers(ReducerBucket, customers),
+            )
+            .group_by(bucket_period, bucket_customer)
+        ]
+        events_start = max(start, synced_before)
+        if events_start < end:
+            for model in (Event, StagedEvent):
+                period = interval.sql_date_trunc(model.timestamp)
+                customer = _resolved_customer(model)
+                statements.append(
+                    select(period, customer, *_statistics(model, reducer))
+                    .where(
+                        *_event_clauses(model, reducer, events_start, end),
+                        true()
+                        if customers is None
+                        else _is_of_customers(model, customers),
+                    )
+                    .group_by(period, customer)
+                )
+        return union_all(*statements)
+
+    async def get_latest_bucket_starts(
+        self, reducers: Sequence[Reducer]
+    ) -> dict[UUID, datetime]:
+        """Start of each reducer's latest bucket with usage, by reducer id. Reducers
+        without one are left out."""
+        statement = union_all(
+            *(
+                select(
+                    literal(reducer.id, Uuid), func.max(ReducerBucket.bucket_start)
+                ).where(
+                    ReducerBucket.organization_id == reducer.organization_id,
+                    ReducerBucket.reducer_id == reducer.id,
+                    ReducerBucket.count > 0,
+                )
+                for reducer in reducers
+            )
+        )
+        result = await self.session.execute(statement)
+        return {
+            reducer_id: bucket_start
+            for reducer_id, bucket_start in result.tuples()
+            if bucket_start is not None
+        }
+
+    async def get_last_events(
+        self, requests: Sequence[tuple[Reducer, datetime, datetime]]
+    ) -> dict[UUID, tuple[UUID, datetime]]:
+        """The id and ingestion time of the latest stored or staged event of each
+        reducer in its range, by reducer id. Reducers without one are left out."""
+        statement = union_all(
+            *(
+                select(literal(reducer.id, Uuid), model.id, model.ingested_at)
+                .where(*_event_clauses(model, reducer, start, end))
+                .order_by(model.ingested_at.desc(), model.id.desc())
+                .limit(1)
+                for reducer, start, end in requests
+                for model in (Event, StagedEvent)
+            )
+        )
+        result = await self.session.execute(statement)
+        last_events: dict[UUID, tuple[UUID, datetime]] = {}
+        for reducer_id, event_id, ingested_at in result.tuples():
+            last = last_events.get(reducer_id)
+            if last is None or (ingested_at, event_id) > (last[1], last[0]):
+                last_events[reducer_id] = (event_id, ingested_at)
+        return last_events

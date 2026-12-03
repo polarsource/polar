@@ -5,20 +5,24 @@ import pytest
 from httpx2 import AsyncClient
 
 from polar.kit.utils import utc_now
+from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.meter.repository import MeterRepository
 from polar.models import (
     Catalog,
     CatalogMeter,
     Meter,
     Organization,
+    Reducer,
+    ReducerBucket,
     User,
     UserOrganization,
 )
 from polar.models.catalog import CatalogStatus
 from polar.postgres import AsyncSession
+from polar.reducer.service import REDUCER_BUCKET_SIZE, get_reducer_bucket_start
 from polar.version import V2026_04, V2026_10, V2027_01
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_event, create_meter
+from tests.fixtures.random_objects import create_event, create_meter, create_reducer
 
 
 @pytest.fixture
@@ -221,6 +225,75 @@ class TestGetMetersActivity:
         assert activity[str(idle_meter.id)]["last_event_at"] is None
         assert activity[str(meter.id)]["last_event_id"] == str(events[-1].id)
         assert activity[str(meter.id)]["last_event_at"] is not None
+
+    @pytest.mark.auth
+    async def test_reducer(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meters: dict[str, Meter] = {}
+        reducers: dict[str, Reducer] = {}
+        for name in ("recent", "older", "idle"):
+            meters[name] = await create_meter(
+                save_fixture,
+                id=uuid.uuid4(),
+                organization=organization,
+                filter=Filter(
+                    conjunction=FilterConjunction.and_,
+                    clauses=[
+                        FilterClause(
+                            property="name", operator=FilterOperator.eq, value=name
+                        )
+                    ],
+                ),
+            )
+            reducers[name] = await create_reducer(
+                save_fixture, organization=organization, meters=[meters[name]]
+            )
+        now = utc_now()
+        recent_event = await create_event(
+            save_fixture, organization=organization, name="recent", timestamp=now
+        )
+        slot_start = get_reducer_bucket_start(now - timedelta(days=2))
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducers["older"],
+                bucket_start=slot_start,
+                bucket_end=slot_start + REDUCER_BUCKET_SIZE,
+                count=1,
+            )
+        )
+        older_event = await create_event(
+            save_fixture,
+            organization=organization,
+            name="older",
+            timestamp=slot_start + timedelta(minutes=1),
+            ingested_at=slot_start + timedelta(minutes=1),
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            name="older",
+            timestamp=now - timedelta(days=3),
+            ingested_at=now - timedelta(days=3),
+        )
+
+        response = await client.get(
+            "/v1/meters/activity",
+            params=[("id", str(meter.id)) for meter in meters.values()],
+        )
+
+        assert response.status_code == 200
+        activity = {item["meter_id"]: item["last_event_id"] for item in response.json()}
+        assert activity == {
+            str(meters["recent"].id): str(recent_event.id),
+            str(meters["older"].id): str(older_event.id),
+            str(meters["idle"].id): None,
+        }
 
 
 @pytest.mark.anyio

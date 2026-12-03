@@ -268,7 +268,7 @@ const s3Ingestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, ser
 `accessToken` defaults to the `POLAR_ACCESS_TOKEN` environment variable. To switch to batching, create the client and pass `polar` instead. The rest of your code stays the same.
 
 <Note>
-  With an access token, the package sends events on API version `2027-01`, whatever version the rest of your app uses. That version only accepts a credential scoped to one organization, like an [organization access token](/integrate/oat). A credential for several organizations gets a `403`. Passing the client avoids this, because events then go out on your client's version.
+  Use an [organization access token](/integrate/oat) here. A token for several organizations gets a `403`.
 </Note>
 
 <Visibility for="agents">

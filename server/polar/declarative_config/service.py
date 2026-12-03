@@ -176,9 +176,9 @@ class ConfigUnsupportedResources(PolarError):
             *(f"product {name}" for name in products),
         ]
         super().__init__(
-            "Config can only manage feature flag, meter credit and Slack shared "
-            "channel benefits, and products with fixed, metered, seat-based or "
-            "unit-based prices. "
+            "Config can only manage feature flag, meter credit, Slack shared "
+            "channel, custom and license key benefits, and products with fixed, "
+            "metered, seat-based or unit-based prices. "
             f"Unsupported: {', '.join(unsupported)}.",
             409,
         )

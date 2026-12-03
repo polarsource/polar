@@ -177,6 +177,18 @@ CUSTOM_SUPPORT_BENEFIT = {
     "properties": {"note": "Email support@acme.com"},
 }
 
+LICENSE_KEY_BENEFIT: dict[str, Any] = {
+    "type": "license_keys",
+    "external_id": "license",
+    "description": "License key",
+    "properties": {
+        "prefix": "ACME",
+        "expires": {"ttl": 1, "timeframe": "year"},
+        "activations": {"limit": 3, "enable_customer_admin": True},
+        "limit_usage": 100,
+    },
+}
+
 PRO_PRODUCT = {
     "external_id": "pro",
     "name": "Pro",
@@ -375,12 +387,12 @@ class TestInit:
         await create_benefit(
             save_fixture,
             organization=organization,
-            type=BenefitType.license_keys,
-            description="License key",
+            type=BenefitType.downloadables,
+            description="Ebook",
             properties={},
         )
 
-        with pytest.raises(ConfigUnsupportedResources, match="License key"):
+        with pytest.raises(ConfigUnsupportedResources, match="Ebook"):
             await declarative_config_service.init(
                 session, auth_subject, ConfigInit.model_validate({})
             )
@@ -3364,7 +3376,7 @@ class TestPlan:
         await create_benefit(
             save_fixture,
             organization=organization,
-            type=BenefitType.license_keys,
+            type=BenefitType.downloadables,
             properties={},
             external_id="beta",
         )
@@ -3378,7 +3390,7 @@ class TestPlan:
             ConfigIssueType.not_supported,
             ["body", "benefits", 0, "type"],
         )
-        assert issue.msg.startswith("This is a License Keys benefit.")
+        assert issue.msg.startswith("This is a Downloadables benefit.")
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_new_resources(
@@ -5157,6 +5169,84 @@ class TestBenefitVersioning:
         assert unchanged.issues == []
         assert current.id == created.id
 
+    async def test_license_keys_cannot_change(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        repository = BenefitRepository.from_session(session)
+        config = Config.model_validate({"benefits": [LICENSE_KEY_BENEFIT]})
+        await declarative_config_service.apply(session, redis, auth_subject, config)
+        [created] = await repository.get_all_by_external_ids(
+            organization.id, ["license"]
+        )
+
+        with pytest.raises(ConfigInvalid) as raised:
+            await declarative_config_service.apply(
+                session,
+                redis,
+                auth_subject,
+                Config.model_validate(
+                    {
+                        "benefits": [
+                            {
+                                **LICENSE_KEY_BENEFIT,
+                                "properties": {
+                                    **LICENSE_KEY_BENEFIT["properties"],
+                                    "limit_usage": 200,
+                                },
+                            }
+                        ]
+                    }
+                ),
+            )
+        unchanged = await declarative_config_service.plan(session, auth_subject, config)
+        [current] = await repository.get_all_by_external_ids(
+            organization.id, ["license"]
+        )
+
+        assert created.type == BenefitType.license_keys
+        assert dict(created.properties) == LICENSE_KEY_BENEFIT["properties"]
+        assert [
+            (issue.type, issue.loc, issue.msg) for issue in raised.value.errors
+        ] == [
+            (
+                ConfigIssueType.not_supported,
+                ["body", "benefits", 0],
+                "A license key benefit can't be changed from the config yet.",
+            )
+        ]
+        assert unchanged.issues == []
+        assert current.id == created.id
+
+    async def test_license_keys_stored_without_properties(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.license_keys,
+            description="License key",
+            external_id="license",
+            properties={},
+        )
+
+        exported = await declarative_config_service.export(session, auth_subject, None)
+        plan = await declarative_config_service.plan(
+            session, auth_subject, Config.model_validate(exported.config.model_dump())
+        )
+
+        assert [benefit.external_id for benefit in exported.config.benefits] == [
+            "license"
+        ]
+        assert [change.action for change in plan.changes] == [ConfigAction.unchanged]
+
     async def test_slack_shared_channel_is_always_public(
         self, slack_benefit: dict[str, Any]
     ) -> None:
@@ -5968,6 +6058,7 @@ ROUND_TRIP_CONFIG: dict[str, Any] = {
         },
         {**BETA_BENEFIT, "visibility": "private", "metadata": {"tier": 1}},
         CUSTOM_SUPPORT_BENEFIT,
+        LICENSE_KEY_BENEFIT,
     ],
     "products": [
         {
@@ -6471,6 +6562,39 @@ class TestCatalogDrafts:
         assert [(issue.type, issue.loc) for issue in exc_info.value.errors] == [
             (ConfigIssueType.type_changed, ["body", "benefits", 0, "type"])
         ]
+
+    async def test_draft_license_keys_can_change(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate({"benefits": [LICENSE_KEY_BENEFIT]}),
+            publish=False,
+        )
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+        [drafted] = (
+            await catalog_service.get_catalog_benefits(session, organization, draft)
+        ).values()
+        changed = Config.model_validate(
+            {"benefits": [{**LICENSE_KEY_BENEFIT, "description": "Pro license"}]}
+        )
+
+        plan = await declarative_config_service.plan(
+            session, auth_subject, changed, draft.id
+        )
+        await declarative_config_service.apply(
+            session, redis, auth_subject, changed, publish=False
+        )
+
+        assert plan.issues == []
+        assert (drafted.description, drafted.is_current) == ("Pro license", False)
 
     async def test_apply_saves_and_replaces_the_draft(
         self,

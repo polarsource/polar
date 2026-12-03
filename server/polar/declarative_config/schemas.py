@@ -21,6 +21,10 @@ from polar.benefit.strategies.base.schemas import (
     BENEFIT_DESCRIPTION_MIN_LENGTH,
 )
 from polar.benefit.strategies.custom.schemas import BenefitCustomCreateProperties
+from polar.benefit.strategies.license_keys.schemas import (
+    BenefitLicenseKeysCreateProperties,
+    BenefitLicenseKeysProperties,
+)
 from polar.benefit.strategies.slack_shared_channel.schemas import (
     BenefitSlackSharedChannelCreateProperties,
 )
@@ -193,6 +197,17 @@ class ConfigBenefitCustom(ConfigBenefitBase):
     )
 
 
+class ConfigBenefitLicenseKeysProperties(BenefitLicenseKeysCreateProperties):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConfigBenefitLicenseKeys(ConfigBenefitBase):
+    type: Literal[BenefitType.license_keys]
+    properties: ConfigBenefitLicenseKeysProperties = Field(
+        default_factory=ConfigBenefitLicenseKeysProperties
+    )
+
+
 class ConfigBenefitSlackSharedChannelProperties(
     BenefitSlackSharedChannelCreateProperties
 ):
@@ -214,7 +229,8 @@ ConfigBenefit = Annotated[
     ConfigBenefitFeatureFlag
     | ConfigBenefitMeterCredit
     | ConfigBenefitSlackSharedChannel
-    | ConfigBenefitCustom,
+    | ConfigBenefitCustom
+    | ConfigBenefitLicenseKeys,
     Discriminator("type"),
     SetSchemaReference("ConfigBenefit"),
 ]
@@ -224,6 +240,7 @@ CONFIG_BENEFIT_TYPES = (
     BenefitType.meter_credit,
     BenefitType.slack_shared_channel,
     BenefitType.custom,
+    BenefitType.license_keys,
 )
 
 
@@ -1098,11 +1115,21 @@ class ConfigBenefitCustomRead(_ConfigRead):
     properties: ConfigBenefitCustomPropertiesRead
 
 
+class ConfigBenefitLicenseKeysRead(_ConfigRead):
+    type: Literal[BenefitType.license_keys]
+    external_id: str
+    description: str
+    visibility: BenefitVisibility
+    metadata: MetadataOutputType
+    properties: BenefitLicenseKeysProperties
+
+
 ConfigBenefitRead = Annotated[
     ConfigBenefitFeatureFlagRead
     | ConfigBenefitMeterCreditRead
     | ConfigBenefitSlackSharedChannelRead
-    | ConfigBenefitCustomRead,
+    | ConfigBenefitCustomRead
+    | ConfigBenefitLicenseKeysRead,
     Discriminator("type"),
     SetSchemaReference("ConfigBenefitRead"),
 ]

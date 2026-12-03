@@ -18,7 +18,11 @@ from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
 from polar.benefit.service import benefit as benefit_service
 from polar.catalog.repository import CatalogRepository
-from polar.catalog.service import CatalogMembers, CatalogRemovals
+from polar.catalog.service import (
+    CatalogMembers,
+    CatalogRemovals,
+    assert_reducer_billing,
+)
 from polar.catalog.service import catalog as catalog_service
 from polar.custom_field.repository import CustomFieldRepository
 from polar.exceptions import PolarError, PolarRequestValidationError
@@ -165,6 +169,16 @@ class ConfigCatalogPublished(PolarError):
         super().__init__(
             "This organization published more than one catalog with config as "
             "code, so it can't be disabled.",
+            409,
+        )
+
+
+class ConfigReducerBillingRequired(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Config as code needs this organization on the new usage billing, "
+            "and its running metered subscriptions have to be moved over first. "
+            "Contact support to switch it.",
             409,
         )
 
@@ -320,6 +334,7 @@ class DeclarativeConfigService:
                 write=False,
             )
             await self._assert_expressible(session, organization)
+            await self._assert_reducer_billing_switchable(session, organization)
         if config_init.external_ids:
             _assert_scopes(
                 auth_subject,
@@ -379,15 +394,29 @@ class DeclarativeConfigService:
     async def _set_enabled(
         self, session: AsyncSession, organization: Organization, enabled: bool
     ) -> None:
+        feature_settings = {
+            **organization.feature_settings,
+            "config_as_code_enabled": enabled,
+        }
+        # Catalogs move customers between versions, which only the reducer
+        # billing settles correctly. Disabling leaves it on.
+        if enabled:
+            feature_settings["reducer_billing_enabled"] = True
         await OrganizationRepository.from_session(session).update(
-            organization,
-            update_dict={
-                "feature_settings": {
-                    **organization.feature_settings,
-                    "config_as_code_enabled": enabled,
-                }
-            },
+            organization, update_dict={"feature_settings": feature_settings}
         )
+
+    async def _assert_reducer_billing_switchable(
+        self, session: AsyncReadSession, organization: Organization
+    ) -> None:
+        """Turning reducer billing on is safe while no running subscription bills
+        a meter. Otherwise its meters need a backfill first, which support runs."""
+        if organization.is_reducer_billing_enabled:
+            return
+        if await SubscriptionRepository.from_session(
+            session
+        ).has_running_metered_by_organization(organization.id):
+            raise ConfigReducerBillingRequired()
 
     async def _assert_expressible(
         self, session: AsyncReadSession, organization: Organization
@@ -473,6 +502,7 @@ class DeclarativeConfigService:
                 organization.id,
                 OrganizationPermission.catalog_publish,
             )
+            assert_reducer_billing(organization)
         if "settings" in config.model_fields_set:
             await assert_organization_permission(
                 session,

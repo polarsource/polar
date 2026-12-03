@@ -23,8 +23,8 @@ from polar.catalog.repository import (
     CatalogProductRepository,
     CatalogRepository,
 )
+from polar.catalog.service import CatalogReducerBillingRequired, compute_version_hash
 from polar.catalog.service import catalog as catalog_service
-from polar.catalog.service import compute_version_hash
 from polar.custom_field.repository import CustomFieldRepository
 from polar.declarative_config.schemas import (
     Config,
@@ -54,6 +54,7 @@ from polar.declarative_config.service import (
     ConfigMeterConflict,
     ConfigMultipleSubscriptionsNotSupported,
     ConfigProductConflict,
+    ConfigReducerBillingRequired,
     ConfigTooManyResources,
     ConfigUnsupportedResources,
 )
@@ -470,6 +471,86 @@ class TestInit:
         )
 
         assert organization.is_config_as_code_enabled
+
+    async def test_enables_reducer_billing(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        assert not organization.is_reducer_billing_enabled
+
+        await declarative_config_service.init(
+            session, auth_subject, ConfigInit.model_validate({})
+        )
+
+        assert organization.is_config_as_code_enabled
+        assert organization.is_reducer_billing_enabled
+
+    @pytest.mark.parametrize("reducer_billing", [False, True])
+    async def test_running_metered_subscriptions(
+        self,
+        reducer_billing: bool,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_billing_enabled": reducer_billing,
+        }
+        await save_fixture(organization)
+        meter = await create_meter(save_fixture, organization=organization)
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(meter, Decimal(1), None, "usd")],
+        )
+        await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+        if reducer_billing:
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+            assert organization.is_config_as_code_enabled
+            return
+
+        with pytest.raises(ConfigReducerBillingRequired):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+        assert not organization.is_config_as_code_enabled
+        assert not organization.is_reducer_billing_enabled
+
+    async def test_ended_metered_subscriptions_enable_reducer_billing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        meter = await create_meter(save_fixture, organization=organization)
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(meter, Decimal(1), None, "usd")],
+        )
+        await create_active_subscription(
+            save_fixture, product=product, customer=customer, ended_at=utc_now()
+        )
+
+        await declarative_config_service.init(
+            session, auth_subject, ConfigInit.model_validate({})
+        )
+
+        assert organization.is_reducer_billing_enabled
 
     async def test_archived_products_in_use_become_deprecated(
         self,
@@ -963,6 +1044,36 @@ class TestApply:
         organization: Organization,
     ) -> None:
         with pytest.raises(InsufficientScopeError):
+            await declarative_config_service.apply(
+                session,
+                redis,
+                auth_subject,
+                Config.model_validate({"meters": [TOOL_CALLS_METER]}),
+            )
+
+        assert (
+            await MeterRepository.from_session(session).get_all_by_external_ids(
+                organization.id, ["sdk-tool-calls"]
+            )
+            == []
+        )
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_publish_without_reducer_billing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_billing_enabled": False,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(CatalogReducerBillingRequired):
             await declarative_config_service.apply(
                 session,
                 redis,

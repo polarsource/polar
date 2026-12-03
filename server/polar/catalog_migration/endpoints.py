@@ -2,6 +2,7 @@ from fastapi import Depends, Response
 from pydantic import UUID4
 
 from polar.catalog import auth
+from polar.catalog.service import CatalogReducerBillingRequired
 from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.models import CatalogMigration
 from polar.openapi import APITag
@@ -41,10 +42,12 @@ router = APIRouter(prefix="/catalogs/migrations", tags=["catalogs", APITag.priva
         },
         409: {
             "description": (
-                "The organization has no live catalog, or a migration is "
-                "already running."
+                "The organization has no live catalog, a migration is "
+                "already running, or it isn't on the reducer usage billing."
             ),
-            "model": NoLiveCatalog.schema() | CatalogMigrationRunning.schema(),
+            "model": NoLiveCatalog.schema()
+            | CatalogMigrationRunning.schema()
+            | CatalogReducerBillingRequired.schema(),
         },
     },
 )

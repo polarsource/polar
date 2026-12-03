@@ -101,6 +101,29 @@ class TestCreate:
         assert response.status_code == 403
 
     @pytest.mark.auth(*WRITERS)
+    async def test_reducer_billing_disabled(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        auth_subject: AuthSubject[User | Organization],
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_billing_enabled": False,
+        }
+        await save_fixture(organization)
+
+        for dry_run in (True, False):
+            response = await client.post(
+                "/v1/catalogs/migrations/",
+                json={**_body(organization, auth_subject), "dry_run": dry_run},
+            )
+
+            assert response.status_code == 409
+            assert response.json()["error"] == "CatalogReducerBillingRequired"
+
+    @pytest.mark.auth(*WRITERS)
     async def test_no_live_catalog(
         self,
         client: AsyncClient,

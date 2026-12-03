@@ -14,6 +14,7 @@ from polar.catalog.service import (
     CatalogMissingCurrency,
     CatalogNotDraft,
     CatalogNotFound,
+    CatalogReducerBillingRequired,
     CatalogRemovals,
     CatalogUniqueAggregationUnsupported,
 )
@@ -196,7 +197,31 @@ class TestGetCatalogMeters:
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled")
 class TestPublishDraft:
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_reducer_billing_required(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
+    ) -> None:
+        _, live, draft, _ = catalogs
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_billing_enabled": False,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(CatalogReducerBillingRequired):
+            await catalog_service.publish_draft(
+                session, auth_subject, organization, draft
+            )
+        assert draft.status == CatalogStatus.draft
+        assert live.status == CatalogStatus.live
+
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_discarded_meanwhile(
         self,
@@ -213,11 +238,9 @@ class TestPublishDraft:
                 session, auth_subject, organization, draft
             )
 
-    @pytest.mark.parametrize("reducer_billing", [True, False])
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_unique_aggregation_meter(
         self,
-        reducer_billing: bool,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -227,8 +250,6 @@ class TestPublishDraft:
     ) -> None:
         mocker.patch("polar.meter.service.enqueue_job")
         _, _, draft, _ = catalogs
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
-        await save_fixture(organization)
         meter = await create_meter(
             save_fixture,
             organization=organization,
@@ -239,13 +260,6 @@ class TestPublishDraft:
         await save_fixture(
             CatalogMeter(catalog=draft, meter=meter, external_id="seats")
         )
-
-        if not reducer_billing:
-            await catalog_service.publish_draft(
-                session, auth_subject, organization, draft
-            )
-            assert meter.is_current
-            return
 
         with pytest.raises(CatalogUniqueAggregationUnsupported):
             await catalog_service.publish_draft(

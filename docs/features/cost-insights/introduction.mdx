@@ -111,7 +111,7 @@ The amount is in cents, not dollars: `150` is $1.50, and `0.0014` is $0.000014. 
 
 These two are the only nested objects metadata accepts. A meter can read inside them with a dot path, like `_cost.amount` or `_llm.total_tokens`.
 
-The [LLM strategy](/features/usage-based-billing/ingestion-strategies/llm-strategy) adds `_llm` for you, and `_cost` when you give it a `.cost()` function. Other [ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy) accept `.cost()` too.
+The [LLM strategy](/features/usage-based-billing/ingestion-strategies/llm-strategy) adds `_llm` for you, and `_cost` when a gateway reports the cost or you give it a `.cost()` function. Other [ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy) accept `.cost()` too.
 
 ## Traces
 

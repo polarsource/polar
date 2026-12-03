@@ -108,10 +108,7 @@ export default function VersionPage({
     >
       <Box flexDirection="column" rowGap="2xl">
         {catalog.status === 'live' ? (
-          <CatalogMigrationBanner
-            organization={organization}
-            catalog={catalog}
-          />
+          <CatalogMigrationBanner organization={organization} />
         ) : null}
         {settingsChanges.length ? (
           <SettingsChanges changes={settingsChanges} />

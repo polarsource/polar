@@ -221,14 +221,12 @@ export const useCatalogMigrationPreview = (
 ) =>
   useQuery({
     queryKey: ['catalogs', 'migrations', 'preview', { organizationId }],
-    queryFn: async () => {
-      const data = await unwrap(
-        api.POST('/v1/catalogs/migrations/', {
-          body: { organization_id: organizationId, dry_run: true },
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/migrations/preview', {
+          params: { query: { organization_id: organizationId } },
         }),
-      )
-      return 'dry_run' in data ? data : null
-    },
+      ),
     retry: defaultRetry,
     staleTime: 0,
     enabled,
@@ -241,11 +239,20 @@ export const useStartCatalogMigration = (organizationId: string) =>
         body: { organization_id: organizationId, dry_run: false },
       }),
     onSuccess: (result) => {
+      const queryClient = getQueryClient()
+      const latestKey = ['catalogs', 'migrations', 'latest', { organizationId }]
       if (result.error) {
+        // Most likely one is already running, e.g. started from the CLI
+        queryClient.invalidateQueries({ queryKey: latestKey })
         return
       }
-      const queryClient = getQueryClient()
-      queryClient.invalidateQueries({ queryKey: ['catalogs', 'migrations'] })
+      if (!('dry_run' in result.data)) {
+        queryClient.setQueryData(latestKey, result.data)
+      }
+      // The API refuses a preview while a migration runs
+      queryClient.removeQueries({
+        queryKey: ['catalogs', 'migrations', 'preview', { organizationId }],
+      })
       queryClient.invalidateQueries({ queryKey: ['subscriptions'] })
     },
   })

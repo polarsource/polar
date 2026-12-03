@@ -552,6 +552,7 @@ class LicenseKeyService:
                 expires=expires,
                 member_id=member_id,
                 regrant=regrant,
+                properties=props,
             )
 
         return await self.customer_create_grant(
@@ -566,6 +567,7 @@ class LicenseKeyService:
         *,
         license_key_id: UUID,
         create_schema: LicenseKeyCreate,
+        properties: BenefitLicenseKeysProperties,
         expires: BenefitLicenseKeyExpirationProperties | None = None,
         member_id: UUID | None = None,
         regrant: bool = False,
@@ -594,6 +596,12 @@ class LicenseKeyService:
             "limit_activations",
             "limit_usage",
         ]
+        previous = cast(BenefitLicenseKeysProperties, key.benefit.properties)
+        if key.benefit_id != create_schema.benefit_id and all(
+            previous.get(name) == properties.get(name)
+            for name in ("expires", "activations", "limit_usage")
+        ):
+            update_attrs = ["benefit_id"]
         for attr in update_attrs:
             current = getattr(key, attr)
             updated = getattr(create_schema, attr)

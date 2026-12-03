@@ -260,8 +260,17 @@ class TestRevokeRegrant:
 
 @pytest.mark.anyio
 class TestVersionMove:
+    @pytest.mark.parametrize(
+        ("new_limit_usage", "expected_limit_usage"),
+        [
+            pytest.param(20, 20, id="changed_limits_are_applied"),
+            pytest.param(10, 50, id="unchanged_limits_keep_key_values"),
+        ],
+    )
     async def test_keeps_key_on_new_benefit_version(
         self,
+        new_limit_usage: int,
+        expected_limit_usage: int,
         mocker: MockerFixture,
         session: AsyncSession,
         redis: Redis,
@@ -284,7 +293,9 @@ class TestVersionMove:
             type=BenefitType.license_keys,
             organization=organization,
             external_id="license",
-            properties=BenefitLicenseKeysCreateProperties(limit_usage=20).model_dump(),
+            properties=BenefitLicenseKeysCreateProperties(
+                limit_usage=new_limit_usage
+            ).model_dump(),
         )
         await set_product_benefits(save_fixture, product=product, benefits=[previous])
         await set_product_benefits(
@@ -304,6 +315,7 @@ class TestVersionMove:
         )
         original = await _get_license_key(session, grant)
         original.usage = 7
+        original.limit_usage = 50
         await save_fixture(original)
         original_key = original.key
         enqueue_job = mocker.patch("polar.benefit.grant.service.enqueue_job")
@@ -327,4 +339,11 @@ class TestVersionMove:
             license_key.status,
             license_key.usage,
             license_key.limit_usage,
-        ) == (original.id, original_key, current.id, LicenseKeyStatus.granted, 7, 20)
+        ) == (
+            original.id,
+            original_key,
+            current.id,
+            LicenseKeyStatus.granted,
+            7,
+            expected_limit_usage,
+        )

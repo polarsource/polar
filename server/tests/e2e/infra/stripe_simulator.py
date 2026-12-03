@@ -21,6 +21,17 @@ from polar.kit.db.postgres import AsyncSession
 from polar.models.external_event import ExternalEventSource
 from tests.fixtures.stripe import build_stripe_charge
 
+CARD = {
+    "type": "card",
+    "card": {
+        "brand": "visa",
+        "last4": "4242",
+        "exp_month": 12,
+        "exp_year": 2030,
+        "country": "US",
+    },
+}
+
 
 def _e2e_id(prefix: str) -> str:
     return f"{prefix}_e2e_{uuid.uuid4().hex[:8]}"
@@ -160,16 +171,7 @@ class StripeSimulator:
                 "email": self.customer_email,
                 "address": self.billing_address,
             },
-            payment_method_details={
-                "type": "card",
-                "card": {
-                    "brand": "visa",
-                    "last4": "4242",
-                    "exp_month": 12,
-                    "exp_year": 2030,
-                    "country": "US",
-                },
-            },
+            payment_method_details=CARD,
         )
         # Fields required by payment.handle_success
         charge["object"] = "charge"

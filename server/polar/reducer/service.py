@@ -65,6 +65,7 @@ SEAL_DELAY = timedelta(minutes=11)
 POST_RESET_EVENTS_READ_LIMIT = timedelta(minutes=15)
 
 type Contributions = dict[redis_store.BucketId, list[tuple[datetime, Decimal]]]
+type UniqueContributions = dict[redis_store.BucketId, list[tuple[datetime, UUID]]]
 # What an event adds to a count reducer.
 ONE = Decimal(1)
 CREDIT_AGGREGATION = PropertyAggregation(func=AggregationFunction.sum, property="units")
@@ -203,7 +204,9 @@ class ReducerService:
                     reducer
                     for kind in kinds
                     for reducer in (
-                        await self._get_reducers(session, [meter_id], kind)
+                        await self._get_reducers(
+                            session, [meter_id], kind, include_unique=True
+                        )
                     ).values()
                 ]
                 await self._seal_buckets(
@@ -588,34 +591,55 @@ class ReducerService:
         events: Sequence[Event],
     ) -> int:
         """Returns the number of reducer buckets the events contributed to."""
-        reducers = [
-            reducer
-            for reducer in await cache.get_active_reducers(
-                session, redis, organization_id
-            )
-            if not isinstance(reducer.aggregation, UniqueAggregation)
-        ]
+        reducers = await cache.get_active_reducers(session, redis, organization_id)
         if not reducers:
             return 0
+
+        numeric_reducers = [
+            reducer
+            for reducer in reducers
+            if not isinstance(reducer.aggregation, UniqueAggregation)
+        ]
+        unique_reducers = [
+            reducer
+            for reducer in reducers
+            if isinstance(reducer.aggregation, UniqueAggregation)
+        ]
 
         now = utc_now()
         current_bucket_start = get_reducer_bucket_start(now)
         oldest_active_bucket_start = current_bucket_start - REDUCER_BUCKET_SIZE
-        contributions = _reduce_events_to_bucket_contributions(reducers, events)
+        contributions = _reduce_events_to_bucket_contributions(numeric_reducers, events)
+        unique_contributions = _reduce_events_to_unique_contributions(
+            unique_reducers, events
+        )
         contributions_to_active_buckets = {
             bucket_id: [value for _, value in values]
             for bucket_id, values in contributions.items()
             if bucket_id[1] >= oldest_active_bucket_start
         }
-        if contributions_to_active_buckets:
+        unique_contributions_to_active_buckets = {
+            bucket_id: [value for _, value in values]
+            for bucket_id, values in unique_contributions.items()
+            if bucket_id[1] >= oldest_active_bucket_start
+        }
+        if contributions_to_active_buckets or unique_contributions_to_active_buckets:
             # Roll up active events into buckets in Redis
             try:
-                await redis_store.add_to_buckets(redis, contributions_to_active_buckets)
+                if contributions_to_active_buckets:
+                    await redis_store.add_to_buckets(
+                        redis, contributions_to_active_buckets
+                    )
+                if unique_contributions_to_active_buckets:
+                    await redis_store.add_to_unique_buckets(
+                        redis, unique_contributions_to_active_buckets
+                    )
             except RedisError:
                 log.exception(
                     "Failed to update active reducer buckets in Redis",
                     organization_id=organization_id,
-                    bucket_count=len(contributions_to_active_buckets),
+                    bucket_count=len(contributions_to_active_buckets)
+                    + len(unique_contributions_to_active_buckets),
                     event_count=len(events),
                 )
 
@@ -624,12 +648,21 @@ class ReducerService:
             for bucket_id, values in contributions.items()
             if bucket_id[1] < current_bucket_start
         }
-        if contributions_to_closed_buckets:
-            await self._add_to_closed_buckets(session, contributions_to_closed_buckets)
+        unique_contributions_to_closed_buckets = {
+            bucket_id: values
+            for bucket_id, values in unique_contributions.items()
+            if bucket_id[1] < current_bucket_start
+        }
+        if contributions_to_closed_buckets or unique_contributions_to_closed_buckets:
+            await self._add_to_closed_buckets(
+                session,
+                contributions_to_closed_buckets,
+                unique_contributions_to_closed_buckets,
+            )
 
         # Current buckets are only in Redis: `enqueue_bucket_syncs` persists them
         # once they close.
-        return len(contributions)
+        return len(contributions) + len(unique_contributions)
 
     async def enqueue_bucket_syncs(
         self, session: AsyncSession, *, at: datetime
@@ -648,8 +681,6 @@ class ReducerService:
             for reducer in await reducer_repository.get_all_active_with_events(
                 (ReducerKind.usage,), bucket_start, bucket_end
             ):
-                if isinstance(reducer.aggregation, UniqueAggregation):
-                    continue
                 for (
                     customer_id,
                     external_customer_id,
@@ -1128,14 +1159,20 @@ class ReducerService:
             )
 
     async def _add_to_closed_buckets(
-        self, session: AsyncSession, contributions: Contributions
+        self,
+        session: AsyncSession,
+        contributions: Contributions,
+        unique_contributions: UniqueContributions | None = None,
     ) -> None:
         """Adds the contributions in a fixed number of statements, whatever the
         number of buckets."""
+        unique_contributions = unique_contributions or {}
         repository = ReducerBucketRepository.from_session(session)
         # Locks are all taken before writing any row, and rows are written in
         # chronological order like seal locks them, so a seal can't deadlock with us.
-        bucket_ids = sorted(contributions, key=_get_bucket_key)
+        bucket_ids = sorted(
+            [*contributions, *unique_contributions], key=_get_bucket_key
+        )
         await self._lock_buckets(repository, bucket_ids)
         buckets_by_slot: dict[
             tuple[UUID, datetime, UUID | None, str | None], list[ReducerBucket]
@@ -1164,55 +1201,106 @@ class ReducerService:
             ].append(bucket)
 
         additions: list[tuple[UUID, int, Decimal, Decimal | None, Decimal | None]] = []
+        unique_additions: list[tuple[UUID, int, list[UUID]]] = []
         new_buckets: list[dict[str, Any]] = []
         for bucket_id in bucket_ids:
             reducer, bucket_start, customer_id, external_customer_id = bucket_id
             slot_buckets = buckets_by_slot[
                 (reducer.id, bucket_start, customer_id, external_customer_id)
             ]
-            for start, end in _get_slot_intervals(slot_buckets, bucket_start):
-                values = [
-                    value
-                    for timestamp, value in contributions[bucket_id]
-                    if start <= timestamp < end
-                ]
-                if not values:
-                    continue
-                count = len(values)
-                total = Decimal(0)
-                minimum: Decimal | None = None
-                maximum: Decimal | None = None
-                if isinstance(reducer.aggregation, PropertyAggregation):
-                    total, minimum, maximum = (
-                        sum(values, Decimal(0)),
-                        min(values),
-                        max(values),
+            if isinstance(reducer.aggregation, UniqueAggregation):
+                for start, end in _get_slot_intervals(slot_buckets, bucket_start):
+                    event_hashes = [
+                        value
+                        for timestamp, value in unique_contributions[bucket_id]
+                        if start <= timestamp < end
+                    ]
+                    if not event_hashes:
+                        continue
+                    count = len(event_hashes)
+                    sorted_hashes = sorted(set(event_hashes))
+                    latest = max(
+                        (
+                            bucket
+                            for bucket in slot_buckets
+                            if bucket.bucket_start == start
+                        ),
+                        key=lambda bucket: bucket.generation,
+                        default=None,
                     )
-                latest = max(
-                    (bucket for bucket in slot_buckets if bucket.bucket_start == start),
-                    key=lambda bucket: bucket.generation,
-                    default=None,
-                )
-                if latest is not None and latest.sealed_at is None:
-                    additions.append((latest.id, count, total, minimum, maximum))
-                    continue
-                new_buckets.append(
-                    {
-                        "organization_id": reducer.organization_id,
-                        "reducer_id": reducer.id,
-                        "customer_id": customer_id,
-                        "external_customer_id": external_customer_id,
-                        "bucket_start": start,
-                        "bucket_end": end,
-                        "count": count,
-                        "sum": total,
-                        "min": minimum,
-                        "max": maximum,
-                        "generation": 1 if latest is None else latest.generation + 1,
-                    }
-                )
+                    if latest is not None and latest.sealed_at is None:
+                        unique_additions.append((latest.id, count, sorted_hashes))
+                        continue
+                    new_buckets.append(
+                        {
+                            "organization_id": reducer.organization_id,
+                            "reducer_id": reducer.id,
+                            "customer_id": customer_id,
+                            "external_customer_id": external_customer_id,
+                            "bucket_start": start,
+                            "bucket_end": end,
+                            "count": count,
+                            "sum": Decimal(0),
+                            "min": None,
+                            "max": None,
+                            "hashes": sorted_hashes,
+                            "generation": 1
+                            if latest is None
+                            else latest.generation + 1,
+                        }
+                    )
+            else:
+                for start, end in _get_slot_intervals(slot_buckets, bucket_start):
+                    values = [
+                        value
+                        for timestamp, value in contributions[bucket_id]
+                        if start <= timestamp < end
+                    ]
+                    if not values:
+                        continue
+                    count = len(values)
+                    total = Decimal(0)
+                    minimum: Decimal | None = None
+                    maximum: Decimal | None = None
+                    if isinstance(reducer.aggregation, PropertyAggregation):
+                        total, minimum, maximum = (
+                            sum(values, Decimal(0)),
+                            min(values),
+                            max(values),
+                        )
+                    latest = max(
+                        (
+                            bucket
+                            for bucket in slot_buckets
+                            if bucket.bucket_start == start
+                        ),
+                        key=lambda bucket: bucket.generation,
+                        default=None,
+                    )
+                    if latest is not None and latest.sealed_at is None:
+                        additions.append((latest.id, count, total, minimum, maximum))
+                        continue
+                    new_buckets.append(
+                        {
+                            "organization_id": reducer.organization_id,
+                            "reducer_id": reducer.id,
+                            "customer_id": customer_id,
+                            "external_customer_id": external_customer_id,
+                            "bucket_start": start,
+                            "bucket_end": end,
+                            "count": count,
+                            "sum": total,
+                            "min": minimum,
+                            "max": maximum,
+                            "hashes": None,
+                            "generation": 1
+                            if latest is None
+                            else latest.generation + 1,
+                        }
+                    )
             _enqueue_outpost_event(reducer, customer_id, external_customer_id)
         await repository.add_contributions(additions)
+        await repository.add_unique_contributions(unique_additions)
         await repository.insert_all(new_buckets)
 
     async def _create_reducer(
@@ -1235,15 +1323,20 @@ class ReducerService:
         return reducer
 
     async def _get_reducers(
-        self, session: AsyncReadSession, meter_ids: Iterable[UUID], kind: ReducerKind
+        self,
+        session: AsyncReadSession,
+        meter_ids: Iterable[UUID],
+        kind: ReducerKind,
+        *,
+        include_unique: bool = False,
     ) -> dict[UUID, Reducer]:
         """The meters' reducers of the kind with buckets, by meter id."""
         repository = ReducerRepository.from_session(session)
         reducers: dict[UUID, Reducer] = {}
         for meter_id in meter_ids:
             reducer = await repository.get_by_meter_and_kind(meter_id, kind)
-            if reducer is not None and not isinstance(
-                reducer.aggregation, UniqueAggregation
+            if reducer is not None and (
+                include_unique or not isinstance(reducer.aggregation, UniqueAggregation)
             ):
                 reducers[meter_id] = reducer
         return reducers
@@ -1320,15 +1413,18 @@ class ReducerService:
                     for bucket in buckets:
                         if bucket.id in summaries:
                             summary = merge_summaries(summaries[bucket.id])
+                            update_dict: dict[str, Any] = {
+                                "count": summary.count,
+                                "sum": summary.total,
+                                "min": summary.minimum,
+                                "max": summary.maximum,
+                                "synced_at": utc_now(),
+                            }
+                            if isinstance(reducer.aggregation, UniqueAggregation):
+                                update_dict["hashes"] = sorted(summary.unique_hashes)
                             await repository.update(
                                 bucket,
-                                update_dict={
-                                    "count": summary.count,
-                                    "sum": summary.total,
-                                    "min": summary.minimum,
-                                    "max": summary.maximum,
-                                    "synced_at": utc_now(),
-                                },
+                                update_dict=update_dict,
                             )
                 sealed = await repository.mark_as_sealed(
                     reducer, identities, since=since, until=until, sealed_at=utc_now()
@@ -1496,12 +1592,18 @@ class ReducerService:
             previous = await repository.get_latest_for_update(
                 reducer, start, customer_id, external_customer_id
             )
-            count, total, minimum, maximum = await repository.aggregate_events(
+            count, total, minimum, maximum, hashes = await repository.aggregate_events(
                 reducer, start, end, customer_id, external_customer_id
             )
             if count == 0:
                 continue
-            statistics = {"count": count, "sum": total, "min": minimum, "max": maximum}
+            statistics = {
+                "count": count,
+                "sum": total,
+                "min": minimum,
+                "max": maximum,
+                "hashes": hashes,
+            }
             # Sealed buckets were billed: events since go to a new generation.
             if previous is not None and previous.sealed_at is None:
                 changed = (
@@ -1512,8 +1614,9 @@ class ReducerService:
                         previous.sum,
                         previous.min,
                         previous.max,
+                        previous.hashes,
                     )
-                    != (count, total, minimum, maximum)
+                    != (count, total, minimum, maximum, hashes)
                 )
                 await repository.update(
                     previous, update_dict={**statistics, "synced_at": utc_now()}
@@ -1640,6 +1743,8 @@ def _enqueue_outpost_event(
     customer_id: UUID | None,
     external_customer_id: str | None,
 ) -> None:
+    if isinstance(reducer.aggregation, UniqueAggregation):
+        return
     enqueue_outpost_event(
         reducer.organization_id,
         {
@@ -1692,6 +1797,9 @@ def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
         total=sum((summary.total for summary in summaries), Decimal(0)),
         minimum=min(minimums, default=None),
         maximum=max(maximums, default=None),
+        unique_hashes=frozenset().union(
+            *(summary.unique_hashes for summary in summaries)
+        ),
     )
 
 
@@ -1746,6 +1854,36 @@ def _reduce_events_to_bucket_contributions(
                 event.external_customer_id,
             )
             contributions[bucket_id].append((timestamp, value))
+    return contributions
+
+
+def _reduce_events_to_unique_contributions(
+    reducers: Sequence[Reducer], events: Sequence[Event]
+) -> UniqueContributions:
+    """The timestamped unique value hashes each event adds to the buckets of the
+    unique reducers it matches."""
+    contributions: UniqueContributions = defaultdict(list)
+    prepared = [
+        (reducer, reducer.filter, reducer.aggregation)
+        for reducer in reducers
+        if isinstance(reducer.aggregation, UniqueAggregation)
+    ]
+    for event in events:
+        timestamp = event.timestamp
+        bucket_start = get_reducer_bucket_start(timestamp)
+        for reducer, filter, aggregation in prepared:
+            if not filter.matches(event):
+                continue
+            value_hash = aggregation.get_value(event)
+            if value_hash is None:
+                continue
+            bucket_id = (
+                reducer,
+                bucket_start,
+                event.customer_id,
+                event.external_customer_id,
+            )
+            contributions[bucket_id].append((timestamp, value_hash))
     return contributions
 
 

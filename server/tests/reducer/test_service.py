@@ -21,6 +21,7 @@ from polar.meter.aggregation import (
     CountAggregation,
     PropertyAggregation,
     UniqueAggregation,
+    hash_unique_value,
 )
 from polar.models import (
     Customer,
@@ -42,7 +43,10 @@ from polar.reducer.bucket_repository import (
     ReducerBucketRepository,
     get_customer_identities,
 )
-from polar.reducer.redis_store import get_reducer_bucket_key
+from polar.reducer.redis_store import (
+    get_reducer_bucket_key,
+    get_unique_bucket_hashes,
+)
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import (
     REDUCER_BUCKET_SIZE,
@@ -409,7 +413,7 @@ class TestRollup:
         key = get_reducer_bucket_key(reducer.id, BUCKET_START, None, "external")
         assert await read(redis, key) == expected
 
-    async def test_ignores_unique(
+    async def test_unique_rollup_active_and_closed_buckets(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -424,16 +428,145 @@ class TestRollup:
         reducer = await create_reducer(
             save_fixture, organization=organization, meters=[meter]
         )
+        closed_start = BUCKET_START - 2 * REDUCER_BUCKET_SIZE
+        closed_ts = closed_start + timedelta(minutes=1)
 
         await reducer_service.rollup(
             session,
             redis,
             organization.id,
-            [build_event(organization, metadata={"user_id": "a"})],
+            [
+                build_event(organization, metadata={"user_id": "a"}),
+                build_event(organization, metadata={"user_id": "a"}),
+                build_event(organization, metadata={"user_id": "b"}),
+                build_event(organization, metadata={}),
+                build_event(
+                    organization, timestamp=closed_ts, metadata={"user_id": "c"}
+                ),
+                build_event(
+                    organization, timestamp=closed_ts, metadata={"user_id": "c"}
+                ),
+            ],
         )
 
-        key = get_reducer_bucket_key(reducer.id, BUCKET_START, None, "external")
-        assert await redis.exists(key) == 0
+        [(hot_hashes, overflowed)] = await get_unique_bucket_hashes(
+            redis, reducer.id, [BUCKET_START], [(None, "external")]
+        )
+        assert overflowed is False
+        assert hot_hashes == {hash_unique_value("a"), hash_unique_value("b")}
+
+        buckets = await ReducerBucketRepository.from_session(
+            session
+        ).get_all_starting_within(
+            reducer,
+            closed_start,
+            closed_start + REDUCER_BUCKET_SIZE,
+            None,
+            "external",
+        )
+        assert len(buckets) == 1
+        assert buckets[0].count == 2
+        assert buckets[0].hashes == [hash_unique_value("c")]
+
+        await reducer_service.rollup(
+            session,
+            redis,
+            organization.id,
+            [
+                build_event(
+                    organization, timestamp=closed_ts, metadata={"user_id": "d"}
+                ),
+            ],
+        )
+        await session.refresh(buckets[0])
+        assert buckets[0].count == 3
+        expected_closed = sorted(
+            h for h in (hash_unique_value("c"), hash_unique_value("d")) if h is not None
+        )
+        assert buckets[0].hashes == expected_closed
+
+    async def test_unique_sync_and_split_seal(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        mocker: MockerFixture,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        reducer = await reducer_service.sync_meter(session, meter)
+        split_at = BUCKET_START + timedelta(minutes=2)
+        before_ts = BUCKET_START + timedelta(minutes=1)
+        after_ts = BUCKET_START + timedelta(minutes=3)
+
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            timestamp=before_ts,
+            ingested_at=before_ts,
+            metadata={"user_id": "alice"},
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            timestamp=after_ts,
+            ingested_at=after_ts,
+            metadata={"user_id": "bob"},
+        )
+
+        enqueue_job_mock = mocker.patch("polar.reducer.service.enqueue_job")
+        await reducer_service.enqueue_bucket_syncs(
+            session, at=BUCKET_START + REDUCER_BUCKET_SIZE
+        )
+        enqueue_job_mock.assert_called_once_with(
+            "reducer_bucket.sync",
+            reducer.id,
+            BUCKET_START.isoformat(),
+            customer.id,
+            None,
+        )
+
+        outpost_mock = mocker.patch("polar.reducer.service.enqueue_outpost_event")
+        await reducer_service.sync_bucket(
+            session, reducer.id, BUCKET_START, customer.id, None
+        )
+        outpost_mock.assert_not_called()
+
+        repository = ReducerBucketRepository.from_session(session)
+        [bucket] = await repository.get_all_starting_within(
+            reducer, BUCKET_START, NEXT_BUCKET_START, customer.id, None
+        )
+        assert bucket.count == 2
+        expected_synced = sorted(
+            h
+            for h in (hash_unique_value("alice"), hash_unique_value("bob"))
+            if h is not None
+        )
+        assert bucket.hashes == expected_synced
+
+        await reducer_service.seal(
+            session, customer, meter.id, at=split_at, boundaries=()
+        )
+        split_buckets = sorted(
+            await repository.get_all_starting_within(
+                reducer, BUCKET_START, NEXT_BUCKET_START, customer.id, None
+            ),
+            key=lambda b: b.bucket_start,
+        )
+        assert [(b.bucket_start, b.bucket_end) for b in split_buckets] == [
+            (BUCKET_START, split_at),
+            (split_at, NEXT_BUCKET_START),
+        ]
+        assert split_buckets[0].sealed_at is not None
+        assert split_buckets[0].hashes == [hash_unique_value("alice")]
+        assert split_buckets[1].sealed_at is None
+        assert split_buckets[1].hashes == [hash_unique_value("bob")]
 
     async def test_sets_ttl_once(
         self,

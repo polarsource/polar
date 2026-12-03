@@ -22,6 +22,7 @@ from sqlalchemy import (
     case,
     cast,
     column,
+    distinct,
     false,
     func,
     literal,
@@ -35,7 +36,7 @@ from sqlalchemy import (
     update,
     values,
 )
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from polar.event.repository import EventRepository
@@ -43,7 +44,11 @@ from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
 from polar.kit.db.locking import pg_advisory_xact_locks
 from polar.kit.repository import RepositoryBase
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import AggregationFunction, PropertyAggregation
+from polar.meter.aggregation import (
+    AggregationFunction,
+    PropertyAggregation,
+    UniqueAggregation,
+)
 from polar.models import (
     Customer,
     Event,
@@ -127,6 +132,11 @@ def _event_clauses(
 ) -> tuple[ColumnExpressionArgument[bool], ...]:
     """The reducer's events in the range: system events for a credit reducer, user
     events otherwise."""
+    aggregation_clause = (
+        reducer.aggregation.get_unique_sql_clause(model)
+        if isinstance(reducer.aggregation, UniqueAggregation)
+        else reducer.aggregation.get_sql_clause(model)
+    )
     return (
         model.organization_id == reducer.organization_id,
         model.source
@@ -141,7 +151,7 @@ def _event_clauses(
         # this bound lets the identity indexes skip the customer's history.
         model.ingested_at >= bucket_start - INGESTED_BEFORE_TIMESTAMP_MARGIN,
         reducer.filter.get_sql_clause(model),
-        reducer.aggregation.get_sql_clause(model),
+        aggregation_clause,
     )
 
 
@@ -222,13 +232,42 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         bucket_end: datetime,
         customer_id: UUID | None,
         external_customer_id: str | None,
-    ) -> Row[Any, Any, Any, Any]:
-        """count, sum, min and max of the customer identity's events for the
-        reducer in the range, ingested after its latest sealed bucket: system events
-        for a credit reducer, user events otherwise."""
+    ) -> Row[Any, Any, Any, Any, Any]:
+        """count, sum, min, max and unique hashes of the customer identity's events
+        for the reducer in the range, ingested after its latest sealed bucket:
+        system events for a credit reducer, user events otherwise."""
         # Events still waiting in `staged_events` count too: the mover takes each one
         # out of `staged_events` and into `events` in a single transaction, so this
         # one statement sees every event exactly once.
+        if isinstance(reducer.aggregation, UniqueAggregation):
+            sealed_at = self._latest_sealed_at_subquery(
+                reducer, bucket_start, customer_id, external_customer_id
+            )
+            matched = union_all(
+                *(
+                    select(reducer.aggregation.get_sql_hash(model).label("hash")).where(
+                        *_event_clauses(model, reducer, bucket_start, bucket_end),
+                        _is_customer(model, customer_id, external_customer_id),
+                        or_(sealed_at.is_(None), model.ingested_at > sealed_at),
+                    )
+                    for model in (Event, StagedEvent)
+                )
+            ).subquery("unique_events")
+            statement = select(
+                func.count().label("count"),
+                literal(0).cast(Numeric).label("sum"),
+                null().cast(Numeric).label("min"),
+                null().cast(Numeric).label("max"),
+                func.coalesce(
+                    func.array_agg(
+                        aggregate_order_by(distinct(matched.c.hash), matched.c.hash)
+                    ),
+                    literal_column("'{}'::uuid[]"),
+                ).label("hashes"),
+            ).select_from(matched)
+            result = await self.session.execute(statement)
+            return result.one()
+
         events = self._aggregate_statement(
             Event, reducer, bucket_start, bucket_end, customer_id, external_customer_id
         ).subquery("events_statistics")
@@ -245,6 +284,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             (events.c.sum + staged_events.c.sum).label("sum"),
             func.least(events.c.min, staged_events.c.min).label("min"),
             func.greatest(events.c.max, staged_events.c.max).label("max"),
+            null().cast(ARRAY(Uuid)).label("hashes"),
         ).select_from(events.join(staged_events, true()))
         result = await self.session.execute(statement)
         return result.one()
@@ -309,6 +349,24 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             for customer_id, external_customer_id in result.all()
         ]
 
+    def _latest_sealed_at_subquery(
+        self,
+        reducer: Reducer,
+        bucket_start: datetime,
+        customer_id: UUID | None,
+        external_customer_id: str | None,
+    ) -> Any:
+        return (
+            select(func.max(ReducerBucket.sealed_at))
+            .where(
+                ReducerBucket.organization_id == reducer.organization_id,
+                ReducerBucket.reducer_id == reducer.id,
+                ReducerBucket.bucket_start == bucket_start,
+                _is_customer(ReducerBucket, customer_id, external_customer_id),
+            )
+            .scalar_subquery()
+        )
+
     def _aggregate_statement(
         self,
         model: type[Event | StagedEvent],
@@ -318,15 +376,8 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         customer_id: UUID | None,
         external_customer_id: str | None,
     ) -> Select[*tuple[Any, ...]]:
-        sealed_at = (
-            select(func.max(ReducerBucket.sealed_at))
-            .where(
-                ReducerBucket.organization_id == reducer.organization_id,
-                ReducerBucket.reducer_id == reducer.id,
-                ReducerBucket.bucket_start == bucket_start,
-                _is_customer(ReducerBucket, customer_id, external_customer_id),
-            )
-            .scalar_subquery()
+        sealed_at = self._latest_sealed_at_subquery(
+            reducer, bucket_start, customer_id, external_customer_id
         )
         return select(*_statistics(model, reducer)).where(
             *_event_clauses(model, reducer, bucket_start, bucket_end),
@@ -867,6 +918,59 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .execution_options(synchronize_session=False)
         )
 
+    async def add_unique_contributions(
+        self,
+        contributions: Sequence[tuple[UUID, int, list[UUID]]],
+    ) -> None:
+        """Adds each `(bucket id, count, hashes)` to its unique bucket, in one
+        statement, preserving the existing TOAST value when no new hashes arrive."""
+        if not contributions:
+            return
+        added = values(
+            column("id", Uuid),
+            column("count", BigInteger),
+            column("hashes", ARRAY(Uuid)),
+            name="added",
+        ).data(list(contributions))
+        unnested = (
+            func.unnest(
+                func.coalesce(ReducerBucket.hashes, literal_column("'{}'::uuid[]")).op(
+                    "||"
+                )(added.c.hashes)
+            )
+            .table_valued(column("hash", Uuid))
+            .render_derived("h")
+        )
+        merged_hashes = case(
+            (
+                and_(
+                    ReducerBucket.hashes.is_not(None),
+                    ReducerBucket.hashes.op("@>")(added.c.hashes),
+                ),
+                ReducerBucket.hashes,
+            ),
+            else_=select(
+                func.coalesce(
+                    func.array_agg(
+                        aggregate_order_by(distinct(unnested.c.hash), unnested.c.hash)
+                    ),
+                    literal_column("'{}'::uuid[]"),
+                )
+            )
+            .select_from(unnested)
+            .scalar_subquery(),
+        )
+        await self.session.execute(
+            update(ReducerBucket)
+            .where(ReducerBucket.id == added.c.id)
+            .values(
+                count=ReducerBucket.count + added.c.count,
+                hashes=merged_hashes,
+                modified_at=utc_now(),
+            )
+            .execution_options(synchronize_session=False)
+        )
+
     async def insert_all(self, buckets: Sequence[dict[str, Any]]) -> None:
         if not buckets:
             return
@@ -956,6 +1060,58 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         open_ids = self._get_open_ids_for_update_statement(
             reducer, identities, until=until, since=since
         )
+        if isinstance(reducer.aggregation, UniqueAggregation):
+            unique_statement = union_all(
+                *(
+                    select(
+                        ReducerBucket.id,
+                        func.count().label("count"),
+                        func.coalesce(
+                            func.array_agg(
+                                distinct(reducer.aggregation.get_sql_hash(model))
+                            ),
+                            literal_column("'{}'::uuid[]"),
+                        ).label("hashes"),
+                    )
+                    .join(
+                        model,
+                        and_(
+                            *_event_clauses(
+                                model,
+                                reducer,
+                                ReducerBucket.bucket_start,
+                                ReducerBucket.bucket_end,
+                            ),
+                            _is_customer(model, customer_id, external_customer_id),
+                        ),
+                    )
+                    .where(
+                        ReducerBucket.id.in_(open_ids),
+                        ReducerBucket.synced_at.is_(None),
+                        ReducerBucket.generation == 1,
+                        _is_customer(ReducerBucket, customer_id, external_customer_id),
+                    )
+                    .group_by(ReducerBucket.id)
+                    for customer_id, external_customer_id in identities
+                    for model in (Event, StagedEvent)
+                )
+            )
+            return [
+                (
+                    bucket_id,
+                    UsageSummary(
+                        count=count,
+                        total=Decimal(0),
+                        minimum=None,
+                        maximum=None,
+                        unique_hashes=frozenset(hashes),
+                    ),
+                )
+                for bucket_id, count, hashes in await self.session.execute(
+                    unique_statement
+                )
+            ]
+
         statement = union_all(
             *(
                 select(ReducerBucket.id, *_statistics(model, reducer))

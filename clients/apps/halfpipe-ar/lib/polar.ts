@@ -168,3 +168,19 @@ export const getQuantities = async (
   )
   return Object.fromEntries(entries) as Record<MeterKey, number>
 }
+
+export const meterQuantities = async (
+  key: MeterKey,
+  start: Date,
+  end: Date,
+  interval: 'hour' | 'day' | 'month',
+  externalCustomerId?: string,
+) => {
+  const id = (await ensureMeters()).get(key)!
+  return sdk.meters.quantities(id, {
+    start_timestamp: start.toISOString(),
+    end_timestamp: end.toISOString(),
+    interval,
+    external_customer_id: externalCustomerId,
+  })
+}

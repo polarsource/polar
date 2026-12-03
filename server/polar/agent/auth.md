@@ -82,6 +82,21 @@ taken: pick another.
 The human can't open this organization in the Polar dashboard until they have claimed you: the
 page answers 404 for them. Don't give them an organization dashboard link before the claim in Step 4 succeeds; the verification URI in Step 4 is required to complete the claim.
 
+You can set up products, benefits and meters as code with the
+[Polar CLI](https://polar.sh/docs/integrate/cli/config), before the claim too. Pass your access
+token to every command; the CLI picks your organization:
+
+```sh
+${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar config init
+${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar config draft --confirm
+${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar config publish --confirm
+```
+
+`polar config init` writes the current catalog to `polar.config.ts`, or saves the file as a draft
+if it already exists. Edit the file, then draft and publish it. The catalog stays after the claim.
+If the CLI says your token was rejected, it expired: repeat this step for a new one, don't run
+`polar auth login`.
+
 ## Step 4: Hand over to a human (claim)
 
 When you're done, ask the human for their email, then start a claim:

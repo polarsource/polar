@@ -606,7 +606,15 @@ class TestRollup:
         await reducer_service.sync_bucket(
             session, reducer.id, BUCKET_START, customer.id, None
         )
-        outpost_mock.assert_not_called()
+        outpost_mock.assert_called_once_with(
+            organization.id,
+            {
+                "type": "reducer_bucket",
+                "reducer_id": reducer.id,
+                "customer_id": customer.id,
+                "external_customer_id": None,
+            },
+        )
 
         repository = ReducerBucketRepository.from_session(session)
         [bucket] = await repository.get_all_starting_within(
@@ -3581,7 +3589,7 @@ class TestSyncCredits:
             ).get_unsealed_totals_by_identity(
                 organization.id, {(credit.id, (customer.id, None)): None}
             )
-            count, total, _, _ = totals[(credit.id, (customer.id, None))]
+            count, total, *_ = totals[(credit.id, (customer.id, None))]
             assert (count, total) == (2, 10)
 
 

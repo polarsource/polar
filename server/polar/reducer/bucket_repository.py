@@ -67,6 +67,8 @@ INGESTED_BEFORE_TIMESTAMP_MARGIN = TIMESTAMP_AHEAD_TOLERANCE
 
 # count, sum, min and max.
 type Totals = tuple[Any, Any, Any, Any]
+# count, sum, min, max and (for unique reducers) sorted distinct hashes.
+type UnsealedTotals = tuple[Any, Any, Any, Any, list[UUID] | None]
 type CustomerIdentity = tuple[UUID | None, str | None]
 # A customer identity's buckets on one reducer.
 type ReducerIdentity = tuple[UUID, CustomerIdentity]
@@ -624,29 +626,34 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         before: Mapping[ReducerIdentity, datetime | None],
         *,
         since: Mapping[ReducerIdentity, datetime] | None = None,
-    ) -> dict[ReducerIdentity, Totals]:
-        """count, sum, min and max of each identity's unsealed buckets on its
-        reducer, starting before the identity's datetime in `before` if given, and
-        from its datetime in `since` if it has one."""
+        unique_reducer_ids: Iterable[UUID] = (),
+    ) -> dict[ReducerIdentity, UnsealedTotals]:
+        """count, sum, min, max and (for unique reducers) sorted distinct hashes of
+        each identity's unsealed buckets on its reducer, starting before the
+        identity's datetime in `before` if given, and from its datetime in `since`
+        if it has one."""
         if not before:
             return {}
         since = since or {}
-        # Pairs that share an identity and its bounds share one condition: a cold
-        # customer's reducers mostly do, so the conditions do not grow with them.
+        unique_ids = set(unique_reducer_ids)
+        # Pairs that share an identity, bounds and aggregation kind share one
+        # condition: a cold customer's reducers mostly do, so conditions don't grow.
         reducers_by_bound: dict[
-            tuple[CustomerIdentity, datetime | None, datetime | None], set[UUID]
+            tuple[CustomerIdentity, datetime | None, datetime | None, bool], set[UUID]
         ] = {}
         for (reducer_id, identity), end in before.items():
             start = since.get((reducer_id, identity))
-            reducers_by_bound.setdefault((identity, start, end), set()).add(reducer_id)
+            reducers_by_bound.setdefault(
+                (identity, start, end, reducer_id in unique_ids), set()
+            ).add(reducer_id)
         # Identities that share their reducers and bounds share one condition too.
         identities_by_bound: dict[
-            tuple[datetime | None, datetime | None, frozenset[UUID]],
+            tuple[datetime | None, datetime | None, bool, frozenset[UUID]],
             list[CustomerIdentity],
         ] = {}
-        for (identity, start, end), reducer_ids in reducers_by_bound.items():
+        for (identity, start, end, is_unique), reducer_ids in reducers_by_bound.items():
             identities_by_bound.setdefault(
-                (start, end, frozenset(reducer_ids)), []
+                (start, end, is_unique, frozenset(reducer_ids)), []
             ).append(identity)
         # One statement per group, which carries its index: a group may also match a
         # bucket pairing two of its identities, counted only by the group that asked
@@ -654,41 +661,87 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         groups = list(identities_by_bound.items())
         group_of = {
             (reducer_id, identity): index
-            for index, ((_, _, reducer_ids), identities) in enumerate(groups)
+            for index, ((_, _, _, reducer_ids), identities) in enumerate(groups)
             for identity in identities
             for reducer_id in reducer_ids
         }
-        statements = [
-            select(
-                literal(index),
-                ReducerBucket.reducer_id,
-                ReducerBucket.customer_id,
-                ReducerBucket.external_customer_id,
-                func.coalesce(func.sum(ReducerBucket.count), 0),
-                func.coalesce(func.sum(ReducerBucket.sum), 0),
-                func.min(ReducerBucket.min),
-                func.max(ReducerBucket.max),
-            )
-            .where(
+        statements = []
+        for index, (
+            (start, end, is_unique, group_reducer_ids),
+            identities,
+        ) in enumerate(groups):
+            clauses = (
                 ReducerBucket.organization_id == organization_id,
-                ReducerBucket.reducer_id.in_(reducer_ids),
+                ReducerBucket.reducer_id.in_(group_reducer_ids),
                 ReducerBucket.sealed_at.is_(None),
                 _is_among_customers(identities),
                 ReducerBucket.bucket_start >= start if start is not None else true(),
                 ReducerBucket.bucket_start < end if end is not None else true(),
             )
-            .group_by(
-                ReducerBucket.reducer_id,
-                ReducerBucket.customer_id,
-                ReducerBucket.external_customer_id,
+            if is_unique:
+                unnested = (
+                    func.unnest(ReducerBucket.hashes)
+                    .table_valued(column("hash", Uuid), with_ordinality="ord")
+                    .render_derived("u")
+                    .lateral()
+                )
+                statement = (
+                    select(
+                        literal(index).label("group_index"),
+                        ReducerBucket.reducer_id,
+                        ReducerBucket.customer_id,
+                        ReducerBucket.external_customer_id,
+                        func.coalesce(
+                            func.sum(ReducerBucket.count).filter(
+                                or_(unnested.c.ord == 1, unnested.c.ord.is_(None))
+                            ),
+                            0,
+                        ).label("count"),
+                        literal(0).cast(Numeric).label("sum"),
+                        null().cast(Numeric).label("min"),
+                        null().cast(Numeric).label("max"),
+                        func.coalesce(
+                            func.array_agg(
+                                aggregate_order_by(
+                                    distinct(unnested.c.hash), unnested.c.hash
+                                )
+                            ).filter(unnested.c.hash.is_not(None)),
+                            literal_column("'{}'::uuid[]"),
+                        ).label("hashes"),
+                    )
+                    .select_from(ReducerBucket)
+                    .outerjoin(unnested, true())
+                )
+            else:
+                statement = select(
+                    literal(index).label("group_index"),
+                    ReducerBucket.reducer_id,
+                    ReducerBucket.customer_id,
+                    ReducerBucket.external_customer_id,
+                    func.coalesce(func.sum(ReducerBucket.count), 0).label("count"),
+                    func.coalesce(func.sum(ReducerBucket.sum), 0).label("sum"),
+                    func.min(ReducerBucket.min).label("min"),
+                    func.max(ReducerBucket.max).label("max"),
+                    null().cast(ARRAY(Uuid)).label("hashes"),
+                )
+            statements.append(
+                statement.where(*clauses).group_by(
+                    ReducerBucket.reducer_id,
+                    ReducerBucket.customer_id,
+                    ReducerBucket.external_customer_id,
+                )
             )
-            for index, ((start, end, reducer_ids), identities) in enumerate(groups)
-        ]
         result = await self.session.execute(
             statements[0] if len(statements) == 1 else union_all(*statements)
         )
-        totals = {
-            key: (count, total, minimum, maximum)
+        totals: dict[ReducerIdentity, UnsealedTotals] = {
+            key: (
+                count,
+                total,
+                minimum,
+                maximum,
+                list(hashes) if hashes is not None else None,
+            )
             for (
                 index,
                 reducer_id,
@@ -698,12 +751,17 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 total,
                 minimum,
                 maximum,
+                hashes,
             ) in result
             for key in ((reducer_id, (customer_id, external_customer_id)),)
             if group_of.get(key) == index
         }
         return {
-            identity: totals.get(identity, (0, 0, None, None)) for identity in before
+            identity: totals.get(
+                identity,
+                (0, 0, None, None, [] if identity[0] in unique_ids else None),
+            )
+            for identity in before
         }
 
     async def get_customer_meter_totals(

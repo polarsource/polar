@@ -45,6 +45,7 @@ from .bucket_repository import (
     ReducerBucketRepository,
     ReducerIdentity,
     Totals,
+    UnsealedTotals,
     get_customer_identities,
 )
 from .repository import ReducerRepository
@@ -771,12 +772,14 @@ class ReducerService:
         *,
         since: datetime,
         customers: Mapping[ReducerIdentity, UUID],
-    ) -> dict[ReducerIdentity, tuple[datetime, Totals]]:
+        unique_reducer_ids: Iterable[UUID] = (),
+    ) -> dict[ReducerIdentity, tuple[datetime, UnsealedTotals]]:
         """For each customer identity on its reducer, the end of its last fully
-        synced slot starting from `since`, or `since`, with the count, sum, min and
-        max of its usage not billed yet before it, since the latest meter reset of
-        its customer in `customers`. Clients count whole slots: a slot a seal split,
-        with only its first part synced, stays theirs."""
+        synced slot starting from `since`, or `since`, with the count, sum, min,
+        max and (for unique reducers) sorted distinct hashes of its usage not
+        billed yet before it, since the latest meter reset of its customer in
+        `customers`. Clients count whole slots: a slot a seal split, with only
+        its first part synced, stays theirs."""
         repository = ReducerBucketRepository.from_session(session)
         synced_ends = await repository.get_last_synced_ends(
             organization_id, identities, since=since
@@ -806,6 +809,7 @@ class ReducerService:
                 for (reducer_id, identity), customer_id in customers.items()
                 if (reducer_id, customer_id) in resets
             },
+            unique_reducer_ids=unique_reducer_ids,
         )
         return {
             identity: (cold_until[identity], totals[identity])
@@ -844,7 +848,7 @@ class ReducerService:
             },
         )
         return {
-            (reducer_id, customer_id): totals[(reducer_id, (customer_id, None))]
+            (reducer_id, customer_id): totals[(reducer_id, (customer_id, None))][:4]
             for reducer_id, customer_id in customers
         }
 
@@ -1828,8 +1832,6 @@ def _enqueue_outpost_event(
     customer_id: UUID | None,
     external_customer_id: str | None,
 ) -> None:
-    if isinstance(reducer.aggregation, UniqueAggregation):
-        return
     enqueue_outpost_event(
         reducer.organization_id,
         {

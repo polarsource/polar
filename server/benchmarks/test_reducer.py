@@ -225,7 +225,7 @@ def test_cold_usage(
             )
         )[(reducer.id, (None, "customer-0"))]
 
-    cold_until, (count, _, _, _) = read()
+    cold_until, (count, _, _, _, _) = read()
     assert cold_until == newest_start + REDUCER_BUCKET_SIZE
     assert count == 10 * buckets
     analyze(run, session)

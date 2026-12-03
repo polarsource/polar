@@ -40,6 +40,7 @@ from .schemas import (
     CustomerMeterUsageIdentity,
     MeterUsageIdentity,
     Snapshot,
+    encode_unique_hashes,
 )
 from .stream import MAX_SEQUENCE, Cursor, ReducerBucketOutpostEvent
 
@@ -195,6 +196,7 @@ class OutpostService:
                     reducer
                     for reducer in reducers
                     if not isinstance(reducer.aggregation, UniqueAggregation)
+                    or organization.is_reducer_unique_meters_enabled
                 ],
             }
         )
@@ -231,6 +233,7 @@ class OutpostService:
             )
             snapshots = await self._get_meter_usage(
                 session,
+                organization,
                 {
                     reducers[reducer_id]: {
                         known: customer
@@ -290,6 +293,7 @@ class OutpostService:
             span.set_attribute("stored", len(stored))
             snapshots = await self._get_meter_usage(
                 session,
+                organization,
                 {reducer: await self._get_customers(session, organization, [identity])},
             )
             if not snapshots:
@@ -353,6 +357,7 @@ class OutpostService:
             )
         return await self._get_meter_usage(
             session,
+            organization,
             {
                 reducers[reducer_id]: reducer_identities
                 for reducer_id, reducer_identities in identities.items()
@@ -390,14 +395,16 @@ class OutpostService:
     async def _get_meter_usage(
         self,
         session: AsyncReadSession,
+        organization: Organization,
         requested: Mapping[Reducer, Mapping[Identity, Customer | None]],
     ) -> list[Snapshot]:
         """Each reducer's snapshots of its customers, every reducer read at once."""
-        requested = {
-            reducer: customers
-            for reducer, customers in requested.items()
-            if not isinstance(reducer.aggregation, UniqueAggregation)
-        }
+        if not organization.is_reducer_unique_meters_enabled:
+            requested = {
+                reducer: customers
+                for reducer, customers in requested.items()
+                if not isinstance(reducer.aggregation, UniqueAggregation)
+            }
         if not requested:
             return []
 
@@ -422,6 +429,11 @@ class OutpostService:
             if reducer.kind != ReducerKind.credit
             for identity, customer in customers.items()
         }
+        unique_reducer_ids = {
+            reducer.id
+            for reducer in requested
+            if isinstance(reducer.aggregation, UniqueAggregation)
+        }
         cold_usage = await reducer_service.get_cold_usage(
             session,
             organization_id,
@@ -432,6 +444,7 @@ class OutpostService:
                 for identity, customer in usage_customers.items()
                 if customer is not None
             },
+            unique_reducer_ids=unique_reducer_ids,
         )
         # Only the meters whose versions share an external ID can differ in billing.
         billed_versions = await MeterRepository.from_session(
@@ -454,6 +467,7 @@ class OutpostService:
         payloads = []
         for reducer, customers in requested.items():
             for identity, customer in customers.items():
+                unique_hashes: str | None = None
                 if reducer.kind == ReducerKind.credit:
                     cold_until, (count, total, minimum, maximum) = (
                         version,
@@ -462,9 +476,11 @@ class OutpostService:
                         else (0, 0, None, None),
                     )
                 else:
-                    cold_until, (count, total, minimum, maximum) = cold_usage[
+                    cold_until, (count, total, minimum, maximum, hashes) = cold_usage[
                         (reducer.id, identity)
                     ]
+                    if hashes is not None:
+                        unique_hashes = encode_unique_hashes(hashes)
                 customer_id, external_customer_id = identity
                 payloads.append(
                     Snapshot(
@@ -483,6 +499,7 @@ class OutpostService:
                         sum=total,
                         min=minimum,
                         max=maximum,
+                        unique_hashes=unique_hashes,
                     )
                 )
         return payloads

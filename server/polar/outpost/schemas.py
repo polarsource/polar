@@ -1,4 +1,7 @@
+import base64
 import typing
+import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from pydantic import (
@@ -13,6 +16,10 @@ from polar.kit.schemas import Schema
 from polar.meter.aggregation import Aggregation
 from polar.meter.filter import Filter
 from polar.models.reducer import ReducerKind
+
+
+def encode_unique_hashes(hashes: Sequence[uuid.UUID]) -> str:
+    return base64.b64encode(b"".join(h.bytes for h in hashes)).decode("ascii")
 
 
 def to_epoch_microseconds(value: datetime) -> int:
@@ -117,6 +124,8 @@ class Snapshot(Schema):
     sum: float
     min: float | None
     max: float | None
+    # Base64-encoded concatenated sorted 16-byte hashes for unique reducers, null otherwise.
+    unique_hashes: str | None
 
 
 class Confirmation(Schema):

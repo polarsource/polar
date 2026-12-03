@@ -39840,6 +39840,8 @@ export interface components {
       min: number | null
       /** Max */
       max: number | null
+      /** Unique Hashes */
+      unique_hashes: string | null
     }
     /** SourceAccountAlreadyMigrated */
     SourceAccountAlreadyMigrated: {

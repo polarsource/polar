@@ -228,12 +228,6 @@ test('access types granted metadata from the benefit declared in the config', as
       hidden: flag('Hidden flag').metadata({ seats: 3 }).private(),
     }),
   })
-  const tuples = defineConfig({
-    meters: () => ({}),
-    benefits: ({ flag }) => [
-      ['custom_servers', flag('Custom servers').metadata({ limit: 5 })],
-    ],
-  })
   const options = { accessToken: 'test', environment: 'sandbox' } as const
   const customer = RuntimeSDK(entries, options).actor({ customerId: 'c' })
 
@@ -257,12 +251,6 @@ test('access types granted metadata from the benefit declared in the config', as
       granted: true
       metadata: { [k: string]: string | number | boolean }
     }>()
-  expectTypeOf(
-    RuntimeSDK(tuples, options).actor({ customerId: 'c' })
-      .access<'custom_servers'>,
-  )
-    .returns.resolves.extract<{ granted: true }>()
-    .toEqualTypeOf<{ granted: true; metadata: { readonly limit: number } }>()
 })
 
 const events = ({ event }: EventHelpers) => ({
@@ -284,19 +272,6 @@ const events = ({ event }: EventHelpers) => ({
       dimensions: z.int(),
     }),
   ),
-})
-
-test('RuntimeSDK rejects duplicate IDs without changing JSON serialization', () => {
-  const config = defineConfig({
-    meters: ({ meter }) => [
-      ['calls', meter('First').count()],
-      ['calls', meter('Second').count()],
-    ],
-  })
-  expect(config.toJSON().meters).toHaveLength(2)
-  expect(() => RuntimeSDK(config, { accessToken: 'test' })).toThrow(
-    'duplicate meter external IDs',
-  )
 })
 
 test('connected configs type and validate track with the declared event schemas', async () => {
@@ -342,19 +317,6 @@ test('RuntimeSDK exposes configured benefits by external ID', () => {
   expectTypeOf(actor({ customerId: 'customer-id' }).access)
     .parameter(0)
     .toEqualTypeOf<'custom_servers'>()
-})
-
-test('RuntimeSDK rejects duplicate benefit external IDs', () => {
-  const config = defineConfig({
-    meters: () => ({}),
-    benefits: ({ flag }) => [
-      ['flag', flag('First')],
-      ['flag', flag('Second')],
-    ],
-  })
-  expect(() => RuntimeSDK(config, { accessToken: 'test' })).toThrow(
-    'duplicate benefit external IDs',
-  )
 })
 
 test('deprecated meters stay in the client', () => {

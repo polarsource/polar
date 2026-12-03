@@ -9,6 +9,7 @@ import pytest
 import stripe as stripe_lib
 import time_machine
 from babel.dates import format_date
+from polar_currency import PresentmentCurrency
 from pytest_mock import MockerFixture
 
 from polar.auth.models import AuthSubject
@@ -37,7 +38,6 @@ from polar.exceptions import (
     ResourceUnavailable,
 )
 from polar.kit.address import Address, CountryAlpha2
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.pagination import PaginationParams
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now

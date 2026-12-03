@@ -7,6 +7,8 @@ from dataclasses import field as dataclass_field
 from decimal import Decimal
 from typing import Any, cast
 
+from polar_currency import PresentmentCurrency
+
 from polar.benefit.repository import BenefitRepository
 from polar.benefit.strategies.custom.schemas import BenefitCustomProperties
 from polar.benefit.strategies.meter_credit.properties import (
@@ -25,7 +27,6 @@ from polar.custom_field.repository import CustomFieldRepository
 from polar.enums import SubscriptionProrationBehavior
 from polar.event.system import SystemEvent
 from polar.event_type.repository import EventTypeRepository
-from polar.kit.currency import PresentmentCurrency
 from polar.meter.filter import Filter, FilterOperator
 from polar.meter.repository import MeterRepository
 from polar.meter.schemas import MeterCreateBase

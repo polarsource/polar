@@ -8,6 +8,10 @@ from unittest.mock import ANY, AsyncMock, MagicMock, call
 import pytest
 import stripe as stripe_lib
 import time_machine
+from polar_currency import (
+    get_maximum_currency_amount,
+    get_minimum_currency_amount,
+)
 from pydantic import BaseModel
 from pytest_mock import MockerFixture
 from sqlalchemy.orm import joinedload
@@ -47,10 +51,6 @@ from polar.kit.address import (
     AddressInput,
     CountryAlpha2,
     CountryAlpha2Input,
-)
-from polar.kit.currency import (
-    get_maximum_currency_amount,
-    get_minimum_currency_amount,
 )
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.math import polar_round

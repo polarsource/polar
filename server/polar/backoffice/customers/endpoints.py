@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
+from polar_currency import PresentmentCurrency, get_currency_decimal_factor
 from pydantic import (
     UUID4,
     BeforeValidator,
@@ -29,7 +30,6 @@ from polar.customer.schemas.customer import CustomerUpdate
 from polar.customer.service import customer as customer_service
 from polar.customer_session.service import customer_session as customer_session_service
 from polar.exceptions import PolarRequestValidationError
-from polar.kit.currency import PresentmentCurrency, get_currency_decimal_factor
 from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.schemas import empty_str_to_none
 from polar.member.repository import MemberRepository

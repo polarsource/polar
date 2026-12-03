@@ -2,11 +2,11 @@ import inspect
 from typing import Annotated
 
 from fastapi import Path
+from polar_currency import format_currency
 from pydantic import UUID4, Field
 
 from polar.customer.schemas.customer import CustomerID, ExternalCustomerID
 from polar.dispute.schemas import DisputeBase
-from polar.kit.currency import format_currency
 from polar.kit.metadata import (
     MetadataInputMixin,
     MetadataOutputMixin,

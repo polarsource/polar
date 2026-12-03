@@ -7,6 +7,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, call
 
 import pytest
 import stripe as stripe_lib
+from polar_currency import PresentmentCurrency
 from pydantic import HttpUrl, TypeAdapter, ValidationError
 from pytest_mock import MockerFixture
 from sqlalchemy import inspect as orm_inspect
@@ -55,7 +56,6 @@ from polar.event.system import SystemEvent
 from polar.exceptions import NotPermitted, PaymentNotReady, PolarRequestValidationError
 from polar.integrations.stripe.service import StripeService
 from polar.kit.address import Address, AddressInput, CountryAlpha2
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
 from polar.models import (

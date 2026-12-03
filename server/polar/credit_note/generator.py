@@ -1,5 +1,7 @@
 from typing import TYPE_CHECKING, ClassVar, Self
 
+from polar_currency import format_currency
+
 from polar.config import settings
 from polar.invoice.generator import (
     Invoice,
@@ -11,7 +13,6 @@ from polar.invoice.generator import (
     format_date,
 )
 from polar.invoice.seller import get_polar_additional_info
-from polar.kit.currency import format_currency
 from polar.kit.utils import utc_now
 from polar.models.credit_note import CreditNoteReason
 from polar.models.refund import RefundStatus

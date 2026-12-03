@@ -23,6 +23,6 @@
 - [ ] This PR addresses a single concern (one bug fix, one feature, one refactor)
 - [ ] The diff is reasonably sized and easy to review
 - [ ] New functionality is covered by tests
-- [ ] Linting and type checking pass (`uv run task lint && uv run task lint_types`)
+- [ ] Linting and type checking pass (`cd server && just lint typecheck`)
 - [ ] No unrelated changes or drive-by fixes are included
 - [ ] AI prompts send only the fields the feature needs ([ADR-0012](../adr/0012-minimize-data-in-ai-api-calls.md))

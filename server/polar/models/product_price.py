@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
 from babel.numbers import format_decimal
+from polar_currency import format_currency
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -30,7 +31,6 @@ from polar.enums import (
     SubscriptionRecurringInterval,
     TaxBehaviorOption,
 )
-from polar.kit.currency import format_currency
 from polar.kit.db.models import RecordModel
 from polar.kit.extensions.sqlalchemy.types import StringEnum
 from polar.kit.math import polar_round

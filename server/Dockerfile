@@ -91,13 +91,14 @@ WORKDIR /app/server
 
 RUN --mount=type=bind,source=uv.lock,target=uv.lock \
   --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+  --mount=type=bind,source=packages,target=packages \
   --mount=type=cache,target=/root/.cache/uv \
   apt-get update \
   && apt-get install -y build-essential ca-certificates curl git libpq5 \
   && sed -i -e 's|^mozilla/emSign_ECC_Root_CA_-_G3.crt|!&|' \
     -e 's|^mozilla/Comodo_AAA_Services_root.crt|!&|' /etc/ca-certificates.conf \
   && update-ca-certificates \
-  && uv sync --no-group dev --frozen \
+  && uv sync --no-group dev --frozen --no-editable \
   && uv tool install tinybird --python 3.13 \
   && apt-get autoremove -y build-essential git \
   && rm -rf /var/lib/apt/lists/*
@@ -151,9 +152,10 @@ WORKDIR /app/server
 
 RUN --mount=type=bind,source=uv.lock,target=uv.lock \
   --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+  --mount=type=bind,source=packages,target=packages \
   --mount=type=cache,target=/root/.cache/uv \
   dnf install -y gcc gcc-c++ git make \
-  && uv sync --no-group dev --frozen \
+  && uv sync --no-group dev --frozen --no-editable \
   && dnf clean all
 
 # Lambda worker image, with dependencies but without the build toolchain.

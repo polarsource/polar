@@ -9,6 +9,11 @@ from urllib.parse import urlencode
 
 import stripe as stripe_lib
 import structlog
+from polar_currency import (
+    format_currency,
+    get_maximum_currency_amount,
+    get_minimum_currency_amount,
+)
 from pydantic import MISSING
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import joinedload
@@ -63,11 +68,6 @@ from polar.integrations.stripe.utils import (
 )
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.address import Address, CountryAlpha2, CountryAlpha2Input
-from polar.kit.currency import (
-    format_currency,
-    get_maximum_currency_amount,
-    get_minimum_currency_amount,
-)
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams

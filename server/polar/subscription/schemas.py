@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
 from fastapi import Path
+from polar_currency import PresentmentCurrency, format_currency
 from pydantic import (
     MISSING,
     UUID4,
@@ -26,7 +27,6 @@ from polar.enums import (
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
 )
-from polar.kit.currency import PresentmentCurrency, format_currency
 from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputMixin
 from polar.kit.schemas import (

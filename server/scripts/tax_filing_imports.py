@@ -17,11 +17,11 @@ import httpx2
 import structlog
 import typer
 from anyio import open_file
+from polar_currency import get_currency_decimal_factor
 from rich.progress import Progress
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import contains_eager
 
-from polar.kit.currency import get_currency_decimal_factor
 from polar.kit.db.postgres import (  # lint-skip: dry-run
     AsyncSession,
     create_async_sessionmaker,

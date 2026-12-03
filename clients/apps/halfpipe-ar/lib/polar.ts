@@ -184,3 +184,13 @@ export const meterQuantities = async (
     external_customer_id: externalCustomerId,
   })
 }
+
+export const recentMeterEvents = async (key: MeterKey) => {
+  const id = (await ensureMeters()).get(key)!
+  const { items } = await sdk.events.list({
+    meter_id: id,
+    sorting: ['-timestamp'],
+    limit: 10,
+  })
+  return items
+}

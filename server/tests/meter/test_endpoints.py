@@ -1,10 +1,12 @@
 import uuid
-from datetime import timedelta
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 
 import pytest
 from httpx2 import AsyncClient
 
 from polar.kit.utils import utc_now
+from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.meter.repository import MeterRepository
 from polar.models import (
     Catalog,
@@ -185,25 +187,46 @@ class TestGetMetersActivity:
     async def test_last_event_at(
         self,
         client: AsyncClient,
-        save_fixture: SaveFixture,
+        buffered_save_fixture: SaveFixture,
+        flush_tinybird_events: Callable[[], Awaitable[None]],
         organization: Organization,
         user_organization: UserOrganization,
         meter_organization_second: Meter,
     ) -> None:
-        meter = await create_meter(save_fixture, organization=organization)
+        meter = await create_meter(buffered_save_fixture, organization=organization)
         idle_meter = await create_meter(
-            save_fixture, id=uuid.uuid4(), organization=organization
+            buffered_save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            filter=Filter(
+                conjunction=FilterConjunction.and_,
+                clauses=[
+                    FilterClause(
+                        property="name", operator=FilterOperator.eq, value="idle"
+                    )
+                ],
+            ),
         )
         now = utc_now()
-        events = [
-            await create_event(
-                save_fixture,
-                organization=organization,
-                ingested_at=ingested_at,
-                meter=meter,
-            )
-            for ingested_at in (now - timedelta(days=2), now - timedelta(hours=1))
-        ]
+        last_event = await create_event(
+            buffered_save_fixture,
+            organization=organization,
+            timestamp=now - timedelta(days=2),
+            ingested_at=now - timedelta(minutes=1),
+        )
+        await create_event(
+            buffered_save_fixture,
+            organization=organization,
+            timestamp=now - timedelta(hours=1),
+            ingested_at=now - timedelta(hours=1),
+        )
+        await create_event(
+            buffered_save_fixture,
+            organization=organization,
+            name="other",
+            ingested_at=now,
+        )
+        await flush_tinybird_events()
 
         response = await client.get(
             "/v1/meters/activity",
@@ -219,8 +242,12 @@ class TestGetMetersActivity:
         assert set(activity) == {str(meter.id), str(idle_meter.id)}
         assert activity[str(idle_meter.id)]["last_event_id"] is None
         assert activity[str(idle_meter.id)]["last_event_at"] is None
-        assert activity[str(meter.id)]["last_event_id"] == str(events[-1].id)
-        assert activity[str(meter.id)]["last_event_at"] is not None
+        assert activity[str(meter.id)]["last_event_id"] == str(last_event.id)
+        assert datetime.fromisoformat(
+            activity[str(meter.id)]["last_event_at"]
+        ) == last_event.ingested_at.replace(
+            microsecond=last_event.ingested_at.microsecond // 1000 * 1000
+        )
 
 
 @pytest.mark.anyio

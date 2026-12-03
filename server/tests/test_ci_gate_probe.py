@@ -1,2 +1,5 @@
+import pytest
+
+
 def test_ci_gate_probe() -> None:
-    assert False, "Deliberately failing: checks whether failing server tests block merging"
+    pytest.fail("Deliberately failing: do failing server tests block merging?")

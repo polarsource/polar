@@ -14,7 +14,7 @@ An **ingestion strategy** wraps a client you already use, like an LLM client, an
 
 For Python, or for events no strategy covers, send events with the SDK. See [Send events](/features/usage-based-billing/event-ingestion).
 
-The examples on this page use the sandbox and API version `2026-10`.
+The examples on this page use the sandbox and API version `2027-01`.
 
 <Note>
   Strategies run in your application code. There's no dashboard, CLI or MCP equivalent.
@@ -30,10 +30,10 @@ The package requires Node.js 24 or later and `@polar-sh/sdk` 1.4.0 or later.
 
 ## Set up a strategy
 
-Create one Polar client and share it across your app. It holds events in a buffer and sends them in batches to the [Ingest Events API](/api-reference/current/events/ingest-events), so a busy route doesn't make one request per event.
+Create one Polar client and share it across your app. It queues events and sends them to Polar in batches, so a busy route doesn't make one request per event.
 
 ```typescript polar.ts
-import { createPolar } from "@polar-sh/sdk/2026-10";
+import { createPolar } from "@polar-sh/sdk/2027-01";
 
 export const polar = createPolar({
   accessToken: process.env.POLAR_ACCESS_TOKEN!,
@@ -48,9 +48,9 @@ Every strategy then follows the same pattern:
 3. `.ingest("event_name")` names the events it sends.
 4. `.client({ externalCustomerId: "user_123" })` returns the wrapped client for one customer. Use it like the original.
 
-Identify the customer with your own user ID as `externalCustomerId` (see [External IDs](/integrate/external-ids)), or with Polar's customer ID as `customerId`. With your own ID, you don't need to create the customer first.
+Identify the customer with your own user ID as `externalCustomerId`, or with Polar's customer ID as `customerId`. See [Identify the customer](/features/usage-based-billing/event-ingestion#identify-the-customer).
 
-To attach what each event cost you, add `.cost()`. It receives the strategy's context and returns an amount in cents:
+To attach what each event cost you, add `.cost()`. It receives what the strategy measured, like `bytes`, and returns an amount in cents:
 
 ```typescript
 const s3Ingestion = Ingestion(polar)
@@ -59,17 +59,15 @@ const s3Ingestion = Ingestion(polar)
   .ingest("s3_upload");
 ```
 
-See [Cost insights](/features/cost-insights/introduction#cost-events) for how costs are reported.
+See [Cost insights](/features/cost-insights/introduction#cost-events) for where Polar shows costs.
 
-## Send buffered events
+## Send queued events
 
-Events wait in the buffer until the next batch goes out. If your process stops first, they're lost.
+Make sure the client sends queued events before your process stops. In a serverless function, flush before you return. The examples on this page do it with `after(() => polar.flush())`, which runs after a Next.js route handler responds. On a server, call `await polar.close()` when it shuts down.
 
-On serverless platforms like Vercel or AWS Lambda, flush before the function is frozen. In a Next.js route handler, call `after(() => polar.flush())`. Elsewhere, `await polar.flush()` before you return.
+See [Send queued events before your process stops](/features/usage-based-billing/event-ingestion#send-queued-events-before-your-process-stops) for delivery errors, and for keeping events through a crash.
 
-On long-running servers like Express or Fastify, the buffer sends batches on its own. Call `await polar.close()` when the server shuts down.
-
-**One trade-off:** a strategy never throws when sending fails. It logs the error with `console.error` and your request carries on. Your user isn't blocked by a Polar outage, but a failed event is lost.
+A strategy never throws. If it can't queue an event, it logs the error with `console.error` and your request carries on.
 
 ## S3
 
@@ -152,9 +150,9 @@ export async function GET() {
 }
 ```
 
-The event is sent when the stream ends, so your code has to read the stream to the end. The strategy doesn't read it for you.
+The event is sent when the stream ends, so your code has to read the stream to the end.
 
-Create one strategy per stream. A stream can only be read once, so it's tracked for the first customer you pass to `.client()`.
+Create one strategy per stream. A stream can only be read once, so the strategy counts it for the first customer you pass to `.client()`.
 
 ```json Event
 {
@@ -212,9 +210,9 @@ export async function runJob(userId: string, job: () => Promise<void>) {
 
 ## OpenTelemetry
 
-If you already trace your application with OpenTelemetry, `PolarTraceExporter` turns spans into events. Add a `customerId` or `externalCustomerId` attribute to the spans you want to send. Spans without one are skipped.
+If you already trace your application with OpenTelemetry, `PolarTraceExporter` turns spans into events. Add a `customerId` or `externalCustomerId` attribute to the spans you want to send. The exporter skips spans without one.
 
-`@polar-sh/ingestion` doesn't install OpenTelemetry. The exporter works with the OpenTelemetry SDK you already have:
+`@polar-sh/ingestion` doesn't install OpenTelemetry. The exporter needs these packages in your app:
 
 ```bash
 pnpm add @opentelemetry/api @opentelemetry/sdk-trace-base @opentelemetry/sdk-trace-node
@@ -241,7 +239,7 @@ await tracer.startActiveSpan("agent_run", async (span) => {
 });
 ```
 
-On serverless, call `provider.forceFlush()` before the function is frozen, then `polar.flush()`.
+On serverless platforms, call `provider.forceFlush()` before the function is frozen, then `polar.flush()`.
 
 Each span becomes one event:
 
@@ -252,7 +250,7 @@ Each span becomes one event:
 Parent and child spans become parent and child events, which group a request's costs into a [trace](/features/cost-insights/introduction#traces).
 
 <Warning>
-  Set the customer attribute on the root span too. A child span's event points at its parent with `parent_id`. If the parent span is skipped, Polar never receives the parent, and the child event stays unresolved and isn't processed further.
+  Set the customer attribute on the root span too. A child span's event points at its parent with `parent_id`. If the parent span is skipped, Polar never receives the parent, and the child event stays unresolved and isn't processed further. See [Group events with a parent](/features/usage-based-billing/event-ingestion#group-events-with-a-parent).
 </Warning>
 
 Attribute names with dots, like `gen_ai.usage.input_tokens`, are stored as they are. Meter paths read dots as nesting, so set plain attribute names for anything you want to meter on.

@@ -1,15 +1,15 @@
 ---
 title: "Track LLM tokens"
-description: "Send token usage and cost for every LLM call, from the AI SDK, Vercel AI Gateway, TanStack AI, OpenAI or Anthropic in TypeScript, or PydanticAI in Python, and create a meter that sums it."
+description: "Send token usage for every LLM call from TypeScript or Python, record its cost by hand or from the Vercel AI Gateway or OpenRouter, and create a meter that sums it."
 ---
 
 To track LLM usage, send one event per model call with its token counts, and create a meter that sums them. Bill for the meter, or use it only to see what each customer consumes and costs you. This page shows both, plus how to record what each call cost you.
 
-The examples use the sandbox and API version `2026-10`, with the sample customer `user_123` and the event name `ai_usage`. See [Usage](/concepts/usage) for how events and meters work.
+The examples use the sandbox and API version `2027-01`, with the sample customer `user_123` and the event name `ai_usage`. See [Usage](/concepts/usage) for how events and meters work.
 
 ## TypeScript
 
-The LLM strategy from `@polar-sh/ingestion` wraps the model or client you already call. Every call through the wrapped one sends an event with its token usage. It works with:
+The LLM strategy from `@polar-sh/ingestion` wraps the model or client you already call. Every call through it sends an event with its token usage. It works with:
 
 | Library | Versions | You wrap |
 | --- | --- | --- |
@@ -20,10 +20,10 @@ The LLM strategy from `@polar-sh/ingestion` wraps the model or client you alread
 
 Requires Node.js 24 or later and `@polar-sh/sdk` 1.4.0 or later. Strategies for S3, streams and timings are on [Ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy).
 
-Every example imports one shared Polar client. It holds events in a buffer and sends them in batches, so a busy route doesn't make one request per call:
+Every example imports one shared Polar client. It queues events and sends them to Polar in batches:
 
 ```typescript polar.ts
-import { createPolar } from "@polar-sh/sdk/2026-10";
+import { createPolar } from "@polar-sh/sdk/2027-01";
 
 export const polar = createPolar({
   accessToken: process.env.POLAR_ACCESS_TOKEN!,
@@ -31,9 +31,7 @@ export const polar = createPolar({
 });
 ```
 
-On serverless, flush the buffer before the function is frozen, as the examples do with `after(() => polar.flush())`. On a long-running server, call `await polar.close()` when it shuts down. See [Send buffered events](/features/usage-based-billing/ingestion-strategies/ingestion-strategy#send-buffered-events).
-
-If sending fails, the strategy logs the error and your call still succeeds. Your user isn't blocked, but that event is lost.
+The examples flush the queue with `after(() => polar.flush())` so no events are left behind when the function stops. See [Send queued events](/features/usage-based-billing/ingestion-strategies/ingestion-strategy#send-queued-events).
 
 ### AI SDK
 
@@ -65,27 +63,11 @@ export async function POST(request: Request) {
 }
 ```
 
-Pass the user's ID from your session instead of `"user_123"`. It works for `generateText`, `streamText` and anything else built on them. With `streamText`, the event is sent when the stream finishes.
-
-### Vercel AI Gateway
-
-Wrap a model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) and you don't need `.cost()`. The gateway reports what each call cost, and the strategy adds it to the event as `_cost`.
-
-```typescript
-import { gateway } from "ai";
-
-const llm = Ingestion(polar)
-  .strategy(new LLMStrategy(gateway("openai/gpt-4o")))
-  .ingest("ai_usage");
-```
-
-The cost is what the gateway charged for the call, including tools it ran for you, like web search. If you also set `.cost()`, your resolver wins.
-
-This only works with an AI SDK model. An OpenAI or Anthropic client pointed at the gateway doesn't get the cost back, so it still needs `.cost()`. Calls made with your own provider key cost nothing at the gateway, so those events have no cost unless you set `.cost()`.
+Pass the user's ID from your session instead of `"user_123"`. The wrapped model works with `generateText`, `streamText` and anything built on them. With `streamText`, the event goes out when the stream finishes.
 
 ### TanStack AI
 
-Wrap a TanStack AI text adapter. `.client()` returns the adapter, ready for `chat()`. Every model call in a tool loop, and structured output, sends its own event.
+Wrap a TanStack AI text adapter. `.client()` returns the adapter, ready for `chat()`. Each model call in a tool loop sends its own event, and so does structured output.
 
 ```bash
 pnpm add @polar-sh/ingestion @polar-sh/sdk@^1.4.0 @tanstack/ai @tanstack/ai-openai
@@ -117,7 +99,7 @@ export async function POST(request: Request) {
 
 ### OpenAI SDK
 
-Wrap an `OpenAI` client. `.client()` returns a copy of it, and every Chat Completions or Responses call made with that copy sends an event, including `parse()`, `stream()`, `runTools()` and `responses.compact()`.
+Wrap an `OpenAI` client. `.client()` returns a copy of it, and every Chat Completions or Responses call made with that copy sends an event. That includes `parse()`, `stream()`, `runTools()` and `responses.compact()`.
 
 ```bash
 pnpm add @polar-sh/ingestion @polar-sh/sdk@^1.4.0 openai
@@ -152,7 +134,7 @@ Only the call that generates sends an event, so retrieving a response later does
 
 ### Anthropic SDK
 
-Wrap an `Anthropic` client. `.client()` returns a copy of it, and every Messages call made with that copy sends an event, streamed or not, including `messages.stream()`, `messages.parse()`, the tool runner and `beta.messages`.
+Wrap an `Anthropic` client. `.client()` returns a copy of it, and every Messages call made with that copy sends an event, streamed or not. That includes `messages.stream()`, `messages.parse()`, the tool runner and `beta.messages`.
 
 ```bash
 pnpm add @polar-sh/ingestion @polar-sh/sdk@^1.4.0 @anthropic-ai/sdk
@@ -187,7 +169,7 @@ export async function POST(request: Request) {
 }
 ```
 
-Anthropic reports cache reads and writes apart from the input tokens. The strategy adds both to `inputTokens`, so one meter covers everything the model read. Cache reads are also sent as `cachedInputTokens`. Cache writes aren't sent on their own.
+Anthropic reports cache reads and writes apart from the input tokens. The strategy adds both to `inputTokens`. Cache reads are also sent as `cachedInputTokens`. Cache writes aren't sent on their own.
 
 A streamed message sends its event when it finishes, so a stream you abort sends nothing. Token counting and message batches send nothing either. The Bedrock and Vertex clients are untested.
 
@@ -198,13 +180,6 @@ A streamed message sends its event when it finishes, so a stream you abort sends
   "name": "ai_usage",
   "external_customer_id": "user_123",
   "metadata": {
-    "vendor": "openai.responses",
-    "model": "gpt-4.1-nano",
-    "inputTokens": 58,
-    "cachedInputTokens": 0,
-    "outputTokens": 19,
-    "totalTokens": 77,
-    "strategy": "LLM",
     "_llm": {
       "vendor": "openai.responses",
       "model": "gpt-4.1-nano",
@@ -217,11 +192,71 @@ A streamed message sends its event when it finishes, so a stream you abort sends
 }
 ```
 
-`vendor` is the AI SDK provider ID for an AI SDK model, the adapter's provider for TanStack AI, and `openai` or `anthropic` for those clients. The `_llm` object is what Polar reads for the **By Model** and **By Vendor** views in [Cost insights](/features/cost-insights/introduction). `_cost` is added when you set `.cost()` or the AI Gateway reports a cost.
+`vendor` is the AI SDK provider ID for an AI SDK model, the adapter's provider for TanStack AI, and `openai` or `anthropic` for those clients. The `_llm` object is what Polar reads for the **By Model** and **By Vendor** views in [Cost insights](/features/cost-insights/introduction).
 
-### Record the cost
+The event also carries camelCase copies of the token counts at the top level of `metadata`, like `totalTokens`. They stay for backwards compatibility, so meter on the `_llm` fields.
 
-Add `.cost()` to attach what each call cost you, in cents. It receives the token counts and the model:
+## Record the cost
+
+Record what each call cost you, and [Cost insights](/features/cost-insights/introduction) compares it with what each customer pays you. The cost goes on the event as [`_cost`](/features/cost-insights/introduction#cost-events), in cents.
+
+### Let a gateway report it
+
+A **gateway** is a service between your app and the model providers. It calls the model for you and bills you for each call. It knows what it charged, including cache discounts and tools it ran for you, like web search. The strategy copies that amount onto the event.
+
+You don't keep a price table. The cost stays right when a provider changes its prices or you switch models. The strategy reads the cost from two gateways:
+
+| Gateway | You wrap |
+| --- | --- |
+| [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) | An AI SDK model from `gateway()` |
+| [OpenRouter](https://openrouter.ai) | A model from `@openrouter/ai-sdk-provider` on AI SDK 6 or later, or an `OpenAI` client pointed at OpenRouter |
+
+<CodeGroup>
+```typescript Vercel AI Gateway
+import { gateway } from "ai";
+
+const llm = Ingestion(polar)
+  .strategy(new LLMStrategy(gateway("openai/gpt-4o")))
+  .ingest("ai_usage");
+```
+
+```typescript OpenRouter (AI SDK)
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+
+const openrouter = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
+
+const llm = Ingestion(polar)
+  .strategy(new LLMStrategy(openrouter("openai/gpt-4o")))
+  .ingest("ai_usage");
+```
+
+```typescript OpenRouter (OpenAI SDK)
+import OpenAI from "openai";
+
+const openrouter = new OpenAI({
+  baseURL: "https://openrouter.ai/api/v1",
+  apiKey: process.env.OPENROUTER_API_KEY,
+});
+
+const llm = Ingestion(polar)
+  .strategy(new LLMStrategy(openrouter))
+  .ingest("ai_usage");
+```
+</CodeGroup>
+
+No `.cost()` needed. Call `.client()` and use the result as in the examples above.
+
+The two gateways differ when you use your own provider key. The Vercel AI Gateway charges nothing for the call, so the event has no cost. OpenRouter charges only its fee, and reports what the provider charged next to it. The strategy adds the two together. If OpenRouter doesn't report the provider's charge, the event gets no `_cost`. The fee alone would make the call look cheaper than it was.
+
+A few setups get no reported cost. Use `.cost()` for these:
+
+- An OpenAI or Anthropic client pointed at the Vercel AI Gateway. Only an AI SDK model gets the cost back.
+- `@openrouter/ai-sdk-provider` on AI SDK 5. It doesn't say whether a call used your own key, so the strategy can't tell a fee from a full cost.
+- TanStack AI adapters.
+
+### Set it yourself
+
+Add `.cost()` to work out the cost from the token counts and the model. It replaces any cost a gateway reported:
 
 ```typescript
 // Cents per million tokens
@@ -234,16 +269,13 @@ const llm = Ingestion(polar)
   .strategy(new LLMStrategy(new OpenAI()))
   .cost((ctx) => {
     const price = prices[ctx.model];
+    if (!price) return { amount: 0, currency: "usd" };
 
-    return {
-      amount: price
-        ? ((ctx.inputTokens - ctx.cachedInputTokens) * price.input +
-            ctx.cachedInputTokens * price.cachedInput +
-            ctx.outputTokens * price.output) /
-          1_000_000
-        : 0,
-      currency: "usd",
-    };
+    const uncached = (ctx.inputTokens - ctx.cachedInputTokens) * price.input;
+    const cached = ctx.cachedInputTokens * price.cachedInput;
+    const output = ctx.outputTokens * price.output;
+
+    return { amount: (uncached + cached + output) / 1_000_000, currency: "usd" };
   })
   .ingest("ai_usage");
 ```
@@ -252,51 +284,68 @@ Use your provider's current rates. `inputTokens` includes the cached tokens, whi
 
 ## Python: PydanticAI
 
-There's no strategy package for Python. Read the usage from the run and send it with `polar.events.ingest`.
+There's no strategy package for Python. Read the usage from the run and send it with `polar.track()`, which queues the event and sends it in a batch.
+
+With FastAPI, `PolarMiddleware` opens one shared client when your app starts and sends what's left in the queue when it shuts down:
 
 ```bash
-pip install polar-sdk pydantic-ai
+pip install "polar-sdk[fastapi]>=1.4.0" pydantic-ai
 ```
 
 ```python
 import os
 
-from polar.v2026_10 import Polar
+from fastapi import FastAPI
+from pydantic import BaseModel
 from pydantic_ai import Agent
 
-polar = Polar(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox")
+from my_app.auth import User
+from polar.integrations.fastapi import PolarDependency, PolarMiddleware
+from polar.v2027_01 import PolarAsync
+
+app = FastAPI()
+app.add_middleware(
+    PolarMiddleware,
+    client_class=PolarAsync,
+    access_token=os.environ["POLAR_ACCESS_TOKEN"],
+    environment="sandbox",
+)
+
+PolarClient = PolarDependency[PolarAsync]
 agent = Agent("openai:gpt-4.1-nano")
 
 
-def answer(user_id: str, prompt: str) -> str:
-    result = agent.run_sync(prompt)
+class Question(BaseModel):
+    prompt: str
+
+
+@app.post("/answer")
+async def answer(question: Question, user: User, polar: PolarClient) -> dict[str, str]:
+    result = await agent.run(question.prompt)
     usage = result.usage
 
-    polar.events.ingest(
-        events=[
-            {
-                "name": "ai_usage",
-                "external_customer_id": user_id,
-                "metadata": {
-                    "_llm": {
-                        "vendor": "openai",
-                        "model": "gpt-4.1-nano",
-                        "input_tokens": usage.input_tokens,
-                        "cached_input_tokens": usage.cache_read_tokens,
-                        "output_tokens": usage.output_tokens,
-                        "total_tokens": usage.total_tokens,
-                    },
-                },
-            }
-        ]
+    await polar.track(
+        name="ai_usage",
+        external_customer_id=str(user.id),
+        metadata={
+            "_llm": {
+                "vendor": "openai",
+                "model": "gpt-4.1-nano",
+                "input_tokens": usage.input_tokens,
+                "cached_input_tokens": usage.cache_read_tokens,
+                "output_tokens": usage.output_tokens,
+                "total_tokens": usage.total_tokens,
+            },
+        },
     )
-    return result.output
-
-
-print(answer("user_123", "Where is the windy city?"))
+    return {"text": result.output}
 ```
 
-This sends one request per call. To send fewer requests, collect events and send them in batches. See [Send events in batches](/features/usage-based-billing/event-ingestion#send-events-in-batches).
+`User` stands for your app's authenticated-user dependency. Its ID must be the customer's [external ID](/integrate/external-ids) in Polar.
+
+On Vercel, install the `vercel` Python package. The middleware then flushes the queue after each request without holding up the response.
+
+Without FastAPI, open the client yourself with `async with PolarAsync(...) as polar:`. See [Send queued events before your process stops](/features/usage-based-billing/event-ingestion#send-queued-events-before-your-process-stops).
 
 This uses PydanticAI 2.x, where `result.usage` is a property. To record the cost, add `"_cost": {"amount": ..., "currency": "usd"}` next to `_llm`, with the amount in cents.
 
@@ -344,7 +393,7 @@ polar meters quantities <meter-id> --external-customer-id user_123 \
 ```
 
 <Visibility for="agents">
-  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Pass one shared `createPolar` client to `Ingestion()` and flush it before a serverless function returns. With an AI Gateway model, skip `.cost()`. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
+  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Pass one shared `createPolar` client to `Ingestion()` and flush it before a serverless function returns. With a Vercel AI Gateway or OpenRouter model, skip `.cost()`. In Python, send events with `await polar.track(...)` on a `PolarAsync` client, using `PolarMiddleware` and `PolarDependency[PolarAsync]` in FastAPI. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
 </Visibility>
 
 ## Learn more

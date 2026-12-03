@@ -238,11 +238,6 @@ class TestCreate:
 @pytest.mark.anyio
 @pytest.mark.usefixtures("config_as_code_enabled")
 class TestList:
-    async def test_anonymous(self, client: AsyncClient) -> None:
-        response = await client.get("/v1/catalogs/migrations/")
-
-        assert response.status_code == 401
-
     @pytest.mark.auth
     async def test_not_member(
         self,

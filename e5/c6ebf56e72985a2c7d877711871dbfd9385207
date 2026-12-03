@@ -1,0 +1,32 @@
+server/scripts/enable_reducer_billing_flag.py
+  s_a59ba392e619a4::t_4b0b72f5e94a2b 11,30,57-61
+  s_a59ba392e619a4::t_37af5a598d2ea6 62-64
+server/tests/meter/test_archive.py
+  s_c8fbb04793d0e0::t_c3e1559d62a2aa 230,233-234,239-246,255-259
+server/tests/scripts/test_backfill_usage_reducer_buckets.py
+  s_c8fbb04793d0e0::t_689273e37e9a2c 3,12-17,439-520
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e5c6ebf56e72985a2c7d877711871dbfd9385207",
+  "prompts": {},
+  "sessions": {
+    "s_a59ba392e619a4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "17f58117-abfb-40fb-b63c-5cb77ea2ba6e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    },
+    "s_c8fbb04793d0e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ecba388-c0e2-4897-add9-ee0b634b2c05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

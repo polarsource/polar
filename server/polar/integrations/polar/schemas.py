@@ -3,20 +3,20 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any, Literal, overload
 
 from dateutil.relativedelta import relativedelta
+from polar_sdk.v2026_04.outputs import (
+    PaymentMethodCard,
+    ProductPriceFixed,
+)
 from pydantic import MISSING, AfterValidator, Discriminator, EmailStr, Field, Tag
 
 from polar.kit.address import AddressInput
 from polar.kit.http import get_safe_return_url
 from polar.kit.schemas import Schema
 from polar.kit.versioning import Omissible, Version
-from polar.v2026_04.outputs import (
-    PaymentMethodCard,
-    ProductPriceFixed,
-)
 from polar.version import V2027_01
 
 if TYPE_CHECKING:
-    from polar.v2026_04.outputs import (
+    from polar_sdk.v2026_04.outputs import (
         Checkout,
         CustomerBenefitGrantSlackSharedChannel,
         CustomerPaymentMethod,

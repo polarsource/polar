@@ -7,24 +7,20 @@ from typing import Any, NoReturn, Unpack, cast, get_args
 from uuid import UUID
 
 import logfire
-from pydantic_core.core_schema import ErrorType
-
-from polar.base import (
+from polar_sdk.base import (
     PolarClientError,
     PolarNetworkError,
     PolarRateLimitError,
     PolarServerError,
 )
-from polar.config import settings
-from polar.exceptions import PolarError as InternalPolarError
-from polar.v2026_04 import PolarAsync as PolarSDK
-from polar.v2026_04.errors import (
+from polar_sdk.v2026_04 import PolarAsync as PolarSDK
+from polar_sdk.v2026_04.errors import (
     AlreadyCanceledSubscription,
     HTTPValidationError,
     OrderNotEligibleForInvoice,
     ResourceNotFound,
 )
-from polar.v2026_04.inputs import (
+from polar_sdk.v2026_04.inputs import (
     CostMetadataInput,
     CustomerBenefitGrantUpdate,
     CustomerPortalCustomerUpdate,
@@ -34,15 +30,15 @@ from polar.v2026_04.inputs import (
     LLMMetadata,
     MemberUpdate,
 )
-from polar.v2026_04.literals import (
+from polar_sdk.v2026_04.literals import (
     DiscountDuration,
     MemberRole,
     SubscriptionProrationBehavior,
 )
-from polar.v2026_04.literals import (
+from polar_sdk.v2026_04.literals import (
     Role as MemberCreateRole,
 )
-from polar.v2026_04.outputs import (
+from polar_sdk.v2026_04.outputs import (
     BenefitGrant,
     Checkout,
     Customer,
@@ -56,6 +52,10 @@ from polar.v2026_04.outputs import (
     Product,
     Subscription,
 )
+from pydantic_core.core_schema import ErrorType
+
+from polar.config import settings
+from polar.exceptions import PolarError as InternalPolarError
 
 from .exceptions import (
     PolarSelfBenefitGrantNotFound,

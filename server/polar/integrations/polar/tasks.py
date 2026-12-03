@@ -4,9 +4,19 @@ from decimal import Decimal
 from typing import Annotated
 
 from dramatiq import Retry
+from polar_sdk import deserialize
+from polar_sdk.base import PolarClientError
+from polar_sdk.v2026_04.errors import ResourceNotFound
+from polar_sdk.v2026_04.webhooks import (
+    WebhookBenefitGrantCreatedPayload,
+    WebhookBenefitGrantRevokedPayload,
+    WebhookBenefitGrantUpdatedPayload,
+    WebhookOrderCreatedPayload,
+    WebhookSubscriptionCanceledPayload,
+    WebhookSubscriptionPastDuePayload,
+    WebhookSubscriptionRevokedPayload,
+)
 
-from polar import deserialize
-from polar.base import PolarClientError
 from polar.config import settings
 from polar.event.repository import EventRepository
 from polar.external_event.service import external_event as external_event_service
@@ -16,16 +26,6 @@ from polar.kit.utils import utc_now
 from polar.models.external_event import ExternalEventSource
 from polar.models.member import MemberRole
 from polar.observability.task_logging import LoggableField
-from polar.v2026_04.errors import ResourceNotFound
-from polar.v2026_04.webhooks import (
-    WebhookBenefitGrantCreatedPayload,
-    WebhookBenefitGrantRevokedPayload,
-    WebhookBenefitGrantUpdatedPayload,
-    WebhookOrderCreatedPayload,
-    WebhookSubscriptionCanceledPayload,
-    WebhookSubscriptionPastDuePayload,
-    WebhookSubscriptionRevokedPayload,
-)
 from polar.worker import (
     AsyncSessionMaker,
     CronTrigger,

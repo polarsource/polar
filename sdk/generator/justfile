@@ -25,8 +25,11 @@ generate language:
 generate-cli version=`node -p "require('../../clients/packages/cli/package.json').dependencies['@polar-sh/sdk']"`:
   uv run -m cli generate openapi/2026-10.openapi.json openapi/2027-01.openapi.json ../cli-commands --language cli --version {{version}}
 
+generate-internal version="0.0.0":
+  uv run -m cli generate openapi/* ../../server/packages/sdk --language python-internal --version {{version}} --clear
+
 [parallel]
-generate-all: (generate "python") (generate "typescript")
+generate-all: generate-internal (generate "python") (generate "typescript")
 
 docs-openapi:
   uv run -m cli docs-openapi openapi/*

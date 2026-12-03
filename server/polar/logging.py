@@ -14,7 +14,6 @@ from polar.observability.task_logging import TaskLogFilter
 
 Logger = structlog.stdlib.BoundLogger
 
-get_logger = logging.getLogger
 
 DEVELOPMENT_LOG_DIR = Path(__file__).parent.parent / ".logs"
 

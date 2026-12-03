@@ -5,14 +5,15 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from polar.v2026_04.outputs import (
+from polar_sdk import deserialize
+from polar_sdk.v2026_04.outputs import (
     BenefitGrant,
     CustomerIndividual,
     Order,
     Product,
     Subscription,
 )
-from polar.v2026_04.webhooks import (
+from polar_sdk.v2026_04.webhooks import (
     WebhookBenefitGrantCreatedPayload,
     WebhookBenefitGrantRevokedPayload,
     WebhookBenefitGrantUpdatedPayload,
@@ -23,7 +24,6 @@ from polar.v2026_04.webhooks import (
 )
 from pytest_mock import MockerFixture
 
-from polar import deserialize
 from polar.config import settings
 from polar.integrations.polar.exceptions import (
     PolarSelfInvoiceNotReady,

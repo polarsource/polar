@@ -54,10 +54,10 @@ def test_every_sdk_references_every_redis_constant() -> None:
             PythonEmitter(ir, "1.0.0"),
             "redis_constants",
             (
-                "polar/_redis.py",
-                "polar/outpost/client.py",
-                "polar/outpost/reducer.py",
-                "polar/metering/queue/redis.py",
+                "src/polar/_redis.py",
+                "src/polar/outpost/client.py",
+                "src/polar/outpost/reducer.py",
+                "src/polar/metering/queue/redis.py",
             ),
         ),
     )

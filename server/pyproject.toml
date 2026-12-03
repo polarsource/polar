@@ -65,7 +65,7 @@ dependencies = [
   "clickhouse-connect[async]>=1.7.1",
   "trafilatura>=2.1.0",
   "firecrawl-py>=4.31.0",
-  "polar-sdk==1.3.2",
+  "polar-internal-sdk",
   "anyio==4.16.0", # Potential culprit for Sep 23-24 memory leak
   "markdown-it-py>=4.2.0",
   "tzdata>=2026.2",
@@ -220,7 +220,7 @@ override-dependencies = [
   "opentelemetry-instrumentation-sqlalchemy @ git+https://github.com/open-telemetry/opentelemetry-python-contrib@5e23f93d7cdd01498d6521aa1ebcc53d7e9c82c0#subdirectory=instrumentation/opentelemetry-instrumentation-sqlalchemy",
 ]
 exclude-newer = "1 week"
-exclude-newer-package = { reauth = false, polar-sdk = false, plain-client = false, certifi = false, brotli = false, pypdf = false }
+exclude-newer-package = { reauth = false, plain-client = false, certifi = false, brotli = false, pypdf = false }
 
 [tool.vercel]
 entrypoint = "polar.app:app"
@@ -230,3 +230,4 @@ members = ["packages/*"]
 
 [tool.uv.sources]
 polar-currency = { workspace = true }
+polar-internal-sdk = { workspace = true }

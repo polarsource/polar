@@ -23,10 +23,14 @@ The SDK emitter takes the IR and generates the actual SDK code in the target pro
 
 The Python generator is located in the `sdk/generator/python` folder. It generates the Python SDK code from the IR. Post processing includes linting with Ruff and type checking with ty.
 
-Generate the Python SDK by running the following command:
+The public distribution (`polar-sdk`) exposes `polar` under `sdk/python/src/`. The backend workspace member (`polar-internal-sdk`) exposes `polar_sdk` under `server/packages/sdk/src/`. Both use the same Python emitter and API versions.
+
+From this directory, regenerate both targets using the same SDK version:
 
 ```bash
-uv run -m cli generate openapi.json ../python --language python --clear
+just openapi
+uv run -m cli generate openapi/*.json ../python --language python --version 1.4.0 --clear
+just generate-internal 1.4.0
 ```
 
 ## Releases

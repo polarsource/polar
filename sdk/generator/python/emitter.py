@@ -1,4 +1,5 @@
 import pathlib
+import typing
 
 from generator.casing import to_snake_case
 from generator.emitter import EmitterBase, Prerelease
@@ -70,8 +71,15 @@ def _collect_type_ref_names(
 
 class PythonEmitter(EmitterBase):
     def __init__(
-        self, ir: APIIR, version: str, *, prerelease: Prerelease | None = None
+        self,
+        ir: APIIR,
+        version: str,
+        *,
+        prerelease: Prerelease | None = None,
+        internal: bool = False,
     ) -> None:
+        self.internal = internal
+        self.module_name = "polar_sdk" if internal else "polar"
         super().__init__(
             ir, version, EMITTER_DIRECTORY / "template", prerelease=prerelease
         )
@@ -89,8 +97,9 @@ class PythonEmitter(EmitterBase):
 
         for file in {
             (".zed", "settings.json"),
-            ("polar", "__init__.py"),
+            ("src", "polar", "__init__.py"),
             (
+                "src",
                 "polar",
                 ".agents",
                 "skills",
@@ -99,6 +108,7 @@ class PythonEmitter(EmitterBase):
                 "openai.yaml",
             ),
             (
+                "src",
                 "polar",
                 ".agents",
                 "skills",
@@ -107,6 +117,7 @@ class PythonEmitter(EmitterBase):
                 "migration-from-v0.md",
             ),
             (
+                "src",
                 "polar",
                 ".agents",
                 "skills",
@@ -115,6 +126,7 @@ class PythonEmitter(EmitterBase):
                 "usage-events.md",
             ),
             (
+                "src",
                 "polar",
                 ".agents",
                 "skills",
@@ -123,37 +135,38 @@ class PythonEmitter(EmitterBase):
                 "webhooks.md",
             ),
             (
+                "src",
                 "polar",
                 ".agents",
                 "skills",
                 "polar-python-sdk",
                 "SKILL.md",
             ),
-            ("polar", "_errors.py"),
-            ("polar", "base.py"),
-            ("polar", "actor.py"),
-            ("polar", "_httpx_compat.py"),
-            ("polar", "_redis.py"),
-            ("polar", "py.typed"),
-            ("polar", "webhooks.py"),
-            ("polar", "logging.py"),
-            ("polar", "integrations", "__init__.py"),
-            ("polar", "integrations", "asgi", "__init__.py"),
-            ("polar", "integrations", "fastapi", "__init__.py"),
-            ("polar", "metering", "__init__.py"),
-            ("polar", "metering", "events.py"),
-            ("polar", "metering", "meter.py"),
-            ("polar", "metering", "errors.py"),
-            ("polar", "metering", "queue", "__init__.py"),
-            ("polar", "metering", "queue", "memory.py"),
-            ("polar", "metering", "queue", "redis.py"),
-            ("polar", "outpost", "__init__.py"),
-            ("polar", "outpost", "event.py"),
-            ("polar", "outpost", "reducer.py"),
-            ("polar", "outpost", "client.py"),
-            ("polar", "outpost", "errors.py"),
-            ("polar", "outpost", "state.py"),
-            ("polar", "outpost", "telemetry.py"),
+            ("src", "polar", "_errors.py"),
+            ("src", "polar", "base.py"),
+            ("src", "polar", "actor.py"),
+            ("src", "polar", "_httpx_compat.py"),
+            ("src", "polar", "_redis.py"),
+            ("src", "polar", "py.typed"),
+            ("src", "polar", "webhooks.py"),
+            ("src", "polar", "logging.py"),
+            ("src", "polar", "integrations", "__init__.py"),
+            ("src", "polar", "integrations", "asgi", "__init__.py"),
+            ("src", "polar", "integrations", "fastapi", "__init__.py"),
+            ("src", "polar", "metering", "__init__.py"),
+            ("src", "polar", "metering", "events.py"),
+            ("src", "polar", "metering", "meter.py"),
+            ("src", "polar", "metering", "errors.py"),
+            ("src", "polar", "metering", "queue", "__init__.py"),
+            ("src", "polar", "metering", "queue", "memory.py"),
+            ("src", "polar", "metering", "queue", "redis.py"),
+            ("src", "polar", "outpost", "__init__.py"),
+            ("src", "polar", "outpost", "event.py"),
+            ("src", "polar", "outpost", "reducer.py"),
+            ("src", "polar", "outpost", "client.py"),
+            ("src", "polar", "outpost", "errors.py"),
+            ("src", "polar", "outpost", "state.py"),
+            ("src", "polar", "outpost", "telemetry.py"),
             ("tests", "__init__.py"),
             ("tests", "test_base.py"),
             ("tests", "integrations", "asgi", "test_middleware.py"),
@@ -189,48 +202,61 @@ class PythonEmitter(EmitterBase):
             ("pyproject.toml",),
             ("README.md",),
         }:
+            if file[:2] == ("src", "polar"):
+                if self.internal and file[2] == ".agents":
+                    continue
+                destination = root_directory.joinpath(
+                    "src", self.module_name, *file[2:]
+                )
+            elif self.internal and file not in {("LICENSE",), ("pyproject.toml",)}:
+                continue
+            else:
+                destination = root_directory.joinpath(*file)
             self.render_file(
                 "/".join(file),
-                root_directory.joinpath(*file),
+                destination,
                 self.get_context(),
             )
-        self.copy_file(
-            BENCHMARK_DATA_DIRECTORY / "outpost.json",
-            root_directory / "tests" / "benchmarks" / "benchmark.json",
-        )
-        benchmarks_dir = root_directory / "tests" / "benchmarks"
-        self.copy_file(
-            BENCHMARK_DATA_DIRECTORY / "customers.json",
-            benchmarks_dir / "customers.json",
-        )
-        self.copy_file(
-            BENCHMARK_DATA_DIRECTORY / "customer-server.mjs",
-            benchmarks_dir / "customer-server.mjs",
-        )
-        self.render_file(
-            "tests/benchmarks/test_requests.py",
-            benchmarks_dir / "test_requests.py",
-            self.get_version_context(self.ir.versions[-1]),
-        )
+        if not self.internal:
+            self.copy_file(
+                BENCHMARK_DATA_DIRECTORY / "outpost.json",
+                root_directory / "tests" / "benchmarks" / "benchmark.json",
+            )
+            benchmarks_dir = root_directory / "tests" / "benchmarks"
+            self.copy_file(
+                BENCHMARK_DATA_DIRECTORY / "customers.json",
+                benchmarks_dir / "customers.json",
+            )
+            self.copy_file(
+                BENCHMARK_DATA_DIRECTORY / "customer-server.mjs",
+                benchmarks_dir / "customer-server.mjs",
+            )
+            self.render_file(
+                "tests/benchmarks/test_requests.py",
+                benchmarks_dir / "test_requests.py",
+                self.get_version_context(self.ir.versions[-1]),
+            )
 
         for api in self.ir.versions:
-            version_dir = root_directory / "polar" / self.get_version_string(api)
+            version_dir = (
+                root_directory / "src" / self.module_name / self.get_version_string(api)
+            )
             self.render_file(
-                "polar/version/__init__.py",
+                "src/polar/version/__init__.py",
                 version_dir / "__init__.py",
                 {
                     **self.get_version_context(api),
                 },
             )
             self.render_file(
-                "polar/version/client.py",
+                "src/polar/version/client.py",
                 version_dir / "client.py",
                 {
                     **self.get_version_context(api),
                 },
             )
             self.render_file(
-                "polar/version/literals.py",
+                "src/polar/version/literals.py",
                 version_dir / "literals.py",
                 {
                     **self.get_version_context(api),
@@ -238,7 +264,7 @@ class PythonEmitter(EmitterBase):
                 },
             )
             self.render_file(
-                "polar/version/inputs.py",
+                "src/polar/version/inputs.py",
                 version_dir / "inputs.py",
                 {
                     **self.get_version_context(api),
@@ -251,7 +277,7 @@ class PythonEmitter(EmitterBase):
             )
 
             self.render_file(
-                "polar/version/outputs.py",
+                "src/polar/version/outputs.py",
                 version_dir / "outputs.py",
                 {
                     **self.get_version_context(api),
@@ -263,7 +289,7 @@ class PythonEmitter(EmitterBase):
                 },
             )
             self.render_file(
-                "polar/version/webhooks.py",
+                "src/polar/version/webhooks.py",
                 version_dir / "webhooks.py",
                 {
                     **self.get_version_context(api),
@@ -291,7 +317,7 @@ class PythonEmitter(EmitterBase):
             )
             errors = self._collect_all_errors(api)
             self.render_file(
-                "polar/version/errors.py",
+                "src/polar/version/errors.py",
                 version_dir / "errors.py",
                 {
                     **self.get_version_context(api),
@@ -305,11 +331,32 @@ class PythonEmitter(EmitterBase):
             for service in api.services:
                 self._emit_service(service, api, services_dir)
 
+    def render_file(
+        self,
+        source: pathlib.Path | str,
+        destination: pathlib.Path | str,
+        context: dict[str, typing.Any],
+    ) -> None:
+        super().render_file(
+            source,
+            destination,
+            {**context, "module_name": self.module_name, "internal": self.internal},
+        )
+
     def get_version_string(self, api: APIVersion) -> str:
         """Return the version string for a given APIVersion."""
         return f"v{to_snake_case(api.version).replace('.', '_')}"
 
     def run_post_actions(self, root_directory: pathlib.Path | str) -> None:
+        if self.internal:
+            self.run_command(
+                "uv run --package polar ruff check --fix src",
+                cwd=root_directory,
+            )
+            self.run_command(
+                "uv run --package polar ruff format src", cwd=root_directory
+            )
+            return
         super().run_post_actions(root_directory)
         self.run_command("just install", cwd=root_directory)
         self.run_command("just lint", cwd=root_directory)
@@ -341,7 +388,7 @@ class PythonEmitter(EmitterBase):
             service_path = output_path / f"{service_name(service.name)}.py"
 
         self.render_file(
-            "polar/version/services/service.py",
+            "src/polar/version/services/service.py",
             service_path,
             {
                 **self.get_version_context(api),

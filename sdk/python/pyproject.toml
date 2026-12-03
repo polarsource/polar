@@ -36,11 +36,11 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
-path = "polar/__init__.py"
+path = "src/polar/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["polar"]
-artifacts = ["/polar/.agents/**"]
+packages = ["src/polar"]
+artifacts = ["/src/polar/.agents/**"]
 
 [dependency-groups]
 dev = ["ty", "ruff", "pytest", "httpx>=0.28.1", "pytest-codspeed>=5.0.3", "fakeredis[lua]>=2.36.1", "redis<8.2", "standardwebhooks>=1.0.0,<2.0.0"]
@@ -48,6 +48,7 @@ dev = ["ty", "ruff", "pytest", "httpx>=0.28.1", "pytest-codspeed>=5.0.3", "faker
 [tool.pytest.ini_options]
 markers = ["benchmark: performance benchmark, deselected by default (run with -m benchmark)"]
 addopts = "-m 'not benchmark'"
+
 
 [tool.ruff]
 target-version = "py311"

@@ -211,7 +211,7 @@ export const creditMeter = async (
   units: number,
 ) => {
   await ensureMeter(meter)
-  return call(
+  const event = await call(
     'POST',
     '/v1/customer-meters/credits',
     `${units} ${meter.unit} on ${meter.name} for ${externalCustomerId}`,
@@ -222,6 +222,18 @@ export const creditMeter = async (
         units,
       }),
   )
+  // Event listing reads from Tinybird, which gets the event shortly after
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const { items } = await sdk.events.list({
+      name: 'meter.credited',
+      external_customer_id: externalCustomerId,
+      start_timestamp: event.timestamp,
+      limit: 100,
+    })
+    if (items.some(({ id }) => id === event.id)) break
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  return event
 }
 
 // Units credited per meter in [start, end), from Polar's meter.credited events.

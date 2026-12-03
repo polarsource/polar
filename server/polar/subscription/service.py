@@ -55,6 +55,8 @@ from polar.enums import (
 )
 from polar.event.service import event as event_service
 from polar.event.system import (
+    MeterCreditedMetadata,
+    MeterResetMetadata,
     SubscriptionCanceledMetadata,
     SubscriptionCreatedMetadata,
     SubscriptionCycledMetadata,
@@ -106,6 +108,7 @@ from polar.models import (
     SubscriptionProductPrice,
     User,
 )
+from polar.models.benefit import BenefitType
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.order import OrderBillingReasonInternal
 from polar.models.product_price import (
@@ -1398,6 +1401,7 @@ class SubscriptionService:
 
         previous_status = subscription.status
         previous_canceled = subscription.canceled
+        replaced_meters: dict[uuid.UUID, tuple[Meter, Meter]] = {}
 
         # Subscription is due to cancel, revoke it
         if revoke:
@@ -1411,6 +1415,7 @@ class SubscriptionService:
             pending_update = subscription.pending_update
             pending_update_resets_cycle = False
             if pending_update is not None:
+                previous_meters = await self._get_meters(session, subscription)
                 pending_update.subscription = subscription
                 if pending_update.product_id is not None:
                     product_repository = ProductRepository.from_session(session)
@@ -1457,6 +1462,9 @@ class SubscriptionService:
                     await subscription_update_repository.update(pending_update)
                     if pending_update.product_id is not None:
                         await session.flush()
+                        replaced_meters = await self._get_replaced_meters(
+                            session, subscription, previous_meters
+                        )
                         await self.enqueue_benefits_grants(session, subscription)
                 subscription.pending_update = None
 
@@ -1500,9 +1508,39 @@ class SubscriptionService:
         subscription = await repository.release_scheduler_lock(subscription)
 
         reset_at = min(cycle_at, utc_now())
-        await self.reset_meters(
-            session, subscription, reset_at=reset_at, include_meter_credits=not revoke
+        reset_meter_ids = await self.reset_meters(
+            session,
+            subscription,
+            reset_at=reset_at,
+            include_meter_credits=not revoke,
+            exclude_meter_ids=set(replaced_meters),
         )
+        # After the live meters are reset, so the moved credits start their window.
+        for meter, successor in replaced_meters.values():
+            # A live meter the new product only credits has no grant yet, so
+            # `reset_meters` skipped it. It matches the same events, so start its
+            # window here, unless another subscription owns it.
+            if successor.id not in reset_meter_ids:
+                reset_meter_ids.add(successor.id)
+                if not await repository.is_meter_used_by_other_subscription(
+                    subscription, subscription.customer_id, successor.id
+                ):
+                    await self.reset_customer_meter(
+                        session,
+                        subscription.organization,
+                        subscription.customer,
+                        successor,
+                        reset_at=reset_at,
+                    )
+            await self.reset_customer_meter(
+                session,
+                subscription.organization,
+                subscription.customer,
+                meter,
+                reset_at=reset_at,
+                to_meter=successor,
+                subscription=subscription,
+            )
 
         if revoke:
             billing_reason = OrderBillingReasonInternal.subscription_cancel
@@ -1680,6 +1718,59 @@ class SubscriptionService:
                 )
             )
 
+    async def _get_meters(
+        self, session: AsyncSession, subscription: Subscription
+    ) -> dict[uuid.UUID, Meter]:
+        """Meters the subscription's prices bill or its product's benefits credit."""
+        meters = {
+            price.meter_id: price.meter
+            for price in subscription.prices
+            if is_metered_price(price)
+        }
+        meter_repository = MeterRepository.from_session(session)
+        for benefit in subscription.product.benefits:
+            if benefit.type != BenefitType.meter_credit:
+                continue
+            properties = cast(BenefitMeterCreditProperties, benefit.properties)
+            meter_id = uuid.UUID(properties["meter_id"])
+            if meter_id in meters:
+                continue
+            meter = await meter_repository.get_by_id(meter_id)
+            if meter is not None:
+                meters[meter_id] = meter
+        return meters
+
+    async def _get_replaced_meters(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        previous_meters: dict[uuid.UUID, Meter],
+    ) -> dict[uuid.UUID, tuple[Meter, Meter]]:
+        """
+        Meters a product change replaced with their live version, by old meter id.
+
+        Their unused credits move to the live version, unless another of the
+        customer's subscriptions still uses the old one.
+        """
+        current_meters = await self._get_meters(session, subscription)
+        meter_repository = MeterRepository.from_session(session)
+        repository = SubscriptionRepository.from_session(session)
+        replaced: dict[uuid.UUID, tuple[Meter, Meter]] = {}
+        for meter_id, meter in previous_meters.items():
+            if meter_id in current_meters or meter.external_id is None:
+                continue
+            successor = await meter_repository.get_by_external_id_and_organization(
+                meter.external_id, meter.organization_id
+            )
+            if successor is None or successor.id not in current_meters:
+                continue
+            if await repository.is_meter_used_by_other_subscription(
+                subscription, subscription.customer_id, meter_id
+            ):
+                continue
+            replaced[meter_id] = (meter, successor)
+        return replaced
+
     async def reset_meters(
         self,
         session: AsyncSession,
@@ -1687,10 +1778,12 @@ class SubscriptionService:
         *,
         reset_at: datetime | None = None,
         include_meter_credits: bool = True,
-    ) -> None:
+        exclude_meter_ids: set[uuid.UUID] | None = None,
+    ) -> set[uuid.UUID]:
         """
         Resets the meters the subscription bills or credits to start fresh,
-        optionally reporting rollover units if applicable.
+        optionally reporting rollover units if applicable. Returns the ids of the
+        meters it reset.
 
         This should be called when creating a new subscription or cycling an
         existing one. Meters are taken from the metered prices and from the
@@ -1727,7 +1820,10 @@ class SubscriptionService:
                     meters[(grant.customer_id, meter_id)] = (grant.customer, meter)
 
         repository = SubscriptionRepository.from_session(session)
+        reset_meter_ids: set[uuid.UUID] = set()
         for key, (customer, meter) in meters.items():
+            if exclude_meter_ids and meter.id in exclude_meter_ids:
+                continue
             if await repository.is_meter_owned_by_other_subscription(
                 subscription, customer.id, meter.id, bills_meter=key in billed_meters
             ):
@@ -1739,6 +1835,8 @@ class SubscriptionService:
                 meter,
                 reset_at=reset_at,
             )
+            reset_meter_ids.add(meter.id)
+        return reset_meter_ids
 
     async def reset_customer_meter(
         self,
@@ -1748,36 +1846,70 @@ class SubscriptionService:
         meter: Meter,
         *,
         reset_at: datetime | None = None,
+        to_meter: Meter | None = None,
+        include_non_rollover: bool = False,
+        subscription: Subscription | None = None,
     ) -> None:
-        rollover_units = await customer_meter_service.get_rollover_units(
+        """
+        Reset the customer's meter, crediting back its unused rollover units.
+
+        With `to_meter`, the unused units are credited there instead: a meter
+        version the customer no longer uses hands them to its live version. With
+        `include_non_rollover`, unused non-rollover units are carried too, for a
+        meter no renewal would reset.
+
+        A move is auditable: the reset names `to_meter_id`, and each credit is a
+        child of the reset with reason `meter_version_change`, `from_meter_id`
+        and the `subscription_id` that moved it.
+        """
+        (
+            rollover_units,
+            non_rollover_units,
+        ) = await customer_meter_service.get_unused_units(
             session, customer, meter, cutoff=reset_at
         )
-        await event_service.create_event(
+        reset_metadata: MeterResetMetadata = {"meter_id": str(meter.id)}
+        if to_meter is not None:
+            reset_metadata["to_meter_id"] = str(to_meter.id)
+        reset_event = await event_service.create_event(
             session,
             build_system_event(
                 SystemEvent.meter_reset,
                 customer=customer,
                 organization=organization,
-                metadata={"meter_id": str(meter.id)},
+                metadata=reset_metadata,
                 timestamp=reset_at,
             ),
         )
-        if rollover_units > 0:
-            await event_service.create_event(
-                session,
-                build_system_event(
-                    SystemEvent.meter_credited,
-                    customer=customer,
-                    organization=organization,
-                    metadata={
-                        "meter_id": str(meter.id),
-                        "units": rollover_units,
-                        "rollover": True,
-                        "reason": "benefit",
-                    },
-                    timestamp=reset_at,
-                ),
+        for units, rollover in (
+            (non_rollover_units if include_non_rollover else 0, False),
+            (rollover_units, True),
+        ):
+            if units <= 0:
+                continue
+            metadata: MeterCreditedMetadata = {
+                "meter_id": str(meter.id),
+                "units": units,
+                "rollover": rollover,
+                "reason": "benefit",
+            }
+            if to_meter is not None:
+                metadata["meter_id"] = str(to_meter.id)
+                metadata["reason"] = "meter_version_change"
+                metadata["from_meter_id"] = str(meter.id)
+                if subscription is not None:
+                    metadata["subscription_id"] = str(subscription.id)
+            event = build_system_event(
+                SystemEvent.meter_credited,
+                customer=customer,
+                organization=organization,
+                metadata=metadata,
+                timestamp=reset_at,
             )
+            if to_meter is not None:
+                event.parent_id = reset_event.id
+                event.root_id = reset_event.root_id
+            await event_service.create_event(session, event)
 
     def _enqueue_meter_cycle_order(
         self, subscription: Subscription, cutoff: datetime

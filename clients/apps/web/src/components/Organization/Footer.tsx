@@ -111,7 +111,7 @@ const Footer = () => {
 
           <FooterSection title="Support">
             <FooterLink href="https://polar.sh/docs">Docs</FooterLink>
-            <FooterLink href="mailto:support@polar.sh">Contact</FooterLink>
+            <FooterLink href="/contact">Contact</FooterLink>
             <FooterLink href="https://status.polar.sh">
               Service Status
             </FooterLink>

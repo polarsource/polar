@@ -94,8 +94,8 @@ ${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar config publish --confi
 
 `polar config init` writes the current catalog to `polar.config.ts`, or saves the file as a draft
 if it already exists. Edit the file, then draft and publish it. The catalog stays after the claim.
-Custom fields need the claim: leave `customFields` out until then. If the CLI says your token was
-rejected, it expired: repeat this step for a new one, don't run `polar auth login`.
+If the CLI says your token was rejected, it expired: repeat this step for a new one, don't run
+`polar auth login`.
 
 ## Step 4: Hand over to a human (claim)
 

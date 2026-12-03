@@ -30,7 +30,7 @@ from sqlalchemy import (
     select,
     true,
 )
-from sqlalchemy.sql import Select, visitors
+from sqlalchemy.sql import Select
 from sqlalchemy.sql.util import ClauseAdapter
 
 from polar.event.repository import EventRepository
@@ -558,19 +558,6 @@ def _adapt_filter_to_alias(clause: Any, alias: Any) -> Any:
     return ClauseAdapter(alias).traverse(clause)
 
 
-def _adapt_filter_to_table(
-    clause: ColumnElement[bool], table: Table
-) -> ColumnElement[bool]:
-    def replace(
-        element: visitors.ExternallyTraversible, **kw: Any
-    ) -> visitors.ExternallyTraversible | None:
-        if isinstance(element, Column) and element.table is events_table:
-            return table.c[element.name]
-        return None
-
-    return visitors.replacement_traverse(clause, {}, replace)
-
-
 class TinybirdEventsQuery:
     """
     Query builder for the raw events table.
@@ -928,11 +915,12 @@ class TinybirdEventsQuery:
 
     async def get_last_event(self) -> tuple[UUID, datetime] | None:
         table = events_by_ingested_at_table
+        adapter = ClauseAdapter(table, adapt_on_names=True)
         statement = (
             sqlalchemy.select(table.c.id, table.c.ingested_at)
             .where(
                 *(
-                    _adapt_filter_to_table(clause, table)
+                    adapter.traverse(clause)
                     for clause in (self._get_organization_filter(), *self._filters)
                 )
             )

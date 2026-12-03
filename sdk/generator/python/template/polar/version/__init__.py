@@ -1,3 +1,3 @@
-from polar.{{ version }}.client import Environment, Polar, PolarAsync
+from polar.{{ version }}.client import Actor, Environment, Polar, PolarAsync
 
-__all__ = ["Environment", "Polar", "PolarAsync"]
+__all__ = ["Actor", "Environment", "Polar", "PolarAsync"]

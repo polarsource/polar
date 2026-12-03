@@ -18,7 +18,7 @@ export type ActorInput =
  * Member identifiers apply to events; meter reads remain customer-wide.
  * The helper shares its parent's lifecycle and owns no resources.
  */
-export interface Actor {
+export interface Actor<MeterSelector> {
   /** Ask Outpost to load this customer's state when Outpost is enabled. */
   warmup(): Promise<void>;
 
@@ -31,10 +31,10 @@ export interface Actor {
   /**
    * Read this customer's meter.
    *
-   * @param meterId Polar meter ID.
+   * @param input Meter identifier.
    * @returns Consumption, credits, and balance, or null if no meter is found.
    */
-  meter(meterId: string): Promise<CustomerMeter | null>;
+  meter(input: MeterSelector): Promise<CustomerMeter | null>;
 }
 
 export const validateActor = (input: {

@@ -375,6 +375,27 @@ class APIVersion(BaseModel):
     input_unions: list[NamedUnion]
     output_unions: list[NamedUnion]
 
+    def customer_meter_selectors(
+        self, names: tuple[str, ...]
+    ) -> dict[str, PrimitiveType]:
+        selectors = {}
+        for service in self.services:
+            for method in service.methods:
+                if method.operation_id != "customer_meters:list":
+                    continue
+                for param in method.query_params:
+                    if param.name not in names:
+                        continue
+                    value = param.type
+                    if isinstance(value, NullableType):
+                        value = value.inner
+                    variants = (
+                        value.variants if isinstance(value, UnionType) else [value]
+                    )
+                    (scalar,) = (v for v in variants if isinstance(v, PrimitiveType))
+                    selectors[param.name] = scalar
+        return selectors
+
     @property
     def all_models(self) -> list[Model]:
         """All models, deduplicated, sorted alphabetically."""

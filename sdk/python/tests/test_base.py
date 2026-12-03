@@ -611,6 +611,44 @@ asyncio.run(main())
 
 
 @pytest.mark.anyio
+async def test_external_meter_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    from polar.v2027_01 import PolarAsync as JanuaryClient
+
+    send = AsyncMock(return_value=httpx2.Response(200, json={"items": []}))
+    async with JanuaryClient("token") as polar:
+        monkeypatch.setattr(polar._client, "send_request", send)
+        actor = polar.actor(customer_id="customer", member_id="member")
+        assert await actor.meter(external_meter_id="requests") is None
+        assert dict(send.call_args.args[0].url.params) == {
+            "customer_id": "customer",
+            "external_meter_id": "requests",
+            "limit": "1",
+        }
+        assert (
+            await polar.meter(
+                external_meter_id="requests", external_customer_id="alice"
+            )
+            is None
+        )
+
+
+if typing.TYPE_CHECKING:
+    from polar.v2026_10 import PolarAsync as OctoberClient
+    from polar.v2027_01 import PolarAsync as JanuaryClient
+
+    async def check_meter_types(october: OctoberClient, january: JanuaryClient) -> None:
+        await october.meter(customer_id="customer", external_meter_id="requests")  # ty: ignore[no-matching-overload]
+        await october.actor(customer_id="customer").meter(external_meter_id="requests")  # ty: ignore[unknown-argument, missing-argument]
+        await january.meter(customer_id="customer")  # ty: ignore[no-matching-overload]
+        await january.meter(
+            meter_id="meter", customer_id="customer", external_customer_id="alice"
+        )  # ty: ignore[no-matching-overload]
+        await january.actor(customer_id="customer").meter(
+            meter_id="meter", external_meter_id="requests"
+        )  # ty: ignore[no-matching-overload]
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("external", [False, True])
 @pytest.mark.parametrize("missing", [False, True])
 async def test_meter_api_fallback(
@@ -637,7 +675,7 @@ async def test_meter_api_fallback(
         monkeypatch.setattr(polar._client, "send_request", send)
         if external:
             actor = polar.actor(external_customer_id="external")
-            result = await actor.meter("meter")
+            result = await actor.meter(meter_id="meter")
         else:
             result = await polar.meter(meter_id="meter", customer_id="customer")
     if missing:
@@ -818,7 +856,7 @@ async def test_metering_wires_hooks_and_reduces_the_enqueued_event(
         ]
         caller_ack.assert_awaited_once_with([event])
         caller_rejected.assert_awaited_once_with([event], "permanent_error")
-        assert await actor.meter("meter") == consumed
+        assert await actor.meter(meter_id="meter") == consumed
     if hook_fails:
         assert "Event acknowledgement hook failed (RuntimeError)" in caplog.messages
         assert "Event rejection hook failed (RuntimeError)" in caplog.messages
@@ -886,7 +924,10 @@ async def test_meter_uses_api_when_outpost_cannot_answer(
     ) as polar:
         send = AsyncMock(return_value=httpx2.Response(200, json={"items": []}))
         monkeypatch.setattr(polar._client, "send_request", send)
-        assert await polar.actor(external_customer_id="alice").meter("meter") is None
+        assert (
+            await polar.actor(external_customer_id="alice").meter(meter_id="meter")
+            is None
+        )
         with pytest.raises(RuntimeError, match="Configure an event_queue"):
             await polar.actor(external_customer_id="alice").track(name="usage")
         outpost.track.assert_not_awaited()

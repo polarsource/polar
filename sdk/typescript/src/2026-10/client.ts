@@ -1,3 +1,5 @@
+import type { Actor as MeteringActor } from "../metering/actor";
+
 import { ClientBase, ClientOptions, resolveBaseUrl } from "../base";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
 import { createBenefitGrantsService } from "./services/benefit_grants";
@@ -34,6 +36,14 @@ const SERVERS: Record<Environment, string> = {
   sandbox: "https://sandbox-api.polar.sh",
 };
 
+type MeterSelector = { meter_id: string };
+
+type CustomerSelector =
+  | { customer_id: string; external_customer_id?: never }
+  | { external_customer_id: string; customer_id?: never };
+
+export type Actor = MeteringActor<MeterSelector>;
+
 export interface PolarOptions
   extends Omit<ClientOptions, "baseUrl" | "version">, PolarEventOptions {
   environment?: Environment;
@@ -52,7 +62,7 @@ export type PolarCore = ReturnType<typeof createPolarCore>;
 
 export function createPolar(options: PolarOptions) {
   const client = createPolarCore(options);
-  const events = new PolarEventClient(client, options);
+  const events = new PolarEventClient<MeterSelector>(client, options);
 
   const services = {
     events: createEventsService(client),
@@ -87,7 +97,7 @@ export function createPolar(options: PolarOptions) {
     ...services,
     actor: events.actor.bind(events),
     track: events.track.bind(events),
-    meter: events.meter.bind(events),
+    meter: (input: CustomerSelector & MeterSelector) => events.meter(input),
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

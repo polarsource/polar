@@ -7,7 +7,7 @@ if typing.TYPE_CHECKING:
     from polar.base import PolarAsyncBase
 
 
-class Actor:
+class ActorBase:
     """Customer-bound helper returned by PolarAsync.actor()."""
 
     def __init__(
@@ -67,22 +67,12 @@ class Actor:
                 **event,
             )
 
-    async def meter(self, meter_id: str) -> CustomerMeter | None:
-        """Read this customer's meter.
-
-        Args:
-            meter_id: Polar meter ID.
-
-        Returns:
-            Consumption, credits, and balance, or None if no meter is found.
-        """
+    async def _meter(self, **selectors: str) -> CustomerMeter | None:
         if self.customer_id is not None:
-            return await self.polar.meter(
-                meter_id=meter_id, customer_id=self.customer_id
-            )
+            return await self.polar._meter(customer_id=self.customer_id, **selectors)
         assert self.external_customer_id is not None
-        return await self.polar.meter(
-            meter_id=meter_id, external_customer_id=self.external_customer_id
+        return await self.polar._meter(
+            external_customer_id=self.external_customer_id, **selectors
         )
 
 

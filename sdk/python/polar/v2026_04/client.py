@@ -1,5 +1,6 @@
 import typing
 
+from polar.actor import ActorBase, validate_actor
 from polar.base import (
     OutpostOptions,
     PolarAsyncBase,
@@ -8,6 +9,7 @@ from polar.base import (
     _DefaultEventQueue,
     resolve_base_url,
 )
+from polar.metering.meter import CustomerMeter
 from polar.metering.queue import EventQueue, OnAck, OnRejected
 from polar.v2026_04.services.benefit_grants import BenefitGrantsAsync, BenefitGrantsSync
 from polar.v2026_04.services.benefits import BenefitsAsync, BenefitsSync
@@ -94,6 +96,11 @@ class Polar(PolarSyncBase):
         self.event_types = EventTypesSync(self._client)
 
 
+class Actor(ActorBase):
+    async def meter(self, *, meter_id: str) -> CustomerMeter | None:
+        return await self._meter(meter_id=meter_id)
+
+
 class PolarAsync(PolarAsyncBase):
     version: str = "2026-04"
 
@@ -150,5 +157,57 @@ class PolarAsync(PolarAsyncBase):
         self.custom_fields = CustomFieldsAsync(self._client)
         self.event_types = EventTypesAsync(self._client)
 
+    @typing.overload
+    def actor(self, *, customer_id: str, member_id: str | None = None) -> Actor: ...
 
-__all__ = ["Environment", "Polar", "PolarAsync"]
+    @typing.overload
+    def actor(
+        self, *, external_customer_id: str, external_member_id: str | None = None
+    ) -> Actor: ...
+
+    def actor(
+        self,
+        *,
+        customer_id: str | None = None,
+        member_id: str | None = None,
+        external_customer_id: str | None = None,
+        external_member_id: str | None = None,
+    ) -> Actor:
+        """Create customer-bound helper.
+
+        Args:
+            customer_id: Polar customer ID; mutually exclusive with external_customer_id.
+            member_id: Polar member ID, paired with customer_id.
+            external_customer_id: Customer ID in your application.
+            external_member_id: Member ID paired with external_customer_id.
+
+        Returns:
+            A helper that attaches this identity to events and reads customer meters.
+
+        Raises:
+            ValueError: Customer or member identifiers are inconsistent.
+        """
+        validate_actor(customer_id, member_id, external_customer_id, external_member_id)
+        return Actor(
+            self,
+            customer_id=customer_id,
+            member_id=member_id,
+            external_customer_id=external_customer_id,
+            external_member_id=external_member_id,
+        )
+
+    @typing.overload
+    async def meter(
+        self, *, meter_id: str, customer_id: str
+    ) -> CustomerMeter | None: ...
+    @typing.overload
+    async def meter(
+        self, *, meter_id: str, external_customer_id: str
+    ) -> CustomerMeter | None: ...
+
+    async def meter(self, **selectors: str) -> CustomerMeter | None:
+        """Read a customer meter from Outpost or the Polar API."""
+        return await self._meter(**selectors)
+
+
+__all__ = ["Actor", "Environment", "Polar", "PolarAsync"]

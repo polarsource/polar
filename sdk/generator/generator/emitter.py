@@ -126,6 +126,12 @@ class EmitterBase(abc.ABC):
         return {
             "ir": self.ir,
             "api": api,
+            "customer_selectors": api.customer_meter_selectors(
+                ("customer_id", "external_customer_id")
+            ),
+            "meter_selectors": api.customer_meter_selectors(
+                ("meter_id", "external_meter_id")
+            ),
             "version": self.get_version_string(api),
             "webhook_event_types": self._get_webhook_event_types(api),
         }

@@ -2,13 +2,13 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { currentPeriod, formatDate } from '../lib/billing'
 import { getOrganization, ORGANIZATION_ID } from '../lib/polar'
-import { load, type ApiCall } from '../lib/store'
+import { load, type ApiCall, type Invoice, type Schedule } from '../lib/store'
 import { resetDemo } from './actions'
 import { SubmitButton } from './submit-button'
 
 const USER = { name: 'Tony Stock', initials: 'TS' }
 
-// The app chrome: top bar, schedule list and the Polar API log
+// The app chrome: sidebar nav and the Polar API log
 type Section = 'ar' | 'usage' | 'meters'
 
 export async function Shell({
@@ -30,82 +30,139 @@ export async function Shell({
   const { schedules, invoices, apiLog } = await load()
 
   return (
-    <>
-      <TopBar business={organization.name} section={section} />
-      <div className="shell">
-        {sidebar ?? (
-          <aside className="sidebar">
-            <div className="sidebar-header">
-              <h2>Billing schedules</h2>
-              <Link href="/schedules/new" className="button secondary small">
-                New
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <Logo />
+          Halfpipe
+        </div>
+        <nav className="nav">
+          {SECTIONS.map((s) => (
+            <div key={s.section} className="nav-group">
+              <Link
+                href={s.href}
+                className="nav-item"
+                aria-current={s.section === section ? 'page' : undefined}
+              >
+                {s.icon}
+                {s.label}
               </Link>
+              {s.section === section &&
+                (sidebar ?? (
+                  <ScheduleNav
+                    schedules={schedules}
+                    invoices={invoices}
+                    activeId={activeId}
+                  />
+                ))}
             </div>
-            <nav className="schedules">
-              {schedules.map((schedule) => (
-                <Link
-                  key={schedule.id}
-                  href={`/schedules/${schedule.id}`}
-                  className="schedule-link"
-                  aria-current={schedule.id === activeId ? 'page' : undefined}
-                >
-                  <span>{schedule.clientName}</span>
-                  <span className="muted small">
-                    Next invoice{' '}
-                    {formatDate(currentPeriod(schedule, invoices).end)}
-                  </span>
-                </Link>
-              ))}
-              {schedules.length === 0 && (
-                <p className="muted small">No schedules yet.</p>
-              )}
-            </nav>
-            <form action={resetDemo} className="reset">
-              <SubmitButton className="ghost small">Reset demo</SubmitButton>
-            </form>
-          </aside>
-        )}
+          ))}
+        </nav>
+        <div className="sidebar-footer">
+          <form action={resetDemo}>
+            <SubmitButton className="ghost small">Reset demo</SubmitButton>
+          </form>
+          <div className="user">
+            <span className="avatar">{USER.initials}</span>
+            <div className="user-text">
+              <span>{USER.name}</span>
+              <span className="muted small">{organization.name}</span>
+            </div>
+          </div>
+        </div>
+      </aside>
 
-        <main className="main">{children}</main>
+      <main className="main">{children}</main>
 
-        <ApiLog calls={apiLog} />
-      </div>
-    </>
+      <ApiLog calls={apiLog} />
+    </div>
   )
 }
 
-const SECTIONS: { section: Section; href: string; label: string }[] = [
-  { section: 'ar', href: '/', label: 'AR' },
-  { section: 'usage', href: '/usage', label: 'Usage' },
-  { section: 'meters', href: '/meters', label: 'Meters' },
+function ScheduleNav({
+  schedules,
+  invoices,
+  activeId,
+}: {
+  schedules: Schedule[]
+  invoices: Invoice[]
+  activeId?: string
+}) {
+  return (
+    <div className="subnav">
+      {schedules.map((schedule) => (
+        <Link
+          key={schedule.id}
+          href={`/schedules/${schedule.id}`}
+          className="subnav-item"
+          aria-current={schedule.id === activeId ? 'page' : undefined}
+        >
+          <span>{schedule.clientName}</span>
+          <span className="muted small">
+            Next invoice {formatDate(currentPeriod(schedule, invoices).end)}
+          </span>
+        </Link>
+      ))}
+      <Link href="/schedules/new" className="subnav-item subnav-add">
+        + New schedule
+      </Link>
+    </div>
+  )
+}
+
+const icon = (d: string) => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+    <path
+      d={d}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
+const SECTIONS: {
+  section: Section
+  href: string
+  label: string
+  icon: ReactNode
+}[] = [
+  {
+    section: 'ar',
+    href: '/',
+    label: 'Receivables',
+    icon: icon(
+      'M3 2.5h10v11l-2-1.2-1.5 1.2L8 12.3l-1.5 1.2L5 12.3l-2 1.2zM5.5 5.5h5M5.5 8h5',
+    ),
+  },
+  {
+    section: 'usage',
+    href: '/usage',
+    label: 'Usage',
+    icon: icon('M2.5 13.5h11M4.5 11V7.5M8 11V3.5M11.5 11V6'),
+  },
+  {
+    section: 'meters',
+    href: '/meters',
+    label: 'Meters',
+    icon: icon('M2.5 10a5.5 5.5 0 0 1 11 0M8 10l2.5-3M2.5 13h11'),
+  },
 ]
 
-function TopBar({ business, section }: { business: string; section: Section }) {
+function Logo() {
   return (
-    <header className="topbar">
-      <div className="brand">
-        <span className="logo" aria-hidden />
-        Halfpipe
-      </div>
-      <nav className="nav">
-        {SECTIONS.map((s) => (
-          <Link
-            key={s.section}
-            href={s.href}
-            aria-current={s.section === section ? 'page' : undefined}
-          >
-            {s.label}
-          </Link>
-        ))}
-      </nav>
-      <div className="user">
-        <div className="user-text">
-          <span>{USER.name}</span>
-          <span className="muted small">{business}</span>
-        </div>
-        <span className="avatar">{USER.initials}</span>
-      </div>
-    </header>
+    <svg className="logo" viewBox="0 0 24 24" aria-hidden>
+      <rect width="24" height="24" rx="6" fill="currentColor" />
+      <path
+        d="M6.5 7v4.5a5.5 5.5 0 0 0 11 0V7"
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+    </svg>
   )
 }
 

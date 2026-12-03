@@ -8,7 +8,8 @@ import { createPolar } from "./{{ (ir.versions[-2] | default(ir.versions[0])).ve
 import { createPolar as createExternalMeterPolar } from "./{{ external_meter_version }}/client";
 {% endif %}
 import { Outpost, outpost } from "./outpost/client";
-import { NotReadyError } from "./outpost/errors";
+import { NotReadyError, UnavailableRedisError } from "./outpost/errors";
+import { UnknownMeterError } from "./metering/errors";
 import type { EventQueueStartOptions } from "./metering/queue/index";
 
 const servers = {
@@ -370,6 +371,29 @@ test("propagates meter API errors without opening the delivery queue", async () 
   try {
     await expect(polar.meter({ meter_id: "meter", customer_id: "customer" })).rejects.toThrow("403");
     expect(queue.start).not.toHaveBeenCalled();
+  } finally {
+    await polar.close();
+  }
+});
+
+test.each([
+  new UnknownMeterError("unknown meter"),
+  new NotReadyError("no snapshot"),
+  new UnavailableRedisError(),
+])("falls back to the API on Outpost meter error %s", async (error) => {
+  vi.spyOn(Outpost.prototype, "start").mockImplementation(async function (this: Outpost) {
+    return this;
+  });
+  vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
+  vi.spyOn(Outpost.prototype, "meter").mockRejectedValue(error);
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ items: [] }));
+  const polar = createPolar({
+    accessToken: "token",
+    outpost: outpost({ redis: "redis://localhost" }),
+  });
+  try {
+    await expect(polar.meter({ meter_id: "meter", customer_id: "customer" })).resolves.toBeNull();
+    expect(fetch).toHaveBeenCalledOnce();
   } finally {
     await polar.close();
   }

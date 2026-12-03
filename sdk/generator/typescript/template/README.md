@@ -232,10 +232,10 @@ const polar = createPolar({
 ```
 
 Outpost applies events locally after enqueue succeeds. The client queries the Polar API
-on a local meter miss. Outpost errors propagate to the caller. `snapshotTimeout` controls
-the wait for an initial snapshot.
-If the client cannot connect to Redis when opening Outpost or a Redis queue, the
-operation rejects. The next operation on that client retries startup.
+when Outpost returns no result, has no reducer for the meter, or reports a read error
+such as a snapshot or Redis being unavailable. `snapshotTimeout` controls the wait for
+an initial snapshot. Event delivery retries Outpost or queue startup on the next
+operation if startup fails.
 
 Call `await actor.warmup()` to warm the customer's state across all configured Outpost
 reducers before reading a meter.

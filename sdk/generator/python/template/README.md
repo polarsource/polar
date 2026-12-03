@@ -185,7 +185,8 @@ and an open client context. It assigns a timestamp and external ID when omitted.
 
 Pass `outpost={"redis": redis_url}` to `PolarAsync` to enable local meter reads.
 Outpost applies events locally after enqueue succeeds. The client queries the
-Polar API on a local meter miss. Outpost errors propagate to the caller.
+Polar API when Outpost returns no result, has no reducer for the meter,
+or reports a read error such as a snapshot or Redis being unavailable.
 Install the `outpost` extra with
 `uv add "polar-sdk[outpost]"`.
 

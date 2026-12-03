@@ -29,6 +29,7 @@ from polar.metering.errors import (
     IngestRejectedError,
     MeteringDeliveryError,
     MeteringTimeoutError,
+    UnknownMeterError,
 )
 from polar.metering.meter import CustomerMeter
 from polar.metering.queue import EventQueue
@@ -647,6 +648,29 @@ async def test_meter_api_error_propagates(monkeypatch: pytest.MonkeyPatch) -> No
         )
         with pytest.raises(PolarClientError):
             await polar.meter(meter_id="meter", external_customer_id="customer")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "error",
+    [
+        UnknownMeterError("unknown meter"),
+        NotReadyError("no snapshot"),
+        UnavailableRedisError(),
+    ],
+)
+async def test_meter_falls_back_on_outpost_error(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    outpost = AsyncMock(spec=Outpost)
+    monkeypatch.setattr(Outpost, "create", MagicMock(return_value=outpost))
+    outpost.__aenter__.return_value = outpost
+    outpost.meter.side_effect = error
+    send = AsyncMock(return_value=httpx2.Response(200, json={"items": []}))
+    async with PolarAsync("token", outpost={"redis": "redis://localhost"}) as polar:
+        monkeypatch.setattr(polar._client, "send_request", send)
+        assert await polar.meter(meter_id="meter", customer_id="customer") is None
+    send.assert_awaited_once()
 
 
 @pytest.mark.anyio

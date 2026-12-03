@@ -25,6 +25,7 @@ from polar.logging import get_logger
 from polar.metering.errors import (
     DropReason,
     MeteringTimeoutError,
+    UnknownMeterError,
     validate_timeout,
 )
 from polar.metering.events import EventInput, ingest_events
@@ -432,9 +433,15 @@ class PolarAsyncBase:
 
     async def _meter(self, **filters: typing.Any) -> CustomerMeter | None:
         if self.outpost is not None:
-            local = await self.outpost.meter(**filters)
-            if local is not None:
-                return local
+            from polar.outpost.errors import PolarOutpostError
+
+            try:
+                local = await self.outpost.meter(**filters)
+            except (UnknownMeterError, PolarOutpostError):
+                pass
+            else:
+                if local is not None:
+                    return local
         request = self._client.build_request(
             method="GET",
             url="/v1/customer-meters/",

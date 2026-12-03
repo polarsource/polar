@@ -122,9 +122,13 @@ export class PolarEventClient {
   async meter(input: QueryParams): Promise<CustomerMeter | null> {
     this.begin();
     try {
-      const outpost = await this.startOutpostForRead();
-      const local = await outpost?.meter(input);
-      if (local) return local;
+      try {
+        const outpost = await this.startOutpostForRead();
+        const local = await outpost?.meter(input);
+        if (local) return local;
+      } catch (error) {
+        if (!isUnavailable(error)) throw error;
+      }
       const request = this.client.buildRequest(
         "GET",
         "/v1/customer-meters/",

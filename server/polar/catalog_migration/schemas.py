@@ -1,0 +1,75 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import UUID4, Field
+
+from polar.kit.schemas import IDSchema, Schema, TimestampedSchema
+from polar.organization.schemas import OrganizationID
+
+
+class CatalogMigrationCreate(Schema):
+    organization_id: OrganizationID | None = Field(
+        default=None,
+        description=(
+            "The organization to migrate. Required unless you use an "
+            "organization token."
+        ),
+    )
+    customer_ids: list[UUID4] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=1000,
+        description="Only migrate these customers. Defaults to all of them.",
+    )
+    dry_run: bool = Field(
+        default=False,
+        description=(
+            "Only count what would move, without changing anything or starting "
+            "a migration."
+        ),
+    )
+
+
+class CatalogMigrationPreview(Schema):
+    """What a migration would move if it started now."""
+
+    dry_run: Literal[True] = True
+    subscriptions_count: int = Field(
+        description=(
+            "Subscriptions that would switch to the live product version at "
+            "their next renewal."
+        )
+    )
+    customers_count: int = Field(
+        description=(
+            "Upper bound on the customers whose credits would move right away: "
+            "customers with a meter version that has a live version. When it "
+            "runs, meters without unused credits, or still used by one of their "
+            "subscriptions, are skipped."
+        )
+    )
+
+
+class CatalogMigration(IDSchema, TimestampedSchema):
+    """Moves customers on archived catalog versions to the live catalog."""
+
+    organization_id: OrganizationID
+    catalog_id: UUID4 = Field(description="The live catalog customers move to.")
+    customer_ids: list[UUID4] | None = Field(
+        description="The customers it migrates. Null for all of them."
+    )
+    status: Literal["running", "completed"] = Field(
+        description="`completed` once every subscription and customer was handled."
+    )
+    subscriptions_count: int = Field(
+        description=(
+            "Subscriptions scheduled to switch to the live product version at "
+            "their next renewal so far."
+        )
+    )
+    customers_count: int = Field(
+        description="Customers without a subscription whose credits moved so far."
+    )
+    completed_at: datetime | None = Field(
+        description="When the migration finished. Null while running."
+    )

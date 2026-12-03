@@ -241,6 +241,28 @@ class CustomerMeterRepository(
     ) -> Sequence[UUID]:
         """Ids of the customers with a meter on an archived version whose
         `external_id` has a live version, in id order."""
+        statement = self._get_retired_meter_customers_statement(
+            organization_id, customer_ids=customer_ids
+        ).order_by(CustomerMeter.customer_id)
+        if after_id is not None:
+            statement = statement.where(CustomerMeter.customer_id > after_id)
+        result = await self.session.execute(statement.limit(limit))
+        return result.scalars().all()
+
+    async def count_retired_meter_customers(
+        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None = None
+    ) -> int:
+        statement = self._get_retired_meter_customers_statement(
+            organization_id, customer_ids=customer_ids
+        )
+        count = await self.session.scalar(
+            select(func.count()).select_from(statement.subquery())
+        )
+        return count or 0
+
+    def _get_retired_meter_customers_statement(
+        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None
+    ) -> Select[UUID]:
         statement = (
             select(CustomerMeter.customer_id)
             .join(Customer, Customer.id == CustomerMeter.customer_id)
@@ -252,14 +274,10 @@ class CustomerMeterRepository(
                 self._retired_meter_clause(),
             )
             .distinct()
-            .order_by(CustomerMeter.customer_id)
         )
         if customer_ids is not None:
             statement = statement.where(CustomerMeter.customer_id.in_(customer_ids))
-        if after_id is not None:
-            statement = statement.where(CustomerMeter.customer_id > after_id)
-        result = await self.session.execute(statement.limit(limit))
-        return result.scalars().all()
+        return statement
 
     async def get_retired_meters_with_live_versions(
         self, customer_id: UUID

@@ -38464,6 +38464,17 @@ export interface components {
         [key: string]: string
       }
     }
+    /** ProviderCopyUnavailableInSandbox */
+    ProviderCopyUnavailableInSandbox: {
+      /**
+       * Error
+       * @example ProviderCopyUnavailableInSandbox
+       * @constant
+       */
+      error: 'ProviderCopyUnavailableInSandbox'
+      /** Detail */
+      detail: string
+    }
     /** RecordNotSubscription */
     RecordNotSubscription: {
       /**
@@ -66811,7 +66822,7 @@ export interface operations {
           'application/json': components['schemas']['MerchantMigrationNotFound']
         }
       }
-      /** @description The catalog isn't imported yet, benefits failed to set up, the transfer already started, card transfers aren't configured, or another operation is still running. */
+      /** @description The catalog isn't imported yet, benefits failed to set up, the transfer already started, card transfers aren't configured or unavailable in sandbox, or another operation is still running. */
       409: {
         headers: {
           [name: string]: unknown
@@ -66822,6 +66833,7 @@ export interface operations {
             | components['schemas']['BenefitsNotReady']
             | components['schemas']['PanTransferAlreadyStarted']
             | components['schemas']['PanTransferUnavailable']
+            | components['schemas']['ProviderCopyUnavailableInSandbox']
             | components['schemas']['MigrationOperationInProgress']
         }
       }

@@ -3,6 +3,7 @@ from uuid import UUID
 
 import pytest
 from dateutil.relativedelta import relativedelta
+from pytest_mock import MockerFixture
 
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.grant.service import benefit_grant as benefit_grant_service
@@ -13,7 +14,7 @@ from polar.benefit.strategies.license_keys.schemas import (
     BenefitLicenseKeyExpirationProperties,
     BenefitLicenseKeysCreateProperties,
 )
-from polar.benefit.tasks import benefit_grant, benefit_revoke
+from polar.benefit.tasks import benefit_grant, benefit_revoke, benefit_update
 from polar.kit.utils import utc_now
 from polar.license_key.repository import LicenseKeyRepository
 from polar.models import BenefitGrant, Customer, LicenseKey, Organization, Product
@@ -247,3 +248,69 @@ class TestRevokeRegrant:
         assert len(regranted) == 1
         assert regranted[0].id == original_id
         assert regranted[0].status == LicenseKeyStatus.granted
+
+
+@pytest.mark.anyio
+class TestVersionMove:
+    async def test_keeps_key_on_new_benefit_version(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+        product: Product,
+        product_second: Product,
+    ) -> None:
+        previous = await create_benefit(
+            save_fixture,
+            type=BenefitType.license_keys,
+            organization=organization,
+            external_id="license",
+            is_current=False,
+            properties=BenefitLicenseKeysCreateProperties(limit_usage=10).model_dump(),
+        )
+        current = await create_benefit(
+            save_fixture,
+            type=BenefitType.license_keys,
+            organization=organization,
+            external_id="license",
+            properties=BenefitLicenseKeysCreateProperties(limit_usage=20).model_dump(),
+        )
+        await set_product_benefits(save_fixture, product=product, benefits=[previous])
+        await set_product_benefits(
+            save_fixture, product=product_second, benefits=[current]
+        )
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        grant = await benefit_grant_service.grant_benefit(
+            session, redis, customer, previous, subscription=subscription
+        )
+        original = await _get_license_key(session, grant)
+        original.usage = 7
+        await save_fixture(original)
+        original_key = original.key
+        enqueue_job = mocker.patch("polar.benefit.grant.service.enqueue_job")
+
+        await benefit_grant_service.enqueue_benefits_grants(
+            session, "grant", customer, product_second, subscription=subscription
+        )
+        enqueue_job.assert_called_once_with("benefit.update", benefit_grant_id=grant.id)
+        await session.flush()
+        session.expunge_all()
+        await benefit_update(grant.id)
+
+        [license_key] = await TestLicenseKey.get_customer_licenses(session, customer)
+        moved = await BenefitGrantRepository.from_session(session).get_by_id(grant.id)
+        assert moved is not None
+        assert (moved.benefit_id, moved.is_granted) == (current.id, True)
+        assert (
+            license_key.id,
+            license_key.key,
+            license_key.benefit_id,
+            license_key.status,
+            license_key.usage,
+            license_key.limit_usage,
+        ) == (original.id, original_key, current.id, LicenseKeyStatus.granted, 7, 20)

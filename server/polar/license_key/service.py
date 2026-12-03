@@ -139,14 +139,12 @@ class LicenseKeyService:
         id: UUID,
         organization_id: UUID,
         customer_id: UUID,
-        benefit_id: UUID,
     ) -> LicenseKey:
         repository = LicenseKeyRepository.from_session(session)
-        lk = await repository.get_by_id_organization_customer_and_benefit(
+        lk = await repository.get_by_id_organization_and_customer(
             id,
             organization_id,
             customer_id,
-            benefit_id,
             options=repository.get_eager_options(),
         )
         if lk is None:
@@ -577,7 +575,6 @@ class LicenseKeyService:
             id=license_key_id,
             organization_id=create_schema.organization_id,
             customer_id=create_schema.customer_id,
-            benefit_id=create_schema.benefit_id,
         )
 
         if regrant and key.status == LicenseKeyStatus.revoked:
@@ -592,6 +589,7 @@ class LicenseKeyService:
             )
 
         update_attrs = [
+            "benefit_id",
             "expires_at",
             "limit_activations",
             "limit_usage",
@@ -647,7 +645,6 @@ class LicenseKeyService:
             id=license_key_id,
             organization_id=benefit.organization_id,
             customer_id=customer.id,
-            benefit_id=benefit.id,
         )
         key.mark_revoked()
         session.add(key)

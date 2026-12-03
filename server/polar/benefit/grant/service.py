@@ -44,7 +44,7 @@ from polar.subscription.repository import SubscriptionRepository
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import can_retry, enqueue_job
 
-from ..registry import get_benefit_strategy
+from ..registry import get_benefit_strategy, grant_follows_versions
 from ..strategies import (
     BenefitActionRequiredError,
     BenefitGrantProperties,
@@ -607,11 +607,38 @@ class BenefitGrantService:
             else []
         )
 
+        existing_benefit_ids = {g.benefit_id for g in existing_grants}
+        new_versions: dict[tuple[str | None, BenefitType], Benefit] = {
+            (b.external_id, b.type): b
+            for b in product.benefits
+            if b.id in grant_benefit_ids
+            and b.id not in existing_benefit_ids
+            and b.external_id is not None
+            and grant_follows_versions(b.type)
+        }
         # Include outdated grants (from subscription upgrades/downgrades)
         outdated_grants = await repository.list_outdated_grants(
-            product, member_id=member_id, **scope
+            product,
+            member_id=member_id,
+            options=(joinedload(BenefitGrant.benefit),) if new_versions else (),
+            **scope,
         )
-        revoke_benefit_ids.extend(g.benefit_id for g in outdated_grants)
+        for grant in outdated_grants:
+            new_version = (
+                new_versions.pop((grant.benefit.external_id, grant.benefit.type), None)
+                if new_versions
+                and grant.is_granted_and_unsuppressed
+                and not grant.benefit.is_current
+                else None
+            )
+            if new_version is None:
+                revoke_benefit_ids.append(grant.benefit_id)
+                continue
+            await repository.update(
+                grant, update_dict={"benefit": new_version}, flush=True
+            )
+            grant_benefit_ids.remove(new_version.id)
+            enqueue_job("benefit.update", benefit_grant_id=grant.id)
 
         if not revoke_benefit_ids and not grant_benefit_ids:
             return

@@ -84,8 +84,10 @@ import { S3Strategy } from "@polar-sh/ingestion/strategies/S3";
 import { after } from "next/server";
 import { polar } from "./polar";
 
+const s3Client = new S3Client({ region: process.env.AWS_REGION });
+
 const s3Ingestion = Ingestion(polar)
-  .strategy(new S3Strategy(new S3Client({ region: process.env.AWS_REGION })))
+  .strategy(new S3Strategy(s3Client))
   .ingest("s3_upload");
 
 export async function POST(request: Request) {

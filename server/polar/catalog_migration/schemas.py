@@ -19,6 +19,16 @@ class CatalogMigrationListParams(QuerySchema):
     )
 
 
+class CatalogMigrationPreviewParams(QuerySchema):
+    organization_id: OrganizationID | None = Field(
+        None,
+        description=(
+            "The organization to preview. Required unless you use an "
+            "organization token."
+        ),
+    )
+
+
 class CatalogMigrationCreate(Schema):
     organization_id: OrganizationID | None = Field(
         default=None,

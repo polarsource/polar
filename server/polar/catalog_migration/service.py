@@ -26,7 +26,11 @@ from polar.subscription.service import subscription as subscription_service
 from polar.worker import JobQueueManager, enqueue_job
 
 from .repository import CatalogMigrationRepository
-from .schemas import CatalogMigrationCreate, CatalogMigrationPreview
+from .schemas import (
+    CatalogMigrationCreate,
+    CatalogMigrationPreview,
+    CatalogMigrationPreviewParams,
+)
 
 log: Logger = structlog.get_logger()
 
@@ -70,9 +74,24 @@ class CatalogMigrationService:
             session, organization, customer_ids=migration_create.customer_ids
         )
 
+    async def get_preview(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User | Organization | Agent],
+        params: CatalogMigrationPreviewParams,
+    ) -> CatalogMigrationPreview:
+        organization = await get_payload_organization(session, auth_subject, params)
+        if organization.id not in await get_accessible_org_ids(
+            session, auth_subject, permission=OrganizationPermission.sales_read
+        ):
+            raise NotPermitted("You can't read this organization's subscriptions.")
+        if not organization.is_config_as_code_enabled:
+            raise NotPermitted("Config as code isn't enabled for this organization.")
+        return await self.preview(session, organization)
+
     async def preview(
         self,
-        session: AsyncSession,
+        session: AsyncReadSession,
         organization: Organization,
         *,
         customer_ids: Sequence[uuid.UUID] | None = None,

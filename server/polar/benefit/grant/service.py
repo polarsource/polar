@@ -627,6 +627,7 @@ class BenefitGrantService:
             new_version = (
                 new_versions.pop((grant.benefit.external_id, grant.benefit.type), None)
                 if new_versions
+                and grant.member_id == member_id
                 and grant.is_granted_and_unsuppressed
                 and not grant.benefit.is_current
                 else None

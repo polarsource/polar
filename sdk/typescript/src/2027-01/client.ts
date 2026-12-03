@@ -1,3 +1,7 @@
+import type { Actor, ActorInput } from "../metering/actor";
+import type { TrackedEventInput } from "../metering/event";
+import type { HasRefs, RefsOf } from "../refs";
+
 import { ClientBase, ClientOptions, resolveBaseUrl } from "../base";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
 import { createBenefitGrantsService } from "./services/benefit_grants";
@@ -35,13 +39,18 @@ const SERVERS: Record<Environment, string> = {
   sandbox: "https://sandbox-api.polar.sh",
 };
 
-export interface PolarOptions
+export interface PolarOptions<Config extends HasRefs | undefined = undefined>
   extends Omit<ClientOptions, "baseUrl" | "version">, PolarEventOptions {
   environment?: Environment;
   baseUrl?: string;
+  /**
+   * Your `defineConfig` from `@polar-sh/config`. Requests then accept only its
+   * keys where they take an external ID, and its custom fields' answers.
+   */
+  config?: Config;
 }
 
-export function createPolarCore(options: PolarOptions) {
+export function createPolarCore(options: PolarOptions<HasRefs | undefined>) {
   return new ClientBase({
     ...options,
     baseUrl: resolveBaseUrl(SERVERS, options.environment ?? "production", options.baseUrl),
@@ -51,22 +60,24 @@ export function createPolarCore(options: PolarOptions) {
 
 export type PolarCore = ReturnType<typeof createPolarCore>;
 
-export function createPolar(options: PolarOptions) {
+export function createPolar<Config extends HasRefs | undefined = undefined>(
+  options: PolarOptions<Config>,
+) {
   const client = createPolarCore(options);
   const events = new PolarEventClient(client, options);
 
   const services = {
     events: createEventsService(client),
-    customerPortal: createCustomerPortalService(client),
+    customerPortal: createCustomerPortalService<RefsOf<Config>>(client),
     customers: createCustomersService(client),
-    checkouts: createCheckoutsService(client),
-    subscriptions: createSubscriptionsService(client),
+    checkouts: createCheckoutsService<RefsOf<Config>>(client),
+    subscriptions: createSubscriptionsService<RefsOf<Config>>(client),
     products: createProductsService(client),
-    licenseKeys: createLicenseKeysService(client),
-    orders: createOrdersService(client),
+    licenseKeys: createLicenseKeysService<RefsOf<Config>>(client),
+    orders: createOrdersService<RefsOf<Config>>(client),
     organizations: createOrganizationsService(client),
-    customerMeters: createCustomerMetersService(client),
-    metrics: createMetricsService(client),
+    customerMeters: createCustomerMetersService<RefsOf<Config>>(client),
+    metrics: createMetricsService<RefsOf<Config>>(client),
     discounts: createDiscountsService(client),
     oauth2: createOauth2Service(client),
     meters: createMetersService(client),
@@ -75,7 +86,7 @@ export function createPolar(options: PolarOptions) {
     disputes: createDisputesService(client),
     refunds: createRefundsService(client),
     webhooks: createWebhooksService(client),
-    benefitGrants: createBenefitGrantsService(client),
+    benefitGrants: createBenefitGrantsService<RefsOf<Config>>(client),
     checkoutLinks: createCheckoutLinksService(client),
     customerSessions: createCustomerSessionsService(client),
     files: createFilesService(client),
@@ -85,14 +96,22 @@ export function createPolar(options: PolarOptions) {
     eventTypes: createEventTypesService(client),
   };
 
+  // The config only narrows which events are accepted.
+  const actor: (input: ActorInput) => Actor<RefsOf<Config>> = events.actor.bind(events);
+  const track: (event: TrackedEventInput<RefsOf<Config>>) => Promise<void> =
+    events.track.bind(events);
+
   return {
     ...services,
-    actor: events.actor.bind(events),
-    track: events.track.bind(events),
+    actor,
+    track,
     meter: events.meter.bind(events),
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };
 }
 
-export type Polar = ReturnType<typeof createPolar>;
+/** A client, typed by its config like `Polar<typeof config>`. */
+export type Polar<Config extends HasRefs | undefined = undefined> = ReturnType<
+  typeof createPolar<Config>
+>;

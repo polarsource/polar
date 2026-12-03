@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { RefKey, Refs } from "../../refs";
 import type {
   MetricsLimits,
   MetricsResponse,
@@ -9,7 +10,7 @@ import type {
 
 import { HTTPValidationError } from "../errors";
 
-export const getMetrics = (client: ClientBase) => {
+export const getMetrics = <R extends Refs = undefined>(client: ClientBase) => {
   /**
    * Get metrics about your orders and subscriptions.
    *
@@ -33,7 +34,7 @@ export const getMetrics = (client: ClientBase) => {
       interval: TimeInterval;
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?: RefKey<R, "products"> | RefKey<R, "products">[] | null;
       billing_type?: ProductBillingType | ProductBillingType[] | null;
       customer_id?: string | string[] | null;
       metrics?: string[] | null;
@@ -87,11 +88,11 @@ export const limitsMetrics = (client: ClientBase) => {
   };
 };
 
-export function createMetricsService(client: ClientBase) {
+export function createMetricsService<R extends Refs = undefined>(client: ClientBase) {
   return {
-    get: getMetrics(client),
+    get: getMetrics<R>(client),
     limits: limitsMetrics(client),
   };
 }
 
-export type Metrics = ReturnType<typeof createMetricsService>;
+export type Metrics<R extends Refs = undefined> = ReturnType<typeof createMetricsService<R>>;

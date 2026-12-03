@@ -1,6 +1,7 @@
 import { PolarClientError, PolarNetworkError, PolarServerError, type ClientBase } from "../base";
 import { IngestRejectedError, IngestRetryableError, retryAfterMs } from "./errors";
 import type { Ingest } from "./queue/index";
+import type { ConfigRefs, Refs } from "../refs";
 
 export interface CostMetadataInput {
   amount: number | string;
@@ -44,6 +45,32 @@ export interface EventExternalCustomerInput extends ContextualEventInput {
 }
 
 export type EventInput = EventCustomerInput | EventExternalCustomerInput;
+
+type MetadataArgument<Metadata> = Record<never, never> extends Metadata
+  ? { metadata?: Metadata }
+  : { metadata: Metadata };
+
+type DeclaredEvent<Events extends ConfigRefs["events"]> = {
+  [Name in keyof Events & string]: { name: Name } & MetadataArgument<Events[Name]["metadata"]>;
+}[keyof Events & string];
+
+/**
+ * An event an actor tracks. With a config that declares events, only those names
+ * are accepted, with the metadata each event's schema takes.
+ */
+export type TrackedEvent<R extends Refs = undefined> = ContextualEventInput &
+  (R extends ConfigRefs
+    ? [keyof R["events"]] extends [never]
+      ? unknown
+      : DeclaredEvent<R["events"]>
+    : unknown);
+
+type CustomerIdentity =
+  | Omit<EventCustomerInput, keyof ContextualEventInput>
+  | Omit<EventExternalCustomerInput, keyof ContextualEventInput>;
+
+/** An event tracked for a customer, typed by the config like `TrackedEvent`. */
+export type TrackedEventInput<R extends Refs = undefined> = TrackedEvent<R> & CustomerIdentity;
 
 // The indexes of the events Polar's validation refuses, when each of its errors names one.
 const refusedIndexes = (error: PolarClientError, batchSize: number): Set<number> | undefined => {

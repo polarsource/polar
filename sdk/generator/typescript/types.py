@@ -12,18 +12,28 @@ from generator.ir import (
     UnionRef,
     UnionType,
 )
+from typescript.refs import REFS_PARAMETER, RawType
 
 
 def convert_type_to_typescript(
     type_ref: TypeRef,
     ref_suffix: str = "",
     in_union: bool = False,
+    generic: frozenset[str] = frozenset(),
 ) -> str:
-    """Convert IR TypeRef to TypeScript type annotation."""
+    """Convert IR TypeRef to TypeScript type annotation.
+
+    Models and unions named in `generic` take the config's refs as a type argument.
+    """
+
+    if isinstance(type_ref, RawType):
+        return type_ref.expression
 
     # Handle nullability - wrap in parentheses if in a union
     if isinstance(type_ref, NullableType):
-        inner = convert_type_to_typescript(type_ref.inner, ref_suffix, in_union=True)
+        inner = convert_type_to_typescript(
+            type_ref.inner, ref_suffix, in_union=True, generic=generic
+        )
         if in_union:
             return f"({inner} | null)"
         return f"{inner} | null"
@@ -55,20 +65,17 @@ def convert_type_to_typescript(
     if isinstance(type_ref, EnumRef):
         return f"{type_ref.name}{ref_suffix}"
 
-    # ModelRef -> ModelName
-    if isinstance(type_ref, ModelRef):
-        return f"{type_ref.name}{ref_suffix}"
-
-    # UnionRef -> reference to named union type
-    if isinstance(type_ref, UnionRef):
-        return f"{type_ref.name}{ref_suffix}"
+    # ModelRef / UnionRef -> ModelName, with the refs argument when generic
+    if isinstance(type_ref, (ModelRef, UnionRef)):
+        arguments = f"<{REFS_PARAMETER}>" if type_ref.name in generic else ""
+        return f"{type_ref.name}{ref_suffix}{arguments}"
 
     # UnionType -> inline union (| syntax)
     if isinstance(type_ref, UnionType):
         if len(type_ref.variants) == 0:
             return "unknown"
         variant_strs = dict.fromkeys(
-            convert_type_to_typescript(v, ref_suffix, in_union=True)
+            convert_type_to_typescript(v, ref_suffix, in_union=True, generic=generic)
             for v in type_ref.variants
         )
         # Join with |, wrapping nullable types in parens if needed
@@ -79,17 +86,21 @@ def convert_type_to_typescript(
 
     # ArrayType -> Type[]
     if isinstance(type_ref, ArrayType):
-        items = convert_type_to_typescript(type_ref.items, ref_suffix, in_union=True)
+        items = convert_type_to_typescript(
+            type_ref.items, ref_suffix, in_union=True, generic=generic
+        )
         return f"{items}[]"
 
     # MapType -> Record<KeyType, ValueType>
     if isinstance(type_ref, MapType):
         value_type = convert_type_to_typescript(
-            type_ref.value_type, ref_suffix, in_union=True
+            type_ref.value_type, ref_suffix, in_union=True, generic=generic
         )
+        if isinstance(type_ref.key_type, RawType):
+            return f"{{ [Key in {type_ref.key_type.expression}]?: {value_type} }}"
         if type_ref.key_type is not None:
             key_type = convert_type_to_typescript(
-                type_ref.key_type, ref_suffix, in_union=True
+                type_ref.key_type, ref_suffix, in_union=True, generic=generic
             )
             return f"Record<{key_type}, {value_type}>"
         return f"Record<string, {value_type}>"

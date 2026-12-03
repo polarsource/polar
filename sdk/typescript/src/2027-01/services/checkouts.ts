@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { RefKey, Refs } from "../../refs";
 import type {
   Checkout,
   CheckoutConfirm,
@@ -24,7 +25,7 @@ import {
   ResourceNotFound,
 } from "../errors";
 
-export const listCheckouts = (client: ClientBase) => {
+export const listCheckouts = <R extends Refs = undefined>(client: ClientBase) => {
   /**
    * List checkout sessions.
    *
@@ -42,7 +43,7 @@ export const listCheckouts = (client: ClientBase) => {
     query?: {
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?: RefKey<R, "products"> | RefKey<R, "products">[] | null;
       customer_id?: string | string[] | null;
       external_customer_id?: string | string[] | null;
       status?: CheckoutStatus | CheckoutStatus[] | null;
@@ -96,12 +97,12 @@ export const listCheckouts = (client: ClientBase) => {
  * @throws {PolarServerError} When the server returns a 5xx error
  * @throws {HTTPValidationError} Validation Error
  */
-export const iterListCheckouts = (client: ClientBase) => {
+export const iterListCheckouts = <R extends Refs = undefined>(client: ClientBase) => {
   return async function* (
     query?: {
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?: RefKey<R, "products"> | RefKey<R, "products">[] | null;
       customer_id?: string | string[] | null;
       external_customer_id?: string | string[] | null;
       status?: CheckoutStatus | CheckoutStatus[] | null;
@@ -120,7 +121,7 @@ export const iterListCheckouts = (client: ClientBase) => {
     limit = query?.limit;
 
     while (true) {
-      const response = await listCheckouts(client)({ ...query, page, limit }, requestOptions);
+      const response = await listCheckouts<R>(client)({ ...query, page, limit }, requestOptions);
       for (const item of response.items) {
         yield item;
       }
@@ -131,7 +132,7 @@ export const iterListCheckouts = (client: ClientBase) => {
     }
   };
 };
-export const createCheckouts = (client: ClientBase) => {
+export const createCheckouts = <R extends Refs = undefined>(client: ClientBase) => {
   /**
    * Create a checkout session.
    *
@@ -145,7 +146,7 @@ export const createCheckouts = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {HTTPValidationError} Validation Error
    */
-  return async (body: CheckoutCreate, requestOptions?: RequestOptions): Promise<Checkout> => {
+  return async (body: CheckoutCreate<R>, requestOptions?: RequestOptions): Promise<Checkout> => {
     const pathParams = {};
     const queryParams = {};
     const request = client.buildRequest("POST", "/v1/checkouts/", pathParams, queryParams, body);
@@ -189,7 +190,7 @@ export const getCheckouts = (client: ClientBase) => {
     });
   };
 };
-export const updateCheckouts = (client: ClientBase) => {
+export const updateCheckouts = <R extends Refs = undefined>(client: ClientBase) => {
   /**
    * Update a checkout session.
    *
@@ -208,7 +209,7 @@ export const updateCheckouts = (client: ClientBase) => {
    */
   return async (
     id: string,
-    body: CheckoutUpdate,
+    body: CheckoutUpdate<R>,
     requestOptions?: RequestOptions,
   ): Promise<Checkout> => {
     const pathParams = {
@@ -269,7 +270,7 @@ export const clientGetCheckouts = (client: ClientBase) => {
     });
   };
 };
-export const clientUpdateCheckouts = (client: ClientBase) => {
+export const clientUpdateCheckouts = <R extends Refs = undefined>(client: ClientBase) => {
   /**
    * Update a checkout session by client secret.
    *
@@ -288,7 +289,7 @@ export const clientUpdateCheckouts = (client: ClientBase) => {
    */
   return async (
     client_secret: string,
-    body: CheckoutUpdatePublic,
+    body: CheckoutUpdatePublic<R>,
     requestOptions?: RequestOptions,
   ): Promise<CheckoutPublic> => {
     const pathParams = {
@@ -312,7 +313,7 @@ export const clientUpdateCheckouts = (client: ClientBase) => {
     });
   };
 };
-export const clientConfirmCheckouts = (client: ClientBase) => {
+export const clientConfirmCheckouts = <R extends Refs = undefined>(client: ClientBase) => {
   /**
    * Confirm a checkout session by client secret.
    *
@@ -334,7 +335,7 @@ export const clientConfirmCheckouts = (client: ClientBase) => {
    */
   return async (
     client_secret: string,
-    body: CheckoutConfirm,
+    body: CheckoutConfirm<R>,
     requestOptions?: RequestOptions,
   ): Promise<CheckoutPublicConfirmed> => {
     const pathParams = {
@@ -360,17 +361,17 @@ export const clientConfirmCheckouts = (client: ClientBase) => {
   };
 };
 
-export function createCheckoutsService(client: ClientBase) {
+export function createCheckoutsService<R extends Refs = undefined>(client: ClientBase) {
   return {
-    list: listCheckouts(client),
-    create: createCheckouts(client),
+    list: listCheckouts<R>(client),
+    create: createCheckouts<R>(client),
     get: getCheckouts(client),
-    update: updateCheckouts(client),
+    update: updateCheckouts<R>(client),
     clientGet: clientGetCheckouts(client),
-    clientUpdate: clientUpdateCheckouts(client),
-    clientConfirm: clientConfirmCheckouts(client),
-    iterList: iterListCheckouts(client),
+    clientUpdate: clientUpdateCheckouts<R>(client),
+    clientConfirm: clientConfirmCheckouts<R>(client),
+    iterList: iterListCheckouts<R>(client),
   };
 }
 
-export type Checkouts = ReturnType<typeof createCheckoutsService>;
+export type Checkouts<R extends Refs = undefined> = ReturnType<typeof createCheckoutsService<R>>;

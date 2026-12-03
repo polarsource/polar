@@ -1,4 +1,5 @@
 import pathlib
+import typing
 
 from generator.casing import to_camel_case, to_pascal_case, to_snake_case
 from generator.emitter import EmitterBase, Prerelease
@@ -6,7 +7,9 @@ from generator.ir import (
     APIIR,
     APIVersion,
     ErrorResponse,
+    Field,
     ModelRef,
+    Parameter,
     Service,
     UnionRef,
 )
@@ -16,6 +19,12 @@ from typescript.naming import (
     operation_name,
     paginator_name,
     service_name,
+)
+from typescript.refs import (
+    RefScope,
+    compute_scope,
+    field_override,
+    parameter_override,
 )
 from typescript.types import (
     collect_enum_names,
@@ -121,6 +130,12 @@ class TypeScriptEmitter(EmitterBase):
             src_dir / "index.ts",
             self.get_context(),
         )
+        for refs_file in ("refs.ts", "refs.test.ts"):
+            self.render_file(
+                f"src/{refs_file}",
+                src_dir / refs_file,
+                self.get_context(),
+            )
         self.render_file(
             "src/version.ts",
             src_dir / "version.ts",
@@ -187,6 +202,9 @@ class TypeScriptEmitter(EmitterBase):
             for service in api.services:
                 self._emit_service(service, api, version_dir / "services")
 
+    def get_version_context(self, api: APIVersion) -> dict[str, typing.Any]:
+        return {**super().get_version_context(api), "scope": compute_scope(api)}
+
     def get_version_string(self, api: APIVersion) -> str:
         """Return the version string for a given API version."""
         return api.version
@@ -200,9 +218,9 @@ class TypeScriptEmitter(EmitterBase):
     def setup_environment(self) -> None:
         """Add TypeScript-specific filters to the Jinja2 environment."""
         super().setup_environment()
-        self.env.filters["ts_type"] = lambda type_ref, ref_suffix="": (
-            convert_type_to_typescript(type_ref, ref_suffix)
-        )
+        self.env.filters["ts_type"] = _ts_type
+        self.env.filters["ts_field_type"] = _ts_field_type
+        self.env.filters["ts_param_type"] = _ts_param_type
         self.env.filters["ts_additional_properties_type"] = (
             convert_additional_properties_to_typescript
         )
@@ -392,3 +410,21 @@ class TypeScriptEmitter(EmitterBase):
             "errors": sorted(imports["errors"]),
             "services": sorted(imports["services"]),
         }
+
+
+def _ts_type(
+    type_ref: typing.Any, scope: RefScope | None = None, ref_suffix: str = ""
+) -> str:
+    return convert_type_to_typescript(
+        type_ref, ref_suffix, generic=scope.generic if scope else frozenset()
+    )
+
+
+def _ts_field_type(field: Field, model_name: str, scope: RefScope) -> str:
+    if not scope.is_generic(model_name):
+        return _ts_type(field.type)
+    return _ts_type(field_override(model_name, field) or field.type, scope)
+
+
+def _ts_param_type(param: Parameter, scope: RefScope) -> str:
+    return _ts_type(parameter_override(param) or param.type, scope)

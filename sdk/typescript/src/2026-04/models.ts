@@ -1,3 +1,5 @@
+import type { CustomFieldData, RefKey, Refs } from "../refs";
+
 /**
  * AggregationFunction
  */
@@ -946,7 +948,7 @@ export type PaymentTrigger =
   | "retry_admin"
   | "retry_payment_alert";
 /**
- * The permission level to grant. Read more about roles and their permissions on [GitHub documentation](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization#permissions-for-each-role).
+ * Permission
  */
 export type Permission = "pull" | "triage" | "push" | "maintain" | "admin";
 /**
@@ -6747,11 +6749,11 @@ export interface CheckoutBillingAddressFields {
 /**
  * Confirm a checkout session using a Stripe confirmation token.
  */
-export interface CheckoutConfirmStripe {
+export interface CheckoutConfirmStripe<R extends Refs = undefined> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the product to checkout. Must be present in the checkout's product list.
    */
@@ -6825,7 +6827,7 @@ Customers will be able to switch between those products.
 Metadata set on the checkout will be copied
 to the resulting order and/or subscription.
  */
-export interface CheckoutCreate {
+export interface CheckoutCreate<R extends Refs = undefined> {
   /**
    * The interval unit for the trial period.
    */
@@ -6851,7 +6853,7 @@ You can store up to **50 key-value pairs**.
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the discount to apply to the checkout.
    */
@@ -8309,11 +8311,11 @@ export interface CheckoutPublicConfirmed {
 /**
  * Update an existing checkout session using an access token.
  */
-export interface CheckoutUpdate {
+export interface CheckoutUpdate<R extends Refs = undefined> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the product to checkout. Must be present in the checkout's product list.
    */
@@ -8439,11 +8441,11 @@ You can store up to **50 key-value pairs**.
 /**
  * Update an existing checkout session using the client secret.
  */
-export interface CheckoutUpdatePublic {
+export interface CheckoutUpdatePublic<R extends Refs = undefined> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the product to checkout. Must be present in the checkout's product list.
    */
@@ -17410,11 +17412,11 @@ export interface Order {
 /**
  * Schema to create a draft order for an off-session charge.
  */
-export interface OrderCreate {
+export interface OrderCreate<R extends Refs = undefined> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * Key-value object allowing you to store additional information.
 

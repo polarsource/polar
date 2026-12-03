@@ -9,6 +9,7 @@
   "dependencies": {
     "@polar-sh/config": "workspace:*",
     "@polar-sh/polar": "workspace:*",
+    "@polar-sh/sdk": "link:../../../sdk/typescript",
     "next": "^16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -1,4 +1,5 @@
-import { errors, RuntimeSDK } from '@polar-sh/polar'
+import { RuntimeSDK } from '@polar-sh/polar'
+import { createPolar, errors } from '@polar-sh/sdk/2027-01'
 import { log } from './log'
 import config from './polar.config'
 
@@ -14,10 +15,18 @@ export const polar = RuntimeSDK(config, {
   // baseUrl: 'http://127.0.0.1:8000',
 })
 
+// Requests accept only this config's keys where they take an external ID
+const sdk = createPolar({
+  accessToken,
+  environment: 'sandbox',
+  // baseUrl: 'http://127.0.0.1:8000',
+  config,
+})
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const findProducts = async (recurring: boolean) => {
-  const { items } = await polar.sdk.products.list({
+  const { items } = await sdk.products.list({
     is_recurring: recurring,
     limit: 100,
   })
@@ -87,7 +96,7 @@ const findActiveSubscription = async (
   externalCustomerId: string,
   externalProductId?: 'free' | 'pro',
 ) => {
-  const { items } = await polar.sdk.subscriptions.list({
+  const { items } = await sdk.subscriptions.list({
     external_customer_id: externalCustomerId,
     external_product_id: externalProductId,
     status: ['active', 'trialing'],
@@ -99,7 +108,7 @@ const findActiveSubscription = async (
 export const createProCheckout = async (externalId: string, origin: string) => {
   const subscription = await findActiveSubscription(externalId)
 
-  const checkout = await polar.sdk.checkouts.create({
+  const checkout = await sdk.checkouts.create({
     external_products: ['pro'],
     external_customer_id: externalId,
     // Upgrades the free subscription instead of creating a second one
@@ -122,20 +131,18 @@ export const isPro = async (externalId: string) => {
 
 export const ensureFreePlan = async (email: string, externalId: string) => {
   try {
-    await polar.sdk.customers.getExternal(externalId)
+    await sdk.customers.getExternal(externalId)
   } catch (error) {
     if (!(error instanceof errors.ResourceNotFound)) throw error
     log('Creating customer', externalId)
-    await polar.sdk.customers.create({ email, external_id: externalId })
+    await sdk.customers.create({ email, external_id: externalId })
   }
 
   if (await findActiveSubscription(externalId)) return
 
-  const freePlan = await findPlan('free')
-
   log('Subscribing customer to the free plan', externalId)
-  await polar.sdk.subscriptions.create({
-    product_id: freePlan.id,
+  await sdk.subscriptions.create({
+    external_product_id: 'free',
     external_customer_id: externalId,
   })
 
@@ -166,18 +173,17 @@ export const purchaseTopUp = async (externalId: string, topUp: TopUp) => {
 
   const actor = polar.actor({ externalCustomerId: externalId })
   const { balance } = await actor.balance('tool_call')
-  const customer = await polar.sdk.customers.getExternal(externalId)
 
   log('Charging top-up off-session', topUp)
-  const order = await polar.sdk.orders.create({
-    customer_id: customer.id,
-    product_id: topUpProduct.id,
+  const order = await sdk.orders.create({
+    external_customer_id: externalId,
+    external_product_id: topUp,
     currency: 'usd',
   })
 
   try {
     // Charges the payment method saved during the Pro checkout
-    await polar.sdk.orders.finalize(order.id, {})
+    await sdk.orders.finalize(order.id, {})
   } catch (error) {
     if (
       error instanceof errors.OrdersFinalize402Error ||

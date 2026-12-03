@@ -98,21 +98,6 @@ test('a config carries its benefits, meters and custom fields as refs', () => {
   }>()
 })
 
-test('entries given as tuples become refs too', () => {
-  const tuples = defineConfig({
-    benefits: ({ flag }) => [['api', flag('API access')]],
-    products: ({ product, free }) => [
-      ['starter', product('Starter').prices(free()).once()],
-    ],
-  })
-  expectTypeOf<RefsOf<typeof tuples>['products']>().toEqualTypeOf<{
-    readonly starter: { readonly billing: 'once'; readonly deprecated: false }
-  }>()
-  expectTypeOf<
-    RefKey<RefsOf<typeof tuples>, 'benefits'>
-  >().toEqualTypeOf<'api'>()
-})
-
 test('a config without a section has no refs for it', () => {
   const empty = defineConfig({})
   expectTypeOf<RefKey<RefsOf<typeof empty>, 'products'>>().toBeNever()

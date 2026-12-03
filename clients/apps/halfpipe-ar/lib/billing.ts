@@ -1,4 +1,4 @@
-import { METER_KEYS, METERS, type MeterKey } from './meters'
+import type { Meter } from './meters'
 import type { Invoice, InvoiceLine, Schedule } from './store'
 
 // Monthly periods anchored on the schedule's start date, in UTC. An invoice
@@ -54,45 +54,52 @@ export const currentPeriod = (
   now = new Date(),
 ) => periods(schedule, invoices, now).at(-1)!
 
+export const rateFor = (schedule: Schedule, meter: Meter) =>
+  schedule.rates[meter.key] ?? meter.rate
+
 // Credits only offset usage in their own period, never below zero
 export const appliedCredits = (
-  quantities: Record<MeterKey, number>,
-  credits: Record<MeterKey, number>,
+  meters: Meter[],
+  quantities: Record<string, number>,
+  credits: Record<string, number>,
 ) =>
   Object.fromEntries(
-    METER_KEYS.map((key) => [
+    meters.map(({ key }) => [
       key,
       Math.min(Math.max(credits[key], 0), quantities[key]),
     ]),
-  ) as Record<MeterKey, number>
+  )
 
 export const buildLines = (
   schedule: Schedule,
-  quantities: Record<MeterKey, number>,
-  credits: Record<MeterKey, number>,
-): InvoiceLine[] => [
-  {
-    label: 'Platform fee',
-    quantity: null,
-    unitAmount: null,
-    amount: schedule.baseFee,
-  },
-  ...METER_KEYS.map((key) => ({
-    label: METERS[key].name,
-    quantity: quantities[key],
-    unitAmount: schedule.rates[key],
-    amount: Math.round(quantities[key] * schedule.rates[key]),
-  })),
-  ...METER_KEYS.filter((key) => credits[key] > 0).map((key) => {
-    const applied = appliedCredits(quantities, credits)[key]
-    return {
-      label: `${METERS[key].name} credit`,
-      quantity: -applied,
-      unitAmount: schedule.rates[key],
-      amount: -Math.round(applied * schedule.rates[key]),
-    }
-  }),
-]
+  meters: Meter[],
+  quantities: Record<string, number>,
+  credits: Record<string, number>,
+): InvoiceLine[] => {
+  const applied = appliedCredits(meters, quantities, credits)
+  return [
+    {
+      label: 'Platform fee',
+      quantity: null,
+      unitAmount: null,
+      amount: schedule.baseFee,
+    },
+    ...meters.map((meter) => ({
+      label: meter.name,
+      quantity: quantities[meter.key],
+      unitAmount: rateFor(schedule, meter),
+      amount: Math.round(quantities[meter.key] * rateFor(schedule, meter)),
+    })),
+    ...meters
+      .filter(({ key }) => credits[key] > 0)
+      .map((meter) => ({
+        label: `${meter.name} credit`,
+        quantity: -applied[meter.key],
+        unitAmount: rateFor(schedule, meter),
+        amount: -Math.round(applied[meter.key] * rateFor(schedule, meter)),
+      })),
+  ]
+}
 
 export const sum = (lines: InvoiceLine[]) =>
   lines.reduce((total, line) => total + line.amount, 0)

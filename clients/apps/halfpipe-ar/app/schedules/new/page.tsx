@@ -1,3 +1,4 @@
+import { load } from '../../../lib/store'
 import { createSchedule } from '../../actions'
 import { Shell } from '../../shell'
 import { SubmitButton } from '../../submit-button'
@@ -13,7 +14,8 @@ const firstOfMonthsAgo = (months: number) => {
     .slice(0, 10)
 }
 
-export default function NewSchedulePage() {
+export default async function NewSchedulePage() {
+  const { meters } = await load()
   return (
     <Shell>
       <section className="stack">
@@ -63,26 +65,19 @@ export default function NewSchedulePage() {
                 defaultValue="500"
               />
             </label>
-            <label>
-              Per 1,000 API calls
-              <input
-                name="apiCallsRate"
-                type="number"
-                step="0.01"
-                min="0"
-                defaultValue="2.50"
-              />
-            </label>
-            <label>
-              Per compute minute
-              <input
-                name="computeRate"
-                type="number"
-                step="0.01"
-                min="0"
-                defaultValue="0.12"
-              />
-            </label>
+            {meters.map((meter) => (
+              <label key={meter.key}>
+                {meter.name} / {meter.unit}
+                <input
+                  name={`rate_${meter.key}`}
+                  type="number"
+                  step="any"
+                  min="0"
+                  defaultValue={meter.rate / 100}
+                  required
+                />
+              </label>
+            ))}
           </div>
           <SubmitButton className="primary">Create schedule</SubmitButton>
         </form>

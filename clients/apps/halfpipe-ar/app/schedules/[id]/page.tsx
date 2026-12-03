@@ -5,9 +5,10 @@ import {
   formatDate,
   formatMoney,
   periods as schedulePeriods,
+  rateFor,
   sum,
 } from '../../../lib/billing'
-import { METER_KEYS, METERS } from '../../../lib/meters'
+import type { Meter } from '../../../lib/meters'
 import { getCredits, getQuantities } from '../../../lib/polar'
 import { load, type Invoice, type Schedule } from '../../../lib/store'
 import {
@@ -41,7 +42,7 @@ export default async function SchedulePage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const { schedules, invoices } = await load()
+  const { schedules, invoices, meters } = await load()
   const schedule = schedules.find((s) => s.id === id)
   if (!schedule) notFound()
 
@@ -49,6 +50,7 @@ export default async function SchedulePage({
     <Shell activeId={schedule.id}>
       <ScheduleDetail
         schedule={schedule}
+        meters={meters}
         invoices={invoices.filter((i) => i.scheduleId === schedule.id)}
       />
     </Shell>
@@ -57,9 +59,11 @@ export default async function SchedulePage({
 
 async function ScheduleDetail({
   schedule,
+  meters,
   invoices,
 }: {
   schedule: Schedule
+  meters: Meter[]
   invoices: Invoice[]
 }) {
   const now = new Date()
@@ -88,20 +92,22 @@ async function ScheduleDetail({
           ? 'ready'
           : 'open'
       const amount =
-        invoice?.total ?? sum(buildLines(schedule, quantities, credits!))
+        invoice?.total ??
+        sum(buildLines(schedule, meters, quantities, credits!))
       return { ...p, quantities, credits, amount, invoice, status }
     }),
   )
   const { quantities: current, credits: currentCredits } = periods.at(-1)!
-  const credited = appliedCredits(current, currentCredits!)
+  const credited = appliedCredits(meters, current, currentCredits!)
   const unbilled = periods.filter((p) => p.status === 'ready')
   // Unrounded, so a single API call ($0.0025) visibly moves the total.
   // Invoices still round each line to the cent.
   const projected =
     schedule.baseFee +
-    METER_KEYS.reduce(
-      (total, key) =>
-        total + (current[key] - credited[key]) * schedule.rates[key],
+    meters.reduce(
+      (total, meter) =>
+        total +
+        (current[meter.key] - credited[meter.key]) * rateFor(schedule, meter),
       0,
     )
 
@@ -120,14 +126,14 @@ async function ScheduleDetail({
             <dt>Platform fee</dt>
             <dd>{formatMoney(schedule.baseFee)}/mo</dd>
           </div>
-          <div>
-            <dt>API calls</dt>
-            <dd>{formatMoney(schedule.rates.api_calls * 1000)} / 1k</dd>
-          </div>
-          <div>
-            <dt>Compute</dt>
-            <dd>{formatMoney(schedule.rates.compute_minutes)} / min</dd>
-          </div>
+          {meters.map((meter) => (
+            <div key={meter.key}>
+              <dt>{meter.name}</dt>
+              <dd>
+                {formatMoney(rateFor(schedule, meter), 4)} / {meter.unit}
+              </dd>
+            </div>
+          ))}
         </dl>
       </div>
 
@@ -142,9 +148,9 @@ async function ScheduleDetail({
           </div>
         </div>
         <div className="meters">
-          {METER_KEYS.map((key) => (
+          {meters.map(({ key, name }) => (
             <div key={key} className="meter">
-              <span className="muted small">{METERS[key].name} credits</span>
+              <span className="muted small">{name} credits</span>
               <strong>{number(currentCredits![key])}</strong>
               <span className="muted small">
                 {number(credited[key])} used ·{' '}
@@ -165,9 +171,9 @@ async function ScheduleDetail({
             aria-label="Units"
           />
           <select name="meter" aria-label="Meter">
-            {METER_KEYS.map((key) => (
+            {meters.map(({ key, name }) => (
               <option key={key} value={key}>
-                {METERS[key].name}
+                {name}
               </option>
             ))}
           </select>
@@ -192,32 +198,34 @@ async function ScheduleDetail({
           </div>
         </div>
         <div className="meters">
-          {METER_KEYS.map((key) => (
+          {meters.map(({ key, name, unit, aggregation }) => (
             <div key={key} className="meter">
-              <span className="muted small">{METERS[key].name}</span>
+              <span className="muted small">{name}</span>
               <strong>
                 <Counter
                   value={current[key]}
-                  decimals={key === 'api_calls' ? 0 : 1}
+                  decimals={aggregation.func === 'count' ? 0 : 1}
                 />
               </strong>
-              <span className="muted small">{METERS[key].unit}</span>
+              <span className="muted small">{unit}</span>
             </div>
           ))}
         </div>
         <div className="actions">
           <span className="muted small">Simulate usage</span>
           <UsageLoop scheduleId={schedule.id} />
-          <form action={sendLiveUsage.bind(null, schedule.id, 'api')}>
-            <SubmitButton className="secondary small">
-              +100 API calls
-            </SubmitButton>
-          </form>
-          <form action={sendLiveUsage.bind(null, schedule.id, 'compute')}>
-            <SubmitButton className="secondary small">
-              +3 compute jobs
-            </SubmitButton>
-          </form>
+          {meters.map((meter) => (
+            <form
+              key={meter.key}
+              action={sendLiveUsage.bind(null, schedule.id, meter.key)}
+            >
+              <SubmitButton className="secondary small">
+                {meter.aggregation.func === 'count'
+                  ? `+100 ${meter.event}`
+                  : `+3 ${meter.event}`}
+              </SubmitButton>
+            </form>
+          ))}
           <form action={backfillUsage.bind(null, schedule.id)}>
             <SubmitButton className="secondary small">
               Backfill since {formatDate(schedule.startDate)}
@@ -249,9 +257,9 @@ async function ScheduleDetail({
             <tr>
               <th>Period</th>
               <th>Status</th>
-              {METER_KEYS.map((key) => (
+              {meters.map(({ key, name }) => (
                 <th key={key} className="amount">
-                  {METERS[key].name}
+                  {name}
                 </th>
               ))}
               <th className="amount">Amount</th>
@@ -270,9 +278,9 @@ async function ScheduleDetail({
                     {p.invoice && ` · ${p.invoice.number}`}
                   </span>
                 </td>
-                {METER_KEYS.map((key) => (
+                {meters.map(({ key }) => (
                   <td key={key} className="amount">
-                    {number(p.quantities[key])}
+                    {key in p.quantities ? number(p.quantities[key]) : '—'}
                   </td>
                 ))}
                 <td className="amount">

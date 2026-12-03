@@ -9,11 +9,15 @@ import { SubmitButton } from './submit-button'
 const USER = { name: 'Tony Stock', initials: 'TS' }
 
 // The app chrome: top bar, schedule list and the Polar API log
+type Section = 'ar' | 'usage' | 'meters'
+
 export async function Shell({
+  section = 'ar',
   activeId,
   sidebar,
   children,
 }: {
+  section?: Section
   activeId?: string
   sidebar?: ReactNode
   children: ReactNode
@@ -27,7 +31,7 @@ export async function Shell({
 
   return (
     <>
-      <TopBar business={organization.name} usage={!!sidebar} />
+      <TopBar business={organization.name} section={section} />
       <div className="shell">
         {sidebar ?? (
           <aside className="sidebar">
@@ -70,7 +74,13 @@ export async function Shell({
   )
 }
 
-function TopBar({ business, usage }: { business: string; usage: boolean }) {
+const SECTIONS: { section: Section; href: string; label: string }[] = [
+  { section: 'ar', href: '/', label: 'AR' },
+  { section: 'usage', href: '/usage', label: 'Usage' },
+  { section: 'meters', href: '/meters', label: 'Meters' },
+]
+
+function TopBar({ business, section }: { business: string; section: Section }) {
   return (
     <header className="topbar">
       <div className="brand">
@@ -78,12 +88,15 @@ function TopBar({ business, usage }: { business: string; usage: boolean }) {
         Halfpipe
       </div>
       <nav className="nav">
-        <Link href="/" aria-current={usage ? undefined : 'page'}>
-          AR
-        </Link>
-        <Link href="/usage" aria-current={usage ? 'page' : undefined}>
-          Usage
-        </Link>
+        {SECTIONS.map((s) => (
+          <Link
+            key={s.section}
+            href={s.href}
+            aria-current={s.section === section ? 'page' : undefined}
+          >
+            {s.label}
+          </Link>
+        ))}
       </nav>
       <div className="user">
         <div className="user-text">

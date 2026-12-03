@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { buildLines, periods, sum, type Period } from '../lib/billing'
-import { METER_KEYS, type MeterKey } from '../lib/meters'
+import { AGGREGATIONS, type Aggregation, type Meter } from '../lib/meters'
 import {
   creditMeter,
   ensureCustomer,
@@ -51,6 +51,7 @@ export async function createSchedule(formData: FormData) {
     throw new Error('Start date must be today or earlier')
   }
 
+  const { meters } = await load()
   const schedule: Schedule = {
     id: randomBytes(4).toString('hex'),
     clientName,
@@ -58,17 +59,18 @@ export async function createSchedule(formData: FormData) {
     externalCustomerId: `hp_${slug(clientName)}_${randomBytes(3).toString('hex')}`,
     startDate: startDate.toISOString(),
     baseFee: dollarsToCents(field(formData, 'baseFee')),
-    rates: {
-      // Entered per 1,000 calls, stored per call
-      api_calls: dollarsToCents(field(formData, 'apiCallsRate')) / 1000,
-      compute_minutes: dollarsToCents(field(formData, 'computeRate')),
-    },
+    rates: Object.fromEntries(
+      meters.map(({ key }) => [
+        key,
+        dollarsToCents(field(formData, `rate_${key}`)),
+      ]),
+    ),
     createdAt: new Date().toISOString(),
   }
 
   // The only things Polar needs to know about: who the usage belongs to and
   // what to count. The contract terms stay in Halfpipe.
-  await ensureMeters()
+  await ensureMeters(meters)
   await ensureCustomer(schedule.externalCustomerId, clientEmail, clientName)
   await update((state) => {
     state.schedules.push(schedule)
@@ -80,19 +82,25 @@ export async function createSchedule(formData: FormData) {
 const randomBetween = (start: Date, end: Date) =>
   new Date(start.getTime() + Math.random() * (end.getTime() - start.getTime()))
 
-const minutes = () => Math.round((1 + Math.random() * 14) * 10) / 10
+const randomValue = () => Math.round((1 + Math.random() * 14) * 10) / 10
 
-const generate = (start: Date, end: Date, apiCalls: number, jobs: number) => [
-  ...Array.from({ length: apiCalls }, (): UsageEvent => ({
-    meter: 'api_calls',
-    timestamp: randomBetween(start, end),
-  })),
-  ...Array.from({ length: jobs }, (): UsageEvent => ({
-    meter: 'compute_minutes',
-    timestamp: randomBetween(start, end),
-    minutes: minutes(),
-  })),
-]
+// Counted meters get many small events, the others fewer events that each
+// carry a value for the aggregated property
+const generate = (
+  meters: Meter[],
+  start: Date,
+  end: Date,
+  count: (meter: Meter) => number,
+) =>
+  meters.flatMap((meter) =>
+    Array.from({ length: count(meter) }, (): UsageEvent => ({
+      meter,
+      timestamp: randomBetween(start, end),
+      value: meter.aggregation.func === 'count' ? undefined : randomValue(),
+    })),
+  )
+
+const isCounted = (meter: Meter) => meter.aggregation.func === 'count'
 
 const ingestInBatches = async (
   externalCustomerId: string,
@@ -103,37 +111,34 @@ const ingestInBatches = async (
   }
 }
 
-export async function sendLiveUsage(
-  scheduleId: string,
-  kind: 'api' | 'compute',
-) {
+export async function sendLiveUsage(scheduleId: string, meterKey: string) {
   const schedule = await getSchedule(scheduleId)
+  const meter = (await load()).meters.find((m) => m.key === meterKey)
+  if (!meter) throw new Error(`Unknown meter ${meterKey}`)
   const now = new Date()
-  const events: UsageEvent[] =
-    kind === 'api'
-      ? Array.from({ length: 100 }, () => ({
-          meter: 'api_calls',
-          timestamp: now,
-        }))
-      : Array.from({ length: 3 }, () => ({
-          meter: 'compute_minutes',
-          timestamp: now,
-          minutes: minutes(),
-        }))
-  await ingest(schedule.externalCustomerId, events)
+  await ingest(
+    schedule.externalCustomerId,
+    generate([meter], now, now, () => (isCounted(meter) ? 100 : 3)),
+  )
   revalidatePath('/', 'layout')
 }
 
-// One second of simulated live traffic: 0 to 20 API calls, and now and then
-// a compute job
+// One second of simulated live traffic: 0 to 20 events per counted meter,
+// and now and then one for the others
 export async function simulateTick(scheduleId: string) {
   const schedule = await getSchedule(scheduleId)
+  const { meters } = await load()
   const now = new Date()
   const events = generate(
+    meters,
     new Date(now.getTime() - 1000),
     now,
-    Math.floor(Math.random() * 21),
-    Math.random() < 0.1 ? 1 : 0,
+    (meter) =>
+      isCounted(meter)
+        ? Math.floor(Math.random() * 21)
+        : Math.random() < 0.1
+          ? 1
+          : 0,
   )
   // A quiet second: nothing to send
   if (events.length === 0) return
@@ -145,14 +150,13 @@ export async function simulateTick(scheduleId: string) {
 export async function backfillUsage(scheduleId: string) {
   const schedule = await getSchedule(scheduleId)
   const now = new Date()
-  const { invoices } = await load()
+  const { invoices, meters } = await load()
 
   const events = periods(schedule, invoices, now).flatMap(({ start, end }) =>
-    generate(
-      start,
-      end > now ? now : end,
-      200 + Math.floor(Math.random() * 600),
-      10 + Math.floor(Math.random() * 30),
+    generate(meters, start, end > now ? now : end, (meter) =>
+      isCounted(meter)
+        ? 200 + Math.floor(Math.random() * 600)
+        : 10 + Math.floor(Math.random() * 30),
     ),
   )
   await ingestInBatches(schedule.externalCustomerId, events)
@@ -160,11 +164,12 @@ export async function backfillUsage(scheduleId: string) {
 }
 
 const invoice = async (schedule: Schedule, period: Period) => {
+  const { meters } = await load()
   const [quantities, credits] = await Promise.all([
     getQuantities(schedule.externalCustomerId, period.start, period.end),
     getCredits(schedule.externalCustomerId, period.start, period.end),
   ])
-  const lines = buildLines(schedule, quantities, credits)
+  const lines = buildLines(schedule, meters, quantities, credits)
 
   await update((state) => {
     state.invoices.push({
@@ -173,9 +178,7 @@ const invoice = async (schedule: Schedule, period: Period) => {
       scheduleId: schedule.id,
       periodStart: period.start.toISOString(),
       periodEnd: period.end.toISOString(),
-      quantities: Object.fromEntries(
-        METER_KEYS.map((key) => [key, quantities[key]]),
-      ) as typeof quantities,
+      quantities,
       lines,
       total: sum(lines),
       issuedAt: new Date().toISOString(),
@@ -223,11 +226,43 @@ export async function runBilling(scheduleId: string) {
 
 export async function grantCredits(scheduleId: string, formData: FormData) {
   const schedule = await getSchedule(scheduleId)
-  const meter = field(formData, 'meter') as MeterKey
-  if (!METER_KEYS.includes(meter)) throw new Error(`Unknown meter ${meter}`)
+  const key = field(formData, 'meter')
+  const meter = (await load()).meters.find((m) => m.key === key)
+  if (!meter) throw new Error(`Unknown meter ${key}`)
   const units = Number(field(formData, 'units'))
   if (!Number.isInteger(units) || units <= 0) throw new Error('Invalid units')
   await creditMeter(schedule.externalCustomerId, meter, units)
+  revalidatePath('/', 'layout')
+}
+
+export async function createMeter(formData: FormData) {
+  const name = field(formData, 'name')
+  const key = slug(name)
+  if (!key) throw new Error('Name needs a letter or digit')
+  const func = field(formData, 'func') as Aggregation['func']
+  if (!AGGREGATIONS.includes(func))
+    throw new Error(`Unknown aggregation ${func}`)
+  const aggregation: Aggregation =
+    func === 'count'
+      ? { func }
+      : { func, property: field(formData, 'property') }
+
+  const meter: Meter = {
+    key,
+    name,
+    event: field(formData, 'event'),
+    unit: field(formData, 'unit'),
+    aggregation,
+    rate: dollarsToCents(field(formData, 'rate')),
+  }
+  if ((await load()).meters.some((m) => m.key === key)) {
+    throw new Error(`A meter called ${name} already exists`)
+  }
+
+  await ensureMeters([meter])
+  await update((state) => {
+    state.meters.push(meter)
+  })
   revalidatePath('/', 'layout')
 }
 

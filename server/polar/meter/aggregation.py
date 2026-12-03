@@ -1,15 +1,24 @@
+import hashlib
 from decimal import Decimal
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Discriminator, TypeAdapter
 from sqlalchemy import (
+    ColumnElement,
     ColumnExpressionArgument,
     Dialect,
     Numeric,
+    String,
     TypeDecorator,
+    Uuid,
+    and_,
+    case,
+    cast,
     false,
     func,
+    literal,
     true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -19,6 +28,43 @@ from polar.meter.property import PropertyPath
 
 if TYPE_CHECKING:
     from polar.models import Event
+
+UNIQUE_SCALAR_JSONB_TYPES = ("string", "number", "boolean")
+
+
+def hash_unique_value(value: Any) -> UUID | None:
+    if isinstance(value, bool):
+        canonical = "b:true" if value else "b:false"
+    elif isinstance(value, str):
+        canonical = f"s:{value}"
+    elif isinstance(value, int | float | Decimal):
+        decimal_value = Decimal(str(value))
+        if not decimal_value.is_finite():
+            return None
+        raw = f"{decimal_value:f}"
+        normalized = raw.rstrip("0").rstrip(".") if "." in raw else raw
+        canonical = "n:0" if normalized in ("0", "-0") else f"n:{normalized}"
+    else:
+        return None
+    return UUID(bytes=hashlib.sha256(canonical.encode("utf-8")).digest()[:16])
+
+
+def get_unique_hash_sql(attr: Any) -> ColumnElement[UUID]:
+    numeric_value = cast(attr, Numeric)
+    canonical = case(
+        (func.jsonb_typeof(attr) == "string", literal("s:") + attr.astext),
+        (func.jsonb_typeof(attr) == "boolean", literal("b:") + attr.astext),
+        (
+            func.jsonb_typeof(attr) == "number",
+            literal("n:")
+            + case(
+                (numeric_value == 0, literal("0")),
+                else_=cast(func.trim_scale(numeric_value), String),
+            ),
+        ),
+    )
+    digest = func.substr(func.sha256(func.convert_to(canonical, "UTF8")), 1, 16)
+    return cast(func.encode(digest, "hex"), Uuid)
 
 
 class AggregationFunction(StrEnum):
@@ -130,6 +176,16 @@ class UniqueAggregation(BaseModel):
     def get_sql_clause(self, model: type[Any]) -> ColumnExpressionArgument[bool]:
         return true()
 
+    def get_unique_sql_clause(self, model: type[Any]) -> ColumnExpressionArgument[bool]:
+        attr = get_nested_metadata_attr(model, self.property)
+        return and_(
+            attr.is_not(None),
+            func.jsonb_typeof(attr).in_(UNIQUE_SCALAR_JSONB_TYPES),
+        )
+
+    def get_sql_hash(self, model: type[Any]) -> ColumnElement[UUID]:
+        return get_unique_hash_sql(get_nested_metadata_attr(model, self.property))
+
     def is_summable(self) -> bool:
         """
         Whether this aggregation can be computed separately across different groups
@@ -140,6 +196,11 @@ class UniqueAggregation(BaseModel):
 
     def matches(self, event: Event) -> bool:
         return True
+
+    def get_value(self, event: Event) -> UUID | None:
+        return hash_unique_value(
+            get_nested_metadata_value(event.user_metadata, self.property)
+        )
 
 
 _Aggregation = CountAggregation | PropertyAggregation | UniqueAggregation

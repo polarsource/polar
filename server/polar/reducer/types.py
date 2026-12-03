@@ -21,6 +21,7 @@ class UsageSummary:
     total: Decimal
     minimum: Decimal | None
     maximum: Decimal | None
+    unique_hashes: frozenset[UUID] = frozenset()
 
 
 @dataclass(frozen=True)

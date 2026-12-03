@@ -33655,6 +33655,17 @@ export interface components {
        */
       domain: string
     }
+    /** OrganizationDomainRequiredBySSO */
+    OrganizationDomainRequiredBySSO: {
+      /**
+       * Error
+       * @example OrganizationDomainRequiredBySSO
+       * @constant
+       */
+      error: 'OrganizationDomainRequiredBySSO'
+      /** Detail */
+      detail: string
+    }
     /** OrganizationDomainVerificationFailed */
     OrganizationDomainVerificationFailed: {
       /**
@@ -64756,6 +64767,15 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description The organization enforces SSO and this is its last verified domain. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationDomainRequiredBySSO']
         }
       }
       /** @description Validation Error */

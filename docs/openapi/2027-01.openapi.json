@@ -23958,6 +23958,16 @@
               }
             }
           },
+          "409": {
+            "description": "The organization enforces SSO and this is its last verified domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationDomainRequiredBySSO"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -72262,6 +72272,28 @@
           "domain"
         ],
         "title": "OrganizationDomainCreate"
+      },
+      "OrganizationDomainRequiredBySSO": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "OrganizationDomainRequiredBySSO",
+            "title": "Error",
+            "examples": [
+              "OrganizationDomainRequiredBySSO"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "OrganizationDomainRequiredBySSO"
       },
       "OrganizationDomainVerificationFailed": {
         "properties": {

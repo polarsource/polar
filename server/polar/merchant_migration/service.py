@@ -14,7 +14,7 @@ from polar.auth.permission import OrganizationPermission
 from polar.auth.scope import Scope
 from polar.authz.service import assert_organization_permission
 from polar.benefit.grant.repository import BenefitGrantRepository
-from polar.config import settings
+from polar.config import Environment, settings
 from polar.customer.repository import CustomerRepository, CustomerStripeIdentity
 from polar.exceptions import NotPermitted, PolarError
 from polar.kit.address import Address
@@ -94,6 +94,7 @@ from .pan_transfer import (
     PanTransferNotStarted,
     PanTransferStep,
     PanTransferUnavailable,
+    ProviderCopyUnavailableInSandbox,
 )
 from .precheck import (
     RENEWAL_ENABLED_STATUSES,
@@ -1389,6 +1390,8 @@ class MerchantMigrationService:
         # nothing, and they'd address the transfer to no one.
         if not settings.MERCHANT_MIGRATION_DESTINATION_STRIPE_ACCOUNT_ID:
             raise PanTransferUnavailable()
+        if migration.provider_starts_copy and settings.ENV == Environment.sandbox:
+            raise ProviderCopyUnavailableInSandbox()
 
         steps = pan_transfer.build(
             migration.pan_transfer_method,

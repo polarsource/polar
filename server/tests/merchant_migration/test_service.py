@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 
 from polar.auth.models import AuthSubject
 from polar.benefit.repository import BenefitRepository
-from polar.config import settings
+from polar.config import Environment, settings
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.discount.service import discount as discount_service
@@ -66,6 +66,7 @@ from polar.merchant_migration.pan_transfer import (
     PanStepActor,
     PanStepStatus,
     PanTransferNotReady,
+    ProviderCopyUnavailableInSandbox,
 )
 from polar.merchant_migration.repository import (
     MerchantMigrationRecordRepository,
@@ -5081,6 +5082,37 @@ class TestStartPanTransfer:
         )
 
         assert checklist.current_step_key == "request_copy"
+
+    @pytest.mark.auth
+    async def test_lemon_squeezy_refuses_in_sandbox(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        product: Product,
+    ) -> None:
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch.object(settings, "ENV", Environment.sandbox)
+        migration = await self._prepared(
+            mocker,
+            session,
+            save_fixture,
+            organization,
+            product,
+            cards_on_polar=set(),
+        )
+        migration.source_platform = MerchantMigrationSourcePlatform.lemon_squeezy
+        migration.step = MerchantMigrationStep.set_up_benefits
+        await save_fixture(migration)
+
+        with pytest.raises(ProviderCopyUnavailableInSandbox):
+            await service.start_pan_transfer(session, auth_subject, migration.id)
+
+        await session.refresh(migration)
+        assert migration.pan_transfer_steps == []
 
     @pytest.mark.auth
     async def test_lemon_squeezy_refuses_after_failed_benefits(

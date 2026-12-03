@@ -197,6 +197,59 @@ export const usePublishCatalog = () =>
     },
   })
 
+// The newest migration, refetched while it runs.
+export const useLatestCatalogMigration = (organizationId: string) =>
+  useQuery({
+    queryKey: ['catalogs', 'migrations', 'latest', { organizationId }],
+    queryFn: async () => {
+      const data = await unwrap(
+        api.GET('/v1/catalogs/migrations/', {
+          params: { query: { organization_id: organizationId, limit: 1 } },
+        }),
+      )
+      return data.items[0] ?? null
+    },
+    retry: defaultRetry,
+    refetchInterval: ({ state }) =>
+      state.data?.status === 'running' ? 2000 : false,
+  })
+
+// What a migration started now would move. The API refuses it while one runs.
+export const useCatalogMigrationPreview = (
+  organizationId: string,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: ['catalogs', 'migrations', 'preview', { organizationId }],
+    queryFn: async () => {
+      const data = await unwrap(
+        api.POST('/v1/catalogs/migrations/', {
+          body: { organization_id: organizationId, dry_run: true },
+        }),
+      )
+      return 'dry_run' in data ? data : null
+    },
+    retry: defaultRetry,
+    staleTime: 0,
+    enabled,
+  })
+
+export const useStartCatalogMigration = (organizationId: string) =>
+  useMutation({
+    mutationFn: () =>
+      api.POST('/v1/catalogs/migrations/', {
+        body: { organization_id: organizationId, dry_run: false },
+      }),
+    onSuccess: (result) => {
+      if (result.error) {
+        return
+      }
+      const queryClient = getQueryClient()
+      queryClient.invalidateQueries({ queryKey: ['catalogs', 'migrations'] })
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] })
+    },
+  })
+
 export const useUpdateCatalog = (id: string) =>
   useMutation({
     mutationFn: (body: schemas['CatalogUpdate']) =>

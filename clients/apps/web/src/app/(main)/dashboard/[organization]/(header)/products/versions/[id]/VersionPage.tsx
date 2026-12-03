@@ -1,5 +1,6 @@
 'use client'
 
+import { CatalogMigrationBanner } from '@/components/Products/CatalogMigrationBanner'
 import { PublishDraftButton } from '@/components/Products/PublishDraftButton'
 import { DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD } from '@/components/Settings/OrganizationSubscriptionSettings'
 import { useCatalog, useCatalogConfig } from '@/hooks/queries/catalogs'
@@ -106,6 +107,12 @@ export default function VersionPage({
       }
     >
       <Box flexDirection="column" rowGap="2xl">
+        {catalog.status === 'live' ? (
+          <CatalogMigrationBanner
+            organization={organization}
+            catalog={catalog}
+          />
+        ) : null}
         {settingsChanges.length ? (
           <SettingsChanges changes={settingsChanges} />
         ) : null}

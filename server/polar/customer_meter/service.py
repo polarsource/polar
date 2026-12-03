@@ -607,12 +607,29 @@ class CustomerMeterService:
         *,
         cutoff: datetime | None = None,
     ) -> int:
+        rollover_units, _ = await self.get_unused_units(
+            session, customer, meter, cutoff=cutoff
+        )
+        return rollover_units
+
+    async def get_unused_units(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        *,
+        cutoff: datetime | None = None,
+    ) -> tuple[int, int]:
+        """Credits left in the current meter window, as `(rollover, non_rollover)`.
+
+        Usage draws from non-rollover credits first.
+        """
         last_event = await self._get_latest_current_window_event(
             session, customer, meter, cutoff=cutoff
         )
 
         if last_event is None:
-            return 0
+            return 0, 0
 
         event_repository = EventRepository.from_session(session)
         reducer_billing = await self._is_reducer_billing_enabled(session, customer)
@@ -634,9 +651,9 @@ class CustomerMeterService:
             for event in credit_events
             if event.user_metadata["rollover"]
         )
-        balance = non_rollover_units + rollover_units - usage_units
-
-        return max(0, min(int(balance), rollover_units))
+        balance = int(non_rollover_units + rollover_units - usage_units)
+        unused_rollover = max(0, min(balance, rollover_units))
+        return unused_rollover, max(0, balance - unused_rollover)
 
     async def _get_latest_current_window_event(
         self,

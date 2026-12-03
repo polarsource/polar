@@ -180,10 +180,42 @@ class SubscriptionRepository(
         """Whether another billable subscription owns the customer's meter: the
         earliest that bills it, or the earliest that credits it when none bills
         it. A paused subscription doesn't renew, so it can't reset the meter."""
+        other_bills_meter, other_credits_meter = self._meter_use_clauses(
+            customer_id, meter_id
+        )
+        started_earlier = or_(
+            Subscription.started_at < subscription.started_at,
+            and_(
+                Subscription.started_at == subscription.started_at,
+                Subscription.id < subscription.id,
+            ),
+        )
+        owns_meter = (
+            and_(other_bills_meter, started_earlier)
+            if bills_meter
+            else or_(other_bills_meter, and_(other_credits_meter, started_earlier))
+        )
+        return await self._exists_other_billable(subscription, customer_id, owns_meter)
+
+    async def is_meter_used_by_other_subscription(
+        self, subscription: Subscription, customer_id: UUID, meter_id: UUID
+    ) -> bool:
+        """Whether another billable subscription of the customer bills or credits
+        the meter."""
+        bills_meter, credits_meter = self._meter_use_clauses(customer_id, meter_id)
+        return await self._exists_other_billable(
+            subscription, customer_id, or_(bills_meter, credits_meter)
+        )
+
+    def _meter_use_clauses(
+        self, customer_id: UUID, meter_id: UUID
+    ) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+        """Correlated clauses: the subscription bills the customer's meter, and it
+        credits it through a granted meter-credit benefit."""
         price = with_polymorphic(
             ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
         )
-        other_bills_meter = (
+        bills_meter = (
             select(SubscriptionProductPrice.id)
             .join(
                 price,
@@ -198,7 +230,7 @@ class SubscriptionRepository(
             )
             .exists()
         )
-        other_credits_meter = (
+        credits_meter = (
             select(BenefitGrant.id)
             .join(Benefit, Benefit.id == BenefitGrant.benefit_id)
             .where(
@@ -211,25 +243,34 @@ class SubscriptionRepository(
             )
             .exists()
         )
-        started_earlier = or_(
-            Subscription.started_at < subscription.started_at,
-            and_(
-                Subscription.started_at == subscription.started_at,
-                Subscription.id < subscription.id,
+        return bills_meter, credits_meter
+
+    def _customer_subscription_clause(self, customer_id: UUID) -> ColumnElement[bool]:
+        """Subscriptions the customer pays for or holds a grant on, such as a
+        seat. Narrows the scan before the correlated meter clauses."""
+        return or_(
+            Subscription.customer_id == customer_id,
+            Subscription.id.in_(
+                select(BenefitGrant.subscription_id).where(
+                    BenefitGrant.customer_id == customer_id
+                )
             ),
         )
-        owns_meter = (
-            and_(other_bills_meter, started_earlier)
-            if bills_meter
-            else or_(other_bills_meter, and_(other_credits_meter, started_earlier))
-        )
+
+    async def _exists_other_billable(
+        self,
+        subscription: Subscription,
+        customer_id: UUID,
+        clause: ColumnElement[bool],
+    ) -> bool:
         statement = select(
             self.get_base_statement()
             .where(
+                self._customer_subscription_clause(customer_id),
                 Subscription.id != subscription.id,
                 Subscription.billable,
                 Subscription.ended_at.is_(None),
-                owns_meter,
+                clause,
             )
             .exists()
         )

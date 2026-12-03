@@ -1,3 +1,11 @@
+import type {
+  BenefitKey,
+  MeterKey,
+  ProductKey,
+  RegisteredResources,
+  Resources,
+} from "../resources";
+
 /**
  * AggregationFunction
  */
@@ -958,7 +966,7 @@ export type PaymentTrigger =
   | "retry_admin"
   | "retry_payment_alert";
 /**
- * The permission level to grant. Read more about roles and their permissions on [GitHub documentation](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization#permissions-for-each-role).
+ * Permission
  */
 export type Permission = "pull" | "triage" | "push" | "maintain" | "admin";
 /**
@@ -4573,7 +4581,7 @@ export interface BenefitGrantCreate {
 /**
  * Manually grant a benefit using external IDs.
  */
-export interface BenefitGrantCreateExternal {
+export interface BenefitGrantCreateExternal<R extends Resources = RegisteredResources> {
   /**
    * The ID of the customer in your system.
    */
@@ -4581,7 +4589,7 @@ export interface BenefitGrantCreateExternal {
   /**
    * The ID of the benefit in your system. Resolves to the current version of the benefit.
    */
-  external_benefit_id: string;
+  external_benefit_id: BenefitKey<R>;
   /**
    * The ID of the member in your system, scoped to the customer. If not provided, the benefit is granted to the customer's owner.
    */
@@ -6953,6 +6961,10 @@ export interface CardPaymentMetadata {
    * The last 4 digits of the card number.
    */
   last4: string;
+  /**
+   * The digital wallet the card was paid through, if any, e.g. Apple Pay or Google Pay.
+   */
+  wallet: string | null;
 }
 
 /**
@@ -8257,7 +8269,7 @@ Customers will be able to switch between those products.
 Metadata set on the checkout will be copied
 to the resulting order and/or subscription.
  */
-export interface CheckoutProductsExternalCreate {
+export interface CheckoutProductsExternalCreate<R extends Resources = RegisteredResources> {
   /**
    * The interval unit for the trial period.
    */
@@ -8405,20 +8417,22 @@ You can store up to **50 key-value pairs**.
   /**
    * List of product external IDs available to select at that checkout. The first one will be selected by default.
    */
-  external_products: string[];
+  external_products: ProductKey<R>[];
   /**
    * Optional mapping of product external IDs to a list of ad-hoc prices to create for that product. If not set, catalog prices of the product will be used.
    */
-  prices?: Record<
-    string,
-    (
-      | ProductPriceFixedCreate
-      | ProductPriceCustomCreate
-      | ProductPriceSeatBasedCreate
-      | ProductPriceUnitBasedCreate
-      | ProductPriceMeteredUnitCreate
-      | ProductPriceMeteredTiersCreate
-    )[]
+  prices?: Partial<
+    Record<
+      ProductKey<R>,
+      (
+        | ProductPriceFixedCreate
+        | ProductPriceCustomCreate
+        | ProductPriceSeatBasedCreate
+        | ProductPriceUnitBasedCreate
+        | ProductPriceMeteredUnitCreate
+        | ProductPriceMeteredTiersCreate
+      )[]
+    >
   > | null;
 }
 
@@ -8946,7 +8960,7 @@ export interface CheckoutPublicConfirmed {
 /**
  * Update an existing checkout session using an access token.
  */
-export interface CheckoutUpdate {
+export interface CheckoutUpdate<R extends Resources = RegisteredResources> {
   /**
    * Key-value object storing custom field values.
    */
@@ -9020,7 +9034,7 @@ You can store up to **50 key-value pairs**.
   /**
    * ID in your system of the product to checkout. Must be present in the checkout's product list. Can't be combined with `product_id`.
    */
-  external_product_id?: string;
+  external_product_id?: ProductKey<R>;
   /**
    * currency
    */
@@ -11213,7 +11227,7 @@ export interface CustomerMeterCreditNotReversible {
 /**
  * Schema to manually grant credits on a customer meter using external IDs.
  */
-export interface CustomerMeterCreditsExternalIDCreate {
+export interface CustomerMeterCreditsExternalIDCreate<R extends Resources = RegisteredResources> {
   /**
    * The number of units to credit.
    */
@@ -11233,7 +11247,7 @@ export interface CustomerMeterCreditsExternalIDCreate {
   /**
    * The external ID of the meter, as set by config as code.
    */
-  external_meter_id: string;
+  external_meter_id: MeterKey<R>;
 }
 
 /**
@@ -15701,6 +15715,22 @@ export interface LLMMetadata {
    */
   input_tokens: number;
   /**
+   * The number of LLM input tokens neither read from nor written to the cache. `input_tokens` is the sum of `uncached_input_tokens`, `cache_read_input_tokens` and `cache_write_input_tokens`.
+   */
+  uncached_input_tokens?: number;
+  /**
+   * The number of LLM input tokens read from the cache. Part of `input_tokens`. Replaces the deprecated `cached_input_tokens`.
+   */
+  cache_read_input_tokens?: number;
+  /**
+   * The number of LLM input tokens written to the cache, with any retention. Part of `input_tokens`.
+   */
+  cache_write_input_tokens?: number;
+  /**
+   * The part of `cache_write_input_tokens` written to the cache with a 1-hour retention.
+   */
+  cache_write_1h_input_tokens?: number;
+  /**
    * The number of LLM cached tokens that were used for the event.
    */
   cached_input_tokens?: number;
@@ -15708,6 +15738,10 @@ export interface LLMMetadata {
    * The number of LLM output tokens used for the event.
    */
   output_tokens: number;
+  /**
+   * The number of LLM reasoning (thinking) tokens used for the event. Part of `output_tokens`.
+   */
+  reasoning_output_tokens?: number;
   /**
    * The total number of LLM tokens used for the event.
    */
@@ -16131,7 +16165,7 @@ export interface LicenseKeyUpdate {
 /**
  * LicenseKeyValidate
  */
-export interface LicenseKeyValidate {
+export interface LicenseKeyValidate<R extends Resources = RegisteredResources> {
   /**
    * key
    */
@@ -16151,7 +16185,7 @@ export interface LicenseKeyValidate {
   /**
    * The ID in your system of the benefit the license key must belong to. Matches every version of the benefit. Can't be combined with `benefit_id`.
    */
-  external_benefit_id?: string;
+  external_benefit_id?: BenefitKey<R>;
   /**
    * customer_id
    */
@@ -17068,7 +17102,19 @@ export interface MeterCreditedMetadata {
   /**
    * reason
    */
-  reason?: "benefit" | "manual";
+  reason?: "benefit" | "manual" | "meter_version_change";
+  /**
+   * from_meter_id
+   */
+  from_meter_id?: string;
+  /**
+   * subscription_id
+   */
+  subscription_id?: string;
+  /**
+   * catalog_migration_id
+   */
+  catalog_migration_id?: string;
 }
 
 /**
@@ -17169,6 +17215,10 @@ export interface MeterResetMetadata {
    * meter_id
    */
   meter_id: string;
+  /**
+   * to_meter_id
+   */
+  to_meter_id?: string;
 }
 
 /**
@@ -18442,7 +18492,7 @@ You can store up to **50 key-value pairs**.
  * Schema to create a draft order for an off-session charge,
 referencing the customer and product by their external IDs.
  */
-export interface OrderCreateExternal {
+export interface OrderCreateExternal<R extends Resources = RegisteredResources> {
   /**
    * Key-value object storing custom field values.
    */
@@ -18488,7 +18538,7 @@ You can store up to **50 key-value pairs**.
   /**
    * The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
    */
-  external_product_id: string;
+  external_product_id: ProductKey<R>;
 }
 
 /**
@@ -18548,7 +18598,7 @@ You can store up to **50 key-value pairs**.
  * Schema to create a draft order for an off-session charge,
 referencing the product by its external ID.
  */
-export interface OrderCreateExternalProduct {
+export interface OrderCreateExternalProduct<R extends Resources = RegisteredResources> {
   /**
    * Key-value object storing custom field values.
    */
@@ -18594,7 +18644,7 @@ You can store up to **50 key-value pairs**.
   /**
    * The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
    */
-  external_product_id: string;
+  external_product_id: ProductKey<R>;
 }
 
 /**
@@ -19907,6 +19957,20 @@ export interface OrganizationDomainCreate {
    * Domain name, without scheme or path.
    */
   domain: string;
+}
+
+/**
+ * OrganizationDomainRequiredBySSO
+ */
+export interface OrganizationDomainRequiredBySSO {
+  /**
+   * error
+   */
+  error: "OrganizationDomainRequiredBySSO";
+  /**
+   * detail
+   */
+  detail: string;
 }
 
 /**
@@ -22942,7 +23006,7 @@ You can store up to **50 key-value pairs**.
 /**
  * Create a subscription using external IDs for the customer and the product.
  */
-export interface SubscriptionCreateExternal {
+export interface SubscriptionCreateExternal<R extends Resources = RegisteredResources> {
   /**
    * Key-value object allowing you to store additional information.
 
@@ -22964,7 +23028,7 @@ You can store up to **50 key-value pairs**.
   /**
    * The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.
    */
-  external_product_id: string;
+  external_product_id: ProductKey<R>;
   /**
    * The ID of the organization owning the customer and product. **Required unless your credential identifies one organization.** Omit this field when using an organization token.
    */
@@ -24402,7 +24466,7 @@ export interface SubscriptionUnitsUpdatedMetadata {
 /**
  * SubscriptionUpdateBase
  */
-export interface SubscriptionUpdateBase {
+export interface SubscriptionUpdateBase<R extends Resources = RegisteredResources> {
   /**
    * Key-value object allowing you to store additional information.
 
@@ -24424,7 +24488,7 @@ You can store up to **50 key-value pairs**.
   /**
    * Update subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`.
    */
-  external_product_id?: string;
+  external_product_id?: ProductKey<R>;
   /**
    * Determine how to handle the proration billing. If not provided, will use the default organization setting.
    */
@@ -25526,7 +25590,9 @@ export type CheckoutConfirm = CheckoutConfirmStripe | CheckoutConfirmSharedPayme
 /**
  * CheckoutCreate
  */
-export type CheckoutCreate = CheckoutProductsCreate | CheckoutProductsExternalCreate;
+export type CheckoutCreate<R extends Resources = RegisteredResources> =
+  | CheckoutProductsCreate
+  | CheckoutProductsExternalCreate<R>;
 /**
  * CheckoutForbiddenError
  */
@@ -25700,8 +25766,8 @@ export type ProductPrice =
 /**
  * SubscriptionUpdate
  */
-export type SubscriptionUpdate =
-  | SubscriptionUpdateBase
+export type SubscriptionUpdate<R extends Resources = RegisteredResources> =
+  | SubscriptionUpdateBase<R>
   | SubscriptionUpdateSeats
   | SubscriptionUpdateUnits
   | SubscriptionUpdateBillingPeriod

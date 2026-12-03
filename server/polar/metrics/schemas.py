@@ -5,6 +5,7 @@ from pydantic import MISSING, UUID4, AwareDatetime, Field, create_model
 from pydantic_extra_types.timezone_name import TimeZoneName
 
 from polar.customer.schemas.customer import CustomerID
+from polar.kit.external_id import ExternalProductReference
 from polar.kit.schemas import IDSchema, MultipleQueryFilter, Schema, TimestampedSchema
 from polar.kit.time_queries import TimeInterval
 from polar.kit.versioning import Omissible, QuerySchema, Version
@@ -185,7 +186,8 @@ class MetricsParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_product_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[ExternalProductReference] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None,
         title="ExternalProductID Filter",

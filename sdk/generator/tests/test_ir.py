@@ -2952,3 +2952,31 @@ def test_inline_enums_sharing_a_title_keep_their_own_values() -> None:
             assert enums[reason["name"]] == values
         else:
             assert [variant["value"] for variant in reason["variants"]] == values
+
+
+def test_config_refs_are_kept_on_request_types(config_refs_spec: op.OpenAPI) -> None:
+    api = generate_ir(config_refs_spec).versions[0]
+
+    external_create = next(
+        model for model in api.input_models if model.name == "CheckoutExternalCreate"
+    )
+    fields = {field.name: field.type for field in external_create.fields}
+    assert fields["external_products"].model_dump(exclude_none=True) == {
+        "kind": "array",
+        "items": {"kind": "primitive", "type": "string", "config_ref": "products"},
+    }
+    prices = fields["prices"].model_dump(exclude_none=True)
+    assert prices["inner"]["key_config_ref"] == "products"
+
+    checkouts = next(service for service in api.services if service.name == "Checkouts")
+    list_method = next(method for method in checkouts.methods if method.name == "list")
+    filter_variants = list_method.query_params[0].type.model_dump(exclude_none=True)[
+        "variants"
+    ]
+    assert filter_variants[:2] == [
+        {"kind": "primitive", "type": "string", "config_ref": "products"},
+        {
+            "kind": "array",
+            "items": {"kind": "primitive", "type": "string", "config_ref": "products"},
+        },
+    ]

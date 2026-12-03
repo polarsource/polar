@@ -1,14 +1,37 @@
-import { PolarError, type ClientBase } from "../base";
+import { PolarClientError, PolarError, type ClientBase } from "../base";
 import { isRedisConnectionError } from "../outpost/errors";
-import { validateActor, type Actor, type ActorInput } from "./actor";
+import type {
+  BenefitKey,
+  ConfigLike,
+  MeterKey,
+  RegisteredResources,
+  Resources,
+  RuntimeResources,
+} from "../resources";
 import {
+  validateActor,
+  type Actor,
+  type ActorInput,
+  type BenefitAccess,
+  type GrantOptions,
+  type MeterBalance,
+} from "./actor";
+import {
+  EventValidationError,
   MeteringTimeoutError,
+  UnknownBenefitError,
+  UnknownMeterError,
   deliveryTimeout,
   waitForDelivery,
   type DeliveryOptions,
   type DropReason,
 } from "./errors";
-import { createIngest, type EventInput } from "./event";
+import {
+  createIngest,
+  type EventInput,
+  type EventMetadataInput,
+  type TrackedEventInput,
+} from "./event";
 import type { CustomerMeter, MeterInput } from "./meter";
 import type { EventQueue, EventQueueHooks, EventQueueStartOptions } from "./queue/index";
 import { MemoryEventQueue } from "./queue/memory";
@@ -42,7 +65,22 @@ export interface PolarEventOptions {
   onEventRejected?: EventQueueHooks["onRejected"];
 }
 
-export class PolarEventClient<MeterSelector extends Record<string, string | undefined>> {
+export interface PolarEventContext {
+  /** Polar API version the client sends. Looking up meters and benefits by key needs 2027-01 or later. */
+  apiVersion: string;
+  /** Billing config to validate events, meters, and benefits against. */
+  config?: ConfigLike;
+}
+
+const MAX_GRANT_UNITS = 1_000_000_000;
+const FIRST_VERSION_WITH_KEY_LOOKUPS = "2027-01";
+
+type CustomerIdentity = { customer_id: string } | { external_customer_id: string };
+
+export class PolarEventClient<
+  R extends Resources = RegisteredResources,
+  MeterSelector extends Record<string, string | undefined> = { meter_id: string },
+> {
   private readonly running: Pick<EventQueue, "close">[] = [];
   private startingOutpost?: Promise<OutpostBackend>;
   private startingQueue?: Promise<void>;
@@ -54,9 +92,12 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
   private shutdownTimedOut = false;
   private activeOperations = 0;
   private onDrained?: () => void;
+  private runtimeResources?: RuntimeResources;
+  private readonly deployedMeters = new Map<string, Promise<string>>();
   constructor(
     private readonly client: ClientBase,
     private readonly options: PolarEventOptions,
+    private readonly context: PolarEventContext = { apiVersion: "" },
   ) {
     this.queue = options.eventQueue === undefined ? new MemoryEventQueue() : options.eventQueue;
   }
@@ -68,17 +109,14 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
    * Member IDs must match the identifier kind. An event without a timestamp is dated now,
    * once, before the queue sees it. A missing external ID is also assigned here.
    * @throws TypeError if customer or member identifiers are inconsistent.
+   * @throws EventValidationError if the billing config doesn't declare the event or refuses its metadata.
    */
-  async track(event: EventInput): Promise<void> {
+  async track(event: TrackedEventInput<R>): Promise<void> {
     validateActor(event);
-    const queued = {
-      ...event,
-      timestamp: event.timestamp ?? new Date().toISOString(),
-      external_id: event.external_id || crypto.randomUUID(),
-    };
     const queue = this.requireQueue();
     this.begin();
     try {
+      const queued = this.stamp(event, await this.validateMetadata(event));
       await this.startQueue(queue);
       await queue.enqueue(queued);
       try {
@@ -101,7 +139,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
    * @returns A helper that attaches this identity to events and reads customer meters.
    * @throws TypeError if customer or member identifiers are inconsistent.
    */
-  actor(input: ActorInput): Actor<MeterSelector> {
+  actor(input: ActorInput): Actor<R, MeterSelector> {
     validateActor(input);
     const identity: ActorInput =
       input.customer_id != null
@@ -115,9 +153,53 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
       : { external_customer_id: identity.external_customer_id };
     return {
       warmup: () => this.warmup(customer),
-      track: (event) => this.track({ ...event, ...identity }),
+      track: (event) => this.track({ ...event, ...identity } as TrackedEventInput<R>),
+      ingest: (events) =>
+        this.ingest(events.map((event) => ({ ...event, ...identity }) as TrackedEventInput<R>)),
       meter: (selector) => this.meter({ ...selector, ...customer }),
+      access: (benefit) => this.access(benefit, identity),
+      balance: (meter) => this.balance(meter, customer),
+      grant: (meter, units, options) => this.grant(meter, units, customer, options),
     };
+  }
+
+  /**
+   * Send events in one request and wait for Polar to accept them, bypassing the queue.
+   *
+   * @param events Events with exactly one customer identity each.
+   * @throws TypeError if customer or member identifiers are inconsistent.
+   * @throws EventValidationError before sending anything if the billing config refuses any event.
+   * @throws IngestRejectedError or IngestRetryableError if Polar doesn't accept the batch.
+   */
+  async ingest(events: readonly TrackedEventInput<R>[]): Promise<void> {
+    for (const event of events) validateActor(event);
+    this.begin();
+    try {
+      const validated = await Promise.all(events.map((event) => this.validateMetadata(event)));
+      if (events.length === 0) return;
+      const now = new Date().toISOString();
+      const stamped = events.map((event, index) => this.stamp(event, validated[index], now));
+      const outpost = this.outpost;
+      for (const event of stamped) {
+        try {
+          await outpost?.track(event);
+        } catch (error) {
+          console.warn(
+            "Outpost failed to reduce an ingested event",
+            error instanceof Error ? error.constructor.name : typeof error,
+          );
+        }
+      }
+      try {
+        await createIngest(this.client)(stamped);
+      } catch (error) {
+        await outpost?.onRejected(stamped, "permanent_error").catch(() => {});
+        throw error;
+      }
+      await outpost?.onAck(stamped).catch(() => {});
+    } finally {
+      if (--this.activeOperations === 0) this.onDrained?.();
+    }
   }
 
   /**
@@ -150,6 +232,90 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
       const response = await this.client.sendRequest(request);
       const result = await this.client.parseResponse<{ items: CustomerMeter[] }>(response, "json");
       return result.items[0] ?? null;
+    } finally {
+      if (--this.activeOperations === 0) this.onDrained?.();
+    }
+  }
+
+  private async access<K extends BenefitKey<R>>(
+    benefit: K,
+    identity: ActorInput,
+  ): Promise<BenefitAccess<R["benefits"][K]> | { granted: false }> {
+    this.requireKeyLookups("access");
+    const declared = this.runtime()?.benefits;
+    if (declared && !declared.includes(benefit)) {
+      throw new UnknownBenefitError(`Benefit ${JSON.stringify(benefit)} is not in the billing config`);
+    }
+    this.begin();
+    try {
+      const { items } = await this.get<{ items: { benefit: { metadata: unknown } }[] }>(
+        "/v1/benefit-grants/",
+        {
+          ...identity,
+          external_benefit_id: benefit,
+          is_granted: true,
+          limit: 1,
+        },
+      );
+      const grant = items[0];
+      return grant
+        ? { granted: true, metadata: grant.benefit.metadata as R["benefits"][K] }
+        : { granted: false };
+    } finally {
+      if (--this.activeOperations === 0) this.onDrained?.();
+    }
+  }
+
+  private async balance(meter: MeterKey<R>, customer: CustomerIdentity): Promise<MeterBalance> {
+    this.requireKeyLookups("balance");
+    this.requireDeclaredMeter(meter);
+    this.begin();
+    try {
+      const { items } = await this.get<{ items: CustomerMeter[] }>("/v1/customer-meters/", {
+        ...customer,
+        external_meter_id: meter,
+        limit: 2,
+      });
+      if (items.length > 1) throw ambiguousMeterError(meter);
+      const customerMeter = items[0];
+      // Polar creates a customer meter on the first matching event or credit, so a deployed
+      // meter without one has a balance of 0.
+      if (!customerMeter) await this.deployedMeterId(meter);
+      return { balance: customerMeter?.balance ?? 0 };
+    } finally {
+      if (--this.activeOperations === 0) this.onDrained?.();
+    }
+  }
+
+  private async grant(
+    meter: MeterKey<R>,
+    units: number,
+    customer: CustomerIdentity,
+    { rollover = false, idempotencyKey }: GrantOptions = {},
+  ): Promise<void> {
+    this.requireKeyLookups("grant");
+    this.requireDeclaredMeter(meter);
+    if (!Number.isInteger(units) || units < 1 || units > MAX_GRANT_UNITS) {
+      throw new RangeError(
+        `Units must be a whole number from 1 to ${MAX_GRANT_UNITS}, got ${units}`,
+      );
+    }
+    this.begin();
+    try {
+      // Polar IDs and external IDs can't be mixed in one credit request.
+      const target =
+        "customer_id" in customer
+          ? { customer_id: customer.customer_id, meter_id: await this.deployedMeterId(meter) }
+          : { external_customer_id: customer.external_customer_id, external_meter_id: meter };
+      const response = await this.client.sendRequest(
+        this.client.buildRequest("POST", "/v1/customer-meters/credits", undefined, undefined, {
+          ...target,
+          units,
+          rollover,
+          ...(idempotencyKey !== undefined ? { external_id: idempotencyKey } : {}),
+        }),
+      );
+      await this.client.parseResponse(response, "none");
     } finally {
       if (--this.activeOperations === 0) this.onDrained?.();
     }
@@ -194,6 +360,95 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
     } finally {
       if (--this.activeOperations === 0) this.onDrained?.();
     }
+  }
+
+  private runtime(): RuntimeResources | undefined {
+    if (!this.context.config) return undefined;
+    this.runtimeResources ??= this.context.config["~runtime"]();
+    return this.runtimeResources;
+  }
+
+  private async validateMetadata(event: {
+    name: string;
+    metadata?: unknown;
+  }): Promise<EventMetadataInput | undefined> {
+    const events = this.runtime()?.events;
+    if (!events) return event.metadata as EventMetadataInput | undefined;
+    if (!Object.hasOwn(events, event.name)) throw new EventValidationError(event.name);
+    const schema = events[event.name];
+    if (!schema) return event.metadata as EventMetadataInput | undefined;
+    const result = await schema["~standard"].validate(event.metadata ?? {});
+    if (result.issues) throw new EventValidationError(event.name, result.issues);
+    return result.value as EventMetadataInput;
+  }
+
+  private stamp(
+    event: TrackedEventInput<R>,
+    metadata: EventMetadataInput | undefined,
+    timestamp = new Date().toISOString(),
+  ): EventInput {
+    const { metadata: _, ...fields } = event as EventInput;
+    return {
+      ...fields,
+      ...(metadata !== undefined ? { metadata } : {}),
+      timestamp: event.timestamp ?? timestamp,
+      external_id: event.external_id || crypto.randomUUID(),
+    };
+  }
+
+  private requireKeyLookups(method: string): void {
+    if (this.context.apiVersion < FIRST_VERSION_WITH_KEY_LOOKUPS) {
+      throw new Error(
+        `actor.${method}() needs Polar API version ${FIRST_VERSION_WITH_KEY_LOOKUPS} or later`,
+      );
+    }
+  }
+
+  private requireDeclaredMeter(meter: string): void {
+    const declared = this.runtime()?.meters;
+    if (declared && !declared.includes(meter)) {
+      throw new UnknownMeterError(`Meter ${JSON.stringify(meter)} is not in the billing config`);
+    }
+  }
+
+  private async get<T>(path: string, query: Record<string, string | number | boolean | null | undefined>): Promise<T> {
+    const response = await this.client.sendRequest(
+      this.client.buildRequest("GET", path, {}, query),
+    );
+    return this.client.parseResponse<T>(response, "json");
+  }
+
+  private deployedMeterId(meter: string): Promise<string> {
+    let id = this.deployedMeters.get(meter);
+    if (!id) {
+      id = this.fetchDeployedMeterId(meter);
+      this.deployedMeters.set(meter, id);
+      id.catch(() => this.deployedMeters.delete(meter));
+    }
+    return id;
+  }
+
+  private async fetchDeployedMeterId(meter: string): Promise<string> {
+    let deployed: { id: string; archived_at?: string | null } | undefined;
+    try {
+      const response = await this.client.sendRequest(
+        this.client.buildRequest("GET", "/v1/meters/external/{external_id}", {
+          external_id: meter,
+        }),
+      );
+      deployed = await this.client.parseResponse(response, "json");
+    } catch (error) {
+      if (error instanceof PolarClientError && error.statusCode === 409) {
+        throw ambiguousMeterError(meter);
+      }
+      if (!(error instanceof PolarClientError && error.statusCode === 404)) throw error;
+    }
+    if (!deployed || deployed.archived_at != null) {
+      throw new UnknownMeterError(
+        `Meter ${JSON.stringify(meter)} is not deployed in this environment`,
+      );
+    }
+    return deployed.id;
   }
 
   private requireQueue(): EventQueue {
@@ -362,3 +617,8 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
     if (errors.length) throw new AggregateError(errors, "Polar client close failed");
   }
 }
+
+const ambiguousMeterError = (meter: string): Error =>
+  new Error(
+    `Meter ${JSON.stringify(meter)} matches meters in several organizations. Use an organization-scoped token.`,
+  );

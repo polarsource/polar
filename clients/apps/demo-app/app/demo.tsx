@@ -77,6 +77,8 @@ type TopUpPack = Awaited<ReturnType<typeof getTopUps>>[number]
 
 const number = new Intl.NumberFormat('en-US')
 
+const SYNC_TIMEOUT_MS = 15000
+
 const plural = (count: number, word: string) =>
   `${count} ${count === 1 ? word : `${word}s`}`
 
@@ -121,7 +123,9 @@ export function Demo({
   const [claimError, setClaimError] = useState<string>()
   const [paywallServer, setPaywallServer] = useState<Server>()
   const [balance, setBalance] = useState<number>()
-  const [pristine, setPristine] = useState(false)
+  const [synced, setSynced] = useState(false)
+  // The balance when the last action started, until the balance moves away from it
+  const [staleBalance, setStaleBalance] = useState<number>()
   const [syncStartedAt, setSyncStartedAt] = useState<number>()
   const [calling, setCalling] = useState(false)
   const [heldCount, setHeldCount] = useState(1)
@@ -158,7 +162,7 @@ export function Demo({
       if (await checkUpgraded()) {
         setPro(true)
         setModal('upgraded')
-        setPristine(false)
+        startSync()
       } else timeout = setTimeout(poll, 1000)
     }
     void poll()
@@ -210,25 +214,35 @@ export function Demo({
     return () => clearInterval(interval)
   }, [])
 
-  // Poll until the balance reflects every tracked tool call
+  // Poll until the balance reflects the last action
   useEffect(() => {
-    if (pristine) return
+    if (synced) return
 
     let timeout: ReturnType<typeof setTimeout>
+    const startedAt = Date.now()
     const poll = async () => {
       const result = await getBalance()
       setBalance(result.balance)
       setOutcome(
         'balance',
-        `balance('tool_call') → { balance: ${result.balance}, pristine: ${result.pristine} }`,
+        `balance('tool_call') → { balance: ${result.balance} }`,
       )
-      if (result.pristine) setPristine(true)
+      if (
+        result.balance !== staleBalance ||
+        Date.now() - startedAt > SYNC_TIMEOUT_MS
+      )
+        setSynced(true)
       else timeout = setTimeout(poll, 1000)
     }
     void poll()
 
     return () => clearTimeout(timeout)
-  }, [pristine])
+  }, [synced, staleBalance])
+
+  const startSync = () => {
+    setStaleBalance(balance)
+    setSynced(false)
+  }
 
   const onClick = async (server: Server, event: React.MouseEvent) => {
     const count = countOf(event)
@@ -256,7 +270,7 @@ export function Demo({
     )
     setNow(Date.now())
     setSyncStartedAt(Date.now())
-    setPristine(false)
+    startSync()
   }
 
   const openTopUp = () => {
@@ -280,7 +294,7 @@ export function Demo({
     }
 
     setModal(undefined)
-    setPristine(false)
+    startSync()
   }
 
   const openSurvey = () => {
@@ -306,11 +320,11 @@ export function Demo({
     setOutcome('grant', `grant('tool_call', 10) → credited`)
     setModal(undefined)
     setSyncStartedAt(Date.now())
-    setPristine(false)
+    startSync()
   }
 
   const selectedPack = topUps.find((topUp) => topUp.id === pack)
-  const disabled = calling || !pristine
+  const disabled = calling || !synced
   const syncSeconds =
     syncStartedAt === undefined
       ? 0
@@ -335,13 +349,13 @@ export function Demo({
           ))}
         </ul>
         <footer className="footer">
-          <p className={pristine ? undefined : 'muted'}>
+          <p className={synced ? undefined : 'muted'}>
             {balance === undefined
               ? 'Loading balance…'
-              : !pristine
+              : !synced
                 ? `Syncing balance… (${syncSeconds} ${syncSeconds === 1 ? 'second' : 'seconds'})`
                 : `${balance} tool ${balance === 1 ? 'call' : 'calls'} remaining`}
-            {pro && pristine && topUps.length > 0 && (
+            {pro && synced && topUps.length > 0 && (
               <>
                 {' · '}
                 <button className="link" onClick={openTopUp}>

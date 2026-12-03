@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { ProductKey, RegisteredResources, Resources } from "../../resources";
 import type {
   CatalogStatus,
   ListResourceProduct,
@@ -18,7 +19,7 @@ import {
   ResourceNotFound,
 } from "../errors";
 
-export const listProducts = (client: ClientBase) => {
+export const listProducts = <R extends Resources = RegisteredResources>(client: ClientBase) => {
   /**
    * List products.
    *
@@ -35,7 +36,7 @@ export const listProducts = (client: ClientBase) => {
   return async (
     query?: {
       id?: string | string[] | null;
-      external_id?: string | string[] | null;
+      external_id?: ProductKey<R> | ProductKey<R>[] | null;
       organization_id?: string | string[] | null;
       catalog_id?: string | string[] | null;
       catalog_status?: CatalogStatus | CatalogStatus[] | null;
@@ -90,11 +91,11 @@ export const listProducts = (client: ClientBase) => {
  * @throws {PolarServerError} When the server returns a 5xx error
  * @throws {HTTPValidationError} Validation Error
  */
-export const iterListProducts = (client: ClientBase) => {
+export const iterListProducts = <R extends Resources = RegisteredResources>(client: ClientBase) => {
   return async function* (
     query?: {
       id?: string | string[] | null;
-      external_id?: string | string[] | null;
+      external_id?: ProductKey<R> | ProductKey<R>[] | null;
       organization_id?: string | string[] | null;
       catalog_id?: string | string[] | null;
       catalog_status?: CatalogStatus | CatalogStatus[] | null;
@@ -117,7 +118,7 @@ export const iterListProducts = (client: ClientBase) => {
     limit = query?.limit;
 
     while (true) {
-      const response = await listProducts(client)({ ...query, page, limit }, requestOptions);
+      const response = await listProducts<R>(client)({ ...query, page, limit }, requestOptions);
       for (const item of response.items) {
         yield item;
       }
@@ -312,16 +313,20 @@ export const updateBenefitsProducts = (client: ClientBase) => {
   };
 };
 
-export function createProductsService(client: ClientBase) {
+export function createProductsService<R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) {
   return {
-    list: listProducts(client),
+    list: listProducts<R>(client),
     create: createProducts(client),
     get: getProducts(client),
     delete: deleteProducts(client),
     update: updateProducts(client),
     updateBenefits: updateBenefitsProducts(client),
-    iterList: iterListProducts(client),
+    iterList: iterListProducts<R>(client),
   };
 }
 
-export type Products = ReturnType<typeof createProductsService>;
+export type Products<R extends Resources = RegisteredResources> = ReturnType<
+  typeof createProductsService<R>
+>;

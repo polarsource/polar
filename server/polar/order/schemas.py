@@ -28,7 +28,10 @@ from polar.discount.schemas import DiscountMinimal
 from polar.enums import TaxBehavior
 from polar.exceptions import ResourceNotFound
 from polar.kit.address import Address, AddressInput
-from polar.kit.external_id import ExternalID
+from polar.kit.external_id import (
+    ExternalProductID,
+    ExternalProductReference,
+)
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputMixin
 from polar.kit.schemas import (
     EmptyStrToNoneValidator,
@@ -418,7 +421,7 @@ class OrderProductIDReference(Schema):
 
 
 class OrderExternalProductIDReference(Schema):
-    external_product_id: ExternalID = Field(
+    external_product_id: ExternalProductID = Field(
         description="The ID of the one-time product in your system to charge for. "
         "Resolves to the current version of the product. "
         "Must belong to the order's organization. "
@@ -549,7 +552,8 @@ class OrderListParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_product_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[ExternalProductReference] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None,
         title="ExternalProductID Filter",

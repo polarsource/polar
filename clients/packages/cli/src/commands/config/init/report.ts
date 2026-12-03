@@ -120,6 +120,16 @@ const installLines = (install: InitWritten['install']) => {
   ]
 }
 
+const typesLines = ({ types }: Finished) =>
+  types === undefined
+    ? []
+    : [
+        [
+          'Types',
+          `${types} ${ui.dim('types @polar-sh/sdk from the config')}`,
+        ] as const,
+      ]
+
 const alreadyEnabledLines = (result: Finished) =>
   result.already_enabled && result.status === 'written'
     ? [
@@ -257,6 +267,7 @@ const renderWritten = (result: Finished) => [
           ]
         : ['Imported', importedSummary(result)],
       ...installLines(result.install),
+      ...typesLines(result),
     ]),
   ),
   ...(result.status === 'written' ? keyedLines(result.keyed) : []),

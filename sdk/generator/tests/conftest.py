@@ -232,3 +232,119 @@ def code_samples_spec() -> op.OpenAPI:
             },
         }
     )
+
+
+@pytest.fixture
+def config_refs_spec() -> op.OpenAPI:
+    product_key = {"type": "string", "x-polar-config-ref": "products"}
+    return op.OpenAPI.model_validate(
+        {
+            "openapi": "3.1.0",
+            "info": {"title": "Config refs", "version": "2027-01"},
+            "paths": {
+                "/checkouts": {
+                    "get": {
+                        "operationId": "checkouts:list",
+                        "parameters": [
+                            {
+                                "name": "external_product_id",
+                                "in": "query",
+                                "schema": {
+                                    "anyOf": [
+                                        product_key,
+                                        {"type": "array", "items": product_key},
+                                        {"type": "null"},
+                                    ]
+                                },
+                            }
+                        ],
+                        "responses": {
+                            "200": {
+                                "description": "Checkouts",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "$ref": "#/components/schemas/Checkout"
+                                        }
+                                    }
+                                },
+                            }
+                        },
+                    },
+                    "post": {
+                        "operationId": "checkouts:create",
+                        "requestBody": {
+                            "required": True,
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "$ref": "#/components/schemas/CheckoutCreate"
+                                    }
+                                }
+                            },
+                        },
+                        "responses": {
+                            "201": {
+                                "description": "Checkout",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "$ref": "#/components/schemas/Checkout"
+                                        }
+                                    }
+                                },
+                            }
+                        },
+                    },
+                },
+                "/health": {
+                    "get": {
+                        "operationId": "health:get",
+                        "responses": {"204": {"description": "Healthy"}},
+                    }
+                },
+            },
+            "components": {
+                "schemas": {
+                    "Checkout": {
+                        "type": "object",
+                        "properties": {"product_id": {"type": "string"}},
+                        "required": ["product_id"],
+                    },
+                    "CheckoutCreate": {
+                        "anyOf": [
+                            {"$ref": "#/components/schemas/CheckoutProductsCreate"},
+                            {"$ref": "#/components/schemas/CheckoutExternalCreate"},
+                        ]
+                    },
+                    "CheckoutProductsCreate": {
+                        "type": "object",
+                        "properties": {
+                            "products": {"type": "array", "items": {"type": "string"}}
+                        },
+                        "required": ["products"],
+                    },
+                    "CheckoutExternalCreate": {
+                        "type": "object",
+                        "properties": {
+                            "external_products": {
+                                "type": "array",
+                                "items": product_key,
+                            },
+                            "prices": {
+                                "anyOf": [
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": {"type": "integer"},
+                                        "x-polar-config-ref-keys": "products",
+                                    },
+                                    {"type": "null"},
+                                ]
+                            },
+                        },
+                        "required": ["external_products"],
+                    },
+                }
+            },
+        }
+    )

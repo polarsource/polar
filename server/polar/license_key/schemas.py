@@ -13,7 +13,7 @@ from polar.benefit.strategies.license_keys.properties import (
 )
 from polar.customer.schemas.customer import CustomerBase
 from polar.exceptions import BadRequest, NotPermitted, ResourceNotFound, Unauthorized
-from polar.kit.external_id import ExternalID
+from polar.kit.external_id import ExternalBenefitID
 from polar.kit.metadata import (
     MAXIMUM_KEYS,
     METADATA_DESCRIPTION,
@@ -116,7 +116,7 @@ class LicenseKeyValidate(Schema):
     activation_id: Omissible[UUID4] = MISSING
     benefit_id: Omissible[BenefitID] = MISSING
     external_benefit_id: Annotated[
-        Omissible[ExternalID],
+        Omissible[ExternalBenefitID],
         Version(starting_from=V2027_01),
         Field(
             description=(

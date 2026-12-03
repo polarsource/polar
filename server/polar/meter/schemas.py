@@ -9,6 +9,7 @@ from polar.customer.schemas.customer import CustomerID
 from polar.kit.external_id import (
     ExternalIDInputMixin,
     ExternalIDOutputMixin,
+    ExternalMeterReference,
     ResettableExternalIDInputMixin,
 )
 from polar.kit.metadata import (
@@ -181,7 +182,8 @@ class MeterListParams(QuerySchema):
         None, title="OrganizationID Filter", description="Filter by organization ID."
     )
     external_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[ExternalMeterReference] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None, title="ExternalID Filter", description="Filter by meter external ID."
     )

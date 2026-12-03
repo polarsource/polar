@@ -43,7 +43,11 @@ from polar.enums import (
 )
 from polar.file.schemas import ProductMediaFileRead
 from polar.kit.db.models import Model
-from polar.kit.external_id import ExternalIDInputMixin, ExternalIDOutputMixin
+from polar.kit.external_id import (
+    ExternalIDInputMixin,
+    ExternalIDOutputMixin,
+    ExternalProductReference,
+)
 from polar.kit.metadata import (
     MetadataInputMixin,
     MetadataOutputMixin,
@@ -1259,7 +1263,8 @@ class ProductListParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[ExternalProductReference] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None, title="ExternalID Filter", description="Filter by product external ID."
     )

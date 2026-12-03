@@ -16,15 +16,11 @@ export const metadataKey: unique symbol = Symbol.for(
   '~@polar-sh/config/Metadata',
 )
 
-type Widen<Value> = Value extends string
+export type Widen<Value> = Value extends string
   ? string
   : Value extends number
     ? number
     : boolean
-
-export type MetadataShape<Values extends Metadata> = {
-  readonly [Key in keyof Values]: Widen<Values[Key]>
-}
 
 declare const declaredMetadata: unique symbol
 

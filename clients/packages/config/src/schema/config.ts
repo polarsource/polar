@@ -1,11 +1,6 @@
 import { Schema } from 'effect'
-import { runtimeConfig } from './runtime'
 import { BenefitConfig, flag, credits, slackChannel, custom } from './benefit'
-import {
-  metadataKey,
-  type DeclaredMetadata,
-  type MetadataShape,
-} from './metadata'
+import { metadataKey, type DeclaredMetadata, type Widen } from './metadata'
 import type { BenefitDefinition, BenefitHelpers } from './benefit'
 import {
   checkbox,
@@ -20,11 +15,12 @@ import { deprecatedKey } from './deprecation'
 import type { Deprecated } from './deprecation'
 import {
   createEventReferences,
+  describesMetadataKey,
   event,
   type EventDefinitions,
   type EventHelpers,
+  type EventInput,
   type EventReferences,
-  type EventSchemas,
 } from './event'
 import { meter, MeterConfig } from './meter'
 import { Currency } from './money'
@@ -32,6 +28,12 @@ import type { MeterDefinition } from './meter'
 import { fixed, free, metered, seats, TaxBehavior, tier, units } from './price'
 import { product, ProductConfig, productPrices } from './product'
 import type { ProductDefinition, ProductHelpers } from './product'
+import type {
+  BenefitMetadata,
+  ConfigResources,
+  OpenEventMetadata,
+  RuntimeResources,
+} from './resources'
 import { visibilityKey } from './visibility'
 
 const ProrationBehavior = Schema.Literals([
@@ -297,20 +299,16 @@ type BenefitKey<Benefits extends BenefitEntries> = Benefits extends unknown
   ? keyof Benefits & string
   : never
 
-type WithMetadata<Benefit, Values> = Benefit extends unknown
-  ? Omit<Benefit, 'metadata'> & { readonly metadata: Values }
-  : never
-
 type DeprecatedBenefitKey<Benefits extends BenefitEntries> = {
   [Key in BenefitKey<Benefits>]: EntryAt<Benefits, Key> extends Deprecated
     ? Key
     : never
 }[BenefitKey<Benefits>]
 
-type ConnectedBenefit<Definition> =
+type BenefitMetadataOf<Definition> =
   Definition extends DeclaredMetadata<infer Values>
-    ? WithMetadata<BenefitConfig, MetadataShape<Values>>
-    : BenefitConfig
+    ? { readonly [Key in keyof Values]: Widen<Values[Key]> }
+    : BenefitMetadata
 
 type DeclaredEvents<Events extends EventDefinitions | undefined> =
   Events extends EventDefinitions ? Events : Record<never, never>
@@ -399,39 +397,48 @@ type ProductKey<Products extends ProductEntries> = Products extends unknown
   ? keyof Products & string
   : never
 
-type ConnectedConfig<
-  Meters extends MeterEntries,
-  Benefits extends BenefitEntries,
-  Events extends EventDefinitions | undefined,
-> = {
-  readonly meters: Readonly<Record<MeterKey<Meters>, MeterConfig>>
-  readonly benefits: {
-    readonly [Key in BenefitKey<Benefits>]: ConnectedBenefit<
-      EntryAt<Benefits, Key>
-    >
-  }
-} & (Events extends EventDefinitions
-  ? { readonly events: Extract<Events, EventSchemas> }
-  : unknown)
+// A section left out (`never`) stays open. A section given but empty
+// declares nothing, so no key is accepted.
+type DeclaredKey<Entries, Key extends string> = [Entries] extends [never]
+  ? string
+  : Key
 
-export interface Config<
-  Meters extends MeterEntries = MeterEntries,
-  Benefits extends BenefitEntries = BenefitEntries,
-  Events extends EventDefinitions | undefined = undefined,
-> {
+type BenefitResources<Benefits extends BenefitEntries> = [Benefits] extends [
+  never,
+]
+  ? Record<string, BenefitMetadata>
+  : {
+      readonly [Key in BenefitKey<Benefits>]: BenefitMetadataOf<
+        NonNullable<EntryAt<Benefits, Key>>
+      >
+    }
+
+// An event declared without a schema takes no metadata.
+type EventMetadataInput<Definition extends EventDefinitions[string]> =
+  EventInput<Definition> extends infer Input
+    ? [keyof Input] extends [never]
+      ? undefined
+      : Input
+    : never
+
+type EventResources<Events extends EventDefinitions | undefined> =
+  Events extends EventDefinitions
+    ? {
+        readonly [Name in keyof Events & string]: EventMetadataInput<
+          Events[Name]
+        >
+      }
+    : Record<string, OpenEventMetadata | undefined>
+
+/** What `defineConfig` returns. Pass it to `createPolar` from `@polar-sh/sdk` to type and check the client. */
+export interface Config<Resources extends ConfigResources = ConfigResources> {
+  /** The payload the Polar CLI sends to the API. */
   readonly toJSON: () => PolarConfig
-  readonly [runtimeConfig]: () => ConnectedConfig<Meters, Benefits, Events>
+  /** Type-only: the keys the config declares. Never set at runtime. */
+  readonly '~resources'?: Resources
+  /** The declared keys and event schemas the SDK checks at runtime. */
+  readonly '~runtime': () => RuntimeResources
 }
-
-const byExternalId = <Resource extends { readonly external_id: string }>(
-  resources: ReadonlyArray<Resource>,
-): Record<string, Resource> =>
-  Object.fromEntries(
-    structuredClone(resources).map((resource) => [
-      resource.external_id,
-      resource,
-    ]),
-  )
 
 type BenefitsInput<
   Meters extends MeterEntries,
@@ -515,7 +522,13 @@ export const defineConfig = <
         >
       }
     >,
-): Config<Meters, Benefits, Events> => {
+): Config<{
+  readonly products: DeclaredKey<Products, ProductKey<Products>>
+  readonly meters: DeclaredKey<Meters, MeterKey<Meters>>
+  readonly customFields: DeclaredKey<CustomFields, CustomFieldKey<CustomFields>>
+  readonly benefits: BenefitResources<Benefits>
+  readonly events: EventResources<Events>
+}> => {
   const events = input.events?.({ event }) as Events
   const entries = Object.entries<MeterDefinition>(
     input.meters?.({
@@ -694,14 +707,22 @@ export const defineConfig = <
     }),
   })
 
-  type Connected = ConnectedConfig<Meters, Benefits, Events>
   return {
     toJSON: () => structuredClone(config),
-    [runtimeConfig]: () =>
-      ({
-        ...(events !== undefined && { events }),
-        meters: byExternalId(config.meters),
-        benefits: byExternalId(config.benefits ?? []),
-      }) as Connected,
+    '~runtime': () => ({
+      products: (config.products ?? []).map(({ external_id }) => external_id),
+      meters: config.meters.map(({ external_id }) => external_id),
+      benefits: (config.benefits ?? []).map(({ external_id }) => external_id),
+      ...(events !== undefined && {
+        events: Object.fromEntries(
+          Object.entries<EventDefinitions[string]>(events).map(
+            ([name, definition]) => [
+              name,
+              definition[describesMetadataKey] ? definition : null,
+            ],
+          ),
+        ),
+      }),
+    }),
   }
 }

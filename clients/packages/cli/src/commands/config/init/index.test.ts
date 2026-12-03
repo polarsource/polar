@@ -65,6 +65,7 @@ interface Setup {
   catalog?: ConfigExport
   alreadyEnabled?: boolean
   drafted?: AppliedEntry[]
+  types?: string
 }
 
 const drafted: AppliedEntry[] = [
@@ -127,6 +128,7 @@ const run = async (
                 install: setup.install,
                 installDirectory: setup.install ? target.directory : undefined,
                 already_enabled: setup.alreadyEnabled ?? false,
+                ...(setup.types ? { types: setup.types } : {}),
               }
               return (
                 setup.drafted
@@ -555,6 +557,16 @@ describe('polar config init', () => {
         'polar config draft',
       ],
     })
+  })
+
+  test('names the declaration that types the SDK from the config', async () => {
+    const text = await run([], {}, { types: 'polar-env.d.ts' })
+    const json = await run(['--json'], {}, { types: 'polar-env.d.ts' })
+
+    expect(text.output).toMatch(
+      /Types {9}polar-env\.d\.ts types @polar-sh\/sdk from the config/,
+    )
+    expect(JSON.parse(json.output)).toMatchObject({ types: 'polar-env.d.ts' })
   })
 
   test('gives a person two ways to continue', async () => {

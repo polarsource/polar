@@ -9,6 +9,7 @@ import {
   HTTPValidationError,
   NotPermitted,
   OrganizationDomainAlreadyExists,
+  OrganizationDomainRequiredBySSO,
   OrganizationDomainVerificationFailed,
   OrganizationDomainVerifiedElsewhere,
   ResourceNotFound,
@@ -171,6 +172,7 @@ export const deleteOrganizationDomains = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {NotPermitted} You don't have the permission to manage the organization.
    * @throws {ResourceNotFound} Organization or domain not found.
+   * @throws {OrganizationDomainRequiredBySSO} The organization enforces SSO and this is its last verified domain.
    * @throws {HTTPValidationError} Validation Error
    */
   return async (domain_id: string, id: string, requestOptions?: RequestOptions): Promise<void> => {
@@ -190,6 +192,7 @@ export const deleteOrganizationDomains = (client: ClientBase) => {
     return client.parseResponse<void>(response, "none", {
       403: NotPermitted,
       404: ResourceNotFound,
+      409: OrganizationDomainRequiredBySSO,
       422: HTTPValidationError,
     });
   };

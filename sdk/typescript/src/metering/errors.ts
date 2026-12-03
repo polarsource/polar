@@ -1,8 +1,39 @@
+import type { StandardSchemaIssue } from "../resources";
 import type { EventInput } from "./event";
 
 import { PolarError, PolarRateLimitError } from "../base";
 
 export class MeteringError extends PolarError {}
+
+const formatIssuePath = (path: StandardSchemaIssue["path"]): string =>
+  (path ?? [])
+    .map((segment) => {
+      const key = typeof segment === "object" ? segment.key : segment;
+      return `[${typeof key === "string" ? JSON.stringify(key) : String(key)}]`;
+    })
+    .join("");
+
+/** An event the billing config doesn't declare, or whose metadata its schema refuses. */
+export class EventValidationError extends MeteringError {
+  constructor(
+    readonly event: string,
+    readonly issues: readonly StandardSchemaIssue[] = [],
+  ) {
+    super(
+      issues.length === 0
+        ? `Unknown event ${JSON.stringify(event)}`
+        : [
+            `Invalid metadata for event ${JSON.stringify(event)}`,
+            ...issues.map((issue) => {
+              const path = formatIssuePath(issue.path);
+              return path ? `${issue.message}\n  at ${path}` : issue.message;
+            }),
+          ].join("\n"),
+    );
+  }
+}
+
+export class UnknownBenefitError extends MeteringError {}
 
 /** How long Polar asked to wait before the next delivery, in milliseconds: a second at least. */
 export const retryAfterMs = (error: unknown): number | null =>

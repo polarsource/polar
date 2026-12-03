@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { BenefitKey, RegisteredResources, Resources } from "../../resources";
 import type {
   Benefit,
   BenefitCreate,
@@ -23,7 +24,7 @@ import type {
 
 import { HTTPValidationError, NotPermitted, ResourceNotFound } from "../errors";
 
-export const listBenefits = (client: ClientBase) => {
+export const listBenefits = <R extends Resources = RegisteredResources>(client: ClientBase) => {
   /**
    * List benefits.
    *
@@ -42,7 +43,7 @@ export const listBenefits = (client: ClientBase) => {
       organization_id?: string | string[] | null;
       type?: BenefitType | BenefitType[] | null;
       id?: string | string[] | null;
-      external_id?: string | string[] | null;
+      external_id?: BenefitKey<R> | BenefitKey<R>[] | null;
       exclude_id?: string | string[] | null;
       catalog_id?: string | string[] | null;
       catalog_status?: CatalogStatus | CatalogStatus[] | null;
@@ -89,13 +90,13 @@ export const listBenefits = (client: ClientBase) => {
  * @throws {PolarServerError} When the server returns a 5xx error
  * @throws {HTTPValidationError} Validation Error
  */
-export const iterListBenefits = (client: ClientBase) => {
+export const iterListBenefits = <R extends Resources = RegisteredResources>(client: ClientBase) => {
   return async function* (
     query?: {
       organization_id?: string | string[] | null;
       type?: BenefitType | BenefitType[] | null;
       id?: string | string[] | null;
-      external_id?: string | string[] | null;
+      external_id?: BenefitKey<R> | BenefitKey<R>[] | null;
       exclude_id?: string | string[] | null;
       catalog_id?: string | string[] | null;
       catalog_status?: CatalogStatus | CatalogStatus[] | null;
@@ -113,7 +114,7 @@ export const iterListBenefits = (client: ClientBase) => {
     limit = query?.limit;
 
     while (true) {
-      const response = await listBenefits(client)({ ...query, page, limit }, requestOptions);
+      const response = await listBenefits<R>(client)({ ...query, page, limit }, requestOptions);
       for (const item of response.items) {
         yield item;
       }
@@ -457,19 +458,23 @@ export const iterGrantsBenefits = (client: ClientBase) => {
   };
 };
 
-export function createBenefitsService(client: ClientBase) {
+export function createBenefitsService<R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) {
   return {
-    list: listBenefits(client),
+    list: listBenefits<R>(client),
     create: createBenefits(client),
     get: getBenefits(client),
     delete: deleteBenefits(client),
     update: updateBenefits(client),
     files: filesBenefits(client),
     grants: grantsBenefits(client),
-    iterList: iterListBenefits(client),
+    iterList: iterListBenefits<R>(client),
     iterFiles: iterFilesBenefits(client),
     iterGrants: iterGrantsBenefits(client),
   };
 }
 
-export type Benefits = ReturnType<typeof createBenefitsService>;
+export type Benefits<R extends Resources = RegisteredResources> = ReturnType<
+  typeof createBenefitsService<R>
+>;

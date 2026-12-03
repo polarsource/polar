@@ -1,4 +1,5 @@
 import type { ClientBase } from "../../../base";
+import type { RegisteredResources, Resources } from "../../../resources";
 
 import { createBenefitGrantsService } from "./benefit_grants";
 import { createCustomerMetersService } from "./customer_meters";
@@ -12,7 +13,9 @@ import { createOrganizationsService } from "./organizations";
 import { createSeatsService } from "./seats";
 import { createSubscriptionsService } from "./subscriptions";
 
-export function createCustomerPortalService(client: ClientBase) {
+export function createCustomerPortalService<R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) {
   return {
     benefitGrants: createBenefitGrantsService(client),
     customers: createCustomersService(client),
@@ -20,7 +23,7 @@ export function createCustomerPortalService(client: ClientBase) {
     seats: createSeatsService(client),
     customerSession: createCustomerSessionService(client),
     downloadables: createDownloadablesService(client),
-    licenseKeys: createLicenseKeysService(client),
+    licenseKeys: createLicenseKeysService<R>(client),
     members: createMembersService(client),
     orders: createOrdersService(client),
     organizations: createOrganizationsService(client),
@@ -28,4 +31,6 @@ export function createCustomerPortalService(client: ClientBase) {
   };
 }
 
-export type CustomerPortal = ReturnType<typeof createCustomerPortalService>;
+export type CustomerPortal<R extends Resources = RegisteredResources> = ReturnType<
+  typeof createCustomerPortalService<R>
+>;

@@ -56,6 +56,11 @@
         "default": "./dist/metering/queue/redis.cjs"
       }
     },
+    "./resources": {
+      "types": "./dist/resources.d.cts",
+      "import": "./dist/resources.mjs",
+      "require": "./dist/resources.cjs"
+    },
     "./outpost": {
       "import": {
         "types": "./dist/outpost/index.d.mts",

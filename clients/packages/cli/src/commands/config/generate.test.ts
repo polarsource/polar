@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
@@ -13,16 +20,22 @@ import { runCli, stripAnsi } from '@/utils/test-utils/cli'
 const CONFIG = { meters: [{ external_id: 'tool_call' }] }
 
 let directory: string
+let cwd: string
 let config: string
+let loaded: Array<string>
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'polar-generate-'))
+  directory = await realpath(await mkdtemp(join(tmpdir(), 'polar-generate-')))
   config = join(directory, 'polar.config.json')
+  loaded = []
+  await writeFile(config, '{}')
   await writeFile(join(directory, 'pyproject.toml'), '')
-  vi.spyOn(process, 'cwd').mockReturnValue(directory)
+  cwd = process.cwd()
+  process.chdir(directory)
 })
 
 afterEach(async () => {
+  process.chdir(cwd)
   vi.restoreAllMocks()
   await rm(directory, { recursive: true, force: true })
 })
@@ -43,13 +56,7 @@ const run = async (
         BillingConfig,
         BillingConfig.of({
           reset: () => Effect.die('unused'),
-          load: () =>
-            Effect.succeed({
-              file: config,
-              source: '',
-              input,
-              generated: false,
-            }),
+          load: () => Effect.die('unused'),
           plan: () => Effect.die('unused'),
           apply: () => Effect.die('unused'),
           init: () => Effect.die('unused'),
@@ -59,7 +66,15 @@ const run = async (
           prune: () => Effect.die('unused'),
           catalogs: () => Effect.die('unused'),
           publish: () => Effect.die('unused'),
-          generate: write(fs),
+          generate: write(fs, (file) => {
+            loaded.push(file)
+            return Effect.succeed({
+              file,
+              source: '',
+              input,
+              generated: false,
+            })
+          }),
         }),
       ),
     ),
@@ -85,7 +100,7 @@ describe('polar config generate', () => {
       'tool_call: typing.Literal["tool_call"] = "tool_call"',
     )
     expect(output).toContain(
-      `polar_types.py written from ${at('polar.config.json')}: 1 meter, 0 benefits, 0 products, 0 events`,
+      'polar_types.py written from polar.config.json: 1 meter, 0 benefits, 0 products, 0 events',
     )
     expect(output).toContain('polar config generate --check')
   })
@@ -112,8 +127,8 @@ describe('polar config generate', () => {
 
   test('finds the project above a config kept in a subfolder', async () => {
     await mkdir(at('billing'))
-    config = at('billing', 'polar.config.json')
-    vi.spyOn(process, 'cwd').mockReturnValue(at('billing'))
+    await writeFile(at('billing', 'polar.config.json'), '{}')
+    process.chdir(at('billing'))
 
     const { exit } = await run()
 
@@ -186,8 +201,8 @@ describe('polar config generate', () => {
     const { output } = await run(['--json'])
 
     expect(JSON.parse(output)).toEqual({
-      config: at('polar.config.json'),
-      file: at('polar_types.py'),
+      config: 'polar.config.json',
+      file: 'polar_types.py',
       language: 'py',
       status: 'written',
       command: 'polar config generate',
@@ -246,5 +261,81 @@ describe('polar config generate', () => {
     const { exit } = await run(['--check'])
 
     expect(Exit.isSuccess(exit)).toBe(true)
+  })
+
+  describe('for TypeScript', () => {
+    beforeEach(async () => {
+      await rm(at('pyproject.toml'))
+      await rm(config)
+      await writeFile(at('package.json'), '{}')
+      await writeFile(at('polar.config.ts'), 'export default {}\n')
+    })
+
+    test('registers the config with the SDK without loading it', async () => {
+      const { output, exit } = await run()
+
+      expect(Exit.isSuccess(exit)).toBe(true)
+      expect(loaded).toEqual([])
+      expect(await read('polar-env.d.ts')).toContain(
+        'resources: ResourcesOf<typeof import("./polar.config.js").default>;',
+      )
+      expect(output).toContain(
+        'polar-env.d.ts written: it types @polar-sh/sdk from polar.config.ts',
+      )
+    })
+
+    test('picks TypeScript for a TypeScript config in a Python project', async () => {
+      await writeFile(at('pyproject.toml'), '')
+
+      const { exit } = await run()
+
+      expect(Exit.isSuccess(exit)).toBe(true)
+      expect(await read('polar-env.d.ts')).toContain('Register')
+    })
+
+    test('imports the config from where --out puts the file', async () => {
+      await run(['--out', at('types', 'polar.d.ts')])
+
+      expect(await read('types', 'polar.d.ts')).toContain(
+        'import("../polar.config.js")',
+      )
+    })
+
+    test('prints what it did as JSON, without counting names', async () => {
+      const { output } = await run(['--json'])
+
+      expect(JSON.parse(output)).toEqual({
+        config: 'polar.config.ts',
+        file: 'polar-env.d.ts',
+        language: 'ts',
+        status: 'written',
+        command: 'polar config generate',
+      })
+    })
+
+    test('with --check, fails until the file exists, then passes', async () => {
+      const missing = await run(['--check'])
+      await run()
+      const present = await run(['--check'])
+
+      expect(failure(missing.exit)?.message).toBe(
+        'polar-env.d.ts has not been generated',
+      )
+      expect(Exit.isSuccess(present.exit)).toBe(true)
+    })
+
+    test('refuses a JSON config, which has no types to import', async () => {
+      await rm(at('polar.config.ts'))
+      await writeFile(config, '{}')
+
+      const { exit } = await run()
+
+      expect(failure(exit)).toMatchObject({
+        message:
+          'polar-env.d.ts can only type the SDK from a TypeScript or JavaScript config, not polar.config.json',
+        hint: 'Move the config to polar.config.ts, or pass --language with one of: py.',
+      })
+      expect(loaded).toEqual([])
+    })
   })
 })

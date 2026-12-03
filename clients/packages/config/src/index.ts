@@ -56,4 +56,11 @@ export { product } from './schema/product'
 export type { ProductConfig, ProductDefinition } from './schema/product'
 export { defineConfig } from './schema/config'
 export type { Config, PolarConfig } from './schema/config'
+export type {
+  BenefitMetadata,
+  ConfigResources,
+  CostMetadataInput,
+  OpenEventMetadata,
+  RuntimeResources,
+} from './schema/resources'
 export { generateConfig } from './generate'

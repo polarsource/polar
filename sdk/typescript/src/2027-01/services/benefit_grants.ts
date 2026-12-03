@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { BenefitKey, RegisteredResources, Resources } from "../../resources";
 import type {
   BenefitGrant,
   BenefitGrantCreate,
@@ -15,7 +16,9 @@ import {
   ResourceNotFound,
 } from "../errors";
 
-export const listBenefitGrants = (client: ClientBase) => {
+export const listBenefitGrants = <R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) => {
   /**
    * List benefit grants across all benefits accessible to the authenticated subject.
    *
@@ -34,7 +37,7 @@ export const listBenefitGrants = (client: ClientBase) => {
       organization_id?: string | string[] | null;
       customer_id?: string | string[] | null;
       external_customer_id?: string | string[] | null;
-      external_benefit_id?: string | string[] | null;
+      external_benefit_id?: BenefitKey<R> | BenefitKey<R>[] | null;
       member_id?: string | string[] | null;
       external_member_id?: string | string[] | null;
       is_granted?: boolean | null;
@@ -83,13 +86,15 @@ export const listBenefitGrants = (client: ClientBase) => {
  * @throws {PolarServerError} When the server returns a 5xx error
  * @throws {HTTPValidationError} Validation Error
  */
-export const iterListBenefitGrants = (client: ClientBase) => {
+export const iterListBenefitGrants = <R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) => {
   return async function* (
     query?: {
       organization_id?: string | string[] | null;
       customer_id?: string | string[] | null;
       external_customer_id?: string | string[] | null;
-      external_benefit_id?: string | string[] | null;
+      external_benefit_id?: BenefitKey<R> | BenefitKey<R>[] | null;
       member_id?: string | string[] | null;
       external_member_id?: string | string[] | null;
       is_granted?: boolean | null;
@@ -105,7 +110,10 @@ export const iterListBenefitGrants = (client: ClientBase) => {
     limit = query?.limit;
 
     while (true) {
-      const response = await listBenefitGrants(client)({ ...query, page, limit }, requestOptions);
+      const response = await listBenefitGrants<R>(client)(
+        { ...query, page, limit },
+        requestOptions,
+      );
       for (const item of response.items) {
         yield item;
       }
@@ -116,7 +124,9 @@ export const iterListBenefitGrants = (client: ClientBase) => {
     }
   };
 };
-export const createBenefitGrants = (client: ClientBase) => {
+export const createBenefitGrants = <R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) => {
   /**
    * Manually grant a benefit to a customer or one of their members.
    *
@@ -136,7 +146,7 @@ export const createBenefitGrants = (client: ClientBase) => {
    * @throws {HTTPValidationError} Validation Error
    */
   return async (
-    body: BenefitGrantCreate | BenefitGrantCreateExternal,
+    body: BenefitGrantCreate | BenefitGrantCreateExternal<R>,
     requestOptions?: RequestOptions,
   ): Promise<BenefitGrant> => {
     const pathParams = {};
@@ -242,14 +252,18 @@ export const updateBenefitGrants = (client: ClientBase) => {
   };
 };
 
-export function createBenefitGrantsService(client: ClientBase) {
+export function createBenefitGrantsService<R extends Resources = RegisteredResources>(
+  client: ClientBase,
+) {
   return {
-    list: listBenefitGrants(client),
-    create: createBenefitGrants(client),
+    list: listBenefitGrants<R>(client),
+    create: createBenefitGrants<R>(client),
     revoke: revokeBenefitGrants(client),
     update: updateBenefitGrants(client),
-    iterList: iterListBenefitGrants(client),
+    iterList: iterListBenefitGrants<R>(client),
   };
 }
 
-export type BenefitGrants = ReturnType<typeof createBenefitGrantsService>;
+export type BenefitGrants<R extends Resources = RegisteredResources> = ReturnType<
+  typeof createBenefitGrantsService<R>
+>;

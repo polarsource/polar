@@ -23,6 +23,11 @@
       "import": { "types": "./dist/metering/queue/redis.d.mts", "default": "./dist/metering/queue/redis.mjs" },
       "require": { "types": "./dist/metering/queue/redis.d.cts", "default": "./dist/metering/queue/redis.cjs" }
     },
+    "./resources": {
+      "types": "./dist/resources.d.cts",
+      "import": "./dist/resources.mjs",
+      "require": "./dist/resources.cjs"
+    },
     "./outpost": {
       "import": { "types": "./dist/outpost/index.d.mts", "default": "./dist/outpost/index.mjs" },
       "require": { "types": "./dist/outpost/index.d.cts", "default": "./dist/outpost/index.cjs" }

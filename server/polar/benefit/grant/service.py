@@ -623,11 +623,18 @@ class BenefitGrantService:
             options=(joinedload(BenefitGrant.benefit),) if new_versions else (),
             **scope,
         )
+        # Customer-wide jobs grant to the owner member, so only their grants can move
+        moving_member_id = member_id
+        if new_versions and member_id is None:
+            owner = await MemberRepository.from_session(
+                session
+            ).get_owner_by_customer_id(customer.id)
+            moving_member_id = owner.id if owner is not None else None
         for grant in outdated_grants:
             new_version = (
                 new_versions.pop((grant.benefit.external_id, grant.benefit.type), None)
                 if new_versions
-                and grant.member_id == member_id
+                and grant.member_id == moving_member_id
                 and grant.is_granted_and_unsuppressed
                 and not grant.benefit.is_current
                 else None

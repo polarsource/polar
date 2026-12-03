@@ -17,7 +17,14 @@ from polar.benefit.strategies.license_keys.schemas import (
 from polar.benefit.tasks import benefit_grant, benefit_revoke, benefit_update
 from polar.kit.utils import utc_now
 from polar.license_key.repository import LicenseKeyRepository
-from polar.models import BenefitGrant, Customer, LicenseKey, Organization, Product
+from polar.models import (
+    BenefitGrant,
+    Customer,
+    LicenseKey,
+    MemberRole,
+    Organization,
+    Product,
+)
 from polar.models.benefit import BenefitType
 from polar.models.license_key import LicenseKeyStatus
 from polar.postgres import AsyncSession
@@ -27,6 +34,7 @@ from tests.fixtures.license_key import TestLicenseKey
 from tests.fixtures.random_objects import (
     create_active_subscription,
     create_benefit,
+    create_member,
     create_order,
     create_subscription,
     set_product_benefits,
@@ -285,8 +293,14 @@ class TestVersionMove:
         subscription = await create_active_subscription(
             save_fixture, product=product, customer=customer
         )
+        owner = await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            role=MemberRole.owner,
+        )
         grant = await benefit_grant_service.grant_benefit(
-            session, redis, customer, previous, subscription=subscription
+            session, redis, customer, previous, member=owner, subscription=subscription
         )
         original = await _get_license_key(session, grant)
         original.usage = 7

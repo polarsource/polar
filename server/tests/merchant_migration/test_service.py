@@ -5094,7 +5094,6 @@ class TestStartPanTransfer:
         user_organization: UserOrganization,
         product: Product,
     ) -> None:
-        mocker.patch("polar.merchant_migration.service.enqueue_job")
         mocker.patch.object(settings, "ENV", Environment.sandbox)
         migration = await self._prepared(
             mocker,

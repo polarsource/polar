@@ -10,6 +10,7 @@ from generator.ir import (
     Service,
     UnionRef,
 )
+from generator.metering import resolve_metering
 from typescript.naming import (
     exported_operation_name,
     exported_paginator_name,
@@ -42,6 +43,9 @@ class TypeScriptEmitter(EmitterBase):
         """Emit the TypeScript SDK files to the specified root directory."""
         root_directory = self.ensure_directory(root_directory)
         src_dir = root_directory / "src"
+        metering_by_version = {
+            api.version: resolve_metering(api) for api in self.ir.versions
+        }
 
         # Emit root configuration files
         self.copy_file(self.templates_dir / ".gitignore", root_directory / ".gitignore")
@@ -104,7 +108,17 @@ class TypeScriptEmitter(EmitterBase):
         self.render_file(
             "src/base.test.ts",
             src_dir / "base.test.ts",
-            self.get_context(),
+            {
+                **self.get_context(),
+                "external_meter_version": next(
+                    (
+                        api.version
+                        for api in reversed(self.ir.versions)
+                        if metering_by_version[api.version].supports_external_meter_id
+                    ),
+                    None,
+                ),
+            },
         )
         self.render_file(
             "src/webhooks.ts",
@@ -158,15 +172,19 @@ class TypeScriptEmitter(EmitterBase):
 
         for api in self.ir.versions:
             version_dir = src_dir / self.get_version_string(api)
+            version_context = {
+                **self.get_version_context(api),
+                "metering": metering_by_version[api.version],
+            }
             self.render_file(
                 "src/version/index.ts",
                 version_dir / "index.ts",
-                self.get_version_context(api),
+                version_context,
             )
             self.render_file(
                 "src/version/client.ts",
                 version_dir / "client.ts",
-                self.get_version_context(api),
+                version_context,
             )
 
             errors = self._collect_all_errors(api)

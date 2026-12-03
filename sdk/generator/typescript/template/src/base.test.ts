@@ -4,6 +4,9 @@ import { ClientBase, PolarClientError, PolarNetworkError, resolveBaseUrl } from 
 import type { EventInput } from "./metering/event";
 
 import { createPolar } from "./{{ (ir.versions[-2] | default(ir.versions[0])).version }}/client";
+{% if external_meter_version %}
+import { createPolar as createExternalMeterPolar } from "./{{ external_meter_version }}/client";
+{% endif %}
 import { Outpost, outpost } from "./outpost/client";
 import { NotReadyError, UnavailableRedisError } from "./outpost/errors";
 import type { EventQueueStartOptions } from "./metering/queue/index";
@@ -427,6 +430,30 @@ test("propagates meter API errors without opening the delivery queue", async () 
   }
 });
 
+{% if external_meter_version %}
+test("reads external meter IDs through the API", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    new Response(JSON.stringify({ items: [] })),
+  );
+  const createOutpost = vi.fn();
+  const polar = createExternalMeterPolar({ accessToken: "token", outpost: createOutpost });
+  try {
+    const meter = { external_meter_id: "usage" };
+    const actor = polar.actor({ external_customer_id: "alice" });
+    await expect(polar.meter(meter, { customer_id: "customer" })).resolves.toBeNull();
+    await expect(actor.meter(meter)).resolves.toBeNull();
+    expect(createOutpost).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.map(([url]) => Object.fromEntries(new URL(String(url)).searchParams)))
+      .toEqual([
+        { external_meter_id: "usage", customer_id: "customer", limit: "1" },
+        { external_meter_id: "usage", external_customer_id: "alice", limit: "1" },
+      ]);
+  } finally {
+    await polar.close();
+  }
+});
+
+{% endif %}
 test("closing an unused helper does not start resources", async () => {
   const strategy = { start: vi.fn(), enqueue: vi.fn(), close: vi.fn() };
   const polar = createPolar({ accessToken: "token", eventQueue: { ...strategy, flush: vi.fn() } });

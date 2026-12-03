@@ -8,6 +8,9 @@ if typing.TYPE_CHECKING:
     from polar.base import PolarAsyncBase
 
 
+class _ActorEventInput(ContextualEventInput, closed=True): ...
+
+
 class Actor:
     """Customer-bound helper returned by PolarAsync.actor()."""
 
@@ -50,40 +53,35 @@ class Actor:
         except PolarOutpostError:
             pass
 
-    async def track(self, **event: typing.Unpack[ContextualEventInput]) -> None:
-        """Track an event with this actor's identifiers attached.
+    async def track(self, **event: typing.Unpack[_ActorEventInput]) -> None:
+        """Track an event with this actor's identifiers attached."""
+        await self._track(**event)
 
-        Args:
-            **event: Event name and optional metadata, timestamp, or external ID.
-        """
+    async def meter(self, meter_id: str) -> CustomerMeter | None:
+        """Read this customer's meter by Polar ID."""
+        return await self._meter(meter_id)
+
+    async def _track(self, **event: typing.Any) -> None:
         if self.customer_id is not None:
-            await self.polar.track(
+            await self.polar._track(
                 customer_id=self.customer_id, member_id=self.member_id, **event
             )
         else:
             assert self.external_customer_id is not None
-            await self.polar.track(
+            await self.polar._track(
                 external_customer_id=self.external_customer_id,
                 external_member_id=self.external_member_id,
                 **event,
             )
 
-    async def meter(self, meter_id: str) -> CustomerMeter | None:
-        """Read this customer's meter.
-
-        Args:
-            meter_id: Polar meter ID.
-
-        Returns:
-            Consumption, credits, and balance, or None if no meter is found.
-        """
-        if self.customer_id is not None:
-            return await self.polar.meter(
-                meter_id=meter_id, customer_id=self.customer_id
-            )
-        assert self.external_customer_id is not None
-        return await self.polar.meter(
-            meter_id=meter_id, external_customer_id=self.external_customer_id
+    async def _meter(
+        self, meter_id: str | None, *, external_meter_id: str | None = None
+    ) -> CustomerMeter | None:
+        return await self.polar._meter(
+            meter_id,
+            external_meter_id=external_meter_id,
+            customer_id=self.customer_id,
+            external_customer_id=self.external_customer_id,
         )
 
 

@@ -5,6 +5,7 @@ import type { EventInput } from "./metering/event";
 import type { EventQueueStartOptions } from "./metering/queue/index";
 
 import { createPolar } from "./2026-10/client";
+import { createPolar as createExternalMeterPolar } from "./2027-01/client";
 import { ClientBase, PolarClientError, PolarNetworkError, resolveBaseUrl } from "./base";
 import { UnknownMeterError } from "./metering/errors";
 import { Outpost, outpost } from "./outpost/client";
@@ -401,6 +402,29 @@ test("propagates meter API errors without opening the delivery queue", async () 
   try {
     await expect(polar.meter("meter", { customer_id: "customer" })).rejects.toThrow("403");
     expect(queue.start).not.toHaveBeenCalled();
+  } finally {
+    await polar.close();
+  }
+});
+
+test("reads external meter IDs through the API", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => new Response(JSON.stringify({ items: [] })));
+  const createOutpost = vi.fn();
+  const polar = createExternalMeterPolar({ accessToken: "token", outpost: createOutpost });
+  try {
+    const meter = { external_meter_id: "usage" };
+    const actor = polar.actor({ external_customer_id: "alice" });
+    await expect(polar.meter(meter, { customer_id: "customer" })).resolves.toBeNull();
+    await expect(actor.meter(meter)).resolves.toBeNull();
+    expect(createOutpost).not.toHaveBeenCalled();
+    expect(
+      fetch.mock.calls.map(([url]) => Object.fromEntries(new URL(String(url)).searchParams)),
+    ).toEqual([
+      { external_meter_id: "usage", customer_id: "customer", limit: "1" },
+      { external_meter_id: "usage", external_customer_id: "alice", limit: "1" },
+    ]);
   } finally {
     await polar.close();
   }

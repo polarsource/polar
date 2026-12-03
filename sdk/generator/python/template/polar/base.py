@@ -29,7 +29,7 @@ from polar.metering.errors import (
     UnknownMeterError,
     validate_timeout,
 )
-from polar.metering.events import EventCustomerInput, EventExternalCustomerInput, EventInput, ingest_events
+from polar.metering.events import EventInput, ingest_events
 from polar.metering.meter import CustomerMeter, CustomerMeterList
 from polar.metering.queue import EventQueue, OnAck, OnRejected
 from polar.metering.queue.memory import MemoryEventQueue
@@ -42,6 +42,7 @@ log = get_logger(__name__)
 
 _EnvironmentT = typing.TypeVar("_EnvironmentT", bound=str)
 _ModelT = typing.TypeVar("_ModelT")
+_ActorT = typing.TypeVar("_ActorT", bound=Actor)
 RequestTimeout: typing.TypeAlias = _httpx_compat.RequestTimeout
 
 
@@ -404,15 +405,7 @@ class PolarAsyncBase:
         except TimeoutError as error:
             raise MeteringTimeoutError(timeout) from error
 
-    @typing.overload
-    async def track(self, **event: typing.Unpack[EventCustomerInput]) -> None: ...
-
-    @typing.overload
-    async def track(
-        self, **event: typing.Unpack[EventExternalCustomerInput]
-    ) -> None: ...
-
-    async def track(self, **event: typing.Any) -> None:
+    async def _track(self, **event: typing.Any) -> None:
         """Enqueue an event and apply it to Outpost when enabled.
 
         Args:
@@ -447,24 +440,15 @@ class PolarAsyncBase:
                 )
 
 
-    @typing.overload
-    def actor(
-        self, *, customer_id: str, member_id: str | None = None
-    ) -> Actor: ...
-
-    @typing.overload
-    def actor(
-        self, *, external_customer_id: str, external_member_id: str | None = None
-    ) -> Actor: ...
-
-    def actor(
+    def _actor(
         self,
+        actor_type: type[_ActorT],
         *,
         customer_id: str | None = None,
         member_id: str | None = None,
         external_customer_id: str | None = None,
         external_member_id: str | None = None,
-    ) -> Actor:
+    ) -> _ActorT:
         """Create customer-bound helper.
 
         Args:
@@ -482,7 +466,7 @@ class PolarAsyncBase:
         validate_actor(
             customer_id, member_id, external_customer_id, external_member_id
         )
-        return Actor(
+        return actor_type(
             self,
             customer_id=customer_id,
             member_id=member_id,
@@ -490,30 +474,21 @@ class PolarAsyncBase:
             external_member_id=external_member_id,
         )
 
-    @typing.overload
-    async def meter(
-        self, meter_id: str, *, customer_id: str
-    ) -> CustomerMeter | None: ...
-
-    @typing.overload
-    async def meter(
-        self, meter_id: str, *, external_customer_id: str
-    ) -> CustomerMeter | None: ...
-
-    async def meter(
+    async def _meter(
         self,
-        meter_id: str,
+        meter_id: str | None,
         *,
+        external_meter_id: str | None = None,
         customer_id: str | None = None,
         external_customer_id: str | None = None,
     ) -> CustomerMeter | None:
         """Read a meter value.
 
-        If enabled, the local value from Outpost will be read. Otherwise, it'll
-        fall back to the Polar API.
+        For Polar meter IDs, try Outpost when enabled. External meter IDs use the API.
 
         Args:
             meter_id: Polar meter ID.
+            external_meter_id: Meter ID in your application.
             customer_id: Polar customer ID; mutually exclusive with external_customer_id.
             external_customer_id: Customer ID in your application.
 
@@ -521,10 +496,12 @@ class PolarAsyncBase:
             Consumption, credits, and balance, or None if no meter is found.
 
         Raises:
-            ValueError: Exactly one customer identifier was not provided.
+            ValueError: Exactly one customer and one meter identifier are required.
         """
         validate_actor(customer_id, None, external_customer_id, None)
-        if self.outpost is not None:
+        if (meter_id is None) == (external_meter_id is None):
+            raise ValueError("Provide exactly one meter_id or external_meter_id")
+        if self.outpost is not None and meter_id is not None:
             from polar.outpost.errors import PolarOutpostError
 
             try:
@@ -540,6 +517,7 @@ class PolarAsyncBase:
             url="/v1/customer-meters/",
             query_params={
                 "meter_id": meter_id,
+                "external_meter_id": external_meter_id,
                 "customer_id": customer_id,
                 "external_customer_id": external_customer_id,
                 "limit": 1,

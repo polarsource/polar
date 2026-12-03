@@ -1,3 +1,8 @@
+import type { Actor as MeteringActor, ActorInput as MeteringActorInput } from "../metering/actor";
+import type { CustomerMeter } from "../metering/meter";
+import type { EventCreateCustomer, EventCreateExternalCustomer, EventsIngest } from "./models";
+import type { CustomerMeters } from "./services/customer_meters";
+
 import { ClientBase, ClientOptions, resolveBaseUrl } from "../base";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
 import { createBenefitGrantsService } from "./services/benefit_grants";
@@ -51,9 +56,29 @@ export function createPolarCore(options: PolarOptions) {
 
 export type PolarCore = ReturnType<typeof createPolarCore>;
 
+export type ActorInput = MeteringActorInput<EventCreateCustomer, EventCreateExternalCustomer>;
+type TrackEvent = EventsIngest["events"][number] & ActorInput;
+type ActorEvent = Omit<TrackEvent, keyof ActorInput> & { [Key in keyof ActorInput]?: never };
+type MeterQuery = NonNullable<Parameters<CustomerMeters["list"]>[0]>;
+type MeterIdentifier =
+  | Extract<MeterQuery["meter_id"], string>
+  | { external_meter_id: Extract<MeterQuery["external_meter_id"], string>; meter_id?: never };
+type MeterInput =
+  | { customer_id: Extract<MeterQuery["customer_id"], string>; external_customer_id?: never }
+  | {
+      external_customer_id: Extract<MeterQuery["external_customer_id"], string>;
+      customer_id?: never;
+    };
+
+export type Actor = MeteringActor<ActorEvent, MeterIdentifier>;
+
 export function createPolar(options: PolarOptions) {
   const client = createPolarCore(options);
-  const events = new PolarEventClient(client, options);
+  const events = new PolarEventClient(client, options, true);
+  const actor: (input: ActorInput) => Actor = events.actor.bind(events);
+  const track: (event: TrackEvent) => Promise<void> = events.track.bind(events);
+  const meter: (meterId: MeterIdentifier, input: MeterInput) => Promise<CustomerMeter | null> =
+    events.meter.bind(events);
 
   const services = {
     events: createEventsService(client),
@@ -87,9 +112,9 @@ export function createPolar(options: PolarOptions) {
 
   return {
     ...services,
-    actor: events.actor.bind(events),
-    track: events.track.bind(events),
-    meter: events.meter.bind(events),
+    actor,
+    track,
+    meter,
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

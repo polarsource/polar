@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import typing
-{% if input_uses_extra_items %}
+{% if input_uses_extra_items or helper_inputs or track_inputs %}
 
 import typing_extensions
 {% endif %}
@@ -16,7 +16,7 @@ from polar.{{ version }}.literals import (
 )
 {% endif %}
 
-{% for model in api.input_models %}
+{% for model in api.input_models + helper_inputs %}
 {% if model.additional_properties and not model.fields %}
 {{ model.name }}: typing.TypeAlias = dict[str, {{ model.additional_properties | type_annotation }}]
 {% if model.description %}
@@ -24,7 +24,7 @@ from polar.{{ version }}.literals import (
 {% endif %}
 
 {% else %}
-class {{ model.name }}({% if model.additional_properties %}typing_extensions.TypedDict, extra_items={{ model.additional_properties | type_annotation }}{% else %}typing.TypedDict{% endif %}):
+class {{ model.name }}({% if model.additional_properties %}typing_extensions.TypedDict, extra_items={{ model.additional_properties | type_annotation }}{% elif model in helper_inputs %}typing_extensions.TypedDict, closed=True{% elif model in track_inputs.values() %}typing_extensions.TypedDict{% else %}typing.TypedDict{% endif %}):
 {% if model.description %}
     """{{ model.description }}"""
 {% endif %}
@@ -34,7 +34,7 @@ class {{ model.name }}({% if model.additional_properties %}typing_extensions.Typ
     {% else %}
     {{ field.name }}: {{ field.type | type_annotation }}
     {% endif %}
-    {% if field.description %}
+    {% if field.description and model not in helper_inputs %}
     """{{ field.description }}"""
     {% endif %}
 
@@ -43,6 +43,12 @@ class {{ model.name }}({% if model.additional_properties %}typing_extensions.Typ
 {% endfor %}
 
 {% endif %}
+{% endfor %}
+
+{% for name, model in track_inputs.items() %}
+class {{ name }}({{ model.name }}, closed=True):
+    ...
+
 {% endfor %}
 
 {% for union in api.input_unions %}

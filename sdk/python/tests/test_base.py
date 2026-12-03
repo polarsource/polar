@@ -36,6 +36,7 @@ from polar.metering.queue.memory import MemoryEventQueue
 from polar.outpost import Outpost
 from polar.outpost.errors import NotReadyError, UnavailableRedisError
 from polar.v2026_04 import Polar, PolarAsync
+from polar.v2027_01 import PolarAsync as ExternalMeterPolarAsync
 
 SERVERS = {
     "production": "https://api.polar.sh",
@@ -669,6 +670,30 @@ async def test_meter_api_error_propagates(monkeypatch: pytest.MonkeyPatch) -> No
         )
         with pytest.raises(PolarClientError):
             await polar.meter(meter_id="meter", external_customer_id="customer")
+
+
+@pytest.mark.anyio
+async def test_external_meter_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    send = AsyncMock(return_value=httpx2.Response(200, json={"items": []}))
+    async with ExternalMeterPolarAsync("token") as polar:
+        monkeypatch.setattr(polar._client, "send_request", send)
+        actor = polar.actor(external_customer_id="customer")
+        assert (
+            await polar.meter(external_meter_id="usage", customer_id="customer") is None
+        )
+        assert await actor.meter(external_meter_id="usage") is None
+
+    client_request, actor_request = (call.args[0] for call in send.await_args_list)
+    assert dict(client_request.url.params) == {
+        "external_meter_id": "usage",
+        "customer_id": "customer",
+        "limit": "1",
+    }
+    assert dict(actor_request.url.params) == {
+        "external_meter_id": "usage",
+        "external_customer_id": "customer",
+        "limit": "1",
+    }
 
 
 @pytest.mark.anyio

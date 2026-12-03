@@ -10,6 +10,7 @@ from generator.ir import (
     ErrorResponse,
     LiteralType,
     MapType,
+    Model,
     ModelRef,
     NullableType,
     Service,
@@ -18,6 +19,7 @@ from generator.ir import (
     UnionRef,
     UnionType,
 )
+from generator.metering import MeteringSchemas, resolve_metering
 from python.naming import operation_name, paginator_name, service_name
 from python.types import (
     collect_enum_imports,
@@ -68,6 +70,18 @@ def _collect_type_ref_names(
     return names
 
 
+def _scalar_filter_annotation(type_ref: TypeRef) -> str:
+    if isinstance(type_ref, NullableType):
+        type_ref = type_ref.inner
+    if isinstance(type_ref, UnionType):
+        type_ref = next(
+            variant
+            for variant in type_ref.variants
+            if not isinstance(variant, ArrayType)
+        )
+    return convert_type_to_annotation(type_ref)
+
+
 class PythonEmitter(EmitterBase):
     def __init__(
         self, ir: APIIR, version: str, *, prerelease: Prerelease | None = None
@@ -86,6 +100,17 @@ class PythonEmitter(EmitterBase):
     def emit(self, root_directory: pathlib.Path | str) -> None:
         """Emit the Python SDK files to the specified root directory."""
         root_directory = self.ensure_directory(root_directory)
+        metering_by_version = {
+            api.version: resolve_metering(api) for api in self.ir.versions
+        }
+        external_meter_version = next(
+            (
+                self.get_version_string(api)
+                for api in reversed(self.ir.versions)
+                if metering_by_version[api.version].supports_external_meter_id
+            ),
+            None,
+        )
 
         for file in {
             (".zed", "settings.json"),
@@ -192,7 +217,10 @@ class PythonEmitter(EmitterBase):
             self.render_file(
                 "/".join(file),
                 root_directory.joinpath(*file),
-                self.get_context(),
+                {
+                    **self.get_context(),
+                    "external_meter_version": external_meter_version,
+                },
             )
         self.copy_file(
             BENCHMARK_DATA_DIRECTORY / "outpost.json",
@@ -215,6 +243,13 @@ class PythonEmitter(EmitterBase):
 
         for api in self.ir.versions:
             version_dir = root_directory / "polar" / self.get_version_string(api)
+            metering = metering_by_version[api.version]
+            track_inputs, actor_identities, actor_event = self._get_metering_inputs(
+                metering
+            )
+            helper_inputs = [*actor_identities]
+            if actor_event is not None:
+                helper_inputs.append(actor_event)
             self.render_file(
                 "polar/version/__init__.py",
                 version_dir / "__init__.py",
@@ -227,6 +262,11 @@ class PythonEmitter(EmitterBase):
                 version_dir / "client.py",
                 {
                     **self.get_version_context(api),
+                    "metering": metering,
+                    "track_inputs": track_inputs,
+                    "actor_identities": actor_identities,
+                    "actor_event": actor_event,
+                    "helper_inputs": helper_inputs,
                 },
             )
             self.render_file(
@@ -242,6 +282,8 @@ class PythonEmitter(EmitterBase):
                 version_dir / "inputs.py",
                 {
                     **self.get_version_context(api),
+                    "helper_inputs": helper_inputs,
+                    "track_inputs": track_inputs,
                     "input_enum_imports": self._get_input_enum_imports(api),
                     "input_uses_extra_items": any(
                         model.fields and model.additional_properties is not None
@@ -319,6 +361,7 @@ class PythonEmitter(EmitterBase):
         """Add Python-specific filters to the Jinja2 environment."""
         super().setup_environment()
         self.env.filters["type_annotation"] = convert_type_to_annotation
+        self.env.filters["scalar_filter_annotation"] = _scalar_filter_annotation
         self.env.filters["wrap_nullable"] = wrap_nullable_type
         self.env.filters["snake"] = to_snake_case
         self.env.filters["operation_name"] = operation_name
@@ -349,6 +392,46 @@ class PythonEmitter(EmitterBase):
                 "imports": self._get_service_imports(service, api),
             },
         )
+
+    def _get_metering_inputs(
+        self, metering: MeteringSchemas
+    ) -> tuple[dict[str, Model], list[Model], Model | None]:
+        identity_fields = {
+            "customer_id",
+            "member_id",
+            "external_customer_id",
+            "external_member_id",
+        }
+        track_inputs: dict[str, Model] = {}
+        actor_identities: list[Model] = []
+        for identifier, label in (
+            ("customer_id", "Customer"),
+            ("external_customer_id", "ExternalCustomer"),
+        ):
+            if (model := metering.event_models.get(identifier)) is None:
+                continue
+            track_inputs[f"Track{label}Input"] = model
+            actor_identities.append(
+                Model(
+                    name=f"Actor{label}Input",
+                    fields=[
+                        field for field in model.fields if field.name in identity_fields
+                    ],
+                )
+            )
+        actor_event = (
+            Model(
+                name="ActorEventInput",
+                fields=[
+                    field
+                    for field in next(iter(track_inputs.values())).fields
+                    if field.name not in identity_fields
+                ],
+            )
+            if track_inputs
+            else None
+        )
+        return track_inputs, actor_identities, actor_event
 
     def _get_open_enum_names(self, api: APIVersion) -> set[str]:
         models = api.input_models + api.output_models + api.webhooks

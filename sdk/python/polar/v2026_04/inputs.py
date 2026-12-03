@@ -2039,7 +2039,7 @@ class DownloadableFileCreate(typing.TypedDict):
     version: typing.NotRequired[str | None]
 
 
-class EventCreateCustomer(typing.TypedDict):
+class EventCreateCustomer(typing_extensions.TypedDict):
     timestamp: typing.NotRequired[str]
     """The timestamp of the event."""
 
@@ -2075,7 +2075,7 @@ You can store up to **50 key-value pairs**."""
     """ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B."""
 
 
-class EventCreateExternalCustomer(typing.TypedDict):
+class EventCreateExternalCustomer(typing_extensions.TypedDict):
     timestamp: typing.NotRequired[str]
     """The timestamp of the event."""
 
@@ -3929,6 +3929,38 @@ class WebhookEndpointUpdate(typing.TypedDict):
 
     enabled: typing.NotRequired[bool | None]
     """Whether the webhook endpoint is enabled."""
+
+
+class ActorCustomerInput(typing_extensions.TypedDict, closed=True):
+    customer_id: str
+
+    member_id: typing.NotRequired[str | None]
+
+
+class ActorExternalCustomerInput(typing_extensions.TypedDict, closed=True):
+    external_customer_id: str
+
+    external_member_id: typing.NotRequired[str | None]
+
+
+class ActorEventInput(typing_extensions.TypedDict, closed=True):
+    timestamp: typing.NotRequired[str]
+
+    name: str
+
+    organization_id: typing.NotRequired[str | None]
+
+    external_id: typing.NotRequired[str | None]
+
+    parent_id: typing.NotRequired[str | None]
+
+    metadata: typing.NotRequired[EventMetadataInput]
+
+
+class TrackCustomerInput(EventCreateCustomer, closed=True): ...
+
+
+class TrackExternalCustomerInput(EventCreateExternalCustomer, closed=True): ...
 
 
 BenefitCreate: typing.TypeAlias = typing.Annotated[

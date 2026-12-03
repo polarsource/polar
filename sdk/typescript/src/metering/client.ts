@@ -12,7 +12,7 @@ import {
   type DeliveryOptions,
   type DropReason,
 } from "./errors";
-import { createIngest, type EventInput } from "./event";
+import { createIngest, type ContextualEventInput, type EventInput } from "./event";
 import { MemoryEventQueue } from "./queue/memory";
 
 interface OutpostBackend {
@@ -26,6 +26,8 @@ interface OutpostBackend {
   onRejected(events: EventInput[], reason: DropReason): Promise<void>;
   redisForUrl(url: string | undefined): object | undefined;
 }
+
+type MeterIdentifier = string | { external_meter_id: string; meter_id?: never };
 
 // What Outpost or its queue throws while Redis or Polar is out of reach, startup included: a read
 // goes to Polar's API instead, and a warmup does nothing.
@@ -58,6 +60,7 @@ export class PolarEventClient {
   constructor(
     private readonly client: ClientBase,
     private readonly options: PolarEventOptions,
+    private readonly supportsExternalMeterId = false,
   ) {
     this.queue = options.eventQueue === undefined ? new MemoryEventQueue() : options.eventQueue;
   }
@@ -102,7 +105,7 @@ export class PolarEventClient {
    * @returns A helper that attaches this identity to events and reads customer meters.
    * @throws TypeError if customer or member identifiers are inconsistent.
    */
-  actor(input: ActorInput): Actor {
+  actor(input: ActorInput): Actor<ContextualEventInput, MeterIdentifier> {
     validateActor(input);
     const identity: ActorInput =
       input.customer_id != null
@@ -128,27 +131,38 @@ export class PolarEventClient {
    * If enabled, the local value from Outpost will be read. Otherwise, it'll
    * fall back to the Polar API.
    *
-   * @param meterId Polar meter ID.
+   * @param meterId Polar meter ID, or an external ID on supported API versions.
    * @param input Exactly one customer identifier.
    * @returns Consumption, credits, and balance, or null if no meter is found.
-   * @throws TypeError if exactly one customer identifier was not provided.
+   * @throws TypeError if a customer or meter identifier is invalid.
    */
-  async meter(meterId: string, input: MeterInput): Promise<CustomerMeter | null> {
+  async meter(meterId: MeterIdentifier, input: MeterInput): Promise<CustomerMeter | null> {
     validateActor(input);
+    if (
+      typeof meterId !== "string" &&
+      (!this.supportsExternalMeterId ||
+        typeof meterId?.external_meter_id !== "string" ||
+        meterId.meter_id != null)
+    ) {
+      throw new TypeError("Invalid meter identifier");
+    }
     this.begin();
     try {
-      try {
-        const outpost = await this.startOutpostForRead();
-        if (outpost) return await outpost.meter({ ...input, meter_id: meterId });
-      } catch (error) {
-        if (!isUnavailable(error)) throw error;
+      if (typeof meterId === "string") {
+        try {
+          const outpost = await this.startOutpostForRead();
+          if (outpost) return await outpost.meter({ ...input, meter_id: meterId });
+        } catch (error) {
+          if (!isUnavailable(error)) throw error;
+        }
       }
       const request = this.client.buildRequest(
         "GET",
         "/v1/customer-meters/",
         {},
         {
-          meter_id: meterId,
+          meter_id: typeof meterId === "string" ? meterId : undefined,
+          external_meter_id: typeof meterId === "string" ? undefined : meterId.external_meter_id,
           customer_id: input.customer_id,
           external_customer_id: input.external_customer_id,
           limit: 1,

@@ -2,12 +2,18 @@ import type { ContextualEventInput, EventCustomerInput, EventExternalCustomerInp
 import type { CustomerMeter } from "./meter";
 
 /** Exactly one customer identity, with an optional member of the same identifier kind. */
-export type ActorInput =
-  | (Pick<EventCustomerInput, "customer_id" | "member_id"> & {
+export type ActorInput<
+  CustomerEvent = EventCustomerInput,
+  ExternalEvent = EventExternalCustomerInput,
+> =
+  | (Pick<CustomerEvent, Extract<keyof CustomerEvent, "customer_id" | "member_id">> & {
       external_customer_id?: never;
       external_member_id?: never;
     })
-  | (Pick<EventExternalCustomerInput, "external_customer_id" | "external_member_id"> & {
+  | (Pick<
+      ExternalEvent,
+      Extract<keyof ExternalEvent, "external_customer_id" | "external_member_id">
+    > & {
       customer_id?: never;
       member_id?: never;
     });
@@ -18,7 +24,7 @@ export type ActorInput =
  * Member identifiers apply to events; meter reads remain customer-wide.
  * The helper shares its parent's lifecycle and owns no resources.
  */
-export interface Actor {
+export interface Actor<Event = ContextualEventInput, MeterId = string> {
   /** Ask Outpost to load this customer's state when Outpost is enabled. */
   warmup(): Promise<void>;
 
@@ -27,14 +33,14 @@ export interface Actor {
    *
    * @param event Event name and optional metadata, timestamp, or external ID.
    */
-  track(event: ContextualEventInput): Promise<void>;
+  track(event: Event): Promise<void>;
   /**
    * Read this customer's meter.
    *
-   * @param meterId Polar meter ID.
+   * @param meterId Meter identifier.
    * @returns Consumption, credits, and balance, or null if no meter is found.
    */
-  meter(meterId: string): Promise<CustomerMeter | null>;
+  meter(meterId: MeterId): Promise<CustomerMeter | null>;
 }
 
 export const validateActor = (input: {

@@ -1,5 +1,6 @@
 import typing
 
+from polar.actor import Actor as ActorBase
 from polar.base import (
     OutpostOptions,
     PolarAsyncBase,
@@ -8,7 +9,15 @@ from polar.base import (
     _DefaultEventQueue,
     resolve_base_url,
 )
+from polar.metering.meter import CustomerMeter
 from polar.metering.queue import EventQueue, OnAck, OnRejected
+from polar.v2026_04.inputs import (
+    ActorCustomerInput,
+    ActorEventInput,
+    ActorExternalCustomerInput,
+    TrackCustomerInput,
+    TrackExternalCustomerInput,
+)
 from polar.v2026_04.services.benefit_grants import BenefitGrantsAsync, BenefitGrantsSync
 from polar.v2026_04.services.benefits import BenefitsAsync, BenefitsSync
 from polar.v2026_04.services.checkout_links import CheckoutLinksAsync, CheckoutLinksSync
@@ -94,6 +103,16 @@ class Polar(PolarSyncBase):
         self.event_types = EventTypesSync(self._client)
 
 
+class Actor(ActorBase):
+    async def track(self, **event: typing.Unpack[ActorEventInput]) -> None:
+        """Track an event with this actor's identifiers attached."""
+        await self._track(**event)
+
+    async def meter(self, meter_id: str) -> CustomerMeter | None:
+        """Read this customer's meter by Polar ID."""
+        return await self._meter(meter_id)
+
+
 class PolarAsync(PolarAsyncBase):
     version: str = "2026-04"
 
@@ -149,6 +168,52 @@ class PolarAsync(PolarAsyncBase):
         self.customer_seats = CustomerSeatsAsync(self._client)
         self.custom_fields = CustomFieldsAsync(self._client)
         self.event_types = EventTypesAsync(self._client)
+
+    @typing.overload
+    async def track(self, **event: typing.Unpack[TrackCustomerInput]) -> None: ...
+
+    @typing.overload
+    async def track(
+        self, **event: typing.Unpack[TrackExternalCustomerInput]
+    ) -> None: ...
+
+    async def track(self, **event: typing.Any) -> None:
+        """Enqueue an event and apply it to Outpost when enabled."""
+        await self._track(**event)
+
+    @typing.overload
+    def actor(self, **identity: typing.Unpack[ActorCustomerInput]) -> Actor: ...
+
+    @typing.overload
+    def actor(self, **identity: typing.Unpack[ActorExternalCustomerInput]) -> Actor: ...
+
+    def actor(self, **identity: typing.Any) -> Actor:
+        """Bind event tracking and meter reads to a customer."""
+        return self._actor(Actor, **identity)
+
+    @typing.overload
+    async def meter(
+        self, meter_id: str, *, customer_id: str
+    ) -> CustomerMeter | None: ...
+
+    @typing.overload
+    async def meter(
+        self, meter_id: str, *, external_customer_id: str
+    ) -> CustomerMeter | None: ...
+
+    async def meter(
+        self,
+        meter_id: str,
+        *,
+        customer_id: str | None = None,
+        external_customer_id: str | None = None,
+    ) -> CustomerMeter | None:
+        """Read usage, credits, and balance for a customer's meter."""
+        return await self._meter(
+            meter_id,
+            customer_id=customer_id,
+            external_customer_id=external_customer_id,
+        )
 
 
 __all__ = ["Environment", "Polar", "PolarAsync"]

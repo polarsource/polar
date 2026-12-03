@@ -34,6 +34,7 @@ from .service import (
     ConfigCustomFieldConflict,
     ConfigInvalid,
     ConfigMeterConflict,
+    ConfigMultipleSubscriptionsNotSupported,
     ConfigProductConflict,
     ConfigTooManyResources,
     ConfigUnsupportedResources,
@@ -73,10 +74,12 @@ CatalogQuery = Annotated[
         409: {
             "description": (
                 "Config as code isn't enabled and config can't manage "
-                "some of the organization's benefits or products, or a section "
-                "has more resources than a config holds."
+                "some of the organization's benefits or products, the organization "
+                "allows multiple subscriptions, or a section has more resources "
+                "than a config holds."
             ),
             "model": ConfigUnsupportedResources.schema()
+            | ConfigMultipleSubscriptionsNotSupported.schema()
             | ConfigTooManyResources.schema(),
         },
     },
@@ -133,10 +136,12 @@ async def file_schema(response: Response) -> dict[str, Any]:
         409: {
             "description": (
                 "The organization has benefits or products config can't manage yet, "
+                "allows multiple subscriptions, "
                 "a section has more resources than a config holds, "
                 "or another request gave a resource the same external ID."
             ),
             "model": ConfigUnsupportedResources.schema()
+            | ConfigMultipleSubscriptionsNotSupported.schema()
             | ConfigTooManyResources.schema()
             | ConfigMeterConflict.schema()
             | ConfigBenefitConflict.schema()
@@ -158,7 +163,8 @@ async def init(
     of each section the assignments touch.
 
     Enabling also requires `benefits:read` and `products:read`, to check that
-    config can manage every benefit and product.
+    config can manage every benefit and product. Organizations that allow
+    multiple subscriptions per customer can't enable it.
 
     The products and benefits that have an `external_id` are published as the
     first catalog, unless one is already live. Disabling reverts to it.

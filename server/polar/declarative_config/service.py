@@ -184,6 +184,16 @@ class ConfigUnsupportedResources(PolarError):
         )
 
 
+class ConfigMultipleSubscriptionsNotSupported(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Config as code doesn't support multiple subscriptions per customer. "
+            "Turn off multiple subscriptions in the organization's settings, "
+            "then try again.",
+            409,
+        )
+
+
 class ConfigTooManyResources(PolarError):
     def __init__(self, over: Sequence[tuple[str, int, int]]) -> None:
         counts = ", ".join(f"{count} {section}" for section, count, _ in over)
@@ -382,6 +392,8 @@ class DeclarativeConfigService:
     async def _assert_expressible(
         self, session: AsyncReadSession, organization: Organization
     ) -> None:
+        if organization.allow_multiple_subscriptions:
+            raise ConfigMultipleSubscriptionsNotSupported()
         benefit_names = await BenefitRepository.from_session(
             session
         ).get_descriptions_excluding_types(organization.id, CONFIG_BENEFIT_TYPES)

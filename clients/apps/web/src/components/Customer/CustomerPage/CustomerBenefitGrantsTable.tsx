@@ -10,7 +10,7 @@ import { Button, DataTable, Text, Truncated } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import Link from 'next/link'
-import { GrantBenefitSheet } from './GrantBenefitSheet'
+import { GrantBenefitModal } from './GrantBenefitModal'
 
 interface CustomerBenefitGrantsTableProps {
   organization: schemas['Organization']
@@ -40,7 +40,7 @@ export const CustomerBenefitGrantsTable = ({
         <Text variant="heading-xxs" as="h3">
           Benefit Grants
         </Text>
-        {canManageCustomers && <GrantBenefitSheet customer={customer} />}
+        {canManageCustomers && <GrantBenefitModal customer={customer} />}
       </Box>
       <DataTable
         data={benefitGrants?.items ?? []}

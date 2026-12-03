@@ -600,10 +600,10 @@ test('deprecating a meter anywhere in its chain marks it deprecated', () => {
       meters: ({ meter, events }) => ({
         apples: meter().deprecated().on(events.call).unit('token').count(),
       }),
-      benefits: ({ credits }) => [
+      benefits: ({ credits }) => ({
         // @ts-expect-error included is active, so it cannot use apples
-        ['included', credits('Apples').meter('apples').units(10)],
-      ],
+        included: credits('Apples').meter('apples').units(10),
+      }),
     }),
   ).toThrow('Benefit "included" uses meter "apples", which is deprecated.')
   expect(() =>
@@ -715,19 +715,16 @@ test('a product deprecated anywhere in its chain can price by a deprecated meter
         apples: meter().deprecated().count(),
         pears: meter().count(),
       }),
-      products: ({ product, fixed, meter }) => [
-        [
-          'pro',
-          // @ts-expect-error pro is active, so it cannot price by apples
-          product()
-            .prices(
-              fixed().amount(usd(10)),
-              meter('pears').flat().amount(usd(0.01)),
-              meter('apples').flat().amount(usd(0.02)),
-            )
-            .recurring('monthly'),
-        ],
-      ],
+      products: ({ product, fixed, meter }) => ({
+        // @ts-expect-error pro is active, so it cannot price by apples
+        pro: product()
+          .prices(
+            fixed().amount(usd(10)),
+            meter('pears').flat().amount(usd(0.01)),
+            meter('apples').flat().amount(usd(0.02)),
+          )
+          .recurring('monthly'),
+      }),
     }),
   ).toThrow('Product "pro" uses meter "apples", which is deprecated.')
 })
@@ -769,11 +766,11 @@ test('deprecating a product after or before grants() allows deprecated benefits'
   })
   expect(() =>
     defineConfig({
-      benefits: ({ flag }) => [['beta', flag('Beta').deprecated()]],
-      products: ({ product, free }) => [
+      benefits: ({ flag }) => ({ beta: flag('Beta').deprecated() }),
+      products: ({ product, free }) => ({
         // @ts-expect-error pro is active, so it cannot grant beta
-        ['pro', product().prices(free()).recurring('monthly').grants(['beta'])],
-      ],
+        pro: product().prices(free()).recurring('monthly').grants(['beta']),
+      }),
     }),
   ).toThrow('Product "pro" uses benefit "beta", which is deprecated.')
 })

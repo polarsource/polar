@@ -1,5 +1,11 @@
 # @polar-sh/adapter-utils
 
+## 1.1.2
+
+### Patch Changes
+
+- d77f469: Update `@polar-sh/sdk` to version 1.4.0.
+
 ## 1.1.1
 
 ### Patch Changes

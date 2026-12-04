@@ -1,6 +1,6 @@
 {
   "name": "@polar-sh/ingestion",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Core package for Polar ingestion",
   "repository": {
     "type": "git",

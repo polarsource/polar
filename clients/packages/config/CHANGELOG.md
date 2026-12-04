@@ -1,5 +1,16 @@
 # @polar-sh/config
 
+## 1.0.0
+
+### Major Changes
+
+- 6e6d4fe: First stable release. The package is now `1.0.0`, with no changes to its API since `0.0.4`.
+
+### Patch Changes
+
+- a9bcdd8: `event()` only accepts schemas whose input and output are both objects. A schema that transforms another type into an object, like `z.string().transform(...)`, is now a type error, because Polar stores event metadata as an object.
+- fdfc905: `defineConfig` sections (`meters`, `benefits`, `customFields` and `products`) now take only an object keyed by ID. The `[key, definition]` tuple form is removed. `generateConfig` always writes objects, and fails when two entries in a section have the same key.
+
 ## 0.0.4
 
 ### Patch Changes

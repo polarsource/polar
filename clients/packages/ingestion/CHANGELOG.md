@@ -1,5 +1,14 @@
 # @polar-sh/ingestion
 
+## 0.7.0
+
+### Minor Changes
+
+- 9316945: The LLM strategy now breaks token usage down inside `_llm`, so you can meter cached and reasoning tokens separately: `uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens` and `reasoning_output_tokens`. Counts the provider doesn't report are left out. Existing fields don't change, so current meters keep their values. Use `cache_read_input_tokens` instead of `cached_input_tokens` in new meters.
+- c2a7d16: The LLM strategy now adds the cost OpenRouter reports for each call to the event, so it shows up in Cost Insights without a `cost()` resolver. This works with an OpenAI client pointed at OpenRouter, and with `@openrouter/ai-sdk-provider` on AI SDK 6 and later. AI SDK 5 still needs `cost()`. A `cost()` resolver still takes precedence.
+
+  With your own provider key (BYOK), the cost includes the provider's charge as well as OpenRouter's fee.
+
 ## 0.6.0
 
 ### Minor Changes

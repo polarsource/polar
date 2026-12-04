@@ -173,14 +173,15 @@ variable "environment_groups" {
       POLAR_CUSTOMER_METER_UNITS_FROM_REDUCER                = optional(string)
     })
     backend_production = object({
-      POLAR_CHECKOUT_LINK_HOST             = string
-      POLAR_POSTHOG_PROJECT_API_KEY        = string
-      POLAR_PLAIN_REQUEST_SIGNING_SECRET   = string
-      POLAR_PLAIN_TOKEN                    = string
-      POLAR_PLAIN_CHAT_SECRET              = string
-      POLAR_APP_REVIEW_EMAIL               = string
-      POLAR_APP_REVIEW_OTP_CODE            = string
-      POLAR_CHARGEBACK_STOP_WEBHOOK_SECRET = string
+      POLAR_CHECKOUT_LINK_HOST               = string
+      POLAR_POSTHOG_PROJECT_API_KEY          = string
+      POLAR_PLAIN_REQUEST_SIGNING_SECRET     = string
+      POLAR_PLAIN_TOKEN                      = string
+      POLAR_PLAIN_CHAT_SECRET                = string
+      POLAR_APP_REVIEW_EMAIL                 = string
+      POLAR_APP_REVIEW_OTP_CODE              = string
+      POLAR_CHARGEBACK_STOP_WEBHOOK_SECRET   = string
+      POLAR_CHARGEBACK_STOP_REAL_TIME_SECRET = string
     })
     aws_s3 = object({
       POLAR_AWS_REGION                       = string

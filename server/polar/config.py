@@ -529,6 +529,7 @@ class Settings(BaseSettings):
 
     # Chargeback Stop
     CHARGEBACK_STOP_WEBHOOK_SECRET: str = ""
+    CHARGEBACK_STOP_REAL_TIME_SECRET: str = ""
 
     # PaymentRetryAlert (Mastercard retry signals, by ChargebackStop)
     PAYMENT_RETRY_ALERT_API_KEY: str = ""

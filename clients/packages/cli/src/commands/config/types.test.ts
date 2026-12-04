@@ -85,7 +85,7 @@ describe('polar config types', () => {
       'tool_call: typing.Literal["tool_call"] = "tool_call"',
     )
     expect(output).toContain(
-      `polar_types.py written from ${at('polar.config.json')}: 1 meter, 0 benefits, 0 products, 0 events`,
+      `polar_types.py written from ${at('polar.config.json')}: 1 meter, 0 benefits, 0 products, 0 custom fields, 0 events`,
     )
     expect(output).toContain('polar config types --check')
   })
@@ -195,6 +195,7 @@ describe('polar config types', () => {
       meters: 1,
       benefits: 0,
       products: 0,
+      custom_fields: 0,
     })
   })
 

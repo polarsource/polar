@@ -205,14 +205,19 @@ Your app refers to products, benefits and meters by external ID, and a typo in o
 polar config types
 ```
 
-It writes one file next to the config, with every external ID and event name in it. For a Python project that is `polar_types.py`:
+It writes one file next to the config, with every external ID, custom field slug and event name in it. For a Python project that is `polar_types.py`:
 
 ```python
-from polar_types import Benefits, Events, Meters, Products
+from polar_types import Benefits, Events, Meters, Products, custom_field_data
 
 Products.pro      # "pro"
 Events.api_call   # "api_call", from the meters' filters
+
+custom_field_data(vat_number="SE123", newsletter=True)
+# {"vat-number": "SE123", "newsletter": True}
 ```
+
+`custom_field_data` takes one argument per custom field in the config, typed by the field: a string for text and date fields, an integer for numbers, a boolean for checkboxes and one of the options for a select. Pass its result as `custom_field_data` when you create a checkout. The slugs alone are in `CustomFields`.
 
 - Run it again after every change to the config and commit the file. Don't edit it by hand.
 - `polar config types --check` writes nothing and fails when the file is missing or out of date.

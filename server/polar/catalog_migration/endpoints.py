@@ -33,7 +33,7 @@ router = APIRouter(prefix="/catalogs/migrations", tags=["catalogs", APITag.priva
     summary="List Catalog Migrations",
     response_model=ListResource[CatalogMigrationSchema],
 )
-async def list(
+async def list_migrations(
     filters: Annotated[CatalogMigrationListParams, Query()],
     auth_subject: auth.CatalogRead,
     pagination: PaginationParamsQuery,
@@ -65,7 +65,7 @@ async def list(
         }
     },
 )
-async def get(
+async def get_migration(
     id: UUID4,
     auth_subject: auth.CatalogRead,
     session: AsyncReadSession = Depends(get_db_read_session),

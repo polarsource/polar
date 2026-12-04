@@ -6714,7 +6714,7 @@ export interface paths {
      *
      *     **Scopes**: `catalogs:read` `catalogs:write`
      */
-    get: operations['catalogs:list']
+    get: operations['catalogs:list_migrations']
     put?: never
     /**
      * Create Catalog Migration
@@ -6750,7 +6750,7 @@ export interface paths {
      *
      *     **Scopes**: `catalogs:read` `catalogs:write`
      */
-    get: operations['catalogs:get']
+    get: operations['catalogs:get_migration']
     put?: never
     post?: never
     delete?: never
@@ -68299,7 +68299,7 @@ export interface operations {
       }
     }
   }
-  'catalogs:list': {
+  'catalogs:list_migrations': {
     parameters: {
       query?: {
         /** @description Filter by organization ID. */
@@ -68399,7 +68399,7 @@ export interface operations {
       }
     }
   }
-  'catalogs:get': {
+  'catalogs:get_migration': {
     parameters: {
       query?: never
       header?: never

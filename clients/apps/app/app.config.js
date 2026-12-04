@@ -23,7 +23,7 @@ const plugins = [
   ],
   'expo-secure-store',
   'expo-font',
-  'expo-notifications',
+  ['expo-notifications', { icon: './assets/images/notification-icon.png' }],
   [
     'expo-asset',
     {

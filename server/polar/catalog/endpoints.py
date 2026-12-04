@@ -37,6 +37,7 @@ from .service import (
     CatalogMissingCurrency,
     CatalogNotDraft,
     CatalogNotFound,
+    CatalogReducerBillingRequired,
     CatalogUniqueAggregationUnsupported,
 )
 from .service import catalog as catalog_service
@@ -188,12 +189,14 @@ async def update(
         409: {
             "description": (
                 "The catalog isn't a draft, publishing it would leave an "
-                "active product without a price in the default currency, or it "
-                "adds a meter with an unsupported aggregation."
+                "active product without a price in the default currency, it "
+                "adds a meter with an unsupported aggregation, or the "
+                "organization isn't on the new usage billing."
             ),
             "model": CatalogNotDraft.schema()
             | CatalogMissingCurrency.schema()
-            | CatalogUniqueAggregationUnsupported.schema(),
+            | CatalogUniqueAggregationUnsupported.schema()
+            | CatalogReducerBillingRequired.schema(),
         },
     },
 )

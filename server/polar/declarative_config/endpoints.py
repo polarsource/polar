@@ -40,6 +40,7 @@ from .service import (
     ConfigProductConflict,
     ConfigTooManyResources,
     ConfigUnsupportedResources,
+    ConfigUsageBillingSwitchRequired,
 )
 from .service import declarative_config as declarative_config_service
 
@@ -148,11 +149,13 @@ async def file_schema(response: Response, version: str | None = None) -> dict[st
                 "The organization has benefits or products config can't manage yet, "
                 "allows multiple subscriptions, "
                 "a section has more resources than a config holds, "
+                "it needs support to switch it to the new usage billing, "
                 "or another request gave a resource the same external ID."
             ),
             "model": ConfigUnsupportedResources.schema()
             | ConfigMultipleSubscriptionsNotSupported.schema()
             | ConfigTooManyResources.schema()
+            | ConfigUsageBillingSwitchRequired.schema()
             | ConfigMeterConflict.schema()
             | ConfigBenefitConflict.schema()
             | ConfigProductConflict.schema(),
@@ -175,6 +178,11 @@ async def init(
     Enabling also requires `benefits:read` and `products:read`, to check that
     config can manage every benefit and product. Organizations that allow
     multiple subscriptions per customer can't enable it.
+
+    Enabling also switches the organization to the new usage billing, which
+    settles customers moved between catalog versions. An organization with
+    running metered subscriptions, or unique meters the new billing can't count
+    yet, has to be switched by support first.
 
     The products and benefits that have an `external_id` are published as the
     first catalog, unless one is already live. Disabling reverts to it.

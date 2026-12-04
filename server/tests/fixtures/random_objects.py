@@ -301,6 +301,7 @@ async def config_as_code_enabled(
     organization.feature_settings = {
         **organization.feature_settings,
         "config_as_code_enabled": True,
+        "reducer_billing_enabled": True,
     }
     await save_fixture(organization)
 

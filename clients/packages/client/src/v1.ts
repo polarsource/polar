@@ -6942,6 +6942,11 @@ export interface paths {
      *     config can manage every benefit and product. Organizations that allow
      *     multiple subscriptions per customer can't enable it.
      *
+     *     Enabling also switches the organization to the new usage billing, which
+     *     settles customers moved between catalog versions. An organization with
+     *     running metered subscriptions, or unique meters the new billing can't count
+     *     yet, has to be switched by support first.
+     *
      *     The products and benefits that have an `external_id` are published as the
      *     first catalog, unless one is already live. Disabling reverts to it.
      *
@@ -15080,6 +15085,17 @@ export interface components {
        */
       name?: string | null
     }
+    /** CatalogReducerBillingRequired */
+    CatalogReducerBillingRequired: {
+      /**
+       * Error
+       * @example CatalogReducerBillingRequired
+       * @constant
+       */
+      error: 'CatalogReducerBillingRequired'
+      /** Detail */
+      detail: string
+    }
     /**
      * CatalogStatus
      * @enum {string}
@@ -19486,6 +19502,17 @@ export interface components {
        * @constant
        */
       error: 'ConfigUnsupportedResources'
+      /** Detail */
+      detail: string
+    }
+    /** ConfigUsageBillingSwitchRequired */
+    ConfigUsageBillingSwitchRequired: {
+      /**
+       * Error
+       * @example ConfigUsageBillingSwitchRequired
+       * @constant
+       */
+      error: 'ConfigUsageBillingSwitchRequired'
       /** Detail */
       detail: string
     }
@@ -68376,7 +68403,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has no live catalog, or a migration is already running. */
+      /** @description The organization has no live catalog, a migration is already running, or it isn't on the new usage billing. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68385,6 +68412,7 @@ export interface operations {
           'application/json':
             | components['schemas']['NoLiveCatalog']
             | components['schemas']['CatalogMigrationRunning']
+            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -68690,7 +68718,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, or it adds a meter with an unsupported aggregation. */
+      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, it adds a meter with an unsupported aggregation, or the organization isn't on the new usage billing. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68700,6 +68728,7 @@ export interface operations {
             | components['schemas']['CatalogNotDraft']
             | components['schemas']['CatalogMissingCurrency']
             | components['schemas']['CatalogUniqueAggregationUnsupported']
+            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -68815,7 +68844,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, it needs support to switch it to the new usage billing, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68825,6 +68854,7 @@ export interface operations {
             | components['schemas']['ConfigUnsupportedResources']
             | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
+            | components['schemas']['ConfigUsageBillingSwitchRequired']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
             | components['schemas']['ConfigProductConflict']

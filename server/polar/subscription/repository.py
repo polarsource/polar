@@ -422,6 +422,29 @@ class SubscriptionRepository(
         result = await self.session.execute(statement)
         return result.scalars().all()
 
+    async def has_running_metered_by_organization(self, organization_id: UUID) -> bool:
+        """Whether a subscription of the organization that hasn't ended bills a
+        metered price."""
+        statement = select(
+            self.get_base_statement()
+            .join(
+                SubscriptionProductPrice,
+                SubscriptionProductPrice.subscription_id == Subscription.id,
+            )
+            .join(
+                ProductPrice,
+                ProductPrice.id == SubscriptionProductPrice.product_price_id,
+            )
+            .where(
+                Subscription.organization_id == organization_id,
+                Subscription.ended_at.is_(None),
+                ~SubscriptionProductPrice.is_deleted,
+                ProductPrice.is_metered,
+            )
+            .exists()
+        )
+        return bool(await self.session.scalar(statement))
+
     async def list_payable_by_customer(
         self, customer_id: UUID, *, options: Options = ()
     ) -> Sequence[Subscription]:

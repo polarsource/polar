@@ -4,6 +4,7 @@ from fastapi import Depends, Query, Response
 from pydantic import UUID4
 
 from polar.catalog import auth
+from polar.catalog.service import CatalogReducerBillingRequired
 from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.models import CatalogMigration
@@ -73,10 +74,12 @@ async def list_migrations(
         },
         409: {
             "description": (
-                "The organization has no live catalog, or a migration is "
-                "already running."
+                "The organization has no live catalog, a migration is "
+                "already running, or it isn't on the new usage billing."
             ),
-            "model": NoLiveCatalog.schema() | CatalogMigrationRunning.schema(),
+            "model": NoLiveCatalog.schema()
+            | CatalogMigrationRunning.schema()
+            | CatalogReducerBillingRequired.schema(),
         },
     },
 )

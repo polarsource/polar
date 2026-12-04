@@ -1033,20 +1033,10 @@ class SubscriptionProductPriceRepository(
     async def get_by_customers_and_meter(
         self, customer_ids: Sequence[UUID], meter_id: UUID
     ) -> dict[UUID, CustomerSubscriptionProductPrice | None]:
-        unique_customer_ids = list(dict.fromkeys(customer_ids))
-        if not unique_customer_ids:
+        customer_ids = list(dict.fromkeys(customer_ids))
+        if not customer_ids:
             return {}
 
-        prices = await self._get_direct_subscription_prices(
-            unique_customer_ids, meter_id
-        )
-        return {
-            customer_id: prices.get(customer_id) for customer_id in unique_customer_ids
-        }
-
-    async def _get_direct_subscription_prices(
-        self, customer_ids: Sequence[UUID], meter_id: UUID
-    ) -> dict[UUID, CustomerSubscriptionProductPrice]:
         price = with_polymorphic(
             ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
         )
@@ -1082,14 +1072,16 @@ class SubscriptionProductPriceRepository(
             )
         )
 
-        subscription_product_prices = await self.get_all(statement)
-        return {
-            subscription_product_price.subscription.customer_id: CustomerSubscriptionProductPrice(
-                customer_id=subscription_product_price.subscription.customer_id,
+        prices: dict[UUID, CustomerSubscriptionProductPrice | None] = dict.fromkeys(
+            customer_ids
+        )
+        for subscription_product_price in await self.get_all(statement):
+            customer_id = subscription_product_price.subscription.customer_id
+            prices[customer_id] = CustomerSubscriptionProductPrice(
+                customer_id=customer_id,
                 subscription_product_price=subscription_product_price,
             )
-            for subscription_product_price in subscription_product_prices
-        }
+        return prices
 
 
 class SubscriptionUpdateRepository(

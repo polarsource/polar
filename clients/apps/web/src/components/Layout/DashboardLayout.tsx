@@ -3,7 +3,6 @@
 import LogoIcon from '@/components/Brand/logos/LogoIcon'
 import { Modal } from '@polar-sh/orbit'
 import { useModal } from '@/components/Modal/useModal'
-import { useAuth } from '@/hooks/auth'
 import { useOptionalDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { CONFIG } from '@/utils/config'
 import {
@@ -20,7 +19,6 @@ import { PropsWithChildren, useEffect, useRef, type JSX } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { useRoute } from '../Navigation/useRoute'
 import { DashboardSidebar } from './Dashboard/DashboardSidebar'
-import TopbarRight from './Public/TopbarRight'
 
 const DashboardLayout = (
   props: PropsWithChildren<{
@@ -72,8 +70,6 @@ const DashboardLayout = (
 export default DashboardLayout
 
 const MobileNav = () => {
-  const { currentUser } = useAuth()
-
   const header = (
     <div className="dark:bg-polar-900 sticky top-0 right-0 left-0 flex w-full flex-row items-center justify-between bg-gray-50 p-4">
       {/* oxlint-disable-next-line @next/next/no-html-link-for-pages */}
@@ -84,10 +80,7 @@ const MobileNav = () => {
         <LogoIcon className="h-8 w-8" />
       </a>
 
-      <div className="flex flex-row items-center gap-x-6">
-        <TopbarRight authenticatedUser={currentUser} />
-        <SidebarTrigger />
-      </div>
+      <SidebarTrigger />
     </div>
   )
 

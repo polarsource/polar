@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, Mapper, ORMDescriptor, mapped_column
 
 from polar.exceptions import PolarRequestValidationError
-from polar.kit.config_reference import ConfigReference
+from polar.kit.catalog_reference import CatalogReference
 
 if TYPE_CHECKING:
     from polar.models import CustomField, Organization
@@ -40,7 +40,7 @@ def track_attached_custom_field_mixin(_mapper: Mapper[Any], class_: type) -> Non
 
 class CustomFieldDataInputMixin(BaseModel):
     custom_field_data: dict[
-        Annotated[str, ConfigReference("custom_fields")],
+        Annotated[str, CatalogReference("custom_fields")],
         str | int | bool | datetime.datetime | None,
     ] = Field(
         default_factory=dict,

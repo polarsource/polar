@@ -318,9 +318,9 @@ class ResourceUpdate(Schema):
   `model_dump()` skips `MISSING` and preserves explicit `None`. A legacy null normalized
   to `MISSING` can still appear in `model_fields_set`.
 - Type fields with their enum (`status: ResourceStatus`), not `str`.
-- Annotate request fields and filters that take a config-as-code key with
-  `ConfigReference` (`polar/kit/config_reference.py`), e.g.
-  `Annotated[str, ConfigReference("meters")]`. The TypeScript SDK types them with the keys
+- Annotate request fields and filters that take the key of a catalog resource with
+  `CatalogReference` (`polar/kit/catalog_reference.py`), e.g.
+  `Annotated[str, CatalogReference("meters")]`. The TypeScript SDK types them with the keys
   of the user's config.
 
 ## Background Tasks

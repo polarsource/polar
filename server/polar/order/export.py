@@ -8,7 +8,7 @@ from pydantic import AfterValidator, AwareDatetime, Field
 from sqlalchemy.orm import joinedload, selectinload
 
 from polar.auth.models import AuthSubject, Organization, User
-from polar.kit.config_reference import ConfigReference
+from polar.kit.catalog_reference import CatalogReference
 from polar.kit.csv import IterableCSVWriter
 from polar.kit.db.postgres import AsyncReadSession
 from polar.kit.schemas import MultipleQueryFilter
@@ -176,7 +176,7 @@ class OrderExportParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_product_id: Annotated[
-        MultipleQueryFilter[Annotated[str, ConfigReference("products")]] | None,
+        MultipleQueryFilter[Annotated[str, CatalogReference("products")]] | None,
         Version(starting_from=V2027_01),
     ] = Field(
         None,

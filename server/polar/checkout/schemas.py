@@ -36,7 +36,7 @@ from polar.discount.schemas import (
 )
 from polar.enums import PaymentProcessor, TaxBehavior
 from polar.kit.address import Address, AddressInput
-from polar.kit.config_reference import ConfigReference
+from polar.kit.catalog_reference import CatalogReference
 from polar.kit.email import EmailStrDNS
 from polar.kit.external_id import ExternalID
 from polar.kit.http import SuccessUrl
@@ -419,7 +419,7 @@ class CheckoutProductsExternalCreate(CheckoutCreateBase):
     """
 
     currency: CheckoutCurrency | None = None
-    external_products: list[Annotated[str, ConfigReference("products")]] = Field(
+    external_products: list[Annotated[str, CatalogReference("products")]] = Field(
         description=(
             "List of product external IDs available to select at that checkout. "
             "The first one will be selected by default."
@@ -443,7 +443,7 @@ class CheckoutProductsExternalCreate(CheckoutCreateBase):
 
     prices: (
         dict[
-            Annotated[str, ConfigReference("products")],
+            Annotated[str, CatalogReference("products")],
             ProductPriceCreateList,
         ]
         | None
@@ -506,7 +506,7 @@ class CheckoutUpdate(
     """Update an existing checkout session using an access token."""
 
     external_product_id: Annotated[
-        Omissible[Annotated[ExternalID, ConfigReference("products")]],
+        Omissible[Annotated[ExternalID, CatalogReference("products")]],
         Version(starting_from=V2027_01),
         Field(
             description=(
@@ -963,7 +963,7 @@ class CheckoutListParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_product_id: Annotated[
-        MultipleQueryFilter[Annotated[str, ConfigReference("products")]] | None,
+        MultipleQueryFilter[Annotated[str, CatalogReference("products")]] | None,
         Version(starting_from=V2027_01),
     ] = Field(
         None,

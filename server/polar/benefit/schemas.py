@@ -24,7 +24,7 @@ from polar.benefit.strategies.slack_shared_channel.properties import (
 )
 from polar.customer.schemas.customer import CustomerID, ExternalCustomerID
 from polar.customer.schemas.customer import CustomerResponse as Customer
-from polar.kit.config_reference import ConfigReference
+from polar.kit.catalog_reference import CatalogReference
 from polar.kit.schemas import (
     ClassName,
     MergeJSONSchema,
@@ -307,7 +307,7 @@ class BenefitGrantListParams(QuerySchema):
         description="Filter by customer external ID.",
     )
     external_benefit_id: Annotated[
-        MultipleQueryFilter[Annotated[str, ConfigReference("benefits")]] | None,
+        MultipleQueryFilter[Annotated[str, CatalogReference("benefits")]] | None,
         Version(starting_from=V2027_01),
     ] = Field(
         None,

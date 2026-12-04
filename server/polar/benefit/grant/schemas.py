@@ -2,7 +2,7 @@ from typing import Annotated
 
 from pydantic import UUID4, ConfigDict, Field
 
-from polar.kit.config_reference import ConfigReference
+from polar.kit.catalog_reference import CatalogReference
 from polar.kit.external_id import ExternalID
 from polar.kit.schemas import BENEFIT_ID_EXAMPLE, CUSTOMER_ID_EXAMPLE, Schema
 from polar.organization.schemas import OrganizationID
@@ -48,7 +48,7 @@ class BenefitGrantCreateExternal(Schema):
         description="The ID of the customer in your system.",
         examples=["usr_1337"],
     )
-    external_benefit_id: Annotated[ExternalID, ConfigReference("benefits")] = Field(
+    external_benefit_id: Annotated[ExternalID, CatalogReference("benefits")] = Field(
         description=(
             "The ID of the benefit in your system. "
             "Resolves to the current version of the benefit."

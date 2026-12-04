@@ -56,7 +56,7 @@ class Reducer(typing.TypedDict):
     meters: typing.NotRequired[list[ReducerMeter]]
 
 
-REDUCIBLE = frozenset({"count", "sum", "min", "max", "avg"})
+REDUCIBLE = frozenset({"count", "sum", "min", "max", "avg", "unique"})
 
 
 # Polar aggregates in ways Outpost does not reduce: those meters are unknown to it.

@@ -26,7 +26,7 @@ def include_object(object, name, type_, reflected, compare_to):
     if type_ == "column" and (object.table.name, name) in UNMAPPED_COLUMNS:
         return False
     if (
-        type_ == "index"
+        type_ in ("index", "foreign_key_constraint")
         and reflected
         and compare_to is None
         and any(

@@ -1,6 +1,7 @@
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { CATALOG_READ_STALLED } from '../catalogReadCopy'
+import { MigrationSettingsButton } from '../settings/MigrationSettingsButton'
 import {
   CATALOG_CONTINUE_ERROR_TITLE,
   CATALOG_EMPTY_COPY,
@@ -18,6 +19,8 @@ interface Props {
   onContinue?: () => void
   continuing?: boolean
   continueError?: string
+  // Lets a store with no subscriptions choose to import its whole catalog.
+  migrationId?: string
 }
 
 export function CatalogEmptyPanel({
@@ -29,6 +32,7 @@ export function CatalogEmptyPanel({
   onContinue,
   continuing = false,
   continueError,
+  migrationId,
 }: Props) {
   const refreshing = rerunning && !stalled
   const canContinue = kind === 'benefits_only' && onContinue !== undefined
@@ -77,6 +81,12 @@ export function CatalogEmptyPanel({
           >
             {refreshing ? 'Refreshing…' : 'Refresh catalog'}
           </Button>
+        )}
+        {canContinue && migrationId && (
+          <MigrationSettingsButton
+            migrationId={migrationId}
+            disabled={continuing || refreshing}
+          />
         )}
         {canContinue && (
           <Button

@@ -1,7 +1,10 @@
 'use client'
 
 import { useModal } from '@/components/Modal/useModal'
-import { useIsSettingMigrationTaxBehavior } from '@/hooks/queries/merchantMigrations'
+import {
+  useIsSettingMigrationTaxBehavior,
+  useIsUpdatingMerchantMigration,
+} from '@/hooks/queries/merchantMigrations'
 import { Button, Modal } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { SlidersHorizontal } from '@polar-sh/orbit/icons'
@@ -16,7 +19,9 @@ export function MigrationSettingsButton({
 }) {
   const { isShown, show, hide } = useModal()
   // Closing mid-request would drop its result and allow a second apply.
-  const busy = useIsSettingMigrationTaxBehavior(migrationId)
+  const settingTax = useIsSettingMigrationTaxBehavior(migrationId)
+  const updatingScope = useIsUpdatingMerchantMigration(migrationId)
+  const busy = settingTax || updatingScope
 
   return (
     <>

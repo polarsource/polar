@@ -194,3 +194,15 @@ class TestCheck:
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
 
         post_message_mock.assert_called_once()
+
+    async def test_passes_when_redis_is_unavailable(
+        self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(decoding_redis, "delete", side_effect=RedisError)
+        post_message_mock = mocker.patch(
+            "polar.observability.invariants.service.slack_client.chat_post_message"
+        )
+
+        await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+
+        post_message_mock.assert_not_called()

@@ -163,7 +163,15 @@ class InvariantService:
                     )
         else:
             log.debug("Invariant check passed", invariant=invariant_cls.__name__)
-            if await redis.delete(alert_key):
+            try:
+                was_alerting = await redis.delete(alert_key)
+            except RedisError:
+                log.exception(
+                    "Failed to clear invariant alert state",
+                    invariant=invariant_cls.__name__,
+                )
+                return
+            if was_alerting:
                 await self._notify(_format_invariant_resolved_payload(invariant_cls))
 
     async def _notify(self, payload: SlackPayload) -> bool:

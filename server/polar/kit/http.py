@@ -1,9 +1,12 @@
+import asyncio
 import ipaddress
 import socket
 import ssl
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Annotated, Any
 from urllib.parse import parse_qs, quote, urlencode, urlparse, urlunparse
 
@@ -21,6 +24,38 @@ from polar.config import settings
 
 TLS13_CONTEXT = httpx2.create_ssl_context()
 TLS13_CONTEXT.minimum_version = ssl.TLSVersion.TLSv1_3
+
+
+def _retry_after_seconds(response: httpx2.Response) -> float | None:
+    value = response.headers.get("Retry-After")
+    if not value:
+        return None
+    try:
+        return max(float(value), 0.0)
+    except ValueError:
+        pass
+    try:
+        retry_at = parsedate_to_datetime(value)
+    except TypeError, ValueError:
+        return None
+    if retry_at.tzinfo is None:
+        retry_at = retry_at.replace(tzinfo=UTC)
+    return max((retry_at - datetime.now(UTC)).total_seconds(), 0.0)
+
+
+async def retry_transient_errors(
+    send: Callable[[], Awaitable[httpx2.Response]],
+    delays: Sequence[float],
+) -> httpx2.Response:
+    """Send a request again, waiting `delays` between attempts, while the server
+    answers 429 or a 5xx status. Returns the last response once they run out."""
+    for delay in delays:
+        response = await send()
+        if response.status_code != 429 and response.status_code < 500:
+            return response
+        retry_after = _retry_after_seconds(response)
+        await asyncio.sleep(delay if retry_after is None else retry_after)
+    return await send()
 
 
 def require_tls13(adapter_class: type[HTTPAdapter]) -> None:

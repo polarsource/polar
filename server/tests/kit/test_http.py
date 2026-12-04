@@ -2,6 +2,8 @@ import socket
 import ssl
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -20,6 +22,7 @@ from polar.kit.http import (
     get_content_disposition,
     get_safe_return_url,
     resolve_and_validate_ip,
+    retry_transient_errors,
 )
 
 
@@ -479,3 +482,80 @@ class TestSuccessUrl:
         # The merchant encoded %2541 so the success page receives the literal %41.
         assert query["data"] == ["%41"]
         assert query["checkoutId"] == ["chk_123"]
+
+
+@pytest.mark.anyio
+class TestRetryTransientErrors:
+    @pytest.mark.parametrize("status_code", [429, 500, 502, 503])
+    async def test_retries_until_success(self, status_code: int) -> None:
+        send = AsyncMock(
+            side_effect=[httpx2.Response(status_code), httpx2.Response(200)]
+        )
+
+        with patch("polar.kit.http.asyncio.sleep", new=AsyncMock()) as sleep:
+            response = await retry_transient_errors(send, (1, 2))
+
+        assert response.status_code == 200
+        assert send.await_count == 2
+        sleep.assert_awaited_once_with(1)
+
+    @pytest.mark.parametrize("status_code", [200, 400, 404])
+    async def test_returns_other_statuses_at_once(self, status_code: int) -> None:
+        send = AsyncMock(return_value=httpx2.Response(status_code))
+
+        response = await retry_transient_errors(send, (1, 2))
+
+        assert response.status_code == status_code
+        assert send.await_count == 1
+
+    async def test_waits_as_long_as_retry_after(self) -> None:
+        send = AsyncMock(
+            side_effect=[
+                httpx2.Response(429, headers={"Retry-After": "7"}),
+                httpx2.Response(200),
+            ]
+        )
+
+        with patch("polar.kit.http.asyncio.sleep", new=AsyncMock()) as sleep:
+            await retry_transient_errors(send, (1,))
+
+        sleep.assert_awaited_once_with(7.0)
+
+    async def test_waits_until_an_http_date_retry_after(self) -> None:
+        retry_at = datetime.now(UTC) + timedelta(seconds=30)
+        send = AsyncMock(
+            side_effect=[
+                httpx2.Response(
+                    503, headers={"Retry-After": format_datetime(retry_at, usegmt=True)}
+                ),
+                httpx2.Response(200),
+            ]
+        )
+
+        with patch("polar.kit.http.asyncio.sleep", new=AsyncMock()) as sleep:
+            await retry_transient_errors(send, (1,))
+
+        sleep.assert_awaited_once()
+        assert 25 < sleep.await_args_list[0].args[0] <= 30
+
+    async def test_falls_back_to_the_delay_on_a_malformed_retry_after(self) -> None:
+        send = AsyncMock(
+            side_effect=[
+                httpx2.Response(503, headers={"Retry-After": "soon"}),
+                httpx2.Response(200),
+            ]
+        )
+
+        with patch("polar.kit.http.asyncio.sleep", new=AsyncMock()) as sleep:
+            await retry_transient_errors(send, (3,))
+
+        sleep.assert_awaited_once_with(3)
+
+    async def test_returns_the_last_response_when_retries_run_out(self) -> None:
+        send = AsyncMock(return_value=httpx2.Response(500))
+
+        with patch("polar.kit.http.asyncio.sleep", new=AsyncMock()):
+            response = await retry_transient_errors(send, (1, 2))
+
+        assert response.status_code == 500
+        assert send.await_count == 3

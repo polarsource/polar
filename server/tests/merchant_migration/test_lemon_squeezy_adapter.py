@@ -567,6 +567,20 @@ class TestGetSourceAccount:
 
         assert len(requests) == 2
 
+    async def test_retries_on_server_error(self) -> None:
+        adapter, requests = _adapter(
+            {
+                "/v1/stores": [
+                    httpx2.Response(500, headers={"Retry-After": "0"}),
+                    httpx2.Response(200, json=_page([STORE])),
+                ]
+            }
+        )
+
+        await adapter.get_source_account()
+
+        assert len(requests) == 2
+
 
 @pytest.mark.anyio
 class TestIsLiveKey:

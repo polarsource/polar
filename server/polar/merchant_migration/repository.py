@@ -16,6 +16,7 @@ from sqlalchemy import (
     literal,
     or_,
     select,
+    type_coerce,
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -62,6 +63,7 @@ from .canonical import (
     serialize,
     tighter_cap,
 )
+from .pan_transfer import STEP_STRIPE_COPY, PanStepStatus
 
 type RecordCounts = dict[
     tuple[UUID, MerchantMigrationRecordType, MerchantMigrationRecordStatus], int
@@ -113,6 +115,34 @@ class MerchantMigrationRepository(
                 ].astext
                 == account_id,
                 MerchantMigration.organization_id != exclude_organization_id,
+            )
+            .exists()
+        )
+        return bool(await self.session.scalar(statement))
+
+    async def stripe_copy_completed(
+        self,
+        source_platform: MerchantMigrationSourcePlatform,
+        account_id: str,
+        *,
+        organization_id: UUID,
+        exclude_migration_id: UUID,
+    ) -> bool:
+        """Another migration of this source account already finished its Stripe
+        copy."""
+        statement = select(
+            self.get_base_statement()
+            .where(
+                MerchantMigration.organization_id == organization_id,
+                MerchantMigration.id != exclude_migration_id,
+                MerchantMigration.source_platform == source_platform,
+                MerchantMigration.source_credentials[
+                    _ACCOUNT_ID_KEYS[source_platform]
+                ].astext
+                == account_id,
+                type_coerce(MerchantMigration.pan_transfer_steps, JSONB).contains(
+                    [{"key": STEP_STRIPE_COPY, "status": PanStepStatus.completed}]
+                ),
             )
             .exists()
         )

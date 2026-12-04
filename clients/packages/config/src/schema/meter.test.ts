@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from 'vitest'
 import { z } from 'zod'
-import { createEventReferences, event } from './event'
+import { createEventHandles, event } from './event'
 import { metadataKey } from './metadata'
 import { and, eq, gt, gte, like, lt, meter, ne, notLike, or } from './meter'
 
@@ -85,7 +85,7 @@ const definitions = {
   embedding: event().withTokens(),
 }
 
-const events = createEventReferences(definitions)
+const events = createEventHandles(definitions)
 
 test('comparisons on event properties are scoped to their event', () => {
   expect(

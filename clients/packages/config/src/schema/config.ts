@@ -19,11 +19,11 @@ import type { CustomFieldDefinition, CustomFieldHelpers } from './customField'
 import { deprecatedKey } from './deprecation'
 import type { Deprecated } from './deprecation'
 import {
-  createEventReferences,
+  createEventHandles,
   event,
   type EventDefinitions,
   type EventHelpers,
-  type EventReferences,
+  type EventHandles,
   type EventSchemas,
 } from './event'
 import { meter, MeterConfig } from './meter'
@@ -465,7 +465,7 @@ type MetersInput<
   /** Filters and aggregates your events into usage. The name defaults to its key in `meters`. */
   readonly meter: typeof meter<DeclaredEvents<Events>>
   /** Your events and their properties, like `events.call.duration_ms`, for `.on()` and filters. */
-  readonly events: EventReferences<DeclaredEvents<Events>>
+  readonly events: EventHandles<DeclaredEvents<Events>>
 }) => Meters
 
 // TypeScript only points an error at the offending entry, rather than at the
@@ -520,7 +520,7 @@ export const defineConfig = <
   const entries = Object.entries<MeterDefinition>(
     input.meters?.({
       meter: meter<DeclaredEvents<Events>>,
-      events: createEventReferences((events ?? {}) as DeclaredEvents<Events>),
+      events: createEventHandles((events ?? {}) as DeclaredEvents<Events>),
     }) ?? {},
   )
   const meterIds = new Set(entries.map(([external_id]) => external_id))

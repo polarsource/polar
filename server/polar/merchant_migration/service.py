@@ -1587,7 +1587,7 @@ class MerchantMigrationService:
             )
 
     async def send_switch_ready_email(
-        self, session: AsyncSession, migration: MerchantMigration
+        self, session: AsyncReadSession, migration: MerchantMigration
     ) -> None:
         current = pan_transfer.current(migration.pan_transfer_steps or [])
         if current is None or current.key != STEP_CUTOVER:

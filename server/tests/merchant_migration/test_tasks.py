@@ -9,7 +9,7 @@ from pytest_mock import MockerFixture
 from polar.config import Environment, settings
 from polar.integrations.slack.client import SlackClientError
 from polar.kit.utils import utc_now
-from polar.merchant_migration.pan_transfer import STEP_CUTOVER, PanTransferMethod
+from polar.merchant_migration.pan_transfer import PanTransferMethod
 from polar.merchant_migration.repository import MerchantMigrationRecordRepository
 from polar.merchant_migration.service import (
     merchant_migration as merchant_migration_service,
@@ -32,7 +32,6 @@ from polar.models import (
     MerchantMigrationRecordType,
     MerchantMigrationStep,
     Organization,
-    UserOrganization,
 )
 from polar.models.merchant_migration_operation import STALL_THRESHOLD
 from polar.postgres import AsyncSession
@@ -169,33 +168,27 @@ class TestNotifyWaitingForOps:
 
 @pytest.mark.anyio
 class TestNotifySwitchReady:
-    async def test_emails_the_organization(
+    async def test_sends_for_the_loaded_migration(
         self,
         mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
-        user_organization: UserOrganization,
     ) -> None:
         mocker.patch(
             "polar.merchant_migration.tasks.AsyncSessionMaker",
             side_effect=lambda: contextlib.nullcontext(session),
         )
-        enqueue_email = mocker.patch(
-            "polar.merchant_migration.service.enqueue_email_template"
+        send = mocker.patch.object(
+            merchant_migration_service, "send_switch_ready_email", new=AsyncMock()
         )
         migration = await build_connected_migration(save_fixture, organization)
-        migration.pan_transfer_steps = pan_steps_until(
-            PanTransferMethod.pan_copy, STEP_CUTOVER
-        )
-        await save_fixture(migration)
 
         await merchant_migration_notify_switch_ready(migration.id)
 
-        enqueue_email.assert_called_once()
-        assert enqueue_email.call_args.kwargs["to_email_addr"] == (
-            user_organization.user.email
-        )
+        send.assert_awaited_once()
+        assert send.await_args is not None
+        assert send.await_args.args[1].id == migration.id
 
 
 IDLE = settings.MERCHANT_MIGRATION_IDLE_RETENTION_PERIOD + timedelta(days=1)

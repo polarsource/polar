@@ -14,6 +14,7 @@ from polar.merchant_migration.adapters.lemon_squeezy import (
     _description,
 )
 from polar.merchant_migration.canonical import (
+    CanonicalBenefit,
     CanonicalCustomer,
     CanonicalDiscount,
     CanonicalDiscountDuration,
@@ -197,6 +198,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "/v1/subscription-invoices": _page([]),
     "/v1/orders": _page([ORDER]),
     "/v1/orders/70": {"data": ORDER},
+    "/v1/files": _page([]),
     "/v1/license-keys": _page(
         [
             {
@@ -317,6 +319,17 @@ class TestExtract:
         assert subscription.price_tax_behavior == TaxBehavior.exclusive
         assert subscription.import_tax_behavior() == TaxBehavior.exclusive
         assert subscription.order_item_source_id == "80"
+
+    async def test_reads_benefits_last(self) -> None:
+        adapter, _ = _adapter({"/v1/files": _page([_file("1", 10)])}, store_id="1")
+
+        records = [record async for record in adapter.extract()]
+
+        [benefit] = [r for r in records if isinstance(r, CanonicalBenefit)]
+        assert records[-1] is benefit
+        assert benefit.source_id.startswith("1:")
+        assert benefit.product_source_ids == ["10"]
+        assert [file.name for file in benefit.files] == ["1.zip"]
 
     async def test_reads_tax_from_the_included_order_only(self) -> None:
         adapter, requests = _adapter()

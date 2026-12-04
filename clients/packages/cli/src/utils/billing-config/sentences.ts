@@ -205,6 +205,32 @@ export const productSentence = (input: unknown) => {
   ]
 }
 
+const licenseKeyFacts = (properties: Record<string, unknown>) => {
+  const expires = record(properties['expires'])
+  const activations = record(properties['activations'])
+  const facts: (readonly [string, string])[] = [['type', 'license key']]
+  if (isSet(properties['prefix'])) {
+    facts.push(['prefix', name(properties['prefix'])])
+  }
+  if (expires !== undefined) {
+    const plural = expires['ttl'] === 1 ? '' : 's'
+    facts.push([
+      'expires',
+      `after ${count(expires['ttl'])} ${name(expires['timeframe'])}${plural}`,
+    ])
+  }
+  if (activations !== undefined) {
+    facts.push([
+      'activations',
+      `${count(activations['limit'])}${activations['enable_customer_admin'] === false ? ", customers can't deactivate" : ''}`,
+    ])
+  }
+  if (isSet(properties['limit_usage'])) {
+    facts.push(['usage limit', count(properties['limit_usage'])])
+  }
+  return facts
+}
+
 export const benefitSentence = (input: unknown) => {
   const benefit = record(input)
   if (benefit === undefined) return undefined
@@ -230,6 +256,9 @@ export const benefitSentence = (input: unknown) => {
       ['channel', name(properties['channel_name_template'])],
       ...visibility,
     ])
+  }
+  if (benefit['type'] === 'license_keys' && properties !== undefined) {
+    return fields([...licenseKeyFacts(properties), ...visibility])
   }
   return fields([
     [
@@ -316,6 +345,23 @@ const customFieldProperties = (
     }))
 }
 
+// A license key's properties show as one row each, like when it is created.
+const licenseKeyProperties = (
+  change: AppliedEntry['diff'][number],
+): AppliedEntry['diff'] => {
+  const before = new Map(licenseKeyFacts(record(change.before) ?? {}))
+  const after = new Map(licenseKeyFacts(record(change.after) ?? {}))
+  const shown = (fact: string | undefined) =>
+    fact === undefined ? undefined : new Rendered(fact)
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .filter((field) => before.get(field) !== after.get(field))
+    .map((field) => ({
+      field,
+      before: shown(before.get(field)),
+      after: shown(after.get(field)),
+    }))
+}
+
 export const shownDiff = (
   section: string,
   raw: AppliedEntry['diff'],
@@ -327,6 +373,11 @@ export const shownDiff = (
       change.field === 'properties'
         ? customFieldProperties(change, record(document)?.['type'])
         : [change],
+    )
+  }
+  if (section === 'benefits' && record(document)?.['type'] === 'license_keys') {
+    return diff.flatMap((change) =>
+      change.field === 'properties' ? licenseKeyProperties(change) : [change],
     )
   }
   return diff

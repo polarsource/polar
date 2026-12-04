@@ -1,0 +1,169 @@
+server/polar/email/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 12,57,128,154-156
+server/polar/auth/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 4,20-21,31-32,42-43,53-54
+server/polar/support_case/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 35,84-93,95-96,98-124,142-162,164-170,172-178,180-204
+  s_4ddb7a1c585641::t_b41f8059459953 94,97
+server/polar/transaction/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 8-14,43-44,54-58,60-70
+server/polar/meter/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 17,40-41,50-60,62-64,66,83-112,114,116-140,142-150
+server/polar/worker/_sqlalchemy.py
+  s_4ddb7a1c585641::t_cdad9995b1c99e 123
+  s_4ddb7a1c585641::t_3e3f919d9d8652 4,41,103,106-122,124-131
+server/tests/customer/test_tasks.py
+  s_4ddb7a1c585641::t_8800107380c58c 51,80,107,141,172,196
+server/tests/dispute/test_tasks.py
+  s_4ddb7a1c585641::t_105ab509d0e89e 74-75,101-102,148-149,181-182,208-209,231-232
+server/polar/merchant_migration/tasks.py
+  s_4ddb7a1c585641::t_b41f8059459953 50
+  s_4ddb7a1c585641::t_5123f9273d6c57 18,49,63-64,77-80,93-96,110-118,136-139,155-156,166-175,186-198,204,225,256-259
+server/tests/merchant_migration/test_tasks.py
+  s_4ddb7a1c585641::t_8800107380c58c 46,174
+server/polar/customer_seat/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 12,38-42,44-49,51-52,54,56,59-64,74-85
+server/polar/worker/__init__.py
+  s_4ddb7a1c585641::t_3e3f919d9d8652 4,30,96-100,103-105,115,133
+server/polar/integrations/resend/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 5,14-15,22-23
+server/polar/reducer/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 15,44-56,63-73,83-90,105-107
+server/tests/integrations/polar/test_tasks.py
+  s_4ddb7a1c585641::t_8800107380c58c 557
+server/polar/benefit/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 18,82-83,85-86,88-90,92-95,97,99-101,134-169,171-176,178-186,199-224,226-246,248-253,255-263,271-283,285-292,300-304,312-324,326-333,341-349,351,361-362,364-365,367,377-389,391-398
+  s_4ddb7a1c585641::t_b41f8059459953 84,363
+server/tests/organization_review/test_appeal_case.py
+  s_4ddb7a1c585641::t_105ab509d0e89e 312-313,348-349
+server/polar/backoffice/auth/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 1,16-20
+server/polar/feedback/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 10,30-50
+server/polar/member_session/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 1,13-14
+server/polar/organization/tasks.py
+  s_4ddb7a1c585641::t_b41f8059459953 105
+  s_4ddb7a1c585641::t_5123f9273d6c57 22,65-69,80-81,92-93,104,117-118,129-152,182-187,197-213,226-240,250-260,271-279
+server/polar/receipt/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 13,38-39,41-42,44-54
+  s_4ddb7a1c585641::t_b41f8059459953 40
+server/tests/worker/test_dummy_tasks.py
+  s_4ddb7a1c585641::t_b41f8059459953 1,4,8-9,13,17-19,21-42,44-50,52,54,56-58,60-61
+  s_4ddb7a1c585641::t_968ac0980c3b13 51
+  s_4ddb7a1c585641::t_2ac0e46243b796 15
+server/tests/e2e/infra/task_drain.py
+  s_4ddb7a1c585641::t_cdad9995b1c99e 39,242
+server/polar/dispute/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 17,35-38,40-42,44-46,48-54,64-68,77-83,85-86,88
+server/polar/dummy/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 6,16-17
+server/polar/notifications/tasks/push.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 20,100-115,117-121,123-132
+server/polar/customer/tasks.py
+  s_4ddb7a1c585641::t_b41f8059459953 86,119
+  s_4ddb7a1c585641::t_5123f9273d6c57 14,37-43,45-46,48,63-82,85,108-114,116-117,138-187,189
+server/polar/processor_transaction/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 1,12-13
+server/polar/customer_email_update/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 1,13-14
+server/tests/integrations/stripe/test_identity_verification_tasks.py
+  s_4ddb7a1c585641::t_105ab509d0e89e 71-72,116-117
+server/polar/organization_domain/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 12,45-52,59-64,66-68,76-83
+  s_4ddb7a1c585641::t_b41f8059459953 65
+server/polar/file/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 8,54-61,63-69
+server/polar/worker/_runner.py
+  s_4ddb7a1c585641::t_cdad9995b1c99e 63
+server/polar/personal_access_token/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 6,28-33
+server/polar/checkout/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 18,62-73,75-79,83-88,90-93,101-108,117-119,130-136,138-140,142,156
+  s_4ddb7a1c585641::t_b41f8059459953 74,80-82
+server/tests/checkout/test_tasks.py
+  s_4ddb7a1c585641::t_8800107380c58c 69,98
+server/polar/oauth2/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 2,15-16,29
+server/AGENTS.md
+  s_4ddb7a1c585641::t_3e3f919d9d8652 329,337-341,343
+server/tests/support_case/test_tasks.py
+  s_4ddb7a1c585641::t_105ab509d0e89e 4,86-87,122-123,152-153,200-201,234-235,257-258,294-295
+server/polar/organization_access_token/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 6,28-32
+server/tests/oauth2/test_tasks.py
+  s_4ddb7a1c585641::t_cdad9995b1c99e 28-31
+server/polar/organization_review/tasks.py
+  s_4ddb7a1c585641::t_b41f8059459953 232
+  s_4ddb7a1c585641::t_5123f9273d6c57 34,159-183,185,187-188,192-202,204-206,208-212,214-218,220,222-226,228-231,233-238,240,246-265,267-269,271-294,296,298-302,304,306-308,314-315,321,326-353,372-384,386-393,395,397-407,409-424,433-436,438-446,448-455
+server/polar/license_key/tasks.py
+  s_4ddb7a1c585641::t_b41f8059459953 56
+  s_4ddb7a1c585641::t_5123f9273d6c57 12,36-40,42-53,55,57-60,62-63,65-77
+server/polar/customer_session/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 1,13-14
+server/polar/external_event/tasks.py
+  s_4ddb7a1c585641::t_b41f8059459953 19
+  s_4ddb7a1c585641::t_5123f9273d6c57 5,17-18
+server/polar/catalog_migration/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 5,14-15
+server/polar/integrations/stripe/tasks.py
+  s_4ddb7a1c585641::t_b41f8059459953 126,161,530,545,560,575
+  s_4ddb7a1c585641::t_5123f9273d6c57 33-39,71-77,86-95,97-104,106,108-113,124-125,128-142,144-148,159-160,162-173,182-193,204-215,223-239,247-258,267-278,280-285,294-302,311-329,338-356,365-383,392-401,410-419,428-431,440-443,452-455,464-467,478-490,501-514,525-529,540-544,555-559,570-574
+server/polar/integrations/payment_retry_alert/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 11,26-32
+server/polar/email_update/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 5,19-20
+server/polar/payout_account/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 6,25-28
+server/polar/order/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 26,112-113,115-116,124-130,132-133,135-136,138,146-156,158-159,161-162,164,181-198,200-211,213-215,217-234,262-268,270-285,287-288,300-301,303-314,316-317,319,321-357,368-369,371-384,394-398,400,410-411,413-414,416,426-427,429-430,432,442-453,455,459-460,462-463,465,487-489,501-507,509,518-521,531-537,539-541,543-546,549-551,553-559,561-563,574-582,584-588
+  s_4ddb7a1c585641::t_b41f8059459953 114,134,160,286,302,370,412,428,461,552,583
+server/tests/file/test_tasks.py
+  s_4ddb7a1c585641::t_105ab509d0e89e 76-77,120-121,141-142,160-161
+server/polar/customer_portal/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 1,16-19,29-30
+server/polar/event/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 6,20-21
+server/tests/email/test_tasks.py
+  s_4ddb7a1c585641::t_b41f8059459953 347
+  s_4ddb7a1c585641::t_8800107380c58c 478
+server/polar/refund/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 17,31-38,40-42,44-46,48-71
+server/polar/integrations/chargeback_stop/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 11,19-28,36-45
+server/polar/integrations/polar/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 31,215-219,263-268,278-283,293-298,306-320,330-335,345-350,360-365
+server/polar/user/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 7,27-32
+server/polar/payout/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 12,42-46,51-61,63,72-73,84-101,110-116,118,132-133,149-150,169-175
+server/polar/customer_meter/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 12,49-53,55-62,64-65,67-69
+server/tests/organization_review/test_tasks.py
+  s_4ddb7a1c585641::t_105ab509d0e89e 136-137,200-201,264-265,325-326,386-387,430-431,483-484,526-527,575-576,627-628,670-671,708-709,751-752,788-789,817-818,857-858
+server/polar/notifications/tasks/email.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 9,19-23,25,27-31
+server/polar/webhook/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 32,96-99,288-289,309-310,319-322,331-334,352-355
+server/polar/subscription/tasks.py
+  s_4ddb7a1c585641::t_5123f9273d6c57 19,60-68,70-83,85-86,88-117,134-137,152-156,158,168-172,174,189-203,213-214,226-245,247-248,250-253,266-270,283-294,296,298,310-312,327-331,333,346-357,359-363,375-388,391-394
+server/polar/payment_method/tasks.py
+  s_4ddb7a1c585641::t_b41f8059459953 66
+  s_4ddb7a1c585641::t_5123f9273d6c57 9,34-38,51-59,61-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8779fccc12c0b9a391c8d7b93d28b8bf882281a",
+  "prompts": {},
+  "sessions": {
+    "s_4ddb7a1c585641": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24097-db9b-7ce2-90ec-171ecdbb1b93",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

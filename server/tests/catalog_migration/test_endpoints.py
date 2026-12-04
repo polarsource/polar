@@ -276,7 +276,7 @@ class TestCreate:
 
 @pytest.mark.anyio
 @pytest.mark.usefixtures("config_as_code_enabled", "live_catalog")
-class TestPreview:
+class TestOutdated:
     @pytest.mark.auth(
         AuthSubjectFixture(subject="user", scopes={Scope.catalogs_read}),
         AuthSubjectFixture(subject="organization", scopes={Scope.catalogs_read}),
@@ -289,18 +289,37 @@ class TestPreview:
         auth_subject: AuthSubject[User | Organization],
     ) -> None:
         response = await client.get(
-            "/v1/catalogs/migrations/preview", params=_body(organization, auth_subject)
+            "/v1/catalogs/outdated", params=_body(organization, auth_subject)
         )
 
         assert response.status_code == 200
         assert response.json() == {
-            "dry_run": True,
             "subscriptions_count": 1,
             "scheduled_subscriptions_count": 0,
             "canceling_subscriptions_count": 0,
             "changing_subscriptions_count": 0,
             "customers_count": 0,
         }
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization", "subscription_on_archived_version")
+    async def test_migration_running(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        live_catalog: Catalog,
+    ) -> None:
+        await save_fixture(
+            CatalogMigration(organization=organization, catalog=live_catalog)
+        )
+
+        response = await client.get(
+            "/v1/catalogs/outdated", params={"organization_id": str(organization.id)}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["subscriptions_count"] == 1
 
     @pytest.mark.auth
     @pytest.mark.usefixtures("user_organization")
@@ -371,7 +390,7 @@ class TestPreview:
             )
 
         response = await client.get(
-            "/v1/catalogs/migrations/preview",
+            "/v1/catalogs/outdated",
             params={"organization_id": str(organization.id)},
         )
 
@@ -383,7 +402,7 @@ class TestPreview:
         self, client: AsyncClient, organization: Organization
     ) -> None:
         response = await client.get(
-            "/v1/catalogs/migrations/preview",
+            "/v1/catalogs/outdated",
             params={"organization_id": str(organization.id)},
         )
 

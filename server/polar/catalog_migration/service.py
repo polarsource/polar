@@ -29,7 +29,8 @@ from .repository import CatalogMigrationRepository
 from .schemas import (
     CatalogMigrationCreate,
     CatalogMigrationPreview,
-    CatalogMigrationPreviewParams,
+    CatalogOutdatedParams,
+    CatalogOutdatedSummary,
 )
 
 log: Logger = structlog.get_logger()
@@ -74,12 +75,12 @@ class CatalogMigrationService:
             session, organization, customer_ids=migration_create.customer_ids
         )
 
-    async def get_preview(
+    async def get_outdated(
         self,
         session: AsyncReadSession,
         auth_subject: AuthSubject[User | Organization | Agent],
-        params: CatalogMigrationPreviewParams,
-    ) -> CatalogMigrationPreview:
+        params: CatalogOutdatedParams,
+    ) -> CatalogOutdatedSummary:
         organization = await get_payload_organization(session, auth_subject, params)
         if organization.id not in await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.sales_read
@@ -87,7 +88,7 @@ class CatalogMigrationService:
             raise NotPermitted("You can't read this organization's subscriptions.")
         if not organization.is_config_as_code_enabled:
             raise NotPermitted("Config as code isn't enabled for this organization.")
-        return await self.preview(session, organization)
+        return await self._count_outdated(session, organization)
 
     async def preview(
         self,
@@ -101,6 +102,18 @@ class CatalogMigrationService:
             organization.id
         ):
             raise CatalogMigrationRunning()
+        summary = await self._count_outdated(
+            session, organization, customer_ids=customer_ids
+        )
+        return CatalogMigrationPreview(**summary.model_dump())
+
+    async def _count_outdated(
+        self,
+        session: AsyncReadSession,
+        organization: Organization,
+        *,
+        customer_ids: Sequence[uuid.UUID] | None = None,
+    ) -> CatalogOutdatedSummary:
         if (
             await CatalogRepository.from_session(session).get_live(organization.id)
             is None
@@ -122,7 +135,7 @@ class CatalogMigrationService:
         customers_count = await CustomerMeterRepository.from_session(
             session
         ).count_retired_meter_customers(organization.id, customer_ids=customer_ids)
-        return CatalogMigrationPreview(
+        return CatalogOutdatedSummary(
             subscriptions_count=subscriptions_count,
             scheduled_subscriptions_count=scheduled_subscriptions_count,
             canceling_subscriptions_count=canceling_subscriptions_count,

@@ -19,12 +19,11 @@ class CatalogMigrationListParams(QuerySchema):
     )
 
 
-class CatalogMigrationPreviewParams(QuerySchema):
+class CatalogOutdatedParams(QuerySchema):
     organization_id: OrganizationID | None = Field(
         None,
         description=(
-            "The organization to preview. Required unless you use an "
-            "organization token."
+            "The organization to check. Required unless you use an organization token."
         ),
     )
 
@@ -52,10 +51,10 @@ class CatalogMigrationCreate(Schema):
     )
 
 
-class CatalogMigrationPreview(Schema):
-    """What a migration would move if it started now."""
+class CatalogOutdatedSummary(Schema):
+    """Customers still on older versions of the live catalog's products and
+    meters, counted by what a migration started now would do with them."""
 
-    dry_run: Literal[True] = True
     subscriptions_count: int = Field(
         description=(
             "Subscriptions that would switch to the live product version at "
@@ -90,6 +89,12 @@ class CatalogMigrationPreview(Schema):
             "trail the latest events by a few seconds."
         )
     )
+
+
+class CatalogMigrationPreview(CatalogOutdatedSummary):
+    """What a migration would move if it started now."""
+
+    dry_run: Literal[True] = True
 
 
 class CatalogMigration(IDSchema, TimestampedSchema):

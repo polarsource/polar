@@ -9,6 +9,7 @@ from polar.merchant_migration.adapters import lemon_squeezy
 from polar.merchant_migration.adapters.lemon_squeezy import (
     API_BASE_URL,
     LemonSqueezyAdapter,
+    LemonSqueezyBenefitsUnreadable,
     LemonSqueezyStoreNotFound,
     LemonSqueezyStoreRequired,
     _description,
@@ -330,6 +331,12 @@ class TestExtract:
         assert benefit.source_id.startswith("1:")
         assert benefit.product_source_ids == ["10"]
         assert [file.name for file in benefit.files] == ["1.zip"]
+
+    async def test_unreadable_benefits_fail_the_precheck(self) -> None:
+        adapter, _ = _adapter({"/v1/files": None}, store_id="1")
+
+        with pytest.raises(LemonSqueezyBenefitsUnreadable):
+            await adapter.extract_page({"phase": "benefits"})
 
     async def test_reads_tax_from_the_included_order_only(self) -> None:
         adapter, requests = _adapter()

@@ -46,6 +46,7 @@ async def stage_merchant_migration_benefits(
         .order_by(MerchantMigration.created_at)
     )
 
+    unstaged: list[str] = []
     try:
         async with sessionmaker() as session:
             migration_ids = (await session.scalars(statement)).all()
@@ -60,9 +61,11 @@ async def stage_merchant_migration_benefits(
                     sources = await adapter.list_benefits()
                 except SourceNotConnected:
                     typer.echo(f"{migration_id}: no key, skipped")
+                    unstaged.append(str(migration_id))
                     continue
                 except Exception as error:
                     typer.echo(f"{migration_id}: failed to read, {error!r}")
+                    unstaged.append(str(migration_id))
                     continue
 
                 record_repository = MerchantMigrationRecordRepository.from_session(
@@ -101,6 +104,10 @@ async def stage_merchant_migration_benefits(
                     await session.commit()
     finally:
         await engine.dispose()
+
+    if unstaged:
+        typer.echo(f"Not staged: {', '.join(unstaged)}")
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":

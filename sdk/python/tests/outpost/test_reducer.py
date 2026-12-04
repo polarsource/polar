@@ -57,6 +57,23 @@ def test_empty_statistics(func: str) -> None:
     assert BucketStatistics().quantity(func) == 0
 
 
+def test_matches_an_event_to_a_unique_reducer_with_its_values_hash() -> None:
+    reducer: Reducer = {
+        "id": "visitors",
+        "kind": "usage",
+        "filter": {"conjunction": "and", "clauses": []},
+        "aggregation": {"func": "unique", "property": "user"},
+    }
+    matchers = with_matchers([reducer])
+    alice = hash_unique_value("alice")
+    assert alice is not None
+    event = Event("visit", "customer", TIMESTAMP, {"user": "alice"})
+    assert match_event(matchers, event) == [("visitors", f"u:{alice.hex()}")]
+    for user in (None, {"id": "alice"}, math.nan):
+        event = Event("visit", "customer", TIMESTAMP, {"user": user})
+        assert match_event(matchers, event) == []
+
+
 def test_nested_configuration_and_metadata() -> None:
     reducer: Reducer = {
         "id": "tokens",

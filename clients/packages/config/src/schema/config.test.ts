@@ -420,8 +420,12 @@ test('license key expiration is capped per timeframe', () => {
     })
 
   expect(() => config(457, 'year')).not.toThrow()
-  expect(() => config(458, 'year')).toThrow("Must be at most 457 for 'year'")
-  expect(() => config(36501, 'day')).toThrow("Must be at most 36500 for 'day'")
+  expect(() => config(458, 'year')).toThrow(
+    'The expiry must be at most 457 years',
+  )
+  expect(() => config(36501, 'day')).toThrow(
+    'The expiry must be at most 36500 days',
+  )
 })
 
 test('meter credits only accept declared meter keys', () => {

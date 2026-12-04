@@ -18,8 +18,8 @@ import { RedisEventQueue } from "../metering/queue/redis";
 import { Outpost, outpost, type OutpostOptions, isSampled, TELEMETRY_ENV } from "./client";
 import { PolarOutpostError, UnavailableRedisError } from "./errors";
 import { NotReadyError } from "./index";
-import { BUCKET_SIZE, getBucketStart, type Reducer } from "./reducer";
-import { APPLY_SNAPSHOT_SCRIPT, CONFIRM_SCRIPT } from "./scripts";
+import { BUCKET_SIZE, getBucketStart, hashUniqueValue, type Reducer } from "./reducer";
+import { APPLY_SNAPSHOT_SCRIPT, CONFIRM_SCRIPT, WRITE_BUCKET_SCRIPT } from "./scripts";
 import { decodeState } from "./state";
 import { SAMPLE_RATE_ATTRIBUTE } from "./telemetry";
 import { startRedisServer, type RedisServer } from "./testing";
@@ -2941,5 +2941,32 @@ describe("Redis cost", () => {
     // One poller per instance: the first waits on its own fetch, the second on the first's.
     expect(polls.reduce((sum, calls) => sum + calls)).toBeLessThanOrEqual(2 * (500 / 25 + 2));
     await fetching;
+  });
+});
+
+describe("a unique reducer's state", () => {
+  const identity = "external:alice:visitors";
+  const key = `outpost:v1:org-1:state:${identity}`;
+  const pending = `outpost:v1:org-1:pending:${identity}:${bucket}`;
+  const rejected = `outpost:v1:org-1:rejected:${identity}:${bucket}`;
+  // What WRITE_BUCKET receives for a visitor: their unique value's hash.
+  const visitor = (name: string) => `u:${hashUniqueValue(name)!.toString("hex")}`;
+  const [alice, bob] = [visitor("alice"), visitor("bob")];
+  const write = (value: string, externalId: string) =>
+    redis.eval(WRITE_BUCKET_SCRIPT, 3, key, pending, rejected, bucket, value, externalId);
+
+  it("counts each event under its unique value in its bucket", async () => {
+    await write(alice, "first");
+    await write(alice, "second");
+    await write(bob, "third");
+    await write(bob, "third");
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "3",
+      [`bucket:${bucket}:${alice}`]: "2",
+      [`bucket:${bucket}:${bob}`]: "1",
+      [`pending:${bucket}:count`]: "3",
+      [`pending:${bucket}:${alice}`]: "2",
+      [`pending:${bucket}:${bob}`]: "1",
+    });
   });
 });

@@ -31,6 +31,8 @@ from .schemas import (
     CatalogMigrationPreview,
     CatalogOutdatedParams,
     CatalogOutdatedSummary,
+    OutdatedCatalogItem,
+    OutdatedCatalogItemResource,
 )
 
 log: Logger = structlog.get_logger()
@@ -105,7 +107,7 @@ class CatalogMigrationService:
         summary = await self._count_outdated(
             session, organization, customer_ids=customer_ids
         )
-        return CatalogMigrationPreview(**summary.model_dump())
+        return CatalogMigrationPreview(**summary.model_dump(exclude={"items"}))
 
     async def _count_outdated(
         self,
@@ -119,18 +121,56 @@ class CatalogMigrationService:
             is None
         ):
             raise NoLiveCatalog()
-        counts = await SubscriptionRepository.from_session(
+        products = await SubscriptionRepository.from_session(
             session
-        ).count_catalog_migration(organization.id, customer_ids=customer_ids)
-        customers_count = await CustomerMeterRepository.from_session(
-            session
-        ).count_retired_meter_customers(organization.id, customer_ids=customer_ids)
+        ).count_catalog_migration_by_product(organization.id, customer_ids=customer_ids)
+        customer_meter_repository = CustomerMeterRepository.from_session(session)
+        meters = await customer_meter_repository.count_retired_meter_customers_by_meter(
+            organization.id, customer_ids=customer_ids
+        )
+        customers_count = await customer_meter_repository.count_retired_meter_customers(
+            organization.id, customer_ids=customer_ids
+        )
         return CatalogOutdatedSummary(
-            subscriptions_count=counts.movable,
-            scheduled_subscriptions_count=counts.switching,
-            canceling_subscriptions_count=counts.canceling,
-            changing_subscriptions_count=counts.changing,
+            subscriptions_count=sum(product.movable for product in products),
+            scheduled_subscriptions_count=sum(
+                product.switching for product in products
+            ),
+            canceling_subscriptions_count=sum(
+                product.canceling for product in products
+            ),
+            changing_subscriptions_count=sum(product.changing for product in products),
             customers_count=customers_count,
+            items=[
+                *(
+                    OutdatedCatalogItem(
+                        resource=OutdatedCatalogItemResource.product,
+                        external_id=product.external_id,
+                        name=product.name,
+                        live_item_id=product.live_product_id,
+                        subscriptions_count=product.movable,
+                        scheduled_subscriptions_count=product.switching,
+                        canceling_subscriptions_count=product.canceling,
+                        changing_subscriptions_count=product.changing,
+                        customers_count=0,
+                    )
+                    for product in products
+                ),
+                *(
+                    OutdatedCatalogItem(
+                        resource=OutdatedCatalogItemResource.meter,
+                        external_id=meter.external_id,
+                        name=meter.name,
+                        live_item_id=meter.live_meter_id,
+                        subscriptions_count=0,
+                        scheduled_subscriptions_count=0,
+                        canceling_subscriptions_count=0,
+                        changing_subscriptions_count=0,
+                        customers_count=meter.customers,
+                    )
+                    for meter in meters
+                ),
+            ],
         )
 
     async def list(

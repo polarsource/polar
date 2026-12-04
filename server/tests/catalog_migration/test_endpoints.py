@@ -293,13 +293,68 @@ class TestOutdated:
         )
 
         assert response.status_code == 200
-        assert response.json() == {
+        json = response.json()
+        assert {key: value for key, value in json.items() if key != "items"} == {
             "subscriptions_count": 1,
             "scheduled_subscriptions_count": 0,
             "canceling_subscriptions_count": 0,
             "changing_subscriptions_count": 0,
             "customers_count": 0,
         }
+        [item] = json["items"]
+        assert item["resource"] == "product"
+        assert item["external_id"] == "pro"
+        assert item["subscriptions_count"] == 1
+        assert item["customers_count"] == 0
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization", "subscription_on_archived_version")
+    async def test_row_per_product(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        archived = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            name="Basic",
+            external_id="basic",
+            is_current=False,
+        )
+        live = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            name="Basic",
+            external_id="basic",
+        )
+        for cancel_at_period_end in (False, True):
+            await create_active_subscription(
+                save_fixture,
+                product=archived,
+                customer=customer,
+                cancel_at_period_end=cancel_at_period_end,
+            )
+
+        response = await client.get(
+            "/v1/catalogs/outdated", params={"organization_id": str(organization.id)}
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["subscriptions_count"] == 2
+        assert json["canceling_subscriptions_count"] == 1
+        basic, pro = json["items"]
+        assert basic["external_id"] == "basic"
+        assert basic["live_item_id"] == str(live.id)
+        assert basic["subscriptions_count"] == 1
+        assert basic["canceling_subscriptions_count"] == 1
+        assert pro["external_id"] == "pro"
+        assert pro["subscriptions_count"] == 1
+        assert pro["canceling_subscriptions_count"] == 0
 
     @pytest.mark.auth
     @pytest.mark.usefixtures("user_organization", "subscription_on_archived_version")
@@ -395,7 +450,12 @@ class TestOutdated:
         )
 
         assert response.status_code == 200
-        assert response.json()["customers_count"] == 1
+        json = response.json()
+        assert json["customers_count"] == 1
+        [item] = [item for item in json["items"] if item["resource"] == "meter"]
+        assert item["external_id"] == "tokens"
+        assert item["customers_count"] == 1
+        assert item["subscriptions_count"] == 0
 
     @pytest.mark.auth
     async def test_not_member(

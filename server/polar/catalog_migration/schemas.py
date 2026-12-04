@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import UUID4, Field
@@ -51,7 +52,7 @@ class CatalogMigrationCreate(Schema):
     )
 
 
-class CatalogOutdatedSummary(Schema):
+class CatalogOutdatedCounts(Schema):
     """Customers still on older versions of the live catalog's products and
     meters, counted by what a migration started now would do with them."""
 
@@ -91,10 +92,37 @@ class CatalogOutdatedSummary(Schema):
     )
 
 
-class CatalogMigrationPreview(CatalogOutdatedSummary):
+class CatalogMigrationPreview(CatalogOutdatedCounts):
     """What a migration would move if it started now."""
 
     dry_run: Literal[True] = True
+
+
+class OutdatedCatalogItemResource(StrEnum):
+    product = "product"
+    meter = "meter"
+
+
+class OutdatedCatalogItem(CatalogOutdatedCounts):
+    """A product or meter of the live catalog that customers are still on an
+    older version of. Product rows count subscriptions and meter rows count
+    customers with credits; the other counts are 0."""
+
+    resource: OutdatedCatalogItemResource
+    external_id: str = Field(description="Key of the item in the catalogs.")
+    name: str = Field(description="Name of the item in its live version.")
+    live_item_id: UUID4 = Field(
+        description="ID of the product or meter in the live catalog."
+    )
+
+
+class CatalogOutdatedSummary(CatalogOutdatedCounts):
+    """The totals, and a row per product and meter. A customer with credits on
+    several meters is in each of their rows but counted once in the total."""
+
+    items: list[OutdatedCatalogItem] = Field(
+        description="Products first, then meters, each by name."
+    )
 
 
 class CatalogMigration(IDSchema, TimestampedSchema):

@@ -40,8 +40,6 @@ polar config init [flags] [<file>]
 | Flag | Type | Description |
 | --- | --- | --- |
 | `--org` | `string` | Organization ID or slug for this invocation only |
-| `--sandbox` | `boolean` | Use the sandbox environment |
-| `--production` | `boolean` | Use the production environment |
 | `--format` | `choice` | Write TypeScript (ts) or JSON (json). Detected from your project when omitted: ts with a package.json. In a terminal you confirm it, or choose when there is none. Outside a terminal it writes json when there is none (choices: ts, json) |
 | `--skip-install` | `boolean` | Do not install the package a TypeScript config imports, @polar-sh/config |
 | `--confirm`, `-c` | `boolean` | Use the suggested external IDs for meters, benefits and products that have none, without asking |
@@ -52,11 +50,6 @@ polar config init [flags] [<file>]
 Write a config for the active organization at the root of your project
 ```bash
 polar config init
-```
-
-Set up your sandbox organization, logging in first if needed
-```bash
-polar config init --sandbox
 ```
 
 Write a JSON config for another organization

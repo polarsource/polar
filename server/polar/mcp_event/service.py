@@ -3,7 +3,7 @@ import json
 import secrets
 import ssl
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 import httpx2
@@ -23,6 +23,7 @@ from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.organization.resolver import get_payload_organization
 from polar.webhook.constants import WEBHOOK_SECRET_PREFIX
 from polar.webhook.repository import WebhookEndpointRepository
+from polar.webhook.service import webhook as webhook_service
 from polar.webhook.tasks import sign_webhook
 
 from .catalog import MCP_EVENTS
@@ -166,6 +167,45 @@ class MCPEventService:
             await self.subscribe_shared_payment_token_callback(
                 session, organization, shared_metadata
             )
+
+    async def notify_shared_payment_token_required(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        granted_token: dict[str, Any],
+        *,
+        shared_payment_token_id: str,
+        subscription_id: UUID,
+        order_id: UUID | None,
+        reason: str,
+    ) -> None:
+        # Only a seller resolves a token, and Polar never does.
+        if reason == "resolved":
+            return
+        try:
+            callback = SharedPaymentTokenCallback.model_validate(
+                granted_token.get("shared_metadata") or {}
+            )
+        except ValidationError:
+            return
+        event = WebhookEventType.subscription_shared_payment_token_required
+        repository = WebhookEndpointRepository.from_session(session)
+        endpoint = await repository.get_mcp_subscription(
+            organization.id, str(callback.url), event
+        )
+        if endpoint is None:
+            return
+        await webhook_service.send_to_endpoint(
+            session,
+            endpoint,
+            event,
+            {
+                "subscription_id": str(subscription_id),
+                "order_id": str(order_id) if order_id is not None else None,
+                "shared_payment_token_id": shared_payment_token_id,
+                "reason": reason,
+            },
+        )
 
     async def unsubscribe(
         self,

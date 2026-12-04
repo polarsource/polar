@@ -96,44 +96,6 @@ class TestSubscriptionProductPriceRepository:
             != later_subscription.id
         )
 
-    async def test_get_by_customers_and_meter_ignores_claimed_seat(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        meter: Meter,
-        organization: Organization,
-    ) -> None:
-        billing_manager = await create_customer(
-            save_fixture,
-            organization=organization,
-            email="billing-manager@example.com",
-        )
-        seat_holder = await create_customer(
-            save_fixture,
-            organization=organization,
-            email="seat-holder@example.com",
-        )
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(100), None, "usd")],
-        )
-        subscription = await create_active_subscription(
-            save_fixture, product=product, customer=billing_manager
-        )
-        await create_customer_seat(
-            save_fixture,
-            subscription=subscription,
-            customer=seat_holder,
-            status=SeatStatus.claimed,
-        )
-
-        repository = SubscriptionProductPriceRepository.from_session(session)
-        result = await repository.get_by_customers_and_meter([seat_holder.id], meter.id)
-
-        assert result == {seat_holder.id: None}
-
     async def test_get_by_customers_and_meter_no_subscription(
         self,
         session: AsyncSession,

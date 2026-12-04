@@ -1030,11 +1030,6 @@ class SubscriptionProductPriceRepository(
 ):
     model = SubscriptionProductPrice
 
-    async def get_by_customer_and_meter(
-        self, customer_id: UUID, meter_id: UUID
-    ) -> CustomerSubscriptionProductPrice | None:
-        return await self._get_direct_subscription_price(customer_id, meter_id)
-
     async def get_by_customers_and_meter(
         self, customer_ids: Sequence[UUID], meter_id: UUID
     ) -> dict[UUID, CustomerSubscriptionProductPrice | None]:
@@ -1048,13 +1043,6 @@ class SubscriptionProductPriceRepository(
         return {
             customer_id: prices.get(customer_id) for customer_id in unique_customer_ids
         }
-
-    async def _get_direct_subscription_price(
-        self, customer_id: UUID, meter_id: UUID
-    ) -> CustomerSubscriptionProductPrice | None:
-        return (
-            await self._get_direct_subscription_prices([customer_id], meter_id)
-        ).get(customer_id)
 
     async def _get_direct_subscription_prices(
         self, customer_ids: Sequence[UUID], meter_id: UUID

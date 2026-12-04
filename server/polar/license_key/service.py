@@ -188,6 +188,12 @@ class LicenseKeyService:
         if status is not None and status != license_key.status:
             await self._enqueue_grant_lifecycle(session, license_key, status)
 
+        if (
+            "limit_activations" in update_dict
+            and update_dict["limit_activations"] != license_key.limit_activations
+        ):
+            license_key.limit_activations_overridden = True
+
         for key, value in update_dict.items():
             setattr(license_key, key, value)
 
@@ -591,11 +597,9 @@ class LicenseKeyService:
                 expires["ttl"], expires["timeframe"], start=key.created_at
             )
 
-        update_attrs = [
-            "expires_at",
-            "limit_activations",
-            "limit_usage",
-        ]
+        update_attrs = ["expires_at", "limit_usage"]
+        if not key.limit_activations_overridden:
+            update_attrs.append("limit_activations")
         for attr in update_attrs:
             current = getattr(key, attr)
             updated = getattr(create_schema, attr)

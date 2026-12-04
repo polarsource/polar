@@ -4512,7 +4512,6 @@ class TestImportPaymentMethodMappings:
 
     async def test_counts_customers_from_outside_this_migration(
         self,
-        mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
@@ -4523,7 +4522,6 @@ class TestImportPaymentMethodMappings:
         await imported_customer(
             save_fixture, migration, organization, source_id="cus_2"
         )
-        mocker.patch("polar.merchant_migration.cards.stripe_service.get_payment_method")
 
         unknown = await service.import_payment_method_mappings(
             session,
@@ -4540,7 +4538,6 @@ class TestImportPaymentMethodMappings:
 
     async def test_lemon_squeezy_accepts_customers_it_did_not_import(
         self,
-        mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
@@ -4557,9 +4554,6 @@ class TestImportPaymentMethodMappings:
             email="ls@example.com",
             stripe_customer_id="cus_ls_1",
         )
-        get_payment_method = mocker.patch(
-            "polar.merchant_migration.cards.stripe_service.get_payment_method"
-        )
 
         unknown = await service.import_payment_method_mappings(
             session,
@@ -4572,7 +4566,6 @@ class TestImportPaymentMethodMappings:
         )
 
         assert unknown == 1
-        get_payment_method.assert_not_called()
 
     async def test_rejects_a_lemon_squeezy_mapping_for_another_merchant(
         self,

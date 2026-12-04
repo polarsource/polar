@@ -5327,6 +5327,65 @@ class TestStartPanTransfer:
         assert checklist.current_step_key == "request_copy"
 
     @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("earlier_store_id", "earlier_until", "expected_step"),
+        [
+            pytest.param("store_1", STEP_VERIFY_CARDS, STEP_VERIFY_CARDS, id="copied"),
+            pytest.param(
+                "store_2", STEP_VERIFY_CARDS, "request_copy", id="other store"
+            ),
+            pytest.param("store_1", "stripe_copy", "request_copy", id="copy pending"),
+        ],
+    )
+    async def test_lemon_squeezy_reuses_an_earlier_copy_of_the_store(
+        self,
+        earlier_store_id: str,
+        earlier_until: str,
+        expected_step: str,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        product: Product,
+    ) -> None:
+        enqueue = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        earlier = MerchantMigration(
+            organization=organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            step=MerchantMigrationStep.copy_cards,
+            source_credentials={"store_id": earlier_store_id},
+        )
+        earlier.pan_transfer_steps = pan_steps_until(
+            earlier.pan_transfer_method, earlier_until
+        )
+        await save_fixture(earlier)
+        migration = await self._prepared(
+            mocker,
+            session,
+            save_fixture,
+            organization,
+            product,
+            cards_on_polar=set(),
+        )
+        migration.source_platform = MerchantMigrationSourcePlatform.lemon_squeezy
+        migration.source_credentials = {"store_id": "store_1"}
+        migration.step = MerchantMigrationStep.set_up_benefits
+        await save_fixture(migration)
+
+        checklist = await service.start_pan_transfer(
+            session, auth_subject, migration.id
+        )
+
+        assert checklist.current_step_key == expected_step
+        verify_queued = any(
+            call.args == ("merchant_migration.verify_cards",)
+            for call in enqueue.call_args_list
+        )
+        assert verify_queued == (expected_step == STEP_VERIFY_CARDS)
+
+    @pytest.mark.auth
     async def test_lemon_squeezy_refuses_in_sandbox(
         self,
         mocker: MockerFixture,

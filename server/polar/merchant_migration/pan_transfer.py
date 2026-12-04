@@ -108,9 +108,28 @@ MIGRATION_REQUEST_ID_INPUTS = (
 )
 STRIPE_MIGRATION_REQUEST_ID_PATTERN = re.compile(r"^migreq_[A-Za-z0-9_]+$")
 # Stripe gives a copy request one ID on each account, minted together. The
-# leading characters encode when it was created, so both IDs share them even
-# though the account part and the random tail differ.
+# leading characters encode when it was created, so both IDs carry the same
+# time, give or take a tick, even though the account part and the tail differ.
 MIGRATION_REQUEST_ID_SHARED_PREFIX_LENGTH = len("migreq_") + 6
+_MIGRATION_REQUEST_ID_TIME_SLICE = slice(
+    len("migreq_"), MIGRATION_REQUEST_ID_SHARED_PREFIX_LENGTH
+)
+_MIGRATION_REQUEST_ID_TIME_TOLERANCE = 2
+_BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def _migration_request_time(request_id: str) -> int | None:
+    encoded = request_id[_MIGRATION_REQUEST_ID_TIME_SLICE]
+    if (
+        not request_id.startswith("migreq_")
+        or len(encoded) < MIGRATION_REQUEST_ID_SHARED_PREFIX_LENGTH - len("migreq_")
+        or any(char not in _BASE62 for char in encoded)
+    ):
+        return None
+    value = 0
+    for char in encoded:
+        value = value * len(_BASE62) + _BASE62.index(char)
+    return value
 
 
 def migration_request_ids(steps: Sequence["PanTransferStep"]) -> list[str]:
@@ -125,13 +144,19 @@ def migration_request_ids(steps: Sequence["PanTransferStep"]) -> list[str]:
 def matches_migration_request_id(
     steps: Sequence["PanTransferStep"], request_id: str
 ) -> bool:
-    prefix = request_id[:MIGRATION_REQUEST_ID_SHARED_PREFIX_LENGTH]
-    if len(prefix) < MIGRATION_REQUEST_ID_SHARED_PREFIX_LENGTH:
+    created = _migration_request_time(request_id)
+    if created is None:
         return False
-    return any(
-        stored == request_id or stored.startswith(prefix)
-        for stored in migration_request_ids(steps)
-    )
+    for stored in migration_request_ids(steps):
+        if stored == request_id:
+            return True
+        stored_created = _migration_request_time(stored)
+        if (
+            stored_created is not None
+            and abs(stored_created - created) <= _MIGRATION_REQUEST_ID_TIME_TOLERANCE
+        ):
+            return True
+    return False
 
 
 def stripe_mapping_applied(

@@ -526,6 +526,13 @@ class TestMatchesMigrationRequestId:
             steps, "migreq_1UiRR5DG1jUQrXwCX45Wzhw3"
         )
 
+    def test_matches_an_id_minted_a_tick_later(self) -> None:
+        steps = _steps_with_request_id("migreq_1UiRJlEkNJHWF29kLWYpgDqg")
+
+        assert pan_transfer.matches_migration_request_id(
+            steps, "migreq_1UiRJmDG1jUQrXwCOJVsTurX"
+        )
+
     def test_does_not_match_a_request_created_at_another_time(self) -> None:
         steps = _steps_with_request_id("migreq_1UiRR5EkNJHWF29kiz7ACAQO")
 

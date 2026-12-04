@@ -32,7 +32,14 @@ class PropertyAggregation(typing.TypedDict):
     property: str
 
 
-Aggregation: typing.TypeAlias = CountAggregation | PropertyAggregation
+class UniqueAggregation(typing.TypedDict):
+    func: typing.Literal["unique"]
+    property: str
+
+
+Aggregation: typing.TypeAlias = (
+    CountAggregation | PropertyAggregation | UniqueAggregation
+)
 
 
 # The meter versions sharing an external ID each have their own reducers: one only is current.
@@ -253,14 +260,19 @@ def get_bucket_start(timestamp: datetime.datetime) -> int:
 
 def match_event(
     reducers: collections.abc.Sequence[ReducerMatcher], event: Event
-) -> list[tuple[str, int | float | None]]:
+) -> list[tuple[str, int | float | str | None]]:
     """The reducers an event counts for, each with the event's value, or None when it
-    only counts."""
-    matches: list[tuple[str, int | float | None]] = []
+    only counts. A unique reducer's value is `u:` and its hash in hex."""
+    matches: list[tuple[str, int | float | str | None]] = []
     for reducer, matcher, read in reducers:
         if not matcher(event):
             continue
         value = read(event)
+        if reducer["aggregation"]["func"] == "unique":
+            unique_hash = hash_unique_value(value)
+            if unique_hash is not None:
+                matches.append((reducer["id"], f"u:{unique_hash.hex()}"))
+            continue
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             continue
         if isinstance(value, float) and not math.isfinite(value):

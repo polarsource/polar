@@ -6703,7 +6703,13 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    get?: never
+    /**
+     * List Catalog Migrations
+     * @description List catalog migrations, newest first.
+     *
+     *     **Scopes**: `catalogs:read` `catalogs:write`
+     */
+    get: operations['catalogs:list_migrations']
     put?: never
     /**
      * Create Catalog Migration
@@ -6786,6 +6792,30 @@ export interface paths {
      *     **Scopes**: `catalogs:read` `catalogs:write`
      */
     get: operations['catalogs:list_removed']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/catalogs/outdated': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Outdated Catalog Summary
+     * @description Count the customers still on older versions of the live catalog's
+     *     products and meters, and what a migration started now would do with them.
+     *     To count for some customers only, create a migration with `dry_run`.
+     *
+     *     **Scopes**: `catalogs:read` `catalogs:write`
+     */
+    get: operations['catalogs:get_outdated']
     put?: never
     post?: never
     delete?: never
@@ -14912,21 +14942,36 @@ export interface components {
      */
     CatalogMigrationPreview: {
       /**
-       * Dry Run
-       * @default true
-       * @constant
-       */
-      dry_run: true
-      /**
        * Subscriptions Count
        * @description Subscriptions that would switch to the live product version at their next renewal.
        */
       subscriptions_count: number
       /**
+       * Scheduled Subscriptions Count
+       * @description Subscriptions on an archived product version that already switch to the live version at their next renewal, for example because an earlier migration scheduled it. Not counted in `subscriptions_count`.
+       */
+      scheduled_subscriptions_count: number
+      /**
+       * Canceling Subscriptions Count
+       * @description Subscriptions on an archived product version that end at their next renewal. They stay on it.
+       */
+      canceling_subscriptions_count: number
+      /**
+       * Changing Subscriptions Count
+       * @description Subscriptions on an archived product version with another change pending, such as a different product or seat count. They stay on it, and the change applies as scheduled.
+       */
+      changing_subscriptions_count: number
+      /**
        * Customers Count
-       * @description Upper bound on the customers whose credits would move right away: customers with a meter version that has a live version. When it runs, meters without unused credits, or still used by one of their subscriptions, are skipped.
+       * @description Customers whose unused credits would move right away: credits on a meter version that has a live version, and that none of their subscriptions uses. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
       customers_count: number
+      /**
+       * Dry Run
+       * @default true
+       * @constant
+       */
+      dry_run: true
     }
     /** CatalogMigrationRunning */
     CatalogMigrationRunning: {
@@ -14971,6 +15016,43 @@ export interface components {
       error: 'CatalogNotFound'
       /** Detail */
       detail: string
+    }
+    /**
+     * CatalogOutdatedSummary
+     * @description The totals, and a row per product and meter. A customer with credits on
+     *     several meters is in each of their rows but counted once in the total.
+     */
+    CatalogOutdatedSummary: {
+      /**
+       * Subscriptions Count
+       * @description Subscriptions that would switch to the live product version at their next renewal.
+       */
+      subscriptions_count: number
+      /**
+       * Scheduled Subscriptions Count
+       * @description Subscriptions on an archived product version that already switch to the live version at their next renewal, for example because an earlier migration scheduled it. Not counted in `subscriptions_count`.
+       */
+      scheduled_subscriptions_count: number
+      /**
+       * Canceling Subscriptions Count
+       * @description Subscriptions on an archived product version that end at their next renewal. They stay on it.
+       */
+      canceling_subscriptions_count: number
+      /**
+       * Changing Subscriptions Count
+       * @description Subscriptions on an archived product version with another change pending, such as a different product or seat count. They stay on it, and the change applies as scheduled.
+       */
+      changing_subscriptions_count: number
+      /**
+       * Customers Count
+       * @description Customers whose unused credits would move right away: credits on a meter version that has a live version, and that none of their subscriptions uses. Counted from each meter's balance, which can trail the latest events by a few seconds.
+       */
+      customers_count: number
+      /**
+       * Items
+       * @description Products first, then meters, each by name.
+       */
+      items: components['schemas']['OutdatedCatalogItem'][]
     }
     /** CatalogProduct */
     CatalogProduct: {
@@ -28244,6 +28326,12 @@ export interface components {
       items: components['schemas']['Benefit'][]
       pagination: components['schemas']['Pagination']
     }
+    /** ListResource[CatalogMigration] */
+    ListResource_CatalogMigration_: {
+      /** Items */
+      items: components['schemas']['CatalogMigration'][]
+      pagination: components['schemas']['Pagination']
+    }
     /** ListResource[Catalog] */
     ListResource_Catalog_: {
       /** Items */
@@ -35884,6 +35972,61 @@ export interface components {
        */
       permissions: components['schemas']['OrganizationPermission'][]
     }
+    /**
+     * OutdatedCatalogItem
+     * @description A product or meter of the live catalog that customers are still on an
+     *     older version of. Product rows count subscriptions and meter rows count
+     *     customers with credits; the other counts are 0.
+     */
+    OutdatedCatalogItem: {
+      /**
+       * Subscriptions Count
+       * @description Subscriptions that would switch to the live product version at their next renewal.
+       */
+      subscriptions_count: number
+      /**
+       * Scheduled Subscriptions Count
+       * @description Subscriptions on an archived product version that already switch to the live version at their next renewal, for example because an earlier migration scheduled it. Not counted in `subscriptions_count`.
+       */
+      scheduled_subscriptions_count: number
+      /**
+       * Canceling Subscriptions Count
+       * @description Subscriptions on an archived product version that end at their next renewal. They stay on it.
+       */
+      canceling_subscriptions_count: number
+      /**
+       * Changing Subscriptions Count
+       * @description Subscriptions on an archived product version with another change pending, such as a different product or seat count. They stay on it, and the change applies as scheduled.
+       */
+      changing_subscriptions_count: number
+      /**
+       * Customers Count
+       * @description Customers whose unused credits would move right away: credits on a meter version that has a live version, and that none of their subscriptions uses. Counted from each meter's balance, which can trail the latest events by a few seconds.
+       */
+      customers_count: number
+      resource: components['schemas']['OutdatedCatalogItemResource']
+      /**
+       * External Id
+       * @description Key of the item in the catalogs.
+       */
+      external_id: string
+      /**
+       * Name
+       * @description Name of the item in its live version.
+       */
+      name: string
+      /**
+       * Live Item Id
+       * Format: uuid4
+       * @description ID of the product or meter in the live catalog.
+       */
+      live_item_id: string
+    }
+    /**
+     * OutdatedCatalogItemResource
+     * @enum {string}
+     */
+    OutdatedCatalogItemResource: 'product' | 'meter'
     /** Pagination */
     Pagination: {
       /** Total Count */
@@ -67963,6 +68106,42 @@ export interface operations {
       }
     }
   }
+  'catalogs:list_migrations': {
+    parameters: {
+      query?: {
+        /** @description Filter by organization ID. */
+        organization_id?: string | string[] | null
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_CatalogMigration_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'catalogs:create_migration': {
     parameters: {
       query?: never
@@ -68130,6 +68309,56 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['RemovedCatalogItem'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'catalogs:get_outdated': {
+    parameters: {
+      query?: {
+        /** @description The organization to check. Required unless you use an organization token. */
+        organization_id?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogOutdatedSummary']
+        }
+      }
+      /** @description You can't read this organization's subscriptions, or it doesn't use config as code. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description The organization has no live catalog. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NoLiveCatalog']
         }
       }
       /** @description Validation Error */
@@ -79267,6 +79496,9 @@ export const organizationWithRoleCountryAnyOf0Values: ReadonlyArray<
   'ZM',
   'ZW',
 ]
+export const outdatedCatalogItemResourceValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OutdatedCatalogItemResource']
+> = ['product', 'meter']
 export const panStepActorValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['PanStepActor']
 > = ['merchant', 'ops', 'system']

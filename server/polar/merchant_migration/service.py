@@ -86,6 +86,7 @@ from .card_status import MerchantMigrationCardStatus, card_status
 from .cards import (
     AmbiguousCopiedCard,
     PaymentMethodMapping,
+    PaymentMethodMappingCSVError,
     link_mapped_payment_method,
     link_payment_method,
     parse_payment_method_mapping_csv,
@@ -1683,14 +1684,48 @@ class MerchantMigrationService:
         session: AsyncSession,
         migration: MerchantMigration,
         contents: bytes,
-    ) -> None:
-        mappings = parse_payment_method_mapping_csv(contents)
+    ) -> int:
+        """Link the mapped cards and return how many of the file's customers
+        aren't in this organization's migrations yet."""
+        mapping_file = parse_payment_method_mapping_csv(contents)
+        unknown = await self._unknown_mapping_customers(
+            session, migration, mapping_file.customer_ids
+        )
         payment_methods = await self._link_mapped_payment_methods(
-            session, migration, mappings
+            session, migration, mapping_file.mappings
         )
         await self._rewrite_staged_payment_methods(
             session, migration.id, payment_methods
         )
+        return len(unknown)
+
+    async def _unknown_mapping_customers(
+        self,
+        session: AsyncSession,
+        migration: MerchantMigration,
+        customer_ids: frozenset[str],
+    ) -> frozenset[str]:
+        """Refuse a mapping with none of this merchant's customers: Stripe writes
+        the file, so its customer IDs are the only thing tying it to us, and they
+        are unique across Stripe accounts. Unknown ones alone are fine: a copy can
+        cover customers the merchant left out or will move in a later migration."""
+        if not customer_ids:
+            raise PaymentMethodMappingCSVError("The mapping has no customers.")
+        known = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_imported_customer_source_ids(migration.organization_id, customer_ids)
+        if migration.source_platform != MerchantMigrationSourcePlatform.stripe:
+            known |= await CustomerRepository.from_session(
+                session
+            ).get_stripe_customer_ids_by_organization(
+                migration.organization_id, customer_ids - known
+            )
+        if not known:
+            raise PaymentMethodMappingCSVError(
+                f"None of the {len(customer_ids)} customers in this mapping belong "
+                "to this organization. Check that it is this merchant's file."
+            )
+        return customer_ids - known
 
     async def _link_mapped_payment_methods(
         self,

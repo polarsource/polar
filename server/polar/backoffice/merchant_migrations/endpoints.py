@@ -540,6 +540,7 @@ async def complete_step(
     current = current_pan_step(migration)
     inputs = step_inputs(migration, key)
     mapping_errors: Sequence[str] = []
+    unknown_customers = 0
 
     if request.method == "POST":
         form_data = await request.form()
@@ -557,8 +558,10 @@ async def complete_step(
                         f"{PAYMENT_METHOD_MAPPING_MAX_BYTES // (1024 * 1024)} MB."
                     )
                 async with session.begin_nested():
-                    await merchant_migration_service.import_payment_method_mappings(
-                        session, migration, contents
+                    unknown_customers = (
+                        await merchant_migration_service.import_payment_method_mappings(
+                            session, migration, contents
+                        )
                     )
             await merchant_migration_service.complete_pan_step_as_ops(
                 session,
@@ -574,6 +577,13 @@ async def complete_step(
                 f"Completed “{PAN_STEP_LABELS.get(key, key)}”",
                 variant="success",
             )
+            if unknown_customers:
+                await add_toast(
+                    request,
+                    f"{unknown_customers} customers in the mapping aren't in any of "
+                    "this organization's migrations yet; their cards were skipped.",
+                    variant="warning",
+                )
             return _detail_redirect(request, id)
 
     label = PAN_STEP_LABELS.get(key, key)

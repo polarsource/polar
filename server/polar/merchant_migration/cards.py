@@ -56,7 +56,13 @@ class PaymentMethodMapping:
     destination_payment_method_id: str
 
 
-def parse_payment_method_mapping_csv(contents: bytes) -> list[PaymentMethodMapping]:
+@dataclass(frozen=True)
+class PaymentMethodMappingFile:
+    customer_ids: frozenset[str]
+    mappings: list[PaymentMethodMapping]
+
+
+def parse_payment_method_mapping_csv(contents: bytes) -> PaymentMethodMappingFile:
     try:
         decoded = contents.decode("utf-8-sig")
     except UnicodeDecodeError as e:
@@ -72,6 +78,7 @@ def parse_payment_method_mapping_csv(contents: bytes) -> list[PaymentMethodMappi
             + "."
         )
 
+    customer_ids: set[str] = set()
     by_source: dict[str, PaymentMethodMapping] = {}
     by_destination: dict[str, PaymentMethodMapping] = {}
     for line_number, row in enumerate(reader, start=2):
@@ -91,6 +98,7 @@ def parse_payment_method_mapping_csv(contents: bytes) -> list[PaymentMethodMappi
             raise PaymentMethodMappingCSVError(
                 f"Line {line_number} changes the Stripe customer ID."
             )
+        customer_ids.add(values["customer_id_old"])
         # Stripe lists every copied customer, including those with no card, and
         # a row missing either side has no card we can map.
         if not values["source_id_old"] or not values["source_id_new"]:
@@ -115,7 +123,9 @@ def parse_payment_method_mapping_csv(contents: bytes) -> list[PaymentMethodMappi
         by_source[mapping.source_payment_method_id] = mapping
         by_destination[mapping.destination_payment_method_id] = mapping
 
-    return list(by_source.values())
+    return PaymentMethodMappingFile(
+        customer_ids=frozenset(customer_ids), mappings=list(by_source.values())
+    )
 
 
 async def link_payment_method(

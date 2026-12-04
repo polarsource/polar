@@ -67,12 +67,14 @@ type InvalidProperty<Metadata> = {
 }[keyof Metadata] &
   string
 
-type ValidSchema<Schema extends StandardSchemaV1> =
-  EventOutput<Schema> extends object
-    ? [InvalidProperty<EventOutput<Schema>>] extends [never]
-      ? Schema
-      : `Event metadata property "${InvalidProperty<EventOutput<Schema>>}" is invalid: values must be strings, numbers or booleans, and name, source, timestamp, _llm and _cost are reserved.`
-    : 'Events must be described by an object schema.'
+type ValidSchema<Schema extends StandardSchemaV1> = [
+  EventInput<Schema>,
+  EventOutput<Schema>,
+] extends [object, object]
+  ? [InvalidProperty<EventOutput<Schema>>] extends [never]
+    ? Schema
+    : `Event metadata property "${InvalidProperty<EventOutput<Schema>>}" is invalid: values must be strings, numbers or booleans, and name, source, timestamp, _llm and _cost are reserved.`
+  : 'Events must be described by an object schema.'
 
 type Extension = '_llm' | '_cost'
 
@@ -192,7 +194,7 @@ export const event: {
 } = (schema?: StandardSchemaV1) => new EventDefinition(schema)
 
 export type EventDefinitions = Readonly<
-  Record<string, EventDefinition<unknown, object>>
+  Record<string, EventDefinition<object, object>>
 >
 
 type Shared<Metadata> = Pick<Metadata, keyof Metadata>

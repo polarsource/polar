@@ -188,11 +188,14 @@ class LicenseKeyService:
         if status is not None and status != license_key.status:
             await self._enqueue_grant_lifecycle(session, license_key, status)
 
+        if (
+            "limit_activations" in update_dict
+            and update_dict["limit_activations"] != license_key.limit_activations
+        ):
+            license_key.limit_activations_overridden = True
+
         for key, value in update_dict.items():
             setattr(license_key, key, value)
-
-        if "limit_activations" in update_dict:
-            license_key.limit_activations_overridden = True
 
         session.add(license_key)
         await session.flush()

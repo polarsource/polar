@@ -29,9 +29,6 @@ export const LicenseKeyActivationLimit = ({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!isValid) {
-      return
-    }
     if (parsed === limit) {
       setIsEditing(false)
       return
@@ -67,7 +64,7 @@ export const LicenseKeyActivationLimit = ({
           aria-label="Edit activation limit"
           onClick={startEditing}
         >
-          <Pencil className="h-3 w-3" />
+          <Pencil size={12} />
         </Button>
       </Box>
     )

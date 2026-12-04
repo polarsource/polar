@@ -505,7 +505,29 @@ class TestUpdate:
         )
         assert webhook_send_mock.call_args[0][3].id == grant.id
 
-    async def test_overridden_limit_activations_survives_benefit_update(
+    async def test_same_limit_activations_does_not_override(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        license_key, _ = await _license_key_and_grant(
+            session, redis, save_fixture, customer, organization, product
+        )
+        await license_key_service.update(
+            session,
+            license_key=license_key,
+            updates=LicenseKeyUpdate(limit_activations=license_key.limit_activations),
+        )
+        assert license_key.limit_activations_overridden is False
+
+
+@pytest.mark.anyio
+class TestCustomerGrant:
+    async def test_keeps_overridden_limit_activations(
         self,
         session: AsyncSession,
         redis: Redis,

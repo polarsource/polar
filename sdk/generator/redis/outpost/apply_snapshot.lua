@@ -35,18 +35,33 @@ local function sealed(start)
     local pending = fields['pending:' .. start .. ':count']
     return not pending or tonumber(pending) <= 0 or tonumber(start) + 3600000000 < cutoff
 end
+-- A unique reducer's snapshot carries 'u' after the totals, then its values as 'u:' and their
+-- hash. They stay out of what goes back to the client: there can be many. Other reducers pay
+-- for none of it.
+local unique_reducer = ARGV[9] == 'u'
+local values, value_count = {}, unique_reducer and #ARGV - 9 or 0
+for i = 10, #ARGV do values['cold:' .. ARGV[i]] = true end
+local stored_values, kept_values = 0, 0
 local dropped = {}
 local seals = false
 for field, value in pairs(fields) do
+    local unique = unique_reducer and string.find(field, ':u:', 1, true) ~= nil
     if string.sub(field, 1, 5) == 'cold:' then
-        table.insert(replaced, field)
-        table.insert(replaced, value)
+        if unique then
+            stored_values = stored_values + 1
+            if values[field] then kept_values = kept_values + 1 end
+        else
+            table.insert(replaced, field)
+            table.insert(replaced, value)
+        end
         table.insert(dropped, field)
     else
         local kind, start = string.match(field, '^(%a+):(%-?%d+):')
         if (kind == 'bucket' or kind == 'pending') and tonumber(start) < cutoff then
-            table.insert(replaced, field)
-            table.insert(replaced, value)
+            if not unique then
+                table.insert(replaced, field)
+                table.insert(replaced, value)
+            end
             if sealed(start) then
                 table.insert(dropped, field)
                 seals = true
@@ -65,7 +80,8 @@ end
 -- The snapshot another instance applied: nothing to write.
 if not seals and stored('cold_until', ARGV[1]) and stored('cold:count', ARGV[3])
     and stored('cold:sum', ARGV[4]) and stored('cold:min', ARGV[5])
-    and stored('cold:max', ARGV[6]) then
+    and stored('cold:max', ARGV[6])
+    and stored_values == value_count and kept_values == value_count then
     redis.call('HSET', KEYS[1], 'snapshot_version', ARGV[2])
     redis.call('EXPIRE', KEYS[1], 86400)
     return {}
@@ -77,5 +93,13 @@ redis.call('HSET', KEYS[1], 'cold_until', ARGV[1], 'snapshot_version', ARGV[2],
     'cold:count', ARGV[3], 'cold:sum', ARGV[4])
 if ARGV[5] ~= '' then redis.call('HSET', KEYS[1], 'cold:min', ARGV[5]) end
 if ARGV[6] ~= '' then redis.call('HSET', KEYS[1], 'cold:max', ARGV[6]) end
+for i = 10, #ARGV, 1000 do
+    local batch = {}
+    for j = i, math.min(i + 999, #ARGV) do
+        batch[#batch + 1] = 'cold:' .. ARGV[j]
+        batch[#batch + 1] = '1'
+    end
+    redis.call('HSET', KEYS[1], unpack(batch))
+end
 redis.call('EXPIRE', KEYS[1], 86400)
 return replaced

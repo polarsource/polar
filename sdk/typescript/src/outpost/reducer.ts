@@ -89,6 +89,14 @@ export const quantity = (statistics: BucketStatistics, func: Aggregation["func"]
       throw new TypeError("Bucket statistics hold no distinct values");
   }
 };
+// Polar's snapshot holds a unique reducer's values as their 16-byte hashes, in one base64 string.
+export const uniqueValues = (hashes?: string | null): string[] => {
+  const bytes = Buffer.from(hashes ?? "", "base64");
+  const values: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += 16)
+    values.push(`u:${bytes.subarray(offset, offset + 16).toString("hex")}`);
+  return values;
+};
 export interface EventMatch {
   reducer: string;
   // A unique reducer's value is `u:` and its hash in hex.

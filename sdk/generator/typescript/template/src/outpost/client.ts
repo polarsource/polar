@@ -53,6 +53,7 @@ import {
   type BucketStatistics,
   emptyStatistics,
   addStatistics,
+  uniqueValues,
 } from "./reducer";
 import {
   READ_STATES_SCRIPT,
@@ -106,6 +107,8 @@ interface Snapshot {
   sum: number;
   min: number | null;
   max: number | null;
+  // A unique reducer's values: their 16-byte hashes in base64.
+  unique_hashes?: string | null;
 }
 interface Confirmed {
   ids: string[];
@@ -1316,6 +1319,8 @@ export class Outpost {
       snapshot.max ?? "",
       resets ?? "",
       snapshot.is_billed ? "1" : "",
+      // A unique reducer's snapshot, even with no value, carries its hashes, as "" at least.
+      ...(snapshot.unique_hashes == null ? [] : ["u", ...uniqueValues(snapshot.unique_hashes)]),
     ];
     await this.trace(
       "outpost.snapshot.received",

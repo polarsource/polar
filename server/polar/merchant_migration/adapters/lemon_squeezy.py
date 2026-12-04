@@ -96,6 +96,7 @@ class LemonSqueezyExtractionPhase(StrEnum):
     discounts = "discounts"
     customers = "customers"
     subscriptions = "subscriptions"
+    benefits = "benefits"
 
 
 _PHASES = list(LemonSqueezyExtractionPhase)
@@ -252,6 +253,8 @@ class LemonSqueezyAdapter:
                 records, has_more = await self._extract_customers(extraction_cursor)
             case LemonSqueezyExtractionPhase.subscriptions:
                 records, has_more = await self._extract_subscriptions(extraction_cursor)
+            case LemonSqueezyExtractionPhase.benefits:
+                records, has_more = [*await self.list_benefits()], False
         return ExtractionPage(
             records=records, next_cursor=self._next_cursor(extraction_cursor, has_more)
         )
@@ -708,17 +711,17 @@ class LemonSqueezyAdapter:
 
         def add(
             variant_id: str,
-            type: CanonicalBenefitType,
+            kind: CanonicalBenefitType,
             key: str,
             description: str,
             **payload: Any,
         ) -> None:
-            source_id = f"{self.store_id}:{type}:{key}"
+            source_id = f"{self.store_id}:{kind}:{key}"
             benefit = groups.setdefault(
                 source_id,
                 CanonicalBenefit(
                     source_id=source_id,
-                    type=type,
+                    kind=kind,
                     description=description,
                     product_source_ids=[],
                     **payload,
@@ -768,7 +771,7 @@ class LemonSqueezyAdapter:
                     _description(product_name, "links"),
                     links=links,
                 )
-        return sorted(groups.values(), key=lambda benefit: _TYPE_ORDER[benefit.type])
+        return sorted(groups.values(), key=lambda benefit: _KIND_ORDER[benefit.kind])
 
     async def _load_files(
         self, variant_ids: set[str]
@@ -1094,7 +1097,7 @@ def _license_key_settings(attributes: dict[str, Any]) -> CanonicalLicenseKeySett
     )
 
 
-_TYPE_ORDER: dict[CanonicalBenefitType, int] = {
+_KIND_ORDER: dict[CanonicalBenefitType, int] = {
     "license_keys": 0,
     "downloadables": 1,
     "custom": 2,

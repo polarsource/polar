@@ -1,26 +1,24 @@
 """Turns what a Lemon Squeezy store gives its buyers, license keys and files,
 into Polar benefits on the imported products.
 
-The benefits are read from the source when the merchant sets them up, not
-staged on the ledger. Each one carries its source key as ``external_id``, so a
-retry finds the benefit it already created instead of making a second one.
+Precheck stages the benefits on the ledger, so setting them up reads the
+source only for file links and orders. Each one carries its source key as
+``external_id``, so a retry finds the benefit it already created instead of
+making a second one.
 """
 
 import asyncio
 import hashlib
 import mimetypes
 import tempfile
-from collections.abc import Awaitable, Callable, Collection, Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
-from typing import IO, Literal, cast
+from datetime import datetime
+from typing import IO, cast
 from uuid import UUID
 
 import httpx2
 import structlog
-from pydantic import TypeAdapter
-from redis.asyncio.lock import Lock
-from redis.exceptions import LockNotOwnedError
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
@@ -62,11 +60,15 @@ from polar.models import (
     Customer,
     File,
     LicenseKeyActivation,
+    MerchantMigration,
     Organization,
 )
 from polar.models.benefit import BenefitType
 from polar.models.file import FileServiceTypes
-from polar.models.merchant_migration_record import MerchantMigrationRecordType
+from polar.models.merchant_migration_record import (
+    MerchantMigrationRecordStatus,
+    MerchantMigrationRecordType,
+)
 from polar.product.service import product as product_service
 from polar.redis import Redis
 from polar.worker import enqueue_job
@@ -77,6 +79,7 @@ from .canonical import (
     CanonicalBenefitFile,
     CanonicalLicenseKey,
     CanonicalPurchase,
+    deserialize,
 )
 from .repository import MerchantMigrationRecordRepository
 
@@ -90,98 +93,24 @@ PURCHASE_PAGES_PER_RUN = 50
 DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 
 
-# The source read takes minutes on a large store, so it runs in a job and the
-# list page reads its result. Long enough to set up benefits from one read.
-SOURCES_CACHE_TTL = timedelta(hours=1)
-SOURCES_LOAD_LIMIT = timedelta(minutes=10)
-# Ends the read before the job's limit cancels it, so the failure is recorded.
-_SOURCES_READ_TIMEOUT = SOURCES_LOAD_LIMIT - timedelta(minutes=1)
-# Outlasts the job, time in the queue included, so a slow read isn't doubled.
-_SOURCES_CLAIM_TTL = SOURCES_LOAD_LIMIT + timedelta(minutes=5)
-# null marks a failed read.
-_sources_adapter = TypeAdapter(list[CanonicalBenefit] | None)
-
-
 def benefit_external_id(benefit: CanonicalBenefit) -> str:
     return f"{EXTERNAL_ID_PREFIX}{benefit.source_id}"
 
 
-def _sources_key(migration_id: UUID) -> str:
-    return f"merchant_migration:{migration_id}:benefit_sources"
-
-
-def _sources_loading_key(migration_id: UUID) -> str:
-    return f"merchant_migration:{migration_id}:benefit_sources:loading"
-
-
-async def get_cached_sources(
-    redis: Redis, migration_id: UUID
-) -> list[CanonicalBenefit] | Literal["failed"] | None:
-    """The last source read. "failed" is returned once, so the next call starts
-    a new read. None while there's no read yet."""
-    key = _sources_key(migration_id)
-    value = await redis.get(key)
-    if value is None:
-        return None
-    sources = _sources_adapter.validate_json(value)
-    if sources is None:
-        await redis.delete(key)
-        return "failed"
-    return sources
-
-
-def _sources_lock(redis: Redis, migration_id: UUID) -> Lock:
-    return Lock(
-        redis,
-        _sources_loading_key(migration_id),
-        timeout=_SOURCES_CLAIM_TTL.total_seconds(),
-        thread_local=False,
-    )
-
-
-async def claim_sources_load(redis: Redis, migration_id: UUID) -> str | None:
-    """A claim token when no read is running, so the caller starts one and
-    hands it the token. The claim ends on its own, in case the job never runs."""
-    claim = generate_uuid().hex
-    acquired = await _sources_lock(redis, migration_id).acquire(
-        blocking=False, token=claim
-    )
-    return claim if acquired else None
-
-
-async def _release_claim(redis: Redis, migration_id: UUID, claim: str) -> None:
-    try:
-        await _sources_lock(redis, migration_id).do_release(claim.encode())
-    except LockNotOwnedError:
-        pass
-
-
-async def load_sources(
-    redis: Redis,
-    migration_id: UUID,
-    claim: str,
-    read: Callable[[], Awaitable[list[CanonicalBenefit]]],
-) -> None:
-    """Run ``read`` and keep what it returns. Any failure, building the adapter
-    included, is recorded, so the page stops loading."""
-    try:
-        async with asyncio.timeout(_SOURCES_READ_TIMEOUT.total_seconds()):
-            sources = await read()
-    except Exception:
-        await redis.set(
-            _sources_key(migration_id),
-            _sources_adapter.dump_json(None),
-            ex=int(SOURCES_CACHE_TTL.total_seconds()),
-        )
-        raise
-    else:
-        await redis.set(
-            _sources_key(migration_id),
-            _sources_adapter.dump_json(sources),
-            ex=int(SOURCES_CACHE_TTL.total_seconds()),
-        )
-    finally:
-        await _release_claim(redis, migration_id, claim)
+async def staged_sources(
+    session: AsyncReadSession, migration: MerchantMigration
+) -> list[CanonicalBenefit]:
+    """What the store gives buyers, as precheck staged it."""
+    store_id = migration.source_credentials.get("store_id")
+    if store_id is None:
+        return []
+    records = await MerchantMigrationRecordRepository.from_session(
+        session
+    ).list_benefits(migration.organization_id, str(store_id))
+    return [
+        cast(CanonicalBenefit, deserialize(record.type, record.canonical))
+        for record in records
+    ]
 
 
 @dataclass
@@ -238,11 +167,13 @@ class MigrationBenefits:
         self,
         session: AsyncSession,
         redis: Redis,
+        migration: MerchantMigration,
         organization: Organization,
         adapter: LemonSqueezyAdapter,
     ) -> None:
         self.session = session
         self.redis = redis
+        self.migration = migration
         self.organization = organization
         self.adapter = adapter
         self.auth_subject = AuthSubject(
@@ -256,7 +187,9 @@ class MigrationBenefits:
         """Read once per run. Creating a benefit refreshes it."""
         if self._proposals is None:
             self._proposals = await list_proposals(
-                self.session, self.organization.id, await self.adapter.list_benefits()
+                self.session,
+                self.organization.id,
+                await staged_sources(self.session, self.migration),
             )
         return self._proposals
 
@@ -272,6 +205,7 @@ class MigrationBenefits:
             for product_id in proposal.product_ids:
                 await self._attach(product_id, benefit)
             if proposal.created is None:
+                await self._mark_created(proposal.source, benefit)
                 self._proposals = None
                 return True
         return False
@@ -303,7 +237,7 @@ class MigrationBenefits:
         create: (
             BenefitLicenseKeysCreate | BenefitDownloadablesCreate | BenefitCustomCreate
         )
-        if source.type == BenefitType.custom:
+        if source.kind == BenefitType.custom:
             create = BenefitCustomCreate(
                 type=BenefitType.custom,
                 description=source.description,
@@ -314,7 +248,7 @@ class MigrationBenefits:
                     )
                 ),
             )
-        elif source.type == BenefitType.license_keys:
+        elif source.kind == BenefitType.license_keys:
             assert source.license_keys is not None
             settings = source.license_keys
             create = BenefitLicenseKeysCreate(
@@ -350,6 +284,22 @@ class MigrationBenefits:
         return await benefit_service.user_create(
             self.session, self.redis, create, self.auth_subject
         )
+
+    async def _mark_created(self, source: CanonicalBenefit, benefit: Benefit) -> None:
+        repository = MerchantMigrationRecordRepository.from_session(self.session)
+        record = await repository.get_by_source(
+            organization_id=self.organization.id,
+            type=MerchantMigrationRecordType.benefit,
+            source_id=source.source_id,
+        )
+        if record is not None:
+            await repository.update(
+                record,
+                update_dict={
+                    "status": MerchantMigrationRecordStatus.imported,
+                    "target_id": benefit.id,
+                },
+            )
 
     async def _attach(self, product_id: UUID, benefit: Benefit) -> None:
         product = await product_service.get(self.session, self.auth_subject, product_id)

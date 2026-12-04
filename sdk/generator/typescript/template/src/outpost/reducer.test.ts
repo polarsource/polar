@@ -175,6 +175,17 @@ describe("reduction", () => {
   it("matches no local event against a credit reducer", () => {
     expect(matchEvent(withMatchers([{ ...reducer("sum"), kind: "credit" }]), event)).toEqual([]);
   });
+
+  it("matches an event to a unique reducer with its value's hash", () => {
+    const matchers = withMatchers([
+      { ...reducer("sum"), aggregation: { func: "unique", property: "user" } },
+    ]);
+    expect(matchEvent(matchers, { ...event, metadata: { user: "alice" } })).toEqual([
+      { reducer: "tokens", value: `u:${hashUniqueValue("alice")!.toString("hex")}` },
+    ]);
+    for (const user of [undefined, { id: "alice" }, NaN])
+      expect(matchEvent(matchers, { ...event, metadata: { user } })).toEqual([]);
+  });
 });
 
 describe("hashUniqueValue", () => {

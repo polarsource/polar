@@ -26,7 +26,11 @@ import {
   type Prepared,
 } from '@/services/billing-config/init'
 import { loader } from '@/services/billing-config/load'
-import { migrate, previewMigration } from '@/services/billing-config/migrate'
+import {
+  migrate,
+  migrations,
+  previewMigration,
+} from '@/services/billing-config/migrate'
 import { plan } from '@/services/billing-config/plan'
 import { deprecations, prune } from '@/services/billing-config/prune'
 import { catalogs, publish } from '@/services/billing-config/publish'
@@ -108,6 +112,9 @@ export class BillingConfig extends Context.Service<
       organization: ActiveOrganization,
       customerIds: ReadonlyArray<string>,
     ) => Effect.Effect<Migration, AuthError | BillingConfigError>
+    migrations: (
+      organization: ActiveOrganization,
+    ) => Effect.Effect<ReadonlyArray<Migration>, AuthError | BillingConfigError>
     disable: (
       organization: ActiveOrganization,
     ) => Effect.Effect<void, AuthError | BillingConfigError>
@@ -143,6 +150,7 @@ const make = Effect.gen(function* () {
     publish: publish(clients),
     previewMigration: previewMigration(clients),
     migrate: migrate(clients),
+    migrations: migrations(clients),
     disable: disable(clients),
     reset: reset(fs, clients),
     generate: write(fs),

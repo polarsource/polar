@@ -247,14 +247,24 @@ export const Migration = Schema.Struct({
   status: Schema.Literals(['running', 'completed']),
   subscriptions_count: Schema.Finite,
   customers_count: Schema.Finite,
+  customer_ids: Schema.NullOr(Schema.Array(Schema.String)),
+  created_at: Schema.String,
 })
 export type Migration = typeof Migration.Type
 
-export const MigrateOutput = Schema.Struct({
-  organization: ActiveOrganization,
-  preview: MigrationPreview,
-  migration: Schema.NullOr(Migration),
-})
+export const MigrationList = Schema.Struct({ items: Schema.Array(Migration) })
+
+export const MigrateOutput = Schema.Union([
+  Schema.Struct({
+    organization: ActiveOrganization,
+    preview: MigrationPreview,
+    migration: Schema.NullOr(Migration),
+  }),
+  Schema.Struct({
+    organization: ActiveOrganization,
+    migrations: Schema.Array(Migration),
+  }),
+])
 
 export const PublishOutput = Schema.Struct({
   organization: ActiveOrganization,

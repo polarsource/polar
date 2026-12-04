@@ -1,9 +1,10 @@
 import { Effect } from 'effect'
 import { HttpClientRequest, HttpClientResponse } from 'effect/http'
-import type { ActiveOrganization, AuthError } from '@/schemas/Auth'
+import type { ActiveOrganization } from '@/schemas/Auth'
 import {
   BillingConfigError,
   Migration,
+  MigrationList,
   MigrationPreview,
 } from '@/schemas/BillingConfig'
 import { apiUrl, withOrganization } from '@/services/api'
@@ -16,8 +17,6 @@ import {
 
 // Catalog migrations are part of the API from this version on
 const API_VERSION = { 'Polar-Version': '2027-01' }
-const POLL_INTERVAL = '1 second'
-const POLL_ATTEMPTS = 30
 
 const refused = (
   response: HttpClientResponse.HttpClientResponse,
@@ -28,7 +27,7 @@ const refused = (
     if (error === 'CatalogMigrationRunning') {
       return yield* new BillingConfigError({
         message: `A migration is already running for ${organization.name}`,
-        hint: 'Wait for it to finish, then run the command again.',
+        hint: 'Run polar config migrate --status to check progress.',
       })
     }
     if (error === 'NoLiveCatalog') {
@@ -81,39 +80,31 @@ export const previewMigration =
       )
     }).pipe(Effect.scoped, Effect.catchTags(requestErrors))
 
-const settled = (
-  clients: Clients,
-  organization: ActiveOrganization,
-  migration: Migration,
-  attempts: number,
-): Effect.Effect<Migration, AuthError | BillingConfigError> =>
-  migration.status === 'completed' || attempts === 0
-    ? Effect.succeed(migration)
-    : Effect.gen(function* () {
-        yield* Effect.sleep(POLL_INTERVAL)
-        const response = yield* clients[organization.environment].get(
-          yield* apiUrl(
-            organization.environment,
-            `/catalogs/migrations/${migration.id}`,
-          ),
-          { headers: API_VERSION },
-        )
-        if (response.status !== 200) {
-          return yield* refused(response, organization)
-        }
-        const latest =
-          yield* HttpClientResponse.schemaBodyJson(Migration)(response)
-        return yield* settled(clients, organization, latest, attempts - 1)
-      }).pipe(Effect.scoped, Effect.catchTags(responseErrors))
-
-// Starts the migration and waits for it: a large one can still be running when this returns
+// Starts the migration and returns without waiting: a large one takes a while
 export const migrate =
   (clients: Clients) =>
   (organization: ActiveOrganization, customerIds: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       const response = yield* create(clients, organization, customerIds, false)
       if (response.status !== 201) return yield* refused(response, organization)
-      const migration =
-        yield* HttpClientResponse.schemaBodyJson(Migration)(response)
-      return yield* settled(clients, organization, migration, POLL_ATTEMPTS)
+      return yield* HttpClientResponse.schemaBodyJson(Migration)(response)
     }).pipe(Effect.scoped, Effect.catchTags(requestErrors))
+
+export const migrations =
+  (clients: Clients) => (organization: ActiveOrganization) =>
+    Effect.gen(function* () {
+      const url = yield* apiUrl(
+        organization.environment,
+        '/catalogs/migrations/',
+      )
+      const response = yield* clients[organization.environment].get(url, {
+        headers: API_VERSION,
+        urlParams: { organization_id: organization.id },
+      })
+      if (response.status !== 200) {
+        return yield* unexpected(response, organization, ['catalogs:read'])
+      }
+      const { items } =
+        yield* HttpClientResponse.schemaBodyJson(MigrationList)(response)
+      return items
+    }).pipe(Effect.scoped, Effect.catchTags(responseErrors))

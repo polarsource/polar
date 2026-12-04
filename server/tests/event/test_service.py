@@ -37,6 +37,7 @@ from polar.meter.aggregation import (
     CountAggregation,
     PropertyAggregation,
     UniqueAggregation,
+    hash_unique_value,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import (
@@ -64,7 +65,10 @@ from polar.models.user_organization import OrganizationRole
 from polar.order.service import order as order_service
 from polar.postgres import AsyncSession
 from polar.redis import Redis
-from polar.reducer.redis_store import get_reducer_bucket_key
+from polar.reducer.redis_store import (
+    get_reducer_bucket_key,
+    get_unique_bucket_hashes,
+)
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import (
     REDUCER_BUCKET_SIZE,
@@ -1089,10 +1093,17 @@ class TestIngest:
 
         assert cast(bytes | None, await redis.get(key(count_reducer))) == b"2"
         assert cast(bytes | None, await redis.get(key(sum_reducer))) == b"7"
-        assert await redis.exists(key(unique_reducer)) == 0
+        [unique_hashes] = await get_unique_bucket_hashes(
+            redis,
+            unique_reducer.id,
+            [get_reducer_bucket_start(timestamp)],
+            [(None, "test")],
+        )
+        assert unique_hashes == {hash_unique_value(3), hash_unique_value(4)}
         assert await redis.exists(key(archived_reducer)) == 0
         assert await redis.exists(key(count_reducer, late_timestamp)) == 0
         assert await redis.exists(key(sum_reducer, late_timestamp)) == 0
+        assert await redis.exists(key(unique_reducer, late_timestamp)) == 0
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_rollup_reducer_buckets_duplicates(

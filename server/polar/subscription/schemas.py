@@ -27,6 +27,7 @@ from polar.enums import (
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
 )
+from polar.kit.catalog_reference import CatalogReference
 from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputMixin
 from polar.kit.schemas import (
@@ -401,7 +402,10 @@ class SubscriptionCreateExternal(MetadataInputMixin, Schema):
         ),
         examples=["usr_1337"],
     )
-    external_product_id: ExternalID = Field(
+    external_product_id: Annotated[
+        ExternalID,
+        CatalogReference("products"),
+    ] = Field(
         description=(
             "The ID of the recurring product in your system to subscribe to. "
             "Resolves to the current version of the product. "
@@ -463,7 +467,12 @@ class SubscriptionUpdateBase(MetadataInputMixin, Schema):
         examples=[PRODUCT_ID_EXAMPLE],
     )
     external_product_id: Annotated[
-        Omissible[ExternalID],
+        Omissible[
+            Annotated[
+                ExternalID,
+                CatalogReference("products"),
+            ]
+        ],
         Version(starting_from=V2027_01),
         Field(
             description=(
@@ -915,51 +924,6 @@ SubscriptionChange = Annotated[
 ]
 
 
-SubscriptionBulkUpdateID = Annotated[
-    UUID4, Path(description="The subscription bulk update ID.")
-]
-
-
-class SubscriptionBulkUpdateCreate(Schema):
-    model_config = ConfigDict(extra="forbid")
-
-    external_product_id: str = Field(
-        min_length=1,
-        description=(
-            "`external_id` of the product whose subscriptions move, in any version."
-        ),
-    )
-    target_product_id: UUID4 = Field(
-        description="ID of the product to move to. Must be a current version.",
-        examples=[PRODUCT_ID_EXAMPLE],
-    )
-    proration_behavior: Literal[SubscriptionProrationBehavior.next_period] = Field(
-        default=SubscriptionProrationBehavior.next_period,
-        description="When each subscription moves. Each one moves at its own renewal.",
-    )
-
-
-class SubscriptionBulkUpdate(IDSchema, TimestampedSchema):
-    organization_id: UUID4 = Field(description="The organization ID.")
-    external_product_id: str = Field(
-        validation_alias="source_external_id",
-        description="`external_id` of the product whose subscriptions move.",
-    )
-    target_product_id: UUID4 = Field(description="ID of the product to move to.")
-    proration_behavior: SubscriptionProrationBehavior = Field(
-        description="When each subscription moves."
-    )
-    subscriptions_count: int = Field(
-        description="Subscriptions scheduled to move at their renewal so far."
-    )
-    skipped_count: int = Field(
-        description="Subscriptions that couldn't move, for example on a currency mismatch."
-    )
-    completed_at: datetime | None = Field(
-        description="When every subscription was handled. `None` while running."
-    )
-
-
 class SubscriptionListParams(QuerySchema):
     organization_id: MultipleQueryFilter[OrganizationID] | None = Field(
         None, title="OrganizationID Filter", description="Filter by organization ID."
@@ -968,7 +932,8 @@ class SubscriptionListParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_product_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[Annotated[str, CatalogReference("products")]] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None,
         title="ExternalProductID Filter",

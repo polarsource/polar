@@ -7,6 +7,7 @@ import {
   type Catalog,
   type Catalogs,
   type LoadedConfig,
+  type MigrationPreview,
   NO_CONFIG_FILE,
   PublishOutput,
 } from '@/schemas/BillingConfig'
@@ -112,18 +113,30 @@ const approve = (
     }
   })
 
-const migrateHint = (toMigrate: number | null) =>
-  toMigrate
+const outdated = (toMigrate: MigrationPreview) => {
+  if (toMigrate.subscriptions_count > 0) {
+    return `${plural(toMigrate.subscriptions_count, 'subscription')} on older versions`
+  }
+  if (toMigrate.customers_count > 0) {
+    return `credit balances of ${plural(toMigrate.customers_count, 'customer')}`
+  }
+  return null
+}
+
+const migrateHint = (toMigrate: MigrationPreview | null) => {
+  const what = toMigrate && outdated(toMigrate)
+  return what
     ? next(
-        `${ui.INDENT}Run ${ui.command('polar config migrate')} to move ${plural(toMigrate, 'subscription')} on older versions.`,
+        `${ui.INDENT}Run ${ui.command('polar config migrate')} to move ${what}.`,
       )
     : []
+}
 
 const render = (
   organization: ActiveOrganization,
   { live }: Catalogs,
   published: boolean,
-  toMigrate: number | null,
+  toMigrate: MigrationPreview | null,
 ) =>
   published && live
     ? [
@@ -264,10 +277,7 @@ export const publish = Command.make('publish', {
         )
         const toMigrate = yield* billing
           .previewMigration(organization, [])
-          .pipe(
-            Effect.map((preview) => preview.subscriptions_count),
-            Effect.orElseSucceed(() => null),
-          )
+          .pipe(Effect.orElseSucceed(() => null))
         return {
           organization,
           catalogs: { live, draft: null },
@@ -283,7 +293,8 @@ export const publish = Command.make('publish', {
       ...catalogs,
       published,
       drift: drift?.entries ?? null,
-      subscriptions_to_migrate: toMigrate,
+      subscriptions_to_migrate: toMigrate?.subscriptions_count ?? null,
+      customers_to_migrate: toMigrate?.customers_count ?? null,
     }),
     telemetry: publishUsage,
   }),

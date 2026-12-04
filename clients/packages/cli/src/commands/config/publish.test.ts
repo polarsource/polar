@@ -50,6 +50,7 @@ const run = async (
   entries: ReadonlyArray<AppliedEntry> | null = [],
   issues: ReadonlyArray<ConfigIssue> = [],
   toMigrate = 0,
+  creditsToMigrate = 0,
 ) => {
   const planned = vi.fn(
     (_config: unknown, _organization: unknown, _options?: CatalogOptions) =>
@@ -80,11 +81,13 @@ const run = async (
           previewMigration: () =>
             Effect.succeed({
               subscriptions_count: toMigrate,
-              skipped_subscriptions_count: 0,
-              customers_count: 0,
-              products: [],
+              scheduled_subscriptions_count: 0,
+              canceling_subscriptions_count: 0,
+              changing_subscriptions_count: 0,
+              customers_count: creditsToMigrate,
             }),
           migrate: () => Effect.die('unused'),
+          migrations: () => Effect.die('unused'),
           init: () => Effect.die('unused'),
           install: () => Effect.die('unused'),
           disable: () => Effect.die('unused'),
@@ -128,6 +131,18 @@ describe('polar config publish', () => {
     expect(output).toContain(
       'Run polar config migrate to move 212 subscriptions on older versions.',
     )
+  })
+
+  test('points to migrate when only credit balances are on older meters', async () => {
+    const { output } = await run(withDraft, ['--confirm'], {}, [], [], 0, 14)
+    expect(output).toContain(
+      'Run polar config migrate to move credit balances of 14 customers.',
+    )
+  })
+
+  test('has no migrate hint when everyone is on the live catalog', async () => {
+    const { output } = await run(withDraft, ['--confirm'])
+    expect(output).not.toContain('polar config migrate')
   })
 
   test('names the catalog version with --name', async () => {
@@ -268,6 +283,7 @@ describe('polar config publish', () => {
       draft: null,
       published: true,
       subscriptions_to_migrate: 0,
+      customers_to_migrate: 0,
       drift: [],
     })
   })

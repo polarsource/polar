@@ -1195,6 +1195,8 @@ class SubscriptionService:
             provider_subscription_id=provider_subscription_id,
         )
         enqueue_job("customer.state_changed", subscription.customer_id)
+        # The change may move the customer to another meter version.
+        enqueue_job("reducer.resend_billed_versions", subscription.customer_id)
 
         log.info(
             "subscription.imported_activated",
@@ -2085,6 +2087,8 @@ class SubscriptionService:
             await self._on_subscription_activated(session, subscription, False)
 
         enqueue_job("customer.state_changed", subscription.customer_id)
+        # The change may move the customer to another meter version.
+        enqueue_job("reducer.resend_billed_versions", subscription.customer_id)
 
     async def update(
         self,
@@ -4410,6 +4414,8 @@ class SubscriptionService:
             )
 
         enqueue_job("customer.state_changed", subscription.customer_id)
+        # The change may move the customer to another meter version.
+        enqueue_job("reducer.resend_billed_versions", subscription.customer_id)
 
     async def _on_subscription_updated(
         self,

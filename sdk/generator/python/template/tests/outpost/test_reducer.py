@@ -55,7 +55,7 @@ def test_nested_configuration_and_metadata() -> None:
     reducer: Reducer = {
         "id": "tokens",
         "kind": "usage",
-        "meter_ids": ["meter"],
+        "meters": [{"id": "meter", "external_id": None, "is_current": True}],
         "filter": {
             "conjunction": "and",
             "clauses": [

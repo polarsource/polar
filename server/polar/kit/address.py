@@ -59,7 +59,6 @@ else:
                 "type": "string",
                 "title": "CountryAlpha2",
                 "enum": ALL_COUNTRIES,
-                "x-speakeasy-enums": ALL_COUNTRIES,
             }
         ),
     ]
@@ -73,7 +72,6 @@ else:
                 "type": "string",
                 "title": "CountryAlpha2Input",
                 "enum": SUPPORTED_COUNTRIES,
-                "x-speakeasy-enums": SUPPORTED_COUNTRIES,
             }
         ),
     ]

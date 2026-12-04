@@ -17,7 +17,7 @@ from polar.billing_interval.service import (
 )
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.billing_interval.types import MeterCharge
-from polar.meter.aggregation import AggregationFunction
+from polar.meter.aggregation import AggregationFunction, hash_unique_value
 from polar.models import Customer, Meter, Organization, Product
 from polar.models.subscription import SubscriptionStatus
 from polar.postgres import AsyncSession
@@ -296,10 +296,67 @@ class TestGetMeterCharge:
             new_price_id: Decimal("0.75"),
         }
 
+    def test_unique_is_per_price_deduplicated_with_its_share_of_the_period(
+        self,
+    ) -> None:
+        old_price_id, new_price_id = uuid4(), uuid4()
+        old_interval_id, new_interval_id = uuid4(), uuid4()
+        h_alice = hash_unique_value("alice")
+        h_bob = hash_unique_value("bob")
+        h_carol = hash_unique_value("carol")
+        assert h_alice is not None
+        assert h_bob is not None
+        assert h_carol is not None
+
+        charge = get_meter_charge(
+            MeterUsage(
+                function=AggregationFunction.unique,
+                windows=(
+                    WindowUsage(
+                        UsageWindow(
+                            old_interval_id, uuid4(), uuid4(), PERIOD_START, SWITCH
+                        ),
+                        UsageSummary(
+                            2,
+                            Decimal(0),
+                            None,
+                            None,
+                            unique_hashes=frozenset({h_alice, h_bob}),
+                        ),
+                    ),
+                    WindowUsage(
+                        UsageWindow(new_interval_id, uuid4(), uuid4(), SWITCH, CUTOFF),
+                        UsageSummary(
+                            2,
+                            Decimal(0),
+                            None,
+                            None,
+                            unique_hashes=frozenset({h_bob, h_carol}),
+                        ),
+                    ),
+                ),
+                credits=Decimal(0),
+            ),
+            {old_interval_id: old_price_id, new_interval_id: new_price_id},
+            period_start=PERIOD_START,
+            cutoff=CUTOFF,
+        )
+
+        assert charge.units == Decimal(3)
+        assert charge.units_by_price == {
+            old_price_id: Decimal(2),
+            new_price_id: Decimal(2),
+        }
+        assert charge.period_shares == {
+            old_price_id: Decimal("0.25"),
+            new_price_id: Decimal("0.75"),
+        }
+
     @pytest.mark.parametrize(
         ("function", "expected_units"),
         [
             (AggregationFunction.max, {}),
+            (AggregationFunction.unique, {}),
             (AggregationFunction.sum, {"late": Decimal(5)}),
         ],
     )

@@ -1,0 +1,49 @@
+[project]
+name = "polar-internal-sdk"
+authors = [{ name = "Polar", email = "contact@polar.sh" }]
+license = "MIT"
+license-files = ["LICENSE"]
+description = "Polar SDK — A billing platform for the intelligence era"
+dynamic = ["version"]
+classifiers = [
+  "Private :: Do Not Upload",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.11",
+]
+requires-python = ">=3.11"
+dependencies = [
+  "anyio>=4.5.0",
+  "certifi>=2026.10.19",
+  "httpx2>=2.16.0",
+  "adaptix==3.0.0b12",
+  "typing-extensions>=4.13.0",
+]
+
+[project.optional-dependencies]
+asgi = ["asgiref>=3.8.1"]
+fastapi = ["asgiref>=3.8.1", "fastapi>=0.95.1"]
+outpost = ["redis[hiredis]>=5.0.4", "opentelemetry-sdk>=1.30.0", "opentelemetry-exporter-otlp-proto-common>=1.30.0"]
+
+[project.urls]
+homepage = "https://polar.sh"
+repository = "https://github.com/polarsource/polar/tree/main/sdk/python"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/polar_sdk/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/polar_sdk"]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+extend-select = ["I", "UP"]
+ignore = ["B006"]

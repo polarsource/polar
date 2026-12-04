@@ -125,7 +125,6 @@ from .scheduled_cron import ScheduledCron
 from .slack_app import SlackApp
 from .staged_event import StagedEvent
 from .subscription import Subscription
-from .subscription_bulk_update import SubscriptionBulkUpdate
 from .subscription_meter import SubscriptionMeter
 from .subscription_product_price import SubscriptionProductPrice
 from .subscription_update import SubscriptionUpdate
@@ -278,7 +277,6 @@ __all__ = [
     "SlackApp",
     "StagedEvent",
     "Subscription",
-    "SubscriptionBulkUpdate",
     "SubscriptionMeter",
     "SubscriptionProductPrice",
     "SubscriptionUpdate",

@@ -235,15 +235,10 @@ export type Catalogs = typeof Catalogs.Type
 
 export const MigrationPreview = Schema.Struct({
   subscriptions_count: Schema.Finite,
-  skipped_subscriptions_count: Schema.Finite,
+  scheduled_subscriptions_count: Schema.Finite,
+  canceling_subscriptions_count: Schema.Finite,
+  changing_subscriptions_count: Schema.Finite,
   customers_count: Schema.Finite,
-  products: Schema.Array(
-    Schema.Struct({
-      external_id: Schema.String,
-      name: Schema.String,
-      subscriptions_count: Schema.Finite,
-    }),
-  ),
 })
 export type MigrationPreview = typeof MigrationPreview.Type
 
@@ -252,14 +247,24 @@ export const Migration = Schema.Struct({
   status: Schema.Literals(['running', 'completed']),
   subscriptions_count: Schema.Finite,
   customers_count: Schema.Finite,
+  customer_ids: Schema.NullOr(Schema.Array(Schema.String)),
+  created_at: Schema.String,
 })
 export type Migration = typeof Migration.Type
 
-export const MigrateOutput = Schema.Struct({
-  organization: ActiveOrganization,
-  preview: MigrationPreview,
-  migration: Schema.NullOr(Migration),
-})
+export const MigrationList = Schema.Struct({ items: Schema.Array(Migration) })
+
+export const MigrateOutput = Schema.Union([
+  Schema.Struct({
+    organization: ActiveOrganization,
+    preview: MigrationPreview,
+    migration: Schema.NullOr(Migration),
+  }),
+  Schema.Struct({
+    organization: ActiveOrganization,
+    migrations: Schema.Array(Migration),
+  }),
+])
 
 export const PublishOutput = Schema.Struct({
   organization: ActiveOrganization,
@@ -267,6 +272,7 @@ export const PublishOutput = Schema.Struct({
   published: Schema.Boolean,
   drift: Schema.NullOr(Schema.Array(AppliedEntry)),
   subscriptions_to_migrate: Schema.NullOr(Schema.Finite),
+  customers_to_migrate: Schema.NullOr(Schema.Finite),
 })
 
 export const ConfigDocument = Schema.Record(

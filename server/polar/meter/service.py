@@ -280,7 +280,7 @@ class MeterService:
         """Create a meter. A draft's meter isn't current and matches no events
         until `activate` runs when the draft is published."""
         if (
-            organization.is_reducer_billing_enabled
+            not organization.supports_unique_meters
             and meter_create.aggregation.func == AggregationFunction.unique
         ):
             raise PolarRequestValidationError(
@@ -382,9 +382,7 @@ class MeterService:
         if (
             meter_update.aggregation is not MISSING
             and meter_update.aggregation.func == AggregationFunction.unique
-            and await OrganizationRepository.from_session(session).get_ids_with_feature(
-                {meter.organization_id}, "reducer_billing_enabled"
-            )
+            and not await self._supports_unique_meters(session, meter.organization_id)
         ):
             errors.append(
                 {
@@ -499,14 +497,22 @@ class MeterService:
             meter, update_dict={"archived_at": datetime.now(UTC)}
         )
 
+    async def _supports_unique_meters(
+        self, session: AsyncSession, organization_id: uuid.UUID
+    ) -> bool:
+        organization = await OrganizationRepository.from_session(session).get_by_id(
+            organization_id,
+            include_blocked=True,
+            include_deleted=True,
+        )
+        return organization is not None and organization.supports_unique_meters
+
     async def _assert_aggregation_supported(
         self, session: AsyncSession, meter: Meter
     ) -> None:
         if (
             meter.aggregation.func == AggregationFunction.unique
-            and await OrganizationRepository.from_session(session).get_ids_with_feature(
-                {meter.organization_id}, "reducer_billing_enabled"
-            )
+            and not await self._supports_unique_meters(session, meter.organization_id)
         ):
             raise UniqueAggregationUnsupported()
 

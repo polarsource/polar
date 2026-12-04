@@ -1,7 +1,7 @@
 export const READ_STATES_SCRIPT = `
 -- A customer's read in one command: for each reducer, KEYS holds its state and its missing marker,
 -- and the last key is the pull, whose reset and fetch count go back after the reads. ARGV names, per reducer, the statistics the reader adds up,
--- comma-separated, or none for its readiness alone. A state keeps cold_until, reset and those
+-- comma-separated, or none for its readiness alone. A state keeps cold_until, reset, is_billed and those
 -- statistics of the groups the read counts: the cold totals, the pending part of cold buckets,
 -- the hot buckets. Values go back as stored; the reader adds them up.
 local reads = {}
@@ -22,7 +22,7 @@ for i = 1, #ARGV do
     local kept = {}
     for j = 1, #fields, 2 do
         local field = fields[j]
-        local keep = field == 'cold_until' or field == 'reset'
+        local keep = field == 'cold_until' or field == 'reset' or field == 'is_billed'
         local group, statistic = string.match(field, '^(.+):(%a+)$')
         if not keep and group and wanted[statistic] then
             if group == 'cold' then
@@ -171,6 +171,13 @@ local previous = fields['snapshot_version']
 if (current and tonumber(current) > cutoff)
     or (previous and tonumber(ARGV[2]) < tonumber(previous)) then
     return {}
+end
+-- Whether the customer is billed on this reducer's meter version: it can change without the
+-- totals changing.
+if ARGV[8] == '1' then
+    redis.call('HSET', KEYS[1], 'is_billed', '1')
+elseif ARGV[8] then
+    redis.call('HDEL', KEYS[1], 'is_billed')
 end
 local replaced = {}
 if current then replaced = {'cold_until', current} end

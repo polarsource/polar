@@ -13,7 +13,7 @@ from polar.event.repository import EventRepository
 from polar.exceptions import PolarError
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.meter.aggregation import AggregationFunction, UniqueAggregation
+from polar.meter.aggregation import AggregationFunction
 from polar.models import BillingInterval, Customer, Subscription
 from polar.models.billing_interval import UsagePolicy
 from polar.models.reducer import ReducerKind
@@ -158,8 +158,7 @@ class BillingIntervalService:
         for interval in await BillingIntervalRepository.from_session(
             session
         ).get_by_subscription_with_prices(subscription.id):
-            if not isinstance(interval.meter.aggregation, UniqueAggregation):
-                intervals_by_meter[interval.meter_id].append(interval)
+            intervals_by_meter[interval.meter_id].append(interval)
         return [
             usage
             for meter_id, intervals in intervals_by_meter.items()

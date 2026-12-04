@@ -4,14 +4,14 @@
   "reducer": {
     "id": "tokens",
     "kind": "usage",
-    "meter_ids": ["meter"],
+    "meters": [{ "id": "meter", "external_id": null, "is_current": true }],
     "filter": { "conjunction": "and", "clauses": [] },
     "aggregation": { "func": "sum", "property": "tokens" }
   },
   "credit_reducer": {
     "id": "credits",
     "kind": "credit",
-    "meter_ids": ["meter"],
+    "meters": [{ "id": "meter", "external_id": null, "is_current": true }],
     "filter": {
       "conjunction": "and",
       "clauses": [
@@ -43,14 +43,14 @@
       {
         "id": "tokens",
         "kind": "usage",
-        "meter_ids": ["tokens"],
+        "meters": [{ "id": "tokens", "external_id": null, "is_current": true }],
         "filter": { "conjunction": "and", "clauses": [] },
         "aggregation": { "func": "sum", "property": "tokens" }
       },
       {
         "id": "calls",
         "kind": "usage",
-        "meter_ids": ["calls"],
+        "meters": [{ "id": "calls", "external_id": null, "is_current": true }],
         "filter": {
           "conjunction": "and",
           "clauses": [{ "property": "name", "operator": "eq", "value": "llm.call" }]
@@ -60,7 +60,7 @@
       {
         "id": "cost",
         "kind": "usage",
-        "meter_ids": ["cost"],
+        "meters": [{ "id": "cost", "external_id": null, "is_current": true }],
         "filter": {
           "conjunction": "and",
           "clauses": [{ "property": "name", "operator": "eq", "value": "llm.call" }]

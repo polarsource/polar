@@ -13,7 +13,7 @@ The handle is the **diff**. The evidence is **what this change does to the API c
 whether any of it is breaking.
 
 This is where Polar's most expensive review mistakes live. A schema change does not stay in
-the repo: it flows into `docs/openapi.json`, the generated TypeScript client, the Speakeasy
+the repo: it flows into `docs/openapi.json`, the generated TypeScript client, the generated
 SDKs under `sdk/`, and out to merchants who already wrote code against it.
 
 ## Scope

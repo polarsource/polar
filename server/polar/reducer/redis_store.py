@@ -14,6 +14,36 @@ from polar.redis import Redis
 log: Logger = structlog.get_logger()
 
 REDUCER_BUCKET_TTL = timedelta(days=1)
+UNIQUE_REDUCER_BUCKET_TTL = timedelta(hours=1)
+# Cap per-slot hot sets to protect `noeviction` Valkey from high-cardinality bursts.
+# Known trade-off: live reads (`get_customer_meter_units`, `get_pending_usage`)
+# undercount a 5-minute hot slot past this cap until `sync_bucket` recomputes the
+# exact set from Postgres. Billing reads Postgres only and is unaffected.
+UNIQUE_BUCKET_MAX_HOT_HASHES = 10_000
+
+_ADD_UNIQUE_BUCKET_SCRIPT = """
+local key = KEYS[1]
+local ttl = tonumber(ARGV[1])
+local cap = tonumber(ARGV[2])
+local current = redis.call('SCARD', key)
+if current >= cap then
+    return -1
+end
+local capped = 0
+for i = 3, #ARGV do
+    if redis.call('SADD', key, ARGV[i]) == 1 then
+        current = current + 1
+        if current >= cap then
+            if i < #ARGV then
+                capped = 1
+            end
+            break
+        end
+    end
+end
+redis.call('EXPIRE', key, ttl, 'NX')
+return capped == 1 and -1 or 0
+"""
 
 type BucketId = tuple[Reducer, datetime, uuid.UUID | None, str | None]
 
@@ -134,6 +164,100 @@ async def get_many_bucket_totals(
                     totals.append((0, Decimal(0), None, _to_decimal(result)))
         all_totals.append(totals)
     return all_totals
+
+
+async def add_to_unique_buckets(
+    redis: Redis,
+    contributions: Mapping[BucketId, Sequence[uuid.UUID]],
+    *,
+    max_hashes: int = UNIQUE_BUCKET_MAX_HOT_HASHES,
+) -> None:
+    """Adds unique value hashes to their 5-minute hot bucket sets, stopping
+    once a bucket reaches `max_hashes`. Live reads undercount past `max_hashes`
+    until `sync_bucket` recomputes the exact set from Postgres; billing is
+    unaffected."""
+    ttl = int(UNIQUE_REDUCER_BUCKET_TTL.total_seconds())
+    dispatched: list[tuple[Reducer, bool]] = []
+    async with redis.pipeline(transaction=False) as pipe:
+        for bucket_id, hashes in contributions.items():
+            deduped = list(dict.fromkeys(h.hex for h in hashes))
+            if not deduped:
+                continue
+            truncated = len(deduped) > max_hashes
+            unique_hex = deduped[:max_hashes]
+            reducer, bucket_start, customer_id, external_customer_id = bucket_id
+            key = get_reducer_bucket_key(
+                reducer.id, bucket_start, customer_id, external_customer_id
+            )
+            dispatched.append((reducer, truncated))
+            await pipe.eval(
+                _ADD_UNIQUE_BUCKET_SCRIPT,
+                1,
+                key,
+                str(ttl),
+                str(max_hashes),
+                *unique_hex,
+            )
+        results = await pipe.execute()
+
+    for (reducer, truncated), result in zip(dispatched, results, strict=True):
+        if truncated or result == -1:
+            log.warning(
+                "Unique reducer hot bucket cap reached",
+                organization_id=str(reducer.organization_id),
+                reducer_id=str(reducer.id),
+                max_hashes=max_hashes,
+            )
+
+
+async def get_unique_bucket_hashes(
+    redis: Redis,
+    reducer_id: uuid.UUID,
+    bucket_starts: Sequence[datetime],
+    identities: Sequence[tuple[uuid.UUID | None, str | None]],
+) -> list[set[uuid.UUID]]:
+    [hashes] = await get_many_unique_bucket_hashes(
+        redis, [(reducer_id, bucket_starts, identities)]
+    )
+    return hashes
+
+
+async def get_many_unique_bucket_hashes(
+    redis: Redis,
+    requests: Sequence[
+        tuple[
+            uuid.UUID,
+            Sequence[datetime],
+            Sequence[tuple[uuid.UUID | None, str | None]],
+        ]
+    ],
+) -> list[list[set[uuid.UUID]]]:
+    """The hashes of each requested unique bucket, in one round trip."""
+    async with redis.pipeline(transaction=False) as pipe:
+        for reducer_id, bucket_starts, identities in requests:
+            for bucket_start in bucket_starts:
+                for customer_id, external_customer_id in identities:
+                    key = get_reducer_bucket_key(
+                        reducer_id, bucket_start, customer_id, external_customer_id
+                    )
+                    await pipe.smembers(key)
+        results = iter(await pipe.execute())
+
+    all_hashes: list[list[set[uuid.UUID]]] = []
+    for _, bucket_starts, identities in requests:
+        bucket_hashes: list[set[uuid.UUID]] = []
+        for _ in range(len(bucket_starts) * len(identities)):
+            members = next(results)
+            bucket_hashes.append(
+                {
+                    uuid.UUID(
+                        hex=member.decode() if isinstance(member, bytes) else member
+                    )
+                    for member in members
+                }
+            )
+        all_hashes.append(bucket_hashes)
+    return all_hashes
 
 
 def _to_decimal(value: str | bytes | float | None) -> Decimal | None:

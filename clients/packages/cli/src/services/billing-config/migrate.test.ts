@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { Effect } from 'effect'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
-import { migrate, previewMigration } from '@/services/billing-config/migrate'
+import {
+  migrate,
+  migrations,
+  previewMigration,
+} from '@/services/billing-config/migrate'
 import { authenticatedClient } from '@/services/client'
 import { fakeHttp } from '@/utils/test-utils/http'
 import { fakeAuth } from '@/utils/test-utils/services'
@@ -19,16 +23,10 @@ const acme: ActiveOrganization = {
 const preview = {
   dry_run: true,
   subscriptions_count: 2,
-  skipped_subscriptions_count: 1,
+  scheduled_subscriptions_count: 0,
+  canceling_subscriptions_count: 1,
+  changing_subscriptions_count: 0,
   customers_count: 0,
-  products: [
-    {
-      product_id: 'product-1',
-      external_id: 'pro',
-      name: 'Pro',
-      subscriptions_count: 2,
-    },
-  ],
 }
 
 const running = {
@@ -36,6 +34,8 @@ const running = {
   status: 'running',
   subscriptions_count: 0,
   customers_count: 0,
+  customer_ids: null,
+  created_at: '2026-12-04T11:03:00Z',
 }
 
 let api: ReturnType<typeof fakeHttp>
@@ -45,7 +45,14 @@ beforeEach(() => {
 })
 
 const run = <A>(
-  call: typeof migrate | typeof previewMigration,
+  call:
+    | typeof migrate
+    | typeof previewMigration
+    | ((
+        clients: Parameters<typeof migrations>[0],
+      ) => (
+        organization: ActiveOrganization,
+      ) => ReturnType<ReturnType<typeof migrations>>),
   customerIds: ReadonlyArray<string> = [],
 ) =>
   Effect.runPromise(
@@ -94,6 +101,9 @@ describe('previewMigration', () => {
     const error = await failure(run(previewMigration))
 
     expect(error.message).toBe('A migration is already running for Acme')
+    expect(error.hint).toBe(
+      'Run polar config migrate --status to check progress.',
+    )
   })
 
   test('reports an organization without a live catalog', async () => {
@@ -110,22 +120,29 @@ describe('previewMigration', () => {
 })
 
 describe('migrate', () => {
-  test('starts the migration and waits for it to complete', async () => {
+  test('starts the migration without waiting for it', async () => {
     api.routes[`POST ${migrationsUrl}`] = Response.json(running, {
       status: 201,
-    })
-    api.routes[`GET ${migrationsUrl}migration-1`] = Response.json({
-      ...running,
-      status: 'completed',
-      subscriptions_count: 2,
     })
 
     const result = await run(migrate)
 
-    expect(result).toMatchObject({
-      status: 'completed',
-      subscriptions_count: 2,
-    })
+    expect(result).toMatchObject({ status: 'running' })
+    expect(api.requests).toHaveLength(1)
     expect(await api.requests[0]?.json()).toEqual({ dry_run: false })
+  })
+})
+
+describe('migrations', () => {
+  test('lists the migrations of the organization', async () => {
+    api.routes[`GET ${migrationsUrl}?organization_id=org-1`] = Response.json({
+      items: [running],
+      pagination: { total_count: 1, max_page: 1 },
+    })
+
+    const result = await run(migrations)
+
+    expect(result).toEqual([running])
+    expect(api.requests[0]?.headers.get('Polar-Version')).toBe('2027-01')
   })
 })

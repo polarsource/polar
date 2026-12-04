@@ -46,10 +46,12 @@ const ALL_AGGREGATION_FUNCTIONS: AggregationFunction[] = [
 const MeterFormAggregation = () => {
   const { control } = useFormContext<schemas['MeterCreate']>()
   const organization = useDashboardOrganization()
-  const aggregationFunctions = organization.feature_settings
-    ?.reducer_billing_enabled
-    ? ALL_AGGREGATION_FUNCTIONS.filter((fn) => fn !== 'unique')
-    : ALL_AGGREGATION_FUNCTIONS
+  const supportsUniqueMeters =
+    !organization.feature_settings?.reducer_billing_enabled ||
+    !!organization.feature_settings?.reducer_unique_meters_enabled
+  const aggregationFunctions = supportsUniqueMeters
+    ? ALL_AGGREGATION_FUNCTIONS
+    : ALL_AGGREGATION_FUNCTIONS.filter((fn) => fn !== 'unique')
   const func = useWatch({ control, name: 'aggregation.func' })
   const needsProperty = func && func !== 'count'
 

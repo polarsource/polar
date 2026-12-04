@@ -227,13 +227,23 @@ class TestMeterArchive:
         assert result.archived_at is None
         assert meter.archived_at is None
 
+    @pytest.mark.parametrize("unique_meters", [False, True])
     async def test_unarchive_unique_aggregation(
         self,
+        unique_meters: bool,
+        mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
+        mocker.patch(
+            "polar.meter.service.TinybirdEventRepository.get_meter_customer_ids",
+            return_value=([], []),
+        )
+        organization.feature_settings = {
+            "reducer_billing_enabled": True,
+            "reducer_unique_meters_enabled": unique_meters,
+        }
         await save_fixture(organization)
         meter = await create_meter(
             save_fixture,
@@ -241,6 +251,11 @@ class TestMeterArchive:
             aggregation=UniqueAggregation(property="user_id"),
             archived_at=utc_now(),
         )
+
+        if unique_meters:
+            result = await meter_service.unarchive(session, meter)
+            assert result.archived_at is None
+            return
 
         with pytest.raises(UniqueAggregationUnsupported):
             await meter_service.unarchive(session, meter)

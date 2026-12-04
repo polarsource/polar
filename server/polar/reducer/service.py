@@ -28,6 +28,7 @@ from polar.models import (
     Event,
     Meter,
     MeterReducer,
+    Organization,
     Reducer,
     ReducerBucket,
 )
@@ -810,6 +811,20 @@ class ReducerService:
             identity: (cold_until[identity], totals[identity])
             for identity in identities
         }
+
+    async def resend_billed_versions(
+        self, session: AsyncReadSession, customer: Customer, organization: Organization
+    ) -> None:
+        """Sends Outpost the customer's snapshots of versioned meters again: the
+        version the customer is billed on may have changed."""
+        if not organization.is_reducer_billing_enabled:
+            return
+        reducers = await ReducerRepository.from_session(
+            session
+        ).get_all_active_versioned_by_organization(organization.id)
+        for reducer in reducers:
+            for customer_id, external_customer_id in get_customer_identities(customer):
+                _enqueue_outpost_event(reducer, customer_id, external_customer_id)
 
     async def get_credits(
         self,

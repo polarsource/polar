@@ -3635,3 +3635,72 @@ class TestFinalizeQuantity:
     )
     def test_no_usage_is_zero(self, function: AggregationFunction) -> None:
         assert finalize_quantity(merge_summaries([]), function) == Decimal(0)
+
+
+@pytest.mark.anyio
+class TestResendBilledVersions:
+    @pytest.mark.parametrize("reducer_billing", [True, False])
+    async def test_resends_the_snapshots_of_versioned_meters(
+        self,
+        reducer_billing: bool,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer_external_id: Customer,
+    ) -> None:
+        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
+        await save_fixture(organization)
+        versions = [
+            await create_meter(
+                save_fixture,
+                organization=organization,
+                id=uuid.uuid4(),
+                external_id="api_calls",
+                is_current=is_current,
+            )
+            for is_current in (False, True)
+        ]
+        single = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            external_id="storage",
+        )
+        reducers = [
+            await create_reducer(
+                save_fixture, organization=organization, meters=[meter], kind=kind
+            )
+            for meter in (*versions, single)
+            for kind in ReducerKind
+        ]
+        enqueue_outpost_event = mocker.patch(
+            "polar.reducer.service.enqueue_outpost_event"
+        )
+
+        await reducer_service.resend_billed_versions(
+            session, customer_external_id, organization
+        )
+
+        sent = {
+            (
+                call.args[1]["reducer_id"],
+                call.args[1]["customer_id"],
+                call.args[1]["external_customer_id"],
+            )
+            for call in enqueue_outpost_event.call_args_list
+        }
+        assert enqueue_outpost_event.call_count == len(sent)
+        assert sent == (
+            {
+                (reducer.id, customer_id, external_customer_id)
+                for reducer in reducers[:4]
+                for customer_id, external_customer_id in (
+                    (customer_external_id.id, None),
+                    (None, customer_external_id.external_id),
+                    (customer_external_id.id, customer_external_id.external_id),
+                )
+            }
+            if reducer_billing
+            else set()
+        )

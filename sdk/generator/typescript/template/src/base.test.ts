@@ -8,7 +8,7 @@ import { Outpost, outpost } from "./outpost/client";
 import { NotReadyError, UnavailableRedisError } from "./outpost/errors";
 import type { EventQueueStartOptions } from "./metering/queue/index";
 import type { ActorInput } from "./metering/actor";
-import { UnknownMeterError } from "./metering/errors";
+import { InvalidEventError, UnknownMeterError } from "./metering/errors";
 
 {% if ir.versions | selectattr("version", "equalto", "2027-01") | list %}
 import { createPolar as createJanuaryClient } from "./2027-01";
@@ -430,6 +430,49 @@ test.each([
     await expect(actor.track({ name: "usage" })).rejects.toThrow("Configure an eventQueue");
     expect(fetch).not.toHaveBeenCalled();
     await expect(polar.meter({ meter_id: "meter", external_customer_id: "alice" })).resolves.toEqual({ ...local, balance: 0 });
+  } finally {
+    await polar.close();
+  }
+});
+
+test("tracks a declared event with the metadata its schema outputs", async () => {
+  const request = {
+    "~standard": {
+      validate: async (value: unknown) => {
+        const { duration } = value as { duration?: unknown };
+        return typeof duration === "string"
+          ? { value: { duration_ms: Number(duration) } }
+          : { issues: [{ message: "Expected a string", path: ["duration"] }] };
+      },
+    },
+  };
+  const queue = {
+    start: vi.fn().mockResolvedValue(undefined),
+    enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    flush: vi.fn().mockResolvedValue(undefined),
+  };
+  const polar = createPolar({
+    accessToken: "token",
+    eventQueue: queue,
+    config: { "~eventSchemas": { request } },
+  });
+  try {
+    await polar.track({ ...event, name: "request", metadata: { duration: "420" } });
+    await polar.actor({ external_customer_id: "alice" }).track({ name: "request", metadata: { duration: "7" } });
+    await polar.track({ ...event, metadata: { duration: "420" } });
+    expect(queue.enqueue.mock.calls.map(([queued]) => queued.metadata)).toEqual([
+      { duration_ms: 420 },
+      { duration_ms: 7 },
+      { duration: "420" },
+    ]);
+
+    const invalid = polar.track({ ...event, name: "request", metadata: { duration: 420 } });
+    await expect(invalid).rejects.toBeInstanceOf(InvalidEventError);
+    await expect(invalid).rejects.toMatchObject({
+      issues: [{ message: "Expected a string", path: ["duration"] }],
+    });
+    expect(queue.enqueue).toHaveBeenCalledTimes(3);
   } finally {
     await polar.close();
   }

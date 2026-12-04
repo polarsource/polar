@@ -1,6 +1,7 @@
 import type { EventInput } from "./event";
 
 import { PolarError, PolarRateLimitError } from "../base";
+import type { EventSchemaIssue } from "../references";
 
 export class MeteringError extends PolarError {}
 
@@ -13,6 +14,16 @@ export const retryAfterMs = (error: unknown): number | null =>
     ? Math.max(error.retryAfter, 1) * 1000
     : null;
 export class UnknownMeterError extends MeteringError {}
+
+/** Raised by `track()` when an event's metadata doesn't match its schema in the config. */
+export class InvalidEventError extends MeteringError {
+  readonly issues: ReadonlyArray<EventSchemaIssue>;
+
+  constructor(name: string, issues: ReadonlyArray<EventSchemaIssue>) {
+    super(`Invalid metadata for event "${name}": ${issues.map((issue) => issue.message).join("; ")}`);
+    this.issues = issues;
+  }
+}
 
 export class IngestRetryableError extends MeteringError {
   readonly retryAfterMs?: number;

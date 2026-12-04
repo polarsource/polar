@@ -1,4 +1,4 @@
-import { expectTypeOf, test } from 'vitest'
+import { expect, expectTypeOf, test } from 'vitest'
 import { z } from 'zod'
 import { defineConfig } from './config'
 import { usd } from './money'
@@ -12,6 +12,11 @@ const config = defineConfig({
     call: event(z.object({ tool: z.string(), retries: z.int().optional() })),
     signup: event(),
     completion: event(z.object({ feature: z.string() })).withTokens(),
+    request: event(
+      z
+        .object({ duration: z.string() })
+        .transform(({ duration }) => ({ duration_ms: Number(duration) })),
+    ),
   }),
   meters: ({ meter, events }) => ({
     calls: meter('Calls').on(events.call).count(),
@@ -62,7 +67,7 @@ test('a config carries its products as catalog references, deprecated ones inclu
 
 test('a config carries its events and the metadata they take as catalog references', () => {
   expectTypeOf<Keys<typeof config, 'events'>>().toEqualTypeOf<
-    'call' | 'signup' | 'completion'
+    'call' | 'signup' | 'completion' | 'request'
   >()
   expectTypeOf<References['events']['call']['metadata']>().toEqualTypeOf<{
     tool: string
@@ -74,6 +79,17 @@ test('a config carries its events and the metadata they take as catalog referenc
   expectTypeOf<
     References['events']['completion']['metadata']['_llm']
   >().toEqualTypeOf<LLMMetadata>()
+  expectTypeOf<References['events']['request']['metadata']>().toEqualTypeOf<{
+    duration: string
+  }>()
+})
+
+test('a config exposes its event schemas, which produce the metadata to send', async () => {
+  const schemas = config['~eventSchemas']
+  expect(Object.keys(schemas)).toEqual(['call', 'signup', 'completion', 'request'])
+  expect(
+    await schemas.request?.['~standard'].validate({ duration: '420' }),
+  ).toEqual({ value: { duration_ms: 420 } })
 })
 
 test('a config carries its benefits, meters and custom fields as catalog references', () => {

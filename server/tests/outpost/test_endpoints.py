@@ -391,6 +391,95 @@ class TestChanges:
         assert (await _get_changes(client, response["cursor"]))["changes"] == []
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_unique_meter_changes_byte_budget_pagination(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            "reducer_billing_enabled": True,
+            "reducer_unique_meters_enabled": True,
+        }
+        await save_fixture(organization)
+        visitors = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            name="Visitors",
+            aggregation=UniqueAggregation(property="visitor"),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[visitors]
+        )
+        customer_a = await create_customer(
+            save_fixture,
+            organization=organization,
+            email="cust-a@example.com",
+            external_id="cust-a",
+        )
+        customer_b = await create_customer(
+            save_fixture,
+            organization=organization,
+            email="cust-b@example.com",
+            external_id="cust-b",
+        )
+        h_alice = hash_unique_value("alice")
+        h_bob = hash_unique_value("bob")
+        assert h_alice is not None
+        assert h_bob is not None
+
+        start = get_reducer_bucket_start(utc_now()) - timedelta(minutes=30)
+        bucket_end = start + timedelta(minutes=5)
+        for ext_id, hashes in (("cust-a", [h_alice]), ("cust-b", [h_bob])):
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=reducer,
+                    external_customer_id=ext_id,
+                    bucket_start=start,
+                    bucket_end=bucket_end,
+                    count=len(hashes),
+                    sum=Decimal(0),
+                    hashes=hashes,
+                    synced_at=bucket_end,
+                )
+            )
+
+        cursor = (await _get_changes(client))["cursor"]
+        for ext_id in ("cust-a", "cust-b"):
+            await _append_change(
+                redis,
+                organization,
+                {
+                    "type": "reducer_bucket",
+                    "reducer_id": str(reducer.id),
+                    "customer_id": None,
+                    "external_customer_id": ext_id,
+                },
+            )
+
+        mocker.patch("polar.outpost.service.CHANGES_MAX_PAYLOAD_BYTES", 270)
+        mocker.patch("polar.outpost.service.CHANGES_BATCH_SIZE", 1)
+        cold_usage_spy = mocker.spy(reducer_service, "get_cold_usage")
+
+        page1 = await _get_changes(client, cursor)
+        assert cold_usage_spy.call_count == 1
+        assert page1["has_more"] is True
+        [change_a] = page1["changes"]
+        assert change_a["external_customer_id"] == customer_a.external_id
+        assert change_a["unique_hashes"] == encode_unique_hashes([h_alice])
+
+        page2 = await _get_changes(client, page1["cursor"])
+        assert page2["has_more"] is False
+        [change_b] = page2["changes"]
+        assert change_b["external_customer_id"] == customer_b.external_id
+        assert change_b["unique_hashes"] == encode_unique_hashes([h_bob])
+        assert (await _get_changes(client, page2["cursor"]))["changes"] == []
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_change_split_half_synced(
         self,
         save_fixture: SaveFixture,

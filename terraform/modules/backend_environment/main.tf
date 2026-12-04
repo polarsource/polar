@@ -39,6 +39,7 @@ locals {
       POLAR_TAX_RECORD_PROCESSOR                 = var.backend_config.tax_record_processor
       POLAR_CUSTOMER_PORTAL_URL_OVERRIDES        = var.backend_config.customer_portal_url_overrides
       POLAR_PROTECTED_OAUTH2_CLIENT_IDS          = jsonencode(var.backend_config.protected_oauth2_client_ids)
+      POLAR_TASKS_OUTBOX_ENABLED                 = tostring(var.backend_config.tasks_outbox_enabled)
     },
     { for name, value in {
       POLAR_DATABASE_STATEMENT_CACHE_SIZE               = var.backend_config.database_statement_cache_size

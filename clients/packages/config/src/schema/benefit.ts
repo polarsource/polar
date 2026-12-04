@@ -107,18 +107,9 @@ export const BenefitConfig = Schema.Union([
 
 export type BenefitConfig = typeof BenefitConfig.Type
 
-type LicenseKeyProperties = {
-  readonly prefix: string | null
-  readonly expires: {
-    readonly ttl: number
-    readonly timeframe: LicenseKeyTimeframe
-  } | null
-  readonly activations: {
-    readonly limit: number
-    readonly enable_customer_admin: boolean
-  } | null
-  readonly limit_usage: number | null
-}
+type LicenseKeyProperties = Required<
+  Extract<BenefitConfig, { type: 'license_keys' }>['properties']
+>
 
 type SlackChannelProperties = Extract<
   BenefitConfig,

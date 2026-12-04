@@ -45,11 +45,12 @@ MAPPING_CSV_HEADER = b"customer_id_old,source_id_old,customer_id_new,source_id_n
 
 class TestParsePaymentMethodMappingCSV:
     def test_valid(self) -> None:
-        mappings = parse_payment_method_mapping_csv(
+        mapping_file = parse_payment_method_mapping_csv(
             MAPPING_CSV_HEADER + b"cus_1,pm_old,cus_1,pm_new\n"
         )
 
-        assert mappings == [
+        assert mapping_file.customer_ids == {"cus_1"}
+        assert mapping_file.mappings == [
             PaymentMethodMapping(
                 customer_id="cus_1",
                 source_payment_method_id="pm_old",
@@ -58,31 +59,32 @@ class TestParsePaymentMethodMappingCSV:
         ]
 
     def test_accepts_header_only(self) -> None:
-        assert parse_payment_method_mapping_csv(MAPPING_CSV_HEADER) == []
+        mapping_file = parse_payment_method_mapping_csv(MAPPING_CSV_HEADER)
 
-    def test_skips_customers_without_payment_method(self) -> None:
-        assert (
-            parse_payment_method_mapping_csv(
-                MAPPING_CSV_HEADER + b"cus_1,,cus_1,\ncus_2, ,cus_2, \n"
-            )
-            == []
+        assert mapping_file.customer_ids == frozenset()
+        assert mapping_file.mappings == []
+
+    def test_keeps_customers_without_payment_method(self) -> None:
+        mapping_file = parse_payment_method_mapping_csv(
+            MAPPING_CSV_HEADER + b"cus_1,,cus_1,\ncus_2, ,cus_2, \n"
         )
+
+        assert mapping_file.customer_ids == {"cus_1", "cus_2"}
+        assert mapping_file.mappings == []
 
     def test_skips_source_without_copy(self) -> None:
-        assert (
-            parse_payment_method_mapping_csv(
-                MAPPING_CSV_HEADER + b"cus_1,pm_old,cus_1,\n"
-            )
-            == []
+        mapping_file = parse_payment_method_mapping_csv(
+            MAPPING_CSV_HEADER + b"cus_1,pm_old,cus_1,\n"
         )
 
+        assert mapping_file.mappings == []
+
     def test_skips_copy_without_source(self) -> None:
-        assert (
-            parse_payment_method_mapping_csv(
-                MAPPING_CSV_HEADER + b"cus_1,,cus_1,pm_new\n"
-            )
-            == []
+        mapping_file = parse_payment_method_mapping_csv(
+            MAPPING_CSV_HEADER + b"cus_1,,cus_1,pm_new\n"
         )
+
+        assert mapping_file.mappings == []
 
     def test_rejects_empty_customer_id(self) -> None:
         with pytest.raises(PaymentMethodMappingCSVError):

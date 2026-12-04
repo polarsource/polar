@@ -37,7 +37,10 @@ from polar.models.merchant_migration_record import MerchantMigrationRecordStatus
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
 from polar.redis import Redis, get_redis
 from tests.fixtures.database import SaveFixture
-from tests.merchant_migration._helpers import pan_step_required_inputs
+from tests.merchant_migration._helpers import (
+    imported_customer,
+    pan_step_required_inputs,
+)
 
 
 @pytest.fixture
@@ -632,6 +635,10 @@ class TestCompleteStep:
             step=MerchantMigrationStep.copy_cards,
             steps=_advance_to("stripe_copy"),
         )
+        for source_id in ("cus_1", "cus_2"):
+            await imported_customer(
+                save_fixture, migration, organization, source_id=source_id
+            )
         get_payment_method = mocker.patch(
             "polar.merchant_migration.cards.stripe_service.get_payment_method"
         )
@@ -660,6 +667,47 @@ class TestCompleteStep:
             step for step in migration.pan_transfer_steps if step.key == "stripe_copy"
         )
         assert step.status == PanStepStatus.completed
+
+    async def test_stripe_copy_refuses_another_merchants_mapping(
+        self,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+
+        response = await backoffice_client.post(
+            f"/merchant-migrations/{migration.id}/steps/stripe_copy/complete",
+            files={
+                "payment_method_mapping": (
+                    "mapping.csv",
+                    (
+                        b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                        b"cus_other,pm_old,cus_other,pm_new\n"
+                    ),
+                    "text/csv",
+                )
+            },
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert "HX-Redirect" not in response.headers
+        assert "belong to this organization" in response.text
+        await _reload(session, migration)
+        step = next(
+            step for step in migration.pan_transfer_steps if step.key == "stripe_copy"
+        )
+        assert step.status != PanStepStatus.completed
 
     async def test_unknown_step_is_not_found(
         self,

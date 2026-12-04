@@ -1,4 +1,4 @@
-import { FIXED_STATE_OPTIONS } from './states'
+import { hasFixedStateOptions, isValidFixedState } from './states'
 
 export type TaxAddressField = 'country' | 'state' | 'postal_code' | 'city'
 
@@ -35,11 +35,8 @@ const isValidTaxField = (
   if (!value) {
     return false
   }
-  const states = address.country
-    ? FIXED_STATE_OPTIONS[address.country]
-    : undefined
-  if (field === 'state' && states) {
-    return value in states
+  if (field === 'state' && hasFixedStateOptions(address.country)) {
+    return isValidFixedState(address.country, value)
   }
   return true
 }

@@ -5,6 +5,7 @@ import CountryStatePicker, {
   COUNTRIES_WITH_FIXED_STATE_OPTIONS,
   getStateLabel,
   hasFixedStateOptions,
+  isValidFixedState,
 } from '@polar-sh/ui/components/atoms/CountryStatePicker'
 import {
   FormControl,
@@ -51,7 +52,18 @@ const requiredTaxField = (field: TaxAddressField) => ({
     values: CustomerPortalCustomerUpdate,
   ) => {
     const taxFields = getTaxAddressFields(values.billing_address?.country)
-    if (taxFields.includes(field) && !value) {
+    if (!taxFields.includes(field)) {
+      return true
+    }
+    if (!value) {
+      return 'This field is required'
+    }
+    const country = values.billing_address?.country
+    if (
+      field === 'state' &&
+      hasFixedStateOptions(country) &&
+      !isValidFixedState(country, value)
+    ) {
       return 'This field is required'
     }
     return true
@@ -79,7 +91,7 @@ export const BillingDetailsFields = ({
   useEffect(() => {
     const state = getValues('billing_address.state')
     const isValidForCountry = hasFixedStateOptions(country)
-      ? state?.startsWith(`${country}-`)
+      ? isValidFixedState(country, state ?? '')
       : !isFixedStateCode(state ?? '')
     if (state && !isValidForCountry) {
       setValue('billing_address.state', null)

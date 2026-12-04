@@ -1,6 +1,7 @@
 import math
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, assert_never
@@ -564,6 +565,15 @@ class ReducerService:
                 summary = merge_summaries(
                     [_to_usage_summary(*row[1:]) for row in billed]
                 )
+                if isinstance(reducer.aggregation, UniqueAggregation):
+                    summary = replace(
+                        summary,
+                        unique_hashes=frozenset(
+                            await repository.get_distinct_hashes(
+                                [row[0] for row in billed]
+                            )
+                        ),
+                    )
                 span.set_attribute("billed_buckets", len(billed))
                 span.set_attribute(
                     "quantity",
@@ -1619,11 +1629,9 @@ class ReducerService:
         *,
         since: datetime | None,
         until: datetime,
-    ) -> Sequence[
-        tuple[UUID, int, Decimal, Decimal | None, Decimal | None, list[UUID] | None]
-    ]:
-        """id, count, sum, min, max and hashes of the identities' sealed, unbilled
-        buckets within [since, until), marked as billed by the order if there is one."""
+    ) -> Sequence[tuple[UUID, int, Decimal, Decimal | None, Decimal | None]]:
+        """id, count, sum, min and max of the identities' sealed, unbilled buckets
+        within [since, until), marked as billed by the order if there is one."""
         if order_id is None:
             return await repository.get_unbilled_totals(
                 reducer, identities, since=since, until=until
@@ -1895,9 +1903,7 @@ def _to_usage_summary(
 
 def _get_quantity(
     function: AggregationFunction,
-    buckets: Sequence[
-        tuple[int, Decimal, Decimal | None, Decimal | None, list[UUID] | None]
-    ],
+    buckets: Sequence[tuple[int, Decimal, Decimal | None, Decimal | None]],
 ) -> Decimal:
     return finalize_quantity(
         merge_summaries([_to_usage_summary(*bucket) for bucket in buckets]), function

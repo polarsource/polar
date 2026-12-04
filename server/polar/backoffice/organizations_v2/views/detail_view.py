@@ -337,6 +337,7 @@ class OrganizationDetailView:
                         text(self.impersonate_user.email)
                     with tag.form(
                         hx_post=str(request.url_for("backoffice:start_impersonation")),
+                        hx_swap="none",
                         hx_confirm=f"Impersonate {self.impersonate_user.email}?",
                     ):
                         with tag.input(

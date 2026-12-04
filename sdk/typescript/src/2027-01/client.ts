@@ -80,7 +80,11 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
   options: PolarOptions<Config>,
 ) {
   const client = createPolarCore(options);
-  const events = new PolarEventClient<MeterSelector<CatalogReferencesOf<Config>>>(client, options);
+  const events = new PolarEventClient<MeterSelector<CatalogReferencesOf<Config>>>(
+    client,
+    options,
+    options.config?.["~events"],
+  );
 
   const services = {
     events: createEventsService(client),
@@ -112,7 +116,6 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     eventTypes: createEventTypesService(client),
   };
 
-  // The config only narrows which events are accepted.
   const actor: (input: ActorInput) => Actor<CatalogReferencesOf<Config>> =
     events.actor.bind(events);
   const track = (event: TrackedEventInput<CatalogReferencesOf<Config>>) =>

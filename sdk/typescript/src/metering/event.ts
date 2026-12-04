@@ -47,6 +47,24 @@ export interface EventExternalCustomerInput extends ContextualEventInput {
 
 export type EventInput = EventCustomerInput | EventExternalCustomerInput;
 
+export interface EventMetadataIssue {
+  readonly message: string;
+  readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }> | undefined;
+}
+
+type EventSchemaResult =
+  | { readonly value: unknown; readonly issues?: undefined }
+  | { readonly issues: ReadonlyArray<EventMetadataIssue> };
+
+/** A Standard Schema that validates an event's metadata, like the ones `defineConfig` declares. */
+export interface EventSchema {
+  readonly "~standard": {
+    readonly validate: (value: unknown) => EventSchemaResult | Promise<EventSchemaResult>;
+  };
+}
+
+export type EventSchemas = { readonly [name: string]: EventSchema };
+
 type MetadataArgument<Metadata> = [keyof Metadata] extends [never]
   ? { metadata?: Record<string, never> }
   : Record<never, never> extends Metadata

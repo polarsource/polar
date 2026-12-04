@@ -5,6 +5,7 @@ export {
   MeteringDeliveryError,
   MeteringTimeoutError,
   UnknownMeterError,
+  InvalidEventMetadataError,
 } from "./errors";
 export type { DeliveryOptions, DeliveryFailure } from "./errors";
 export { MemoryEventQueue } from "./queue/memory";
@@ -13,6 +14,9 @@ export type { DropReason } from "./errors";
 export type {
   ContextualEventInput,
   EventInput,
+  EventMetadataIssue,
+  EventSchema,
+  EventSchemas,
   TrackedEvent,
   TrackedEventInput,
 } from "./event";

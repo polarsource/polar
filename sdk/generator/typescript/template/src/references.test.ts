@@ -1,5 +1,6 @@
-import { describe, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { createPolar, type ExternalId } from "./{{ ir.versions[-1].version }}";
+import { InvalidEventMetadataError, type EventInput, type EventQueue, type EventSchema } from "./metering";
 
 // The shape `defineConfig` from `@polar-sh/config` carries under `~catalogReferences`.
 const config = {} as {
@@ -144,5 +145,59 @@ describe("a client without a config", () => {
     expectTypeOf<
       NonNullable<Body<typeof polar.checkouts.create>["custom_field_data"]>
     >().toEqualTypeOf<Record<string, string | number | boolean | null>>();
+  });
+});
+
+describe("a client whose config declares event schemas", () => {
+  // Like `z.object({ duration: z.string() }).transform(...)`: the meter sums `duration_ms`.
+  const request: EventSchema = {
+    "~standard": {
+      validate: (value) => {
+        const { duration } = value as { duration?: unknown };
+        return typeof duration === "string"
+          ? { value: { duration_ms: Number(duration) } }
+          : { issues: [{ message: "Expected a string", path: [{ key: "duration" }] }] };
+      },
+    },
+  };
+  const enqueued: EventInput[] = [];
+  const eventQueue: EventQueue = {
+    start: async () => undefined,
+    close: async () => undefined,
+    enqueue: async (event) => {
+      enqueued.push(event);
+    },
+    flush: async () => undefined,
+  };
+  const polar = createPolar({
+    accessToken: "token",
+    eventQueue,
+    config: { "~events": { request } },
+  });
+
+  it("sends the schema's output as the metadata", async () => {
+    await polar.actor({ external_customer_id: "alice" }).track({
+      name: "request",
+      metadata: { duration: "420" },
+    });
+    await polar.track({ name: "request", metadata: { duration: "7" }, customer_id: "c1" });
+    expect(enqueued.map((event) => event.metadata)).toEqual([
+      { duration_ms: 420 },
+      { duration_ms: 7 },
+    ]);
+  });
+
+  it("rejects metadata the schema refuses, without sending it", async () => {
+    enqueued.length = 0;
+    const tracking = polar.track({ name: "request", metadata: { duration: 420 }, customer_id: "c1" });
+    await expect(tracking).rejects.toBeInstanceOf(InvalidEventMetadataError);
+    await expect(tracking).rejects.toThrow('Invalid metadata for event "request": duration: Expected a string');
+    expect(enqueued).toEqual([]);
+  });
+
+  it("sends events the config has no schema for unchanged", async () => {
+    enqueued.length = 0;
+    await polar.track({ name: "signup", metadata: { plan: "pro" }, customer_id: "c1" });
+    expect(enqueued.map((event) => event.metadata)).toEqual([{ plan: "pro" }]);
   });
 });

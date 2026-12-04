@@ -1,4 +1,4 @@
-import { expectTypeOf, test } from 'vitest'
+import { expect, expectTypeOf, test } from 'vitest'
 import { z } from 'zod'
 import { defineConfig } from './config'
 import { usd } from './money'
@@ -74,6 +74,32 @@ test('a config carries its events and the metadata they take as catalog referenc
   expectTypeOf<
     References['events']['completion']['metadata']['_llm']
   >().toEqualTypeOf<LLMMetadata>()
+})
+
+test('event metadata is typed by what the schema takes, not what it outputs', () => {
+  const transforming = defineConfig({
+    events: ({ event }) => ({
+      request: event(
+        z
+          .object({ duration: z.string(), region: z.string().default('eu') })
+          .transform(({ duration, region }) => ({
+            duration_ms: Number(duration),
+            region,
+          })),
+      ),
+    }),
+  })
+  expectTypeOf<
+    ReferencesOf<typeof transforming>['events']['request']['metadata']
+  >().toEqualTypeOf<{ duration: string; region?: string | undefined }>()
+})
+
+test('a config exposes its event schemas at runtime', async () => {
+  const schema = config['~events']?.call
+  await expect(
+    Promise.resolve(schema?.['~standard'].validate({ tool: 'search' })),
+  ).resolves.toEqual({ value: { tool: 'search' } })
+  expect(defineConfig({})['~events']).toBeUndefined()
 })
 
 test('a config carries its benefits, meters and custom fields as catalog references', () => {

@@ -2,13 +2,14 @@ import { PolarError, type ClientBase } from "../base";
 import { isRedisConnectionError } from "../outpost/errors";
 import { validateActor, type Actor, type ActorInput } from "./actor";
 import {
+  InvalidEventMetadataError,
   MeteringTimeoutError,
   deliveryTimeout,
   waitForDelivery,
   type DeliveryOptions,
   type DropReason,
 } from "./errors";
-import { createIngest, type EventInput } from "./event";
+import { createIngest, type EventInput, type EventSchemas } from "./event";
 import type { CustomerMeter, MeterInput } from "./meter";
 import type { EventQueue, EventQueueHooks, EventQueueStartOptions } from "./queue/index";
 import { MemoryEventQueue } from "./queue/memory";
@@ -57,6 +58,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
   constructor(
     private readonly client: ClientBase,
     private readonly options: PolarEventOptions,
+    private readonly eventSchemas?: EventSchemas,
   ) {
     this.queue = options.eventQueue === undefined ? new MemoryEventQueue() : options.eventQueue;
   }
@@ -67,18 +69,19 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
    * @param event Event fields with exactly one customer_id or external_customer_id.
    * Member IDs must match the identifier kind. An event without a timestamp is dated now,
    * once, before the queue sees it. A missing external ID is also assigned here.
+   * With the config's event schemas, the metadata of a declared event is validated and replaced
+   * by the schema's output, so transforms and defaults apply.
    * @throws TypeError if customer or member identifiers are inconsistent.
+   * @throws InvalidEventMetadataError if the event's schema rejects its metadata.
    */
   async track(event: EventInput): Promise<void> {
     validateActor(event);
-    const queued = {
-      ...event,
-      timestamp: event.timestamp ?? new Date().toISOString(),
-      external_id: event.external_id || crypto.randomUUID(),
-    };
+    const timestamp = event.timestamp ?? new Date().toISOString();
+    const external_id = event.external_id || crypto.randomUUID();
     const queue = this.requireQueue();
     this.begin();
     try {
+      const queued = { ...(await this.parseMetadata(event)), timestamp, external_id };
       await this.startQueue(queue);
       await queue.enqueue(queued);
       try {
@@ -181,6 +184,14 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
       this.closing = this.drain(this.shutdownDeadline);
     }
     await this.closing;
+  }
+
+  private async parseMetadata(event: EventInput): Promise<EventInput> {
+    const schemas = this.eventSchemas;
+    if (!schemas || !Object.hasOwn(schemas, event.name)) return event;
+    const result = await schemas[event.name]!["~standard"].validate(event.metadata ?? {});
+    if (result.issues) throw new InvalidEventMetadataError(event.name, result.issues);
+    return { ...event, metadata: result.value as EventInput["metadata"] };
   }
 
   private async warmup(customer: MeterInput): Promise<void> {

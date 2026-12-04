@@ -1,4 +1,4 @@
-import type { EventInput } from "./event";
+import type { EventInput, EventMetadataIssue } from "./event";
 
 import { PolarError, PolarRateLimitError } from "../base";
 
@@ -13,6 +13,24 @@ export const retryAfterMs = (error: unknown): number | null =>
     ? Math.max(error.retryAfter, 1) * 1000
     : null;
 export class UnknownMeterError extends MeteringError {}
+
+export class InvalidEventMetadataError extends MeteringError {
+  constructor(
+    readonly eventName: string,
+    readonly issues: ReadonlyArray<EventMetadataIssue>,
+  ) {
+    super(
+      `Invalid metadata for event "${eventName}": ${issues
+        .map((issue) => {
+          const path = issue.path
+            ?.map((segment) => String(typeof segment === "object" ? segment.key : segment))
+            .join(".");
+          return path ? `${path}: ${issue.message}` : issue.message;
+        })
+        .join("; ")}`,
+    );
+  }
+}
 
 export class IngestRetryableError extends MeteringError {
   readonly retryAfterMs?: number;

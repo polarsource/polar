@@ -1,3 +1,5 @@
+import type { EventSchemas } from "./metering/event";
+
 /**
  * The resources a config declares, keyed by external ID (or slug, for custom fields).
  *
@@ -34,6 +36,8 @@ export type References = CatalogReferences | NoConfig;
 /** A config that carries catalog references, like the result of `defineConfig`. */
 export interface HasCatalogReferences {
   readonly "~catalogReferences"?: CatalogReferences;
+  /** The event schemas `track()` validates metadata with, and sends the output of. */
+  readonly "~events"?: EventSchemas;
 }
 
 /** The catalog references of a config passed to `createPolar`, or `NoConfig` without one. */

@@ -7,8 +7,6 @@ import { PanelLeft } from '@polar-sh/orbit/icons'
 import * as React from 'react'
 
 import { Button } from '@polar-sh/orbit/ui/button'
-import { Input } from '@polar-sh/orbit/ui/input'
-import { Separator } from '@/components/ui/separator'
 import {
   Tooltip,
   TooltipContent,
@@ -316,36 +314,6 @@ const SidebarTrigger = ({
 }
 SidebarTrigger.displayName = 'SidebarTrigger'
 
-const SidebarRail = ({
-  ref,
-  className,
-  ...props
-}: React.ComponentProps<'button'>) => {
-  const { toggleSidebar } = useSidebar()
-
-  return (
-    <button
-      ref={ref}
-      data-sidebar="rail"
-      aria-label="Toggle Sidebar"
-      tabIndex={-1}
-      onClick={toggleSidebar}
-      title="Toggle Sidebar"
-      className={cn(
-        'hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex',
-        'in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize',
-        '[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize',
-        'group-data-[collapsible=offcanvas]:hover:bg-sidebar group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full',
-        '[[data-side=left][data-collapsible=offcanvas]_&]:-right-2',
-        '[[data-side=right][data-collapsible=offcanvas]_&]:-left-2',
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-SidebarRail.displayName = 'SidebarRail'
-
 const SidebarInset = ({
   ref,
   className,
@@ -364,25 +332,6 @@ const SidebarInset = ({
   )
 }
 SidebarInset.displayName = 'SidebarInset'
-
-const SidebarInput = ({
-  ref,
-  className,
-  ...props
-}: React.ComponentProps<typeof Input>) => {
-  return (
-    <Input
-      ref={ref}
-      data-sidebar="input"
-      className={cn(
-        'bg-background focus-visible:ring-sidebar-ring h-8 w-full shadow-none focus-visible:ring-2',
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-SidebarInput.displayName = 'SidebarInput'
 
 const SidebarHeader = ({
   ref,
@@ -415,22 +364,6 @@ const SidebarFooter = ({
   )
 }
 SidebarFooter.displayName = 'SidebarFooter'
-
-const SidebarSeparator = ({
-  ref,
-  className,
-  ...props
-}: React.ComponentProps<typeof Separator>) => {
-  return (
-    <Separator
-      ref={ref}
-      data-sidebar="separator"
-      className={cn('bg-sidebar-border mx-2 w-auto', className)}
-      {...props}
-    />
-  )
-}
-SidebarSeparator.displayName = 'SidebarSeparator'
 
 const SidebarContent = ({
   ref,
@@ -491,47 +424,6 @@ const SidebarGroupLabel = ({
   )
 }
 SidebarGroupLabel.displayName = 'SidebarGroupLabel'
-
-const SidebarGroupAction = ({
-  ref,
-  className,
-  asChild = false,
-  ...props
-}: {
-  asChild?: boolean
-} & React.ComponentProps<'button'>) => {
-  const Comp = asChild ? Slot : 'button'
-
-  return (
-    <Comp
-      ref={ref}
-      data-sidebar="group-action"
-      className={cn(
-        'text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-md p-0 transition-transform outline-none focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0',
-        // Increases the hit area of the button on mobile.
-        'after:absolute after:-inset-2 after:md:hidden',
-        'group-data-[collapsible=icon]:hidden',
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-SidebarGroupAction.displayName = 'SidebarGroupAction'
-
-const SidebarGroupContent = ({
-  ref,
-  className,
-  ...props
-}: React.ComponentProps<'div'>) => (
-  <div
-    ref={ref}
-    data-sidebar="group-content"
-    className={cn('w-full text-sm', className)}
-    {...props}
-  />
-)
-SidebarGroupContent.displayName = 'SidebarGroupContent'
 
 const SidebarMenu = ({
   ref,
@@ -640,62 +532,6 @@ const SidebarMenuButton = ({
 }
 SidebarMenuButton.displayName = 'SidebarMenuButton'
 
-const SidebarMenuAction = ({
-  ref,
-  className,
-  asChild = false,
-  showOnHover = false,
-  ...props
-}: {
-  asChild?: boolean
-  showOnHover?: boolean
-} & React.ComponentProps<'button'>) => {
-  const Comp = asChild ? Slot : 'button'
-
-  return (
-    <Comp
-      ref={ref}
-      data-sidebar="menu-action"
-      className={cn(
-        'text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 transition-transform outline-none focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0',
-        // Increases the hit area of the button on mobile.
-        'after:absolute after:-inset-2 after:md:hidden',
-        'peer-data-[size=sm]/menu-button:top-1',
-        'peer-data-[size=default]/menu-button:top-1.5',
-        'peer-data-[size=lg]/menu-button:top-2.5',
-        'group-data-[collapsible=icon]:hidden',
-        showOnHover &&
-          'peer-data-[active=true]/menu-button:text-sidebar-accent-foreground group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-[state=open]:opacity-100 md:opacity-0',
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-SidebarMenuAction.displayName = 'SidebarMenuAction'
-
-const SidebarMenuBadge = ({
-  ref,
-  className,
-  ...props
-}: React.ComponentProps<'div'>) => (
-  <div
-    ref={ref}
-    data-sidebar="menu-badge"
-    className={cn(
-      'text-sidebar-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums select-none',
-      'peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[active=true]/menu-button:text-sidebar-accent-foreground',
-      'peer-data-[size=sm]/menu-button:top-1',
-      'peer-data-[size=default]/menu-button:top-1.5',
-      'peer-data-[size=lg]/menu-button:top-2.5',
-      'group-data-[collapsible=icon]:hidden',
-      className,
-    )}
-    {...props}
-  />
-)
-SidebarMenuBadge.displayName = 'SidebarMenuBadge'
-
 const SidebarMenuSub = ({
   ref,
   className,
@@ -719,62 +555,20 @@ const SidebarMenuSubItem = ({ ref, ...props }: React.ComponentProps<'li'>) => (
 )
 SidebarMenuSubItem.displayName = 'SidebarMenuSubItem'
 
-const SidebarMenuSubButton = ({
-  ref,
-  asChild = false,
-  size = 'md',
-  isActive,
-  className,
-  ...props
-}: {
-  asChild?: boolean
-  size?: 'sm' | 'md'
-  isActive?: boolean
-} & React.ComponentProps<'a'>) => {
-  const Comp = asChild ? Slot : 'a'
-
-  return (
-    <Comp
-      ref={ref}
-      data-sidebar="menu-sub-button"
-      data-size={size}
-      data-active={isActive}
-      className={cn(
-        'text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0',
-        'data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground',
-        size === 'sm' && 'text-xs',
-        size === 'md' && 'text-sm',
-        'group-data-[collapsible=icon]:hidden',
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-SidebarMenuSubButton.displayName = 'SidebarMenuSubButton'
-
 export {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupAction,
-  SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
-  SidebarInput,
   SidebarInset,
   SidebarMenu,
-  SidebarMenuAction,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
-  SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarProvider,
-  SidebarRail,
-  SidebarSeparator,
   SidebarTrigger,
   useSidebar,
 }

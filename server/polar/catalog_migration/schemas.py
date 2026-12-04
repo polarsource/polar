@@ -6,6 +6,7 @@ from pydantic import UUID4, Field
 
 from polar.kit.schemas import (
     IDSchema,
+    MultipleQueryFilter,
     Schema,
     TimestampedSchema,
 )
@@ -19,6 +20,12 @@ class CatalogOutdatedParams(QuerySchema):
         description=(
             "The organization to check. Required unless you use an organization token."
         ),
+    )
+
+
+class CatalogMigrationListParams(QuerySchema):
+    organization_id: MultipleQueryFilter[OrganizationID] | None = Field(
+        None, title="OrganizationID Filter", description="Filter by organization ID."
     )
 
 

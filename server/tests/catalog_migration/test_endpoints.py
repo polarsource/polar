@@ -17,6 +17,7 @@ from polar.models import (
     Organization,
     SubscriptionUpdate,
     User,
+    UserOrganization,
 )
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
@@ -466,3 +467,174 @@ class TestOutdated:
         )
 
         assert response.status_code == 422
+
+
+READERS = (
+    AuthSubjectFixture(subject="user", scopes={Scope.catalogs_read}),
+    AuthSubjectFixture(subject="organization", scopes={Scope.catalogs_read}),
+)
+
+
+async def _create_migration(
+    save_fixture: SaveFixture, organization: Organization
+) -> CatalogMigration:
+    catalog = Catalog(
+        organization=organization,
+        version_hash="c" * 64,
+        status=CatalogStatus.live,
+        published_at=utc_now(),
+    )
+    await save_fixture(catalog)
+    migration = CatalogMigration(
+        organization=organization, catalog=catalog, completed_at=utc_now()
+    )
+    await save_fixture(migration)
+    return migration
+
+
+@pytest.fixture
+async def migrations(
+    save_fixture: SaveFixture, organization: Organization, live_catalog: Catalog
+) -> list[CatalogMigration]:
+    completed = CatalogMigration(
+        organization=organization, catalog=live_catalog, completed_at=utc_now()
+    )
+    await save_fixture(completed)
+    running = CatalogMigration(organization=organization, catalog=live_catalog)
+    await save_fixture(running)
+    return [running, completed]
+
+
+@pytest.fixture
+async def other_migration(
+    save_fixture: SaveFixture, organization_second: Organization
+) -> CatalogMigration:
+    organization_second.feature_settings = {
+        **organization_second.feature_settings,
+        "config_as_code_enabled": True,
+    }
+    await save_fixture(organization_second)
+    return await _create_migration(save_fixture, organization_second)
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled", "user_organization")
+class TestList:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/catalogs/migrations/")
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth(*READERS)
+    @pytest.mark.usefixtures("other_migration")
+    async def test_valid(
+        self, client: AsyncClient, migrations: list[CatalogMigration]
+    ) -> None:
+        response = await client.get("/v1/catalogs/migrations/")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["pagination"]["total_count"] == 2
+        assert [item["id"] for item in json["items"]] == [
+            str(migration.id) for migration in migrations
+        ]
+        assert [item["status"] for item in json["items"]] == ["running", "completed"]
+
+    @pytest.mark.auth
+    async def test_organization_filter(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+        migrations: list[CatalogMigration],
+    ) -> None:
+        await save_fixture(
+            UserOrganization(user=user, organization=organization_second)
+        )
+        await _create_migration(save_fixture, organization_second)
+        organization_second.feature_settings = {
+            **organization_second.feature_settings,
+            "config_as_code_enabled": True,
+        }
+        await save_fixture(organization_second)
+
+        response = await client.get("/v1/catalogs/migrations/")
+        assert response.json()["pagination"]["total_count"] == 3
+
+        response = await client.get(
+            "/v1/catalogs/migrations/",
+            params={"organization_id": str(organization.id)},
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["pagination"]["total_count"] == 2
+        assert {item["organization_id"] for item in json["items"]} == {
+            str(organization.id)
+        }
+
+    @pytest.mark.auth
+    async def test_config_as_code_disabled(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        migrations: list[CatalogMigration],
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "config_as_code_enabled": False,
+        }
+        await save_fixture(organization)
+
+        response = await client.get("/v1/catalogs/migrations/")
+
+        assert response.status_code == 200
+        assert response.json()["pagination"]["total_count"] == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled", "user_organization")
+class TestGet:
+    async def test_anonymous(
+        self, client: AsyncClient, migrations: list[CatalogMigration]
+    ) -> None:
+        response = await client.get(f"/v1/catalogs/migrations/{migrations[0].id}")
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth
+    async def test_not_existing(self, client: AsyncClient) -> None:
+        response = await client.get(f"/v1/catalogs/migrations/{uuid.uuid4()}")
+
+        assert response.status_code == 404
+
+    @pytest.mark.auth(*READERS)
+    async def test_not_accessible(
+        self, client: AsyncClient, other_migration: CatalogMigration
+    ) -> None:
+        response = await client.get(f"/v1/catalogs/migrations/{other_migration.id}")
+
+        assert response.status_code == 404
+
+    @pytest.mark.auth(*READERS)
+    async def test_valid(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        live_catalog: Catalog,
+        migrations: list[CatalogMigration],
+    ) -> None:
+        migration = migrations[1]
+
+        response = await client.get(f"/v1/catalogs/migrations/{migration.id}")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["id"] == str(migration.id)
+        assert json["organization_id"] == str(organization.id)
+        assert json["catalog_id"] == str(live_catalog.id)
+        assert json["status"] == "completed"
+        assert json["customer_ids"] is None

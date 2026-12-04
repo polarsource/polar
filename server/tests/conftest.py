@@ -1,8 +1,11 @@
+import gc
 import os
 from pathlib import Path
 
 os.environ["POLAR_ENV"] = "testing"
 
+# Avoid re-scanning long-lived import/fixture objects on every GC pass; speeds up tests.
+gc.disable()
 
 import pytest
 
@@ -23,6 +26,13 @@ def pytest_ignore_collect(collection_path: Path) -> bool | None:
     return None
 
 
+def pytest_collection_finish(session: pytest.Session) -> None:
+    gc.enable()
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(100_000, 50, 100)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     is_controller = (
         config.getoption("dist", "no") != "no"
@@ -30,7 +40,9 @@ def pytest_configure(config: pytest.Config) -> None:
         and not hasattr(config, "workerinput")
         and not config.option.collectonly
     )
-    if not is_controller:
+    if is_controller:
+        gc.enable()
+    else:
         from tests import fixtures
 
         globals().update(

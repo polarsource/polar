@@ -101,7 +101,7 @@ def actor[**P, R](
         @functools.wraps(fn)
         async def _wrapped_fn(*args: P.args, **kwargs: P.kwargs) -> R:
             async with (
-                JobQueueManager.open(dramatiq.get_broker(), RedisMiddleware.get()),
+                JobQueueManager.open(actor_broker, RedisMiddleware.get()),
                 SQLAlchemyMiddleware.open() if uses_database else nullcontext(),
             ):
                 return await fn(*args, **kwargs)

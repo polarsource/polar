@@ -204,6 +204,14 @@ class TestBeforeSend:
         }
         assert breadcrumbs[1] == {"message": "no data"}
 
+    def test_removes_baggage_header(self) -> None:
+        event = {"request": {"headers": {"Baggage": "x", "sentry-trace": "y"}}}
+
+        result = before_send(cast(Any, event), {})
+
+        assert result is not None
+        assert result["request"]["headers"] == {"sentry-trace": "y"}
+
     def test_leaves_non_mapping_request_data(self) -> None:
         event = {"request": {"data": "raw-body"}}
 

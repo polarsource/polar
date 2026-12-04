@@ -78,6 +78,7 @@ from polar.merchant_migration.schemas import (
     MerchantMigrationImportReport,
     MerchantMigrationLemonSqueezyCreate,
     MerchantMigrationStripeCreate,
+    MerchantMigrationUpdate,
     PrecheckEntity,
     PrecheckReasonLevel,
     PrecheckRecordStatus,
@@ -88,6 +89,7 @@ from polar.merchant_migration.service import (
     CatalogImportBlocked,
     CatalogImportNotReady,
     CutoverNotStarted,
+    ImportScopeLocked,
     InvalidSourceCredentials,
     MigrationNotFinishable,
     MigrationOperationInProgress,
@@ -118,6 +120,7 @@ from polar.models import (
 )
 from polar.models.discount import DiscountDuration
 from polar.models.merchant_migration import (
+    MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
@@ -1786,8 +1789,125 @@ async def _import_catalog(
     raise AssertionError("catalog import did not finish")
 
 
+def _catalog_with_past_buyer() -> list[CanonicalRecord]:
+    """The subscription catalog plus a customer who never subscribed."""
+    return [
+        *_catalog_with_subscription(),
+        CanonicalCustomer(
+            source_id="cus_2",
+            email="bob@example.com",
+            name="Bob",
+            country="US",
+        ),
+    ]
+
+
+async def _import_everything(
+    session: AsyncSession, auth_subject: AuthSubject[User], migration_id: UUID
+) -> None:
+    await service.update(
+        session,
+        auth_subject,
+        migration_id,
+        MerchantMigrationUpdate(import_scope=MerchantMigrationImportScope.everything),
+    )
+
+
+@pytest.mark.anyio
+class TestUpdate:
+    @pytest.mark.auth
+    async def test_sets_the_import_scope(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _staged_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+
+        await _import_everything(session, auth_subject, migration.id)
+
+        assert migration.import_scope == MerchantMigrationImportScope.everything
+
+    @pytest.mark.auth
+    async def test_locked_once_the_catalog_import_is_behind(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await build_connected_migration(save_fixture, organization)
+        migration.step = MerchantMigrationStep.copy_cards
+        await save_fixture(migration)
+
+        with pytest.raises(ImportScopeLocked):
+            await _import_everything(session, auth_subject, migration.id)
+
+
 @pytest.mark.anyio
 class TestImportCatalog:
+    @pytest.mark.auth
+    async def test_imports_everything(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _staged_migration(
+            mocker,
+            session,
+            save_fixture,
+            auth_subject,
+            organization,
+            records=_catalog_with_past_buyer(),
+        )
+        await _import_everything(session, auth_subject, migration.id)
+
+        report = await _import_catalog(session, auth_subject, migration.id)
+
+        results = {result.entity: result for result in report.results}
+        assert results[PrecheckEntity.products].imported == 2
+        assert results[PrecheckEntity.customers].imported == 2
+        products = {
+            product.name: product for product in await _products(session, organization)
+        }
+        assert products["Legacy"].recurring_interval is None
+        assert products["Pro"].recurring_interval == "month"
+
+    @pytest.mark.auth
+    async def test_imports_only_subscription_dependencies_by_default(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _staged_migration(
+            mocker,
+            session,
+            save_fixture,
+            auth_subject,
+            organization,
+            records=_catalog_with_past_buyer(),
+        )
+
+        report = await _import_catalog(session, auth_subject, migration.id)
+
+        results = {result.entity: result for result in report.results}
+        assert results[PrecheckEntity.products].imported == 1
+        assert results[PrecheckEntity.customers].imported == 1
+
     @pytest.mark.auth
     @pytest.mark.parametrize(
         ("payment_method", "expected_country"),
@@ -3885,6 +4005,41 @@ class TestImportCatalog:
 
 @pytest.mark.anyio
 class TestSummarizeRecords:
+    @pytest.mark.auth
+    @pytest.mark.parametrize("everything", [False, True])
+    async def test_counts_each_import_scope(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        everything: bool,
+    ) -> None:
+        migration = await _staged_migration(
+            mocker,
+            session,
+            save_fixture,
+            auth_subject,
+            organization,
+            records=_catalog_with_past_buyer(),
+        )
+        if everything:
+            await _import_everything(session, auth_subject, migration.id)
+
+        summary = await service.summarize_records(session, auth_subject, migration.id)
+
+        scopes = {
+            count.entity: (count.subscriptions, count.everything)
+            for count in summary.import_scopes
+        }
+        assert scopes == {
+            PrecheckEntity.products: (1, 2),
+            PrecheckEntity.customers: (1, 2),
+            PrecheckEntity.discounts: (0, 0),
+        }
+
     @pytest.mark.auth
     async def test_summary_counts_match_the_listing_after_import(
         self,

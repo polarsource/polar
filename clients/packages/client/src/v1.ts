@@ -6084,7 +6084,11 @@ export interface paths {
     delete?: never
     options?: never
     head?: never
-    patch?: never
+    /**
+     * Update Merchant Migration
+     * @description **Scopes**: `organizations:write`
+     */
+    patch: operations['merchant-migrations:update']
     trace?: never
   }
   '/v1/merchant-migrations/{id}/precheck': {
@@ -27453,6 +27457,17 @@ export interface components {
      * @enum {string}
      */
     IdentityVerificationStatus: 'unverified' | 'pending' | 'verified' | 'failed'
+    /** ImportScopeLocked */
+    ImportScopeLocked: {
+      /**
+       * Error
+       * @example ImportScopeLocked
+       * @constant
+       */
+      error: 'ImportScopeLocked'
+      /** Detail */
+      detail: string
+    }
     /** InactiveSubscription */
     InactiveSubscription: {
       /**
@@ -29307,6 +29322,8 @@ export interface components {
       } | null
       /** @description Background work for the current step, if any. None until a run starts. */
       operation: components['schemas']['MerchantMigrationOperation'] | null
+      /** @description What the import brings over: `subscriptions` (the products, customers and discounts the moving subscriptions need) or `everything` (also one-time products, customers who never subscribed and every discount). */
+      import_scope: components['schemas']['MerchantMigrationImportScope']
     }
     /** MerchantMigrationBenefit */
     MerchantMigrationBenefit: {
@@ -29536,6 +29553,30 @@ export interface components {
        * @description Prepare every importable subscription except these — the opt-out selection for large catalogs. Ignored when `record_ids` is set.
        */
       exclude_record_ids?: string[] | null
+    }
+    /**
+     * MerchantMigrationImportScope
+     * @enum {string}
+     */
+    MerchantMigrationImportScope: 'subscriptions' | 'everything'
+    /** MerchantMigrationImportScopeCount */
+    MerchantMigrationImportScopeCount: {
+      /**
+       * Entity
+       * @description The source entity type.
+       * @enum {string}
+       */
+      entity: 'products' | 'customers' | 'discounts'
+      /**
+       * Subscriptions
+       * @description How many import when only what subscriptions need comes over.
+       */
+      subscriptions: number
+      /**
+       * Everything
+       * @description How many import with the whole catalog.
+       */
+      everything: number
     }
     /** MerchantMigrationLemonSqueezyCreate */
     MerchantMigrationLemonSqueezyCreate: {
@@ -29829,6 +29870,11 @@ export interface components {
        * @description How the subscriptions that will move split by payment method assessment. Assessments with no subscriptions are left out.
        */
       payment_methods: components['schemas']['MerchantMigrationPaymentMethodCount'][]
+      /**
+       * Import Scopes
+       * @description Per catalog entity (products, customers, discounts), how many import under each import scope, so the merchant can compare before choosing.
+       */
+      import_scopes: components['schemas']['MerchantMigrationImportScopeCount'][]
     }
     /**
      * MerchantMigrationRecordSummaryEntity
@@ -29925,6 +29971,11 @@ export interface components {
        * @description How many subscriptions were updated.
        */
       updated: number
+    }
+    /** MerchantMigrationUpdate */
+    MerchantMigrationUpdate: {
+      /** @description What the import brings over. It can change until the catalog import is done. */
+      import_scope?: components['schemas']['MerchantMigrationImportScope']
     }
     MetadataOutputType: {
       [key: string]: string | number | boolean
@@ -66465,6 +66516,70 @@ export interface operations {
       }
     }
   }
+  'merchant-migrations:update': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MerchantMigrationUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MerchantMigration']
+        }
+      }
+      /** @description Not allowed to manage this organization. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Merchant migration not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MerchantMigrationNotFound']
+        }
+      }
+      /** @description A job is running, or the catalog import is behind the migration. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['MigrationOperationInProgress']
+            | components['schemas']['ImportScopeLocked']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'merchant-migrations:precheck': {
     parameters: {
       query?: never
@@ -77920,6 +78035,12 @@ export const merchantMigrationCardStatusValues: ReadonlyArray<
 export const merchantMigrationCutoverStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MerchantMigrationCutoverStatus']
 > = ['moved', 'skipped', 'failed']
+export const merchantMigrationImportScopeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['MerchantMigrationImportScope']
+> = ['subscriptions', 'everything']
+export const merchantMigrationImportScopeCountEntityValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['MerchantMigrationImportScopeCount']['entity']
+> = ['products', 'customers', 'discounts']
 export const merchantMigrationLemonSqueezyCreateSource_platformValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MerchantMigrationLemonSqueezyCreate']['source_platform']
 > = ['lemon_squeezy']

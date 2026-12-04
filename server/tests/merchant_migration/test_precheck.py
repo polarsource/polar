@@ -612,6 +612,59 @@ class TestClassifyRecords:
         assert by_id["prod_2"].status == PrecheckRecordStatus.skipped
         assert by_id["prod_2"].reason_code == "one_time_product"
 
+    def test_one_time_product_importable_with_everything(self) -> None:
+        records: list[CanonicalRecord] = [
+            build_product(
+                product_source_id="prod_2", name="Lifetime", recurring_interval=None
+            ),
+        ]
+
+        items = classify_records(
+            records, PrecheckEntity.products, "usd", include_one_time=True
+        )
+
+        assert items[0].status == PrecheckRecordStatus.importable
+
+    def test_inactive_one_time_price_skipped(self) -> None:
+        records: list[CanonicalRecord] = [
+            build_product(
+                product_source_id="prod_2",
+                name="Lifetime",
+                recurring_interval=None,
+                prices=[
+                    build_price(source_id="price_live"),
+                    build_price(source_id="price_checkout", active=False),
+                ],
+            ),
+        ]
+
+        items = classify_records(
+            records, PrecheckEntity.prices, "usd", include_one_time=True
+        )
+
+        by_id = {item.source_id: item for item in items}
+        assert by_id["price_live"].status == PrecheckRecordStatus.importable
+        assert by_id["price_checkout"].status == PrecheckRecordStatus.skipped
+        assert by_id["price_checkout"].reason_code == "inactive_one_time_price"
+
+    def test_discount_for_one_time_product_importable_with_everything(
+        self,
+    ) -> None:
+        records: list[CanonicalRecord] = [
+            build_product(
+                product_source_id="prod_2", name="Lifetime", recurring_interval=None
+            ),
+            canonical_discount(product_source_ids=["prod_2"]),
+        ]
+
+        subscriptions_only = classify_records(records, PrecheckEntity.discounts, "usd")
+        everything = classify_records(
+            records, PrecheckEntity.discounts, "usd", include_one_time=True
+        )
+
+        assert subscriptions_only[0].reason_code == "discount_products_not_importable"
+        assert everything[0].status == PrecheckRecordStatus.importable
+
     def test_product_without_importable_price_skipped(self) -> None:
         # The classifier must agree with the importer: a product whose only price
         # can't be imported is skipped, not promised as importable.
@@ -1883,6 +1936,44 @@ class TestPlanProductImports:
         assert plan.importable is False
         assert plan.skip is not None
         assert plan.skip.code == "one_time_product"
+
+    def test_one_time_product_imports_with_everything(self) -> None:
+        product = build_product(
+            source_id="prod_1:one_time",
+            recurring_interval=None,
+            prices=[
+                build_price(source_id="price_live"),
+                build_price(source_id="price_checkout", active=False),
+            ],
+        )
+
+        plan = plan_product_imports([product], "usd", include_one_time=True)[
+            product.source_id
+        ]
+
+        assert plan.importable is True
+        assert plan.importable_prices == {("price_live", "usd")}
+
+    @pytest.mark.parametrize(
+        ("archived", "active"),
+        [(True, True), (False, False)],
+    )
+    def test_one_time_product_not_for_sale_is_skipped(
+        self, archived: bool, active: bool
+    ) -> None:
+        product = build_product(
+            source_id="prod_1:one_time",
+            recurring_interval=None,
+            prices=[build_price(active=active)],
+            archived=archived,
+        )
+
+        plan = plan_product_imports([product], "usd", include_one_time=True)[
+            product.source_id
+        ]
+
+        assert plan.skip is not None
+        assert plan.skip.code == "one_time_product_not_for_sale"
 
     def test_drops_unsupported_prices_but_keeps_the_rest(self) -> None:
         product = build_product(

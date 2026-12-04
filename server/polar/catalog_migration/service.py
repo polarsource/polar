@@ -8,11 +8,13 @@ from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import get_accessible_org_ids
 from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import catalog as catalog_service
 from polar.customer.repository import CustomerRepository
 from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionProrationBehavior
 from polar.exceptions import NotPermitted, PolarError
+from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import CatalogMigration, Organization, Subscription
@@ -53,6 +55,38 @@ class CatalogMigrationRunning(CatalogMigrationError):
 
 
 class CatalogMigrationService:
+    async def list(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User | Organization | Agent],
+        *,
+        organization_id: Sequence[uuid.UUID] | None = None,
+        pagination: PaginationParams,
+    ) -> tuple[Sequence[CatalogMigration], int]:
+        org_ids = await catalog_service.get_readable_org_ids(session, auth_subject)
+        if organization_id is not None:
+            org_ids = {oid for oid in org_ids if oid in set(organization_id)}
+        repository = CatalogMigrationRepository.from_session(session)
+        return await repository.paginate(
+            repository.get_statement_by_org_ids(org_ids),
+            limit=pagination.limit,
+            page=pagination.page,
+        )
+
+    async def get(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User | Organization | Agent],
+        id: uuid.UUID,
+    ) -> CatalogMigration | None:
+        org_ids = await catalog_service.get_readable_org_ids(session, auth_subject)
+        repository = CatalogMigrationRepository.from_session(session)
+        return await repository.get_one_or_none(
+            repository.get_statement_by_org_ids(org_ids).where(
+                CatalogMigration.id == id
+            )
+        )
+
     async def create(
         self,
         session: AsyncSession,

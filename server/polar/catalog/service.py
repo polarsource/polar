@@ -333,7 +333,7 @@ class CatalogService:
         published_before: datetime | None = None,
         pagination: PaginationParams,
     ) -> tuple[Sequence[Catalog], int]:
-        org_ids = await self._get_readable_org_ids(session, auth_subject)
+        org_ids = await self.get_readable_org_ids(session, auth_subject)
         if organization_id is not None:
             org_ids = {oid for oid in org_ids if oid in set(organization_id)}
 
@@ -357,7 +357,7 @@ class CatalogService:
         auth_subject: AuthSubject[User | Organization | Agent],
         id: uuid.UUID,
     ) -> Catalog | None:
-        org_ids = await self._get_readable_org_ids(session, auth_subject)
+        org_ids = await self.get_readable_org_ids(session, auth_subject)
         repository = CatalogRepository.from_session(session)
         statement = (
             repository.get_statement_by_org_ids(org_ids)
@@ -412,7 +412,7 @@ class CatalogService:
         auth_subject: AuthSubject[User | Organization | Agent],
         organization_id: uuid.UUID,
     ) -> builtins.list[RemovedCatalogItem]:
-        if organization_id not in await self._get_readable_org_ids(
+        if organization_id not in await self.get_readable_org_ids(
             session, auth_subject
         ):
             return []
@@ -531,7 +531,7 @@ class CatalogService:
             catalog, update_dict={"name": catalog_update.name}, flush=True
         )
 
-    async def _get_readable_org_ids(
+    async def get_readable_org_ids(
         self,
         session: AsyncReadSession,
         auth_subject: AuthSubject[User | Organization | Agent],

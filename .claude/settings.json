@@ -30,14 +30,14 @@
         ]
       }
     ],
-    "PreToolUse": [
+    "PostToolUse": [
       {
-        "matcher": "Edit|Write",
+        "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/check-patterns.sh",
-            "timeout": 30
+            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/check-patterns.sh",
+            "timeout": 60
           }
         ]
       }

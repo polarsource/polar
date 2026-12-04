@@ -95,15 +95,18 @@ export const CatalogMigrationStatus = ({
           surface="primary"
           loading
           title="Moving to the current version"
-          description={`${
-            scheduled > 0 && moved > 0
-              ? `So far ${subscriptions(scheduled)} scheduled and credits moved for ${customers(moved)}.`
-              : scheduled > 0
-                ? `So far ${subscriptions(scheduled)} scheduled.`
-                : moved > 0
-                  ? `So far credits moved for ${customers(moved)}.`
-                  : 'Starting…'
-          } You can leave this page.`}
+          description={
+            // Fixed-width digits, so the line holds still as the counts poll.
+            <span className="tabular-nums">{`${
+              scheduled > 0 && moved > 0
+                ? `So far ${subscriptions(scheduled)} scheduled and credits moved for ${customers(moved)}.`
+                : scheduled > 0
+                  ? `So far ${subscriptions(scheduled)} scheduled.`
+                  : moved > 0
+                    ? `So far credits moved for ${customers(moved)}.`
+                    : 'Starting…'
+            } You can leave this page.`}</span>
+          }
         />
       )
     }

@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -466,3 +467,217 @@ class TestOutdated:
         )
 
         assert response.status_code == 422
+
+
+READERS = (
+    AuthSubjectFixture(subject="user"),
+    AuthSubjectFixture(subject="organization"),
+    AuthSubjectFixture(subject="agent"),
+)
+
+
+@pytest.fixture
+async def migrations(
+    save_fixture: SaveFixture, organization: Organization, live_catalog: Catalog
+) -> tuple[CatalogMigration, CatalogMigration]:
+    older = CatalogMigration(
+        organization=organization,
+        catalog=live_catalog,
+        created_at=utc_now() - timedelta(days=1),
+        subscriptions_count=3,
+        customers_count=1,
+        completed_at=utc_now(),
+    )
+    newer = CatalogMigration(organization=organization, catalog=live_catalog)
+    await save_fixture(older)
+    await save_fixture(newer)
+    return older, newer
+
+
+@pytest.fixture
+async def other_migration(
+    save_fixture: SaveFixture, organization_second: Organization
+) -> CatalogMigration:
+    organization_second.feature_settings = {
+        **organization_second.feature_settings,
+        "config_as_code_enabled": True,
+    }
+    await save_fixture(organization_second)
+    catalog = Catalog(
+        organization=organization_second,
+        version_hash="c" * 64,
+        status=CatalogStatus.live,
+        published_at=utc_now(),
+    )
+    await save_fixture(catalog)
+    migration = CatalogMigration(organization=organization_second, catalog=catalog)
+    await save_fixture(migration)
+    return migration
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled", "migrations", "other_migration")
+class TestList:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/catalogs/migrations/")
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth
+    async def test_not_member(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/catalogs/migrations/")
+
+        assert response.status_code == 200
+        assert response.json()["pagination"]["total_count"] == 0
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_config_as_code_disabled(
+        self, client: AsyncClient, save_fixture: SaveFixture, organization: Organization
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "config_as_code_enabled": False,
+        }
+        await save_fixture(organization)
+
+        response = await client.get("/v1/catalogs/migrations/")
+
+        assert response.status_code == 200
+        assert response.json()["pagination"]["total_count"] == 0
+
+    @pytest.mark.auth(*READERS)
+    @pytest.mark.usefixtures("user_organization")
+    async def test_valid(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        live_catalog: Catalog,
+        migrations: tuple[CatalogMigration, CatalogMigration],
+    ) -> None:
+        older, newer = migrations
+
+        response = await client.get("/v1/catalogs/migrations/")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["pagination"]["total_count"] == 2
+        assert [item["id"] for item in json["items"]] == [str(newer.id), str(older.id)]
+        first, second = json["items"]
+        assert first["status"] == "running"
+        assert first["completed_at"] is None
+        assert second["status"] == "completed"
+        assert second["organization_id"] == str(organization.id)
+        assert second["catalog_id"] == str(live_catalog.id)
+        assert second["subscriptions_count"] == 3
+        assert second["customers_count"] == 1
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_organization_filter(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        response = await client.get(
+            "/v1/catalogs/migrations/",
+            params={"organization_id": str(organization_second.id)},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["pagination"]["total_count"] == 0
+
+        response = await client.get(
+            "/v1/catalogs/migrations/",
+            params={"organization_id": [str(organization.id), str(uuid.uuid4())]},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["pagination"]["total_count"] == 2
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_pagination(
+        self,
+        client: AsyncClient,
+        migrations: tuple[CatalogMigration, CatalogMigration],
+    ) -> None:
+        older, _ = migrations
+
+        response = await client.get(
+            "/v1/catalogs/migrations/", params={"limit": 1, "page": 2}
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["pagination"] == {"total_count": 2, "max_page": 2}
+        assert [item["id"] for item in json["items"]] == [str(older.id)]
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled")
+class TestGet:
+    async def test_anonymous(
+        self, client: AsyncClient, migrations: tuple[CatalogMigration, CatalogMigration]
+    ) -> None:
+        response = await client.get(f"/v1/catalogs/migrations/{migrations[0].id}")
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth
+    async def test_not_member(
+        self, client: AsyncClient, migrations: tuple[CatalogMigration, CatalogMigration]
+    ) -> None:
+        response = await client.get(f"/v1/catalogs/migrations/{migrations[0].id}")
+
+        assert response.status_code == 404
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_not_existing(self, client: AsyncClient) -> None:
+        response = await client.get(f"/v1/catalogs/migrations/{uuid.uuid4()}")
+
+        assert response.status_code == 404
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_other_organization(
+        self, client: AsyncClient, other_migration: CatalogMigration
+    ) -> None:
+        response = await client.get(f"/v1/catalogs/migrations/{other_migration.id}")
+
+        assert response.status_code == 404
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_deleted(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        migrations: tuple[CatalogMigration, CatalogMigration],
+    ) -> None:
+        migration = migrations[0]
+        migration.deleted_at = utc_now()
+        await save_fixture(migration)
+
+        response = await client.get(f"/v1/catalogs/migrations/{migration.id}")
+
+        assert response.status_code == 404
+
+    @pytest.mark.auth(*READERS)
+    @pytest.mark.usefixtures("user_organization")
+    async def test_valid(
+        self,
+        client: AsyncClient,
+        migrations: tuple[CatalogMigration, CatalogMigration],
+    ) -> None:
+        older, _ = migrations
+
+        response = await client.get(f"/v1/catalogs/migrations/{older.id}")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["id"] == str(older.id)
+        assert json["status"] == "completed"
+        assert json["subscriptions_count"] == 3

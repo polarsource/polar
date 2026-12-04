@@ -2,6 +2,8 @@ import socket
 import ssl
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -518,6 +520,36 @@ class TestRetryTransientErrors:
             await retry_transient_errors(send, (1,))
 
         sleep.assert_awaited_once_with(7.0)
+
+    async def test_waits_until_an_http_date_retry_after(self) -> None:
+        retry_at = datetime.now(UTC) + timedelta(seconds=30)
+        send = AsyncMock(
+            side_effect=[
+                httpx2.Response(
+                    503, headers={"Retry-After": format_datetime(retry_at, usegmt=True)}
+                ),
+                httpx2.Response(200),
+            ]
+        )
+
+        with patch("polar.kit.http.asyncio.sleep", new=AsyncMock()) as sleep:
+            await retry_transient_errors(send, (1,))
+
+        sleep.assert_awaited_once()
+        assert 25 < sleep.await_args_list[0].args[0] <= 30
+
+    async def test_falls_back_to_the_delay_on_a_malformed_retry_after(self) -> None:
+        send = AsyncMock(
+            side_effect=[
+                httpx2.Response(503, headers={"Retry-After": "soon"}),
+                httpx2.Response(200),
+            ]
+        )
+
+        with patch("polar.kit.http.asyncio.sleep", new=AsyncMock()) as sleep:
+            await retry_transient_errors(send, (3,))
+
+        sleep.assert_awaited_once_with(3)
 
     async def test_returns_the_last_response_when_retries_run_out(self) -> None:
         send = AsyncMock(return_value=httpx2.Response(500))

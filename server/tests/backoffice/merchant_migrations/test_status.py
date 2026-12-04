@@ -315,6 +315,26 @@ class TestProgress:
         assert result.pending == 2
         assert result.failed == 1
 
+    def test_leaves_benefits_out(self) -> None:
+        migration_id = MerchantMigration.generate_id()
+        counts = {
+            (
+                migration_id,
+                MerchantMigrationRecordType.product,
+                MerchantMigrationRecordStatus.imported,
+            ): 1,
+            (
+                migration_id,
+                MerchantMigrationRecordType.benefit,
+                MerchantMigrationRecordStatus.pending,
+            ): 3,
+        }
+
+        result = progress(counts, migration_id)
+
+        assert result.total == 1
+        assert result.pending == 0
+
 
 class TestStepInputs:
     def test_returns_the_engine_inputs_with_their_requiredness(self) -> None:

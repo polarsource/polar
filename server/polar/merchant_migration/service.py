@@ -1150,7 +1150,7 @@ class MerchantMigrationService:
             items=[
                 MerchantMigrationBenefit(
                     id=proposal.source.source_id,
-                    type=proposal.source.type,
+                    type=proposal.source.kind,
                     description=proposal.source.description,
                     activation_limit=settings.activation_limit if settings else None,
                     expires_ttl=settings.expires_ttl if settings else None,

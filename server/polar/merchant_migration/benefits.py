@@ -303,7 +303,7 @@ class MigrationBenefits:
         create: (
             BenefitLicenseKeysCreate | BenefitDownloadablesCreate | BenefitCustomCreate
         )
-        if source.type == BenefitType.custom:
+        if source.kind == BenefitType.custom:
             create = BenefitCustomCreate(
                 type=BenefitType.custom,
                 description=source.description,
@@ -314,7 +314,7 @@ class MigrationBenefits:
                     )
                 ),
             )
-        elif source.type == BenefitType.license_keys:
+        elif source.kind == BenefitType.license_keys:
             assert source.license_keys is not None
             settings = source.license_keys
             create = BenefitLicenseKeysCreate(

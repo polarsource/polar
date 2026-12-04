@@ -191,6 +191,9 @@ class LicenseKeyService:
         for key, value in update_dict.items():
             setattr(license_key, key, value)
 
+        if "limit_activations" in update_dict:
+            license_key.limit_activations_overridden = True
+
         session.add(license_key)
         await session.flush()
 
@@ -591,11 +594,9 @@ class LicenseKeyService:
                 expires["ttl"], expires["timeframe"], start=key.created_at
             )
 
-        update_attrs = [
-            "expires_at",
-            "limit_activations",
-            "limit_usage",
-        ]
+        update_attrs = ["expires_at", "limit_usage"]
+        if not key.limit_activations_overridden:
+            update_attrs.append("limit_activations")
         for attr in update_attrs:
             current = getattr(key, attr)
             updated = getattr(create_schema, attr)

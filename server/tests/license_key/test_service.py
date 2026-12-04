@@ -34,6 +34,7 @@ from polar.license_key.service import RotateNotPermitted
 from polar.license_key.service import license_key as license_key_service
 from polar.models import (
     Account,
+    Benefit,
     BenefitGrant,
     Customer,
     LicenseKey,
@@ -503,6 +504,45 @@ class TestUpdate:
             webhook_send_mock.call_args[0][2] == WebhookEventType.benefit_grant_updated
         )
         assert webhook_send_mock.call_args[0][3].id == grant.id
+
+    async def test_overridden_limit_activations_survives_benefit_update(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        license_key, grant = await _license_key_and_grant(
+            session, redis, save_fixture, customer, organization, product
+        )
+        await license_key_service.update(
+            session,
+            license_key=license_key,
+            updates=LicenseKeyUpdate(limit_activations=10),
+        )
+        assert license_key.limit_activations_overridden is True
+
+        benefit = await session.get(Benefit, grant.benefit_id)
+        assert benefit is not None
+        benefit.properties = {
+            **benefit.properties,
+            "activations": {"limit": 3, "enable_customer_admin": True},
+            "limit_usage": 50,
+        }
+        await save_fixture(benefit)
+
+        await license_key_service.customer_grant(
+            session,
+            customer=customer,
+            benefit=benefit,
+            license_key_id=license_key.id,
+        )
+
+        await session.refresh(license_key)
+        assert license_key.limit_activations == 10
+        assert license_key.limit_usage == 50
 
 
 @pytest.mark.anyio

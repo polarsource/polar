@@ -31,6 +31,20 @@ const maxExpiration: Record<LicenseKeyTimeframe, number> = {
   day: 36500,
 }
 
+const LicenseKeyExpiration = Schema.Struct({
+  ttl: PositiveInt32,
+  timeframe: LicenseKeyTimeframe,
+}).check(
+  Schema.makeFilter(({ ttl, timeframe }) =>
+    ttl <= maxExpiration[timeframe]
+      ? undefined
+      : {
+          path: ['ttl'],
+          issue: `The expiry must be at most ${maxExpiration[timeframe]} ${timeframe}s`,
+        },
+  ),
+)
+
 export const BenefitConfig = Schema.Union([
   Schema.Struct({
     ...benefitFields,
@@ -75,23 +89,7 @@ export const BenefitConfig = Schema.Union([
     type: Schema.Literal('license_keys'),
     properties: Schema.Struct({
       prefix: Schema.optionalKey(Schema.NullOr(Schema.String)),
-      expires: Schema.optionalKey(
-        Schema.NullOr(
-          Schema.Struct({
-            ttl: PositiveInt32,
-            timeframe: LicenseKeyTimeframe,
-          }).check(
-            Schema.makeFilter(({ ttl, timeframe }) =>
-              ttl <= maxExpiration[timeframe]
-                ? undefined
-                : {
-                    path: ['ttl'],
-                    issue: `Must be at most ${maxExpiration[timeframe]} for '${timeframe}'`,
-                  },
-            ),
-          ),
-        ),
-      ),
+      expires: Schema.optionalKey(Schema.NullOr(LicenseKeyExpiration)),
       activations: Schema.optionalKey(
         Schema.NullOr(
           Schema.Struct({

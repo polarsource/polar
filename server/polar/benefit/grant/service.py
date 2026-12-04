@@ -44,7 +44,7 @@ from polar.subscription.repository import SubscriptionRepository
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import can_retry, enqueue_job
 
-from ..registry import get_benefit_strategy
+from ..registry import get_benefit_strategy, grant_follows_versions
 from ..strategies import (
     BenefitActionRequiredError,
     BenefitGrantProperties,
@@ -607,11 +607,25 @@ class BenefitGrantService:
             else []
         )
 
+        new_versions = self._get_new_versions(
+            product, grant_benefit_ids, existing_grants
+        )
         # Include outdated grants (from subscription upgrades/downgrades)
         outdated_grants = await repository.list_outdated_grants(
-            product, member_id=member_id, **scope
+            product,
+            member_id=member_id,
+            options=(joinedload(BenefitGrant.benefit),) if new_versions else (),
+            **scope,
         )
-        revoke_benefit_ids.extend(g.benefit_id for g in outdated_grants)
+        moved_grants = await self._move_grants_to_new_versions(
+            session, customer, member_id, outdated_grants, new_versions
+        )
+        for grant in outdated_grants:
+            if grant in moved_grants:
+                grant_benefit_ids.remove(grant.benefit_id)
+                enqueue_job("benefit.update", benefit_grant_id=grant.id)
+            else:
+                revoke_benefit_ids.append(grant.benefit_id)
 
         if not revoke_benefit_ids and not grant_benefit_ids:
             return
@@ -650,6 +664,61 @@ class BenefitGrantService:
                 member_id=member_id,
                 **scope_args,
             )
+
+    def _get_new_versions(
+        self,
+        product: Product,
+        grant_benefit_ids: Sequence[UUID],
+        existing_grants: Sequence[BenefitGrant],
+    ) -> dict[tuple[str | None, BenefitType], Benefit]:
+        existing_benefit_ids = {grant.benefit_id for grant in existing_grants}
+        return {
+            (benefit.external_id, benefit.type): benefit
+            for benefit in product.benefits
+            if benefit.id in grant_benefit_ids
+            and benefit.id not in existing_benefit_ids
+            and benefit.external_id is not None
+            and grant_follows_versions(benefit.type)
+        }
+
+    async def _move_grants_to_new_versions(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        member_id: UUID | None,
+        outdated_grants: Sequence[BenefitGrant],
+        new_versions: dict[tuple[str | None, BenefitType], Benefit],
+    ) -> Sequence[BenefitGrant]:
+        if not new_versions:
+            return []
+
+        # Customer-wide jobs grant to the owner member, so only their grants can move
+        if member_id is None:
+            owner = await MemberRepository.from_session(
+                session
+            ).get_owner_by_customer_id(customer.id)
+            member_id = owner.id if owner is not None else None
+
+        repository = BenefitGrantRepository.from_session(session)
+        remaining = dict(new_versions)
+        moved_grants = []
+        for grant in outdated_grants:
+            if (
+                grant.member_id != member_id
+                or not grant.is_granted_and_unsuppressed
+                or grant.benefit.is_current
+            ):
+                continue
+            new_version = remaining.pop(
+                (grant.benefit.external_id, grant.benefit.type), None
+            )
+            if new_version is None:
+                continue
+            await repository.update(
+                grant, update_dict={"benefit": new_version}, flush=True
+            )
+            moved_grants.append(grant)
+        return moved_grants
 
     async def enqueue_benefit_grant_updates(
         self,

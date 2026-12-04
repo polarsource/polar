@@ -1,7 +1,8 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 
+from polar.authz.types import AccessibleOrganizationID
 from polar.kit.repository import (
     RepositoryBase,
     RepositorySoftDeletionIDMixin,
@@ -16,6 +17,15 @@ class CatalogMigrationRepository(
     RepositoryBase[CatalogMigration],
 ):
     model = CatalogMigration
+
+    def get_statement_by_org_ids(
+        self, org_ids: set[AccessibleOrganizationID]
+    ) -> Select[CatalogMigration]:
+        return (
+            self.get_base_statement()
+            .where(CatalogMigration.organization_id.in_(org_ids))
+            .order_by(CatalogMigration.created_at.desc(), CatalogMigration.id.desc())
+        )
 
     async def has_running(self, organization_id: UUID) -> bool:
         statement = select(

@@ -169,7 +169,7 @@ export async function POST(request: Request) {
 }
 ```
 
-Anthropic reports cache reads and writes apart from the input tokens. The strategy adds both to `inputTokens`, and sends each one on its own as part of the [token breakdown](#cached-and-reasoning-tokens).
+Anthropic reports cache reads and writes apart from the input tokens. The strategy adds both to `inputTokens`, and sends each one on its own as part of the [token breakdown](#the-event-it-sends).
 
 A streamed message sends its event when it finishes, so a stream you abort sends nothing. Token counting and message batches send nothing either. The Bedrock and Vertex clients are untested.
 
@@ -186,7 +186,10 @@ A streamed message sends its event when it finishes, so a stream you abort sends
       "input_tokens": 58,
       "cached_input_tokens": 0,
       "output_tokens": 19,
-      "total_tokens": 77
+      "total_tokens": 77,
+      "uncached_input_tokens": 58,
+      "cache_read_input_tokens": 0,
+      "reasoning_output_tokens": 0
     }
   }
 }
@@ -196,23 +199,7 @@ A streamed message sends its event when it finishes, so a stream you abort sends
 
 The event also carries camelCase copies of the token counts at the top level of `metadata`, like `totalTokens`. They stay for backwards compatibility, so meter on the `_llm` fields.
 
-### Cached and reasoning tokens
-
-<Note>Available from API version 2027-01. Import `createPolar` from `@polar-sh/sdk/2027-01` in `polar.ts`. On older versions, Polar drops these keys.</Note>
-
-Providers charge less for input that comes from the prompt cache, and more for input they add to it. So `_llm` also splits the token counts:
-
-| Key | What it counts |
-| --- | --- |
-| `uncached_input_tokens` | Input that didn't touch the cache |
-| `cache_read_input_tokens` | Input read from the cache |
-| `cache_write_input_tokens` | Input written to the cache |
-| `cache_write_1h_input_tokens` | Cache writes kept for an hour. Part of `cache_write_input_tokens`. |
-| `reasoning_output_tokens` | Reasoning tokens. Part of `output_tokens`. |
-
-Take a Claude call with a 9,700-token prompt. 8,000 tokens come from the cache and 1,500 are newly cached, so `_llm` has `input_tokens: 9700`, `cache_read_input_tokens: 8000`, `cache_write_input_tokens: 1500` and `uncached_input_tokens: 200`. The three input counts always add up to `input_tokens`.
-
-If the provider doesn't report a count, its key is left out. AI SDK 5, for example, doesn't report cache writes. `cached_input_tokens` stays for existing meters. Use `cache_read_input_tokens` in new ones.
+The cache and reasoning keys need API version 2027-01, so import `createPolar` from `@polar-sh/sdk/2027-01`. Older versions drop them. `uncached_input_tokens`, `cache_read_input_tokens` and `cache_write_input_tokens` add up to `input_tokens`, and `reasoning_output_tokens` is part of `output_tokens`. A count the provider doesn't report is left out, like cache writes here, which OpenAI doesn't report. Use `cache_read_input_tokens` instead of `cached_input_tokens` in new meters.
 
 ## Record the cost
 
@@ -298,7 +285,7 @@ const llm = Ingestion(polar)
   .ingest("ai_usage");
 ```
 
-Use your provider's current rates. `inputTokens` includes the cached tokens, which providers bill at a lower rate. Anthropic bills cache writes above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache). To price them at their own rate, read the [breakdown](#cached-and-reasoning-tokens) from `ctx._llm` in camelCase, like `ctx._llm.cacheWriteInputTokens`. A key is `undefined` when the provider doesn't report it.
+Use your provider's current rates. `inputTokens` includes the cached tokens, which providers bill at a lower rate. Anthropic bills cache writes above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache). To price them at their own rate, read the [breakdown](#the-event-it-sends) from `ctx._llm` in camelCase, like `ctx._llm.cacheWriteInputTokens`. A key is `undefined` when the provider doesn't report it.
 
 ## Python: PydanticAI
 
@@ -367,7 +354,7 @@ Without FastAPI, open the client yourself with `async with PolarAsync(...) as po
 
 This uses PydanticAI 2.x, where `result.usage` is a property. To record the cost, add `"_cost": {"amount": ..., "currency": "usd"}` next to `_llm`, with the amount in cents.
 
-To also send [cached and reasoning tokens](#cached-and-reasoning-tokens), import `PolarAsync` from `polar.v2027_01` and add these keys to `_llm`. They need PydanticAI 2.58 or later, which reports 0 for counts the provider doesn't report.
+To also send [cached and reasoning tokens](#the-event-it-sends), import `PolarAsync` from `polar.v2027_01` and add these keys to `_llm`. They need PydanticAI 2.58 or later, which reports 0 for counts the provider doesn't report.
 
 ```python
 "uncached_input_tokens": usage.input_tokens - usage.cache_read_tokens - usage.cache_write_tokens,

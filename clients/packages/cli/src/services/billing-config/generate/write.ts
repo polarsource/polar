@@ -74,7 +74,7 @@ const save = (
     }
     if (current !== undefined && !isGenerated(current, generator)) {
       return yield* new BillingConfigError({
-        message: `${target} exists and was not written by polar config generate`,
+        message: `${target} exists and was not written by polar config types`,
         hint: 'Pass --out with another path, or remove the file first.',
       })
     }

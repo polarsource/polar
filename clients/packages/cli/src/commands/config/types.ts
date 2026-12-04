@@ -79,7 +79,7 @@ const render = (result: GenerateOutput) => {
   ]
 }
 
-export const generate = Command.make('generate', {
+export const types = Command.make('types', {
   file,
   language,
   out,
@@ -90,20 +90,20 @@ export const generate = Command.make('generate', {
   ),
   Command.withExamples([
     {
-      command: 'polar config generate',
+      command: 'polar config types',
       description:
         'Write the names next to the config, in the language of the project',
     },
     {
-      command: 'polar config generate --out app/polar_types.py',
+      command: 'polar config types --out app/polar_types.py',
       description: 'Choose where the file goes',
     },
     {
-      command: 'polar config generate --check',
+      command: 'polar config types --check',
       description: 'Fail in CI when the generated file is out of date',
     },
     {
-      command: 'polar config generate --json',
+      command: 'polar config types --json',
       description: 'Print what was written as JSON, for scripts and agents',
     },
   ]),
@@ -126,7 +126,7 @@ export const generate = Command.make('generate', {
           config: config.file,
           ...result,
           command: [
-            'polar config generate',
+            'polar config types',
             ...(given === undefined ? [] : [given]),
             ...(requested === undefined ? [] : ['--language', requested]),
             ...(path === undefined ? [] : ['--out', path]),

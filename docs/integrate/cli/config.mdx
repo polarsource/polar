@@ -196,13 +196,13 @@ Sandbox and production are separate organizations with separate catalogs, but th
 Supported languages: <Badge color="blue">Python</Badge>
 
 <Info>
-  `generate` only writes Python. Skip this section if you have a TypeScript config, which is already type-checked as you write it.
+  `types` only writes Python. Skip this section if you have a TypeScript config, which is already type-checked as you write it.
 </Info>
 
 Your app refers to products, benefits and meters by external ID, and a typo in one of those strings only fails at run time. With a JSON config, generate them as constants and types your app imports:
 
 ```bash Terminal
-polar config generate
+polar config types
 ```
 
 It writes one file next to the config, with every external ID and event name in it. For a Python project that is `polar_types.py`:
@@ -215,7 +215,7 @@ Events.api_call   # "api_call", from the meters' filters
 ```
 
 - Run it again after every change to the config and commit the file. Don't edit it by hand.
-- `polar config generate --check` writes nothing and fails when the file is missing or out of date.
+- `polar config types --check` writes nothing and fails when the file is missing or out of date.
 
 ## Deprecate and prune
 
@@ -335,7 +335,7 @@ What it does:
 
 To adapt it:
 
-- **JSON config:** drop `npm ci` and point `paths` at `polar.config.json`. Add `polar config generate --check` to the `validate` job if you generate types.
+- **JSON config:** drop `npm ci` and point `paths` at `polar.config.json`. Add `polar config types --check` to the `validate` job if you generate types.
 - **Sandbox organization:** set `POLAR_ENVIRONMENT: sandbox` on the steps that run `polar`.
 - **Approval before release:** `environment: production` is a GitHub environment, so giving it a required reviewer makes every pricing change wait for a person's approval after the merge.
 - **Other CI systems:** `--pr-comment` also works in Buildkite for a repository on GitHub. Elsewhere, run the same commands without it.

@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import Any
 
 import structlog
+from redis.exceptions import RedisError
 
 from polar.config import settings
 from polar.integrations.slack.client import client as slack_client
@@ -140,14 +141,26 @@ class InvariantService:
                 context=e.context,
             )
             fingerprint = _fingerprint(e)
-            if await redis.get(alert_key) == fingerprint:
-                log.debug(
-                    "Invariant failure already notified",
+            try:
+                if await redis.get(alert_key) == fingerprint:
+                    log.debug(
+                        "Invariant failure already notified",
+                        invariant=invariant_cls.__name__,
+                    )
+                    return
+            except RedisError:
+                log.exception(
+                    "Failed to read invariant alert state, notifying anyway",
                     invariant=invariant_cls.__name__,
                 )
-                return
             if await self._notify(_format_invariant_failure_payload(e)):
-                await redis.set(alert_key, fingerprint, ex=REALERT_INTERVAL)
+                try:
+                    await redis.set(alert_key, fingerprint, ex=REALERT_INTERVAL)
+                except RedisError:
+                    log.exception(
+                        "Failed to store invariant alert state",
+                        invariant=invariant_cls.__name__,
+                    )
         else:
             log.debug("Invariant check passed", invariant=invariant_cls.__name__)
             if await redis.delete(alert_key):

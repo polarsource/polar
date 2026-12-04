@@ -362,9 +362,6 @@ const licenseKeyProperties = (
     }))
 }
 
-const isLicenseKey = ({ before, after }: AppliedEntry['diff'][number]) =>
-  'limit_usage' in (record(after) ?? record(before) ?? {})
-
 export const shownDiff = (
   section: string,
   raw: AppliedEntry['diff'],
@@ -378,11 +375,9 @@ export const shownDiff = (
         : [change],
     )
   }
-  if (section === 'benefits') {
+  if (section === 'benefits' && record(document)?.['type'] === 'license_keys') {
     return diff.flatMap((change) =>
-      change.field === 'properties' && isLicenseKey(change)
-        ? licenseKeyProperties(change)
-        : [change],
+      change.field === 'properties' ? licenseKeyProperties(change) : [change],
     )
   }
   return diff

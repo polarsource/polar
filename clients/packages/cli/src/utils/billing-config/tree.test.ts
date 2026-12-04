@@ -404,20 +404,30 @@ describe('formatTree', () => {
       activations: { limit: 3, enable_customer_admin: true },
       limit_usage: null,
     }
+    const after = {
+      ...properties,
+      activations: { limit: 5, enable_customer_admin: false },
+      limit_usage: 100,
+    }
     const output = stripAnsi(
-      formatTree(input, [
-        entry('benefits', 'license', 'updated', [
-          {
-            field: 'properties',
-            before: properties,
-            after: {
-              ...properties,
-              activations: { limit: 5, enable_customer_admin: false },
-              limit_usage: 100,
+      formatTree(
+        {
+          ...input,
+          benefits: [
+            {
+              external_id: 'license',
+              description: 'License key',
+              type: 'license_keys',
+              properties: after,
             },
-          },
-        ]),
-      ]),
+          ],
+        },
+        [
+          entry('benefits', 'license', 'updated', [
+            { field: 'properties', before: properties, after },
+          ]),
+        ],
+      ),
     )
     expect(output).toBe(
       [

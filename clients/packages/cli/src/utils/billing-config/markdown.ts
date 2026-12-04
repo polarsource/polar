@@ -22,6 +22,7 @@ import {
   unchanged,
 } from '@/utils/billing-config/review'
 import { shownDiff, usedMeters } from '@/utils/billing-config/sentences'
+import { documents } from '@/utils/billing-config/tree'
 import { shownIssues } from '@/utils/billing-config/versions'
 
 const HEADINGS: Record<string, string> = {
@@ -105,6 +106,7 @@ const changeRows = (
 const entryLines = (
   entry: AppliedEntry,
   updated: { benefits: ReadonlySet<string>; meters: ReadonlySet<string> },
+  benefitDocuments: ReadonlyMap<string, unknown>,
 ) => {
   const { section, id, action, diff } = entry
   const created = action === 'created'
@@ -122,7 +124,7 @@ const entryLines = (
     shownDiff(
       section,
       sameIds ? diff.filter(({ field }) => field !== 'benefits') : diff,
-      undefined,
+      section === 'benefits' ? benefitDocuments.get(name(id)) : undefined,
     ),
     section,
   )
@@ -206,6 +208,7 @@ export const planMarkdown = (
     benefits: updatedIds(result.entries, 'benefits'),
     meters: updatedIds(result.entries, 'meters'),
   }
+  const benefitDocuments = documents(config.input, 'benefits')
   const sections = [
     ...new Set([
       ...Object.keys(HEADINGS),
@@ -220,7 +223,9 @@ export const planMarkdown = (
       `#### ${escape(heading(section))}`,
       codeBlock(
         plain(
-          changed.flatMap((entry) => entryLines(entry, updated)).join('\n'),
+          changed
+            .flatMap((entry) => entryLines(entry, updated, benefitDocuments))
+            .join('\n'),
         ),
         'diff',
       ),

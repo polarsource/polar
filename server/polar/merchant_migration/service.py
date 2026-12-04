@@ -1,6 +1,6 @@
 import builtins
 from collections import Counter
-from collections.abc import AsyncGenerator, AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple, TypedDict
@@ -2652,12 +2652,15 @@ class MerchantMigrationService:
                 if item.reason_level == PrecheckReasonLevel.action_required
             ),
             payment_methods=_count_payment_methods(items),
-            import_scopes=self._count_import_scopes(migration, items, other_scope),
+            import_scopes=self._count_import_scopes(
+                migration, catalog, items, other_scope
+            ),
         )
 
     def _count_import_scopes(
         self,
         migration: MerchantMigration,
+        catalog: _StagedCatalog,
         items: Sequence[MerchantMigrationRecordItem],
         other: Sequence[MerchantMigrationRecordItem],
     ) -> builtins.list[MerchantMigrationImportScopeCount]:
@@ -2671,34 +2674,63 @@ class MerchantMigrationService:
             if item.entity == PrecheckEntity.subscriptions
             and item.status == PrecheckRecordStatus.importable
         ]
-        subscribed_products = {item.product_source_id for item in subscriptions}
         subscribed_customers = {item.customer_source_id for item in subscriptions}
+        staged_by_id = {record.id: record for record in catalog.staged}
+        product_record_by_price: dict[str, UUID] = {}
+        for record in catalog.staged:
+            if record.type != MerchantMigrationRecordType.product:
+                continue
+            product = deserialize(record.type, record.canonical)
+            if isinstance(product, CanonicalProduct):
+                for price in product.prices:
+                    product_record_by_price.setdefault(price.source_id, record.id)
+        subscribed_product_records: set[UUID] = set()
+        for item in subscriptions:
+            subscription_record = (
+                staged_by_id.get(item.record_id) if item.record_id else None
+            )
+            subscription = (
+                _staged_subscription(subscription_record)
+                if subscription_record
+                else None
+            )
+            if subscription is None:
+                continue
+            product_record_id = product_record_by_price.get(
+                subscription.price_source_id
+            )
+            if product_record_id is not None:
+                subscribed_product_records.add(product_record_id)
 
         def importable(
             scoped: Sequence[MerchantMigrationRecordItem],
             entity: PrecheckEntity,
-            source_ids: set[str | None] | None = None,
+            within: Callable[[MerchantMigrationRecordItem], bool] = lambda _: True,
         ) -> int:
             return sum(
                 1
                 for item in scoped
                 if item.entity == entity
                 and item.status == PrecheckRecordStatus.importable
-                and (source_ids is None or item.source_id in source_ids)
+                and within(item)
             )
 
         return [
             MerchantMigrationImportScopeCount(
                 entity=PrecheckEntity.products,
                 subscriptions=importable(
-                    subscriptions_scope, PrecheckEntity.products, subscribed_products
+                    subscriptions_scope,
+                    PrecheckEntity.products,
+                    lambda item: item.record_id in subscribed_product_records,
                 ),
                 everything=importable(everything_scope, PrecheckEntity.products),
             ),
             MerchantMigrationImportScopeCount(
                 entity=PrecheckEntity.customers,
                 subscriptions=importable(
-                    items, PrecheckEntity.customers, subscribed_customers
+                    items,
+                    PrecheckEntity.customers,
+                    lambda item: item.source_id in subscribed_customers,
                 ),
                 everything=importable(items, PrecheckEntity.customers),
             ),

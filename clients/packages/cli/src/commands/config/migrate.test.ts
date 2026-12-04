@@ -223,8 +223,8 @@ describe('polar config migrate', () => {
     )
     expect(previewed).toEqual([])
     expect(migrated).toEqual([])
-    expect(output).toMatch(
-      /2026-12-04 11:03 UTC {2}4830 subscriptions, credits of 14 customers/,
+    expect(output.replace(/\s*│\s*/g, ' ')).toMatch(
+      /2026-12-04 11:03 UTC {2}4830 subscriptions, credits of 14 customers so far +· running/,
     )
     expect(output).toMatch(
       /2026-12-03 09:12 UTC {2}12 subscriptions \(1 customer only\) · done/,
@@ -236,7 +236,7 @@ describe('polar config migrate', () => {
       { ...started, subscriptions_count: 0, customers_count: 14 },
     ])
     expect(output).toMatch(
-      /2026-12-04 11:03 UTC {2}credits of 14 customers so far · running/,
+      /2026-12-04 11:03 UTC {2}credits of 14 customers so far +· running/,
     )
   })
 

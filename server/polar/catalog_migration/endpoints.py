@@ -1,17 +1,11 @@
-from typing import Annotated
-
-from fastapi import Depends, Query, Response
-from pydantic import UUID4
+from fastapi import Depends, Response
 
 from polar.catalog import auth
-from polar.exceptions import NotPermitted, ResourceNotFound
-from polar.kit.pagination import ListResource, PaginationParamsQuery
+from polar.exceptions import NotPermitted
 from polar.models import CatalogMigration
 from polar.openapi import APITag
 from polar.postgres import (
-    AsyncReadSession,
     AsyncSession,
-    get_db_read_session,
     get_db_session,
 )
 from polar.routing import APIRouter
@@ -19,38 +13,12 @@ from polar.routing import APIRouter
 from .schemas import CatalogMigration as CatalogMigrationSchema
 from .schemas import (
     CatalogMigrationCreate,
-    CatalogMigrationListParams,
     CatalogMigrationPreview,
 )
 from .service import CatalogMigrationRunning, NoLiveCatalog
 from .service import catalog_migration as catalog_migration_service
 
 router = APIRouter(prefix="/catalogs/migrations", tags=["catalogs", APITag.private])
-
-
-@router.get(
-    "/",
-    summary="List Catalog Migrations",
-    response_model=ListResource[CatalogMigrationSchema],
-)
-async def list_migrations(
-    filters: Annotated[CatalogMigrationListParams, Query()],
-    auth_subject: auth.CatalogRead,
-    pagination: PaginationParamsQuery,
-    session: AsyncReadSession = Depends(get_db_read_session),
-) -> ListResource[CatalogMigrationSchema]:
-    """List catalog migrations, newest first."""
-    results, count = await catalog_migration_service.list(
-        session,
-        auth_subject,
-        organization_id=filters.organization_id,
-        pagination=pagination,
-    )
-    return ListResource.from_paginated_results(
-        [CatalogMigrationSchema.model_validate(result) for result in results],
-        count,
-        pagination,
-    )
 
 
 @router.post(
@@ -101,26 +69,3 @@ async def create_migration(
     if isinstance(result, CatalogMigrationPreview):
         response.status_code = 200
     return result
-
-
-@router.get(
-    "/{id}",
-    summary="Get Catalog Migration",
-    response_model=CatalogMigrationSchema,
-    responses={
-        404: {
-            "description": "Catalog migration not found.",
-            "model": ResourceNotFound.schema(),
-        }
-    },
-)
-async def get_migration(
-    id: UUID4,
-    auth_subject: auth.CatalogRead,
-    session: AsyncReadSession = Depends(get_db_read_session),
-) -> CatalogMigration:
-    """Get the progress of a catalog migration."""
-    migration = await catalog_migration_service.get(session, auth_subject, id)
-    if migration is None:
-        raise ResourceNotFound()
-    return migration

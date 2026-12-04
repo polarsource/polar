@@ -13,7 +13,6 @@ from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionProrationBehavior
 from polar.exceptions import NotPermitted, PolarError
-from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import CatalogMigration, Organization, Subscription
@@ -172,41 +171,6 @@ class CatalogMigrationService:
                 ),
             ],
         )
-
-    async def list(
-        self,
-        session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
-        *,
-        organization_id: Sequence[uuid.UUID] | None = None,
-        pagination: PaginationParams,
-    ) -> tuple[Sequence[CatalogMigration], int]:
-        org_ids: set[uuid.UUID] = set(
-            await get_accessible_org_ids(
-                session, auth_subject, permission=OrganizationPermission.sales_read
-            )
-        )
-        if organization_id is not None:
-            org_ids &= set(organization_id)
-        repository = CatalogMigrationRepository.from_session(session)
-        return await repository.paginate(
-            repository.get_statement_by_org_ids(org_ids),
-            limit=pagination.limit,
-            page=pagination.page,
-        )
-
-    async def get(
-        self,
-        session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
-        id: uuid.UUID,
-    ) -> CatalogMigration | None:
-        org_ids = await get_accessible_org_ids(
-            session, auth_subject, permission=OrganizationPermission.sales_read
-        )
-        return await CatalogMigrationRepository.from_session(
-            session
-        ).get_readable_by_id(set(org_ids), id)
 
     async def start(
         self,

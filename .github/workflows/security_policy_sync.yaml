@@ -1,0 +1,29 @@
+name: Security policy sync
+
+on:
+  pull_request:
+    paths:
+      - "SECURITY.md"
+      - "docs/security.mdx"
+      - "dev/check-security-policy-sync"
+      - ".github/workflows/security_policy_sync.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: "SECURITY.md matches docs/security.mdx"
+    timeout-minutes: 5
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Compare the two policies
+        run: python3 dev/check-security-policy-sync

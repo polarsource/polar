@@ -6709,11 +6709,12 @@ export interface paths {
     }
     /**
      * List Catalog Migrations
-     * @description List catalog migrations, newest first.
+     * @description List the catalog migrations of organizations using config as code,
+     *     newest first.
      *
      *     **Scopes**: `catalogs:read` `catalogs:write`
      */
-    get: operations['catalogs:list_migrations']
+    get: operations['catalogs:list']
     put?: never
     /**
      * Create Catalog Migration
@@ -6745,11 +6746,11 @@ export interface paths {
     }
     /**
      * Get Catalog Migration
-     * @description Get the progress of a catalog migration.
+     * @description Get a catalog migration.
      *
      *     **Scopes**: `catalogs:read` `catalogs:write`
      */
-    get: operations['catalogs:get_migration']
+    get: operations['catalogs:get']
     put?: never
     post?: never
     delete?: never
@@ -68298,7 +68299,7 @@ export interface operations {
       }
     }
   }
-  'catalogs:list_migrations': {
+  'catalogs:list': {
     parameters: {
       query?: {
         /** @description Filter by organization ID. */
@@ -68398,7 +68399,7 @@ export interface operations {
       }
     }
   }
-  'catalogs:get_migration': {
+  'catalogs:get': {
     parameters: {
       query?: never
       header?: never

@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { CatalogReference, NoConfig, References } from "../../references";
 import type {
   CustomerCancellationReason,
   ListResourceSubscription,
@@ -23,7 +24,7 @@ import {
   SubscriptionsUpdate409Error,
 } from "../errors";
 
-export const listSubscriptions = (client: ClientBase) => {
+export const listSubscriptions = <R extends References = NoConfig>(client: ClientBase) => {
   /**
    * List subscriptions.
    *
@@ -41,7 +42,10 @@ export const listSubscriptions = (client: ClientBase) => {
     query?: {
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?:
+        | CatalogReference<R, "products">
+        | CatalogReference<R, "products">[]
+        | null;
       customer_id?: string | string[] | null;
       external_customer_id?: string | string[] | null;
       discount_id?: string | string[] | null;
@@ -112,12 +116,15 @@ export const listSubscriptions = (client: ClientBase) => {
  * @throws {PolarServerError} When the server returns a 5xx error
  * @throws {HTTPValidationError} Validation Error
  */
-export const iterListSubscriptions = (client: ClientBase) => {
+export const iterListSubscriptions = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
     query?: {
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?:
+        | CatalogReference<R, "products">
+        | CatalogReference<R, "products">[]
+        | null;
       customer_id?: string | string[] | null;
       external_customer_id?: string | string[] | null;
       discount_id?: string | string[] | null;
@@ -146,7 +153,10 @@ export const iterListSubscriptions = (client: ClientBase) => {
     limit = query?.limit;
 
     while (true) {
-      const response = await listSubscriptions(client)({ ...query, page, limit }, requestOptions);
+      const response = await listSubscriptions<R>(client)(
+        { ...query, page, limit },
+        requestOptions,
+      );
       for (const item of response.items) {
         yield item;
       }
@@ -157,7 +167,7 @@ export const iterListSubscriptions = (client: ClientBase) => {
     }
   };
 };
-export const createSubscriptions = (client: ClientBase) => {
+export const createSubscriptions = <R extends References = NoConfig>(client: ClientBase) => {
   /**
    * Create a subscription programmatically.
    *
@@ -185,7 +195,7 @@ export const createSubscriptions = (client: ClientBase) => {
     body:
       | SubscriptionCreateCustomer
       | SubscriptionCreateExternalCustomer
-      | SubscriptionCreateExternal,
+      | SubscriptionCreateExternal<R>,
     requestOptions?: RequestOptions,
   ): Promise<Subscription> => {
     const pathParams = {};
@@ -276,7 +286,7 @@ export const revokeSubscriptions = (client: ClientBase) => {
     });
   };
 };
-export const updateSubscriptions = (client: ClientBase) => {
+export const updateSubscriptions = <R extends References = NoConfig>(client: ClientBase) => {
   /**
    * Update a subscription.
    *
@@ -297,7 +307,7 @@ export const updateSubscriptions = (client: ClientBase) => {
    */
   return async (
     id: string,
-    body: SubscriptionUpdate,
+    body: SubscriptionUpdate<R>,
     requestOptions?: RequestOptions,
   ): Promise<Subscription> => {
     const pathParams = {
@@ -322,15 +332,17 @@ export const updateSubscriptions = (client: ClientBase) => {
   };
 };
 
-export function createSubscriptionsService(client: ClientBase) {
+export function createSubscriptionsService<R extends References = NoConfig>(client: ClientBase) {
   return {
-    list: listSubscriptions(client),
-    create: createSubscriptions(client),
+    list: listSubscriptions<R>(client),
+    create: createSubscriptions<R>(client),
     get: getSubscriptions(client),
     revoke: revokeSubscriptions(client),
-    update: updateSubscriptions(client),
-    iterList: iterListSubscriptions(client),
+    update: updateSubscriptions<R>(client),
+    iterList: iterListSubscriptions<R>(client),
   };
 }
 
-export type Subscriptions = ReturnType<typeof createSubscriptionsService>;
+export type Subscriptions<R extends References = NoConfig> = ReturnType<
+  typeof createSubscriptionsService<R>
+>;

@@ -1,4 +1,5 @@
 import pathlib
+import typing
 
 from generator.casing import to_camel_case, to_pascal_case, to_snake_case
 from generator.emitter import EmitterBase, Prerelease
@@ -6,6 +7,7 @@ from generator.ir import (
     APIIR,
     APIVersion,
     ErrorResponse,
+    Model,
     ModelRef,
     Service,
     UnionRef,
@@ -17,6 +19,7 @@ from typescript.naming import (
     paginator_name,
     service_name,
 )
+from typescript.references import ReferenceScope, compute_scope
 from typescript.types import (
     collect_enum_names,
     collect_type_imports,
@@ -49,9 +52,8 @@ class TypeScriptEmitter(EmitterBase):
             self.templates_dir / "pnpm-workspace.yaml",
             root_directory / "pnpm-workspace.yaml",
         )
-        self.copy_file(
-            self.templates_dir / "tsconfig.json", root_directory / "tsconfig.json"
-        )
+        for tsconfig in ("tsconfig.json", "tsconfig.loose.json"):
+            self.copy_file(self.templates_dir / tsconfig, root_directory / tsconfig)
 
         self.copy_file(
             self.templates_dir / "oxfmt.config.ts", root_directory / "oxfmt.config.ts"
@@ -121,6 +123,16 @@ class TypeScriptEmitter(EmitterBase):
             src_dir / "index.ts",
             self.get_context(),
         )
+        for references_file in (
+            "references.ts",
+            "references.test.ts",
+            "references.loose.ts",
+        ):
+            self.render_file(
+                f"src/{references_file}",
+                src_dir / references_file,
+                self.get_context(),
+            )
         self.render_file(
             "src/version.ts",
             src_dir / "version.ts",
@@ -187,6 +199,9 @@ class TypeScriptEmitter(EmitterBase):
             for service in api.services:
                 self._emit_service(service, api, version_dir / "services")
 
+    def get_version_context(self, api: APIVersion) -> dict[str, typing.Any]:
+        return {**super().get_version_context(api), "scope": compute_scope(api)}
+
     def get_version_string(self, api: APIVersion) -> str:
         """Return the version string for a given API version."""
         return api.version
@@ -200,11 +215,9 @@ class TypeScriptEmitter(EmitterBase):
     def setup_environment(self) -> None:
         """Add TypeScript-specific filters to the Jinja2 environment."""
         super().setup_environment()
-        self.env.filters["ts_type"] = lambda type_ref, ref_suffix="": (
-            convert_type_to_typescript(type_ref, ref_suffix)
-        )
+        self.env.filters["ts_type"] = _ts_type
         self.env.filters["ts_additional_properties_type"] = (
-            convert_additional_properties_to_typescript
+            _ts_additional_properties_type
         )
         self.env.filters["camel"] = to_camel_case
         self.env.filters["operation_name"] = operation_name
@@ -392,3 +405,25 @@ class TypeScriptEmitter(EmitterBase):
             "errors": sorted(imports["errors"]),
             "services": sorted(imports["services"]),
         }
+
+
+def _ts_type(
+    type_ref: typing.Any, scope: ReferenceScope | None = None, ref_suffix: str = ""
+) -> str:
+    """A type that takes the catalog references when `scope` is given."""
+    if scope is None:
+        return convert_type_to_typescript(type_ref, ref_suffix)
+    return convert_type_to_typescript(
+        type_ref, ref_suffix, generic=scope.generic, references=True
+    )
+
+
+def _ts_additional_properties_type(
+    model: Model, scope: ReferenceScope | None = None
+) -> str:
+    """A model's index signature type, taking the catalog references when `scope` is given."""
+    if scope is None:
+        return convert_additional_properties_to_typescript(model)
+    return convert_additional_properties_to_typescript(
+        model, generic=scope.generic, references=True
+    )

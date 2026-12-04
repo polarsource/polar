@@ -132,6 +132,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
    * @returns Consumption, credits, and balance, or null if no meter is found.
    */
   async meter(input: Record<string, string | undefined>): Promise<CustomerMeter | null> {
+    validateActor(input);
     this.begin();
     try {
       try {

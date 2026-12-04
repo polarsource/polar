@@ -18,6 +18,13 @@ if (current and tonumber(current) > cutoff)
     or (previous and tonumber(ARGV[2]) < tonumber(previous)) then
     return {}
 end
+-- Whether the customer is billed on this reducer's meter version: it can change without the
+-- totals changing.
+if ARGV[8] == '1' then
+    redis.call('HSET', KEYS[1], 'is_billed', '1')
+elseif ARGV[8] then
+    redis.call('HDEL', KEYS[1], 'is_billed')
+end
 local replaced = {}
 if current then replaced = {'cold_until', current} end
 -- Polar's totals now cover the buckets before the cutoff. The local copy of each is

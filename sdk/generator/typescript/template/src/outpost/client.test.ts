@@ -135,10 +135,15 @@ let ingestDelay = 0;
 const outposts: Outpost[] = [];
 const redisQueues: RedisEventQueue[] = [];
 
+const meterVersion = (id: string, external_id: string | null = null, is_current = true) => ({
+  id,
+  external_id,
+  is_current,
+});
 const creditReducer = (id: string, meterId: string): Reducer => ({
   id,
   kind: "credit",
-  meter_ids: [meterId],
+  meters: [meterVersion(meterId)],
   filter: {
     conjunction: "and",
     clauses: [
@@ -334,7 +339,7 @@ beforeEach(async () => {
     {
       id: "tokens",
       kind: "usage",
-      meter_ids: ["meter"],
+      meters: [meterVersion("meter")],
       filter: { conjunction: "and", clauses: [] },
       aggregation: { func: "sum", property: "tokens" },
     },
@@ -525,7 +530,7 @@ it.each([
   reducers = Array.from({ length: bucketCount }, (_, i) => ({
     ...reducer,
     id: `tokens-${i}`,
-    meter_ids: [`meter-${i}`],
+    meters: [meterVersion(`meter-${i}`)],
   }));
   for (let i = 0; i < bucketCount; i++)
     await redis.hset(`outpost:v1:${organization}:state:external:alice:tokens-${i}`, "cold_until", bucket);
@@ -577,7 +582,7 @@ it("reduces no meter Polar aggregates by unique values", async () => {
     {
       ...reducers[0],
       id: "visitors",
-      meter_ids: ["visitors"],
+      meters: [meterVersion("visitors")],
       aggregation: { func: "unique", property: "visitor" },
     } as unknown as Reducer,
   ];
@@ -759,7 +764,7 @@ it("asks Polar again on the next read for a state it could not revalidate", asyn
 
 it("fetches the configuration again when Polar changed it", async () => {
   const outpost = await start();
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await outpost["pull"]();
   snapshot = aliceSnapshot;
@@ -776,7 +781,7 @@ it("reloads the configuration another instance pulled", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const puller = await start();
   const other = await start();
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await puller["pull"]();
   vi.advanceTimersByTime(30_000);
@@ -794,7 +799,7 @@ it("reloads a configuration another instance pulled while this one started", asy
     const configured = await configure(...args);
     if (args.length) return configured;
     // Another instance pulls a new configuration before this one reads the pull hash.
-    reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+    reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
     const pulled = JSON.stringify({ organization_id: organization, reducers });
     const [stored] = await redis.keys("outpost:v1:configuration:*");
     await redis.set(stored, pulled);
@@ -829,7 +834,7 @@ it("keeps the organization's configuration a pull wrote while another instance s
   });
   await vi.waitFor(() => expect(configurationRequests).toBe(2));
   configurationDelay = 0;
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await puller["pull"]();
   await starting;
@@ -842,7 +847,7 @@ it("reloads a configuration another token of the organization pulled", async () 
   const other = await start({
     client: new ClientBase({ ...core["options"], accessToken: "other-token" }),
   });
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await puller["pull"]();
   snapshot = aliceSnapshot;
@@ -1150,11 +1155,11 @@ it("ships the Outpost entrypoint for both ESM and CommonJS", async () => {
 });
 
 it("keeps reducer cutoffs and meter credits independent under concurrent writes", async () => {
-  reducers[0].meter_ids!.push("shared");
+  reducers[0].meters!.push(meterVersion("shared"));
   reducers.push(creditReducer("shared-credits", "shared"), {
     id: "average",
     kind: "usage",
-    meter_ids: ["average-meter"],
+    meters: [meterVersion("average-meter")],
     filter: { conjunction: "and", clauses: [] },
     aggregation: { func: "avg", property: "tokens" },
   });
@@ -2436,6 +2441,62 @@ it("reads no credits for a meter without a credit reducer", async () => {
   expect(await readOutcomes(outpost)).toEqual([["meter", "ready"]]);
 });
 
+describe("a meter read by its external ID", () => {
+  const byExternalId = { ...customer, external_meter_id: "tokens" };
+  const secondVersion = { sum: 7, min: 7, max: 7 };
+
+  beforeEach(() => {
+    reducers = [
+      { ...reducers[0], meters: [meterVersion("meter", "tokens", false)] },
+      creditReducer("credits", "meter"),
+      { ...reducers[0], id: "tokens-2", meters: [meterVersion("meter-2", "tokens")] },
+      creditReducer("credits-2", "meter-2"),
+    ];
+    snapshot = aliceSnapshot;
+    reducerSnapshots = { "tokens-2": secondVersion };
+  });
+
+  it("reads the version the customer is billed on", async () => {
+    reducerSnapshots.tokens = { is_billed: true };
+    const outpost = await start();
+    expect(await outpost.meter(byExternalId)).toEqual({
+      ...customer,
+      meter_id: "meter",
+      consumed_units: 3,
+      credited_units: 100,
+      balance: 97,
+    });
+  });
+
+  it("reads the current version when the customer is billed on none", async () => {
+    const outpost = await start();
+    expect(await outpost.meter(byExternalId)).toMatchObject({
+      meter_id: "meter-2",
+      consumed_units: 7,
+    });
+  });
+
+  it("follows the customer to another version whose usage did not change", async () => {
+    reducerSnapshots.tokens = { is_billed: true };
+    const outpost = await start();
+    expect(await outpost.meter(byExternalId)).toMatchObject({ meter_id: "meter" });
+    const version = aliceSnapshot.version + 1;
+    await deliver(
+      outpost,
+      { ...aliceSnapshot, version, is_billed: false },
+      { ...aliceSnapshot, ...secondVersion, reducer_id: "tokens-2", version, is_billed: true },
+    );
+    expect(await outpost.meter(byExternalId)).toMatchObject({ meter_id: "meter-2" });
+  });
+
+  it("refuses an external ID no meter Outpost reduces carries", async () => {
+    const outpost = await start();
+    await expect(
+      outpost.meter({ ...customer, external_meter_id: "other" }),
+    ).rejects.toThrow(UnknownMeterError);
+  });
+});
+
 it("never counts a local event in a credit reducer", async () => {
   await seed();
   const outpost = await start();
@@ -2664,7 +2725,7 @@ describe("Redis cost", () => {
         (_, index): Reducer => ({
           ...reducers[0],
           id: `tokens-${index}`,
-          meter_ids: [`meter-${index}`],
+          meters: [meterVersion(`meter-${index}`)],
         }),
       ),
       reducers[1],

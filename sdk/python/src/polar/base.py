@@ -461,6 +461,12 @@ class PolarAsyncBase:
                 )
 
     async def _meter(self, **selectors: str) -> CustomerMeter | None:
+        validate_actor(
+            selectors.get("customer_id"),
+            None,
+            selectors.get("external_customer_id"),
+            None,
+        )
         if self.outpost is not None:
             from polar.outpost.errors import PolarOutpostError
 

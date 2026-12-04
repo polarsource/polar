@@ -9,6 +9,7 @@ export type {
   Filter,
   FilterClause,
   Reducer,
+  ReducerMeter,
   BucketStatistics,
   EventMatcher,
   ReducerMatchers,

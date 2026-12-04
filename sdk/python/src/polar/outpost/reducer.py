@@ -33,12 +33,19 @@ class PropertyAggregation(typing.TypedDict):
 Aggregation: typing.TypeAlias = CountAggregation | PropertyAggregation
 
 
+# The meter versions sharing an external ID each have their own reducers: one only is current.
+class ReducerMeter(typing.TypedDict):
+    id: str
+    external_id: str | None
+    is_current: bool
+
+
 class Reducer(typing.TypedDict):
     id: str
     kind: typing.Literal["usage", "credit"]
     filter: Filter
     aggregation: Aggregation
-    meter_ids: typing.NotRequired[list[str]]
+    meters: typing.NotRequired[list[ReducerMeter]]
 
 
 REDUCIBLE = frozenset({"count", "sum", "min", "max", "avg"})

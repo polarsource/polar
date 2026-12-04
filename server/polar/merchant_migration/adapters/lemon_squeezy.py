@@ -21,7 +21,7 @@ import httpx2
 from polar.benefit.strategies.base.schemas import BENEFIT_DESCRIPTION_MAX_LENGTH
 from polar.enums import RecurringInterval, TaxBehavior
 from polar.kit.concurrency import create_task_group
-from polar.kit.http import TLS13_CONTEXT
+from polar.kit.http import TLS13_CONTEXT, retry_transient_errors
 from polar.kit.schemas import Schema
 
 from ..canonical import (
@@ -62,7 +62,7 @@ FILES_PAGE_SIZE = 10
 # under the rate limit.
 FILES_CONCURRENCY = 5
 # The API allows 300 calls a minute; a large store's full read goes over it.
-RATE_LIMIT_RETRY_DELAYS = (2, 5, 15, 30, 60)
+RETRY_DELAYS = (2, 5, 15, 30, 60)
 
 # `expired` is over; `cancelled` still runs until `ends_at` and is taken over
 # as a pending cancellation.
@@ -139,13 +139,10 @@ class LemonSqueezyAdapter:
     async def _request(
         self, method: str, path: str, params: dict[str, Any] | None = None
     ) -> httpx2.Response:
-        for delay in RATE_LIMIT_RETRY_DELAYS:
-            response = await self._client.request(method, path, params=params)
-            if response.status_code != 429:
-                return response
-            retry_after = response.headers.get("Retry-After")
-            await asyncio.sleep(float(retry_after) if retry_after else delay)
-        return await self._client.request(method, path, params=params)
+        return await retry_transient_errors(
+            lambda: self._client.request(method, path, params=params),
+            RETRY_DELAYS,
+        )
 
     async def _list(
         self,

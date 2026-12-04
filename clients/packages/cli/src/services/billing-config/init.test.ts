@@ -174,7 +174,7 @@ describe('init', () => {
     const error = await failure(run())
 
     expect(error.message).toBe('You do not have access to Acme')
-    expect(error.hint).toBe('The token needs the organizations:write scope.')
+    expect(error.hint).toBeUndefined()
     await expect(read('polar.config.json')).rejects.toThrow()
   })
 
@@ -511,17 +511,29 @@ describe('init', () => {
     ).toBe('polar.json is a .json file, but --format is ts')
   })
 
-  test('names the scopes when the token cannot export the config', async () => {
+  test('names the scopes the API asks for when the token cannot export the config', async () => {
     api.routes[`GET ${exportUrl}`] = Response.json(
-      { error: 'NotPermitted' },
-      { status: 403 },
+      {
+        error: 'insufficient_scope',
+        error_description:
+          'The request requires higher privileges than provided by the access token. Any of these scopes grants access: benefits:read, benefits:write.',
+      },
+      {
+        status: 403,
+        headers: {
+          'WWW-Authenticate':
+            'Bearer realm="polar", scope="benefits:read benefits:write", error="insufficient_scope"',
+        },
+      },
     )
 
     const error = await failure(run())
 
-    expect(error.message).toBe('You do not have access to Acme')
+    expect(error.message).toBe(
+      'The request requires higher privileges than provided by the access token. Any of these scopes grants access: benefits:read, benefits:write.',
+    )
     expect(error.hint).toBe(
-      'The token needs the organizations:read, meters:read, benefits:read, products:read scopes.',
+      'The token needs one of the benefits:read, benefits:write scopes.',
     )
   })
 

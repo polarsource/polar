@@ -1,4 +1,7 @@
 import datetime
+import json
+import math
+import pathlib
 import typing
 
 import pytest
@@ -11,6 +14,7 @@ from polar.outpost.reducer import (
     Reducer,
     get_bucket_start,
     get_matcher,
+    hash_unique_value,
     match_event,
     with_matchers,
 )
@@ -223,3 +227,17 @@ def test_credit_reducers_match_no_local_event() -> None:
     event = Event("call", "customer", TIMESTAMP, {"units": 1})
 
     assert match_event(with_matchers([reducer]), event) == []
+
+
+@pytest.mark.parametrize(
+    "vector",
+    json.loads(pathlib.Path(__file__).with_name("unique_hashes.json").read_text()),
+)
+def test_hashes_a_unique_value_as_polar_does(vector: dict[str, typing.Any]) -> None:
+    unique_hash = hash_unique_value(vector["value"])
+    assert (unique_hash.hex() if unique_hash else None) == vector["hash"]
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_gives_a_value_that_is_not_finite_no_hash(value: float) -> None:
+    assert hash_unique_value(value) is None

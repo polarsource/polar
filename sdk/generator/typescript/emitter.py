@@ -28,6 +28,7 @@ from typescript.utils import format_default_value_ts, format_description
 
 EMITTER_DIRECTORY = pathlib.Path(__file__).parent
 BENCHMARK_DATA_DIRECTORY = EMITTER_DIRECTORY.parent / "benchmarks"
+FIXTURES_DIRECTORY = EMITTER_DIRECTORY.parent / "fixtures"
 
 
 class TypeScriptEmitter(EmitterBase):
@@ -141,6 +142,10 @@ class TypeScriptEmitter(EmitterBase):
         self.copy_file(
             BENCHMARK_DATA_DIRECTORY / "outpost.json",
             src_dir / "outpost" / "benchmark.json",
+        )
+        self.copy_file(
+            FIXTURES_DIRECTORY / "unique_hashes.json",
+            src_dir / "outpost" / "unique_hashes.json",
         )
         self.copy_file(
             BENCHMARK_DATA_DIRECTORY / "customers.json",

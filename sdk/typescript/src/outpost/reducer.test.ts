@@ -9,6 +9,7 @@ import {
   matchEvent,
   withMatchers,
   type Reducer,
+  uniqueValues,
   quantity,
   emptyStatistics,
   addStatistics,
@@ -195,5 +196,18 @@ describe("hashUniqueValue", () => {
 
   it.each([NaN, Infinity, -Infinity, undefined])("gives %s no hash", (value) => {
     expect(hashUniqueValue(value)).toBeNull();
+  });
+});
+
+describe("uniqueValues", () => {
+  it("reads the unique values of Polar's snapshot as Outpost stores them", () => {
+    const hashes = [hashUniqueValue("alice")!, hashUniqueValue("bob")!];
+    expect(uniqueValues(Buffer.concat(hashes).toString("base64"))).toEqual(
+      hashes.map((hash) => `u:${hash.toString("hex")}`),
+    );
+  });
+
+  it.each(["", null, undefined])("reads %j as no unique value", (hashes) => {
+    expect(uniqueValues(hashes)).toEqual([]);
   });
 });

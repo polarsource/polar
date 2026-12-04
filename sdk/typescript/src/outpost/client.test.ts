@@ -3008,4 +3008,53 @@ describe("a unique reducer's state", () => {
     await confirm("", "first", "second");
     expect(await redis.hgetall(key)).toEqual({ cold_until: String(bucket + BUCKET_SIZE) });
   });
+
+  // A snapshot of the unique reducer: 'u' and Polar's values come after its 8 other arguments.
+  const applySnapshot = (version: number, ...values: string[]) =>
+    redis.eval(
+      APPLY_SNAPSHOT_SCRIPT,
+      1,
+      key,
+      bucket,
+      version,
+      2,
+      0,
+      "",
+      "",
+      "",
+      "",
+      "u",
+      ...values,
+    );
+
+  it("keeps the unique values of Polar's snapshot", async () => {
+    await write(alice, "first");
+    await applySnapshot(1, alice, bob);
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "1",
+      [`bucket:${bucket}:${alice}`]: "1",
+      [`pending:${bucket}:count`]: "1",
+      [`pending:${bucket}:${alice}`]: "1",
+      cold_until: String(bucket),
+      snapshot_version: "1",
+      "cold:count": "2",
+      "cold:sum": "0",
+      [`cold:${alice}`]: "1",
+      [`cold:${bob}`]: "1",
+    });
+  });
+
+  it("replaces the unique values of an older snapshot, without returning them", async () => {
+    await applySnapshot(1, alice, bob);
+    const replaced = (await applySnapshot(2, bob)) as string[];
+    const fields = replaced.filter((_, index) => index % 2 === 0);
+    expect(fields.sort()).toEqual(["cold:count", "cold:sum", "cold_until"]);
+    expect(await redis.hgetall(key)).toEqual({
+      cold_until: String(bucket),
+      snapshot_version: "2",
+      "cold:count": "2",
+      "cold:sum": "0",
+      [`cold:${bob}`]: "1",
+    });
+  });
 });

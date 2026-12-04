@@ -7,6 +7,8 @@ to ensure consistent evaluation criteria.
 from dataclasses import dataclass
 from typing import Literal
 
+from .schemas import PaymentMetrics
+
 
 @dataclass(frozen=True, slots=True)
 class MetricThreshold:
@@ -40,7 +42,9 @@ class MetricThreshold:
         """Human-readable threshold description for AI prompts."""
         op = ">" if self.higher_is_worse else "<"
         u = self.unit
-        return f"{self.label}: {op}, {op} {self.crit}{u} critical"
+        return (
+            f"{self.label}: {op} {self.warn}{u} warning, {op} {self.crit}{u} critical"
+        )
 
 
 # -- Threshold definitions (single source of truth) --
@@ -53,7 +57,6 @@ P50_RISK = MetricThreshold(label="P50 Risk Score", warn=50, crit=65, unit="")
 P90_RISK = MetricThreshold(label="P90 Risk Score", warn=65, crit=75, unit="")
 
 ALL_THRESHOLDS = [
-    AUTH_RATE,
     REFUND_RATE,
     DISPUTE_RATE,
     CHARGEBACK_RATE,
@@ -65,4 +68,25 @@ ALL_THRESHOLDS = [
 def thresholds_for_prompt() -> str:
     """Format all thresholds as a block for inclusion in AI prompts."""
     lines = [t.prompt_description() for t in ALL_THRESHOLDS]
+    lines.append(
+        "Auth Rate: escalate only when Payment Metrics shows an Auth Rate Flag; "
+        "otherwise declines are normal and not a risk signal"
+    )
     return "\n".join(f"- {line}" for line in lines)
+
+
+def auth_rate_flag(metrics: PaymentMetrics) -> str | None:
+    attempts = metrics.first_attempts
+    radar = metrics.first_attempt_radar_blocks
+    three_ds = metrics.first_attempt_3ds_failures
+    if attempts >= 10 and radar >= 5 and radar * 100 >= 8 * attempts:
+        return f"Radar blocked {radar} of {attempts} first-attempt payments (90 days)"
+    if attempts >= 10 and three_ds >= 5 and three_ds * 100 >= 50 * attempts:
+        return (
+            f"3DS failed on {three_ds} of {attempts} first-attempt payments "
+            "(90 days); this often means a restricted category, check the product"
+        )
+    total, succeeded = metrics.total_payments, metrics.succeeded_payments
+    if succeeded >= 10 and succeeded * 100 < 25 * total:
+        return f"Overall auth rate {succeeded / total:.0%} ({succeeded} of {total})"
+    return None

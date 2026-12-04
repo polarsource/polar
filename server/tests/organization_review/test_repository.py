@@ -1,12 +1,13 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from polar.kit.utils import utc_now
 from polar.models.account import Account
 from polar.models.backoffice_user import BackofficeUser
 from polar.models.dispute import DisputeStatus
 from polar.models.organization import Organization
-from polar.models.payment import PaymentStatus
+from polar.models.payment import PaymentStatus, PaymentTrigger
 from polar.models.product import Product
 from polar.models.product_price import ProductPriceSource
 from polar.models.webhook_endpoint import WebhookEndpoint, WebhookFormat
@@ -765,6 +766,63 @@ class TestRecordAgentDecision:
         await session.refresh(first)
         assert first.is_current is False
         assert second.is_current is True
+
+
+@pytest.mark.anyio
+class TestGetFirstAttemptStats:
+    async def test_counts_recent_first_attempts_only(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        purchase = PaymentTrigger.purchase
+        failed = PaymentStatus.failed
+        await create_payment(save_fixture, organization, trigger=purchase)
+        await create_payment(
+            save_fixture,
+            organization,
+            trigger=purchase,
+            status=failed,
+            decline_reason="highest_risk_level",
+        )
+        await create_payment(
+            save_fixture,
+            organization,
+            trigger=purchase,
+            status=failed,
+            decline_reason="payment_intent_authentication_failure",
+        )
+        await create_payment(
+            save_fixture,
+            organization,
+            trigger=purchase,
+            status=failed,
+            decline_reason="insufficient_funds",
+        )
+        for trigger in (
+            PaymentTrigger.subscription_cycle,
+            PaymentTrigger.retry_dunning,
+        ):
+            await create_payment(
+                save_fixture,
+                organization,
+                trigger=trigger,
+                status=failed,
+                decline_reason="highest_risk_level",
+            )
+        old = await create_payment(
+            save_fixture,
+            organization,
+            trigger=purchase,
+            status=failed,
+            decline_reason="highest_risk_level",
+        )
+        old.created_at = utc_now() - timedelta(days=91)
+        await save_fixture(old)
+
+        repo = OrganizationReviewRepository.from_session(session)
+        assert await repo.get_first_attempt_stats(organization.id) == (4, 1, 1)
 
 
 @pytest.mark.anyio

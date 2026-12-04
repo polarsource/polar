@@ -21,7 +21,7 @@ from polar.models.organization_agent_review import OrganizationAgentReview
 from polar.models.organization_review import OrganizationReview
 from polar.models.organization_review_feedback import OrganizationReviewFeedback
 from polar.models.organization_risk_signal import OrganizationRiskSignal
-from polar.models.payment import Payment, PaymentStatus
+from polar.models.payment import Payment, PaymentStatus, PaymentTrigger
 from polar.models.payout_account import PayoutAccount
 from polar.models.product import Product
 from polar.models.product_price import ProductPrice, ProductPriceSource
@@ -41,6 +41,13 @@ from polar.organization_review.schemas import (
 FLAGGED_PRODUCT_NAME_TYPES = (
     OrganizationRiskSignal.Type.FLAGGED_PRODUCT_NAME_RENAMED,
     OrganizationRiskSignal.Type.FLAGGED_PRODUCT_NAME_KEPT,
+)
+
+
+RADAR_DECLINE_REASONS = ("highest_risk_level", "rule")
+THREE_DS_DECLINE_REASONS = (
+    "payment_intent_authentication_failure",
+    "authentication_required",
 )
 
 
@@ -167,6 +174,31 @@ class OrganizationReviewRepository(
             ),
         ).where(
             Payment.organization_id == organization_id,
+            ~Payment.is_deleted,
+        )
+        result = await self.session.execute(statement)
+        row = result.one()
+        return row[0], row[1], row[2]
+
+    async def get_first_attempt_stats(
+        self, organization_id: UUID
+    ) -> tuple[int, int, int]:
+        """Returns (attempts, radar_blocks, three_ds_failures) for first-attempt
+        purchases in the last 90 days. Renewals and retries are left out."""
+        failed = Payment.status == PaymentStatus.failed
+        statement = select(
+            func.count(Payment.id),
+            func.count(Payment.id).filter(
+                failed, Payment.decline_reason.in_(RADAR_DECLINE_REASONS)
+            ),
+            func.count(Payment.id).filter(
+                failed, Payment.decline_reason.in_(THREE_DS_DECLINE_REASONS)
+            ),
+        ).where(
+            Payment.organization_id == organization_id,
+            Payment.trigger == PaymentTrigger.purchase,
+            Payment.status.in_((PaymentStatus.succeeded, PaymentStatus.failed)),
+            Payment.created_at >= utc_now() - timedelta(days=90),
             ~Payment.is_deleted,
         )
         result = await self.session.execute(statement)

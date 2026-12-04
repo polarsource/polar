@@ -22,7 +22,7 @@ from .schemas import (
     UsageInfo,
     WebsiteData,
 )
-from .thresholds import thresholds_for_prompt
+from .thresholds import auth_rate_flag, thresholds_for_prompt
 
 log = structlog.get_logger(__name__)
 
@@ -1068,6 +1068,13 @@ class ReviewAnalyzer:
             parts.append(f"Total Payments: {metrics.total_payments}")
             parts.append(f"Succeeded Payments: {metrics.succeeded_payments}")
             parts.append(f"Total Amount: ${metrics.total_amount_cents / 100:,.2f}")
+            parts.append(
+                f"First-attempt payments (90 days): {metrics.first_attempts}, "
+                f"Radar blocks: {metrics.first_attempt_radar_blocks}, "
+                f"3DS failures: {metrics.first_attempt_3ds_failures}"
+            )
+            if flag := auth_rate_flag(metrics):
+                parts.append(f"⚠️ Auth Rate Flag: {flag}")
             if metrics.p50_risk_score is not None:
                 parts.append(f"P50 Risk Score: {metrics.p50_risk_score}")
             if metrics.p90_risk_score is not None:

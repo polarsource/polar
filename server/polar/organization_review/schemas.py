@@ -328,6 +328,9 @@ class PaymentMetrics(Schema):
     dispute_amount_cents: int = 0
     chargeback_stop_count: int = 0
     chargeback_stop_amount_cents: int = 0
+    first_attempts: int = 0
+    first_attempt_radar_blocks: int = 0
+    first_attempt_3ds_failures: int = 0
 
 
 class PriorOrganization(Schema):

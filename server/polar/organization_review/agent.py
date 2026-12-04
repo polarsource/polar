@@ -219,6 +219,11 @@ async def _collect_metrics(
             chargeback_stop_count,
             chargeback_stop_amount,
         ) = await repo.get_chargeback_stop_stats(organization_id)
+        (
+            first_attempts,
+            radar_blocks,
+            three_ds_failures,
+        ) = await repo.get_first_attempt_stats(organization_id)
         return collect_metrics_data(
             total_payments=total,
             succeeded_payments=succeeded,
@@ -231,6 +236,9 @@ async def _collect_metrics(
             dispute_amount_cents=dispute_amount,
             chargeback_stop_count=chargeback_stop_count,
             chargeback_stop_amount_cents=chargeback_stop_amount,
+            first_attempts=first_attempts,
+            first_attempt_radar_blocks=radar_blocks,
+            first_attempt_3ds_failures=three_ds_failures,
         )
 
 

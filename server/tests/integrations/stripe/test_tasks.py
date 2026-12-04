@@ -1,10 +1,13 @@
+import json
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import pytest
 import stripe as stripe_lib
 from dramatiq import Retry
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from polar.customer.repository import CustomerRepository
@@ -15,6 +18,7 @@ from polar.integrations.stripe.tasks import (
     payment_intent_succeeded,
     payment_method_automatically_updated,
     payment_method_detached,
+    shared_payment_granted_token_deactivated,
 )
 from polar.models import (
     Customer,
@@ -24,6 +28,13 @@ from polar.models import (
     User,
 )
 from polar.models.organization import OrganizationStatus
+from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
+from polar.models.webhook_endpoint import (
+    WebhookEndpoint,
+    WebhookEventType,
+    WebhookFormat,
+)
+from polar.models.webhook_event import WebhookEvent
 from polar.organization.repository import OrganizationRepository
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncSession
@@ -35,6 +46,7 @@ from tests.fixtures.random_objects import (
     create_payment_method,
     create_payout_account,
     create_product,
+    webhook_endpoint_secret,
 )
 
 
@@ -567,3 +579,98 @@ class TestPaymentMethodAutomaticallyUpdated:
         await payment_method_automatically_updated(uuid.uuid4())
 
         upsert_mock.assert_not_called()
+
+
+@pytest.mark.anyio
+class TestSharedPaymentGrantedTokenDeactivated:
+    @pytest.mark.parametrize(
+        ("deactivated_reason", "ended_at", "notified"),
+        [
+            pytest.param("revoked", None, True, id="revoked"),
+            pytest.param("expired", None, True, id="expired"),
+            pytest.param("consumed", None, True, id="consumed"),
+            pytest.param("resolved", None, False, id="resolved"),
+            pytest.param(
+                "revoked",
+                datetime(2026, 12, 1, tzinfo=UTC),
+                False,
+                id="ended_subscription",
+            ),
+        ],
+    )
+    async def test_notifies_agent(
+        self,
+        deactivated_reason: str,
+        ended_at: datetime | None,
+        notified: bool,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        endpoint = WebhookEndpoint(
+            url="https://agent.example.com/polar/spt",
+            format=WebhookFormat.mcp,
+            organization=organization,
+            events=[WebhookEventType("subscription.shared_payment_token_required")],
+            **await webhook_endpoint_secret("foobar"),
+        )
+        await save_fixture(endpoint)
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+        )
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+            ended_at=ended_at,
+        )
+        patch_stripe_event(
+            mocker,
+            stripe_lib.StripeObject.construct_from(
+                {
+                    "id": "spt_123",
+                    "object": "shared_payment.granted_token",
+                    "deactivated_at": 1796208828,
+                    "deactivated_reason": deactivated_reason,
+                    "shared_metadata": {
+                        "polar_callback_url": "https://agent.example.com/polar/spt",
+                        "polar_callback_secret": "whsec_" + "a" * 32,
+                    },
+                },
+                None,
+            ),
+        )
+
+        await shared_payment_granted_token_deactivated(uuid.uuid4())
+
+        events = list(
+            (
+                await session.execute(
+                    select(WebhookEvent).where(
+                        WebhookEvent.webhook_endpoint_id == endpoint.id
+                    )
+                )
+            ).scalars()
+        )
+        if not notified:
+            assert events == []
+            return
+        [event] = events
+        assert event.payload is not None
+        assert json.loads(event.payload)["data"] == {
+            "subscription_id": str(subscription.id),
+            "order_id": None,
+            "shared_payment_token_id": "spt_123",
+            "reason": deactivated_reason,
+        }

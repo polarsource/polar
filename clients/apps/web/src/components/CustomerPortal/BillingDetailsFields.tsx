@@ -14,6 +14,7 @@ import {
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
 import {
+  getLockedTaxAddressFields,
   getTaxAddressFields,
   type TaxAddressField,
 } from '@polar-sh/ui/lib/taxAddressFields'
@@ -94,7 +95,7 @@ export const BillingDetailsFields = ({
   const lockedTaxFields =
     taxDetailsEditable || !customer.billing_address
       ? []
-      : getTaxAddressFields(customer.billing_address.country)
+      : getLockedTaxAddressFields(customer.billing_address)
   const isLocked = (field: TaxAddressField) => lockedTaxFields.includes(field)
 
   const savedState = customer.billing_address?.state

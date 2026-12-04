@@ -128,10 +128,18 @@ export const getTopUps = async () =>
       price: formatUsdPrice(product),
     }))
 
+// The products polar.config.ts declares
+type ExternalProductId = Extract<
+  NonNullable<
+    Parameters<typeof polar.subscriptions.list>[0]
+  >['external_product_id'],
+  string
+>
+
 // Matches subscriptions on any version of the product
 const findActiveSubscription = async (
   externalCustomerId: string,
-  externalProductId?: 'free' | 'pro',
+  externalProductId?: ExternalProductId,
 ) => {
   const { items } = await polar.subscriptions.list({
     external_customer_id: externalCustomerId,

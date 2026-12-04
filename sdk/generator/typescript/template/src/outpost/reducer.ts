@@ -13,7 +13,7 @@ export interface Filter {
 }
 export type Aggregation =
   | { func: "count" }
-  | { func: "sum" | "min" | "max" | "avg"; property: string };
+  | { func: "sum" | "min" | "max" | "avg" | "unique"; property: string };
 // The meter versions sharing an external ID each have their own reducers: one only is current.
 export interface ReducerMeter {
   id: string;
@@ -27,7 +27,7 @@ export interface Reducer {
   aggregation: Aggregation;
   meters?: ReducerMeter[];
 }
-const REDUCIBLE: ReadonlySet<string> = new Set(["count", "sum", "min", "max", "avg"]);
+const REDUCIBLE: ReadonlySet<string> = new Set(["count", "sum", "min", "max", "avg", "unique"]);
 // Polar aggregates in ways Outpost does not reduce: those meters are unknown to it.
 export const isReducible = (reducer: Reducer): boolean => REDUCIBLE.has(reducer.aggregation.func);
 // A number's shortest digits without an exponent: Python spells it the same way.
@@ -73,7 +73,10 @@ export const addStatistics = (target: BucketStatistics, other: BucketStatistics)
   if (other.max !== null)
     target.max = target.max === null ? other.max : Math.max(target.max, other.max);
 };
-export const quantity = (statistics: BucketStatistics, func: Aggregation["func"]): number => {
+export const quantity = (
+  statistics: BucketStatistics,
+  func: Exclude<Aggregation["func"], "unique">,
+): number => {
   switch (func) {
     case "count":
       return statistics.count;
@@ -87,9 +90,18 @@ export const quantity = (statistics: BucketStatistics, func: Aggregation["func"]
       return statistics.count ? statistics.sum / statistics.count : 0;
   }
 };
+// Polar's snapshot holds a unique reducer's values as their 16-byte hashes, in one base64 string.
+export const uniqueValues = (hashes?: string | null): string[] => {
+  const bytes = Buffer.from(hashes ?? "", "base64");
+  const values: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += 16)
+    values.push(`u:${bytes.subarray(offset, offset + 16).toString("hex")}`);
+  return values;
+};
 export interface EventMatch {
   reducer: string;
-  value: number | null;
+  // A unique reducer's value is `u:` and its hash in hex.
+  value: number | string | null;
 }
 export const BUCKET_SIZE = {{ redis_constants.outpost_bucket_size }};
 
@@ -179,6 +191,11 @@ export const matchEvent = (matchers: ReducerMatchers, event: Event): EventMatch[
   for (const [reducer, match, read] of matchers) {
     if (!match(event)) continue;
     const value = read(event);
+    if (reducer.aggregation.func === "unique") {
+      const hash = hashUniqueValue(value);
+      if (hash) matches.push({ reducer: reducer.id, value: `u:${hash.toString("hex")}` });
+      continue;
+    }
     if (typeof value !== "number") continue;
     if (!Number.isFinite(value)) throw new TypeError("Aggregation values must be finite");
     matches.push({ reducer: reducer.id, value: reducer.aggregation.func === "count" ? null : value });

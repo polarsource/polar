@@ -9,6 +9,7 @@ from scripts.linters import (
 )
 from scripts.linters import (
     auth_subject_in_tests,
+    bare_boolean,
     inline_import,
     relationship_lazy,
     repository_session,
@@ -112,3 +113,13 @@ def test_baseline_ratchet(tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     module.write_text("session.commit()\n")
     assert run(monkeypatch=monkeypatch) == 1
     assert run(str(module), monkeypatch=monkeypatch) == 0
+
+
+def test_bare_boolean() -> None:
+    source = (
+        "s.where(Order.is_deleted.is_(False))\n"
+        "s.where(x.is_not(True))\n"
+        "s.where(x.is_(None))\n"
+        "s.where(~Order.is_deleted)\n"
+    )
+    assert lines(bare_boolean.check, source) == [1, 2]

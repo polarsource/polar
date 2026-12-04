@@ -1,4 +1,18 @@
 {
+  "bare-boolean": {
+    "polar/authz/repository.py": 1,
+    "polar/backoffice/support_cases/queries.py": 1,
+    "polar/benefit/repository.py": 1,
+    "polar/benefit/strategies/downloadables/repository.py": 2,
+    "polar/customer_meter/repository.py": 1,
+    "polar/declarative_config/service.py": 3,
+    "polar/oauth2/repository.py": 1,
+    "polar/order/repository.py": 1,
+    "polar/organization/repository.py": 3,
+    "polar/organization_review/repository.py": 2,
+    "polar/product/repository.py": 2,
+    "polar/reducer/bucket_repository.py": 1
+  },
   "inline-import": {
     "polar/backoffice/benefits/endpoints.py": 1,
     "polar/backoffice/organizations_v2/endpoints.py": 3,

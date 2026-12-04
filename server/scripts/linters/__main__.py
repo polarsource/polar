@@ -20,6 +20,7 @@ from pathlib import Path, PurePosixPath
 
 from . import (
     auth_subject_in_tests,
+    bare_boolean,
     dry_run,
     frontend_url,
     hash_secret,
@@ -47,6 +48,7 @@ RULES: tuple[Rule, ...] = (
     relationship_lazy.RULE,
     inline_import.RULE,
     auth_subject_in_tests.RULE,
+    bare_boolean.RULE,
 )
 
 BASELINE_PATH = Path(__file__).with_name("baseline.json")

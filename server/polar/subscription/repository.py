@@ -18,7 +18,6 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy.orm import aliased, contains_eager, undefer, with_polymorphic
-from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.strategy_options import joinedload, raiseload, selectinload
 
 from polar.auth.models import (
@@ -68,7 +67,6 @@ from polar.models.benefit import BenefitType
 from polar.models.customer_seat import SeatStatus
 from polar.models.email_log import EmailLog
 from polar.models.subscription import SubscriptionStatus
-from polar.product.guard import is_metered_price
 
 from .sorting import SubscriptionSortProperty
 
@@ -1035,40 +1033,20 @@ class SubscriptionProductPriceRepository(
     async def get_by_customer_and_meter(
         self, customer_id: UUID, meter_id: UUID
     ) -> CustomerSubscriptionProductPrice | None:
-        """
-        Get the paying customer and subscription product price for a customer and meter.
-
-        If the customer has a direct subscription with the meter, returns that.
-        If the customer is a seat holder, returns the billing manager's subscription.
-        """
-        result = await self._get_direct_subscription_price(customer_id, meter_id)
-        if result is not None:
-            return result
-
-        return await self._get_seat_subscription_price(customer_id, meter_id)
+        return await self._get_direct_subscription_price(customer_id, meter_id)
 
     async def get_by_customers_and_meter(
         self, customer_ids: Sequence[UUID], meter_id: UUID
     ) -> dict[UUID, CustomerSubscriptionProductPrice | None]:
-        """
-        Get prices for multiple customers in two queries.
-
-        Direct subscriptions take priority over seat-derived subscriptions.
-        """
         unique_customer_ids = list(dict.fromkeys(customer_ids))
         if not unique_customer_ids:
             return {}
 
-        direct_prices = await self._get_direct_subscription_prices(
+        prices = await self._get_direct_subscription_prices(
             unique_customer_ids, meter_id
         )
-        seat_prices = await self._get_seat_subscription_prices(
-            unique_customer_ids, meter_id
-        )
-
         return {
-            customer_id: direct_prices.get(customer_id, seat_prices.get(customer_id))
-            for customer_id in unique_customer_ids
+            customer_id: prices.get(customer_id) for customer_id in unique_customer_ids
         }
 
     async def _get_direct_subscription_price(
@@ -1124,84 +1102,6 @@ class SubscriptionProductPriceRepository(
             )
             for subscription_product_price in subscription_product_prices
         }
-
-    async def _get_seat_subscription_price(
-        self, customer_id: UUID, meter_id: UUID
-    ) -> CustomerSubscriptionProductPrice | None:
-        return (await self._get_seat_subscription_prices([customer_id], meter_id)).get(
-            customer_id
-        )
-
-    async def _get_seat_subscription_prices(
-        self, customer_ids: Sequence[UUID], meter_id: UUID
-    ) -> dict[UUID, CustomerSubscriptionProductPrice]:
-        seats = await self._get_active_seats_for_customers(customer_ids)
-        customer_prices: dict[UUID, CustomerSubscriptionProductPrice] = {}
-        for seat in seats:
-            if seat.customer_id is None or seat.subscription is None:
-                continue
-
-            metered_price = self._find_metered_price_in_subscription(
-                seat.subscription, meter_id
-            )
-            if metered_price is None:
-                continue
-
-            set_committed_value(metered_price, "subscription", seat.subscription)
-            customer_prices[seat.customer_id] = CustomerSubscriptionProductPrice(
-                customer_id=seat.subscription.customer_id,
-                subscription_product_price=metered_price,
-            )
-
-        return customer_prices
-
-    async def _get_active_seats_for_customers(
-        self, customer_ids: Sequence[UUID]
-    ) -> Sequence[CustomerSeat]:
-        """Get active seats for customers, with subscription data eagerly loaded."""
-        customer_ids_parameter = sa.bindparam(
-            "customer_ids", customer_ids, type_=sa.ARRAY(sa.Uuid())
-        )
-        statement = (
-            select(CustomerSeat)
-            .where(
-                CustomerSeat.customer_id == sa.any_(customer_ids_parameter),
-                CustomerSeat.status == SeatStatus.claimed,
-            )
-            .distinct(CustomerSeat.customer_id)
-            # In case a customer holds several claimed seats across
-            # different subscriptions, take the oldest claimed one.
-            # Without this tiebreaker, PostgreSQL's DISTINCT ON picks an
-            # arbitrary row, leading to non-deterministic metered pricing.
-            .order_by(CustomerSeat.customer_id, CustomerSeat.claimed_at.asc())
-            .options(
-                joinedload(CustomerSeat.subscription).options(
-                    joinedload(Subscription.customer).raiseload(Customer.owner),
-                    joinedload(Subscription.subscription_product_prices).options(
-                        joinedload(SubscriptionProductPrice.product_price),
-                    ),
-                    raiseload(Subscription.meters),
-                )
-            )
-        )
-        result = await self.session.execute(statement)
-        return result.scalars().unique().all()
-
-    def _find_metered_price_in_subscription(
-        self, subscription: Subscription, meter_id: UUID
-    ) -> SubscriptionProductPrice | None:
-        """
-        Find a metered price for the given meter in a subscription.
-
-        Returns None if no matching metered price is found.
-        """
-        for spp in subscription.subscription_product_prices:
-            if (
-                is_metered_price(spp.product_price)
-                and spp.product_price.meter_id == meter_id
-            ):
-                return spp
-        return None
 
 
 class SubscriptionUpdateRepository(

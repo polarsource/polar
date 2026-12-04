@@ -146,7 +146,7 @@ class TestGetBilledByExternalId:
         assert meter is not None
         assert meter.id == previous.id
 
-    async def test_returns_the_version_a_claimed_seat_is_billed_on(
+    async def test_ignores_a_claimed_seat(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -155,7 +155,7 @@ class TestGetBilledByExternalId:
         customer_second: Customer,
         meter_versions: tuple[Meter, Meter, Meter],
     ) -> None:
-        previous, _, _ = meter_versions
+        previous, current, _ = meter_versions
         product = await create_product(
             save_fixture,
             organization=organization,
@@ -178,7 +178,7 @@ class TestGetBilledByExternalId:
         )
 
         assert meter is not None
-        assert meter.id == previous.id
+        assert meter.id == current.id
 
     async def test_falls_back_to_the_current_version(
         self,
@@ -206,7 +206,6 @@ class TestGetBilledVersions:
         organization: Organization,
         customer: Customer,
         customer_second: Customer,
-        customer_external_id: Customer,
         meter_versions: tuple[Meter, Meter, Meter],
     ) -> None:
         previous, current, _ = meter_versions
@@ -224,16 +223,6 @@ class TestGetBilledVersions:
         ]
         await create_active_subscription(
             save_fixture, product=products[0], customer=customer
-        )
-        subscription = await create_active_subscription(
-            save_fixture, product=products[0], customer=customer_external_id
-        )
-        await create_customer_seat(
-            save_fixture,
-            subscription=subscription,
-            status=SeatStatus.claimed,
-            customer=customer_second,
-            claimed_at=utc_now(),
         )
         for product in products[1:]:
             await create_active_subscription(

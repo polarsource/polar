@@ -2954,6 +2954,10 @@ describe("a unique reducer's state", () => {
   const [alice, bob] = [visitor("alice"), visitor("bob")];
   const write = (value: string, externalId: string) =>
     redis.eval(WRITE_BUCKET_SCRIPT, 3, key, pending, rejected, bucket, value, externalId);
+  const confirm = (mode: "" | "reject", ...ids: string[]) =>
+    mode === "reject"
+      ? redis.eval(CONFIRM_SCRIPT, 3, key, pending, rejected, mode, bucket, ids.length, ...ids)
+      : redis.eval(CONFIRM_SCRIPT, 2, key, pending, mode, bucket, ids.length, ...ids);
 
   it("counts each event under its unique value in its bucket", async () => {
     await write(alice, "first");
@@ -2968,5 +2972,40 @@ describe("a unique reducer's state", () => {
       [`pending:${bucket}:${alice}`]: "2",
       [`pending:${bucket}:${bob}`]: "1",
     });
+  });
+
+  it("takes a confirmed event off its unique value", async () => {
+    await write(alice, "first");
+    await write(alice, "second");
+    await write(bob, "third");
+    await confirm("", "first", "third");
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "3",
+      [`bucket:${bucket}:${alice}`]: "2",
+      [`bucket:${bucket}:${bob}`]: "1",
+      [`pending:${bucket}:count`]: "1",
+      [`pending:${bucket}:${alice}`]: "1",
+    });
+  });
+
+  it("takes a rejected event off its unique value in its bucket", async () => {
+    await write(alice, "first");
+    await write(alice, "second");
+    await write(bob, "third");
+    await confirm("reject", "first", "third");
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "1",
+      [`bucket:${bucket}:${alice}`]: "1",
+      [`pending:${bucket}:count`]: "1",
+      [`pending:${bucket}:${alice}`]: "1",
+    });
+  });
+
+  it("forgets a cold bucket's unique values once Polar confirms its events", async () => {
+    await write(alice, "first");
+    await write(bob, "second");
+    await redis.hset(key, "cold_until", bucket + BUCKET_SIZE);
+    await confirm("", "first", "second");
+    expect(await redis.hgetall(key)).toEqual({ cold_until: String(bucket + BUCKET_SIZE) });
   });
 });

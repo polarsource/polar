@@ -119,27 +119,17 @@ class CatalogMigrationService:
             is None
         ):
             raise NoLiveCatalog()
-        subscription_repository = SubscriptionRepository.from_session(session)
-        subscriptions_count = await subscription_repository.count(
-            subscription_repository.get_catalog_migration_statement(
-                organization.id, customer_ids=customer_ids
-            )
-        )
-        (
-            canceling_subscriptions_count,
-            scheduled_subscriptions_count,
-            changing_subscriptions_count,
-        ) = await subscription_repository.count_catalog_migration_skipped(
-            organization.id, customer_ids=customer_ids
-        )
+        counts = await SubscriptionRepository.from_session(
+            session
+        ).count_catalog_migration(organization.id, customer_ids=customer_ids)
         customers_count = await CustomerMeterRepository.from_session(
             session
         ).count_retired_meter_customers(organization.id, customer_ids=customer_ids)
         return CatalogOutdatedSummary(
-            subscriptions_count=subscriptions_count,
-            scheduled_subscriptions_count=scheduled_subscriptions_count,
-            canceling_subscriptions_count=canceling_subscriptions_count,
-            changing_subscriptions_count=changing_subscriptions_count,
+            subscriptions_count=counts.movable,
+            scheduled_subscriptions_count=counts.switching,
+            canceling_subscriptions_count=counts.canceling,
+            changing_subscriptions_count=counts.changing,
             customers_count=customers_count,
         )
 

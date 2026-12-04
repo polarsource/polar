@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -92,6 +92,13 @@ class CustomerSubscriptionProductPrice:
     subscription_product_price: SubscriptionProductPrice
 
 
+class CatalogMigrationCounts(NamedTuple):
+    movable: int
+    canceling: int
+    switching: int
+    changing: int
+
+
 class SubscriptionRepository(
     RepositorySortingMixin[Subscription, SubscriptionSortProperty],
     RepositorySoftDeletionIDMixin[Subscription, UUID],
@@ -142,25 +149,53 @@ class SubscriptionRepository(
         *,
         customer_ids: Sequence[UUID] | None = None,
         after_id: UUID | None = None,
-        movable: bool = True,
     ) -> Select[Subscription]:
         """Active subscriptions on an archived product version whose `external_id`
-        has a live version: not canceling, and without a pending change.
+        has a live version: not canceling, and without a pending change."""
+        statement = self._get_catalog_migration_base_statement(
+            organization_id, customer_ids=customer_ids
+        ).where(*self._get_movable_clauses())
+        if after_id is not None:
+            statement = statement.where(Subscription.id > after_id)
+        return statement
 
-        With `movable=False`, the ones a migration leaves alone instead."""
+    async def count_catalog_migration(
+        self,
+        organization_id: UUID,
+        *,
+        customer_ids: Sequence[UUID] | None = None,
+    ) -> CatalogMigrationCounts:
+        """Count the subscriptions a catalog migration moves, and split the ones
+        it leaves alone into canceling, already switching to the live version,
+        and with another change pending."""
         live_product = aliased(Product)
-        has_live_version = (
-            select(live_product.id)
-            .where(
-                live_product.organization_id == Product.organization_id,
-                live_product.external_id == Product.external_id,
-                live_product.is_current,
-                ~live_product.is_archived,
-                live_product.deleted_at.is_(None),
-            )
-            .exists()
+        switching = sa.exists().where(
+            SubscriptionUpdate.subscription_id == Subscription.id,
+            SubscriptionUpdate.applied_at.is_(None),
+            SubscriptionUpdate.deleted_at.is_(None),
+            SubscriptionUpdate.product_id == live_product.id,
+            *self._get_live_version_clauses(live_product),
         )
-        movable_clauses = self._get_movable_clauses()
+        movable = sa.and_(*self._get_movable_clauses())
+        canceling = Subscription.cancel_at_period_end
+        statement = self._get_catalog_migration_base_statement(
+            organization_id, customer_ids=customer_ids
+        ).with_only_columns(
+            sa.func.count().filter(movable),
+            sa.func.count().filter(~movable, canceling),
+            sa.func.count().filter(~movable, ~canceling, switching),
+            sa.func.count().filter(~movable, ~canceling, ~switching),
+        )
+        return CatalogMigrationCounts._make(
+            (await self.session.execute(statement)).one()
+        )
+
+    def _get_catalog_migration_base_statement(
+        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None
+    ) -> Select[Subscription]:
+        """Active subscriptions on an archived product version whose `external_id`
+        has a live version."""
+        live_product = aliased(Product)
         statement = (
             self.get_base_statement()
             .join(Product, Product.id == Subscription.product_id)
@@ -168,49 +203,25 @@ class SubscriptionRepository(
                 Product.organization_id == organization_id,
                 Product.external_id.is_not(None),
                 ~Product.is_current,
-                has_live_version,
+                sa.exists().where(*self._get_live_version_clauses(live_product)),
                 Subscription.active,
-                sa.and_(*movable_clauses) if movable else ~sa.and_(*movable_clauses),
             )
         )
         if customer_ids is not None:
             statement = statement.where(Subscription.customer_id.in_(customer_ids))
-        if after_id is not None:
-            statement = statement.where(Subscription.id > after_id)
         return statement
 
-    async def count_catalog_migration_skipped(
-        self,
-        organization_id: UUID,
-        *,
-        customer_ids: Sequence[UUID] | None = None,
-    ) -> tuple[int, int, int]:
-        """Split the subscriptions a catalog migration leaves alone into canceling,
-        already switching to the live version, and with another change pending."""
-        live_product = aliased(Product)
-        switching = sa.exists().where(
-            SubscriptionUpdate.subscription_id == Subscription.id,
-            SubscriptionUpdate.applied_at.is_(None),
-            SubscriptionUpdate.deleted_at.is_(None),
-            SubscriptionUpdate.product_id == live_product.id,
+    def _get_live_version_clauses(
+        self, live_product: type[Product]
+    ) -> tuple[ColumnExpressionArgument[bool], ...]:
+        """`live_product` is the live version of the joined `Product`."""
+        return (
             live_product.organization_id == Product.organization_id,
             live_product.external_id == Product.external_id,
             live_product.is_current,
             ~live_product.is_archived,
             live_product.deleted_at.is_(None),
         )
-        canceling = Subscription.cancel_at_period_end
-        statement = self.get_catalog_migration_statement(
-            organization_id, customer_ids=customer_ids, movable=False
-        ).with_only_columns(
-            sa.func.count().filter(canceling),
-            sa.func.count().filter(~canceling, switching),
-            sa.func.count().filter(~canceling, ~switching),
-        )
-        canceling_count, switching_count, changing_count = (
-            await self.session.execute(statement)
-        ).one()
-        return canceling_count, switching_count, changing_count
 
     async def release_scheduler_lock(self, subscription: Subscription) -> Subscription:
         statement = (

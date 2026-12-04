@@ -575,19 +575,7 @@ class MerchantMigrationBenefit(Schema):
     )
 
 
-class MerchantMigrationBenefitsStatus(StrEnum):
-    loading = "loading"
-    ready = "ready"
-    failed = "failed"
-
-
 class MerchantMigrationBenefits(Schema):
-    status: MerchantMigrationBenefitsStatus = Field(
-        description=(
-            "loading while Polar reads the source, ready once `items` holds what "
-            "it found, failed when the read failed. Ask again to retry."
-        )
-    )
     items: Sequence[MerchantMigrationBenefit] = Field(
         description="What the source gives buyers, as Polar benefits."
     )

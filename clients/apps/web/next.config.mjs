@@ -31,6 +31,7 @@ const nextConfig = {
   reactCompiler: true,
   experimental: {
     useTypeScriptCli: false,
+    agentUpgrade: 'latest',
     optimizePackageImports: ['@polar-sh/orbit/icons'],
   },
   transpilePackages: ['shiki', '@polar-sh/checkout', '@polar-sh/orbit'],

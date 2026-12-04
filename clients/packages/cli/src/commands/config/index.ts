@@ -1,7 +1,7 @@
 import { Command } from 'effect/cli'
 import { disable } from '@/commands/config/disable'
 import { draft } from '@/commands/config/draft'
-import { generate } from '@/commands/config/generate'
+import { types } from '@/commands/config/types'
 import { init } from '@/commands/config/init'
 import { prune } from '@/commands/config/prune'
 import { publish } from '@/commands/config/publish'
@@ -16,7 +16,7 @@ export const config = Command.make('config').pipe(
     draft,
     publish,
     reset,
-    generate,
+    types,
     prune,
     disable,
   ]),

@@ -17,7 +17,7 @@ polar config <subcommand> [flags]
 - [`polar config draft`](#polar-config-draft) Save a billing config file to the draft catalog of your organization. Nothing changes for customers until you publish it
 - [`polar config publish`](#polar-config-publish) Make your organization's draft catalog live, so new checkouts sell its products, benefits and meters
 - [`polar config reset`](#polar-config-reset) Rewrite your billing config file to match what is on Polar: the draft if there is one, the live catalog otherwise
-- [`polar config generate`](#polar-config-generate) Write the names in a billing config (its meters, benefits, products and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time
+- [`polar config types`](#polar-config-types) Write the names in a billing config (its meters, benefits, products, custom fields and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time
 - [`polar config prune`](#polar-config-prune) Remove unused deprecated entries from a billing config file, without changing anything on Polar
 - [`polar config disable`](#polar-config-disable) Stop managing your catalog with config, so it can be edited in the dashboard again. Only possible until a publish replaces your live catalog
 
@@ -269,12 +269,12 @@ Reset from another organization without asking
 polar config reset --org acme --confirm
 ```
 
-## polar config generate
+## polar config types
 
-Write the names in a billing config (its meters, benefits, products and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time
+Write the names in a billing config (its meters, benefits, products, custom fields and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time
 
 ```bash
-polar config generate [flags] [<file>]
+polar config types [flags] [<file>]
 ```
 
 **Arguments**
@@ -295,22 +295,22 @@ polar config generate [flags] [<file>]
 
 Write the names next to the config, in the language of the project
 ```bash
-polar config generate
+polar config types
 ```
 
 Choose where the file goes
 ```bash
-polar config generate --out app/polar_types.py
+polar config types --out app/polar_types.py
 ```
 
 Fail in CI when the generated file is out of date
 ```bash
-polar config generate --check
+polar config types --check
 ```
 
 Print what was written as JSON, for scripts and agents
 ```bash
-polar config generate --json
+polar config types --json
 ```
 
 ## polar config prune

@@ -31,6 +31,7 @@ LATER = datetime(2026, 1, 5, tzinfo=UTC)
 CUTOFF = datetime(2026, 1, 10, tzinfo=UTC)
 PERIOD_START = datetime(2026, 1, 2, tzinfo=UTC)
 SWITCH = datetime(2026, 1, 4, tzinfo=UTC)
+NO_USAGE = UsageSummary(0, Decimal(0), None, None)
 
 
 @pytest.mark.anyio
@@ -296,7 +297,216 @@ class TestGetMeterCharge:
             new_price_id: Decimal("0.75"),
         }
 
-    def test_unique_is_per_price_deduplicated_with_its_share_of_the_period(
+    @pytest.mark.parametrize(
+        ("function", "last_reset_at", "expected_units"),
+        [
+            (AggregationFunction.max, PERIOD_START, Decimal(14)),
+            (AggregationFunction.min, PERIOD_START, Decimal(1)),
+            (AggregationFunction.avg, PERIOD_START, Decimal(7)),
+            (AggregationFunction.max, None, Decimal(14)),
+            (AggregationFunction.max, datetime(2026, 1, 3, tzinfo=UTC), Decimal(14)),
+        ],
+    )
+    def test_a_price_without_usage_keeps_the_standing_value(
+        self,
+        function: AggregationFunction,
+        last_reset_at: datetime | None,
+        expected_units: Decimal,
+    ) -> None:
+        old_price_id, new_price_id = uuid4(), uuid4()
+        old_interval_id, new_interval_id = uuid4(), uuid4()
+
+        charge = get_meter_charge(
+            MeterUsage(
+                function=function,
+                windows=(
+                    self.usage(old_interval_id, PERIOD_START, SWITCH, 14),
+                    WindowUsage(
+                        UsageWindow(new_interval_id, uuid4(), uuid4(), SWITCH, CUTOFF),
+                        NO_USAGE,
+                    ),
+                ),
+                credits=Decimal(10),
+            ),
+            {old_interval_id: old_price_id, new_interval_id: new_price_id},
+            period_start=PERIOD_START,
+            last_reset_at=last_reset_at,
+            cutoff=CUTOFF,
+        )
+
+        assert charge.units == expected_units
+        assert charge.units_by_price == {
+            old_price_id: expected_units,
+            new_price_id: expected_units,
+        }
+        assert charge.period_shares == {
+            old_price_id: Decimal("0.25"),
+            new_price_id: Decimal("0.75"),
+        }
+
+    @pytest.mark.parametrize(
+        ("function", "new_price_summary", "last_reset_at"),
+        [
+            pytest.param(AggregationFunction.sum, NO_USAGE, None, id="sum"),
+            pytest.param(AggregationFunction.cnt, NO_USAGE, None, id="count"),
+            pytest.param(
+                AggregationFunction.max, NO_USAGE, SWITCH, id="reset-at-the-change"
+            ),
+            pytest.param(
+                AggregationFunction.max,
+                UsageSummary(1, Decimal(0), Decimal(0), Decimal(0)),
+                None,
+                id="usage-of-zero",
+            ),
+        ],
+    )
+    def test_a_price_keeps_no_standing_value(
+        self,
+        function: AggregationFunction,
+        new_price_summary: UsageSummary,
+        last_reset_at: datetime | None,
+    ) -> None:
+        old_price_id, new_price_id = uuid4(), uuid4()
+        old_interval_id, new_interval_id = uuid4(), uuid4()
+
+        charge = get_meter_charge(
+            MeterUsage(
+                function=function,
+                windows=(
+                    self.usage(old_interval_id, PERIOD_START, SWITCH, 14),
+                    WindowUsage(
+                        UsageWindow(new_interval_id, uuid4(), uuid4(), SWITCH, CUTOFF),
+                        new_price_summary,
+                    ),
+                ),
+                credits=Decimal(0),
+            ),
+            {old_interval_id: old_price_id, new_interval_id: new_price_id},
+            period_start=PERIOD_START,
+            last_reset_at=last_reset_at,
+            cutoff=CUTOFF,
+        )
+
+        assert charge.units_by_price[new_price_id] == Decimal(0)
+
+    @pytest.mark.parametrize(
+        ("function", "expected_lines"),
+        [
+            pytest.param(
+                AggregationFunction.max,
+                [("old", 10, "0.25"), ("new", 14, "0.25"), ("old", 14, "0.5")],
+                id="max",
+            ),
+            pytest.param(
+                AggregationFunction.sum, [("old", 10, "1"), ("new", 14, "1")], id="sum"
+            ),
+        ],
+    )
+    def test_a_price_the_subscription_returns_to(
+        self,
+        function: AggregationFunction,
+        expected_lines: list[tuple[str, int, str]],
+    ) -> None:
+        price_ids = {"old": uuid4(), "new": uuid4()}
+        first_interval_id, second_interval_id, third_interval_id = (
+            uuid4(),
+            uuid4(),
+            uuid4(),
+        )
+        returned_at = datetime(2026, 1, 6, tzinfo=UTC)
+
+        charge = get_meter_charge(
+            MeterUsage(
+                function=function,
+                windows=(
+                    self.usage(first_interval_id, PERIOD_START, SWITCH, 10),
+                    self.usage(second_interval_id, SWITCH, returned_at, 14),
+                    WindowUsage(
+                        UsageWindow(
+                            third_interval_id, uuid4(), uuid4(), returned_at, CUTOFF
+                        ),
+                        NO_USAGE,
+                    ),
+                ),
+                credits=Decimal(0),
+            ),
+            {
+                first_interval_id: price_ids["old"],
+                second_interval_id: price_ids["new"],
+                third_interval_id: price_ids["old"],
+            },
+            period_start=PERIOD_START,
+            cutoff=CUTOFF,
+        )
+
+        assert [
+            (line.product_price_id, line.units, line.period_share)
+            for line in charge.lines
+        ] == [
+            (price_ids[price], Decimal(units), Decimal(share))
+            for price, units, share in expected_lines
+        ]
+
+    @pytest.mark.parametrize(
+        ("new_price_values", "last_reset_at", "expected_new_units"),
+        [
+            pytest.param((), PERIOD_START, Decimal(2), id="without-usage"),
+            pytest.param(("carol",), PERIOD_START, Decimal(3), id="with-usage"),
+            pytest.param((), SWITCH, Decimal(0), id="without-usage-after-a-reset"),
+            pytest.param(("carol",), SWITCH, Decimal(1), id="with-usage-after-a-reset"),
+        ],
+    )
+    def test_unique_counts_the_values_of_the_periods_earlier_windows(
+        self,
+        new_price_values: tuple[str, ...],
+        last_reset_at: datetime,
+        expected_new_units: Decimal,
+    ) -> None:
+        old_price_id, new_price_id = uuid4(), uuid4()
+        old_interval_id, new_interval_id = uuid4(), uuid4()
+
+        def summary(*values: str) -> UsageSummary:
+            hashes = [hash_unique_value(value) for value in values]
+            return dataclasses.replace(
+                NO_USAGE,
+                unique_hashes=frozenset(
+                    value_hash for value_hash in hashes if value_hash is not None
+                ),
+            )
+
+        charge = get_meter_charge(
+            MeterUsage(
+                function=AggregationFunction.unique,
+                windows=(
+                    WindowUsage(
+                        UsageWindow(
+                            old_interval_id, uuid4(), uuid4(), PERIOD_START, SWITCH
+                        ),
+                        summary("alice", "bob"),
+                    ),
+                    WindowUsage(
+                        UsageWindow(new_interval_id, uuid4(), uuid4(), SWITCH, CUTOFF),
+                        summary(*new_price_values),
+                    ),
+                ),
+                credits=Decimal(0),
+            ),
+            {old_interval_id: old_price_id, new_interval_id: new_price_id},
+            period_start=PERIOD_START,
+            last_reset_at=last_reset_at,
+            cutoff=CUTOFF,
+        )
+
+        assert charge.units_by_price == {
+            old_price_id: Decimal(2),
+            new_price_id: expected_new_units,
+        }
+        assert charge.period_shares == {
+            old_price_id: Decimal("0.25"),
+            new_price_id: Decimal("0.75"),
+        }
+
+    def test_unique_is_deduplicated_across_prices_with_its_share_of_the_period(
         self,
     ) -> None:
         old_price_id, new_price_id = uuid4(), uuid4()
@@ -345,7 +555,7 @@ class TestGetMeterCharge:
         assert charge.units == Decimal(3)
         assert charge.units_by_price == {
             old_price_id: Decimal(2),
-            new_price_id: Decimal(2),
+            new_price_id: Decimal(3),
         }
         assert charge.period_shares == {
             old_price_id: Decimal("0.25"),

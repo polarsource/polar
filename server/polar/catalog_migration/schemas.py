@@ -51,6 +51,46 @@ class CatalogMigrationCreate(Schema):
     )
 
 
+class CatalogMigrationPreview(Schema):
+    """What a migration would move if it started now."""
+
+    dry_run: Literal[True] = True
+    subscriptions_count: int = Field(
+        description=(
+            "Subscriptions that would switch to the live product version at "
+            "their next renewal."
+        )
+    )
+    scheduled_subscriptions_count: int = Field(
+        description=(
+            "Subscriptions on an archived product version that already switch to "
+            "the live version at their next renewal, for example because an "
+            "earlier migration scheduled it. Not counted in `subscriptions_count`."
+        )
+    )
+    canceling_subscriptions_count: int = Field(
+        description=(
+            "Subscriptions on an archived product version that end at their next "
+            "renewal. They stay on it."
+        )
+    )
+    changing_subscriptions_count: int = Field(
+        description=(
+            "Subscriptions on an archived product version with another change "
+            "pending, such as a different product or seat count. They stay on it, "
+            "and the change applies as scheduled."
+        )
+    )
+    customers_count: int = Field(
+        description=(
+            "Customers whose unused credits would move right away: credits on a "
+            "meter version that has a live version, and that none of their "
+            "subscriptions uses. Counted from each meter's balance, which can "
+            "trail the latest events by a few seconds."
+        )
+    )
+
+
 class CatalogOutdatedSummary(Schema):
     """Customers still on older versions of the live catalog's products and
     meters, counted by what a migration started now would do with them."""
@@ -89,12 +129,6 @@ class CatalogOutdatedSummary(Schema):
             "trail the latest events by a few seconds."
         )
     )
-
-
-class CatalogMigrationPreview(CatalogOutdatedSummary):
-    """What a migration would move if it started now."""
-
-    dry_run: Literal[True] = True
 
 
 class CatalogMigration(IDSchema, TimestampedSchema):

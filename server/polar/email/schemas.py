@@ -74,6 +74,7 @@ class EmailTemplate(StrEnum):
     notification_credits_granted = "notification_credits_granted"
     notification_file_flagged_malicious = "notification_file_flagged_malicious"
     domain_verification_lost = "domain_verification_lost"
+    merchant_migration_switch_ready = "merchant_migration_switch_ready"
     organization_email_verification = "organization_email_verification"
     chargeback_prevention_refund = "chargeback_prevention_refund"
     polar_self_subscription_cancellation = "polar_self_subscription_cancellation"
@@ -557,6 +558,19 @@ class DomainVerificationLostEmail(BaseModel):
     props: DomainVerificationLostProps
 
 
+class MerchantMigrationSwitchReadyProps(EmailProps):
+    organization_name: str
+    source_platform: str
+    migration_url: str
+
+
+class MerchantMigrationSwitchReadyEmail(BaseModel):
+    template: Literal[EmailTemplate.merchant_migration_switch_ready] = (
+        EmailTemplate.merchant_migration_switch_ready
+    )
+    props: MerchantMigrationSwitchReadyProps
+
+
 class OrganizationEmailVerificationProps(EmailProps):
     code: str
     code_lifetime_minutes: int
@@ -710,6 +724,7 @@ Email = Annotated[
     | NotificationCreditsGrantedEmail
     | NotificationFileFlaggedMaliciousEmail
     | DomainVerificationLostEmail
+    | MerchantMigrationSwitchReadyEmail
     | OrganizationEmailVerificationEmail
     | ChargebackPreventionRefundEmail
     | PolarSelfSubscriptionCancellationEmail

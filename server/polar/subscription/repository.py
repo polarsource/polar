@@ -92,7 +92,10 @@ class CustomerSubscriptionProductPrice:
     subscription_product_price: SubscriptionProductPrice
 
 
-class CatalogMigrationCounts(NamedTuple):
+class CatalogMigrationProductCounts(NamedTuple):
+    live_product_id: UUID
+    external_id: str
+    name: str
     movable: int
     canceling: int
     switching: int
@@ -159,36 +162,43 @@ class SubscriptionRepository(
             statement = statement.where(Subscription.id > after_id)
         return statement
 
-    async def count_catalog_migration(
+    async def count_catalog_migration_by_product(
         self,
         organization_id: UUID,
         *,
         customer_ids: Sequence[UUID] | None = None,
-    ) -> CatalogMigrationCounts:
-        """Count the subscriptions a catalog migration moves, and split the ones
-        it leaves alone into canceling, already switching to the live version,
-        and with another change pending."""
+    ) -> Sequence[CatalogMigrationProductCounts]:
+        """Per live product, count the subscriptions a catalog migration moves,
+        and split the ones it leaves alone into canceling, already switching to
+        the live version, and with another change pending. By product name."""
         live_product = aliased(Product)
         switching = sa.exists().where(
             SubscriptionUpdate.subscription_id == Subscription.id,
             SubscriptionUpdate.applied_at.is_(None),
             SubscriptionUpdate.deleted_at.is_(None),
             SubscriptionUpdate.product_id == live_product.id,
-            *self._get_live_version_clauses(live_product),
         )
         movable = sa.and_(*self._get_movable_clauses())
         canceling = Subscription.cancel_at_period_end
-        statement = self._get_catalog_migration_base_statement(
-            organization_id, customer_ids=customer_ids
-        ).with_only_columns(
-            sa.func.count().filter(movable),
-            sa.func.count().filter(~movable, canceling),
-            sa.func.count().filter(~movable, ~canceling, switching),
-            sa.func.count().filter(~movable, ~canceling, ~switching),
+        statement = (
+            self._get_catalog_migration_base_statement(
+                organization_id, customer_ids=customer_ids
+            )
+            .join(live_product, sa.and_(*self._get_live_version_clauses(live_product)))
+            .with_only_columns(
+                live_product.id,
+                live_product.external_id,
+                live_product.name,
+                sa.func.count().filter(movable),
+                sa.func.count().filter(~movable, canceling),
+                sa.func.count().filter(~movable, ~canceling, switching),
+                sa.func.count().filter(~movable, ~canceling, ~switching),
+            )
+            .group_by(live_product.id)
+            .order_by(live_product.name, live_product.id)
         )
-        return CatalogMigrationCounts._make(
-            (await self.session.execute(statement)).one()
-        )
+        result = await self.session.execute(statement)
+        return [CatalogMigrationProductCounts._make(row) for row in result.all()]
 
     def _get_catalog_migration_base_statement(
         self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None

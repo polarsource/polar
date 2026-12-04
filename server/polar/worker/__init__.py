@@ -26,7 +26,7 @@ from ._enqueue import (
 from ._httpx import HTTPXMiddleware
 from ._queues import TaskPriority, TaskQueue
 from ._redis import RedisMiddleware
-from ._sqlalchemy import AsyncReadSessionMaker, AsyncSessionMaker
+from ._sqlalchemy import AsyncReadSessionMaker, AsyncSessionMaker, SQLAlchemyMiddleware
 from ._sqs import MAX_JOB_PAYLOAD_BYTES
 
 _ = _prometheus_metrics  # for mypy and ruff: ensure import is used
@@ -94,10 +94,20 @@ def actor[**P, R](
     ) -> Callable[P, Awaitable[R]]:
         @functools.wraps(fn)
         async def _wrapped_fn(*args: P.args, **kwargs: P.kwargs) -> R:
-            async with JobQueueManager.open(
-                dramatiq.get_broker(), RedisMiddleware.get()
-            ):
-                return await fn(*args, **kwargs)
+            async with SQLAlchemyMiddleware.get_async_session() as session:
+                broker = dramatiq.get_broker()
+                async with JobQueueManager.open(
+                    broker, RedisMiddleware.get(), session
+                ) as manager:
+                    try:
+                        r = await fn(*args, **kwargs)
+                        await manager.flush_to_database(broker, session)
+                        await session.commit()
+                        return r
+                    except BaseException:
+                        await session.rollback()
+                        manager.reset()
+                        raise
 
         declared_actor = _actor(
             _wrapped_fn,  # type: ignore

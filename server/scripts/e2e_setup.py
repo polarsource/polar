@@ -158,10 +158,11 @@ def setup(org: str = typer.Option(..., "--org", help="Organization slug")) -> No
 
     async def run() -> None:
         redis = create_redis("app")
-        async with JobQueueManager.open(dramatiq.get_broker(), redis):
-            engine = create_async_engine("script")
-            sessionmaker = create_async_sessionmaker(engine)
-            async with sessionmaker() as session:
+        engine = create_async_engine("script")
+        sessionmaker = create_async_sessionmaker(engine)
+        broker = dramatiq.get_broker()
+        async with sessionmaker() as session:
+            async with JobQueueManager.open(broker, redis, session) as manager:
                 organization = await _get_organization(session, org)
                 user = await _get_manager(session, organization)
                 token = await _mint_token(session, organization, user)
@@ -170,6 +171,7 @@ def setup(org: str = typer.Option(..., "--org", help="Organization slug")) -> No
                     "prevent_trial_abuse": False,
                 }
                 session.add(organization)
+                await manager.flush_to_database(broker, session)
                 await session.commit()
 
                 typer.echo(f"ORGANIZATION_SLUG={organization.slug}")

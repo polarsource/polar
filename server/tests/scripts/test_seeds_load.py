@@ -39,6 +39,7 @@ from polar.models import (
     SeatStatus,
     Subscription,
     SupportCase,
+    Task,
     UserOrganization,
 )
 from polar.models.subscription import SubscriptionStatus
@@ -94,6 +95,12 @@ class TestSeedsLoad:
             select(Organization).where(Organization.slug == "extra-org")
         )
         assert organization is not None
+        review_task = (
+            await session.scalars(
+                select(Task).where(Task.actor == "organization_review.run_agent")
+            )
+        ).one()
+        assert review_task.payload["kwargs"]["organization_id"] == str(organization.id)
         assert (
             await session.scalar(
                 select(func.count(Product.id)).where(
@@ -346,7 +353,7 @@ class TestSeedsLoad:
             side_effect=fail_during_ingestion,
         )
         with pytest.raises(RuntimeError, match="Tinybird unavailable"):
-            await create_simple_complement_seed_data(session)
+            await create_simple_complement_seed_data(session, redis)
 
         assert first_attempt_events
         assert (
@@ -385,7 +392,7 @@ class TestSeedsLoad:
 
         ingest_events_mock.reset_mock(side_effect=True)
         ingest_events_mock.side_effect = record_ingestion
-        assert await create_simple_complement_seed_data(session) is True
+        assert await create_simple_complement_seed_data(session, redis) is True
 
         event_rows = (
             await session.execute(
@@ -425,7 +432,7 @@ class TestSeedsLoad:
 
         successful_call_count = ingest_events_mock.await_count
         event_count = len(postgres_events)
-        assert await create_simple_complement_seed_data(session) is False
+        assert await create_simple_complement_seed_data(session, redis) is False
         assert ingest_events_mock.await_count == successful_call_count
         assert (
             await session.scalar(
@@ -438,10 +445,10 @@ class TestSeedsLoad:
         await phase_session.close()
 
     async def test_simple_complement_seed_requires_simple_seed(
-        self, session: AsyncSession
+        self, session: AsyncSession, redis: Redis
     ) -> None:
         with pytest.raises(RuntimeError, match="requires the simple seed"):
-            await create_simple_complement_seed_data(session)
+            await create_simple_complement_seed_data(session, redis)
 
     async def test_create_seed_data_default_all_compatibility(
         self,

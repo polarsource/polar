@@ -1598,6 +1598,58 @@ class TestEnqueueBenefitsGrants:
             current.id
         ]
 
+    async def test_slack_grant_keeps_its_channel_on_new_version(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        subscription: Subscription,
+        customer: Customer,
+        member_owner: Member,
+    ) -> None:
+        enqueue_job = mocker.patch("polar.benefit.grant.service.enqueue_job")
+        previous = await create_benefit(
+            save_fixture,
+            type=BenefitType.slack_shared_channel,
+            organization=organization,
+            external_id="slack",
+            is_current=False,
+        )
+        current = await create_benefit(
+            save_fixture,
+            type=BenefitType.slack_shared_channel,
+            organization=organization,
+            external_id="slack",
+        )
+        channel = {
+            "invited_email": "admin@example.com",
+            "channel_id": "C123",
+            "channel_name": "acme-support",
+            "invite_id": "I123",
+        }
+        grant = await create_benefit_grant(
+            save_fixture,
+            customer,
+            previous,
+            granted=True,
+            properties=channel,
+            member=member_owner,
+            subscription=subscription,
+        )
+        product = await set_product_benefits(
+            save_fixture, product=product, benefits=[current]
+        )
+
+        await benefit_grant_service.enqueue_benefits_grants(
+            session, "grant", customer, product, subscription=subscription
+        )
+
+        assert grant.benefit_id == current.id
+        assert grant.properties == channel
+        enqueue_job.assert_called_once_with("benefit.update", benefit_grant_id=grant.id)
+
     async def test_subscription_upgrade_revokes_before_grants(
         self,
         mocker: MockerFixture,

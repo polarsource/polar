@@ -1607,6 +1607,7 @@ class TestEnqueueBenefitsGrants:
         product: Product,
         subscription: Subscription,
         customer: Customer,
+        member_owner: Member,
     ) -> None:
         enqueue_job = mocker.patch("polar.benefit.grant.service.enqueue_job")
         previous = await create_benefit(
@@ -1634,6 +1635,7 @@ class TestEnqueueBenefitsGrants:
             previous,
             granted=True,
             properties=channel,
+            member=member_owner,
             subscription=subscription,
         )
         product = await set_product_benefits(

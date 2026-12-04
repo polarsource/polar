@@ -124,6 +124,9 @@ class JobQueueManager:
         When everything is in place, this will be the only operation we do here, and
         will become the actual flush() method.
         """
+        if not settings.TASKS_OUTBOX_ENABLED:
+            return
+
         self._flush_events()
 
         if not self._enqueued_jobs:

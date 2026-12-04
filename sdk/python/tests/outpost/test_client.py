@@ -44,6 +44,7 @@ from polar.outpost import NotReadyError
 from polar.outpost.client import (
     APPLY_SNAPSHOT_SCRIPT,
     CONFIRM_SCRIPT,
+    READ_STATES_SCRIPT,
     WRITE_BUCKET_SCRIPT,
     Outpost,
     _is_transient_error,
@@ -53,8 +54,8 @@ from polar.outpost.errors import (
     PolarOutpostError,
     UnavailableRedisError,
 )
-from polar.outpost.reducer import BUCKET_SIZE, get_bucket_start
-from polar.outpost.state import _number, decode_state
+from polar.outpost.reducer import BUCKET_SIZE, get_bucket_start, hash_unique_value
+from polar.outpost.state import _number, consumed_units, decode_state
 from polar.outpost.telemetry import SAMPLE_RATE_ATTRIBUTE, TELEMETRY_ENV
 from polar.v2026_04 import PolarAsync
 from tests.redis import _cost, _fake_redis_pool
@@ -2867,6 +2868,45 @@ async def test_forgets_pending_events_an_hour_after_their_bucket_was_sealed(
         await _seal(redis, BUCKET + BUCKET_SIZE + 3_600_000_000)
         assert await _consumed(outpost) == 0
     assert await redis.hget(key, f"bucket:{BUCKET}:sum") is None
+
+
+@pytest.mark.anyio
+async def test_reads_a_unique_meter_as_its_number_of_distinct_values(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    identity = "external:alice:visitors"
+    key = f"outpost:v1:org-1:state:{identity}"
+
+    def visitor(name: str) -> str:
+        unique_hash = hash_unique_value(name)
+        assert unique_hash is not None
+        return f"u:{unique_hash.hex()}"
+
+    alice, bob, carol, dave, erin = map(
+        visitor, ["alice", "bob", "carol", "dave", "erin"]
+    )
+    cold = BUCKET - BUCKET_SIZE
+    await redis.hset(
+        key,
+        mapping={
+            "cold_until": BUCKET,
+            f"cold:{alice}": 1,
+            f"cold:{bob}": 1,
+            # Polar counts a cold bucket: only its pending events add to the snapshot.
+            f"bucket:{cold}:{erin}": 1,
+            f"pending:{cold}:{dave}": 1,
+            f"bucket:{BUCKET}:{alice}": 1,
+            f"bucket:{BUCKET}:{carol}": 2,
+            f"pending:{BUCKET}:{carol}": 1,
+        },
+    )
+    read = redis.register_script(READ_STATES_SCRIPT)
+    [[_, kept], *_] = await read(
+        keys=[key, f"outpost:v1:org-1:missing:{identity}", "outpost:v1:org-1:pull"],
+        args=["u"],
+    )
+    assert consumed_units(decode_state(kept), "unique") == 4
 
 
 @pytest.mark.anyio

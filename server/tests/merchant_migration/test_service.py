@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import Mock
@@ -6738,6 +6739,49 @@ class TestExecuteBenefits:
                 "lemon_squeezy:1:license_keys:3:1:year", organization.id
             )
             is None
+        )
+
+    @pytest.mark.auth
+    async def test_reads_the_migration_through_the_snapshot(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        _benefits_adapter(mocker)
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(ids=["1:license_keys:3:1:year"]),
+        )
+        snapshots: list[AsyncSession] = []
+
+        @asynccontextmanager
+        async def snapshot() -> AsyncIterator[AsyncSession]:
+            snapshots.append(session)
+            yield session
+
+        await service.execute_benefits(
+            session, redis, migration.id, _run(migration), snapshot=snapshot
+        )
+
+        assert len(snapshots) == 1
+        assert (
+            await BenefitRepository.from_session(
+                session
+            ).get_by_external_id_and_organization(
+                "lemon_squeezy:1:license_keys:3:1:year", organization.id
+            )
+            is not None
         )
 
     @pytest.mark.auth

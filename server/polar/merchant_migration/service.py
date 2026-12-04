@@ -1,6 +1,7 @@
 import builtins
 from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple, TypedDict
@@ -139,6 +140,9 @@ from .schemas import (
     PrecheckRecordStatus,
     PrecheckReport,
 )
+
+# Opens a short transaction of its own, apart from the job's.
+type SnapshotSession = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 log: Logger = structlog.get_logger()
 
@@ -820,8 +824,13 @@ class MerchantMigrationService:
         enqueue_job("merchant_migration.precheck", merchant_migration_id=migration.id)
         return migration
 
-    async def execute_precheck(self, session: AsyncSession, migration_id: UUID) -> None:
-        migration = await self._load(session, migration_id)
+    async def execute_precheck(
+        self,
+        session: AsyncSession,
+        migration_id: UUID,
+        snapshot: SnapshotSession | None = None,
+    ) -> None:
+        migration = await self._load(session, migration_id, snapshot)
         if migration is None:
             return
         operation = migration.operation
@@ -1003,7 +1012,10 @@ class MerchantMigrationService:
         return migration
 
     async def execute_import(
-        self, session: AsyncSession, migration_id: UUID
+        self,
+        session: AsyncSession,
+        migration_id: UUID,
+        snapshot: SnapshotSession | None = None,
     ) -> MerchantMigrationImportReport | None:
         """Import one batch of the catalog, then re-enqueue until the pass is done.
 
@@ -1011,7 +1023,7 @@ class MerchantMigrationService:
         operation failed and stays on the review step. An unexpected failure
         rolls the batch back and retries while attempts remain.
         """
-        migration = await self._load(session, migration_id)
+        migration = await self._load(session, migration_id, snapshot)
         if migration is None:
             return None
         repository = MerchantMigrationRepository.from_session(session)
@@ -1220,7 +1232,12 @@ class MerchantMigrationService:
         return migration
 
     async def execute_benefits(
-        self, session: AsyncSession, redis: Redis, migration_id: UUID, run: str
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        migration_id: UUID,
+        run: str,
+        snapshot: SnapshotSession | None = None,
     ) -> None:
         """Create one benefit per run, then grant past purchases in a last run.
         Re-enqueues until both are done.
@@ -1229,7 +1246,7 @@ class MerchantMigrationService:
         can take long, and the dashboard reads and writes the row meanwhile.
         ``run`` is the run this job belongs to: a job of a replaced run, or its
         retry, stops."""
-        migration = await self._load(session, migration_id)
+        migration = await self._load(session, migration_id, snapshot)
         if migration is None or not self._is_benefits_run(migration, run):
             return
         repository = MerchantMigrationRepository.from_session(session)
@@ -2269,13 +2286,28 @@ class MerchantMigrationService:
         )
 
     async def _load(
-        self, session: AsyncReadSession, migration_id: UUID
+        self,
+        session: AsyncReadSession,
+        migration_id: UUID,
+        snapshot: SnapshotSession | None = None,
     ) -> MerchantMigration | None:
         """Load a migration outside a request, for the background work. A
-        migration deleted mid-run just stops the run."""
-        migration = await MerchantMigrationRepository.from_session(session).get_by_id(
-            migration_id
-        )
+        migration deleted mid-run just stops the run.
+
+        With ``snapshot``, the row is read in its own short transaction, then
+        attached to ``session``. A read in ``session`` would hold a lock on the
+        table until the job ends, and block a schema change for that long."""
+        if snapshot is None:
+            migration = await MerchantMigrationRepository.from_session(
+                session
+            ).get_by_id(migration_id)
+        else:
+            async with snapshot() as snapshot_session:
+                migration = await MerchantMigrationRepository.from_session(
+                    snapshot_session
+                ).get_by_id(migration_id)
+            if migration is not None:
+                session.add(migration)
         if migration is None:
             log.warning(
                 "merchant_migration.missing", merchant_migration_id=migration_id

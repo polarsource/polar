@@ -47,7 +47,9 @@ async def merchant_migration_precheck(
     merchant_migration_id: Annotated[UUID, LoggableField],
 ) -> None:
     session = SQLAlchemyMiddleware.get()
-    await merchant_migration_service.execute_precheck(session, merchant_migration_id)
+    await merchant_migration_service.execute_precheck(
+        session, merchant_migration_id, snapshot=SQLAlchemyMiddleware.transaction
+    )
 
 
 @actor(
@@ -61,7 +63,9 @@ async def merchant_migration_import_catalog(
 ) -> None:
     """Create products, discounts, and customers, one batch per run."""
     session = SQLAlchemyMiddleware.get()
-    await merchant_migration_service.execute_import(session, merchant_migration_id)
+    await merchant_migration_service.execute_import(
+        session, merchant_migration_id, snapshot=SQLAlchemyMiddleware.transaction
+    )
 
 
 @actor(
@@ -76,7 +80,11 @@ async def merchant_migration_set_up_benefits(
 ) -> None:
     session = SQLAlchemyMiddleware.get()
     await merchant_migration_service.execute_benefits(
-        session, RedisMiddleware.get(), merchant_migration_id, run
+        session,
+        RedisMiddleware.get(),
+        merchant_migration_id,
+        run,
+        snapshot=SQLAlchemyMiddleware.transaction,
     )
 
 

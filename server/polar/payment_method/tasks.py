@@ -5,8 +5,8 @@ from typing import Annotated
 from polar.kit.utils import utc_now
 from polar.observability.task_logging import LoggableField
 from polar.worker import (
-    AsyncSessionMaker,
     CronTrigger,
+    SQLAlchemyMiddleware,
     TaskPriority,
     actor,
     enqueue_job,
@@ -31,11 +31,11 @@ async def scan_expiration_reminders() -> None:
     now = utc_now()
     window_end = now + EXPIRATION_REMINDER_WINDOW
 
-    async with AsyncSessionMaker() as session:
-        repository = PaymentMethodRepository.from_session(session)
-        payment_methods = await repository.get_cards_needing_expiration_reminder(
-            now, window_end
-        )
+    session = SQLAlchemyMiddleware.get()
+    repository = PaymentMethodRepository.from_session(session)
+    payment_methods = await repository.get_cards_needing_expiration_reminder(
+        now, window_end
+    )
 
     for payment_method in payment_methods:
         enqueue_job("payment_method.send_expiration_reminder", payment_method.id)
@@ -48,21 +48,19 @@ async def scan_expiration_reminders() -> None:
 async def send_expiration_reminder(
     payment_method_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = PaymentMethodRepository.from_session(session)
-        payment_method = await repository.get_by_id(
-            payment_method_id,
-            options=repository.get_eager_options(),
-            include_deleted=True,
-        )
-        if payment_method is None:
-            raise PaymentMethodDoesNotExist(payment_method_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = PaymentMethodRepository.from_session(session)
+    payment_method = await repository.get_by_id(
+        payment_method_id,
+        options=repository.get_eager_options(),
+        include_deleted=True,
+    )
+    if payment_method is None:
+        raise PaymentMethodDoesNotExist(payment_method_id)
 
-        if payment_method.deleted_at is not None:
-            # The payment method was deleted between the scan enqueuing this
-            # task and its execution. It's a normal race, so just discard.
-            return
+    if payment_method.deleted_at is not None:
+        # The payment method was deleted between the scan enqueuing this
+        # task and its execution. It's a normal race, so just discard.
+        return
 
-        await payment_method_service.send_expiration_reminder_email(
-            session, payment_method
-        )
+    await payment_method_service.send_expiration_reminder_email(session, payment_method)

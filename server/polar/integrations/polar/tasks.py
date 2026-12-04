@@ -27,8 +27,8 @@ from polar.models.external_event import ExternalEventSource
 from polar.models.member import MemberRole
 from polar.observability.task_logging import LoggableField
 from polar.worker import (
-    AsyncSessionMaker,
     CronTrigger,
+    SQLAlchemyMiddleware,
     TaskPriority,
     actor,
     can_retry,
@@ -212,7 +212,7 @@ async def track_event_ingestion() -> None:
         return
     self_organization_id = uuid.UUID(settings.POLAR_ORGANIZATION_ID)
     cutoff = utc_now() - timedelta(seconds=30)
-    async with AsyncSessionMaker() as session:
+    async with SQLAlchemyMiddleware.transaction() as session:
         repository = EventRepository.from_session(session)
         last_flush = await repository.get_latest_polar_self_ingestion_timestamp(
             self_organization_id
@@ -260,12 +260,12 @@ async def track_organization_review_usage(
 async def webhook_benefit_grant_created(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle(
-            session, ExternalEventSource.polar, event_id
-        ) as event:
-            payload = deserialize(event.data, WebhookBenefitGrantCreatedPayload)
-            await polar_self.handle_benefit_grant_event(session, payload)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle(
+        session, ExternalEventSource.polar, event_id
+    ) as event:
+        payload = deserialize(event.data, WebhookBenefitGrantCreatedPayload)
+        await polar_self.handle_benefit_grant_event(session, payload)
 
 
 @actor(
@@ -275,12 +275,12 @@ async def webhook_benefit_grant_created(
 async def webhook_benefit_grant_updated(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle(
-            session, ExternalEventSource.polar, event_id
-        ) as event:
-            payload = deserialize(event.data, WebhookBenefitGrantUpdatedPayload)
-            await polar_self.handle_benefit_grant_event(session, payload)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle(
+        session, ExternalEventSource.polar, event_id
+    ) as event:
+        payload = deserialize(event.data, WebhookBenefitGrantUpdatedPayload)
+        await polar_self.handle_benefit_grant_event(session, payload)
 
 
 @actor(
@@ -290,12 +290,12 @@ async def webhook_benefit_grant_updated(
 async def webhook_benefit_grant_revoked(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle(
-            session, ExternalEventSource.polar, event_id
-        ) as event:
-            payload = deserialize(event.data, WebhookBenefitGrantRevokedPayload)
-            await polar_self.handle_benefit_grant_event(session, payload)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle(
+        session, ExternalEventSource.polar, event_id
+    ) as event:
+        payload = deserialize(event.data, WebhookBenefitGrantRevokedPayload)
+        await polar_self.handle_benefit_grant_event(session, payload)
 
 
 @actor(
@@ -303,21 +303,21 @@ async def webhook_benefit_grant_revoked(
     priority=TaskPriority.LOW,
 )
 async def webhook_order_created(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle(
-            session, ExternalEventSource.polar, event_id
-        ) as event:
-            payload = deserialize(event.data, WebhookOrderCreatedPayload)
-            try:
-                await polar_self.handle_order_created_event(payload)
-            except PolarSelfInvoiceNotReady as e:
-                if can_retry():
-                    raise Retry() from e
-                raise
-            except PolarSelfOrderNotEligible:
-                # Order is draft/void: permanently ineligible for invoicing.
-                # Nothing to email — drop the message instead of retrying.
-                return
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle(
+        session, ExternalEventSource.polar, event_id
+    ) as event:
+        payload = deserialize(event.data, WebhookOrderCreatedPayload)
+        try:
+            await polar_self.handle_order_created_event(payload)
+        except PolarSelfInvoiceNotReady as e:
+            if can_retry():
+                raise Retry() from e
+            raise
+        except PolarSelfOrderNotEligible:
+            # Order is draft/void: permanently ineligible for invoicing.
+            # Nothing to email — drop the message instead of retrying.
+            return
 
 
 @actor(
@@ -327,12 +327,12 @@ async def webhook_order_created(event_id: Annotated[uuid.UUID, LoggableField]) -
 async def webhook_subscription_canceled(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle(
-            session, ExternalEventSource.polar, event_id
-        ) as event:
-            payload = deserialize(event.data, WebhookSubscriptionCanceledPayload)
-            await polar_self.handle_subscription_canceled_event(payload)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle(
+        session, ExternalEventSource.polar, event_id
+    ) as event:
+        payload = deserialize(event.data, WebhookSubscriptionCanceledPayload)
+        await polar_self.handle_subscription_canceled_event(payload)
 
 
 @actor(
@@ -342,12 +342,12 @@ async def webhook_subscription_canceled(
 async def webhook_subscription_past_due(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle(
-            session, ExternalEventSource.polar, event_id
-        ) as event:
-            payload = deserialize(event.data, WebhookSubscriptionPastDuePayload)
-            await polar_self.handle_subscription_past_due_event(payload)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle(
+        session, ExternalEventSource.polar, event_id
+    ) as event:
+        payload = deserialize(event.data, WebhookSubscriptionPastDuePayload)
+        await polar_self.handle_subscription_past_due_event(payload)
 
 
 @actor(
@@ -357,9 +357,9 @@ async def webhook_subscription_past_due(
 async def webhook_subscription_revoked(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle(
-            session, ExternalEventSource.polar, event_id
-        ) as event:
-            payload = deserialize(event.data, WebhookSubscriptionRevokedPayload)
-            await polar_self.handle_subscription_revoked_event(session, payload)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle(
+        session, ExternalEventSource.polar, event_id
+    ) as event:
+        payload = deserialize(event.data, WebhookSubscriptionRevokedPayload)
+        await polar_self.handle_subscription_revoked_event(session, payload)

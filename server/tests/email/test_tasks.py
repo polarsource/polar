@@ -344,7 +344,7 @@ class TestEmailSend:
             side_effect=SendEmailError("send failed"),
         )
         mocker.patch(
-            "polar.email.tasks.AsyncSessionMaker",
+            "polar.email.tasks.EmailLogRepository.from_session",
             side_effect=RuntimeError("db down"),
         )
         log_exception = mocker.patch("polar.email.tasks.log.exception")
@@ -475,7 +475,7 @@ class TestEmailLogPrune:
         mocker: MockerFixture,
     ) -> None:
         mocker.patch(
-            "polar.email.tasks.AsyncSessionMaker",
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
             side_effect=lambda: _session_maker(session),
         )
         retention = settings.EMAIL_LOG_RETENTION_PERIOD

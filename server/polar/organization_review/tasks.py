@@ -31,7 +31,7 @@ from polar.support_case.repository import (
     SupportCaseRepository,
 )
 from polar.support_case.service import support_case as support_case_service
-from polar.worker import AsyncSessionMaker, TaskPriority, actor
+from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
 
 from .agent import run_organization_review
 from .appeal_case import HUMAN_REVIEW_GREETING, publish_appeal_update
@@ -156,203 +156,201 @@ async def run_review_agent(
 
     review_context = ReviewContext(context)
 
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_id(organization_id, include_blocked=True)
-        if organization is None:
-            # The organization may have been deleted between enqueue and
-            # execution (e.g. debounce delay). Nothing to review — skip
-            # gracefully instead of raising and retrying a doomed task.
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_id(organization_id, include_blocked=True)
+    if organization is None:
+        # The organization may have been deleted between enqueue and
+        # execution (e.g. debounce delay). Nothing to review — skip
+        # gracefully instead of raising and retrying a doomed task.
+        log.info(
+            "organization_review.run_agent.organization_missing",
+            organization_id=str(organization_id),
+            context=review_context.value,
+        )
+        return
+
+    submission_generation = (
+        organization.details_submitted_at,
+        organization.onboarding_resubmission_requested_at,
+    )
+
+    # A product-change review only makes sense for active orgs: it exists
+    # to pull them back into review. Status may have changed between enqueue
+    # and execution (debounce delay), so re-check here before spending an
+    # agent run.
+    if review_context == ReviewContext.PRODUCT_CHANGED:
+        if organization.status != OrganizationStatus.ACTIVE:
             log.info(
-                "organization_review.run_agent.organization_missing",
+                "organization_review.product_changed.skip_non_active",
                 organization_id=str(organization_id),
-                context=review_context.value,
+                slug=organization.slug,
+                status=organization.status,
             )
             return
 
-        submission_generation = (
+        # Most product changes come from merchants still experimenting, who
+        # have made close to no money. Reviewing them is noise, so we use
+        # the same revenue bar as the first threshold review.
+        if (organization.total_balance or 0) < FIRST_REVIEW_THRESHOLD_CENTS:
+            log.info(
+                "organization_review.product_changed.skip_low_balance",
+                organization_id=str(organization_id),
+                slug=organization.slug,
+                total_balance=organization.total_balance,
+            )
+            return
+
+    result = await run_organization_review(
+        session, organization, context=review_context
+    )
+
+    if review_context == ReviewContext.SUBMISSION:
+        await session.refresh(organization, with_for_update=True)
+        current_submission_generation = (
             organization.details_submitted_at,
             organization.onboarding_resubmission_requested_at,
         )
-
-        # A product-change review only makes sense for active orgs: it exists
-        # to pull them back into review. Status may have changed between enqueue
-        # and execution (debounce delay), so re-check here before spending an
-        # agent run.
-        if review_context == ReviewContext.PRODUCT_CHANGED:
-            if organization.status != OrganizationStatus.ACTIVE:
-                log.info(
-                    "organization_review.product_changed.skip_non_active",
-                    organization_id=str(organization_id),
-                    slug=organization.slug,
-                    status=organization.status,
-                )
-                return
-
-            # Most product changes come from merchants still experimenting, who
-            # have made close to no money. Reviewing them is noise, so we use
-            # the same revenue bar as the first threshold review.
-            if (organization.total_balance or 0) < FIRST_REVIEW_THRESHOLD_CENTS:
-                log.info(
-                    "organization_review.product_changed.skip_low_balance",
-                    organization_id=str(organization_id),
-                    slug=organization.slug,
-                    total_balance=organization.total_balance,
-                )
-                return
-
-        result = await run_organization_review(
-            session, organization, context=review_context
-        )
-
-        if review_context == ReviewContext.SUBMISSION:
-            await session.refresh(organization, with_for_update=True)
-            current_submission_generation = (
-                organization.details_submitted_at,
-                organization.onboarding_resubmission_requested_at,
-            )
-            if current_submission_generation != submission_generation:
-                log.info(
-                    "organization_review.submission.skip_stale",
-                    organization_id=str(organization_id),
-                    slug=organization.slug,
-                )
-                return
-
-        report = result.report
-        agent_review_id = await _persist_agent_result(
-            session, organization, review_context, result
-        )
-        review_repository = OrganizationReviewRepository.from_session(session)
-
-        # For THRESHOLD context with auto-approve eligibility:
-        # delegate decision to the service layer
-        if review_context == ReviewContext.THRESHOLD and auto_approve_eligible:
-            # If a human or Stripe set this org under review, skip auto-action
-            current_decision = await review_repository.get_current_decision(
-                organization_id
-            )
-            if (
-                current_decision is not None
-                and current_decision.actor_type in (ActorType.HUMAN, ActorType.STRIPE)
-                and current_decision.review_context == ReviewContext.MANUAL
-            ):
-                auto_approve_eligible = False
-                log.info(
-                    "organization_review.threshold.manual_review_override",
-                    organization_id=str(organization_id),
-                    slug=organization.slug,
-                    verdict=report.verdict.value,
-                )
-
-        if review_context == ReviewContext.THRESHOLD and auto_approve_eligible:
-            auto_approved = await organization_service.handle_ongoing_review_verdict(
-                session, organization, report.verdict
-            )
+        if current_submission_generation != submission_generation:
             log.info(
-                "organization_review.threshold.verdict_handled",
+                "organization_review.submission.skip_stale",
+                organization_id=str(organization_id),
+                slug=organization.slug,
+            )
+            return
+
+    report = result.report
+    agent_review_id = await _persist_agent_result(
+        session, organization, review_context, result
+    )
+    review_repository = OrganizationReviewRepository.from_session(session)
+
+    # For THRESHOLD context with auto-approve eligibility:
+    # delegate decision to the service layer
+    if review_context == ReviewContext.THRESHOLD and auto_approve_eligible:
+        # If a human or Stripe set this org under review, skip auto-action
+        current_decision = await review_repository.get_current_decision(organization_id)
+        if (
+            current_decision is not None
+            and current_decision.actor_type in (ActorType.HUMAN, ActorType.STRIPE)
+            and current_decision.review_context == ReviewContext.MANUAL
+        ):
+            auto_approve_eligible = False
+            log.info(
+                "organization_review.threshold.manual_review_override",
                 organization_id=str(organization_id),
                 slug=organization.slug,
                 verdict=report.verdict.value,
-                auto_approved=auto_approved,
             )
-            if auto_approved:
-                await review_repository.record_agent_decision(
+
+    if review_context == ReviewContext.THRESHOLD and auto_approve_eligible:
+        auto_approved = await organization_service.handle_ongoing_review_verdict(
+            session, organization, report.verdict
+        )
+        log.info(
+            "organization_review.threshold.verdict_handled",
+            organization_id=str(organization_id),
+            slug=organization.slug,
+            verdict=report.verdict.value,
+            auto_approved=auto_approved,
+        )
+        if auto_approved:
+            await review_repository.record_agent_decision(
+                organization_id=organization_id,
+                agent_review_id=agent_review_id,
+                decision=DecisionType.APPROVE,
+                review_context=ReviewContext.THRESHOLD,
+                verdict=report.verdict,
+                risk_score=report.overall_risk_score,
+            )
+
+    # For SUBMISSION context: also create OrganizationReview record and act
+    if review_context == ReviewContext.SUBMISSION:
+        mapped_verdict = _VERDICT_MAP[report.verdict]
+
+        org_review_repository = OrgReviewRepository.from_session(session)
+        existing = await org_review_repository.get_by_organization(organization_id)
+
+        # A re-submission is a fresh review: overwrite any existing row
+        # so the canonical verdict reflects the latest agent run.
+        details_snapshot = {
+            "name": organization.name,
+            "website": organization.website,
+            "details": organization.details,
+            "socials": organization.socials,
+        }
+        if existing is not None:
+            existing.verdict = mapped_verdict
+            existing.risk_score = report.overall_risk_score
+            existing.violated_sections = report.violated_sections
+            existing.reason = report.merchant_summary
+            existing.timed_out = result.timed_out
+            existing.organization_details_snapshot = details_snapshot
+            existing.model_used = result.model_used
+            existing.clear_appeal_state()
+            session.add(existing)
+        else:
+            session.add(
+                OrganizationReview(
                     organization_id=organization_id,
-                    agent_review_id=agent_review_id,
-                    decision=DecisionType.APPROVE,
-                    review_context=ReviewContext.THRESHOLD,
-                    verdict=report.verdict,
+                    verdict=mapped_verdict,
                     risk_score=report.overall_risk_score,
+                    violated_sections=report.violated_sections,
+                    reason=report.merchant_summary,
+                    timed_out=result.timed_out,
+                    organization_details_snapshot=details_snapshot,
+                    model_used=result.model_used,
                 )
+            )
 
-        # For SUBMISSION context: also create OrganizationReview record and act
-        if review_context == ReviewContext.SUBMISSION:
-            mapped_verdict = _VERDICT_MAP[report.verdict]
-
-            org_review_repository = OrgReviewRepository.from_session(session)
-            existing = await org_review_repository.get_by_organization(organization_id)
-
-            # A re-submission is a fresh review: overwrite any existing row
-            # so the canonical verdict reflects the latest agent run.
-            details_snapshot = {
-                "name": organization.name,
-                "website": organization.website,
-                "details": organization.details,
-                "socials": organization.socials,
-            }
-            if existing is not None:
-                existing.verdict = mapped_verdict
-                existing.risk_score = report.overall_risk_score
-                existing.violated_sections = report.violated_sections
-                existing.reason = report.merchant_summary
-                existing.timed_out = result.timed_out
-                existing.organization_details_snapshot = details_snapshot
-                existing.model_used = result.model_used
-                existing.clear_appeal_state()
-                session.add(existing)
-            else:
-                session.add(
-                    OrganizationReview(
-                        organization_id=organization_id,
-                        verdict=mapped_verdict,
-                        risk_score=report.overall_risk_score,
-                        violated_sections=report.violated_sections,
-                        reason=report.merchant_summary,
-                        timed_out=result.timed_out,
-                        organization_details_snapshot=details_snapshot,
-                        model_used=result.model_used,
-                    )
-                )
-
-            # Auto-deny on DENY — human will review the denial
-            if report.verdict == ReviewVerdict.DENY:
-                organization_service.set_status(organization, OrganizationStatus.DENIED)
-                session.add(organization)
-
-                await review_repository.record_agent_decision(
-                    organization_id=organization_id,
-                    agent_review_id=agent_review_id,
-                    decision=DecisionType.DENY,
-                    review_context=ReviewContext.SUBMISSION,
-                    verdict=report.verdict,
-                    risk_score=report.overall_risk_score,
-                )
-
-                log.info(
-                    "organization_review.submission.denied",
-                    organization_id=str(organization_id),
-                    slug=organization.slug,
-                    verdict=report.verdict.value,
-                )
-            elif report.verdict == ReviewVerdict.APPROVE:
-                await organization_service.maybe_activate(session, organization)
-
-        # For PRODUCT_CHANGED context: a bad verdict pulls the active org back
-        # into REVIEW for a human to look at. A clean APPROVE is a no-op — the
-        # org keeps operating. We never auto-deny here, only escalate.
-        if (
-            review_context == ReviewContext.PRODUCT_CHANGED
-            and report.verdict != ReviewVerdict.APPROVE
-        ):
-            organization_service.set_status(organization, OrganizationStatus.REVIEW)
+        # Auto-deny on DENY — human will review the denial
+        if report.verdict == ReviewVerdict.DENY:
+            organization_service.set_status(organization, OrganizationStatus.DENIED)
             session.add(organization)
 
             await review_repository.record_agent_decision(
                 organization_id=organization_id,
                 agent_review_id=agent_review_id,
-                decision=DecisionType.ESCALATE,
-                review_context=ReviewContext.PRODUCT_CHANGED,
+                decision=DecisionType.DENY,
+                review_context=ReviewContext.SUBMISSION,
                 verdict=report.verdict,
                 risk_score=report.overall_risk_score,
             )
 
             log.info(
-                "organization_review.product_changed.escalated_to_review",
+                "organization_review.submission.denied",
                 organization_id=str(organization_id),
                 slug=organization.slug,
                 verdict=report.verdict.value,
             )
+        elif report.verdict == ReviewVerdict.APPROVE:
+            await organization_service.maybe_activate(session, organization)
+
+    # For PRODUCT_CHANGED context: a bad verdict pulls the active org back
+    # into REVIEW for a human to look at. A clean APPROVE is a no-op — the
+    # org keeps operating. We never auto-deny here, only escalate.
+    if (
+        review_context == ReviewContext.PRODUCT_CHANGED
+        and report.verdict != ReviewVerdict.APPROVE
+    ):
+        organization_service.set_status(organization, OrganizationStatus.REVIEW)
+        session.add(organization)
+
+        await review_repository.record_agent_decision(
+            organization_id=organization_id,
+            agent_review_id=agent_review_id,
+            decision=DecisionType.ESCALATE,
+            review_context=ReviewContext.PRODUCT_CHANGED,
+            verdict=report.verdict,
+            risk_score=report.overall_risk_score,
+        )
+
+        log.info(
+            "organization_review.product_changed.escalated_to_review",
+            organization_id=str(organization_id),
+            slug=organization.slug,
+            verdict=report.verdict.value,
+        )
 
 
 @actor(
@@ -371,59 +369,59 @@ async def review_appeal(organization_id: Annotated[uuid.UUID, LoggableField]) ->
     if settings.ENV == Environment.sandbox:
         return
 
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_id(organization_id, include_blocked=True)
-        if organization is None:
-            raise OrganizationDoesNotExist(organization_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_id(organization_id, include_blocked=True)
+    if organization is None:
+        raise OrganizationDoesNotExist(organization_id)
 
-        org_review_repository = OrgReviewRepository.from_session(session)
-        review = await org_review_repository.get_by_organization(organization_id)
-        if review is None or review.appeal_submitted_at is None:
-            log.warning(
-                "organization_review.appeal.no_pending_appeal",
-                organization_id=str(organization_id),
-                slug=organization.slug,
-            )
-            return
-
-        if review.appeal_decision is not None:
-            log.info(
-                "organization_review.appeal.already_decided",
-                organization_id=str(organization_id),
-                slug=organization.slug,
-                decision=review.appeal_decision,
-            )
-            return
-
-        result = await run_organization_review(
-            session,
-            organization,
-            context=ReviewContext.APPEAL,
-            appeal_reason=review.appeal_reason,
-            original_denial_reason=review.reason,
+    org_review_repository = OrgReviewRepository.from_session(session)
+    review = await org_review_repository.get_by_organization(organization_id)
+    if review is None or review.appeal_submitted_at is None:
+        log.warning(
+            "organization_review.appeal.no_pending_appeal",
+            organization_id=str(organization_id),
+            slug=organization.slug,
         )
-        report = result.report
-        agent_review_id = await _persist_agent_result(
-            session, organization, ReviewContext.APPEAL, result
-        )
+        return
 
-        if report.verdict == ReviewVerdict.APPROVE:
-            await organization_service.approve_appeal(session, organization)
-            decision = DecisionType.APPROVE
-        else:
-            await organization_service.deny_appeal(session, organization)
-            decision = DecisionType.DENY
-
-        agent_review_repository = OrganizationReviewRepository.from_session(session)
-        await agent_review_repository.record_agent_decision(
-            organization_id=organization_id,
-            agent_review_id=agent_review_id,
-            decision=decision,
-            review_context=ReviewContext.APPEAL,
-            verdict=report.verdict,
-            risk_score=report.overall_risk_score,
+    if review.appeal_decision is not None:
+        log.info(
+            "organization_review.appeal.already_decided",
+            organization_id=str(organization_id),
+            slug=organization.slug,
+            decision=review.appeal_decision,
         )
+        return
+
+    result = await run_organization_review(
+        session,
+        organization,
+        context=ReviewContext.APPEAL,
+        appeal_reason=review.appeal_reason,
+        original_denial_reason=review.reason,
+    )
+    report = result.report
+    agent_review_id = await _persist_agent_result(
+        session, organization, ReviewContext.APPEAL, result
+    )
+
+    if report.verdict == ReviewVerdict.APPROVE:
+        await organization_service.approve_appeal(session, organization)
+        decision = DecisionType.APPROVE
+    else:
+        await organization_service.deny_appeal(session, organization)
+        decision = DecisionType.DENY
+
+    agent_review_repository = OrganizationReviewRepository.from_session(session)
+    await agent_review_repository.record_agent_decision(
+        organization_id=organization_id,
+        agent_review_id=agent_review_id,
+        decision=decision,
+        review_context=ReviewContext.APPEAL,
+        verdict=report.verdict,
+        risk_score=report.overall_risk_score,
+    )
 
 
 @actor(
@@ -432,26 +430,26 @@ async def review_appeal(organization_id: Annotated[uuid.UUID, LoggableField]) ->
 )
 async def post_appeal_greeting(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
     """Post the automated greeting to a freshly opened human-review case."""
-    async with AsyncSessionMaker() as session:
-        case = await SupportCaseRepository.from_session(session).get_by_id(case_id)
-        if case is None:
-            return
+    session = SQLAlchemyMiddleware.get()
+    case = await SupportCaseRepository.from_session(session).get_by_id(case_id)
+    if case is None:
+        return
 
-        message_repository = SupportCaseMessageRepository.from_session(session)
-        if not await message_repository.is_open(case_id):
-            return
-        existing = await message_repository.list_by_case(case_id, visible_to=None)
-        if any(
-            message.author_kind == SupportCaseMessageAuthorKind.platform
-            for message in existing
-        ):
-            return
+    message_repository = SupportCaseMessageRepository.from_session(session)
+    if not await message_repository.is_open(case_id):
+        return
+    existing = await message_repository.list_by_case(case_id, visible_to=None)
+    if any(
+        message.author_kind == SupportCaseMessageAuthorKind.platform
+        for message in existing
+    ):
+        return
 
-        await support_case_service.post_message(
-            session,
-            case,
-            author_kind=SupportCaseMessageAuthorKind.platform,
-            body=HUMAN_REVIEW_GREETING,
-            audience=[SupportCaseAudience.merchant],
-        )
-        await publish_appeal_update(case.organization_id)
+    await support_case_service.post_message(
+        session,
+        case,
+        author_kind=SupportCaseMessageAuthorKind.platform,
+        body=HUMAN_REVIEW_GREETING,
+        audience=[SupportCaseAudience.merchant],
+    )
+    await publish_appeal_update(case.organization_id)

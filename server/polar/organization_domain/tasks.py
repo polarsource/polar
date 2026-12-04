@@ -9,7 +9,7 @@ from polar.logging import Logger
 from polar.observability.task_logging import LoggableField
 from polar.organization.repository import OrganizationRepository
 from polar.organization.tasks import OrganizationDoesNotExist
-from polar.worker import AsyncSessionMaker, actor
+from polar.worker import SQLAlchemyMiddleware, actor
 
 from .service import organization_domain as organization_domain_service
 
@@ -42,44 +42,42 @@ async def register_payment_method_domains(
 async def register_organization_payment_method_domains(
     organization_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_id(organization_id)
-        if organization is None:
-            raise OrganizationDoesNotExist(organization_id)
-        await organization_domain_service.register_payment_method_domains(
-            session, organization
-        )
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_id(organization_id)
+    if organization is None:
+        raise OrganizationDoesNotExist(organization_id)
+    await organization_domain_service.register_payment_method_domains(
+        session, organization
+    )
 
 
 @actor(actor_name="organization_domain.unregister_payment_method_domains")
 async def unregister_payment_method_domains(
     domains: Annotated[list[str], LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        for domain in domains:
-            if await organization_domain_service.is_payment_method_domain_vouched_for(
-                session, domain
-            ):
-                continue
-            payment_method_domain = await stripe_service.get_payment_method_domain(
-                domain
+    session = SQLAlchemyMiddleware.get()
+    for domain in domains:
+        if await organization_domain_service.is_payment_method_domain_vouched_for(
+            session, domain
+        ):
+            continue
+        payment_method_domain = await stripe_service.get_payment_method_domain(domain)
+        if payment_method_domain is not None and payment_method_domain.enabled:
+            await stripe_service.update_payment_method_domain(
+                payment_method_domain.id, enabled=False
             )
-            if payment_method_domain is not None and payment_method_domain.enabled:
-                await stripe_service.update_payment_method_domain(
-                    payment_method_domain.id, enabled=False
-                )
 
 
 @actor(actor_name="organization_domain.unregister_organization_payment_method_domains")
 async def unregister_organization_payment_method_domains(
     organization_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_id(organization_id, include_blocked=True)
-        if organization is None:
-            raise OrganizationDoesNotExist(organization_id)
-        await organization_domain_service.unregister_payment_method_domains(
-            session, organization
-        )
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_id(organization_id, include_blocked=True)
+    if organization is None:
+        raise OrganizationDoesNotExist(organization_id)
+    await organization_domain_service.unregister_payment_method_domains(
+        session, organization
+    )

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { getPropertyReader, type Event, type PropertyReader } from "./event";
 
 export interface FilterClause {
@@ -28,6 +30,32 @@ export interface Reducer {
 const REDUCIBLE: ReadonlySet<string> = new Set(["count", "sum", "min", "max", "avg"]);
 // Polar aggregates in ways Outpost does not reduce: those meters are unknown to it.
 export const isReducible = (reducer: Reducer): boolean => REDUCIBLE.has(reducer.aggregation.func);
+// A number's shortest digits without an exponent: Python spells it the same way.
+const plainDecimal = (value: number): string => {
+  const [mantissa, exponent = "0"] = Math.abs(value).toString().split("e");
+  const [whole, fraction = ""] = mantissa.split(".");
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  let text =
+    point <= 0
+      ? `0.${"0".repeat(-point)}${digits}`
+      : point >= digits.length
+        ? digits + "0".repeat(point - digits.length)
+        : `${digits.slice(0, point)}.${digits.slice(point)}`;
+  text = text.replace(/^0+(?=\d)/, "");
+  if (text.includes(".")) text = text.replace(/\.?0+$/, "");
+  return value < 0 ? `-${text}` : text;
+};
+// A unique meter's value as Polar hashes it: a type prefix, then SHA-256 cut to 16 bytes.
+export const hashUniqueValue = (value: unknown): Buffer | null => {
+  let canonical: string;
+  if (typeof value === "boolean") canonical = `b:${value}`;
+  else if (typeof value === "string") canonical = `s:${value}`;
+  else if (typeof value === "number" && Number.isFinite(value))
+    canonical = value === 0 ? "n:0" : `n:${plainDecimal(value)}`;
+  else return null;
+  return createHash("sha256").update(canonical).digest().subarray(0, 16);
+};
 export interface BucketStatistics {
   count: number;
   sum: number;

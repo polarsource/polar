@@ -1,6 +1,8 @@
 import collections.abc
 import dataclasses
 import datetime
+import decimal
+import hashlib
 import math
 import operator
 import typing
@@ -54,6 +56,24 @@ REDUCIBLE = frozenset({"count", "sum", "min", "max", "avg"})
 # Polar aggregates in ways Outpost does not reduce: those meters are unknown to it.
 def is_reducible(reducer: Reducer) -> bool:
     return reducer["aggregation"]["func"] in REDUCIBLE
+
+
+# A unique meter's value as Polar hashes it: a type prefix, then SHA-256 cut to 16 bytes.
+def hash_unique_value(value: object) -> bytes | None:
+    if isinstance(value, bool):
+        canonical = "b:true" if value else "b:false"
+    elif isinstance(value, str):
+        canonical = f"s:{value}"
+    elif isinstance(value, int | float | decimal.Decimal):
+        decimal_value = decimal.Decimal(str(value))
+        if not decimal_value.is_finite():
+            return None
+        raw = f"{decimal_value:f}"
+        normalized = raw.rstrip("0").rstrip(".") if "." in raw else raw
+        canonical = "n:0" if normalized in ("0", "-0") else f"n:{normalized}"
+    else:
+        return None
+    return hashlib.sha256(canonical.encode()).digest()[:16]
 
 
 EventMatcher: typing.TypeAlias = collections.abc.Callable[[Event], bool]

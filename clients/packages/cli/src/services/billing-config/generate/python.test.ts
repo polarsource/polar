@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { sectionsOf } from '@/services/billing-config/generate/contract'
+import {
+  generate,
+  sectionsOf,
+} from '@/services/billing-config/generate/contract'
 import type { Names } from '@/services/billing-config/generate/names'
 import { python } from '@/services/billing-config/generate/python'
 
@@ -9,10 +12,11 @@ const NONE: Names = {
   meters: [],
   benefits: [],
   products: [],
+  customFields: [],
 }
 
 const render = (names: Partial<Names>) =>
-  python.render(sectionsOf({ ...NONE, ...names }, python.reserved))
+  python.render(sectionsOf({ ...NONE, ...names }, python.reserved), [])
 
 describe('python', () => {
   test('writes a class of names and a type for each section', () => {
@@ -62,7 +66,14 @@ class Products:
     """The external IDs of the products in the config."""
 
 
-ExternalProductId = typing.Never`)
+ExternalProductId = typing.Never
+
+
+class CustomFields:
+    """The slugs of the custom fields in the config."""
+
+
+CustomFieldSlug = typing.Never`)
   })
 
   test('keeps names Python or the file itself already use out of the classes', () => {
@@ -99,5 +110,61 @@ ExternalProductId = typing.Never`)
     "team_yearly",
     "enterprise",
 ]`)
+  })
+
+  test('writes a function that builds the answers to the custom fields, typed by each field', () => {
+    const field = (slug: string, type: string, properties = {}) => ({
+      slug,
+      type,
+      properties,
+    })
+    const source = generate(
+      {
+        custom_fields: [
+          field('vat-number', 'text'),
+          field('seats', 'number'),
+          field('start', 'date'),
+          field('terms', 'checkbox'),
+          field('size', 'select', {
+            options: [
+              { value: 's', label: 'Small' },
+              { value: 'l', label: 'Large' },
+            ],
+          }),
+          field('str', 'later'),
+        ],
+      },
+      python,
+      'polar.config.json',
+    )
+
+    expect(source).toContain(`def custom_field_data(
+    *,
+    vat_number: str | None = None,
+    seats: int | None = None,
+    start: str | None = None,
+    terms: bool | None = None,
+    size: typing.Literal["s", "l"] | None = None,
+    id_str: str | int | bool | None = None,
+) -> dict[str, str | int | bool | None]:
+    """The answers to the custom fields in the config, keyed by slug."""
+    _answers: dict[str, str | int | bool | None] = {
+        "vat-number": vat_number,
+        "seats": seats,
+        "start": start,
+        "terms": terms,
+        "size": size,
+        "str": id_str,
+    }
+    return {
+        _slug: _answer for _slug, _answer in _answers.items() if _answer is not None
+    }
+`)
+  })
+
+  test('writes no answers function for a config without custom fields', () => {
+    expect(generate({}, python, 'polar.config.json')).not.toContain(
+      'custom_field_data',
+    )
   })
 })

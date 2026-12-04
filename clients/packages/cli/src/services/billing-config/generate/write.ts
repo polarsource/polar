@@ -29,6 +29,7 @@ export interface Generated {
   readonly meters: number
   readonly benefits: number
   readonly products: number
+  readonly custom_fields: number
 }
 
 const languageOfFile = (path: string) =>
@@ -132,5 +133,6 @@ export const write =
         meters: names.meters.length,
         benefits: names.benefits.length,
         products: names.products.length,
+        custom_fields: names.customFields.length,
       } satisfies Generated
     })

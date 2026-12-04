@@ -16,6 +16,7 @@ const NONE = {
   meters: [],
   benefits: [],
   products: [],
+  customFields: [],
 }
 
 const CONFIG = {
@@ -29,6 +30,7 @@ const CONFIG = {
   ],
   benefits: [{ external_id: 'custom_servers' }],
   products: [{ external_id: 'pro' }, { external_id: 'team:yearly' }],
+  custom_fields: [{ slug: 'vat-number' }],
 }
 
 const constants = (ids: ReadonlyArray<string>, reserved: Array<string> = []) =>
@@ -46,6 +48,7 @@ describe('sectionsOf', () => {
           meters: ['tool-calls'],
           benefits: [],
           products: ['pro'],
+          customFields: ['vat-number'],
         },
         new Set(),
       ),
@@ -78,6 +81,13 @@ describe('sectionsOf', () => {
         constants: [{ name: 'pro', value: 'pro' }],
         open: false,
       },
+      {
+        group: 'CustomFields',
+        type: 'CustomFieldSlug',
+        description: 'The slugs of the custom fields in the config.',
+        constants: [{ name: 'vat_number', value: 'vat-number' }],
+        open: false,
+      },
     ])
   })
 
@@ -91,6 +101,7 @@ describe('sectionsOf', () => {
       ['Meters', false],
       ['Benefits', false],
       ['Products', false],
+      ['CustomFields', false],
     ])
   })
 
@@ -192,6 +203,7 @@ describe.each(GENERATED_LANGUAGES)('the %s generator', (language) => {
         meters: ['tool-calls'],
         benefits: ['custom_servers'],
         products: ['pro', 'team:yearly'],
+        customFields: ['vat-number'],
       },
       generator.reserved,
     )) {

@@ -51,6 +51,7 @@ const GenerateOutput = Schema.Struct({
   meters: Schema.Finite,
   benefits: Schema.Finite,
   products: Schema.Finite,
+  custom_fields: Schema.Finite,
 })
 type GenerateOutput = typeof GenerateOutput.Type
 
@@ -59,6 +60,7 @@ const summary = (result: GenerateOutput) =>
     plural(result.meters, 'meter'),
     plural(result.benefits, 'benefit'),
     plural(result.products, 'product'),
+    plural(result.custom_fields, 'custom field'),
     plural(result.events, 'event'),
   ].join(', ')
 
@@ -86,7 +88,7 @@ export const types = Command.make('types', {
   check,
 }).pipe(
   Command.withDescription(
-    'Write the names in a billing config (its meters, benefits, products and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time',
+    'Write the names in a billing config (its meters, benefits, products, custom fields and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time',
   ),
   Command.withExamples([
     {

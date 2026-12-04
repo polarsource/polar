@@ -21,7 +21,6 @@ const migration = (
 })
 
 const preview = (subscriptions_count: number, customers_count = 0) => ({
-  dry_run: true as const,
   subscriptions_count,
   scheduled_subscriptions_count: 0,
   canceling_subscriptions_count: 0,

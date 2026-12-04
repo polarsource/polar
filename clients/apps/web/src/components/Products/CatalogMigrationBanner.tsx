@@ -3,7 +3,7 @@ import { useModal } from '@/components/Modal/useModal'
 import { toast } from '@/components/Toast/use-toast'
 import { useHasPermission } from '@/hooks/permissions'
 import {
-  useCatalogMigrationPreview,
+  useOutdatedCatalogSummary,
   useLatestCatalogMigration,
   useStartCatalogMigration,
 } from '@/hooks/queries/catalogs'
@@ -189,7 +189,7 @@ export const CatalogMigrationBanner = ({
   const canMigrate = useHasPermission(organization.id, 'sales:manage')
   const { data: latest } = useLatestCatalogMigration(organization.id)
   const running = latest?.status === 'running'
-  const { data: preview } = useCatalogMigrationPreview(
+  const { data: preview } = useOutdatedCatalogSummary(
     organization.id,
     canMigrate && latest !== undefined && !running,
   )

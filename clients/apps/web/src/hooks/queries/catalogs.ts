@@ -214,16 +214,15 @@ export const useLatestCatalogMigration = (organizationId: string) =>
       state.data?.status === 'running' ? 2000 : false,
   })
 
-// What a migration started now would move. The API refuses it while one runs.
-export const useCatalogMigrationPreview = (
+export const useOutdatedCatalogSummary = (
   organizationId: string,
   enabled: boolean,
 ) =>
   useQuery({
-    queryKey: ['catalogs', 'migrations', 'preview', { organizationId }],
+    queryKey: ['catalogs', 'outdated', { organizationId }],
     queryFn: () =>
       unwrap(
-        api.GET('/v1/catalogs/migrations/preview', {
+        api.GET('/v1/catalogs/outdated', {
           params: { query: { organization_id: organizationId } },
         }),
       ),
@@ -249,9 +248,9 @@ export const useStartCatalogMigration = (organizationId: string) =>
       if (!('dry_run' in result.data)) {
         queryClient.setQueryData(latestKey, result.data)
       }
-      // The API refuses a preview while a migration runs
+      // Its counts are stale as soon as the migration starts moving them
       queryClient.removeQueries({
-        queryKey: ['catalogs', 'migrations', 'preview', { organizationId }],
+        queryKey: ['catalogs', 'outdated', { organizationId }],
       })
       queryClient.invalidateQueries({ queryKey: ['subscriptions'] })
     },

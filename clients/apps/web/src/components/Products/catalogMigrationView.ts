@@ -5,7 +5,7 @@ export const STALLED_AFTER_MS = 10 * 60 * 1000
 
 export type CatalogMigrationView =
   | { kind: 'none' }
-  | { kind: 'idle'; preview: schemas['CatalogMigrationPreview'] }
+  | { kind: 'idle'; preview: schemas['CatalogOutdatedSummary'] }
   | {
       kind: 'running' | 'stalled'
       migration: schemas['CatalogMigration']
@@ -25,7 +25,7 @@ export const catalogMigrationView = ({
   now,
 }: {
   latest: schemas['CatalogMigration'] | null | undefined
-  preview: schemas['CatalogMigrationPreview'] | undefined
+  preview: schemas['CatalogOutdatedSummary'] | undefined
   watched: schemas['CatalogMigration'] | null
   now: number
 }): CatalogMigrationView => {

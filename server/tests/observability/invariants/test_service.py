@@ -170,6 +170,26 @@ class TestCheck:
         assert post_message_mock.call_count == 2
         assert "resolved" in post_message_mock.call_args.kwargs["text"]
 
+    async def test_retries_resolution_when_slack_fails(
+        self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
+        post_message_mock = mocker.patch(
+            "polar.observability.invariants.service.slack_client.chat_post_message"
+        )
+        await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+
+        mocker.patch.object(_TogglingInvariant, "failing_ids", [])
+        post_message_mock.side_effect = Exception("Slack is down")
+        with pytest.raises(Exception, match="Slack is down"):
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+
+        post_message_mock.side_effect = None
+        await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+
+        assert post_message_mock.call_count == 3
+        assert "resolved" in post_message_mock.call_args.kwargs["text"]
+
     async def test_does_not_notify_resolution_without_prior_failure(
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
     ) -> None:
@@ -198,7 +218,7 @@ class TestCheck:
     async def test_passes_when_redis_is_unavailable(
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
     ) -> None:
-        mocker.patch.object(decoding_redis, "delete", side_effect=RedisError)
+        mocker.patch.object(decoding_redis, "exists", side_effect=RedisError)
         post_message_mock = mocker.patch(
             "polar.observability.invariants.service.slack_client.chat_post_message"
         )

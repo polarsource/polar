@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "vitest";
-import { createPolar } from "./{{ ir.versions[-1].version }}";
+import { createPolar, type ExternalId } from "./{{ ir.versions[-1].version }}";
 
 // The shape `defineConfig` from `@polar-sh/config` carries under `~catalogReferences`.
 const config = {} as {
@@ -74,6 +74,18 @@ describe("a client with a config", () => {
       company?: string | null;
       terms?: boolean | null;
     }>();
+  });
+});
+
+describe("ExternalId", () => {
+  it("is a key the config declares in the section", () => {
+    expectTypeOf<ExternalId<typeof config, "products">>().toEqualTypeOf<"pro" | "legacy" | "topup">();
+    expectTypeOf<ExternalId<typeof config, "benefits">>().toEqualTypeOf<"api">();
+    expectTypeOf<ExternalId<typeof config, "meters">>().toEqualTypeOf<"calls">();
+  });
+
+  it("is any string without a config", () => {
+    expectTypeOf<ExternalId<undefined, "products">>().toEqualTypeOf<string>();
   });
 });
 

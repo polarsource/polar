@@ -51,6 +51,15 @@ export type CatalogReference<
   Section extends keyof CatalogReferences,
 > = R extends NoConfig ? string : R extends CatalogReferences ? keyof R[Section] & string : string;
 
+/**
+ * The external IDs a config declares in a section, like `ExternalId<typeof config, "products">`,
+ * or any string without a config.
+ */
+export type ExternalId<
+  Config extends HasCatalogReferences | undefined,
+  Section extends "products" | "benefits" | "meters",
+> = CatalogReference<CatalogReferencesOf<Config>, Section>;
+
 interface CustomFieldValues {
   text: string;
   number: number;

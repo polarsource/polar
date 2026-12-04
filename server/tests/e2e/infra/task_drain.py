@@ -36,7 +36,7 @@ DEFAULT_IGNORED_ACTORS: frozenset[str] = frozenset(
         "order.invoice",
         # Tinybird analytics ingestion
         "tinybird.ingest",
-        # Uses Retry for concurrency — AsyncSessionMaker rollback corrupts the
+        # Uses Retry for concurrency — the task rollback corrupts the
         # test session.  Safe to skip: in tests there are no concurrent payments.
         "order.void_pending_orders_for_subscription",
     }
@@ -239,7 +239,7 @@ class TaskDrain:
         """Execute a single task function with proper CurrentMessage context.
 
         Each task runs inside an outer SAVEPOINT so that if the task
-        fails (and ``AsyncSessionMaker`` calls ``session.rollback()``),
+        fails (and the worker calls ``session.rollback()``),
         the rollback is contained and cannot corrupt the shared test
         session.  Successful tasks release the SAVEPOINT, making their
         changes visible in the connection's transaction for subsequent

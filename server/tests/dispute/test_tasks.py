@@ -1,5 +1,3 @@
-import contextlib
-from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock
 
@@ -60,11 +58,6 @@ async def _dispute(
     return dispute
 
 
-@contextlib.asynccontextmanager
-async def _session_maker(session: AsyncSession) -> AsyncIterator[AsyncSession]:
-    yield session
-
-
 @pytest.mark.anyio
 class TestPostDisputeGreeting:
     async def test_posts_greeting(
@@ -78,8 +71,8 @@ class TestPostDisputeGreeting:
     ) -> None:
         case = await create_dispute_case(save_fixture, organization, customer, product)
         mocker.patch(
-            "polar.dispute.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         await _post_dispute_greeting(case.id)
@@ -105,8 +98,8 @@ class TestPostDisputeGreeting:
     ) -> None:
         case = await create_dispute_case(save_fixture, organization, customer, product)
         mocker.patch(
-            "polar.dispute.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         await _post_dispute_greeting(case.id)
@@ -152,8 +145,8 @@ class TestEnqueueAutoAccepts:
         )
 
         mocker.patch(
-            "polar.dispute.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
         enqueue_mock = mocker.patch("polar.dispute.tasks.enqueue_job")
 
@@ -185,8 +178,8 @@ class TestEnqueueAutoAccepts:
         )
 
         mocker.patch(
-            "polar.dispute.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
         enqueue_mock = mocker.patch("polar.dispute.tasks.enqueue_job")
 
@@ -212,8 +205,8 @@ class TestEnqueueAutoAccepts:
         await _dispute(save_fixture, organization, customer, product)
 
         mocker.patch(
-            "polar.dispute.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
         enqueue_mock = mocker.patch("polar.dispute.tasks.enqueue_job")
 
@@ -235,8 +228,8 @@ class TestAutoAccept:
     ) -> None:
         dispute = await _dispute(save_fixture, organization, customer, product)
         mocker.patch(
-            "polar.dispute.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
         accept_mock = mocker.patch(
             "polar.dispute.tasks.dispute_service.accept", new_callable=AsyncMock

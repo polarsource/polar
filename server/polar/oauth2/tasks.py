@@ -1,5 +1,5 @@
 from polar.kit.utils import utc_now
-from polar.worker import AsyncSessionMaker, CronTrigger, TaskPriority, actor
+from polar.worker import CronTrigger, SQLAlchemyMiddleware, TaskPriority, actor
 
 from .repository import OAuth2ClientRepository
 from .service.oauth2_token import oauth2_token as oauth2_token_service
@@ -12,8 +12,8 @@ from .service.oauth2_token import oauth2_token as oauth2_token_service
     max_retries=0,
 )
 async def oauth2_token_delete_expired() -> None:
-    async with AsyncSessionMaker() as session:
-        await oauth2_token_service.delete_expired(session)
+    session = SQLAlchemyMiddleware.get()
+    await oauth2_token_service.delete_expired(session)
 
 
 @actor(
@@ -26,7 +26,7 @@ async def oauth2_token_delete_expired() -> None:
 async def oauth2_client_delete_stale() -> None:
     cutoff = utc_now()
     while True:
-        async with AsyncSessionMaker() as session:
+        async with SQLAlchemyMiddleware.transaction() as session:
             repository = OAuth2ClientRepository.from_session(session)
             deleted = await repository.delete_stale(cutoff)
         if deleted == 0:

@@ -9,7 +9,7 @@ from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models.email_log import EmailLogStatus
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, CronTrigger, TaskPriority, actor
+from polar.worker import CronTrigger, SQLAlchemyMiddleware, TaskPriority, actor
 
 from .react import render_from_json
 from .repository import EmailLogRepository, extract_organization_id
@@ -54,7 +54,7 @@ UNSUPPRESS_MAX_BOUNCES = 1
 
 
 async def _remove_suppression_after_failure(to_email_addr: str) -> None:
-    async with AsyncSessionMaker() as session:
+    async with SQLAlchemyMiddleware.transaction() as session:
         repository = EmailLogRepository.from_session(session)
         latest = await repository.get_latest_by_to_email_addr(to_email_addr)
         if latest is None or latest.status != EmailLogStatus.failed:
@@ -125,7 +125,7 @@ async def email_send(
         raise
     finally:
         try:
-            async with AsyncSessionMaker() as session:
+            async with SQLAlchemyMiddleware.transaction() as session:
                 repository = EmailLogRepository.from_session(session)
                 await repository.create_log(
                     status=status,
@@ -151,6 +151,6 @@ async def email_send(
     max_retries=0,
 )
 async def email_log_prune() -> None:
-    async with AsyncSessionMaker() as session:
-        repository = EmailLogRepository.from_session(session)
-        await repository.delete_before(utc_now() - settings.EMAIL_LOG_RETENTION_PERIOD)
+    session = SQLAlchemyMiddleware.get()
+    repository = EmailLogRepository.from_session(session)
+    await repository.delete_before(utc_now() - settings.EMAIL_LOG_RETENTION_PERIOD)

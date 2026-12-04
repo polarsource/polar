@@ -17,7 +17,7 @@ from polar.notification_recipient.service import (
 )
 from polar.notifications.service import notifications
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, TaskPriority, actor
+from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
 
 log = structlog.get_logger()
 
@@ -97,36 +97,36 @@ def send_push_message(
     priority=TaskPriority.LOW,
 )
 async def notifications_push(notification_id: Annotated[UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        notif = await notifications.get(session, notification_id)
-        if not notif:
-            log.warning("notifications.push.not_found")
-            return
+    session = SQLAlchemyMiddleware.get()
+    notif = await notifications.get(session, notification_id)
+    if not notif:
+        log.warning("notifications.push.not_found")
+        return
 
-        notification_recipients = await notification_recipient_service.list_by_user(
-            session=session,
-            user_id=notif.user_id,
-            expo_push_token=None,
-            platform=None,
-        )
+    notification_recipients = await notification_recipient_service.list_by_user(
+        session=session,
+        user_id=notif.user_id,
+        expo_push_token=None,
+        platform=None,
+    )
 
-        if not notification_recipients:
-            log.warning("notifications.push.devices_not_found", user_id=notif.user_id)
-            return
+    if not notification_recipients:
+        log.warning("notifications.push.devices_not_found", user_id=notif.user_id)
+        return
 
-        for notification_recipient in notification_recipients:
-            if not notification_recipient.expo_push_token:
-                log.warning(
-                    "notifications.push.no_push_token",
-                    user_id=notification_recipient.user_id,
-                )
-                continue
-
-            notification_type = notifications.parse_payload(notif)
-            subject = notification_type.subject()
-
-            send_push_message(
-                token=notification_recipient.expo_push_token,
-                message=subject,
-                extra={"notification_id": str(notification_id)},
+    for notification_recipient in notification_recipients:
+        if not notification_recipient.expo_push_token:
+            log.warning(
+                "notifications.push.no_push_token",
+                user_id=notification_recipient.user_id,
             )
+            continue
+
+        notification_type = notifications.parse_payload(notif)
+        subject = notification_type.subject()
+
+        send_push_message(
+            token=notification_recipient.expo_push_token,
+            message=subject,
+            extra={"notification_id": str(notification_id)},
+        )

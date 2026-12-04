@@ -30,7 +30,13 @@ from polar.transaction.service.payment import (
     payment_transaction as payment_transaction_service,
 )
 from polar.user.service import user as user_service
-from polar.worker import AsyncSessionMaker, TaskPriority, actor, can_retry, get_retries
+from polar.worker import (
+    SQLAlchemyMiddleware,
+    TaskPriority,
+    actor,
+    can_retry,
+    get_retries,
+)
 
 from . import payment
 from .account_risk import UnknownAccountRiskEvaluation, parse_account_signal
@@ -62,13 +68,13 @@ def stripe_api_connection_error_retry[**Params, ReturnValue](
 )
 @stripe_api_connection_error_retry
 async def account_updated(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            stripe_account = cast(stripe_lib.Account, event.stripe_data.data.object)
-            log.info(f"Processing Stripe Account {stripe_account.id}")
-            await payout_account_service.update_account_from_stripe(
-                session, stripe_account=stripe_account
-            )
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        stripe_account = cast(stripe_lib.Account, event.stripe_data.data.object)
+        log.info(f"Processing Stripe Account {stripe_account.id}")
+        await payout_account_service.update_account_from_stripe(
+            session, stripe_account=stripe_account
+        )
 
 
 @actor(
@@ -77,34 +83,34 @@ async def account_updated(event_id: Annotated[uuid.UUID, LoggableField]) -> None
 )
 @stripe_api_connection_error_retry
 async def account_risk_signal(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            related = event.data.get("related_object")
-            related_id = related.get("id") if isinstance(related, Mapping) else None
-            if not related_id:
-                log.warning(
-                    "Stripe risk event without related Account Signal",
-                    stripe_event_id=event.data.get("id"),
-                )
-                return
-
-            signal = parse_account_signal(
-                await stripe_service.get_account_signal(str(related_id))
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        related = event.data.get("related_object")
+        related_id = related.get("id") if isinstance(related, Mapping) else None
+        if not related_id:
+            log.warning(
+                "Stripe risk event without related Account Signal",
+                stripe_event_id=event.data.get("id"),
             )
-            if signal is None:
-                log.warning(
-                    "Unparseable Stripe Account Signal",
-                    stripe_event_id=event.data.get("id"),
-                    related_object_id=str(related_id),
-                )
-                return
+            return
 
-            try:
-                await organization_service.handle_account_risk_signal(session, signal)
-            except UnknownAccountRiskEvaluation as e:
-                if can_retry():
-                    raise Retry() from e
-                raise
+        signal = parse_account_signal(
+            await stripe_service.get_account_signal(str(related_id))
+        )
+        if signal is None:
+            log.warning(
+                "Unparseable Stripe Account Signal",
+                stripe_event_id=event.data.get("id"),
+                related_object_id=str(related_id),
+            )
+            return
+
+        try:
+            await organization_service.handle_account_risk_signal(session, signal)
+        except UnknownAccountRiskEvaluation as e:
+            if can_retry():
+                raise Retry() from e
+            raise
 
 
 @actor(
@@ -115,33 +121,31 @@ async def account_risk_signal(event_id: Annotated[uuid.UUID, LoggableField]) -> 
 async def payment_intent_succeeded(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            payment_intent = cast(
-                stripe_lib.PaymentIntent, event.stripe_data.data.object
-            )
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        payment_intent = cast(stripe_lib.PaymentIntent, event.stripe_data.data.object)
 
-            # Handle retry payments - save credit card and update subscription payment method
-            if payment_intent.metadata and payment_intent.metadata.get("order_id"):
-                try:
-                    order = await payment.resolve_order(session, payment_intent, None)
-                except payment.OrderDoesNotExist as e:
-                    # Retry because we may not have been able to handle the order yet
-                    if can_retry():
-                        raise Retry() from e
-                    # Raise the exception to be notified about it
-                    else:
-                        raise
-                if order is not None:
-                    payment_method = await payment_method_service.upsert_from_stripe_payment_intent_for_order(
-                        session, payment_intent, order
+        # Handle retry payments - save credit card and update subscription payment method
+        if payment_intent.metadata and payment_intent.metadata.get("order_id"):
+            try:
+                order = await payment.resolve_order(session, payment_intent, None)
+            except payment.OrderDoesNotExist as e:
+                # Retry because we may not have been able to handle the order yet
+                if can_retry():
+                    raise Retry() from e
+                # Raise the exception to be notified about it
+                else:
+                    raise
+            if order is not None:
+                payment_method = await payment_method_service.upsert_from_stripe_payment_intent_for_order(
+                    session, payment_intent, order
+                )
+
+                if payment_method and order.subscription:
+                    await subscription_service.update_payment_method_from_retry(
+                        session, order.subscription, payment_method
                     )
-
-                    if payment_method and order.subscription:
-                        await subscription_service.update_payment_method_from_retry(
-                            session, order.subscription, payment_method
-                        )
-                return
+            return
 
 
 @actor(
@@ -152,23 +156,21 @@ async def payment_intent_succeeded(
 async def payment_intent_payment_failed(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            payment_intent = cast(
-                stripe_lib.PaymentIntent, event.stripe_data.data.object
-            )
-            try:
-                await payment.handle_failure(session, payment_intent)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        payment_intent = cast(stripe_lib.PaymentIntent, event.stripe_data.data.object)
+        try:
+            await payment.handle_failure(session, payment_intent)
 
-            except UnhandledPaymentIntent:
-                pass
-            except payment.OrderDoesNotExist as e:
-                # Retry because we may not have been able to handle the order yet
-                if can_retry():
-                    raise Retry() from e
-                # Raise the exception to be notified about it
-                else:
-                    raise
+        except UnhandledPaymentIntent:
+            pass
+        except payment.OrderDoesNotExist as e:
+            # Retry because we may not have been able to handle the order yet
+            if can_retry():
+                raise Retry() from e
+            # Raise the exception to be notified about it
+            else:
+                raise
 
 
 @actor(
@@ -177,18 +179,18 @@ async def payment_intent_payment_failed(
 )
 @stripe_api_connection_error_retry
 async def setup_intent_succeeded(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            setup_intent = cast(stripe_lib.SetupIntent, event.stripe_data.data.object)
-            try:
-                await payment.handle_success(session, setup_intent)
-            except (NotConfirmedCheckout, payment.OrderDoesNotExist) as e:
-                # The webhook can arrive before checkout confirmation or order creation.
-                if can_retry():
-                    raise Retry() from e
-                # Raise the exception to be notified about it
-                else:
-                    raise
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        setup_intent = cast(stripe_lib.SetupIntent, event.stripe_data.data.object)
+        try:
+            await payment.handle_success(session, setup_intent)
+        except (NotConfirmedCheckout, payment.OrderDoesNotExist) as e:
+            # The webhook can arrive before checkout confirmation or order creation.
+            if can_retry():
+                raise Retry() from e
+            # Raise the exception to be notified about it
+            else:
+                raise
 
 
 @actor(
@@ -199,18 +201,18 @@ async def setup_intent_succeeded(event_id: Annotated[uuid.UUID, LoggableField]) 
 async def setup_intent_setup_failed(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            setup_intent = cast(stripe_lib.SetupIntent, event.stripe_data.data.object)
-            try:
-                await payment.handle_failure(session, setup_intent)
-            except payment.OrderDoesNotExist as e:
-                # Retry because we may not have been able to handle the order yet
-                if can_retry():
-                    raise Retry() from e
-                # Raise the exception to be notified about it
-                else:
-                    raise
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        setup_intent = cast(stripe_lib.SetupIntent, event.stripe_data.data.object)
+        try:
+            await payment.handle_failure(session, setup_intent)
+        except payment.OrderDoesNotExist as e:
+            # Retry because we may not have been able to handle the order yet
+            if can_retry():
+                raise Retry() from e
+            # Raise the exception to be notified about it
+            else:
+                raise
 
 
 @actor(
@@ -218,23 +220,23 @@ async def setup_intent_setup_failed(
     priority=TaskPriority.HIGH,
 )
 async def charge_pending(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            charge = cast(stripe_lib.Charge, event.stripe_data.data.object)
-            checkout = await payment.resolve_checkout(session, charge)
-            try:
-                organization = await payment.resolve_organization(session, charge)
-                order = await payment.resolve_order(session, charge, checkout)
-            except payment.OrderDoesNotExist as e:
-                # Retry because we may not have been able to handle the order yet
-                if can_retry():
-                    raise Retry() from e
-                # Raise the exception to be notified about it
-                else:
-                    raise
-            await payment_service.upsert_from_stripe_charge(
-                session, charge, organization, checkout, None, order
-            )
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        charge = cast(stripe_lib.Charge, event.stripe_data.data.object)
+        checkout = await payment.resolve_checkout(session, charge)
+        try:
+            organization = await payment.resolve_organization(session, charge)
+            order = await payment.resolve_order(session, charge, checkout)
+        except payment.OrderDoesNotExist as e:
+            # Retry because we may not have been able to handle the order yet
+            if can_retry():
+                raise Retry() from e
+            # Raise the exception to be notified about it
+            else:
+                raise
+        await payment_service.upsert_from_stripe_charge(
+            session, charge, organization, checkout, None, order
+        )
 
 
 @actor(
@@ -242,18 +244,18 @@ async def charge_pending(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
     priority=TaskPriority.HIGH,
 )
 async def charge_failed(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            charge = cast(stripe_lib.Charge, event.stripe_data.data.object)
-            try:
-                await payment.handle_failure(session, charge)
-            except payment.OrderDoesNotExist as e:
-                # Retry because we may not have been able to handle the order yet
-                if can_retry():
-                    raise Retry() from e
-                # Raise the exception to be notified about it
-                else:
-                    raise
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        charge = cast(stripe_lib.Charge, event.stripe_data.data.object)
+        try:
+            await payment.handle_failure(session, charge)
+        except payment.OrderDoesNotExist as e:
+            # Retry because we may not have been able to handle the order yet
+            if can_retry():
+                raise Retry() from e
+            # Raise the exception to be notified about it
+            else:
+                raise
 
 
 @actor(
@@ -262,25 +264,25 @@ async def charge_failed(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
 )
 @stripe_api_connection_error_retry
 async def charge_succeeded(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            charge = cast(stripe_lib.Charge, event.stripe_data.data.object)
-            try:
-                await payment.handle_success(session, charge)
-            except (NotConfirmedCheckout, payment.OrderDoesNotExist) as e:
-                # The webhook can arrive before checkout confirmation or order creation.
-                if can_retry():
-                    raise Retry() from e
-                # Raise the exception to be notified about it
-                else:
-                    raise
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        charge = cast(stripe_lib.Charge, event.stripe_data.data.object)
+        try:
+            await payment.handle_success(session, charge)
+        except (NotConfirmedCheckout, payment.OrderDoesNotExist) as e:
+            # The webhook can arrive before checkout confirmation or order creation.
+            if can_retry():
+                raise Retry() from e
+            # Raise the exception to be notified about it
+            else:
+                raise
 
-            # Try to create the payment transaction immediately
-            try:
-                await payment_transaction_service.create_payment(session, charge=charge)
-            # If the Stripe balance is not available, no problem, we'll receive charge.updated later
-            except BalanceTransactionNotAvailableError:
-                return
+        # Try to create the payment transaction immediately
+        try:
+            await payment_transaction_service.create_payment(session, charge=charge)
+        # If the Stripe balance is not available, no problem, we'll receive charge.updated later
+        except BalanceTransactionNotAvailableError:
+            return
 
 
 @actor(
@@ -289,15 +291,15 @@ async def charge_succeeded(event_id: Annotated[uuid.UUID, LoggableField]) -> Non
 )
 @stripe_api_connection_error_retry
 async def charge_updated(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            charge = cast(stripe_lib.Charge, event.stripe_data.data.object)
-            if charge.status != "succeeded":
-                return
-            try:
-                await payment_transaction_service.create_payment(session, charge=charge)
-            except BalanceTransactionNotAvailableError:
-                return
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        charge = cast(stripe_lib.Charge, event.stripe_data.data.object)
+        if charge.status != "succeeded":
+            return
+        try:
+            await payment_transaction_service.create_payment(session, charge=charge)
+        except BalanceTransactionNotAvailableError:
+            return
 
 
 @actor(
@@ -306,25 +308,25 @@ async def charge_updated(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
 )
 @stripe_api_connection_error_retry
 async def refund_created(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            refund = cast(stripe_lib.Refund, event.stripe_data.data.object)
-            log.info(
-                "stripe.webhook.refund.created",
-                refund_id=refund.id,
-                charge_id=refund.charge,
-                payment_intent=refund.payment_intent,
-            )
-            try:
-                await refund_service.upsert_from_stripe(session, stripe_refund=refund)
-            except (RefundPendingCreation, MissingRelatedDispute) as e:
-                log.warning(e.message, event_id=event.id)
-                # Retry because we may not have been able to handle the refund/dispute yet
-                if can_retry():
-                    raise Retry() from e
-                # Raise the exception to be notified about it
-                else:
-                    raise
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        refund = cast(stripe_lib.Refund, event.stripe_data.data.object)
+        log.info(
+            "stripe.webhook.refund.created",
+            refund_id=refund.id,
+            charge_id=refund.charge,
+            payment_intent=refund.payment_intent,
+        )
+        try:
+            await refund_service.upsert_from_stripe(session, stripe_refund=refund)
+        except (RefundPendingCreation, MissingRelatedDispute) as e:
+            log.warning(e.message, event_id=event.id)
+            # Retry because we may not have been able to handle the refund/dispute yet
+            if can_retry():
+                raise Retry() from e
+            # Raise the exception to be notified about it
+            else:
+                raise
 
 
 @actor(
@@ -333,25 +335,25 @@ async def refund_created(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
 )
 @stripe_api_connection_error_retry
 async def refund_updated(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            refund = cast(stripe_lib.Refund, event.stripe_data.data.object)
-            log.info(
-                "stripe.webhook.refund.updated",
-                refund_id=refund.id,
-                charge_id=refund.charge,
-                payment_intent=refund.payment_intent,
-            )
-            try:
-                await refund_service.upsert_from_stripe(session, stripe_refund=refund)
-            except (RefundPendingCreation, MissingRelatedDispute) as e:
-                log.warning(e.message, event_id=event.id)
-                # Retry because we may not have been able to handle the refund/dispute yet
-                if can_retry():
-                    raise Retry() from e
-                # Raise the exception to be notified about it
-                else:
-                    raise
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        refund = cast(stripe_lib.Refund, event.stripe_data.data.object)
+        log.info(
+            "stripe.webhook.refund.updated",
+            refund_id=refund.id,
+            charge_id=refund.charge,
+            payment_intent=refund.payment_intent,
+        )
+        try:
+            await refund_service.upsert_from_stripe(session, stripe_refund=refund)
+        except (RefundPendingCreation, MissingRelatedDispute) as e:
+            log.warning(e.message, event_id=event.id)
+            # Retry because we may not have been able to handle the refund/dispute yet
+            if can_retry():
+                raise Retry() from e
+            # Raise the exception to be notified about it
+            else:
+                raise
 
 
 @actor(
@@ -360,25 +362,25 @@ async def refund_updated(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
 )
 @stripe_api_connection_error_retry
 async def refund_failed(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            refund = cast(stripe_lib.Refund, event.stripe_data.data.object)
-            log.info(
-                "stripe.webhook.refund.failed",
-                refund_id=refund.id,
-                charge_id=refund.charge,
-                payment_intent=refund.payment_intent,
-            )
-            try:
-                await refund_service.upsert_from_stripe(session, stripe_refund=refund)
-            except (RefundPendingCreation, MissingRelatedDispute) as e:
-                log.warning(e.message, event_id=event.id)
-                # Retry because we may not have been able to handle the refund/dispute yet
-                if can_retry():
-                    raise Retry() from e
-                # Raise the exception to be notified about it
-                else:
-                    raise
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        refund = cast(stripe_lib.Refund, event.stripe_data.data.object)
+        log.info(
+            "stripe.webhook.refund.failed",
+            refund_id=refund.id,
+            charge_id=refund.charge,
+            payment_intent=refund.payment_intent,
+        )
+        try:
+            await refund_service.upsert_from_stripe(session, stripe_refund=refund)
+        except (RefundPendingCreation, MissingRelatedDispute) as e:
+            log.warning(e.message, event_id=event.id)
+            # Retry because we may not have been able to handle the refund/dispute yet
+            if can_retry():
+                raise Retry() from e
+            # Raise the exception to be notified about it
+            else:
+                raise
 
 
 @actor(
@@ -387,16 +389,16 @@ async def refund_failed(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
 )
 @stripe_api_connection_error_retry
 async def charge_dispute_created(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            dispute = cast(stripe_lib.Dispute, event.stripe_data.data.object)
-            # Discard a stale event already superseded by a newer status (e.g. RDR close).
-            current = await stripe_service.get_dispute(dispute.id)
-            if DisputeStatus.from_stripe(dispute.status) != DisputeStatus.from_stripe(
-                current.status
-            ):
-                return
-            await dispute_service.upsert_from_stripe(session, dispute)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        dispute = cast(stripe_lib.Dispute, event.stripe_data.data.object)
+        # Discard a stale event already superseded by a newer status (e.g. RDR close).
+        current = await stripe_service.get_dispute(dispute.id)
+        if DisputeStatus.from_stripe(dispute.status) != DisputeStatus.from_stripe(
+            current.status
+        ):
+            return
+        await dispute_service.upsert_from_stripe(session, dispute)
 
 
 @actor(
@@ -405,16 +407,16 @@ async def charge_dispute_created(event_id: Annotated[uuid.UUID, LoggableField]) 
 )
 @stripe_api_connection_error_retry
 async def charge_dispute_updated(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            dispute = cast(stripe_lib.Dispute, event.stripe_data.data.object)
-            # Discard a stale event already superseded by a newer status (e.g. RDR close).
-            current = await stripe_service.get_dispute(dispute.id)
-            if DisputeStatus.from_stripe(dispute.status) != DisputeStatus.from_stripe(
-                current.status
-            ):
-                return
-            await dispute_service.upsert_from_stripe(session, dispute)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        dispute = cast(stripe_lib.Dispute, event.stripe_data.data.object)
+        # Discard a stale event already superseded by a newer status (e.g. RDR close).
+        current = await stripe_service.get_dispute(dispute.id)
+        if DisputeStatus.from_stripe(dispute.status) != DisputeStatus.from_stripe(
+            current.status
+        ):
+            return
+        await dispute_service.upsert_from_stripe(session, dispute)
 
 
 @actor(
@@ -423,10 +425,10 @@ async def charge_dispute_updated(event_id: Annotated[uuid.UUID, LoggableField]) 
 )
 @stripe_api_connection_error_retry
 async def charge_dispute_closed(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            dispute = cast(stripe_lib.Dispute, event.stripe_data.data.object)
-            await dispute_service.upsert_from_stripe(session, dispute)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        dispute = cast(stripe_lib.Dispute, event.stripe_data.data.object)
+        await dispute_service.upsert_from_stripe(session, dispute)
 
 
 @actor(
@@ -435,10 +437,10 @@ async def charge_dispute_closed(event_id: Annotated[uuid.UUID, LoggableField]) -
 )
 @stripe_api_connection_error_retry
 async def payout_updated(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            payout = cast(stripe_lib.Payout, event.stripe_data.data.object)
-            await payout_service.update_from_stripe(session, payout)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        payout = cast(stripe_lib.Payout, event.stripe_data.data.object)
+        await payout_service.update_from_stripe(session, payout)
 
 
 @actor(
@@ -447,10 +449,10 @@ async def payout_updated(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
 )
 @stripe_api_connection_error_retry
 async def payout_paid(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            payout = cast(stripe_lib.Payout, event.stripe_data.data.object)
-            await payout_service.update_from_stripe(session, payout)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        payout = cast(stripe_lib.Payout, event.stripe_data.data.object)
+        await payout_service.update_from_stripe(session, payout)
 
 
 @actor(
@@ -459,10 +461,10 @@ async def payout_paid(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
 )
 @stripe_api_connection_error_retry
 async def payout_failed(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            payout = cast(stripe_lib.Payout, event.stripe_data.data.object)
-            await payout_service.update_from_stripe(session, payout)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        payout = cast(stripe_lib.Payout, event.stripe_data.data.object)
+        await payout_service.update_from_stripe(session, payout)
 
 
 @actor(
@@ -473,19 +475,19 @@ async def payout_failed(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
 async def payment_method_detached(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            stripe_payment_method = cast(
-                stripe_lib.PaymentMethod, event.stripe_data.data.object
-            )
-            repository = PaymentMethodRepository.from_session(session)
-            payment_methods = await repository.get_all_by_processor_id(
-                PaymentProcessor.stripe,
-                stripe_payment_method.id,
-                options=repository.get_eager_options(),
-            )
-            for payment_method in payment_methods:
-                await payment_method_service.delete(session, payment_method, force=True)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        stripe_payment_method = cast(
+            stripe_lib.PaymentMethod, event.stripe_data.data.object
+        )
+        repository = PaymentMethodRepository.from_session(session)
+        payment_methods = await repository.get_all_by_processor_id(
+            PaymentProcessor.stripe,
+            stripe_payment_method.id,
+            options=repository.get_eager_options(),
+        )
+        for payment_method in payment_methods:
+            await payment_method_service.delete(session, payment_method, force=True)
 
 
 @actor(
@@ -496,21 +498,21 @@ async def payment_method_detached(
 async def payment_method_automatically_updated(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            stripe_payment_method = cast(
-                stripe_lib.PaymentMethod, event.stripe_data.data.object
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        stripe_payment_method = cast(
+            stripe_lib.PaymentMethod, event.stripe_data.data.object
+        )
+        repository = PaymentMethodRepository.from_session(session)
+        payment_methods = await repository.get_all_by_processor_id(
+            PaymentProcessor.stripe,
+            stripe_payment_method.id,
+            options=repository.get_eager_options(),
+        )
+        for payment_method in payment_methods:
+            await payment_method_service.upsert_from_stripe(
+                session, payment_method.customer, stripe_payment_method
             )
-            repository = PaymentMethodRepository.from_session(session)
-            payment_methods = await repository.get_all_by_processor_id(
-                PaymentProcessor.stripe,
-                stripe_payment_method.id,
-                options=repository.get_eager_options(),
-            )
-            for payment_method in payment_methods:
-                await payment_method_service.upsert_from_stripe(
-                    session, payment_method.customer, stripe_payment_method
-                )
 
 
 @actor(
@@ -520,14 +522,12 @@ async def payment_method_automatically_updated(
 async def identity_verification_session_verified(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            verification_session = cast(
-                stripe_lib.identity.VerificationSession, event.stripe_data.data.object
-            )
-            await user_service.identity_verification_verified(
-                session, verification_session
-            )
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        verification_session = cast(
+            stripe_lib.identity.VerificationSession, event.stripe_data.data.object
+        )
+        await user_service.identity_verification_verified(session, verification_session)
 
 
 @actor(
@@ -537,14 +537,12 @@ async def identity_verification_session_verified(
 async def identity_verification_session_processing(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            verification_session = cast(
-                stripe_lib.identity.VerificationSession, event.stripe_data.data.object
-            )
-            await user_service.identity_verification_pending(
-                session, verification_session
-            )
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        verification_session = cast(
+            stripe_lib.identity.VerificationSession, event.stripe_data.data.object
+        )
+        await user_service.identity_verification_pending(session, verification_session)
 
 
 @actor(
@@ -554,14 +552,12 @@ async def identity_verification_session_processing(
 async def identity_verification_session_requires_input(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            verification_session = cast(
-                stripe_lib.identity.VerificationSession, event.stripe_data.data.object
-            )
-            await user_service.identity_verification_failed(
-                session, verification_session
-            )
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        verification_session = cast(
+            stripe_lib.identity.VerificationSession, event.stripe_data.data.object
+        )
+        await user_service.identity_verification_failed(session, verification_session)
 
 
 @actor(
@@ -571,11 +567,9 @@ async def identity_verification_session_requires_input(
 async def identity_verification_session_canceled(
     event_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle_stripe(session, event_id) as event:
-            verification_session = cast(
-                stripe_lib.identity.VerificationSession, event.stripe_data.data.object
-            )
-            await user_service.identity_verification_failed(
-                session, verification_session
-            )
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        verification_session = cast(
+            stripe_lib.identity.VerificationSession, event.stripe_data.data.object
+        )
+        await user_service.identity_verification_failed(session, verification_session)

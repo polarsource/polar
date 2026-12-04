@@ -3,7 +3,7 @@ from typing import Annotated
 from sqlalchemy import text
 
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, RedisMiddleware, TaskPriority, actor
+from polar.worker import RedisMiddleware, SQLAlchemyMiddleware, TaskPriority, actor
 
 
 @actor(actor_name="dummy", priority=TaskPriority.LOW)
@@ -13,7 +13,7 @@ async def dummy_task(
     if failure:
         raise RuntimeError("Dummy task failure requested.")
 
-    async with AsyncSessionMaker() as session:
-        await session.execute(text("SELECT 1"))
+    session = SQLAlchemyMiddleware.get()
+    await session.execute(text("SELECT 1"))
 
     await RedisMiddleware.get().incr(redis_key)

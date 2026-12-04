@@ -28,8 +28,8 @@ from polar.webhook.repository import (
     WebhookEventRepository,
 )
 from polar.worker import (
-    AsyncSessionMaker,
     HTTPXMiddleware,
+    SQLAlchemyMiddleware,
     TaskPriority,
     TaskQueue,
     actor,
@@ -93,10 +93,10 @@ async def webhook_event_send(
     webhook_event_id: Annotated[UUID, LoggableField],
     redeliver: Annotated[bool, LoggableField] = False,
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        return await _webhook_event_send(
-            session, webhook_event_id=webhook_event_id, redeliver=redeliver
-        )
+    session = SQLAlchemyMiddleware.get()
+    return await _webhook_event_send(
+        session, webhook_event_id=webhook_event_id, redeliver=redeliver
+    )
 
 
 async def _webhook_event_send(
@@ -285,8 +285,8 @@ async def _webhook_event_send(
 async def webhook_event_success(
     webhook_event_id: Annotated[UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        return await webhook_service.on_event_success(session, webhook_event_id)
+    session = SQLAlchemyMiddleware.get()
+    return await webhook_service.on_event_success(session, webhook_event_id)
 
 
 def _webhook_event_failed_debounce_key(
@@ -306,8 +306,8 @@ async def webhook_event_failed(
     webhook_event_id: Annotated[UUID, LoggableField],
     webhook_endpoint_id: Annotated[UUID | None, LoggableField] = None,
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        return await webhook_service.on_event_failed(session, webhook_event_id)
+    session = SQLAlchemyMiddleware.get()
+    return await webhook_service.on_event_failed(session, webhook_event_id)
 
 
 @actor(
@@ -316,10 +316,10 @@ async def webhook_event_failed(
     priority=TaskPriority.LOW,
 )
 async def webhook_event_archive() -> None:
-    async with AsyncSessionMaker() as session:
-        return await webhook_service.archive_events(
-            session, older_than=utc_now() - settings.WEBHOOK_EVENT_RETENTION_PERIOD
-        )
+    session = SQLAlchemyMiddleware.get()
+    return await webhook_service.archive_events(
+        session, older_than=utc_now() - settings.WEBHOOK_EVENT_RETENTION_PERIOD
+    )
 
 
 @actor(
@@ -328,10 +328,10 @@ async def webhook_event_archive() -> None:
     priority=TaskPriority.LOW,
 )
 async def webhook_delivery_prune() -> None:
-    async with AsyncSessionMaker() as session:
-        await webhook_service.delete_expired_deliveries(
-            session, older_than=utc_now() - settings.WEBHOOK_DELIVERY_RETENTION_PERIOD
-        )
+    session = SQLAlchemyMiddleware.get()
+    await webhook_service.delete_expired_deliveries(
+        session, older_than=utc_now() - settings.WEBHOOK_DELIVERY_RETENTION_PERIOD
+    )
 
 
 @actor(
@@ -349,10 +349,10 @@ async def webhook_event_publish(
         webhook_event_id: ID of the webhook event to publish
         organization_id: ID of the organization (used as signing secret)
     """
-    async with AsyncSessionMaker() as session:
-        return await _webhook_event_publish(
-            session, webhook_event_id=webhook_event_id, organization_id=organization_id
-        )
+    session = SQLAlchemyMiddleware.get()
+    return await _webhook_event_publish(
+        session, webhook_event_id=webhook_event_id, organization_id=organization_id
+    )
 
 
 async def _webhook_event_publish(

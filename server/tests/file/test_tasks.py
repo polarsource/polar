@@ -1,6 +1,4 @@
-import contextlib
 import uuid
-from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
@@ -22,11 +20,6 @@ from tests.fixtures.database import SaveFixture
 _guardduty_scan_result = guardduty_scan_result.__wrapped__  # type: ignore[attr-defined]
 
 THREATS = [{"name": "EICAR-Test-File (not a virus)"}]
-
-
-@contextlib.asynccontextmanager
-async def _session_maker(session: AsyncSession) -> AsyncIterator[AsyncSession]:
-    yield session
 
 
 def build_scan_result(bucket_name: str, object_key: str) -> dict[str, Any]:
@@ -80,8 +73,8 @@ class TestGuardDutyScanResult:
     ) -> None:
         file = await create_file(save_fixture, organization)
         mocker.patch(
-            "polar.file.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
         send_to_org_members_mock = mocker.patch(
             "polar.file.service.notifications_service.send_to_org_members"
@@ -124,8 +117,8 @@ class TestGuardDutyScanResult:
         file.flagged_malicious_details = {"scanResultStatus": "THREATS_FOUND"}
         await save_fixture(file)
         mocker.patch(
-            "polar.file.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
         send_to_org_members_mock = mocker.patch(
             "polar.file.service.notifications_service.send_to_org_members"
@@ -145,8 +138,8 @@ class TestGuardDutyScanResult:
         session: AsyncSession,
     ) -> None:
         mocker.patch(
-            "polar.file.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         await _guardduty_scan_result(
@@ -164,8 +157,8 @@ class TestGuardDutyScanResult:
     ) -> None:
         file = await create_file(save_fixture, organization)
         mocker.patch(
-            "polar.file.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         await _guardduty_scan_result(build_scan_result("some-other-bucket", file.path))

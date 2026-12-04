@@ -43,7 +43,7 @@ from ._helpers import build_connected_migration, pan_steps_until, record_source_
 @pytest.fixture
 def chat_post_message(mocker: MockerFixture, session: AsyncSession) -> AsyncMock:
     mocker.patch(
-        "polar.merchant_migration.tasks.AsyncSessionMaker",
+        "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
         side_effect=lambda: contextlib.nullcontext(session),
     )
     mocker.patch(
@@ -171,7 +171,7 @@ IDLE = settings.MERCHANT_MIGRATION_IDLE_RETENTION_PERIOD + timedelta(days=1)
 @pytest.fixture
 def worker_session(mocker: MockerFixture, session: AsyncSession) -> AsyncSession:
     mocker.patch(
-        "polar.merchant_migration.tasks.AsyncSessionMaker",
+        "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
         side_effect=lambda: contextlib.nullcontext(session),
     )
     mocker.patch("polar.merchant_migration.tasks.asyncio.sleep", new=AsyncMock())

@@ -12,7 +12,6 @@ import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Check, History } from '@polar-sh/orbit/icons'
-import { formatPublishedAt } from './ProductPage/ProductVersionBanner'
 
 const MAX_BENEFITS = 4
 
@@ -76,7 +75,7 @@ const Version = ({
     ? 'Current'
     : catalog.status === 'draft'
       ? 'Draft'
-      : `Replaced, from ${formatPublishedAt(catalog.published_at)}`
+      : 'Archived'
   return (
     <Box
       alignItems="center"

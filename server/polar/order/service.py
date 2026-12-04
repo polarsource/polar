@@ -74,6 +74,8 @@ from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
 from polar.logging import Logger
+from polar.mcp_event.service import InvalidSharedPaymentTokenCallback
+from polar.mcp_event.service import mcp_event as mcp_event_service
 from polar.models import (
     Checkout,
     Customer,
@@ -2505,7 +2507,7 @@ class OrderService:
 
         if shared_payment_token_id is not None:
             await self._validate_shared_payment_token(
-                order, shared_payment_token_id, intent_type
+                session, order, shared_payment_token_id, intent_type
             )
 
         metadata: dict[str, Any] = {
@@ -2608,6 +2610,7 @@ class OrderService:
 
     async def _validate_shared_payment_token(
         self,
+        session: AsyncSession,
         order: Order,
         shared_payment_token_id: str,
         intent_type: Literal["payment", "setup"],
@@ -2636,6 +2639,13 @@ class OrderService:
         )
         if mismatch is not None:
             raise InvalidSharedPaymentToken(mismatch)
+
+        try:
+            await mcp_event_service.subscribe_shared_payment_token_callback(
+                session, order.organization, granted_token.get("shared_metadata") or {}
+            )
+        except InvalidSharedPaymentTokenCallback as e:
+            raise InvalidSharedPaymentToken(e.message) from e
 
     async def handle_payment(
         self, session: AsyncSession, order: Order, payment: Payment | None

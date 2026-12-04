@@ -61,5 +61,14 @@ class MCPEventSubscribe(MCPEventUnsubscribe):
     ttl_ms: int | None = Field(None, ge=1)
 
 
+class SharedPaymentTokenCallback(Schema):
+    """Where the agent that issued a shared payment token wants to be notified."""
+
+    url: EndpointURL = Field(validation_alias="polar_callback_url")
+    secret: Annotated[str, AfterValidator(_validate_secret)] = Field(
+        validation_alias="polar_callback_secret"
+    )
+
+
 class MCPEventSubscription(IDSchema):
     expires_at: datetime

@@ -3,6 +3,9 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
+from pydantic import GetJsonSchemaHandler
+from pydantic.json_schema import JsonSchemaValue
+from pydantic_core import CoreSchema
 from sqlalchemy import TIMESTAMP, Boolean, ForeignKey, Index, String, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
@@ -64,6 +67,23 @@ class WebhookEventType(StrEnum):
     benefit_grant_updated = "benefit_grant.updated"
     benefit_grant_revoked = "benefit_grant.revoked"
     organization_updated = "organization.updated"
+    # Sent to agent callbacks only: merchants can't subscribe to it or see it.
+    subscription_shared_payment_token_required = (
+        "subscription.shared_payment_token_required"
+    )
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        json_schema = handler(core_schema)
+        resolved = handler.resolve_ref_schema(json_schema)
+        resolved["enum"] = [
+            value
+            for value in resolved["enum"]
+            if value != cls.subscription_shared_payment_token_required
+        ]
+        return json_schema
 
 
 CustomerWebhookEventType = Literal[

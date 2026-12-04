@@ -21,6 +21,10 @@ from polar.models import (
 )
 from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 
+_IS_AGENT_CALLBACK = WebhookEndpoint.events.contains(
+    [WebhookEventType.subscription_shared_payment_token_required]
+)
+
 
 class WebhookEventRepository(
     RepositorySoftDeletionIDMixin[WebhookEvent, UUID],
@@ -94,6 +98,8 @@ class WebhookEventRepository(
             .where(
                 WebhookEndpoint.organization_id.in_(org_ids),
                 ~WebhookEndpoint.is_deleted,
+                WebhookEvent.type
+                != WebhookEventType.subscription_shared_payment_token_required,
             )
         )
 
@@ -177,7 +183,10 @@ class WebhookDeliveryRepository(
         self, org_ids: set[AccessibleOrganizationID]
     ) -> Select[WebhookDelivery]:
         return self.get_base_statement().where(
-            WebhookDelivery.organization_id.in_(org_ids)
+            WebhookDelivery.organization_id.in_(org_ids),
+            WebhookDelivery.webhook_endpoint_id.not_in(
+                select(WebhookEndpoint.id).where(_IS_AGENT_CALLBACK)
+            ),
         )
 
 
@@ -197,6 +206,7 @@ class WebhookEndpointRepository(
                 WebhookEndpoint.expires_at.is_(None),
                 WebhookEndpoint.expires_at > utc_now(),
             ),
+            ~_IS_AGENT_CALLBACK,
         )
 
     async def get_mcp_subscription(

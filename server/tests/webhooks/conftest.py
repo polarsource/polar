@@ -109,3 +109,18 @@ async def webhook_endpoint_mcp(
     )
     await save_fixture(endpoint)
     return endpoint
+
+
+@pytest.fixture
+async def webhook_endpoint_agent_callback(
+    save_fixture: SaveFixture, organization: Organization
+) -> WebhookEndpoint:
+    endpoint = WebhookEndpoint(
+        url="https://agent.example.com/polar/spt",
+        format=WebhookFormat.mcp,
+        organization_id=organization.id,
+        **await webhook_endpoint_secret("foobar"),
+        events=[WebhookEventType("subscription.shared_payment_token_required")],
+    )
+    await save_fixture(endpoint)
+    return endpoint

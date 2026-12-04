@@ -22,6 +22,7 @@ export interface ConfirmModalProps extends Omit<
   'title' | 'modalContent'
 > {
   title: string
+  headerTitle?: string
   description?: string
   body?: React.ReactNode
   destructive?: boolean
@@ -33,6 +34,7 @@ export interface ConfirmModalProps extends Omit<
 
 export const ConfirmModal = ({
   title,
+  headerTitle,
   description,
   body,
   destructive,
@@ -97,7 +99,7 @@ export const ConfirmModal = ({
 
   return (
     <Modal
-      title={title}
+      title={headerTitle ?? title}
       className="md:min-w-[300px] lg:max-w-[600px]"
       {...props}
       hide={hide}

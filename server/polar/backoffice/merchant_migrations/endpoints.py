@@ -580,8 +580,8 @@ async def complete_step(
             if unknown_customers:
                 await add_toast(
                     request,
-                    f"{unknown_customers} customers in the mapping aren't in any of "
-                    "this organization's migrations yet; their cards were skipped.",
+                    f"{unknown_customers} customers in the mapping don't match any of "
+                    "this organization's customers; their cards were skipped.",
                     variant="warning",
                 )
             return _detail_redirect(request, id)

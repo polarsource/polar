@@ -1685,8 +1685,8 @@ class MerchantMigrationService:
         migration: MerchantMigration,
         contents: bytes,
     ) -> int:
-        """Link the mapped cards and return how many of the file's customers
-        aren't in this organization's migrations yet."""
+        """Return how many of the file's customers matched none of this
+        organization's customers, so their cards were skipped."""
         mapping_file = parse_payment_method_mapping_csv(contents)
         unknown = await self._unknown_mapping_customers(
             session, migration, mapping_file.customer_ids

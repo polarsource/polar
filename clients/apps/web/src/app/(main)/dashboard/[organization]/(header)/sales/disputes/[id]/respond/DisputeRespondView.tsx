@@ -123,7 +123,10 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
       <div className="w-full">
         <form onSubmit={handleSubmit}>
           <Box flexDirection="column" rowGap="2xl">
-            <DisputeFormSection title="Your response">
+            <DisputeFormSection
+              title="Your response"
+              description="Tell us why the dispute should be decided in your favor."
+            >
               <DisputeFormField
                 label="Why should you win this dispute?"
                 description="Choose the reason that best describes your case."
@@ -160,13 +163,13 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
                 )}
               </DisputeFormField>
               <DisputeFormField
-                label="Why is this payment legitimate?"
-                description="Explain why the customer's claim is incorrect and include any context that supports your case."
+                label="Explain your case"
+                description="Describe what happened and why the customer's claim is incorrect. Include dates and specifics."
               >
                 <Textarea
                   value={explanation}
                   onChange={(event) => setExplanation(event.target.value)}
-                  placeholder="Describe the evidence that proves this payment is valid…"
+                  placeholder="Describe what happened…"
                   className="min-h-32"
                   maxLength={5000}
                 />

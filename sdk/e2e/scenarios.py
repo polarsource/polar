@@ -84,7 +84,7 @@ CONCURRENT_CLIENTS = (*WRITERS, "reader-1", "reader-2")
 
 
 def emit(
-    at: float, client: str, units: int, *, timestamp: str = "2026-10-12T12:00:00Z"
+    at: float, client: str, units: float, *, timestamp: str = "2026-10-12T12:00:00Z"
 ) -> IngestStep:
     return IngestStep(
         at,
@@ -122,7 +122,7 @@ def sealed(version_offset: int, count: int, total: int) -> Snapshot:
 
 
 def expect(
-    at: float, client: str, consumed: int, *, credited: int = 100, within: float = 2
+    at: float, client: str, consumed: float, *, credited: int = 100, within: float = 2
 ) -> ReadStep:
     return ReadStep(
         at,
@@ -136,6 +136,9 @@ def expect(
         within=within,
     )
 
+
+# One credit is one cent: 60 s at $0.008 a minute, 1 s, 30 s at $0.022 a minute, and $1.
+FRACTIONAL_USAGE = (0.8, 1 / 75, 1.1, 100)
 
 SCENARIOS = [
     Scenario(
@@ -473,6 +476,23 @@ SCENARIOS = [
             SnapshotStep(0.5, credits(999, version=BUCKET + 2)),
             expect(0.8, "writer", 0, credited=150, within=0),
             expect(0.8, "reader", 0, credited=150, within=0),
+        ],
+    ),
+    Scenario(
+        "fractional usage",
+        CONFIGURATION,
+        [INITIAL, credits(2000)],
+        [
+            expect(0, "writer", 0, credited=2000),
+            expect(0, "reader", 0, credited=2000),
+            *(
+                emit(0.2 + index * 0.05, ("writer", "reader")[index % 2], units)
+                for index, units in enumerate(FRACTIONAL_USAGE)
+            ),
+            expect(0.5, "writer", sum(FRACTIONAL_USAGE), credited=2000),
+            expect(0.5, "reader", sum(FRACTIONAL_USAGE), credited=2000),
+            RestartStep(0.8, "reader"),
+            expect(1.2, "reader", sum(FRACTIONAL_USAGE), credited=2000),
         ],
     ),
 ]

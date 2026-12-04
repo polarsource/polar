@@ -325,9 +325,12 @@ PUSH_TELEMETRY_SHA = hashlib.sha1(PUSH_TELEMETRY_SCRIPT.encode()).hexdigest()
 WRITE_BUCKET_SCRIPT = """
 local bucket = 'bucket:' .. ARGV[1] .. ':'
 local pending = 'pending:' .. ARGV[1] .. ':'
--- ARGV[2] is the event's value, or nothing when it only counts.
-local value = ARGV[2] ~= '' and tonumber(ARGV[2]) or nil
-assert(ARGV[2] == '' or (value and value == value and math.abs(value) ~= math.huge), 'Invalid value')
+-- ARGV[2] is the event's value: a number, 'u:' and the hash of a unique value, or nothing
+-- when it only counts.
+local unique = string.sub(ARGV[2], 1, 2) == 'u:'
+local value = not unique and ARGV[2] ~= '' and tonumber(ARGV[2]) or nil
+assert(unique or ARGV[2] == '' or (value and value == value and math.abs(value) ~= math.huge),
+    'Invalid value')
 if redis.call('HEXISTS', KEYS[3], ARGV[3]) == 1 then
     return 0
 end
@@ -340,7 +343,12 @@ if redis.call('HSETNX', KEYS[2], ARGV[3], ARGV[2]) == 0 then
 end
 -- Every local event counts in its bucket; the pending part is what Polar has not confirmed.
 for _, prefix in ipairs({bucket, pending}) do
-    redis.call('HINCRBYFLOAT', KEYS[1], prefix .. 'sum', value and ARGV[2] or '0')
+    if unique then
+        -- Events per value: a confirm or a reject takes one event off.
+        redis.call('HINCRBY', KEYS[1], prefix .. ARGV[2], 1)
+    else
+        redis.call('HINCRBYFLOAT', KEYS[1], prefix .. 'sum', value and ARGV[2] or '0')
+    end
     redis.call('HINCRBY', KEYS[1], prefix .. 'count', 1)
     if value then
         for _, func in ipairs({'min', 'max'}) do

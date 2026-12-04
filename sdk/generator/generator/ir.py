@@ -1403,7 +1403,7 @@ def _generate_ir_version(
         new_refs = referenced_names - processed
         if not new_refs:
             break
-        for name in new_refs:
+        for name in sorted(new_refs):
             processed.add(name)
             is_input = name in input_names
             is_output = name in output_names

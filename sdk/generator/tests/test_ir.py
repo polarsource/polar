@@ -1,5 +1,10 @@
 """Tests for the IR generation from OpenAPI specs."""
 
+import json
+import os
+import pathlib
+import subprocess
+import sys
 import typing
 
 import openapi_pydantic as op
@@ -2952,3 +2957,74 @@ def test_inline_enums_sharing_a_title_keep_their_own_values() -> None:
             assert enums[reason["name"]] == values
         else:
             assert [variant["value"] for variant in reason["variants"]] == values
+
+
+def test_inline_enum_shared_by_models_is_independent_of_hash_seed() -> None:
+    def model(description: str) -> dict[str, typing.Any]:
+        return {
+            "type": "object",
+            "properties": {
+                "permission": {
+                    "type": "string",
+                    "enum": ["pull", "push"],
+                    "title": "Permission",
+                    "description": description,
+                }
+            },
+        }
+
+    names = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"]
+    spec = {
+        "openapi": "3.1.0",
+        "info": {"title": "Test API", "version": "2026-10"},
+        "paths": {
+            "/widgets": {
+                "post": {
+                    "operationId": "widgets:create",
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/WidgetCreate"}
+                            }
+                        },
+                    },
+                    "responses": {"204": {"description": "Success"}},
+                }
+            }
+        },
+        "components": {
+            "schemas": {
+                **{name: model(f"{name} permission.") for name in names},
+                "WidgetCreate": {
+                    "type": "object",
+                    "properties": {
+                        name.lower(): {"$ref": f"#/components/schemas/{name}"}
+                        for name in names
+                    },
+                },
+            }
+        },
+    }
+    script = (
+        "import json, sys\n"
+        "import openapi_pydantic as op\n"
+        "from generator.ir import generate_ir\n"
+        "spec = op.OpenAPI.model_validate(json.load(sys.stdin))\n"
+        "print(generate_ir(spec).model_dump_json())\n"
+    )
+
+    outputs = {
+        subprocess.run(
+            [sys.executable, "-c", script],
+            input=json.dumps(spec),
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=pathlib.Path(__file__).parent.parent,
+            env={**os.environ, "PYTHONHASHSEED": str(seed)},
+        ).stdout
+        for seed in range(8)
+    }
+
+    assert len(outputs) == 1

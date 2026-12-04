@@ -1456,22 +1456,26 @@ class MerchantMigrationService:
                 note=_CARDS_ALREADY_ON_POLAR,
             )
             step = MerchantMigrationStep.activate_subscriptions
-        elif await self._provider_already_copied(repository, migration):
+        elif (
+            migration.provider_starts_copy
+            and await repository.stripe_copy_completed_earlier(migration)
+        ):
+            # Lemon Squeezy copies every customer of a store, and only once: a
+            # later migration's cards are already on Polar, and asking for
+            # another copy would leave the merchant stuck.
             steps = pan_transfer.skip_to(
                 migration.pan_transfer_method,
                 steps,
                 STEP_VERIFY_CARDS,
                 note=_PROVIDER_ALREADY_COPIED,
             )
+            enqueue_job(
+                _STEP_TASKS[STEP_VERIFY_CARDS], merchant_migration_id=migration.id
+            )
         await repository.update(
             migration,
             update_dict={"step": step, "pan_transfer_steps": steps},
         )
-        current = pan_transfer.current(steps)
-        if current is not None and current.key == STEP_VERIFY_CARDS:
-            enqueue_job(
-                _STEP_TASKS[STEP_VERIFY_CARDS], merchant_migration_id=migration.id
-            )
         self._enqueue_waiting_for_ops(migration, steps)
         return self._checklist(migration, steps)
 
@@ -1545,25 +1549,6 @@ class MerchantMigrationService:
         return await MerchantMigrationRecordRepository.from_session(
             session
         ).every_switchable_subscription_has_a_card(migration.id, exact=True)
-
-    async def _provider_already_copied(
-        self, repository: MerchantMigrationRepository, migration: MerchantMigration
-    ) -> bool:
-        """Whether a provider that copies from its own Stripe account already
-        copied this store for an earlier migration. Lemon Squeezy copies every
-        customer and only once, so a later migration's cards are already on
-        Polar, and asking for another copy would leave the merchant stuck."""
-        if not migration.provider_starts_copy:
-            return False
-        store_id = migration.source_credentials.get("store_id")
-        if store_id is None:
-            return False
-        return await repository.stripe_copy_completed(
-            migration.source_platform,
-            store_id,
-            organization_id=migration.organization_id,
-            exclude_migration_id=migration.id,
-        )
 
     async def complete_pan_step(
         self,

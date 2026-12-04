@@ -82,6 +82,16 @@ _ACCOUNT_ID_KEYS = {
 }
 
 
+def _is_source_account(
+    source_platform: MerchantMigrationSourcePlatform, account_id: str | None
+) -> ColumnElement[bool]:
+    return and_(
+        MerchantMigration.source_platform == source_platform,
+        MerchantMigration.source_credentials[_ACCOUNT_ID_KEYS[source_platform]].astext
+        == account_id,
+    )
+
+
 class MerchantMigrationRepository(
     RepositorySoftDeletionIDMixin[MerchantMigration, UUID],
     RepositorySoftDeletionMixin[MerchantMigration],
@@ -109,37 +119,25 @@ class MerchantMigrationRepository(
         statement = select(
             self.get_base_statement()
             .where(
-                MerchantMigration.source_platform == source_platform,
-                MerchantMigration.source_credentials[
-                    _ACCOUNT_ID_KEYS[source_platform]
-                ].astext
-                == account_id,
+                _is_source_account(source_platform, account_id),
                 MerchantMigration.organization_id != exclude_organization_id,
             )
             .exists()
         )
         return bool(await self.session.scalar(statement))
 
-    async def stripe_copy_completed(
-        self,
-        source_platform: MerchantMigrationSourcePlatform,
-        account_id: str,
-        *,
-        organization_id: UUID,
-        exclude_migration_id: UUID,
-    ) -> bool:
-        """Another migration of this source account already finished its Stripe
-        copy."""
+    async def stripe_copy_completed_earlier(self, migration: MerchantMigration) -> bool:
+        """Another migration of the same source account in the organization already
+        finished its Stripe copy."""
+        account_id = migration.source_credentials.get(
+            _ACCOUNT_ID_KEYS[migration.source_platform]
+        )
         statement = select(
             self.get_base_statement()
             .where(
-                MerchantMigration.organization_id == organization_id,
-                MerchantMigration.id != exclude_migration_id,
-                MerchantMigration.source_platform == source_platform,
-                MerchantMigration.source_credentials[
-                    _ACCOUNT_ID_KEYS[source_platform]
-                ].astext
-                == account_id,
+                MerchantMigration.organization_id == migration.organization_id,
+                MerchantMigration.id != migration.id,
+                _is_source_account(migration.source_platform, account_id),
                 type_coerce(MerchantMigration.pan_transfer_steps, JSONB).contains(
                     [{"key": STEP_STRIPE_COPY, "status": PanStepStatus.completed}]
                 ),

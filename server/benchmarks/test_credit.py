@@ -25,7 +25,7 @@ def customer_meter(
     async def seed() -> tuple[Customer, str]:
         reducer = await create_metered_reducer(session, save_fixture, organization)
         customer = await create_customer(save_fixture, organization=organization)
-        return customer, str(reducer.meter_ids[0])
+        return customer, str(reducer.meters[0].id)
 
     return run(seed())
 

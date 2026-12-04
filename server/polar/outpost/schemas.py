@@ -80,12 +80,19 @@ class ExternalCustomerConfirmRequest(ConfirmRequestBase):
 type ConfirmRequest = CustomerConfirmRequest | ExternalCustomerConfirmRequest
 
 
+class ConfigurationMeter(Schema):
+    id: UUID4
+    external_id: str | None
+    # The meter's versions share its external ID: one only is current.
+    is_current: bool
+
+
 class ConfigurationReducer(Schema):
     id: UUID4
     kind: ReducerKind
     filter: Filter
     aggregation: Aggregation
-    meter_ids: list[UUID4]
+    meters: list[ConfigurationMeter]
 
 
 class Configuration(Schema):

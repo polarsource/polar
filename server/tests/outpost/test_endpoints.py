@@ -618,7 +618,48 @@ class TestRequests:
         assert configuration["organization_id"] == str(organization.id)
         [payload] = configuration["reducers"]
         assert payload["id"] == str(reducer.id)
-        assert payload["meter_ids"] == [str(meter.id)]
+        assert payload["meters"] == [
+            {"id": str(meter.id), "external_id": None, "is_current": True}
+        ]
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_configuration_meter_versions(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        reducer_billing: Organization,
+        organization: Organization,
+    ) -> None:
+        versions = [
+            await create_meter(
+                save_fixture,
+                organization=organization,
+                id=uuid.uuid4(),
+                external_id="api_calls",
+                is_current=is_current,
+            )
+            for is_current in (False, True)
+        ]
+        reducers = [
+            await create_reducer(
+                save_fixture, organization=organization, meters=[meter]
+            )
+            for meter in versions
+        ]
+
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 200
+        assert {
+            payload["id"]: payload["meters"] for payload in response.json()["reducers"]
+        } == {
+            str(reducer.id): [
+                {"id": str(meter.id), "external_id": "api_calls", "is_current": current}
+            ]
+            for reducer, meter, current in zip(
+                reducers, versions, (False, True), strict=True
+            )
+        }
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration_legacy_metering(
@@ -658,7 +699,9 @@ class TestRequests:
             kind: str(reducer.id) for kind, reducer in reducers.items()
         }
         for payload in payloads:
-            assert payload["meter_ids"] == [str(meter.id)]
+            assert [meter_payload["id"] for meter_payload in payload["meters"]] == [
+                str(meter.id)
+            ]
             assert payload["filter"] == meter.filter.model_dump(mode="json")
             assert payload["aggregation"] == meter.aggregation.model_dump(mode="json")
 

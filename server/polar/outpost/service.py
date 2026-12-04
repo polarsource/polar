@@ -21,7 +21,7 @@ from polar.customer.repository import CustomerRepository
 from polar.exceptions import BadRequest, NotPermitted, ResourceNotFound
 from polar.kit.db.postgres import AsyncReadSession
 from polar.meter.aggregation import UniqueAggregation
-from polar.models import Customer, Organization, Reducer
+from polar.models import Customer, MeterReducer, Organization, Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
 from polar.reducer.bucket_repository import get_customer_identities
@@ -183,7 +183,9 @@ class OutpostService:
         reducers = await reducer_repository.get_all_active_by_organization_and_kinds(
             organization.id,
             tuple(ReducerKind),
-            options=(selectinload(Reducer.meter_reducers),),
+            options=(
+                selectinload(Reducer.meter_reducers).joinedload(MeterReducer.meter),
+            ),
         )
         return Configuration.model_validate(
             {

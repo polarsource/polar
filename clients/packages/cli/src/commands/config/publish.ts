@@ -7,6 +7,7 @@ import {
   type Catalog,
   type Catalogs,
   type LoadedConfig,
+  type MigrationPreview,
   NO_CONFIG_FILE,
   PublishOutput,
 } from '@/schemas/BillingConfig'
@@ -112,10 +113,30 @@ const approve = (
     }
   })
 
+const outdated = (toMigrate: MigrationPreview) => {
+  if (toMigrate.subscriptions_count > 0) {
+    return `${plural(toMigrate.subscriptions_count, 'subscription')} on older versions`
+  }
+  if (toMigrate.customers_count > 0) {
+    return `credit balances of ${plural(toMigrate.customers_count, 'customer')}`
+  }
+  return null
+}
+
+const migrateHint = (toMigrate: MigrationPreview | null) => {
+  const what = toMigrate && outdated(toMigrate)
+  return what
+    ? next(
+        `${ui.INDENT}Run ${ui.command('polar config migrate')} to move ${what}.`,
+      )
+    : []
+}
+
 const render = (
   organization: ActiveOrganization,
   { live }: Catalogs,
   published: boolean,
+  toMigrate: MigrationPreview | null,
 ) =>
   published && live
     ? [
@@ -123,6 +144,7 @@ const render = (
         ui.success(
           `${live.name ?? 'The draft'} is live for ${target(organization)}. Existing customers stay on their current versions.`,
         ),
+        ...migrateHint(toMigrate),
         ui.blank,
       ]
     : [
@@ -230,7 +252,13 @@ export const publish = Command.make('publish', {
           'columns',
         )
         if (catalogs.draft === null) {
-          return { organization, catalogs, published: false, drift }
+          return {
+            organization,
+            catalogs,
+            published: false,
+            drift,
+            toMigrate: null,
+          }
         }
         const rename = Option.getOrUndefined(name)
         const draft =
@@ -247,20 +275,26 @@ export const publish = Command.make('publish', {
           catalogs.draft,
           rename,
         )
+        const toMigrate = yield* billing
+          .previewMigration(organization, [])
+          .pipe(Effect.orElseSucceed(() => null))
         return {
           organization,
           catalogs: { live, draft: null },
           published: true,
           drift,
+          toMigrate,
         }
       }),
-    render: ({ organization, catalogs, published }) =>
-      render(organization, catalogs, published),
-    json: ({ organization, catalogs, published, drift }) => ({
+    render: ({ organization, catalogs, published, toMigrate }) =>
+      render(organization, catalogs, published, toMigrate),
+    json: ({ organization, catalogs, published, drift, toMigrate }) => ({
       organization,
       ...catalogs,
       published,
       drift: drift?.entries ?? null,
+      subscriptions_to_migrate: toMigrate?.subscriptions_count ?? null,
+      customers_to_migrate: toMigrate?.customers_count ?? null,
     }),
     telemetry: publishUsage,
   }),

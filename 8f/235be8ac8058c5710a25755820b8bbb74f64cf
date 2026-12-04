@@ -1,0 +1,32 @@
+server/polar/merchant_migration/endpoints.py
+  s_55eafcaf61a561::t_21b69a78f6791e 339
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/benefits/BenefitsStep.tsx
+  s_55eafcaf61a561::t_21b69a78f6791e 72,75
+server/polar/merchant_migration/tasks.py
+  s_55eafcaf61a561::t_21b69a78f6791e 25
+server/polar/merchant_migration/service.py
+  s_55eafcaf61a561::t_21b69a78f6791e 67,1095-1101,1242
+server/polar/merchant_migration/benefits.py
+  s_55eafcaf61a561::t_36db25dc00ee01 295-303
+  s_55eafcaf61a561::t_21b69a78f6791e 4-7,14,16-17,63,82,100-113,170,176,190-192
+server/polar/merchant_migration/repository.py
+  s_55eafcaf61a561::t_21b69a78f6791e 316-333
+server/tests/merchant_migration/test_service.py
+  s_55eafcaf61a561::t_21b69a78f6791e 3-4,1004,6319,6343,6474,6487,6489-6490,6492,6495,6504,6507-6512,6514-6523,6525,6527,6529,6532,6544-6545,6547,6549,6552,6560,6562-6563,6634,6668,6679,6704,6717,6740,6796,6805,6810,6842
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f235be8ac8058c5710a25755820b8bbb74f64cf",
+  "prompts": {},
+  "sessions": {
+    "s_55eafcaf61a561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b16ba13a-c212-4ab0-a6a8-de9b9efe663e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

@@ -1049,11 +1049,6 @@
       "apps/web/src/components/Dashboard/navigationProducts.tsx"
     ]
   },
-  "Face": {
-    "source": "material",
-    "original": "Face",
-    "files": ["apps/web/src/components/Navigation/PublicProfileDropdown.tsx"]
-  },
   "Facebook": {
     "source": "material",
     "original": "Facebook",
@@ -1253,11 +1248,6 @@
     "original": "LockOutlined",
     "files": ["apps/web/src/components/Layout/Dashboard/DashboardSidebar.tsx"]
   },
-  "LogoutOutlined": {
-    "source": "material",
-    "original": "LogoutOutlined",
-    "files": ["apps/web/src/components/Navigation/PublicProfileDropdown.tsx"]
-  },
   "MoreVert": {
     "source": "material",
     "original": "MoreVert",
@@ -1415,8 +1405,7 @@
     "original": "SpaceDashboardOutlined",
     "files": [
       "apps/web/src/components/Dashboard/navigation.tsx",
-      "apps/web/src/components/Dashboard/navigationProducts.tsx",
-      "apps/web/src/components/Navigation/PublicProfileDropdown.tsx"
+      "apps/web/src/components/Dashboard/navigationProducts.tsx"
     ]
   },
   "Support": {

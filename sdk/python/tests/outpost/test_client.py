@@ -1,3 +1,4 @@
+import base64
 import collections.abc
 import contextlib
 import copy
@@ -854,10 +855,11 @@ async def test_reports_a_missing_snapshot_and_an_unknown_meter(
 
 
 @pytest.mark.anyio
-async def test_reduces_no_meter_polar_aggregates_by_unique_values(
+async def test_reduces_a_meter_polar_aggregates_by_unique_values(
     redis_connection: tuple[str, Redis],
     polar_client: httpx2.AsyncClient,
     configuration: dict[str, typing.Any],
+    snapshots: dict[str, dict[str, typing.Any]],
 ) -> None:
     url, _ = redis_connection
     configuration["reducers"].append(
@@ -868,18 +870,30 @@ async def test_reduces_no_meter_polar_aggregates_by_unique_values(
             "aggregation": {"func": "unique", "property": "visitor"},
         }
     )
+    # Polar already counted alice and bob.
+    hashes = [hash_unique_value("alice"), hash_unique_value("bob")]
+    assert hashes[0] is not None and hashes[1] is not None
+    snapshots["external:alice:visitors"] = {
+        **ALICE_SNAPSHOT,
+        "count": 2,
+        "sum": 0,
+        "min": None,
+        "max": None,
+        "unique_hashes": base64.b64encode(hashes[0] + hashes[1]).decode(),
+    }
     async with Outpost(url, client=polar_client) as outpost:
-        await outpost.track(
-            {
-                "name": "visit",
-                "external_id": f"event-{next(_ids)}",
-                "external_customer_id": "alice",
-                "timestamp": TIMESTAMP,
-                "metadata": {"visitor": "bob", "tokens": 1},
-            }
-        )
-        with pytest.raises(UnknownMeterError):
-            await outpost.meter(external_customer_id="alice", meter_id="visitors")
+        for visitor in ("bob", "carol", "carol"):
+            await outpost.track(
+                {
+                    "name": "visit",
+                    "external_id": f"event-{next(_ids)}",
+                    "external_customer_id": "alice",
+                    "timestamp": TIMESTAMP,
+                    "metadata": {"visitor": visitor, "tokens": 1},
+                }
+            )
+        meter = await outpost.meter(external_customer_id="alice", meter_id="visitors")
+        assert meter is not None and meter.consumed_units == 3
 
 
 @pytest.mark.anyio

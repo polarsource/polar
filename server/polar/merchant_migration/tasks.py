@@ -200,6 +200,25 @@ async def merchant_migration_notify_waiting_for_ops(
         await slack.notify_waiting_for_ops(RedisMiddleware.get(), migration, step)
 
 
+@actor(
+    actor_name="merchant_migration.notify_switch_ready",
+    priority=TaskPriority.LOW,
+)
+async def merchant_migration_notify_switch_ready(
+    merchant_migration_id: Annotated[UUID, LoggableField],
+) -> None:
+    async with AsyncSessionMaker() as session:
+        repository = MerchantMigrationRepository.from_session(session)
+        migration = await repository.get_ops_by_id(merchant_migration_id)
+        if migration is None:
+            log.warning(
+                "merchant_migration.missing",
+                merchant_migration_id=merchant_migration_id,
+            )
+            return
+        await merchant_migration_service.send_switch_ready_email(session, migration)
+
+
 async def _close(migration_id: UUID, *, idle_since: datetime | None) -> bool:
     steps = 0
     while True:

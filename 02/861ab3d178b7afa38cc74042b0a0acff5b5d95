@@ -1,0 +1,158 @@
+server/tests/checkout/test_service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 10
+.github/workflows/test_server.yaml
+  s_fbcaa4a62da70e::t_cb1e7d844bf934 138-139
+  s_fbcaa4a62da70e::t_f7f6e220a1819c 123-126,130,132,135-137,140
+server/tests/customer_portal/endpoints/test_subscription.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 6
+server/polar/backoffice/orders/endpoints.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 11
+server/scripts/seeds_load.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 14
+AGENTS.md
+  s_fbcaa4a62da70e::t_f7f6e220a1819c 131,201
+  s_fbcaa4a62da70e::t_18417475bd0cad 125-126,132
+server/tests/organization/test_schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 2
+server/tests/product/test_schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 8
+dev/cli/up_steps/01_check_prerequisites.py
+  s_fbcaa4a62da70e::t_07a1dd3f999d60 144,216-223
+  s_fbcaa4a62da70e::t_a36d01f663fc0c 224
+server/polar/backoffice/merchant_migrations/mrr.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 16-17
+server/polar/order/service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 12-16
+server/tests/product/test_service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 8
+server/polar/payout/service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 10
+DEVELOPMENT.md
+  s_fbcaa4a62da70e::t_f7f6e220a1819c 322-324,329
+  s_fbcaa4a62da70e::t_07a1dd3f999d60 51,318
+  s_fbcaa4a62da70e::t_18417475bd0cad 321,327
+server/AGENTS.md
+  s_fbcaa4a62da70e::t_18417475bd0cad 10-11,14
+  s_fbcaa4a62da70e::t_f7f6e220a1819c 12-13,90,106,108
+server/justfile
+  s_fbcaa4a62da70e::t_4e25ef134d1b7b 1-24
+server/polar/models/organization.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 18
+server/polar/models/product_price.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 8
+server/tests/discount/test_service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 6
+server/tests/product/test_repository.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 2
+server/polar/merchant_migration/precheck.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 18-23
+server/polar/integrations/plain/service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 52
+.claude/commands/local-environment.md
+  s_fbcaa4a62da70e::t_f7f6e220a1819c 98
+server/polar/credit_note/generator.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 3-4
+server/polar/product/custom_price.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 1,7
+  s_fbcaa4a62da70e::t_2ed834b546dafa 8
+server/polar/receipt/generator.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 5
+server/scripts/tax_filing_imports.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 20
+server/packages/currency/tests/test_currency.py
+  s_fbcaa4a62da70e::t_cb1e7d844bf934 1-18
+server/polar/subscription/schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 6
+server/polar/product/repository.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 5
+server/polar/transaction/export.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 6
+server/polar/checkout/schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 5
+server/polar/invoice/generator.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 26
+server/polar/backoffice/formatters.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 4-5
+server/polar/discount/legacy_schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 3
+server/polar/product/schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 7-14
+server/tests/merchant_migration/test_canonical.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 6
+server/polar/organization/service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 14
+.agents/skills/local-environment/rules/shell-and-workflows.md
+  s_fbcaa4a62da70e::t_f7f6e220a1819c 80
+server/polar/declarative_config/schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 6
+server/polar/email/schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 6
+server/Dockerfile
+  s_fbcaa4a62da70e::t_cb1e7d844bf934 94,101,155,158
+.agents/skills/reuse-check/SKILL.md
+  s_fbcaa4a62da70e::t_c6f118e59294c1 48
+server/polar/merchant_migration/importer.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 11
+server/polar/organization/schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 7
+server/pyproject.toml
+  s_fbcaa4a62da70e::t_cb1e7d844bf934 8,227-232
+  s_fbcaa4a62da70e::t_f09af3d413f3f9 85
+server/tests/order/test_service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 11-14
+server/polar/discount/schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 6
+server/polar/order/schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 5
+server/polar/notifications/notification.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 7
+server/tests/refund/test_tasks.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 5
+server/tests/catalog/test_service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 5
+server/tests/subscription/test_service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 12
+server/polar/declarative_config/validation.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 10-11
+server/polar/checkout/service.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 10-12
+server/polar/refund/schemas.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 5
+clients/packages/config/src/schema/money.ts
+  s_fbcaa4a62da70e::t_c6f118e59294c1 161
+server/tests/subscription/test_endpoints.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 8
+.claude/hooks/session-start.sh
+  s_fbcaa4a62da70e::t_f7f6e220a1819c 238
+server/polar/backoffice/customers/endpoints.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 9
+dev/CLOUD_AGENTS.md
+  s_fbcaa4a62da70e::t_f7f6e220a1819c 91
+server/polar/merchant_migration/canonical.py
+  s_fbcaa4a62da70e::t_c6f118e59294c1 11
+.agents/skills/open-pr/SKILL.md
+  s_fbcaa4a62da70e::t_f7f6e220a1819c 24
+server/packages/currency/pyproject.toml
+  s_fbcaa4a62da70e::t_cb1e7d844bf934 1-7,9-12
+  s_fbcaa4a62da70e::t_f09af3d413f3f9 8
+.github/pull_request_template.md
+  s_fbcaa4a62da70e::t_f7f6e220a1819c 26
+server/uv.lock
+  s_fbcaa4a62da70e::t_844e36c74b737d 22-25,2945,3002,3044,3101,3104-3122,4463-4487
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "02861ab3d178b7afa38cc74042b0a0acff5b5d95",
+  "prompts": {},
+  "sessions": {
+    "s_fbcaa4a62da70e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23702-06d9-7f92-8662-c21219096b36",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

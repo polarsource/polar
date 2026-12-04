@@ -1,0 +1,21 @@
+adr/0016-backend-python-workspace.md
+  s_3ad1cfffe81ec8::t_d728bdb647e80d 1-26
+adr/README.md
+  s_3ad1cfffe81ec8::t_f8ceba5a05e295 112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "56fe20245bf7d39ccc5eea2735d0551a3629f4f9",
+  "prompts": {},
+  "sessions": {
+    "s_3ad1cfffe81ec8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23720-c436-7712-8a9f-3385e73cae6f",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

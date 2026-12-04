@@ -437,19 +437,19 @@ class PythonEmitter(EmitterBase):
             if enum.type == "string" and enum.name not in discriminator_enums
         }
 
-    def _get_input_enum_imports(self, api: APIVersion) -> set[str]:
+    def _get_input_enum_imports(self, api: APIVersion) -> list[str]:
         enum_imports: set[str] = set()
         for model in api.input_models:
             for field in model.fields:
                 collect_enum_imports(field.type, enum_imports, api)
-        return enum_imports
+        return sorted(enum_imports)
 
-    def _get_output_enum_imports(self, api: APIVersion) -> set[str]:
+    def _get_output_enum_imports(self, api: APIVersion) -> list[str]:
         enum_imports: set[str] = set()
         for model in api.output_models:
             for field in model.fields:
                 collect_enum_imports(field.type, enum_imports, api)
-        return enum_imports
+        return sorted(enum_imports)
 
     def _get_webhook_imports(self, api: APIVersion) -> list[str]:
         imports: set[str] = set()

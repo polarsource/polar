@@ -20,6 +20,12 @@ from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_event
 
+SDK_VECTORS = json.loads(
+    (
+        pathlib.Path(__file__).parents[3] / "sdk/generator/fixtures/unique_hashes.json"
+    ).read_text()
+)
+
 
 def test_strip_metadata_prefix() -> None:
     aggregation = PropertyAggregation(
@@ -414,18 +420,37 @@ class TestUniqueHashing:
 
         assert sql_hash == python_hash
 
-    @pytest.mark.parametrize(
-        "vector",
-        json.loads(
-            (
-                pathlib.Path(__file__).parents[3]
-                / "sdk/generator/fixtures/unique_hashes.json"
-            ).read_text()
-        ),
-    )
+    @pytest.mark.parametrize("vector", SDK_VECTORS)
     def test_sdk_vectors(self, vector: dict[str, object]) -> None:
         unique_hash = hash_unique_value(vector["value"])
         assert (unique_hash.hex if unique_hash else None) == vector["hash"]
+
+    @pytest.mark.parametrize("vector", SDK_VECTORS)
+    async def test_sql_sdk_vectors(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        vector: dict[str, object],
+    ) -> None:
+        event = await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="customer_1",
+            metadata={"value": vector["value"]},
+        )
+        agg = UniqueAggregation(property="value")
+
+        sql_hash = (
+            await session.execute(
+                select(agg.get_sql_hash(Event)).where(
+                    Event.id == event.id,
+                    agg.get_unique_sql_clause(Event),
+                )
+            )
+        ).scalar_one_or_none()
+
+        assert (sql_hash.hex if sql_hash else None) == vector["hash"]
 
     def test_canonical_equivalence_and_type_separation(self) -> None:
         assert hash_unique_value(1) == hash_unique_value(1.0)

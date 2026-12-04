@@ -600,8 +600,8 @@ class TestExport:
         await create_benefit(
             save_fixture,
             organization=organization,
-            type=BenefitType.license_keys,
-            description="License key",
+            type=BenefitType.downloadables,
+            description="Ebook",
             properties={},
         )
 

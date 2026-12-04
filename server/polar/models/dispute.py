@@ -24,6 +24,10 @@ from sqlalchemy.orm import (
     relationship,
 )
 
+from polar.dispute.evidence import (
+    DisputeEvidenceRequirement,
+    get_evidence_requirements,
+)
 from polar.enums import PaymentProcessor
 from polar.kit.db.models import RecordModel
 from polar.kit.extensions.sqlalchemy.types import StringEnum
@@ -165,6 +169,10 @@ class Dispute(RecordModel):
     @property
     def customer(self) -> "Customer":
         return self.order.customer
+
+    @property
+    def evidence_requirements(self) -> list[DisputeEvidenceRequirement]:
+        return get_evidence_requirements(self.reason)
 
     @property
     def merchant_evidence_due_by(self) -> datetime | None:

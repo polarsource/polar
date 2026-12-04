@@ -26199,6 +26199,11 @@ export interface components {
        * @description The ID of the support case for this dispute, if one was opened.
        */
       case_id: string | null
+      /**
+       * Evidence Requirements
+       * @description The evidence to provide when countering the dispute, based on its `reason`.
+       */
+      evidence_requirements: components['schemas']['DisputeEvidenceRequirement'][]
     }
     /** DisputeAutoAcceptNotEnabled */
     DisputeAutoAcceptNotEnabled: {
@@ -26301,6 +26306,49 @@ export interface components {
        */
       avatar_url: string | null
     }
+    /**
+     * DisputeEvidenceField
+     * @enum {string}
+     */
+    DisputeEvidenceField:
+      | 'access_activity_log'
+      | 'cancellation_policy'
+      | 'cancellation_policy_disclosure'
+      | 'cancellation_rebuttal'
+      | 'customer_communication'
+      | 'customer_email_address'
+      | 'customer_name'
+      | 'customer_purchase_ip'
+      | 'duplicate_charge_documentation'
+      | 'duplicate_charge_explanation'
+      | 'product_description'
+      | 'refund_policy'
+      | 'refund_policy_disclosure'
+      | 'refund_refusal_explanation'
+      | 'uncategorized_file'
+      | 'uncategorized_text'
+    /**
+     * DisputeEvidenceKind
+     * @enum {string}
+     */
+    DisputeEvidenceKind: 'text' | 'file'
+    /**
+     * DisputeEvidenceRequirement
+     * @description A piece of evidence that supports countering a dispute.
+     */
+    DisputeEvidenceRequirement: {
+      /** @description The evidence the card network expects. */
+      field: components['schemas']['DisputeEvidenceField']
+      /** @description Whether the evidence is text or an uploaded file. */
+      kind: components['schemas']['DisputeEvidenceKind']
+      /** @description Who provides the evidence. Polar fills in `polar` evidence from the order. */
+      source: components['schemas']['DisputeEvidenceSource']
+    }
+    /**
+     * DisputeEvidenceSource
+     * @enum {string}
+     */
+    DisputeEvidenceSource: 'merchant' | 'polar'
     /** DisputeNotOpenError */
     DisputeNotOpenError: {
       /**
@@ -77877,6 +77925,32 @@ export const discountSortPropertyValues: ReadonlyArray<
 export const discountTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DiscountType']
 > = ['fixed', 'percentage']
+export const disputeEvidenceFieldValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceField']
+> = [
+  'access_activity_log',
+  'cancellation_policy',
+  'cancellation_policy_disclosure',
+  'cancellation_rebuttal',
+  'customer_communication',
+  'customer_email_address',
+  'customer_name',
+  'customer_purchase_ip',
+  'duplicate_charge_documentation',
+  'duplicate_charge_explanation',
+  'product_description',
+  'refund_policy',
+  'refund_policy_disclosure',
+  'refund_refusal_explanation',
+  'uncategorized_file',
+  'uncategorized_text',
+]
+export const disputeEvidenceKindValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceKind']
+> = ['text', 'file']
+export const disputeEvidenceSourceValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceSource']
+> = ['merchant', 'polar']
 export const disputeSortPropertyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeSortProperty']
 > = ['created_at', '-created_at', 'amount', '-amount']

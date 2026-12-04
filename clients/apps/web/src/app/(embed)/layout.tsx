@@ -1,29 +1,55 @@
-import { Metadata } from 'next/types'
+import '../../styles/globals.css'
+
+import { CONFIG } from '@/utils/config'
+import { Metadata, Viewport } from 'next/types'
+import { PolarPostHogProvider } from '../providers'
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export default function EmbedLayout({
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+}
+
+export default function EmbedRootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
   return (
-    <div translate="no">
-      <link
-        rel="preload"
-        href="https://js.stripe.com/clover/stripe.js"
-        as="script"
-      />
-      <link
-        rel="preload"
-        href="/fonts/PPNeueMontreal-VariableUpright.woff2"
-        as="font"
-        type="font/woff2"
-        crossOrigin=""
-      />
-      {children}
-    </div>
+    <html
+      lang="en"
+      translate="no"
+      suppressHydrationWarning
+      className="antialiased"
+    >
+      <head>
+        <link
+          href={
+            CONFIG.ENVIRONMENT === 'development'
+              ? '/favicon-dev.png'
+              : '/favicon.png'
+          }
+          rel="icon"
+        />
+        <link
+          rel="preload"
+          href="https://js.stripe.com/clover/stripe.js"
+          as="script"
+        />
+        <link
+          rel="preload"
+          href="/fonts/PPNeueMontreal-VariableUpright.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin=""
+        />
+      </head>
+      <body style={{ textRendering: 'optimizeLegibility' }}>
+        <PolarPostHogProvider>{children}</PolarPostHogProvider>
+      </body>
+    </html>
   )
 }

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from alembic_utils.pg_extension import PGExtension
@@ -42,12 +42,18 @@ class Model(DeclarativeBase):
     metadata = my_metadata
 
 
+created_at = Annotated[
+    datetime,
+    mapped_column(
+        TIMESTAMP(timezone=True), nullable=False, default=utc_now, index=True
+    ),
+]
+
+
 class TimestampedModel(Model):
     __abstract__ = True
 
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=False, default=utc_now, index=True
-    )
+    created_at: Mapped[created_at]
     modified_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), onupdate=utc_now, nullable=True, default=None
     )

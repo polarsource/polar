@@ -46,7 +46,6 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_active_subscription,
     create_canceled_subscription,
-    create_customer,
     create_customer_seat,
     create_discount,
     create_meter,
@@ -1676,19 +1675,11 @@ class TestSubscriptionUpdateSeats:
         )
 
         # Create 3 assigned seats
-        for i in range(3):
-            from tests.fixtures.random_objects import create_customer
-
-            seat_customer = await create_customer(
-                save_fixture,
-                organization=organization,
-                email=f"customer-{i}@example.com",
-            )
+        for _ in range(3):
             await create_customer_seat(
                 save_fixture,
                 subscription=subscription,
                 status=SeatStatus.claimed,
-                customer=seat_customer,
             )
 
         # When: Decrease to 5 seats (above assigned count)
@@ -1727,17 +1718,11 @@ class TestSubscriptionUpdateSeats:
         )
 
         # Create 7 assigned seats
-        for i in range(7):
-            seat_customer = await create_customer(
-                save_fixture,
-                organization=organization,
-                email=f"customer-{i}@example.com",
-            )
+        for _ in range(7):
             await create_customer_seat(
                 save_fixture,
                 subscription=subscription,
                 status=SeatStatus.claimed,
-                customer=seat_customer,
             )
 
         # When: Try to decrease to 5 seats

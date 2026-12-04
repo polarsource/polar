@@ -246,7 +246,6 @@ class TestAssignSeat:
         revoked_seat = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
@@ -1476,7 +1475,6 @@ class TestClaimSeat:
         seat_pending = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             email="seat-holder@example.com",
         )
         await session.refresh(seat_pending, ["subscription"])
@@ -1549,7 +1547,6 @@ class TestClaimSeat:
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             email="seat-holder@example.com",
         )
         await session.refresh(seat, ["subscription"])
@@ -1576,7 +1573,6 @@ class TestClaimSeat:
         seat_pending = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             email="seat-holder@example.com",
         )
         await session.refresh(seat_pending, ["subscription"])
@@ -1912,7 +1908,6 @@ class TestGetSeat:
         seat = await create_customer_seat(
             save_fixture,
             subscription=seat_subscription,
-            customer=customer,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
@@ -1942,10 +1937,9 @@ class TestResendInvitation:
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             status=SeatStatus.pending,
         )
-        await session.refresh(seat, ["subscription", "customer"])
+        await session.refresh(seat, ["subscription"])
         assert seat.subscription is not None
         await session.refresh(seat.subscription, ["product", "customer"])
         assert seat.subscription is not None
@@ -2007,7 +2001,7 @@ class TestResendInvitation:
             invitation_token_hash=get_token_hash("test-token"),
         )
         await save_fixture(seat)
-        await session.refresh(seat, ["subscription", "customer"])
+        await session.refresh(seat, ["subscription"])
         assert seat.subscription is not None
         await session.refresh(seat.subscription, ["product"])
         assert seat.subscription is not None
@@ -2028,12 +2022,11 @@ class TestResendInvitation:
         # Create a pending seat without an invitation token (edge case)
         seat = CustomerSeat(
             subscription=subscription_with_seats,
-            customer=customer,
             status=SeatStatus.pending,
             invitation_token_hash=None,
         )
         await save_fixture(seat)
-        await session.refresh(seat, ["subscription", "customer"])
+        await session.refresh(seat, ["subscription"])
         assert seat.subscription is not None
         await session.refresh(seat.subscription, ["product"])
         assert seat.subscription is not None
@@ -2055,10 +2048,9 @@ class TestResendInvitation:
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             status=SeatStatus.revoked,
         )
-        await session.refresh(seat, ["subscription", "customer"])
+        await session.refresh(seat, ["subscription"])
         assert seat.subscription is not None
         await session.refresh(seat.subscription, ["product"])
         assert seat.subscription is not None
@@ -2137,7 +2129,6 @@ class TestBenefitGranting:
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             email="seat-holder@example.com",
         )
         await session.refresh(seat, ["subscription"])
@@ -2217,7 +2208,6 @@ class TestBenefitGranting:
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             email="seat-holder@example.com",
         )
         await session.refresh(seat, ["subscription"])
@@ -2254,34 +2244,15 @@ class TestRevokeAllSeatsForSubscription:
         subscription_with_seats: Subscription,
     ) -> None:
         """Test that all active seats are revoked when subscription is cancelled."""
-        # Create multiple claimed seats
-        customer1 = await create_customer(
-            save_fixture,
-            organization=subscription_with_seats.product.organization,
-            email="customer1@example.com",
-        )
-        customer2 = await create_customer(
-            save_fixture,
-            organization=subscription_with_seats.product.organization,
-            email="customer2@example.com",
-        )
-        customer3 = await create_customer(
-            save_fixture,
-            organization=subscription_with_seats.product.organization,
-            email="customer3@example.com",
-        )
-
         seat1 = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer1,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
         seat2 = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer2,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
@@ -2289,7 +2260,6 @@ class TestRevokeAllSeatsForSubscription:
         seat3 = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer3,
             status=SeatStatus.pending,
         )
 
@@ -2329,22 +2299,10 @@ class TestRevokeAllSeatsForSubscription:
         subscription_with_seats: Subscription,
     ) -> None:
         """Test that already-revoked seats are skipped."""
-        customer1 = await create_customer(
-            save_fixture,
-            organization=subscription_with_seats.product.organization,
-            email="customer1@example.com",
-        )
-        customer2 = await create_customer(
-            save_fixture,
-            organization=subscription_with_seats.product.organization,
-            email="customer2@example.com",
-        )
-
         # Create one claimed seat
         seat1 = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer1,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
@@ -2352,7 +2310,6 @@ class TestRevokeAllSeatsForSubscription:
         seat2 = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer2,
             status=SeatStatus.revoked,
             revoked_at=utc_now(),
         )
@@ -2396,28 +2353,15 @@ class TestRevokeAllSeatsForSubscription:
         subscription_with_seats: Subscription,
     ) -> None:
         """Test that revoking all seats enqueues benefit revocations for each seat holder."""
-        customer1 = await create_customer(
-            save_fixture,
-            organization=subscription_with_seats.product.organization,
-            email="customer1@example.com",
-        )
-        customer2 = await create_customer(
-            save_fixture,
-            organization=subscription_with_seats.product.organization,
-            email="customer2@example.com",
-        )
-
         await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer1,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
         await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer2,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
@@ -2442,8 +2386,7 @@ class TestRevokeAllSeatsForSubscription:
                 assert call[1]["task"] == "revoke"
                 assert call[1]["product_id"] == subscription_with_seats.product_id
                 assert call[1]["subscription_id"] == subscription_with_seats.id
-                # Customer ID should be either customer1 or customer2
-                assert call[1]["customer_id"] in [customer1.id, customer2.id]
+                assert call[1]["customer_id"] == subscription_with_seats.customer_id
 
     @pytest.mark.anyio
     async def test_revoke_all_seats_for_blocked_organization(
@@ -2457,15 +2400,9 @@ class TestRevokeAllSeatsForSubscription:
         This happens when a wound-down organization's subscriptions are
         auto-cancelled.
         """
-        customer = await create_customer(
-            save_fixture,
-            organization=subscription_with_seats.product.organization,
-            email="customer@example.com",
-        )
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
@@ -2607,14 +2544,12 @@ class TestUpdateProductBenefitsGrants:
         seat1 = await create_customer_seat(
             save_fixture,
             subscription=subscription,
-            customer=customer,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
         seat2 = await create_customer_seat(
             save_fixture,
             subscription=subscription,
-            customer=customer,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
@@ -2681,7 +2616,6 @@ class TestUpdateProductBenefitsGrants:
         seat = await create_customer_seat(
             save_fixture,
             order=order,
-            customer=customer,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
@@ -2782,7 +2716,6 @@ class TestUpdateProductBenefitsGrants:
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription,
-            customer=billing_customer,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
             member=member,
@@ -2983,26 +2916,17 @@ class TestRevokeAllSeatsForOrder:
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
-        organization: Organization,
         order_with_seats: Order,
     ) -> None:
-        claimed_customer = await create_customer(
-            save_fixture, organization=organization, email="claimed@example.com"
-        )
-        pending_customer = await create_customer(
-            save_fixture, organization=organization, email="pending@example.com"
-        )
         claimed_seat = await create_customer_seat(
             save_fixture,
             order=order_with_seats,
-            customer=claimed_customer,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
         pending_seat = await create_customer_seat(
             save_fixture,
             order=order_with_seats,
-            customer=pending_customer,
             status=SeatStatus.pending,
             invitation_token="PENDING_TOKEN",
         )
@@ -3026,10 +2950,8 @@ class TestRevokeAllSeatsForOrder:
             for c in enqueue_job_mock.call_args_list
             if c.args[0] == "benefit.enqueue_benefits_grants"
         ]
-        assert {c.kwargs["customer_id"] for c in revoke_calls} == {
-            claimed_customer.id,
-            pending_customer.id,
-        }
+        assert len(revoke_calls) == 2
+        assert all(c.kwargs["customer_id"] == order.customer_id for c in revoke_calls)
         assert all(c.kwargs["task"] == "revoke" for c in revoke_calls)
         assert all(c.kwargs["order_id"] == order.id for c in revoke_calls)
 

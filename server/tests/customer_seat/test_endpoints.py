@@ -421,7 +421,6 @@ class TestGetClaimInfo:
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
         )
         await session.refresh(seat, ["subscription"])
         assert seat.subscription is not None
@@ -501,10 +500,9 @@ class TestClaimSeat:
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             email="seat-holder@example.com",
         )
-        await session.refresh(seat, ["subscription", "customer"])
+        await session.refresh(seat, ["subscription"])
         assert seat.subscription is not None
         await session.refresh(seat.subscription, ["product"])
         await session.refresh(seat.subscription.product, ["organization"])
@@ -748,7 +746,6 @@ class TestOrderBasedSeats:
         # First claim the seat
         customer_seat_order_pending.status = SeatStatus.claimed
         customer_seat_order_pending.claimed_at = datetime.now(UTC)
-        customer_seat_order_pending.customer_id = customer.id
         await save_fixture(customer_seat_order_pending)
 
         # Now revoke it
@@ -773,10 +770,9 @@ class TestOrderBasedSeats:
         seat = await create_customer_seat(
             save_fixture,
             order=order_with_seats,
-            customer=customer,
             email="seat-holder@example.com",
         )
-        await session.refresh(seat, ["order", "customer"])
+        await session.refresh(seat, ["order"])
         assert seat.order is not None
         await session.refresh(seat.order, ["product"])
         await session.refresh(seat.order.product, ["organization"])
@@ -807,9 +803,8 @@ class TestOrderBasedSeats:
         seat = await create_customer_seat(
             save_fixture,
             order=order_with_seats,
-            customer=customer,
         )
-        await session.refresh(seat, ["order", "customer"])
+        await session.refresh(seat, ["order"])
         assert seat.order is not None
         await session.refresh(seat.order, ["product"])
         await session.refresh(seat.order.product, ["organization"])
@@ -890,7 +885,6 @@ class TestMemberEntityInResponse:
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             member=member,
             email="seat-member@example.com",
         )
@@ -960,7 +954,6 @@ class TestMemberEntityInResponse:
         await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             member=member,
             email="ext-member@example.com",
         )
@@ -1028,7 +1021,6 @@ class TestMemberEntityInResponse:
         await create_customer_seat(
             save_fixture,
             subscription=subscription_with_seats,
-            customer=customer,
             member=member,
             email="compat-member@example.com",
         )

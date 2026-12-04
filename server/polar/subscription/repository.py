@@ -771,7 +771,7 @@ class SubscriptionRepository(
             )
         else:
             statement = statement.where(
-                CustomerSeat.customer_id == auth_subject.subject.id,
+                Subscription.customer_id == auth_subject.subject.id,
                 CustomerSeat.status == SeatStatus.claimed,
             )
 

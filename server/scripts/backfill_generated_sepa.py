@@ -255,10 +255,11 @@ async def recover_order_command(
 ) -> None:
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
+    broker = dramatiq.get_broker()
     redis = create_redis("script")
     try:
-        async with JobQueueManager.open(dramatiq.get_broker(), redis) as manager:
-            async with sessionmaker() as session:
+        async with sessionmaker() as session:
+            async with JobQueueManager.open(broker, redis, session) as manager:
                 repository = OrderRepository.from_session(session)
                 order = await repository.get_by_id(
                     order_id, options=repository.get_eager_options(), for_update=True
@@ -267,6 +268,7 @@ async def recover_order_command(
                     raise typer.BadParameter("Order not found")
                 await recover_order(session, order, execute=execute, retry=retry)
                 if execute:
+                    await manager.flush_to_database(broker, session)
                     await session.commit()
                 else:
                     manager.reset()

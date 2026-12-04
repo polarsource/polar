@@ -100,11 +100,26 @@ def actor[**P, R](
 
         @functools.wraps(fn)
         async def _wrapped_fn(*args: P.args, **kwargs: P.kwargs) -> R:
-            async with (
-                JobQueueManager.open(actor_broker, RedisMiddleware.get()),
-                SQLAlchemyMiddleware.open() if uses_database else nullcontext(),
-            ):
-                return await fn(*args, **kwargs)
+
+            async with SQLAlchemyMiddleware.open() if uses_database else nullcontext():
+                session = SQLAlchemyMiddleware.get() if uses_database else None
+                broker = dramatiq.get_broker()
+                async with JobQueueManager.open(
+                    broker, RedisMiddleware.get(), session
+                ) as manager:
+                    try:
+                        r = await fn(*args, **kwargs)
+                        if uses_database:
+                            assert session is not None
+                            await manager.flush_to_database(broker, session)
+                            await session.commit()
+                        return r
+                    except BaseException:
+                        if uses_database:
+                            assert session is not None
+                            await session.rollback()
+                        manager.reset()
+                        raise
 
         declared_actor = _actor(
             _wrapped_fn,  # type: ignore

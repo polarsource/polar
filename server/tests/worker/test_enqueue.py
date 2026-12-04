@@ -23,7 +23,7 @@ class TestFlush:
         jqm = JobQueueManager()
         jqm.enqueue_job("customer.state_changed", uuid4())
         jqm.append("stream", {"field": "value"}, retention=timedelta(hours=1))
-        await jqm.flush(dramatiq.get_broker(), redis)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
 
         assert await redis.llen("dramatiq:high_priority") == 1
 
@@ -40,13 +40,13 @@ class TestFlush:
         jqm.append("stream", {"field": "value"}, retention=timedelta(hours=1))
         # The transaction committed: its entries are published whatever its jobs become.
         with pytest.raises(RedisError):
-            await jqm.flush(dramatiq.get_broker(), redis)
+            await jqm.flush(dramatiq.get_broker(), redis, None)
 
         assert await redis.xlen("stream") == 1
 
     async def test_expires_a_stream_nothing_appends_to(self, redis: Redis) -> None:
         jqm = JobQueueManager()
         jqm.append("stream", {"field": "value"}, retention=timedelta(hours=1))
-        await jqm.flush(dramatiq.get_broker(), redis)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
 
         assert 0 < await redis.pttl("stream") <= 3_600_000

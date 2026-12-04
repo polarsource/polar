@@ -27,6 +27,7 @@ async def backfill_payment_method_domains(
 ) -> None:
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
+    broker = dramatiq.get_broker()
     redis = create_redis("script")
     statement = (
         select(Organization)
@@ -43,8 +44,8 @@ async def backfill_payment_method_domains(
     )
 
     try:
-        async with JobQueueManager.open(dramatiq.get_broker(), redis) as manager:
-            async with sessionmaker() as session:
+        async with sessionmaker() as session:
+            async with JobQueueManager.open(broker, redis, session) as manager:
                 organizations = (await session.scalars(statement)).all()
                 for organization in organizations:
                     domains = (
@@ -59,7 +60,9 @@ async def backfill_payment_method_domains(
                                 session, organization
                             )
                         )
-            await manager.flush(dramatiq.get_broker(), redis)
+                if not dry_run:
+                    await manager.flush_to_database(broker, session)
+                    await session.commit()
     finally:
         await engine.dispose()
         await redis.close()

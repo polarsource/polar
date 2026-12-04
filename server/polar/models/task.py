@@ -1,5 +1,5 @@
 import datetime
-from typing import Any
+import typing
 
 from sqlalchemy import (
     TIMESTAMP,
@@ -12,6 +12,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from polar.kit.db.models.base import IDModel, created_at
 from polar.kit.utils import utc_now
+
+
+class TaskDict(typing.TypedDict):
+    created_at: datetime.datetime
+    actor: str
+    payload: dict[str, typing.Any]
+    queue_name: str
+    eta: datetime.datetime
+    debounce_key: str | None
 
 
 class Task(IDModel):
@@ -27,7 +36,7 @@ class Task(IDModel):
 
     created_at: Mapped[created_at]
     actor: Mapped[str] = mapped_column(String, nullable=False)
-    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    payload: Mapped[dict[str, typing.Any]] = mapped_column(JSONB, nullable=False)
     queue_name: Mapped[str] = mapped_column(String, nullable=False)
     eta: Mapped[datetime.datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, default=utc_now, index=True

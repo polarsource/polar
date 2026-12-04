@@ -11,15 +11,20 @@ from typing import Any, Self, cast
 import dramatiq
 import structlog
 from dramatiq.common import dq_name
+from pydantic_core import to_jsonable_python
 from redis.exceptions import RedisError
 from redis.typing import EncodableT, FieldT
 
 from polar.config import settings
+from polar.kit.utils import utc_now
 from polar.logging import CorrelationID, Logger
+from polar.models.task import TaskDict
+from polar.postgres import AsyncSession
 from polar.redis import Redis
+from polar.tasks_outbox.repository import TaskRepository
 
 from . import _sqs
-from ._debounce import set_debounce_key
+from ._debounce import get_debounce_key, set_debounce_key
 
 log: Logger = structlog.get_logger()
 
@@ -98,18 +103,61 @@ class JobQueueManager:
         the entries older than `retention`."""
         self._appended.append((stream, fields, int(retention.total_seconds() * 1000)))
 
-    async def flush(self, broker: dramatiq.Broker, redis: Redis) -> None:
+    async def flush(
+        self, broker: dramatiq.Broker, redis: Redis, session: AsyncSession | None
+    ) -> None:
         try:
-            await self._flush_jobs(broker, redis)
+            await self._flush_jobs(broker, redis, session)
         finally:
             await self._publish(redis)
         self.reset()
 
-    async def _flush_jobs(self, broker: dramatiq.Broker, redis: Redis) -> None:
-        for chunk in itertools.batched(
-            self._ingested_events, EVENT_INGESTED_CHUNK_SIZE
-        ):
-            self.enqueue_job("event.ingested", list(chunk))
+    async def flush_to_database(
+        self, broker: dramatiq.Broker, session: AsyncSession
+    ) -> None:
+        """
+        Add tasks to the database tasks table.
+
+        It's currently a separate operation since we want to keep the actual path
+        where tasks are flushed _after_ the database transaction is committed.
+
+        When everything is in place, this will be the only operation we do here, and
+        will become the actual flush() method.
+        """
+        self._flush_events()
+
+        if not self._enqueued_jobs:
+            return
+
+        tasks: list[TaskDict] = []
+        for job in self._enqueued_jobs:
+            actor, args, kwargs, delay_milliseconds = job
+            fn: dramatiq.Actor[Any, Any] = broker.get_actor(actor)
+            payload = {
+                "args": args,
+                "kwargs": kwargs,
+            }
+            debounce_key = get_debounce_key(fn, args, kwargs)
+            created_at = utc_now()
+            eta = created_at + datetime.timedelta(milliseconds=delay_milliseconds or 0)
+            tasks.append(
+                TaskDict(
+                    created_at=utc_now(),
+                    actor=actor,
+                    payload=to_jsonable_python(payload),
+                    queue_name=fn.queue_name,
+                    eta=eta,
+                    debounce_key=debounce_key,
+                )
+            )
+
+        repository = TaskRepository.from_session(session)
+        await repository.insert(tasks)
+
+    async def _flush_jobs(
+        self, broker: dramatiq.Broker, redis: Redis, session: AsyncSession | None
+    ) -> None:
+        self._flush_events()
 
         if not self._enqueued_jobs:
             return
@@ -209,6 +257,13 @@ class JobQueueManager:
             await debounce_pipeline.execute()
             await _sqs.send_jobs(prepared_sqs_jobs)
 
+    def _flush_events(self) -> None:
+        for chunk in itertools.batched(
+            self._ingested_events, EVENT_INGESTED_CHUNK_SIZE
+        ):
+            self.enqueue_job("event.ingested", list(chunk))
+        self._ingested_events.clear()
+
     async def _publish(self, redis: Redis) -> None:
         """Publish last and never raise: a lost entry must not drop or replay the
         jobs of a committed transaction. Published even when the jobs failed: the
@@ -293,11 +348,13 @@ class JobQueueManager:
 
     @classmethod
     @contextlib.asynccontextmanager
-    async def open(cls, broker: dramatiq.Broker, redis: Redis) -> AsyncIterator["Self"]:
+    async def open(
+        cls, broker: dramatiq.Broker, redis: Redis, session: AsyncSession | None
+    ) -> AsyncIterator["Self"]:
         job_queue_manager = cls.set()
         try:
             yield job_queue_manager
-            await job_queue_manager.flush(broker, redis)
+            await job_queue_manager.flush(broker, redis, session)
         finally:
             cls.close()
 

@@ -2379,8 +2379,11 @@ async def create_simple_seed_data(session: AsyncSession, redis: Redis) -> bool:
     started_at = monotonic()
     print("seed.phase.simple status=pending")
     try:
-        await _create_simple_fixture_graph(session)
-        await session.commit()
+        broker = dramatiq.get_broker()
+        async with JobQueueManager.open(broker, redis, session) as manager:
+            await _create_simple_fixture_graph(session)
+            await manager.flush_to_database(broker, session)
+            await session.commit()
     except Exception:
         await session.rollback()
         print(
@@ -2714,7 +2717,9 @@ async def _create_compass_seed(session: AsyncSession, acme: Organization) -> Non
             )
 
 
-async def create_simple_complement_seed_data(session: AsyncSession) -> bool:
+async def create_simple_complement_seed_data(
+    session: AsyncSession, redis: Redis
+) -> bool:
     if not await _simple_seed_is_complete(session):
         raise RuntimeError("Simple-complement seed requires the simple seed phase")
     if await _simple_complement_seed_is_complete(session):
@@ -2730,23 +2735,26 @@ async def create_simple_complement_seed_data(session: AsyncSession) -> bool:
         f"version={SIMPLE_COMPLEMENT_SEED_VERSION}"
     )
     try:
-        tinybird_deleted = await _delete_simple_complement_tinybird_events()
-        result = await session.execute(
-            delete(EventModel).where(
-                EventModel.external_id.startswith(
-                    SIMPLE_COMPLEMENT_EVENT_NAMESPACE, autoescape=True
+        broker = dramatiq.get_broker()
+        async with JobQueueManager.open(broker, redis, session) as manager:
+            tinybird_deleted = await _delete_simple_complement_tinybird_events()
+            result = await session.execute(
+                delete(EventModel).where(
+                    EventModel.external_id.startswith(
+                        SIMPLE_COMPLEMENT_EVENT_NAMESPACE, autoescape=True
+                    )
                 )
             )
-        )
-        postgres_deleted = max(getattr(result, "rowcount", 0) or 0, 0)
-        organizations = await _get_seeded_organizations(session)
-        acme = organizations["acme-corp"]
-        event_count = await _create_simple_complement_event_history(
-            session, list(organizations.values())
-        )
-        await _create_compass_seed(session, acme)
-        await create_support_cases_seed(session)
-        await session.commit()
+            postgres_deleted = max(getattr(result, "rowcount", 0) or 0, 0)
+            organizations = await _get_seeded_organizations(session)
+            acme = organizations["acme-corp"]
+            event_count = await _create_simple_complement_event_history(
+                session, list(organizations.values())
+            )
+            await _create_compass_seed(session, acme)
+            await create_support_cases_seed(session)
+            await manager.flush_to_database(broker, session)
+            await session.commit()
     except Exception:
         await session.rollback()
         print(
@@ -2797,7 +2805,7 @@ async def create_seed_data(session: AsyncSession, redis: Redis) -> None:
     print("seed.phase.all status=pending")
     await ensure_cli_oauth2_client(session)
     simple_created = await create_simple_seed_data(session, redis)
-    simple_complement_created = await create_simple_complement_seed_data(session)
+    simple_complement_created = await create_simple_complement_seed_data(session, redis)
     if not simple_created and not simple_complement_created:
         raise typer.Exit(2)
     print(
@@ -3019,6 +3027,7 @@ async def create_single_org_seed(
             ancestors_by_event = await event_repository.get_ancestors_batch(event_ids)
             await _flush_tinybird_events(inserted, ancestors_by_event)
 
+    await JobQueueManager.get().flush_to_database(dramatiq.get_broker(), session)
     await session.commit()
     print(f"✅ Created organization '{name}' ({slug})")
     print(
@@ -3050,33 +3059,35 @@ def seeds_load(
 
     async def run() -> None:
         redis = create_redis("app")
-        async with JobQueueManager.open(dramatiq.get_broker(), redis):
-            engine = create_async_engine("script")
-            sessionmaker = create_async_sessionmaker(engine)
-            sql_executions = 0
+        engine = create_async_engine("script")
+        sessionmaker = create_async_sessionmaker(engine)
+        sql_executions = 0
 
-            def count_sql_executions(*args: Any) -> None:
-                nonlocal sql_executions
-                sql_executions += 1
+        def count_sql_executions(*args: Any) -> None:
+            nonlocal sql_executions
+            sql_executions += 1
 
-            sqlalchemy_event.listen(
+        sqlalchemy_event.listen(
+            engine.sync_engine, "before_cursor_execute", count_sql_executions
+        )
+        try:
+            async with sessionmaker() as session:
+                if new_org:
+                    async with JobQueueManager.open(
+                        dramatiq.get_broker(), redis, session
+                    ):
+                        await create_single_org_seed(session, redis, new_org)
+                elif phase is SeedPhase.simple:
+                    await create_simple_seed_data(session, redis)
+                elif phase is SeedPhase.simple_complement:
+                    await create_simple_complement_seed_data(session, redis)
+                else:
+                    await create_seed_data(session, redis)
+        finally:
+            sqlalchemy_event.remove(
                 engine.sync_engine, "before_cursor_execute", count_sql_executions
             )
-            try:
-                async with sessionmaker() as session:
-                    if new_org:
-                        await create_single_org_seed(session, redis, new_org)
-                    elif phase is SeedPhase.simple:
-                        await create_simple_seed_data(session, redis)
-                    elif phase is SeedPhase.simple_complement:
-                        await create_simple_complement_seed_data(session)
-                    else:
-                        await create_seed_data(session, redis)
-            finally:
-                sqlalchemy_event.remove(
-                    engine.sync_engine, "before_cursor_execute", count_sql_executions
-                )
-                print(f"seed.sql executions={sql_executions}")
+            print(f"seed.sql executions={sql_executions}")
 
     asyncio.run(run())
 

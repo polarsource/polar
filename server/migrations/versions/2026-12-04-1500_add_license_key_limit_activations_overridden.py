@@ -33,4 +33,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Ensures we don't break app by applying a deadlock-inducing migration.
+    op.execute("SET LOCAL lock_timeout = '5s'")
     op.drop_column("license_keys", "limit_activations_overridden")

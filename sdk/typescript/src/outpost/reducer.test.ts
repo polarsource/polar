@@ -5,6 +5,7 @@ import {
   BUCKET_SIZE,
   getBucketStart,
   getMatcher,
+  hashUniqueValue,
   matchEvent,
   withMatchers,
   type Reducer,
@@ -12,6 +13,7 @@ import {
   emptyStatistics,
   addStatistics,
 } from "./reducer";
+import uniqueHashes from "./unique_hashes.json";
 
 const event = {
   ...parseEvent({
@@ -172,5 +174,15 @@ describe("reduction", () => {
 
   it("matches no local event against a credit reducer", () => {
     expect(matchEvent(withMatchers([{ ...reducer("sum"), kind: "credit" }]), event)).toEqual([]);
+  });
+});
+
+describe("hashUniqueValue", () => {
+  it.each(uniqueHashes)("hashes $value as Polar does", ({ value, hash }) => {
+    expect(hashUniqueValue(value)?.toString("hex") ?? null).toBe(hash);
+  });
+
+  it.each([NaN, Infinity, -Infinity, undefined])("gives %s no hash", (value) => {
+    expect(hashUniqueValue(value)).toBeNull();
   });
 });

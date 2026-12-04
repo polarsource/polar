@@ -1,3 +1,5 @@
+import json
+import pathlib
 from decimal import Decimal, localcontext
 
 import pytest
@@ -411,6 +413,19 @@ class TestUniqueHashing:
         ).scalar_one()
 
         assert sql_hash == python_hash
+
+    @pytest.mark.parametrize(
+        "vector",
+        json.loads(
+            (
+                pathlib.Path(__file__).parents[3]
+                / "sdk/generator/fixtures/unique_hashes.json"
+            ).read_text()
+        ),
+    )
+    def test_sdk_vectors(self, vector: dict[str, object]) -> None:
+        unique_hash = hash_unique_value(vector["value"])
+        assert (unique_hash.hex if unique_hash else None) == vector["hash"]
 
     def test_canonical_equivalence_and_type_separation(self) -> None:
         assert hash_unique_value(1) == hash_unique_value(1.0)

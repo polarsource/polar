@@ -12,6 +12,7 @@ from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from typer.testing import CliRunner
 
+from polar.config import settings
 from polar.event.repository import EventRepository
 from polar.integrations.tinybird.client import client as tinybird_client
 from polar.integrations.tinybird.service import DATASOURCE_EVENTS
@@ -72,12 +73,15 @@ def test_new_org_rejects_explicit_non_all_phase(phase: str) -> None:
 
 @pytest.mark.anyio
 class TestSeedsLoad:
+    @pytest.mark.parametrize("outbox_enabled", [False, True])
     async def test_single_organization_seed_compatibility(
         self,
         session: AsyncSession,
         redis: Redis,
         mocker: MockerFixture,
+        outbox_enabled: bool,
     ) -> None:
+        mocker.patch.object(settings, "TASKS_OUTBOX_ENABLED", outbox_enabled)
         ingested_event_ids: list[UUID] = []
 
         async def track_ingestion(
@@ -99,8 +103,14 @@ class TestSeedsLoad:
             await session.scalars(
                 select(Task).where(Task.actor == "organization_review.run_agent")
             )
-        ).one()
-        assert review_task.payload["kwargs"]["organization_id"] == str(organization.id)
+        ).one_or_none()
+        if outbox_enabled:
+            assert review_task is not None
+            assert review_task.payload["kwargs"]["organization_id"] == str(
+                organization.id
+            )
+        else:
+            assert review_task is None
         assert (
             await session.scalar(
                 select(func.count(Product.id)).where(

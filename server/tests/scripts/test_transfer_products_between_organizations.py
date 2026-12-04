@@ -447,14 +447,12 @@ class TestProductTransferService:
             subscription_seat = await create_customer_seat(
                 save_fixture,
                 subscription=subscription,
-                customer=customer,
                 member=owner,
                 status=SeatStatus.claimed,
             )
             order_seat = await create_customer_seat(
                 save_fixture,
                 order=order,
-                customer=customer,
                 member=owner,
                 status=SeatStatus.claimed,
             )
@@ -510,10 +508,14 @@ class TestProductTransferService:
         ).deleted_at
         for entity in transferred:
             await session.refresh(entity)
+            if isinstance(entity, CustomerSeat):
+                await session.refresh(entity, ["subscription", "order"])
             assert entity.customer_id == new_customer.id
             assert entity.member_id == copied_owner.id
         for entity in staying:
             await session.refresh(entity)
+            if isinstance(entity, CustomerSeat):
+                await session.refresh(entity, ["subscription", "order"])
             assert entity.customer_id == customer.id
             assert entity.member_id == owner.id
         await session.refresh(owner)
@@ -779,7 +781,6 @@ class TestProductTransferService:
         seat = await create_customer_seat(
             save_fixture,
             order=order,
-            customer=source_customer,
             member=member,
             status=SeatStatus.claimed,
         )
@@ -802,6 +803,7 @@ class TestProductTransferService:
         assert member.organization_id == target_org.id
         assert member.role == MemberRole.owner
         await session.refresh(seat)
+        await session.refresh(seat, ["order"])
         assert seat.customer_id == target_customer.id
         assert seat.member_id == member.id
 

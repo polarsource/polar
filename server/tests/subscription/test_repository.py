@@ -11,7 +11,6 @@ from polar.email.deduplication import (
 from polar.enums import EmailSender, SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
 from polar.models import Customer, Meter, Organization, Product
-from polar.models.customer_seat import SeatStatus
 from polar.models.email_log import EmailLog, EmailLogStatus
 from polar.models.subscription import Subscription, SubscriptionStatus
 from polar.postgres import AsyncSession
@@ -23,7 +22,6 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_active_subscription,
     create_customer,
-    create_customer_seat,
     create_product,
     create_subscription,
 )
@@ -120,20 +118,10 @@ class TestSubscriptionProductPriceRepository:
             organization=organization,
             email="direct@example.com",
         )
-        seat_holder = await create_customer(
-            save_fixture,
-            organization=organization,
-            email="seat-holder@example.com",
-        )
         customer_without_subscription = await create_customer(
             save_fixture,
             organization=organization,
             email="none@example.com",
-        )
-        billing_manager = await create_customer(
-            save_fixture,
-            organization=organization,
-            email="billing-manager@example.com",
         )
         product = await create_product(
             save_fixture,
@@ -144,27 +132,11 @@ class TestSubscriptionProductPriceRepository:
         direct_subscription = await create_active_subscription(
             save_fixture, product=product, customer=direct_customer
         )
-        seat_subscription = await create_active_subscription(
-            save_fixture, product=product, customer=billing_manager
-        )
-        await create_customer_seat(
-            save_fixture,
-            subscription=seat_subscription,
-            customer=seat_holder,
-            status=SeatStatus.claimed,
-        )
-        await create_customer_seat(
-            save_fixture,
-            subscription=seat_subscription,
-            customer=direct_customer,
-            status=SeatStatus.claimed,
-        )
 
         repository = SubscriptionProductPriceRepository.from_session(session)
         result = await repository.get_by_customers_and_meter(
             [
                 direct_customer.id,
-                seat_holder.id,
                 customer_without_subscription.id,
             ],
             meter.id,
@@ -176,7 +148,6 @@ class TestSubscriptionProductPriceRepository:
             direct_customer_price.subscription_product_price.subscription_id
             == direct_subscription.id
         )
-        assert result[seat_holder.id] is None
         assert result[customer_without_subscription.id] is None
 
 

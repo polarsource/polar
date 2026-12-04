@@ -45,22 +45,6 @@ class CustomerSeatRepository(
         else:
             return await self.get_available_seats_count_for_order(container.id)
 
-    async def get_by_container_and_customer(
-        self,
-        container: SeatContainer,
-        customer_id: UUID,
-        *,
-        options: Options = (),
-    ) -> CustomerSeat | None:
-        if isinstance(container, Subscription):
-            return await self.get_by_subscription_and_customer(
-                container.id, customer_id, options=options
-            )
-        else:
-            return await self.get_by_order_and_customer(
-                container.id, customer_id, options=options
-            )
-
     async def get_by_container_and_email(
         self,
         container: SeatContainer,
@@ -202,16 +186,6 @@ class CustomerSeatRepository(
 
         return max(0, order.seats - len(claimed_seats))
 
-    async def list_by_customer_id(
-        self, customer_id: UUID, *, options: Options = ()
-    ) -> Sequence[CustomerSeat]:
-        statement = (
-            select(CustomerSeat)
-            .where(CustomerSeat.customer_id == customer_id)
-            .options(*options)
-        )
-        return await self.get_all(statement)
-
     async def list_active_by_member_id(
         self, member_id: UUID, *, options: Options = ()
     ) -> Sequence[CustomerSeat]:
@@ -241,40 +215,6 @@ class CustomerSeatRepository(
             )
             .values(email=email)
         )
-
-    async def get_by_subscription_and_customer(
-        self,
-        subscription_id: UUID,
-        customer_id: UUID,
-        *,
-        options: Options = (),
-    ) -> CustomerSeat | None:
-        statement = (
-            select(CustomerSeat)
-            .where(
-                CustomerSeat.subscription_id == subscription_id,
-                CustomerSeat.customer_id == customer_id,
-            )
-            .options(*options)
-        )
-        return await self.get_one_or_none(statement)
-
-    async def get_by_order_and_customer(
-        self,
-        order_id: UUID,
-        customer_id: UUID,
-        *,
-        options: Options = (),
-    ) -> CustomerSeat | None:
-        statement = (
-            select(CustomerSeat)
-            .where(
-                CustomerSeat.order_id == order_id,
-                CustomerSeat.customer_id == customer_id,
-            )
-            .options(*options)
-        )
-        return await self.get_one_or_none(statement)
 
     async def get_revoked_seat_by_subscription(
         self,
@@ -412,29 +352,6 @@ class CustomerSeatRepository(
         )
         return await self.get_one_or_none(statement)
 
-    async def get_active_seat_for_customer(
-        self,
-        customer_id: UUID,
-        *,
-        options: Options = (),
-    ) -> CustomerSeat | None:
-        """
-        Get an active (claimed) seat for a customer.
-
-        Used to determine if a customer is a seat holder and should have
-        their usage charges routed to the billing manager's subscription.
-        """
-        statement = (
-            select(CustomerSeat)
-            .where(
-                CustomerSeat.customer_id == customer_id,
-                CustomerSeat.status == SeatStatus.claimed,
-            )
-            .options(*options)
-            .limit(1)
-        )
-        return await self.get_one_or_none(statement)
-
     def get_eager_options(self) -> Options:
         return (
             joinedload(CustomerSeat.subscription).options(
@@ -446,12 +363,11 @@ class CustomerSeatRepository(
                 joinedload(Order.customer),
                 joinedload(Order.organization),
             ),
-            joinedload(CustomerSeat.customer),
             joinedload(CustomerSeat.member),
         )
 
     def get_claimed_by_product_via_subscriptions(
-        self, product_id: UUID
+        self, product_id: UUID, *, options: Options = ()
     ) -> Select[CustomerSeat]:
         """Get statement for claimed seats linked to a product via active subscriptions."""
         return (
@@ -462,12 +378,12 @@ class CustomerSeatRepository(
                 ~Subscription.is_deleted,
                 Subscription.active,
                 CustomerSeat.status == SeatStatus.claimed,
-                CustomerSeat.customer_id.is_not(None),
             )
+            .options(*options)
         )
 
     def get_claimed_by_product_via_orders(
-        self, product_id: UUID
+        self, product_id: UUID, *, options: Options = ()
     ) -> Select[CustomerSeat]:
         """Get statement for claimed seats linked to a product via orders."""
         return (
@@ -477,8 +393,8 @@ class CustomerSeatRepository(
                 Order.product_id == product_id,
                 ~Order.is_deleted,
                 CustomerSeat.status == SeatStatus.claimed,
-                CustomerSeat.customer_id.is_not(None),
             )
+            .options(*options)
         )
 
     async def count_claimed_by_product_via_subscriptions(self, product_id: UUID) -> int:
@@ -505,7 +421,7 @@ class CustomerSeatRepository(
         """
         stmt = (
             self.get_claimed_by_product_via_orders(product_id)
-            .where(CustomerSeat.customer_id == customer_id)
+            .where(Order.customer_id == customer_id)
             .with_only_columns(func.count())
         )
         result = await self.session.execute(stmt)

@@ -62,7 +62,6 @@ async def customer_seat_pending(
     seat = await create_customer_seat(
         save_fixture,
         subscription=subscription_with_seats,
-        customer=customer,
         member=member,
         email="seat-holder@example.com",
     )
@@ -84,7 +83,6 @@ async def customer_seat_claimed(
     seat = await create_customer_seat(
         save_fixture,
         subscription=subscription_with_seats,
-        customer=customer,
         email=customer.email,
         status=SeatStatus.claimed,
         claimed_at=utc_now(),

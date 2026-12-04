@@ -1,4 +1,5 @@
 import collections.abc
+import base64
 import dataclasses
 import datetime
 import decimal
@@ -254,6 +255,12 @@ def get_bucket_start(timestamp: datetime.datetime) -> int:
     delta = timestamp - EPOCH
     epoch = (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
     return epoch - epoch % BUCKET_SIZE
+
+
+# Polar's snapshot holds a unique reducer's values as their 16-byte hashes, in one base64 string.
+def unique_values(hashes: str | None) -> list[str]:
+    raw = base64.b64decode(hashes or "")
+    return [f"u:{raw[offset : offset + 16].hex()}" for offset in range(0, len(raw), 16)]
 
 
 def match_event(

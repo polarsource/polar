@@ -35,7 +35,7 @@ export const LicenseKeyActivationLimit = ({
     }
     const { error } = await updateLicenseKey.mutateAsync({
       id: licenseKey.id,
-      body: { limit_activations: parsed, usage: licenseKey.usage },
+      body: { limit_activations: parsed } as schemas['LicenseKeyUpdate'],
     })
     if (error) {
       toast({

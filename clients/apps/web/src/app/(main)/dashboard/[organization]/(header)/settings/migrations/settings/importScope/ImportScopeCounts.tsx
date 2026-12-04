@@ -1,30 +1,30 @@
-import { schemas } from "@polar-sh/client";
-import { Text } from "@polar-sh/orbit";
-import { Box } from "@polar-sh/orbit/Box";
-import { Package, TicketPercent, Users } from "@polar-sh/orbit/icons";
-import { extraLabel, SCOPE_ENTITY_LABELS } from "./importScopeCopy";
+import { schemas } from '@polar-sh/client'
+import { Text } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
+import { Package, TicketPercent, Users } from '@polar-sh/orbit/icons'
+import { extraLabel, SCOPE_ENTITY_LABELS } from './importScopeCopy'
 
-type Scope = schemas["MerchantMigrationImportScope"];
-type Source = schemas["MerchantMigrationSourcePlatform"];
-type ScopeCount = schemas["MerchantMigrationImportScopeCount"];
+type Scope = schemas['MerchantMigrationImportScope']
+type Source = schemas['MerchantMigrationSourcePlatform']
+type ScopeCount = schemas['MerchantMigrationImportScopeCount']
 
-const ICONS: Record<ScopeCount["entity"], typeof Package> = {
+const ICONS: Record<ScopeCount['entity'], typeof Package> = {
   products: Package,
   customers: Users,
   discounts: TicketPercent,
-};
+}
 
 const formatNumber = (count: number): string =>
-  new Intl.NumberFormat("en-US").format(count);
+  new Intl.NumberFormat('en-US').format(count)
 
 export function ImportScopeCounts({
   counts,
   scope,
   source,
 }: {
-  counts: ScopeCount[];
-  scope: Scope;
-  source: Source;
+  counts: ScopeCount[]
+  scope: Scope
+  source: Source
 }) {
   return (
     <Box
@@ -37,8 +37,8 @@ export function ImportScopeCounts({
       overflow="hidden"
     >
       {counts.map((count, index) => {
-        const Icon = ICONS[count.entity];
-        const extra = count.everything - count.subscriptions;
+        const Icon = ICONS[count.entity]
+        const extra = count.everything - count.subscriptions
         return (
           <Box
             key={count.entity}
@@ -59,9 +59,9 @@ export function ImportScopeCounts({
               <Text variant="label">{SCOPE_ENTITY_LABELS[count.entity]}</Text>
             </Box>
             <Box alignItems="center" columnGap="s">
-              {scope === "everything" && extra > 0 ? (
+              {scope === 'everything' && extra > 0 ? (
                 <Text variant="caption" color="muted" tabularNums>
-                  {formatNumber(count.subscriptions)} + {formatNumber(extra)}{" "}
+                  {formatNumber(count.subscriptions)} + {formatNumber(extra)}{' '}
                   {extraLabel(count.entity, source)}
                 </Text>
               ) : null}
@@ -70,8 +70,8 @@ export function ImportScopeCounts({
               </Text>
             </Box>
           </Box>
-        );
+        )
       })}
     </Box>
-  );
+  )
 }

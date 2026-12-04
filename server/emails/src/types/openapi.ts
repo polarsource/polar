@@ -2492,6 +2492,12 @@ export interface components {
        * @default false
        */
       reducer_billing_enabled: boolean
+      /**
+       * Reducer Unique Meters Enabled
+       * @description If this organization can use unique aggregation meters with reducer billing.
+       * @default false
+       */
+      reducer_unique_meters_enabled: boolean
     }
     /** OrganizationInviteEmail */
     OrganizationInviteEmail: {

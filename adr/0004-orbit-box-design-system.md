@@ -39,4 +39,3 @@ classNames and temporary glue while migrating legacy files.
 
 - `clients/packages/orbit/` (`src/components/Box.tsx`, `src/tokens/`).
 - Enforcement: `clients/apps/web/oxlint-plugins/`, `clients/apps/app/oxlint-plugins/`.
-- `clients/AGENTS.md`, "UI Authoring Rule".

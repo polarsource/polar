@@ -38,7 +38,7 @@ Two things to know when running tests here:
 Prefer the Polar Development CLI (`dev/cli/`, alias `dev`) — the same path local developers use.
 See `dev/cli/README.md` for the full command list. Do **not** use `dev docker` (the heavier
 image-based stack from the `local-environment` skill) unless you specifically need it.
-Standard lint/test commands live in `server/AGENTS.md` and `clients/AGENTS.md`.
+Lint and test commands are the recipes in `server/justfile` and the scripts in `clients/package.json`.
 
 **Day-to-day start sequence**
 

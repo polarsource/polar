@@ -1,8 +1,9 @@
 # Polar
 
 Open source payment infrastructure. Python/FastAPI backend in `server/`, Next.js and
-pnpm/Turborepo frontend in `clients/`. Area guides: `server/AGENTS.md`,
-`clients/AGENTS.md`, `server/polar/backoffice/AGENTS.md`, `sdk/generator/AGENTS.md`.
+pnpm/Turborepo frontend in `clients/`. Area guides: `server/polar/backoffice/AGENTS.md`,
+`sdk/generator/AGENTS.md`. Conventions are enforced by `just lint` in `server/`
+(`scripts/linters`) and `pnpm lint` in `clients/`; their messages explain each rule.
 Cloud VMs (Claude Code on the web, Cursor Cloud): read `dev/CLOUD_AGENTS.md` first.
 
 ## Rules

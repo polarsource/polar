@@ -40,4 +40,3 @@ re-raise a business error as a validation error.
 - `server/polar/exceptions.py` (base + subclasses), `server/polar/exception_handlers.py`
   (handlers, 422 separation).
 - Real usage: `server/polar/checkout/service.py`, `server/polar/checkout/endpoints.py`.
-- `server/AGENTS.md`, "Errors to status-coded `PolarError`".

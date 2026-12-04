@@ -13,6 +13,7 @@ from polar_sdk.v2027_01.errors import (
     HTTPValidationError,
     NotPermitted,
     OrganizationDomainAlreadyExists,
+    OrganizationDomainRequiredBySSO,
     OrganizationDomainVerificationFailed,
     OrganizationDomainVerifiedElsewhere,
     ResourceNotFound,
@@ -204,6 +205,7 @@ class OrganizationDomainsSync(SyncServiceBase):
         Raises:
             NotPermitted: You don't have the permission to manage the organization.
             ResourceNotFound: Organization or domain not found.
+            OrganizationDomainRequiredBySSO: The organization enforces SSO and this is its last verified domain.
             HTTPValidationError: Validation Error
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
@@ -224,6 +226,7 @@ class OrganizationDomainsSync(SyncServiceBase):
         method_errors = {
             403: NotPermitted,
             404: ResourceNotFound,
+            409: OrganizationDomainRequiredBySSO,
             422: HTTPValidationError,
         }
         return parse_response_none(response, method_errors)
@@ -464,6 +467,7 @@ class OrganizationDomainsAsync(AsyncServiceBase):
         Raises:
             NotPermitted: You don't have the permission to manage the organization.
             ResourceNotFound: Organization or domain not found.
+            OrganizationDomainRequiredBySSO: The organization enforces SSO and this is its last verified domain.
             HTTPValidationError: Validation Error
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
@@ -484,6 +488,7 @@ class OrganizationDomainsAsync(AsyncServiceBase):
         method_errors = {
             403: NotPermitted,
             404: ResourceNotFound,
+            409: OrganizationDomainRequiredBySSO,
             422: HTTPValidationError,
         }
         return parse_response_none(response, method_errors)

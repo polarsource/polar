@@ -144,9 +144,9 @@ describe('polar config migrate', () => {
 
   test('migrates only the given customers', async () => {
     const { previewed, migrated } = await run(outdated, [
-      '--customer',
+      '--customer-id',
       'customer-1',
-      '--customer',
+      '--customer-id',
       'customer-2',
       '--confirm',
     ])

@@ -18,7 +18,7 @@ import { interactive } from '@/utils/prompt'
 import { section } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
-const customers = Flag.String('customer').pipe(
+const customers = Flag.String('customer-id').pipe(
   Flag.withDescription(
     'Only migrate the customer with this ID, to try it on one first. Repeatable',
   ),
@@ -220,7 +220,7 @@ export const migrate = Command.make('migrate', {
       description: 'Show what would move, then migrate after confirmation',
     },
     {
-      command: 'polar config migrate --customer <id> --confirm',
+      command: 'polar config migrate --customer-id <id> --confirm',
       description: 'Migrate a single customer without asking',
     },
     {

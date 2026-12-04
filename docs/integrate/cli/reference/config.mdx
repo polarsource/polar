@@ -246,7 +246,7 @@ polar config migrate [flags]
 | --- | --- | --- |
 | `--org` | `string` | Organization ID or slug for this invocation only |
 | `--confirm`, `-c` | `boolean` | Skip the confirmation prompt |
-| `--customer` | `string` | Only migrate the customer with this ID, to try it on one first. Repeatable |
+| `--customer-id` | `string` | Only migrate the customer with this ID, to try it on one first. Repeatable |
 | `--status` | `boolean` | Show the latest migrations and whether they are still running, without starting one |
 
 **Examples**
@@ -258,7 +258,7 @@ polar config migrate
 
 Migrate a single customer without asking
 ```bash
-polar config migrate --customer <id> --confirm
+polar config migrate --customer-id <id> --confirm
 ```
 
 Check whether a migration is still running

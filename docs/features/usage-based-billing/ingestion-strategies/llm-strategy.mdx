@@ -199,7 +199,17 @@ A streamed message sends its event when it finishes, so a stream you abort sends
 
 The event also carries camelCase copies of the token counts at the top level of `metadata`, like `totalTokens`. They stay for backwards compatibility, so meter on the `_llm` fields.
 
-The cache and reasoning keys need API version 2027-01, so import `createPolar` from `@polar-sh/sdk/2027-01`. Older versions drop them. `uncached_input_tokens`, `cache_read_input_tokens` and `cache_write_input_tokens` add up to `input_tokens`, and `reasoning_output_tokens` is part of `output_tokens`. A count the provider doesn't report is left out, like cache writes here, which OpenAI doesn't report. Use `cache_read_input_tokens` instead of `cached_input_tokens` in new meters.
+`_llm` also breaks the token counts down:
+
+| Key | What it counts |
+| --- | --- |
+| `uncached_input_tokens` | Input that didn't touch the cache |
+| `cache_read_input_tokens` | Input read from the cache. Use it instead of `cached_input_tokens` in new meters. |
+| `cache_write_input_tokens` | Input written to the cache |
+| `cache_write_1h_input_tokens` | Cache writes kept for an hour, part of `cache_write_input_tokens` |
+| `reasoning_output_tokens` | Reasoning tokens, part of `output_tokens` |
+
+The first three add up to `input_tokens`. A count the provider doesn't report is left out, like the cache writes above, which OpenAI doesn't report. These keys need API version 2027-01, so import `createPolar` from `@polar-sh/sdk/2027-01`. Older versions drop them.
 
 ## Record the cost
 

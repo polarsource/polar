@@ -27,7 +27,7 @@ export interface Reducer {
   aggregation: Aggregation;
   meters?: ReducerMeter[];
 }
-const REDUCIBLE: ReadonlySet<string> = new Set(["count", "sum", "min", "max", "avg"]);
+const REDUCIBLE: ReadonlySet<string> = new Set(["count", "sum", "min", "max", "avg", "unique"]);
 // Polar aggregates in ways Outpost does not reduce: those meters are unknown to it.
 export const isReducible = (reducer: Reducer): boolean => REDUCIBLE.has(reducer.aggregation.func);
 // A number's shortest digits without an exponent: Python spells it the same way.

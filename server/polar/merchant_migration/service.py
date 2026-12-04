@@ -1325,7 +1325,7 @@ class MerchantMigrationService:
         )
 
     def _assert_benefits_source(self, migration: MerchantMigration) -> None:
-        """Without decrypting the key, which the page asks for on every poll."""
+        """Without decrypting the key."""
         if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
             raise BenefitsUnavailable()
         if not migration.source_credentials.get("api_key_encrypted"):

@@ -22,6 +22,16 @@
     },
     "aggregation": { "func": "sum", "property": "units" }
   },
+  "unique": {
+    "reducer": {
+      "id": "visitors",
+      "kind": "usage",
+      "meters": [{ "id": "visitors", "external_id": null, "is_current": true }],
+      "filter": { "conjunction": "and", "clauses": [] },
+      "aggregation": { "func": "unique", "property": "visitor" }
+    },
+    "value_counts": [1000, 10000, 100000]
+  },
   "snapshot": {
     "customer_id": null,
     "cold_until": 1790856000000000,

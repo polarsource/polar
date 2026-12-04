@@ -173,12 +173,12 @@ class ConfigCatalogPublished(PolarError):
         )
 
 
-class ConfigMeteredSubscriptionsRunning(PolarError):
+class ConfigUsageBillingSwitchRequired(PolarError):
     def __init__(self) -> None:
         super().__init__(
-            "Config as code needs this organization on the new usage billing, "
-            "and its running metered subscriptions have to be moved over first. "
-            "Contact support to switch it.",
+            "Config as code needs this organization on the new usage billing. "
+            "It has running metered subscriptions or unique meters, so support "
+            "has to switch it first. Contact support to switch it.",
             409,
         )
 
@@ -409,14 +409,23 @@ class DeclarativeConfigService:
     async def _assert_reducer_billing_switchable(
         self, session: AsyncReadSession, organization: Organization
     ) -> None:
-        """Turning reducer billing on is safe while no running subscription bills
-        a meter. Otherwise its meters need a backfill first, which support runs."""
+        """Reducer billing can be turned on here under the same rule as
+        `scripts/enable_reducer_billing_flag.py`: no running subscription bills a
+        meter, and no unique meter it can't count yet. Otherwise support
+        backfills and switches the organization."""
         if organization.is_reducer_billing_enabled:
             return
         if await SubscriptionRepository.from_session(
             session
         ).has_running_metered_by_organization(organization.id):
-            raise ConfigMeteredSubscriptionsRunning()
+            raise ConfigUsageBillingSwitchRequired()
+        if (
+            not organization.is_reducer_unique_meters_enabled
+            and await MeterRepository.from_session(session).has_unique_by_organization(
+                organization.id
+            )
+        ):
+            raise ConfigUsageBillingSwitchRequired()
 
     async def _assert_expressible(
         self, session: AsyncReadSession, organization: Organization

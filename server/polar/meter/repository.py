@@ -18,6 +18,7 @@ from polar.kit.repository import (
     RepositoryExternalIDMixin,
     RepositoryIDMixin,
 )
+from polar.meter.aggregation import AggregationFunction
 from polar.models import (
     Catalog,
     CatalogMeter,
@@ -280,3 +281,14 @@ class MeterRepository(
         )
         result = await self.session.execute(statement)
         return result.scalar_one()
+
+    async def has_unique_by_organization(self, organization_id: UUID) -> bool:
+        statement = select(
+            self.get_base_statement()
+            .where(
+                Meter.organization_id == organization_id,
+                Meter.aggregation["func"].astext == AggregationFunction.unique.value,
+            )
+            .exists()
+        )
+        return bool(await self.session.scalar(statement))

@@ -52,11 +52,11 @@ from polar.declarative_config.service import (
     ConfigCatalogPublished,
     ConfigInvalid,
     ConfigMeterConflict,
-    ConfigMeteredSubscriptionsRunning,
     ConfigMultipleSubscriptionsNotSupported,
     ConfigProductConflict,
     ConfigTooManyResources,
     ConfigUnsupportedResources,
+    ConfigUsageBillingSwitchRequired,
 )
 from polar.declarative_config.service import (
     declarative_config as declarative_config_service,
@@ -71,7 +71,7 @@ from polar.exceptions import NotPermitted, PolarRequestValidationError
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
-from polar.meter.aggregation import AggregationFunction
+from polar.meter.aggregation import AggregationFunction, UniqueAggregation
 from polar.meter.repository import MeterRepository
 from polar.meter.unit import MeterUnit
 from polar.models import (
@@ -506,13 +506,58 @@ class TestInit:
             save_fixture, product=product, customer=customer
         )
 
-        with pytest.raises(ConfigMeteredSubscriptionsRunning):
+        with pytest.raises(ConfigUsageBillingSwitchRequired):
             await declarative_config_service.init(
                 session, auth_subject, ConfigInit.model_validate({})
             )
 
         assert not organization.is_config_as_code_enabled
         assert not organization.is_reducer_billing_enabled
+
+    async def test_refuses_unique_meters_the_new_billing_cannot_count(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+
+        with pytest.raises(ConfigUsageBillingSwitchRequired):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+
+        assert not organization.is_config_as_code_enabled
+        assert not organization.is_reducer_billing_enabled
+
+    async def test_unique_meters_with_unique_meter_support(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_unique_meters_enabled": True,
+        }
+        await save_fixture(organization)
+        await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+
+        await declarative_config_service.init(
+            session, auth_subject, ConfigInit.model_validate({})
+        )
+
+        assert organization.is_reducer_billing_enabled
 
     async def test_running_metered_subscriptions_on_reducer_billing(
         self,

@@ -1,6 +1,7 @@
+import builtins
 from collections import Counter
-from collections.abc import AsyncGenerator, AsyncIterator, Sequence
-from dataclasses import replace
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple, TypedDict
 from uuid import UUID, uuid4
@@ -8,6 +9,7 @@ from uuid import UUID, uuid4
 import httpx2
 import stripe as stripe_lib
 import structlog
+from pydantic import MISSING
 
 from polar.auth.models import AuthSubject, Organization, User
 from polar.auth.permission import OrganizationPermission
@@ -119,6 +121,7 @@ from .schemas import (
     MerchantMigrationCreate,
     MerchantMigrationCutoverReport,
     MerchantMigrationImportReport,
+    MerchantMigrationImportScopeCount,
     MerchantMigrationLemonSqueezyCreate,
     MerchantMigrationPaymentMethodCount,
     MerchantMigrationRecordItem,
@@ -128,6 +131,7 @@ from .schemas import (
     MerchantMigrationRecordUpdate,
     MerchantMigrationStripeCreate,
     MerchantMigrationTaxBehaviorUpdateResult,
+    MerchantMigrationUpdate,
     PanTransferChecklist,
     PrecheckEntity,
     PrecheckIssue,
@@ -142,6 +146,7 @@ IMPORTABLE_STEPS = {
     MerchantMigrationStep.pre_check,
     MerchantMigrationStep.create_catalog,
 }
+IMPORT_SCOPE_STEPS = {MerchantMigrationStep.source_setup, *IMPORTABLE_STEPS}
 
 _IMPORT_TASK = "merchant_migration.import_catalog"
 _BENEFITS_TASK = "merchant_migration.set_up_benefits"
@@ -343,6 +348,15 @@ class CatalogImportNotReady(MerchantMigrationError):
         )
 
 
+class ImportScopeLocked(MerchantMigrationError):
+    def __init__(self) -> None:
+        super().__init__(
+            "What the import brings over can't change once the catalog is "
+            "imported and the migration has moved on.",
+            409,
+        )
+
+
 class MigrationOperationInProgress(MerchantMigrationError):
     def __init__(
         self,
@@ -418,6 +432,27 @@ class SourceKeyModeMismatch(MerchantMigrationError):
             f"API key{example}, so the migration runs against {mode} data.",
             400,
         )
+
+
+def _ensure_no_active_operation(migration: MerchantMigration) -> None:
+    operation = migration.operation
+    if operation is not None and operation.is_active:
+        raise (
+            MigrationOperationInProgress(_STALLED_OPERATION_ERROR)
+            if operation.is_stalled()
+            else MigrationOperationInProgress()
+        )
+
+
+@dataclass(frozen=True)
+class _StagedCatalog:
+    default_currency: str
+    staged: Sequence[MerchantMigrationRecord]
+    extra_dependencies: Sequence[MerchantMigrationRecord]
+    records: list[CanonicalRecord]
+    extra_canonicals: list[CanonicalRecord]
+    existing_product_names: set[str]
+    existing_customers: dict[str, CustomerStripeIdentity]
 
 
 class _CardLookup(NamedTuple):
@@ -902,6 +937,7 @@ class MerchantMigrationService:
             organization,
             source_account,
             existing_product_names,
+            include_one_time=migration.imports_everything,
         )
 
         # Re-running the precheck to refresh the ledger must not regress a
@@ -2295,13 +2331,7 @@ class MerchantMigrationService:
         # Stalled counts too: a slow switch worker still holds record locks this
         # UPDATE would wait on, and a pre-check re-stages records from tax values
         # it saved before this write.
-        operation = migration.operation
-        if operation is not None and operation.is_active:
-            raise (
-                MigrationOperationInProgress(_STALLED_OPERATION_ERROR)
-                if operation.is_stalled()
-                else MigrationOperationInProgress()
-            )
+        _ensure_no_active_operation(migration)
         # Record edits are activity too, so the idle close leaves the migration be.
         migration.set_modified_at()
         updated = await MerchantMigrationRecordRepository.from_session(
@@ -2462,11 +2492,21 @@ class MerchantMigrationService:
         entities: Sequence[PrecheckEntity],
         # `Sequence`, not `list`: this class's own `list` method shadows it.
     ) -> Sequence[MerchantMigrationRecordItem]:
-        """Load the staged catalog once and classify the requested entities.
+        """Load the staged catalog once and classify the requested entities
+        under the migration's import scope.
 
         The expensive half of both listing and summarising, shared rather than
         repeated per caller.
         """
+        catalog = await self._load_staged(session, migration, entities)
+        return self._classify_loaded(catalog, entities, migration.imports_everything)
+
+    async def _load_staged(
+        self,
+        session: AsyncReadSession,
+        migration: MerchantMigration,
+        entities: Sequence[PrecheckEntity],
+    ) -> _StagedCatalog:
         organization = await self._get_organization(session, migration)
 
         record_repository = MerchantMigrationRecordRepository.from_session(session)
@@ -2511,6 +2551,26 @@ class MerchantMigrationService:
                 session, migration
             )
 
+        return _StagedCatalog(
+            default_currency=organization.default_presentment_currency,
+            staged=staged,
+            extra_dependencies=extra_dependencies,
+            records=records,
+            extra_canonicals=extra_canonicals,
+            existing_product_names=existing_product_names,
+            existing_customers=existing_customers,
+        )
+
+    def _classify_loaded(
+        self,
+        catalog: _StagedCatalog,
+        entities: Sequence[PrecheckEntity],
+        include_one_time: bool,
+    ) -> Sequence[MerchantMigrationRecordItem]:
+        staged = catalog.staged
+        extra_dependencies = catalog.extra_dependencies
+        records = catalog.records
+        extra_canonicals = catalog.extra_canonicals
         items: list[MerchantMigrationRecordItem] = []
         for entity_type in entities:
             classified_from = records
@@ -2523,9 +2583,10 @@ class MerchantMigrationService:
             entity_items = classify_records(
                 classified_from,
                 entity_type,
-                organization.default_presentment_currency,
-                existing_product_names,
-                existing_customers,
+                catalog.default_currency,
+                catalog.existing_product_names,
+                catalog.existing_customers,
+                include_one_time=include_one_time,
             )
             if entity_type == PrecheckEntity.customers:
                 staged_customer_source_ids = {
@@ -2573,7 +2634,15 @@ class MerchantMigrationService:
         """Every count the review UI needs, from a single classification pass."""
         migration = await self._get_manageable(session, auth_subject, migration_id)
         entities = list(_ENTITY_RECORD_TYPE)
-        items = await self._classify_staged(session, migration, entities)
+        catalog = await self._load_staged(session, migration, entities)
+        items = self._classify_loaded(catalog, entities, migration.imports_everything)
+        # Only products and discounts classify differently under the scope the
+        # migration isn't on, so only they run again.
+        other_scope = self._classify_loaded(
+            catalog,
+            [PrecheckEntity.products, PrecheckEntity.discounts],
+            not migration.imports_everything,
+        )
 
         return MerchantMigrationRecordSummary(
             entities=_summarize_entities(items, entities),
@@ -2583,7 +2652,112 @@ class MerchantMigrationService:
                 if item.reason_level == PrecheckReasonLevel.action_required
             ),
             payment_methods=_count_payment_methods(items),
+            import_scopes=self._count_import_scopes(
+                migration, catalog, items, other_scope
+            ),
         )
+
+    def _count_import_scopes(
+        self,
+        migration: MerchantMigration,
+        catalog: _StagedCatalog,
+        items: Sequence[MerchantMigrationRecordItem],
+        other: Sequence[MerchantMigrationRecordItem],
+    ) -> builtins.list[MerchantMigrationImportScopeCount]:
+        """What each import scope would bring, for the merchant to compare."""
+        subscriptions_scope, everything_scope = (
+            (items, other) if not migration.imports_everything else (other, items)
+        )
+        subscriptions = [
+            item
+            for item in items
+            if item.entity == PrecheckEntity.subscriptions
+            and item.status == PrecheckRecordStatus.importable
+        ]
+        subscribed_customers = {item.customer_source_id for item in subscriptions}
+        staged_by_id = {record.id: record for record in catalog.staged}
+        product_record_by_price: dict[str, UUID] = {}
+        for record in catalog.staged:
+            if record.type != MerchantMigrationRecordType.product:
+                continue
+            product = deserialize(record.type, record.canonical)
+            if isinstance(product, CanonicalProduct):
+                for price in product.prices:
+                    product_record_by_price.setdefault(price.source_id, record.id)
+        subscribed_product_records: set[UUID] = set()
+        for item in subscriptions:
+            subscription_record = (
+                staged_by_id.get(item.record_id) if item.record_id else None
+            )
+            subscription = (
+                _staged_subscription(subscription_record)
+                if subscription_record
+                else None
+            )
+            if subscription is None:
+                continue
+            product_record_id = product_record_by_price.get(
+                subscription.price_source_id
+            )
+            if product_record_id is not None:
+                subscribed_product_records.add(product_record_id)
+
+        def importable(
+            scoped: Sequence[MerchantMigrationRecordItem],
+            entity: PrecheckEntity,
+            within: Callable[[MerchantMigrationRecordItem], bool] = lambda _: True,
+        ) -> int:
+            return sum(
+                1
+                for item in scoped
+                if item.entity == entity
+                and item.status == PrecheckRecordStatus.importable
+                and within(item)
+            )
+
+        return [
+            MerchantMigrationImportScopeCount(
+                entity=PrecheckEntity.products,
+                subscriptions=importable(
+                    subscriptions_scope,
+                    PrecheckEntity.products,
+                    lambda item: item.record_id in subscribed_product_records,
+                ),
+                everything=importable(everything_scope, PrecheckEntity.products),
+            ),
+            MerchantMigrationImportScopeCount(
+                entity=PrecheckEntity.customers,
+                subscriptions=importable(
+                    items,
+                    PrecheckEntity.customers,
+                    lambda item: item.source_id in subscribed_customers,
+                ),
+                everything=importable(items, PrecheckEntity.customers),
+            ),
+            MerchantMigrationImportScopeCount(
+                entity=PrecheckEntity.discounts,
+                subscriptions=importable(subscriptions_scope, PrecheckEntity.discounts),
+                everything=importable(everything_scope, PrecheckEntity.discounts),
+            ),
+        ]
+
+    async def update(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User | Organization],
+        migration_id: UUID,
+        update: MerchantMigrationUpdate,
+    ) -> MerchantMigration:
+        migration = await self._get_manageable(
+            session, auth_subject, migration_id, for_update=True
+        )
+        if update.import_scope is not MISSING:
+            # An import running now has already read the scope it imports with.
+            _ensure_no_active_operation(migration)
+            if migration.step not in IMPORT_SCOPE_STEPS:
+                raise ImportScopeLocked()
+        repository = MerchantMigrationRepository.from_session(session)
+        return await repository.update(migration, update_dict=update.model_dump())
 
     def _attach_record_ids(
         self,

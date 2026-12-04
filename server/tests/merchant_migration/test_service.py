@@ -83,6 +83,7 @@ from polar.merchant_migration.schemas import (
     PrecheckRecordStatus,
 )
 from polar.merchant_migration.service import (
+    _PRECHECK_FAILURE,
     BenefitsNotReady,
     BenefitsUnavailable,
     CatalogImportBlocked,
@@ -1409,6 +1410,92 @@ class TestExecutePrecheck:
         assert updated.operation is not None
         assert updated.operation.status == MerchantMigrationOperationStatus.failed
         assert updated.operation.error == SourceVerificationUnavailable().message
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("status_code", "can_retry", "expected_error"),
+        [
+            (403, True, _PRECHECK_FAILURE),
+            (401, True, InvalidSourceCredentials().message),
+            (503, False, _PRECHECK_FAILURE),
+        ],
+    )
+    async def test_source_http_error_fails_the_precheck(
+        self,
+        status_code: int,
+        can_retry: bool,
+        expected_error: str,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await build_connected_migration(save_fixture, organization)
+        adapter = _FakeAdapter()
+        mocker.patch(
+            "polar.merchant_migration.service.StripeAdapter",
+            return_value=adapter,
+        )
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch(
+            "polar.merchant_migration.service.can_retry", return_value=can_retry
+        )
+        await service.start_precheck(session, auth_subject, migration.id)
+        request = httpx2.Request("GET", "https://api.example.com/discounts/1/variants")
+        mocker.patch.object(
+            adapter,
+            "extract_page",
+            side_effect=httpx2.HTTPStatusError(
+                "error",
+                request=request,
+                response=httpx2.Response(status_code, request=request),
+            ),
+        )
+
+        await service.execute_precheck(session, migration.id)
+
+        repository = MerchantMigrationRepository.from_session(session)
+        updated = await repository.get_by_id(migration.id)
+        assert updated is not None
+        assert updated.operation is not None
+        assert updated.operation.status == MerchantMigrationOperationStatus.failed
+        assert updated.operation.error == expected_error
+
+    @pytest.mark.auth
+    async def test_source_server_error_retries_while_it_can(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await build_connected_migration(save_fixture, organization)
+        adapter = _FakeAdapter()
+        mocker.patch(
+            "polar.merchant_migration.service.StripeAdapter",
+            return_value=adapter,
+        )
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.merchant_migration.service.can_retry", return_value=True)
+        await service.start_precheck(session, auth_subject, migration.id)
+        request = httpx2.Request("GET", "https://api.example.com/discounts")
+        mocker.patch.object(
+            adapter,
+            "extract_page",
+            side_effect=httpx2.HTTPStatusError(
+                "error", request=request, response=httpx2.Response(503, request=request)
+            ),
+        )
+
+        with pytest.raises(httpx2.HTTPStatusError):
+            await service.execute_precheck(session, migration.id)
+
+        assert migration.operation is not None
+        assert migration.operation.is_active
 
 
 def _catalog() -> list[CanonicalRecord]:

@@ -426,9 +426,15 @@ class LemonSqueezyAdapter:
         variant_ids: list[str] = []
         page = 1
         while True:
-            variants, has_more, _ = await self._list(
-                f"/discounts/{discount['id']}/variants", page
-            )
+            try:
+                variants, has_more, _ = await self._list(
+                    f"/discounts/{discount['id']}/variants", page
+                )
+            except httpx2.HTTPStatusError as e:
+                # Lemon Squeezy answers 403 for some discounts' variants.
+                if e.response.status_code == 403:
+                    return None
+                raise
             variant_ids.extend(variant["id"] for variant in variants)
             if not has_more:
                 break

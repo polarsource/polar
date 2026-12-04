@@ -360,7 +360,7 @@ class TestEndpointRules:
                 (
                     ["/v1/customer-portal/license-keys/validate"],
                     "POST",
-                    [RateLimitGroup.default],
+                    list(RateLimitGroup),
                     "customer-license-key",
                 ),
                 (
@@ -372,13 +372,13 @@ class TestEndpointRules:
                 (
                     ["/v1/checkouts/xyz-789/confirm"],
                     "POST",
-                    [RateLimitGroup.default],
+                    list(RateLimitGroup),
                     "checkout-confirm",
                 ),
                 (
                     ["/v1/feedbacks/"],
                     "POST",
-                    [RateLimitGroup.default],
+                    list(RateLimitGroup),
                     "feedback-submit",
                 ),
                 (
@@ -449,7 +449,7 @@ class TestEndpointRules:
                 (
                     ["/v1/agent/identity", "/v1/agent/identity/"],
                     "POST",
-                    [RateLimitGroup.default],
+                    list(RateLimitGroup),
                     "agent-sign-up",
                 ),
             ]
@@ -499,3 +499,11 @@ class TestEndpointRules:
             assert rule.block_time is None
         if expected_zone == "invitations":
             assert (rule.minute, rule.hour, rule.block_time) == (6, 12, 900)
+        if expected_zone in {
+            "customer-license-key",
+            "checkout-confirm",
+            "agent-sign-up",
+        }:
+            assert (rule.block_time is not None) == (group == RateLimitGroup.default)
+        if expected_zone == "feedback-submit":
+            assert rule.block_time is None

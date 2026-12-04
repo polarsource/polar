@@ -223,7 +223,7 @@ benefits: ({ flag, credits, slackChannel, custom, licenseKey }) => ({
 
 Every benefit supports `.metadata()` and `.deprecated()`, and every benefit except Slack channels supports `.private()` and `.public()`.
 
-Changing a license key benefit doesn't reissue keys. Customers keep their key, and it gets the new limits when they move to the new version.
+Changing a license key benefit doesn't reissue keys. Subscribers keep their key, and it gets the new limits when they change to a product on the new version. Keys from one-time purchases keep their limits.
 
 ### Products
 

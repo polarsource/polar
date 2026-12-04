@@ -1,4 +1,4 @@
-from polar.worker import AsyncSessionMaker, CronTrigger, TaskPriority, actor
+from polar.worker import CronTrigger, SQLAlchemyMiddleware, TaskPriority, actor
 
 from .service import customer_session as customer_session_service
 
@@ -10,5 +10,5 @@ from .service import customer_session as customer_session_service
     max_retries=0,
 )
 async def customer_session_delete_expired() -> None:
-    async with AsyncSessionMaker() as session:
-        await customer_session_service.delete_expired(session)
+    session = SQLAlchemyMiddleware.get()
+    await customer_session_service.delete_expired(session)

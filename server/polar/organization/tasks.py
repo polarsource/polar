@@ -18,8 +18,8 @@ from polar.user_organization.service import (
     user_organization as user_organization_service,
 )
 from polar.worker import (
-    AsyncSessionMaker,
     CronTrigger,
+    SQLAlchemyMiddleware,
     TaskPriority,
     actor,
     enqueue_job,
@@ -62,11 +62,11 @@ class UserDoesNotExist(OrganizationTaskError):
 async def organization_created(
     organization_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_id(organization_id)
-        if organization is None:
-            raise OrganizationDoesNotExist(organization_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_id(organization_id)
+    if organization is None:
+        raise OrganizationDoesNotExist(organization_id)
 
 
 @actor(
@@ -77,8 +77,8 @@ async def organization_created(
 )
 async def organization_unsnooze_expired() -> None:
     """Auto-unsnooze TIME_BASED snoozed orgs whose deadline has passed."""
-    async with AsyncSessionMaker() as session:
-        await organization_service.unsnooze_expired_organizations(session)
+    session = SQLAlchemyMiddleware.get()
+    await organization_service.unsnooze_expired_organizations(session)
 
 
 @actor(
@@ -89,8 +89,8 @@ async def organization_unsnooze_expired() -> None:
 )
 async def organization_offboard_expired() -> None:
     """Enqueue a per-org job for each offboarding org past the wind-down floor."""
-    async with AsyncSessionMaker() as session:
-        await organization_service.offboard_expired_organizations(session)
+    session = SQLAlchemyMiddleware.get()
+    await organization_service.offboard_expired_organizations(session)
 
 
 @actor(
@@ -101,10 +101,8 @@ async def organization_offboard_expired_one(
     organization_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
     """Complete offboarding for one org if the chargeback window has also elapsed."""
-    async with AsyncSessionMaker() as session:
-        await organization_service.complete_expired_offboarding(
-            session, organization_id
-        )
+    session = SQLAlchemyMiddleware.get()
+    await organization_service.complete_expired_offboarding(session, organization_id)
 
 
 @actor(
@@ -116,8 +114,8 @@ async def organization_offboard_expired_one(
 async def organization_cancel_expired_subscriptions() -> None:
     """Cancel customer subscriptions of orgs denied/blocked/offboarded past the
     cancellation delay. Customers are not notified."""
-    async with AsyncSessionMaker() as session:
-        await organization_service.cancel_expired_organizations_subscriptions(session)
+    session = SQLAlchemyMiddleware.get()
+    await organization_service.cancel_expired_organizations_subscriptions(session)
 
 
 @actor(
@@ -128,30 +126,30 @@ async def organization_offboarded(
     organization_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
     """Notify an organization's members that it has been offboarded."""
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        # include_blocked: an admin may block the org between the offboard
-        # transition and this task running; we still want to send the email.
-        organization = await repository.get_by_id(organization_id, include_blocked=True)
-        if organization is None:
-            raise OrganizationDoesNotExist(organization_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    # include_blocked: an admin may block the org between the offboard
+    # transition and this task running; we still want to send the email.
+    organization = await repository.get_by_id(organization_id, include_blocked=True)
+    if organization is None:
+        raise OrganizationDoesNotExist(organization_id)
 
-        members = await user_organization_service.list_by_org(session, organization.id)
-        for member in members:
-            email = member.user.email
-            if not email:
-                continue
-            enqueue_email_template(
-                OrganizationOffboardedEmail(
-                    props=OrganizationOffboardedProps(
-                        email=email,
-                        organization_name=organization.name,
-                        account_url=organization.account_url,
-                    )
-                ),
-                to_email_addr=email,
-                subject=f"{organization.name} has been offboarded from Polar",
-            )
+    members = await user_organization_service.list_by_org(session, organization.id)
+    for member in members:
+        email = member.user.email
+        if not email:
+            continue
+        enqueue_email_template(
+            OrganizationOffboardedEmail(
+                props=OrganizationOffboardedProps(
+                    email=email,
+                    organization_name=organization.name,
+                    account_url=organization.account_url,
+                )
+            ),
+            to_email_addr=email,
+            subject=f"{organization.name} has been offboarded from Polar",
+        )
 
 
 def _check_threshold_debounce_key(account_id: uuid.UUID) -> str:
@@ -181,12 +179,12 @@ async def organization_check_threshold(
     race past the unguarded ACTIVE→REVIEW transition and each spawns its own
     agent run.
     """
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_account(account_id)
-        if organization is None:
-            return
-        await organization_service.check_review_threshold(session, organization)
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_account(account_id)
+    if organization is None:
+        return
+    await organization_service.check_review_threshold(session, organization)
 
 
 @actor(
@@ -196,23 +194,23 @@ async def organization_check_threshold(
 async def organization_under_review(
     organization_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_id(organization_id)
-        if organization is None:
-            raise OrganizationDoesNotExist(organization_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_id(organization_id)
+    if organization is None:
+        raise OrganizationDoesNotExist(organization_id)
 
-        is_auto_approve_eligible = organization.status == OrganizationStatus.REVIEW
+    is_auto_approve_eligible = organization.status == OrganizationStatus.REVIEW
 
-        enqueue_job(
-            "organization_review.run_agent",
-            organization_id=organization_id,
-            auto_approve_eligible=is_auto_approve_eligible,
-        )
-        enqueue_job(
-            "organization.evaluate_website_risk",
-            organization_id=organization_id,
-        )
+    enqueue_job(
+        "organization_review.run_agent",
+        organization_id=organization_id,
+        auto_approve_eligible=is_auto_approve_eligible,
+    )
+    enqueue_job(
+        "organization.evaluate_website_risk",
+        organization_id=organization_id,
+    )
 
 
 @actor(
@@ -225,21 +223,21 @@ async def organization_deletion_requested(
     blocked_reasons: Annotated[list[str], LoggableField],
 ) -> None:
     """Handle organization deletion request that requires support review."""
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_id(organization_id)
-        if organization is None:
-            raise OrganizationDoesNotExist(organization_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_id(organization_id)
+    if organization is None:
+        raise OrganizationDoesNotExist(organization_id)
 
-        user_repository = UserRepository.from_session(session)
-        user = await user_repository.get_by_id(user_id)
-        if user is None:
-            raise UserDoesNotExist(user_id)
+    user_repository = UserRepository.from_session(session)
+    user = await user_repository.get_by_id(user_id)
+    if user is None:
+        raise UserDoesNotExist(user_id)
 
-        # Create Plain ticket for support handling
-        await plain_service.create_organization_deletion_thread(
-            session, organization, user, blocked_reasons
-        )
+    # Create Plain ticket for support handling
+    await plain_service.create_organization_deletion_thread(
+        session, organization, user, blocked_reasons
+    )
 
 
 @actor(
@@ -249,17 +247,17 @@ async def organization_deletion_requested(
 async def evaluate_website_risk(
     organization_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_id(organization_id)
-        if organization is None:
-            raise OrganizationDoesNotExist(organization_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_id(organization_id)
+    if organization is None:
+        raise OrganizationDoesNotExist(organization_id)
 
-        message = CurrentMessage.get_current_message()
-        assert message is not None
-        await organization_service.evaluate_website_risk(
-            session, organization, idempotency_key=message.message_id
-        )
+    message = CurrentMessage.get_current_message()
+    assert message is not None
+    await organization_service.evaluate_website_risk(
+        session, organization, idempotency_key=message.message_id
+    )
 
 
 @actor(
@@ -270,12 +268,12 @@ async def sync_payout_account_website(
     organization_id: Annotated[uuid.UUID, LoggableField],
     payout_account_id: Annotated[uuid.UUID | None, LoggableField] = None,
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_id(organization_id)
-        if organization is None:
-            raise OrganizationDoesNotExist(organization_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_id(organization_id)
+    if organization is None:
+        raise OrganizationDoesNotExist(organization_id)
 
-        await organization_service.sync_payout_account_website(
-            session, organization, payout_account_id
-        )
+    await organization_service.sync_payout_account_website(
+        session, organization, payout_account_id
+    )

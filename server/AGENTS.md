@@ -330,7 +330,7 @@ class ResourceUpdate(Schema):
 from typing import Annotated
 
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, TaskPriority, actor, enqueue_job
+from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor, enqueue_job
 
 
 class ResourceTaskError(PolarTaskError): ...
@@ -338,13 +338,13 @@ class ResourceTaskError(PolarTaskError): ...
 
 @actor(actor_name="resource.created", priority=TaskPriority.LOW)
 async def resource_created(resource_id: Annotated[UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = ResourceRepository.from_session(session)
-        resource = await repository.get_by_id(resource_id)
-        if resource is None:
-            raise ResourceDoesNotExist(resource_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = ResourceRepository.from_session(session)
+    resource = await repository.get_by_id(resource_id)
+    if resource is None:
+        raise ResourceDoesNotExist(resource_id)
 
-        await resource_service.process(session, resource)
+    await resource_service.process(session, resource)
 ```
 
 Task arguments are excluded from telemetry unless marked with

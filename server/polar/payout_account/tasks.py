@@ -3,7 +3,7 @@ from typing import Annotated
 
 from polar.integrations.stripe.service import StripeAccountRejectReason
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, TaskPriority, actor
+from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
 
 from .service import payout_account as payout_account_service
 
@@ -22,7 +22,7 @@ async def reject_stripe_account(
     reviewer opts in from the backoffice. Rejection is permanent on Stripe, so
     read from the primary session to avoid a replica-lag miss dropping it.
     """
-    async with AsyncSessionMaker() as session:
-        await payout_account_service.reject_stripe_account(
-            session, payout_account_id, reason
-        )
+    session = SQLAlchemyMiddleware.get()
+    await payout_account_service.reject_stripe_account(
+        session, payout_account_id, reason
+    )

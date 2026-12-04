@@ -5,7 +5,13 @@ from dramatiq import Retry
 
 from polar.exceptions import PolarTaskError
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, CronTrigger, TaskPriority, actor, can_retry
+from polar.worker import (
+    CronTrigger,
+    SQLAlchemyMiddleware,
+    TaskPriority,
+    actor,
+    can_retry,
+)
 
 from .repository import PaymentTransactionRepository
 from .service.processor_fee import (
@@ -34,8 +40,8 @@ class PaymentTransactionDoesNotExist(TransactionTaskError):
     priority=TaskPriority.LOW,
 )
 async def sync_stripe_fees() -> None:
-    async with AsyncSessionMaker() as session:
-        await processor_fee_transaction_service.sync_stripe_fees(session)
+    session = SQLAlchemyMiddleware.get()
+    await processor_fee_transaction_service.sync_stripe_fees(session)
 
 
 @actor(
@@ -45,20 +51,20 @@ async def sync_stripe_fees() -> None:
 async def create_payment_fees(
     payment_transaction_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = PaymentTransactionRepository.from_session(session)
-        payment_transaction = await repository.get_by_id(payment_transaction_id)
-        if payment_transaction is None:
-            raise PaymentTransactionDoesNotExist(payment_transaction_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = PaymentTransactionRepository.from_session(session)
+    payment_transaction = await repository.get_by_id(payment_transaction_id)
+    if payment_transaction is None:
+        raise PaymentTransactionDoesNotExist(payment_transaction_id)
 
-        try:
-            await processor_fee_transaction_service.create_payment_fees(
-                session, payment_transaction=payment_transaction
-            )
-        except BalanceTransactionNotFound as e:
-            # Retry because Stripe may have not created the balance transaction yet
-            if can_retry():
-                raise Retry() from e
-            # Raise the exception to be notified about it
-            else:
-                raise
+    try:
+        await processor_fee_transaction_service.create_payment_fees(
+            session, payment_transaction=payment_transaction
+        )
+    except BalanceTransactionNotFound as e:
+        # Retry because Stripe may have not created the balance transaction yet
+        if can_retry():
+            raise Retry() from e
+        # Raise the exception to be notified about it
+        else:
+            raise

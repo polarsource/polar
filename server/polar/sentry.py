@@ -146,6 +146,11 @@ def before_send(event: Event, hint: Hint) -> Event | None:
         request.pop("query_string", None)
         request.pop("fragment", None)
         _scrub_pii(request.get("data"))
+        # Its sentry-transaction entry holds the page path, e.g. a checkout secret.
+        headers = request.get("headers")
+        if isinstance(headers, dict):
+            for key in [key for key in headers if key.lower() == "baggage"]:
+                headers.pop(key)
     breadcrumbs = event.get("breadcrumbs")
     if isinstance(breadcrumbs, dict):
         for breadcrumb in breadcrumbs.get("values", []):

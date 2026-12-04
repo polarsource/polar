@@ -1501,6 +1501,27 @@ export interface components {
       /** Formatted Recurring Interval */
       readonly formatted_recurring_interval: string
     }
+    /** MerchantMigrationSwitchReadyEmail */
+    MerchantMigrationSwitchReadyEmail: {
+      /**
+       * Template
+       * @default merchant_migration_switch_ready
+       * @constant
+       */
+      template: 'merchant_migration_switch_ready'
+      props: components['schemas']['MerchantMigrationSwitchReadyProps']
+    }
+    /** MerchantMigrationSwitchReadyProps */
+    MerchantMigrationSwitchReadyProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Source Platform */
+      source_platform: string
+      /** Migration Url */
+      migration_url: string
+    }
     MetadataOutputType: {
       [key: string]: string | number | boolean
     }

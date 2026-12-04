@@ -29,6 +29,7 @@ export interface Generated {
   readonly meters: number
   readonly benefits: number
   readonly products: number
+  readonly custom_fields: number
 }
 
 const languageOfFile = (path: string) =>
@@ -74,7 +75,7 @@ const save = (
     }
     if (current !== undefined && !isGenerated(current, generator)) {
       return yield* new BillingConfigError({
-        message: `${target} exists and was not written by polar config generate`,
+        message: `${target} exists and was not written by polar config types`,
         hint: 'Pass --out with another path, or remove the file first.',
       })
     }
@@ -132,5 +133,6 @@ export const write =
         meters: names.meters.length,
         benefits: names.benefits.length,
         products: names.products.length,
+        custom_fields: names.customFields.length,
       } satisfies Generated
     })

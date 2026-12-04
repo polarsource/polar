@@ -57,6 +57,7 @@ from .member import Member, MemberRole
 from .member_session import MemberSession
 from .merchant_migration import (
     MerchantMigration,
+    MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
@@ -212,6 +213,7 @@ __all__ = [
     "MemberSession",
     "MerchantMigration",
     "MerchantMigrationCutoverStatus",
+    "MerchantMigrationImportScope",
     "MerchantMigrationOperation",
     "MerchantMigrationOperationSelection",
     "MerchantMigrationOperationStatus",

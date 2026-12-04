@@ -46,6 +46,7 @@ from polar.models.product_price import (
 )
 from polar.product.repository import ProductPriceRepository, ProductRepository
 from polar.product.schemas import (
+    ProductCreateOneTime,
     ProductCreateRecurring,
     ProductPriceCreate,
     ProductPriceFixedCreate,
@@ -421,8 +422,12 @@ class CatalogImporter:
         ctx = await self._load_context()
         # An empty selection only moves the migration on. Discounts and products
         # are imported regardless of which subscriptions are picked, so they'd
-        # otherwise still land.
-        if self.record_ids is not None and not self.record_ids:
+        # otherwise still land. Importing everything brings the catalog anyway.
+        if (
+            self.record_ids is not None
+            and not self.record_ids
+            and not self.migration.imports_everything
+        ):
             return self._report(ctx)
         budget = IMPORT_BATCH_SIZE
         catalog_products = self._records_of(
@@ -550,6 +555,9 @@ class CatalogImporter:
                 price_owners,
             )
         )
+        if self.migration.imports_everything:
+            product_source_ids |= {record.source_id for record in product_records}
+            customer_source_ids |= {record.source_id for record in customer_records}
         country_fallbacks = customer_country_fallbacks(
             [
                 self._as(deserialize(record.type, record.canonical), CanonicalCustomer)
@@ -681,7 +689,10 @@ class CatalogImporter:
             for record in product_records
         ]
         plans = plan_discount_imports(
-            discounts, products, self.organization.default_presentment_currency
+            discounts,
+            products,
+            self.organization.default_presentment_currency,
+            include_one_time=self.migration.imports_everything,
         )
         pending_product_source_ids = {
             product.product_source_id
@@ -721,7 +732,9 @@ class CatalogImporter:
             for record in records
         ]
         plans = plan_product_imports(
-            products, self.organization.default_presentment_currency
+            products,
+            self.organization.default_presentment_currency,
+            include_one_time=self.migration.imports_everything,
         )
         for record, product in zip(records, products, strict=True):
             if record.source_id in covered_source_ids:
@@ -780,7 +793,10 @@ class CatalogImporter:
             for record in product_records
         ]
         plans = plan_discount_imports(
-            discounts, products, self.organization.default_presentment_currency
+            discounts,
+            products,
+            self.organization.default_presentment_currency,
+            include_one_time=self.migration.imports_everything,
         )
         polar_product_ids_by_source = _polar_product_ids_by_source(
             product_records, products
@@ -874,7 +890,6 @@ class CatalogImporter:
     async def _create_product(
         self, product: CanonicalProduct, plan: ProductImportPlan
     ) -> Product:
-        assert product.recurring_interval is not None
         default_currency = self.organization.default_presentment_currency
         archived_keys = archived_price_keys(product, default_currency)
         sold_amounts: dict[str, int] = {}
@@ -899,9 +914,15 @@ class CatalogImporter:
         ]
         # A bulk import must not webhook or re-review the org for every product.
         # An organization token rejects an explicit organization_id.
-        polar_product = await product_service.create(
-            self.session,
-            ProductCreateRecurring(
+        product_create: ProductCreateRecurring | ProductCreateOneTime
+        if product.recurring_interval is None:
+            product_create = ProductCreateOneTime(
+                name=polar_product_name(product.name),
+                organization_id=None,
+                prices=prices,
+            )
+        else:
+            product_create = ProductCreateRecurring(
                 name=polar_product_name(product.name),
                 organization_id=None,
                 recurring_interval=SubscriptionRecurringInterval(
@@ -909,9 +930,9 @@ class CatalogImporter:
                 ),
                 recurring_interval_count=product.recurring_interval_count,
                 prices=prices,
-            ),
-            self.auth_subject,
-            notify=False,
+            )
+        polar_product = await product_service.create(
+            self.session, product_create, self.auth_subject, notify=False
         )
         # The create schema allows one price per currency; the others only bill
         # the subscribers already on them, like a price replaced in the dashboard.

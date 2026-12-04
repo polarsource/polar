@@ -20941,6 +20941,7 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -21025,6 +21026,7 @@
         "x-tool-title": "Create Custom Field",
         "x-tool-description": "Create a custom field.",
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -21126,6 +21128,7 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -21248,6 +21251,7 @@
         "x-tool-title": "Update Custom Field",
         "x-tool-description": "Update a custom field.",
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -21336,6 +21340,7 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -35370,6 +35375,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -37365,6 +37375,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -37993,6 +38008,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -38436,6 +38456,11 @@
                   "type": "null"
                 }
               ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
             },
             "type": "object",
             "title": "Custom Field Data",
@@ -40239,6 +40264,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -40637,6 +40667,11 @@
                   "type": "null"
                 }
               ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
             },
             "type": "object",
             "title": "Custom Field Data",
@@ -62783,6 +62818,11 @@
                   "type": "null"
                 }
               ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
             },
             "type": "object",
             "title": "Custom Field Data",

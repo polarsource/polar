@@ -5,6 +5,7 @@ import { CustomerSessionCode } from './customer_session_code'
 import { DomainVerificationLost } from './domain_verification_lost'
 import { EmailUpdate } from './email_update'
 import { LoginCode } from './login_code'
+import { MerchantMigrationSwitchReady } from './merchant_migration_switch_ready'
 import { NotificationCreditsGranted } from './notification_credits_granted'
 import { NotificationFileFlaggedMalicious } from './notification_file_flagged_malicious'
 import { NotificationNewSale } from './notification_new_sale'
@@ -87,6 +88,7 @@ const TEMPLATES: Record<string, React.FC<never>> = {
   notification_credits_granted: NotificationCreditsGranted,
   notification_file_flagged_malicious: NotificationFileFlaggedMalicious,
   domain_verification_lost: DomainVerificationLost,
+  merchant_migration_switch_ready: MerchantMigrationSwitchReady,
   organization_email_verification: OrganizationEmailVerification,
   chargeback_prevention_refund: ChargebackPreventionRefund,
   polar_self_subscription_cancellation: PolarSelfSubscriptionCancellation,

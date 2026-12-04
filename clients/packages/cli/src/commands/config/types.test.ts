@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
 import { Cause, Effect, Exit, FileSystem } from 'effect'
-import { generate } from '@/commands/config/generate'
+import { types } from '@/commands/config/types'
 import type { BillingConfigError } from '@/schemas/BillingConfig'
 import { write } from '@/services/billing-config/generate/write'
 import { BillingConfig } from '@/services/billing-config/service'
@@ -31,7 +31,7 @@ const run = async (
   args: ReadonlyArray<string> = [],
   input: unknown = CONFIG,
 ) => {
-  const cli = runCli(generate, args)
+  const cli = runCli(types, args)
   const fs = await Effect.runPromise(
     Effect.gen(function* () {
       return yield* FileSystem.FileSystem
@@ -79,7 +79,7 @@ const at = (...path: ReadonlyArray<string>) => join(directory, ...path)
 
 const read = (...path: ReadonlyArray<string>) => readFile(at(...path), 'utf8')
 
-describe('polar config generate', () => {
+describe('polar config types', () => {
   test('writes Python next to the config', async () => {
     const { output, exit } = await run()
 
@@ -88,9 +88,9 @@ describe('polar config generate', () => {
       'tool_call: typing.Literal["tool_call"] = "tool_call"',
     )
     expect(output).toContain(
-      `polar_types.py written from ${at('polar.config.json')}: 1 meter, 0 benefits, 0 products, 0 events`,
+      `polar_types.py written from ${at('polar.config.json')}: 1 meter, 0 benefits, 0 products, 0 custom fields, 0 events`,
     )
-    expect(output).toContain('polar config generate --check')
+    expect(output).toContain('polar config types --check')
   })
 
   test('asks for the language when no project says which', async () => {
@@ -130,7 +130,7 @@ describe('polar config generate', () => {
     const { exit } = await run(['--language', 'py', '--check'])
 
     expect(failure(exit)?.hint).toBe(
-      'Run polar config generate --language py and commit the result.',
+      'Run polar config types --language py and commit the result.',
     )
   })
 
@@ -152,7 +152,7 @@ describe('polar config generate', () => {
     const { exit } = await run(['--out', at('app.py')])
 
     expect(failure(exit)?.message).toContain(
-      'exists and was not written by polar config generate',
+      'exists and was not written by polar config types',
     )
     expect(await read('app.py')).toBe('print("mine")\n')
   })
@@ -193,11 +193,12 @@ describe('polar config generate', () => {
       file: at('polar_types.py'),
       language: 'py',
       status: 'written',
-      command: 'polar config generate',
+      command: 'polar config types',
       events: 0,
       meters: 1,
       benefits: 0,
       products: 0,
+      custom_fields: 0,
     })
   })
 
@@ -208,7 +209,7 @@ describe('polar config generate', () => {
 
     expect(failure(exit)).toMatchObject({
       message: `${out} has not been generated`,
-      hint: `Run polar config generate --out ${out} and commit the result.`,
+      hint: `Run polar config types --out ${out} and commit the result.`,
     })
     await expect(read('src', 'names.py')).rejects.toThrow()
   })
@@ -229,7 +230,7 @@ describe('polar config generate', () => {
     const { exit } = await run(['--check'])
 
     expect(failure(exit)?.message).toContain(
-      'exists and was not written by polar config generate',
+      'exists and was not written by polar config types',
     )
   })
 

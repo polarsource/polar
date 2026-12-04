@@ -1,33 +1,61 @@
-import contextlib
-from types import SimpleNamespace
-from typing import Any
+from contextlib import nullcontext
 
 import pytest
+from fakeredis import FakeAsyncRedis
 from pytest_mock import MockerFixture
 
 from polar.dummy.tasks import dummy_task
-from polar.redis import Redis
-from polar.worker import RedisMiddleware
+from polar.worker import JobQueueManager, RedisMiddleware, SQLAlchemyMiddleware, actor
+from polar.worker._broker import get_broker
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("fails", [False, True])
 async def test_dummy_task_uses_database_and_redis(
-    redis: Redis, mocker: MockerFixture
+    redis: FakeAsyncRedis, mocker: MockerFixture, fails: bool
 ) -> None:
-    execute = mocker.AsyncMock()
-    session = SimpleNamespace(execute=execute)
+    session = mocker.AsyncMock()
+    if fails:
+        session.execute.side_effect = RuntimeError("query failed")
 
-    @contextlib.asynccontextmanager
-    async def sessionmaker() -> Any:
-        yield session
-
-    mocker.patch("polar.dummy.tasks.AsyncSessionMaker", sessionmaker)
+    mocker.patch.object(
+        SQLAlchemyMiddleware, "get_async_session", return_value=nullcontext(session)
+    )
     mocker.patch.object(RedisMiddleware, "get", return_value=redis)
 
-    await dummy_task(redis_key="dummy:test")
+    async def flush(*args: object) -> None:
+        session.commit.assert_awaited_once()
 
-    execute.assert_awaited_once()
-    value = await redis.get("dummy:test")
-    if isinstance(value, bytes):
-        value = value.decode()
-    assert value == "1"
+    flush_mock = mocker.patch.object(JobQueueManager, "flush", side_effect=flush)
+
+    if fails:
+        with pytest.raises(RuntimeError, match="query failed"):
+            await dummy_task(redis_key="dummy:test")
+        session.rollback.assert_awaited_once()
+        session.commit.assert_not_awaited()
+        flush_mock.assert_not_awaited()
+        assert await redis.get("dummy:test") is None
+    else:
+        await dummy_task(redis_key="dummy:test")
+        flush_mock.assert_awaited_once()
+        session.rollback.assert_not_awaited()
+        assert await redis.get("dummy:test") in ("1", b"1")
+
+    session.execute.assert_awaited_once()
+    with pytest.raises(LookupError):
+        SQLAlchemyMiddleware.get()
+
+
+@pytest.mark.anyio
+async def test_actor_on_database_free_worker(
+    redis: FakeAsyncRedis, mocker: MockerFixture
+) -> None:
+    mocker.patch.object(RedisMiddleware, "get", return_value=redis)
+    get_async_session = mocker.patch.object(SQLAlchemyMiddleware, "get_async_session")
+
+    @actor(broker=get_broker(database=False))
+    async def database_free_task() -> str:
+        return "ran"
+
+    assert await database_free_task() == "ran"
+    get_async_session.assert_not_called()

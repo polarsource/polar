@@ -11,7 +11,8 @@ from sqlalchemy import Select
 from polar.billing_entry.service import ReducerUsageAlreadyBilled
 from polar.billing_entry.service import billing_entry as billing_entry_service
 from polar.billing_interval.repository import BillingIntervalRepository
-from polar.billing_interval.types import MeterCharge
+from polar.billing_interval.service import billing_interval as billing_interval_service
+from polar.billing_interval.types import MeterCharge, MeterChargeLine
 from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
@@ -49,6 +50,7 @@ from polar.product.guard import (
     is_seat_price,
 )
 from polar.product.tiers import Tiers, TierType
+from polar.redis import Redis
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import reducer as reducer_service
 from polar.reducer.types import UsageWindow
@@ -2543,6 +2545,204 @@ class TestCreateOrderItemsFromReducers:
                 save_fixture, customer=customer, order_items=list(order_items)
             )
 
+    @pytest.mark.parametrize(
+        ("new_unit_amount", "new_amount"), [(15_00, 39_00), (20_00, 52_00)]
+    )
+    async def test_charges_a_peak_at_both_prices_of_a_product_change_without_new_usage(
+        self,
+        new_unit_amount: int,
+        new_amount: int,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        organization: Organization,
+        metered_subscription: Subscription,
+        product_metered_unit: Product,
+    ) -> None:
+        seats_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            filter=Filter(conjunction=FilterConjunction.and_, clauses=[]),
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.max, property="seats"
+            ),
+            organization=organization,
+        )
+        old_price = await create_product_price_metered_unit(
+            save_fixture,
+            product=product_metered_unit,
+            meter=seats_meter,
+            unit_amount=Decimal(15_00),
+        )
+        seats_bucket = await enable_reducer_billing(
+            save_fixture,
+            session,
+            metered_subscription,
+            old_price,
+            seats_meter,
+            tokens=14,
+        )
+        period_start = seats_bucket.bucket_start
+        changed_at = period_start + timedelta(minutes=21)
+        (old_interval,) = await BillingIntervalRepository.from_session(
+            session
+        ).get_by_subscription(metered_subscription.id)
+        old_interval.period_end = changed_at
+        await save_fixture(old_interval)
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[],
+        )
+        new_price = await create_product_price_metered_unit(
+            save_fixture,
+            product=new_product,
+            meter=seats_meter,
+            unit_amount=Decimal(new_unit_amount),
+        )
+        await save_fixture(
+            BillingInterval(
+                organization=organization,
+                subscription=metered_subscription,
+                customer=customer,
+                meter=seats_meter,
+                product_price=new_price,
+                period_start=changed_at,
+                usage_policy=UsagePolicy.charge,
+            )
+        )
+        credit_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(seats_meter.id, ReducerKind.credit)
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=credit_reducer,
+                customer=customer,
+                bucket_start=period_start,
+                bucket_end=period_start + timedelta(minutes=5),
+                count=1,
+                sum=Decimal(10),
+                min=Decimal(10),
+                max=Decimal(10),
+            )
+        )
+
+        pending = await billing_interval_service.get_pending_usage(
+            session,
+            redis,
+            metered_subscription,
+            period_start=period_start,
+            cutoff=REDUCER_CUTOFF,
+        )
+        assert (
+            await billing_entry_service.get_reducer_charge_amount(
+                session, pending[seats_meter.id]
+            )
+            == 21_00 + new_amount
+        )
+
+        async with billing_entry_service.create_order_items_from_pending(
+            session,
+            metered_subscription,
+            reducer_cutoff=REDUCER_CUTOFF,
+            period_start=period_start,
+        ) as order_items:
+            assert [(item.product_price, item.amount) for item in order_items] == [
+                (old_price, 21_00),
+                (new_price, new_amount),
+            ]
+            await create_order(
+                save_fixture, customer=customer, order_items=list(order_items)
+            )
+
+    async def test_charges_a_peak_on_each_run_of_a_price_the_subscription_returns_to(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+        metered_subscription: Subscription,
+        product_metered_unit: Product,
+    ) -> None:
+        seats_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            filter=Filter(conjunction=FilterConjunction.and_, clauses=[]),
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.max, property="seats"
+            ),
+            organization=organization,
+        )
+        old_price, new_price = [
+            await create_product_price_metered_unit(
+                save_fixture, product=product_metered_unit, meter=seats_meter
+            )
+            for _ in range(2)
+        ]
+        first_bucket = await enable_reducer_billing(
+            save_fixture,
+            session,
+            metered_subscription,
+            old_price,
+            seats_meter,
+            tokens=10,
+        )
+        period_start = first_bucket.bucket_start
+        changed_at = period_start + timedelta(minutes=15)
+        returned_at = period_start + timedelta(minutes=30)
+        (first_interval,) = await BillingIntervalRepository.from_session(
+            session
+        ).get_by_subscription(metered_subscription.id)
+        first_interval.period_end = changed_at
+        await save_fixture(first_interval)
+        for price, start, end in (
+            (new_price, changed_at, returned_at),
+            (old_price, returned_at, None),
+        ):
+            await save_fixture(
+                BillingInterval(
+                    organization=organization,
+                    subscription=metered_subscription,
+                    customer=customer,
+                    meter=seats_meter,
+                    product_price=price,
+                    period_start=start,
+                    period_end=end,
+                    usage_policy=UsagePolicy.charge,
+                )
+            )
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=first_bucket.reducer,
+                customer=customer,
+                bucket_start=changed_at,
+                bucket_end=changed_at + timedelta(minutes=5),
+                count=1,
+                sum=Decimal(14),
+                min=Decimal(14),
+                max=Decimal(14),
+            )
+        )
+
+        async with billing_entry_service.create_order_items_from_pending(
+            session,
+            metered_subscription,
+            reducer_cutoff=REDUCER_CUTOFF,
+            period_start=period_start,
+        ) as order_items:
+            assert [(item.product_price, item.amount) for item in order_items] == [
+                (old_price, 2_50),
+                (new_price, 3_50),
+                (old_price, 7_00),
+            ]
+            await create_order(
+                save_fixture, customer=customer, order_items=list(order_items)
+            )
+
     @pytest.mark.parametrize("paid_on_creation", [False, True])
     async def test_usage_billed_by_another_order_raises_unless_paid(
         self,
@@ -2569,8 +2769,7 @@ class TestCreateOrderItemsFromReducers:
                 {
                     meter.id: MeterCharge(
                         Decimal(20),
-                        {price_id: Decimal(20)},
-                        {price_id: Decimal(1)},
+                        (MeterChargeLine(price_id, Decimal(20), Decimal(1)),),
                         Decimal(0),
                     )
                 },

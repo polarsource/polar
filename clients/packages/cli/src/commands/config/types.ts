@@ -51,6 +51,7 @@ const GenerateOutput = Schema.Struct({
   meters: Schema.Finite,
   benefits: Schema.Finite,
   products: Schema.Finite,
+  custom_fields: Schema.Finite,
 })
 type GenerateOutput = typeof GenerateOutput.Type
 
@@ -59,6 +60,7 @@ const summary = (result: GenerateOutput) =>
     plural(result.meters, 'meter'),
     plural(result.benefits, 'benefit'),
     plural(result.products, 'product'),
+    plural(result.custom_fields, 'custom field'),
     plural(result.events, 'event'),
   ].join(', ')
 
@@ -79,31 +81,31 @@ const render = (result: GenerateOutput) => {
   ]
 }
 
-export const generate = Command.make('generate', {
+export const types = Command.make('types', {
   file,
   language,
   out,
   check,
 }).pipe(
   Command.withDescription(
-    'Write the names in a billing config (its meters, benefits, products and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time',
+    'Write the names in a billing config (its meters, benefits, products, custom fields and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time',
   ),
   Command.withExamples([
     {
-      command: 'polar config generate',
+      command: 'polar config types',
       description:
         'Write the names next to the config, in the language of the project',
     },
     {
-      command: 'polar config generate --out app/polar_types.py',
+      command: 'polar config types --out app/polar_types.py',
       description: 'Choose where the file goes',
     },
     {
-      command: 'polar config generate --check',
+      command: 'polar config types --check',
       description: 'Fail in CI when the generated file is out of date',
     },
     {
-      command: 'polar config generate --json',
+      command: 'polar config types --json',
       description: 'Print what was written as JSON, for scripts and agents',
     },
   ]),
@@ -126,7 +128,7 @@ export const generate = Command.make('generate', {
           config: config.file,
           ...result,
           command: [
-            'polar config generate',
+            'polar config types',
             ...(given === undefined ? [] : [given]),
             ...(requested === undefined ? [] : ['--language', requested]),
             ...(path === undefined ? [] : ['--out', path]),

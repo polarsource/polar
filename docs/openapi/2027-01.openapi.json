@@ -6676,12 +6676,18 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "x-polar-catalog-reference": {
+                    "resource": "products"
+                  }
                 },
                 {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "x-polar-catalog-reference": {
+                      "resource": "products"
+                    }
                   }
                 },
                 {
@@ -7630,12 +7636,18 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "x-polar-catalog-reference": {
+                    "resource": "products"
+                  }
                 },
                 {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "x-polar-catalog-reference": {
+                      "resource": "products"
+                    }
                   }
                 },
                 {
@@ -10532,12 +10544,18 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "x-polar-catalog-reference": {
+                    "resource": "products"
+                  }
                 },
                 {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "x-polar-catalog-reference": {
+                      "resource": "products"
+                    }
                   }
                 },
                 {
@@ -11091,12 +11109,18 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "x-polar-catalog-reference": {
+                    "resource": "products"
+                  }
                 },
                 {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "x-polar-catalog-reference": {
+                      "resource": "products"
+                    }
                   }
                 },
                 {
@@ -12823,12 +12847,18 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "x-polar-catalog-reference": {
+                    "resource": "meters"
+                  }
                 },
                 {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "x-polar-catalog-reference": {
+                      "resource": "meters"
+                    }
                   }
                 },
                 {
@@ -14018,12 +14048,18 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "x-polar-catalog-reference": {
+                    "resource": "products"
+                  }
                 },
                 {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "x-polar-catalog-reference": {
+                      "resource": "products"
+                    }
                   }
                 },
                 {
@@ -20439,12 +20475,18 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "x-polar-catalog-reference": {
+                    "resource": "benefits"
+                  }
                 },
                 {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "x-polar-catalog-reference": {
+                      "resource": "benefits"
+                    }
                   }
                 },
                 {
@@ -23384,6 +23426,7 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -23468,6 +23511,7 @@
         "x-tool-title": "Create Custom Field",
         "x-tool-description": "Create a custom field.",
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -23569,6 +23613,7 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -23691,6 +23736,7 @@
         "x-tool-title": "Update Custom Field",
         "x-tool-description": "Update a custom field.",
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -23779,6 +23825,7 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -33138,7 +33185,10 @@
             "description": "The ID of the benefit in your system. Resolves to the current version of the benefit.",
             "examples": [
               "ext_1337"
-            ]
+            ],
+            "x-polar-catalog-reference": {
+              "resource": "benefits"
+            }
           },
           "external_member_id": {
             "anyOf": [
@@ -39074,6 +39124,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -39251,6 +39306,11 @@
                   "type": "null"
                 }
               ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
             },
             "type": "object",
             "title": "Custom Field Data",
@@ -41057,6 +41117,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -41558,6 +41623,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -41911,7 +41981,10 @@
           },
           "external_products": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "x-polar-catalog-reference": {
+                "resource": "products"
+              }
             },
             "type": "array",
             "minItems": 1,
@@ -41958,6 +42031,11 @@
                   "type": "array",
                   "minItems": 1,
                   "description": "List of prices for the product. At most one fixed price and one seat-based price may be combined (billed as `fixed + seat_charge`), or a single custom price may stand alone, plus any number of metered prices. A custom price cannot be combined with a fixed or seat-based price."
+                },
+                "propertyNames": {
+                  "x-polar-catalog-reference": {
+                    "resource": "products"
+                  }
                 },
                 "type": "object"
               },
@@ -43340,6 +43418,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -43508,7 +43591,10 @@
             "description": "ID in your system of the product to checkout. Must be present in the checkout's product list. Can't be combined with `product_id`.",
             "examples": [
               "ext_1337"
-            ]
+            ],
+            "x-polar-catalog-reference": {
+              "resource": "products"
+            }
           },
           "currency": {
             "$ref": "#/components/schemas/PresentmentCurrency",
@@ -43655,6 +43741,11 @@
                   "type": "null"
                 }
               ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
             },
             "type": "object",
             "title": "Custom Field Data",
@@ -48921,7 +49012,10 @@
             "description": "The external ID of the meter, as set by config as code.",
             "examples": [
               "tool_call"
-            ]
+            ],
+            "x-polar-catalog-reference": {
+              "resource": "meters"
+            }
           }
         },
         "type": "object",
@@ -60875,7 +60969,10 @@
             "description": "The ID in your system of the benefit the license key must belong to. Matches every version of the benefit. Can't be combined with `benefit_id`.",
             "examples": [
               "ext_1337"
-            ]
+            ],
+            "x-polar-catalog-reference": {
+              "resource": "benefits"
+            }
           },
           "customer_id": {
             "type": "string",
@@ -62581,10 +62678,23 @@
             "type": "string",
             "enum": [
               "benefit",
-              "manual"
+              "manual",
+              "meter_version_change"
             ],
             "title": "Reason",
             "default": "benefit"
+          },
+          "from_meter_id": {
+            "type": "string",
+            "title": "From Meter Id"
+          },
+          "subscription_id": {
+            "type": "string",
+            "title": "Subscription Id"
+          },
+          "catalog_migration_id": {
+            "type": "string",
+            "title": "Catalog Migration Id"
           }
         },
         "type": "object",
@@ -62795,6 +62905,10 @@
           "meter_id": {
             "type": "string",
             "title": "Meter Id"
+          },
+          "to_meter_id": {
+            "type": "string",
+            "title": "To Meter Id"
           }
         },
         "type": "object",
@@ -66208,6 +66322,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -66356,6 +66475,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -66473,7 +66597,10 @@
             "description": "The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.",
             "examples": [
               "ext_1337"
-            ]
+            ],
+            "x-polar-catalog-reference": {
+              "resource": "products"
+            }
           }
         },
         "additionalProperties": false,
@@ -66510,6 +66637,11 @@
                   "type": "null"
                 }
               ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
             },
             "type": "object",
             "title": "Custom Field Data",
@@ -66663,6 +66795,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -66777,7 +66914,10 @@
             "description": "The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.",
             "examples": [
               "ext_1337"
-            ]
+            ],
+            "x-polar-catalog-reference": {
+              "resource": "products"
+            }
           }
         },
         "additionalProperties": false,
@@ -70405,6 +70545,12 @@
             "type": "boolean",
             "title": "Reducer Billing Enabled",
             "description": "If this organization's metered usage is billed from the reducer instead of the legacy billing entries.",
+            "default": false
+          },
+          "reducer_unique_meters_enabled": {
+            "type": "boolean",
+            "title": "Reducer Unique Meters Enabled",
+            "description": "If this organization can use unique aggregation meters with reducer billing.",
             "default": false
           }
         },
@@ -76405,7 +76551,10 @@
             "description": "The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.",
             "examples": [
               "ext_1337"
-            ]
+            ],
+            "x-polar-catalog-reference": {
+              "resource": "products"
+            }
           },
           "organization_id": {
             "anyOf": [
@@ -79391,7 +79540,10 @@
             "description": "Update subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`.",
             "examples": [
               "ext_1337"
-            ]
+            ],
+            "x-polar-catalog-reference": {
+              "resource": "products"
+            }
           },
           "proration_behavior": {
             "anyOf": [

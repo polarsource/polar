@@ -50,6 +50,7 @@ from polar.email.sender import enqueue_email_template
 from polar.enums import (
     PaymentMode,
     ProrationBehaviorSetting,
+    SubscriptionBillingPeriodProrationBehavior,
     SubscriptionProrationBehavior,
     TaxBehavior,
 )
@@ -172,6 +173,7 @@ from .schemas import (
 )
 from .sorting import SubscriptionSortProperty
 from .update import (
+    generate_billing_period_proration_billing_entries,
     generate_subscription_update,
     next_cycle_bounds,
     resolve_proration_behavior,
@@ -2195,6 +2197,7 @@ class SubscriptionService:
                 ctx,
                 subscription,
                 new_period_end=update.current_billing_period_end,
+                proration_behavior=update.proration_behavior,
             )
 
         if isinstance(update, SubscriptionCancel):
@@ -3186,6 +3189,7 @@ class SubscriptionService:
         subscription: Subscription,
         *,
         new_period_end: datetime,
+        proration_behavior: SubscriptionBillingPeriodProrationBehavior = "none",
     ) -> Subscription:
         if subscription.revoked:
             raise AlreadyCanceledSubscription(subscription)
@@ -3195,6 +3199,18 @@ class SubscriptionService:
 
         old_period_end = subscription.current_period_end
 
+        # Nothing is billed during a trial, and a subscription due to cancel has
+        # no next invoice to carry the proration.
+        billing_entries = (
+            generate_billing_period_proration_billing_entries(
+                subscription, new_period_end=new_period_end
+            )
+            if proration_behavior != "none"
+            and not subscription.trialing
+            and not subscription.cancel_at_period_end
+            else []
+        )
+
         subscription.current_period_end = new_period_end
         subscription.anchor_day = new_period_end.day
 
@@ -3203,7 +3219,7 @@ class SubscriptionService:
 
         await self._realign_pending_update_cycle(session, subscription)
 
-        await event_service.create_event(
+        event = await event_service.create_event(
             session,
             build_system_event(
                 SystemEvent.subscription_billing_period_updated,
@@ -3216,6 +3232,16 @@ class SubscriptionService:
                 },
             ),
         )
+
+        for entry in billing_entries:
+            entry.event = event
+            session.add(entry)
+
+        # Only added days are invoiced now: a credit waits for the next invoice.
+        if proration_behavior == SubscriptionProrationBehavior.invoice and any(
+            entry.direction == BillingEntryDirection.debit for entry in billing_entries
+        ):
+            ctx.set_billing_effect("invoice")
 
         repository = SubscriptionRepository.from_session(session)
         subscription = await repository.update(subscription)

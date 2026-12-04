@@ -28,7 +28,11 @@ from polar.kit.db.postgres import (  # lint-skip: dry-run
     create_async_sessionmaker,
 )
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import PropertyAggregation, UniqueAggregation
+from polar.meter.aggregation import (
+    AggregationFunction,
+    PropertyAggregation,
+    UniqueAggregation,
+)
 from polar.models import (
     BillingEntry,
     BillingInterval,
@@ -74,12 +78,16 @@ class Summary:
     sum: Decimal = Decimal(0)
     min: Decimal | None = None
     max: Decimal | None = None
+    hashes: set[UUID] = field(default_factory=set)
 
-    def add(self, value: Decimal) -> None:
+    def add(self, value: Decimal | UUID) -> None:
         self.count += 1
-        self.sum += value
-        self.min = value if self.min is None else min(self.min, value)
-        self.max = value if self.max is None else max(self.max, value)
+        if isinstance(value, UUID):
+            self.hashes.add(value)
+        else:
+            self.sum += value
+            self.min = value if self.min is None else min(self.min, value)
+            self.max = value if self.max is None else max(self.max, value)
 
 
 type Billing = tuple[datetime, UUID]
@@ -90,8 +98,8 @@ type Billing = tuple[datetime, UUID]
 class Usage:
     billings: set[Billing] = field(default_factory=set)
     """The orders that billed some of the bucket's usage."""
-    values: list[tuple[datetime, Decimal]] = field(default_factory=list)
-    """ingested_at and value of each of the bucket's events."""
+    values: list[tuple[datetime, Decimal | UUID]] = field(default_factory=list)
+    """ingested_at and value (or unique hash) of each of the bucket's events."""
 
 
 type Totals = dict[BucketKey, Usage]
@@ -104,10 +112,13 @@ async def backfill_organization(
     end: datetime,
     *,
     page_size: int = PAGE_SIZE,
+    unique_only: bool = False,
 ) -> int:
     """Rebuilds the buckets of all the organization's usage reducers starting in
     [start, end) from one pass over its events, and returns how many were written."""
-    reducers = await _get_reducers(session, organization_id)
+    reducers = await _get_reducers(session, organization_id, unique_only=unique_only)
+    if not reducers:
+        return 0
     boundaries, split_slots = await _get_boundaries(
         session, organization_id, reducers, start, end
     )
@@ -191,14 +202,23 @@ async def _flush(
     those buckets, which it drops from `totals`."""
     _add_empty_intervals(totals, reducers, boundaries, split_slots, start, end)
     completed = _pop_totals_before(totals, end)
-    buckets = _to_buckets(organization_id, completed, synced_at)
+    unique_reducer_ids = {
+        reducer.id
+        for reducer in reducers
+        if isinstance(reducer.aggregation, UniqueAggregation)
+    }
+    buckets = _to_buckets(organization_id, completed, synced_at, unique_reducer_ids)
     await _delete_buckets(session, organization_id, reducers, start, end)
     await _insert_buckets(session, buckets)
     return len(buckets)
 
 
 async def _get_organization_ids(
-    session: AsyncSession, organization_ids: Sequence[UUID] | None, after: UUID | None
+    session: AsyncSession,
+    organization_ids: Sequence[UUID] | None,
+    after: UUID | None,
+    *,
+    unique_only: bool = False,
 ) -> Sequence[UUID]:
     """The organizations still billing with active usage reducers, or the given
     ones. A deleted organization, or one whose subscriptions are cancelled, never
@@ -217,23 +237,32 @@ async def _get_organization_ids(
         .distinct()
         .order_by(Reducer.organization_id)
     )
+    if unique_only:
+        statement = statement.where(
+            Reducer.aggregation["func"].astext == AggregationFunction.unique.value
+        )
     if after is not None:
         statement = statement.where(Reducer.organization_id > after)
     return (await session.scalars(statement)).all()
 
 
 async def _get_reducers(
-    session: AsyncSession, organization_id: UUID
+    session: AsyncSession,
+    organization_id: UUID,
+    *,
+    unique_only: bool = False,
 ) -> Sequence[Reducer]:
-    """The organization's active usage reducers with a mergeable aggregation."""
+    """The organization's active usage reducers."""
     reducers = await ReducerRepository.from_session(
         session
     ).get_all_active_by_organization_and_kinds(organization_id, (ReducerKind.usage,))
-    return [
-        reducer
-        for reducer in reducers
-        if not isinstance(reducer.aggregation, UniqueAggregation)
-    ]
+    if unique_only:
+        return [
+            reducer
+            for reducer in reducers
+            if isinstance(reducer.aggregation, UniqueAggregation)
+        ]
+    return list(reducers)
 
 
 async def _get_boundaries(
@@ -390,6 +419,12 @@ def _value_column(reducer: Reducer) -> ColumnElement[Any]:
     """The event's contribution to the reducer, or NULL if it doesn't match:
     the same SQL the sync path aggregates with."""
     aggregation = reducer.aggregation
+    if isinstance(aggregation, UniqueAggregation):
+        matches = and_(
+            reducer.filter.get_sql_clause(Event),
+            aggregation.get_unique_sql_clause(Event),
+        )
+        return case((matches, aggregation.get_sql_hash(Event)), else_=null())
     value = (
         aggregation.get_sql_value(Event)
         if isinstance(aggregation, PropertyAggregation)
@@ -459,7 +494,9 @@ def _add_to_totals(
             )
             key = (reducer.id, start, end, customer_id, external_customer_id)
             usage = totals.setdefault(key, Usage())
-            usage.values.append((ingested_at, Decimal(str(value))))
+            usage.values.append(
+                (ingested_at, value if isinstance(value, UUID) else Decimal(str(value)))
+            )
             billing = billed_at.get((id, reducer.id))
             if billing is not None:
                 usage.billings.add(billing)
@@ -522,7 +559,10 @@ def _pop_totals_before(totals: Totals, end: datetime) -> Totals:
 
 
 def _to_buckets(
-    organization_id: UUID, totals: Totals, synced_at: datetime
+    organization_id: UUID,
+    totals: Totals,
+    synced_at: datetime,
+    unique_reducer_ids: set[UUID],
 ) -> list[BucketValues]:
     """Bucket rows to insert: each order that billed some of a bucket's usage
     sealed it at the order's created_at, and each seal starts a new generation,
@@ -537,6 +577,7 @@ def _to_buckets(
         customer_id,
         external_customer_id,
     ), usage in totals.items():
+        is_unique = reducer_id in unique_reducer_ids
         for generation, (billing, summary) in enumerate(_get_generations(usage), 1):
             sealed_at, order_id = billing if billing is not None else (None, None)
             buckets.append(
@@ -556,6 +597,7 @@ def _to_buckets(
                     "sum": summary.sum,
                     "min": summary.min,
                     "max": summary.max,
+                    "hashes": sorted(summary.hashes) if is_unique else None,
                 }
             )
     return buckets
@@ -610,6 +652,7 @@ BUCKET_COLUMNS = [
     "sum",
     "min",
     "max",
+    "hashes",
 ]
 
 
@@ -652,6 +695,9 @@ async def backfill(
     ),
     after_organization_id: UUID | None = None,
     page_size: int = typer.Option(PAGE_SIZE, min=1),
+    unique_only: bool = typer.Option(
+        False, help="Backfill only unique aggregation reducers."
+    ),
 ) -> None:
     """Rebuild usage reducer buckets, excluding the latest ten minutes."""
     # Whole buckets only: a window ending inside a bucket would rebuild it from
@@ -668,10 +714,15 @@ async def backfill(
         async with sessionmaker() as session:
             typer.echo(f"Backfilling [{start.isoformat()}, {end.isoformat()})")
             for id in await _get_organization_ids(
-                session, organization_id, after_organization_id
+                session, organization_id, after_organization_id, unique_only=unique_only
             ):
                 written = await backfill_organization(
-                    session, id, start, end, page_size=page_size
+                    session,
+                    id,
+                    start,
+                    end,
+                    page_size=page_size,
+                    unique_only=unique_only,
                 )
                 typer.echo(f"Organization {id}: {written} buckets")
     finally:

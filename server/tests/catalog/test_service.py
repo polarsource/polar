@@ -238,9 +238,11 @@ class TestPublishDraft:
                 session, auth_subject, organization, draft
             )
 
+    @pytest.mark.parametrize("unique_meters", [False, True])
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_unique_aggregation_meter(
         self,
+        unique_meters: bool,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -250,6 +252,11 @@ class TestPublishDraft:
     ) -> None:
         mocker.patch("polar.meter.service.enqueue_job")
         _, _, draft, _ = catalogs
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_unique_meters_enabled": unique_meters,
+        }
+        await save_fixture(organization)
         meter = await create_meter(
             save_fixture,
             organization=organization,
@@ -260,6 +267,13 @@ class TestPublishDraft:
         await save_fixture(
             CatalogMeter(catalog=draft, meter=meter, external_id="seats")
         )
+
+        if unique_meters:
+            await catalog_service.publish_draft(
+                session, auth_subject, organization, draft
+            )
+            assert meter.is_current
+            return
 
         with pytest.raises(CatalogUniqueAggregationUnsupported):
             await catalog_service.publish_draft(

@@ -2,11 +2,13 @@ import uuid
 from collections.abc import Sequence
 
 import typer
-from sqlalchemy import Select, Update, exists, func, literal, select, update
+from sqlalchemy import Select, Update, exists, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 
 from polar.kit.db.postgres import AsyncSession, create_async_sessionmaker
+from polar.meter.aggregation import AggregationFunction
 from polar.models import (
+    Meter,
     Organization,
     ProductPrice,
     Subscription,
@@ -25,6 +27,7 @@ cli = typer.Typer()
 configure_script_logging()
 
 FLAG = "reducer_billing_enabled"
+UNIQUE_METERS_FLAG = "reducer_unique_meters_enabled"
 
 
 def candidates_statement(
@@ -51,7 +54,21 @@ def candidates_statement(
             ProductPrice.is_metered,
         )
     )
-    return select(Organization.id).where(not_enabled, ~has_metered_subscription)
+    has_unique_meter = exists(
+        select(Meter.id).where(
+            Meter.organization_id == Organization.id,
+            ~Meter.is_deleted,
+            Meter.aggregation["func"].astext == AggregationFunction.unique.value,
+        )
+    )
+    unique_meters_enabled = (
+        Organization.feature_settings[UNIQUE_METERS_FLAG].as_boolean().is_(True)
+    )
+    return select(Organization.id).where(
+        not_enabled,
+        ~has_metered_subscription,
+        or_(~has_unique_meter, unique_meters_enabled),
+    )
 
 
 def enable_statement(

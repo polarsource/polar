@@ -3,6 +3,26 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any, cast
 
 import logfire
+from polar_sdk.v2026_04.inputs import (
+    CustomerBenefitGrantSlackSharedChannelPropertiesUpdate,
+    CustomerBenefitGrantSlackSharedChannelUpdate,
+    CustomerBenefitGrantUpdate,
+    CustomerPortalCustomerUpdate,
+)
+from polar_sdk.v2026_04.literals import SubscriptionProrationBehavior
+from polar_sdk.v2026_04.outputs import (
+    CustomerBenefitGrantSlackSharedChannel,
+    ProductPriceFixed,
+)
+from polar_sdk.v2026_04.webhooks import (
+    WebhookBenefitGrantCreatedPayload,
+    WebhookBenefitGrantRevokedPayload,
+    WebhookBenefitGrantUpdatedPayload,
+    WebhookOrderCreatedPayload,
+    WebhookSubscriptionCanceledPayload,
+    WebhookSubscriptionPastDuePayload,
+    WebhookSubscriptionRevokedPayload,
+)
 
 from polar.account.repository import AccountRepository
 from polar.config import settings
@@ -28,26 +48,6 @@ from polar.startup_program.service import (
 from polar.startup_program.service import (
     startup_program as startup_program_service,
 )
-from polar.v2026_04.inputs import (
-    CustomerBenefitGrantSlackSharedChannelPropertiesUpdate,
-    CustomerBenefitGrantSlackSharedChannelUpdate,
-    CustomerBenefitGrantUpdate,
-    CustomerPortalCustomerUpdate,
-)
-from polar.v2026_04.literals import SubscriptionProrationBehavior
-from polar.v2026_04.outputs import (
-    CustomerBenefitGrantSlackSharedChannel,
-    ProductPriceFixed,
-)
-from polar.v2026_04.webhooks import (
-    WebhookBenefitGrantCreatedPayload,
-    WebhookBenefitGrantRevokedPayload,
-    WebhookBenefitGrantUpdatedPayload,
-    WebhookOrderCreatedPayload,
-    WebhookSubscriptionCanceledPayload,
-    WebhookSubscriptionPastDuePayload,
-    WebhookSubscriptionRevokedPayload,
-)
 from polar.worker import enqueue_job
 
 from .client import get_client
@@ -70,7 +70,7 @@ from .schemas import (
 )
 
 if TYPE_CHECKING:
-    from polar.v2026_04.outputs import (
+    from polar_sdk.v2026_04.outputs import (
         BenefitGrant,
         Checkout,
         Customer,

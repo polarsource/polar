@@ -1,12 +1,17 @@
 [project]
-name = "polar-sdk"
+name = "{{ 'polar-internal-sdk' if internal else 'polar-sdk' }}"
 authors = [{ name = "Polar", email = "contact@polar.sh" }]
 license = "MIT"
 license-files = ["LICENSE"]
 description = "Polar SDK — A billing platform for the intelligence era"
+{% if not internal %}
 readme = "README.md"
+{% endif %}
 dynamic = ["version"]
 classifiers = [
+{% if internal %}
+  "Private :: Do Not Upload",
+{% endif %}
   "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3.13",
@@ -36,11 +41,12 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
-path = "polar/__init__.py"
+path = "src/{{ module_name }}/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["polar"]
-artifacts = ["/polar/.agents/**"]
+packages = ["src/{{ module_name }}"]
+{% if not internal %}
+artifacts = ["/src/polar/.agents/**"]
 
 [dependency-groups]
 dev = ["ty", "ruff", "pytest", "httpx>=0.28.1", "pytest-codspeed>=5.0.3", "fakeredis[lua]>=2.36.1", "redis<8.2", "standardwebhooks>=1.0.0,<2.0.0"]
@@ -49,14 +55,18 @@ dev = ["ty", "ruff", "pytest", "httpx>=0.28.1", "pytest-codspeed>=5.0.3", "faker
 markers = ["benchmark: performance benchmark, deselected by default (run with -m benchmark)"]
 addopts = "-m 'not benchmark'"
 
+{% endif %}
+
 [tool.ruff]
 target-version = "py311"
 
 [tool.ruff.lint]
 extend-select = ["I", "UP"]
 ignore = ["B006"]
+{% if not internal %}
 
 [tool.uv]
 default-groups = ["dev"]
 exclude-newer = "1 week"
 exclude-newer-package = { certifi = false }
+{% endif %}

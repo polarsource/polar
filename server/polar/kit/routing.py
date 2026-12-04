@@ -131,94 +131,6 @@ class ToolAPIRoute(APIRoute):
         }
 
 
-class SpeakeasyNameOverrideAPIRoute(APIRoute):
-    """
-    A subclass of `APIRoute` that automatically adds `x-speakeasy-name-override` property
-    following the resolved route name.
-    """
-
-    def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
-        super().__init__(path, endpoint, **kwargs)
-        openapi_extra = self.openapi_extra or {}
-        if "x-speakeasy-name-override" not in openapi_extra:
-            self.openapi_extra = {
-                **openapi_extra,
-                "x-speakeasy-name-override": self.name,
-            }
-
-
-class SpeakeasyIgnoreAPIRoute(APIRoute):
-    """
-    A subclass of `APIRoute` that automatically adds `x-speakeasy-ignore` property
-    to the OpenAPI schema if `APITag.documented` is missing.
-    """
-
-    def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
-        super().__init__(path, endpoint, **kwargs)
-        tags = self.tags
-        if APITag.public not in tags:
-            openapi_extra = self.openapi_extra or {}
-            self.openapi_extra = {**openapi_extra, "x-speakeasy-ignore": True}
-
-
-class SpeakeasyGroupAPIRoute(APIRoute):
-    """
-    A subclass of `APIRoute` that automatically adds `x-speakeasy-group` property
-    to the OpenAPI schema by combining all the non-generic tags.
-    """
-
-    def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
-        super().__init__(path, endpoint, **kwargs)
-        non_generic_tags = [
-            str(tag) for tag in self.tags if not isinstance(tag, APITag)
-        ]
-        if len(non_generic_tags) > 0:
-            openapi_extra = self.openapi_extra or {}
-            self.openapi_extra = {
-                **openapi_extra,
-                "x-speakeasy-group": ".".join(non_generic_tags),
-            }
-
-
-class SpeakeasyPaginationAPIRoute(APIRoute):
-    """
-    A subclass of `APIRoute` that automatically adds `x-speakeasy-pagination` property
-    to the OpenAPI schema if the endpoint response model is a `ListResource`.
-    """
-
-    def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
-        super().__init__(path, endpoint, **kwargs)
-        response_model = self.response_model
-        if (
-            response_model is not None
-            and inspect.isclass(response_model)
-            and ListResource in response_model.mro()
-        ):
-            openapi_extra = self.openapi_extra or {}
-            self.openapi_extra = {
-                **openapi_extra,
-                "x-speakeasy-pagination": {
-                    "type": "offsetLimit",
-                    "inputs": [
-                        {
-                            "name": "page",
-                            "in": "parameters",
-                            "type": "page",
-                        },
-                        {
-                            "name": "limit",
-                            "in": "parameters",
-                            "type": "limit",
-                        },
-                    ],
-                    "outputs": {
-                        "results": "$.items",
-                        "numPages": "$.pagination.max_page",
-                    },
-                },
-            }
-
-
 class PaginationExtension(TypedDict):
     type: Literal["page_limit"]
     item_schema: dict[str, Any]
@@ -283,10 +195,6 @@ def get_api_router_class(route_class: type[APIRoute]) -> type[_APIRouter]:
 __all__ = [
     "IncludedInSchemaAPIRoute",
     "PaginationAPIRoute",
-    "SpeakeasyGroupAPIRoute",
-    "SpeakeasyIgnoreAPIRoute",
-    "SpeakeasyNameOverrideAPIRoute",
-    "SpeakeasyPaginationAPIRoute",
     "ToolAPIRoute",
     "TransactionalAPIRoute",
     "get_api_router_class",

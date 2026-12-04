@@ -401,7 +401,6 @@ def test_versioned_routes() -> None:
         )
         operation = schema["paths"]["/items"]["get"]
         assert operation["operationId"] == "items:get_items"
-        assert operation["x-speakeasy-name-override"] == "get_items"
 
 
 def test_rejects_overlapping_versioned_routes() -> None:

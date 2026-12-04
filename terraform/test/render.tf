@@ -96,7 +96,7 @@ module "test" {
       dramatiq_prom_port = "10000"
     }
     worker-test-event-mover = {
-      start_command      = "uv run python -m polar.event.mover"
+      start_command      = "uv run --package event-mover python -m event_mover"
       dramatiq_prom_port = "10001"
     }
   }

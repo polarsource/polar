@@ -2,6 +2,11 @@
 
 import { DisputeContextView } from '@/components/Disputes/DisputeContextView'
 import {
+  DisputeEvidenceFields,
+  DisputeEvidenceValues,
+  toDisputeEvidenceItems,
+} from '@/components/Disputes/DisputeEvidenceFields'
+import {
   DisputeEvidenceState,
   DisputeEvidenceUpload,
 } from '@/components/Disputes/DisputeEvidenceUpload'
@@ -59,6 +64,9 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
     fileIds: [],
     isUploading: false,
   })
+  const [evidenceValues, setEvidenceValues] = useState<DisputeEvidenceValues>(
+    {},
+  )
   const reply = useReplyToSupportCase()
 
   const hasReason = reason !== ''
@@ -68,10 +76,13 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
   const hasCase = caseId != null
 
   const isValid = hasReason && otherReasonProvided && hasExplanation && hasCase
+  const isUploading =
+    evidence.isUploading ||
+    Object.values(evidenceValues).some((value) => value.isUploading)
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!isValid || evidence.isUploading || caseId == null) {
+    if (!isValid || isUploading || caseId == null) {
       return
     }
     const result = await reply.mutateAsync({
@@ -81,6 +92,7 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
       file_ids: evidence.fileIds,
       win_reason: reason || null,
       win_reason_other: reason === 'other' ? otherReason.trim() : null,
+      evidence: toDisputeEvidenceItems(evidenceValues),
     })
     if (result.error) {
       toast({
@@ -185,6 +197,13 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
               </Box>
             </Box>
 
+            <DisputeEvidenceFields
+              organization={organization}
+              requirements={dispute.evidence_requirements}
+              values={evidenceValues}
+              onChange={setEvidenceValues}
+            />
+
             <Box flexDirection="column" rowGap="xs">
               <Box flexDirection="column" rowGap="xs" marginBottom="s">
                 <Text variant="heading-xxs" as="h3">
@@ -210,7 +229,7 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
               <Button
                 type="submit"
                 loading={reply.isPending}
-                disabled={!isValid || evidence.isUploading}
+                disabled={!isValid || isUploading}
               >
                 Counter dispute
               </Button>

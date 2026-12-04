@@ -98,6 +98,7 @@ class LemonSqueezyExtractionPhase(StrEnum):
     discounts = "discounts"
     customers = "customers"
     subscriptions = "subscriptions"
+    benefits = "benefits"
 
 
 _PHASES = list(LemonSqueezyExtractionPhase)
@@ -263,6 +264,8 @@ class LemonSqueezyAdapter:
                 records, has_more = await self._extract_customers(extraction_cursor)
             case LemonSqueezyExtractionPhase.subscriptions:
                 records, has_more = await self._extract_subscriptions(extraction_cursor)
+            case LemonSqueezyExtractionPhase.benefits:
+                records, has_more = [*await self.list_benefits()], False
         return ExtractionPage(
             records=records, next_cursor=self._next_cursor(extraction_cursor, has_more)
         )

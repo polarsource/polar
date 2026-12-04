@@ -1,8 +1,15 @@
 from collections.abc import Sequence
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
-from polar.exceptions import PolarError
+from polar.dispute.evidence import (
+    DisputeEvidenceField,
+    DisputeEvidenceKind,
+    DisputeEvidenceSource,
+)
+from polar.dispute.repository import DisputeRepository
+from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
 from polar.models import Dispute, File, Organization, User
 from polar.models.support_case import (
     DisputeSupportCase,
@@ -17,7 +24,10 @@ from polar.support_case.repository import (
     DisputeSupportCaseRepository,
     SupportCaseMessageRepository,
 )
-from polar.support_case.schemas import DisputeSupportCaseMessageCreate
+from polar.support_case.schemas import (
+    DisputeEvidenceItem,
+    DisputeSupportCaseMessageCreate,
+)
 from polar.support_case.service import support_case as support_case_service
 from polar.worker import enqueue_job
 
@@ -29,6 +39,9 @@ DISPUTE_GREETING = (
 # A small delay so the automated greeting doesn't land instantly after the
 # merchant's reply (which looks a bit wonky)
 DISPUTE_GREETING_DELAY_MS = 2000
+
+EVIDENCE_FILE_MIME_TYPES = frozenset({"application/pdf", "image/jpeg", "image/png"})
+EVIDENCE_FILES_MAX_SIZE = 4_500_000
 
 
 class DisputeCaseError(PolarError): ...
@@ -214,6 +227,11 @@ class DisputeCaseService:
             case.win_reason = reply.win_reason
             case.win_reason_other = reply.win_reason_other
 
+        if reply.evidence:
+            case.evidence = await self._merge_evidence(
+                session, case, reply.evidence, files
+            )
+
         message_repository = SupportCaseMessageRepository.from_session(session)
         is_first_merchant_reply = (
             author_kind == SupportCaseMessageAuthorKind.merchant
@@ -250,6 +268,86 @@ class DisputeCaseService:
             )
 
         return message
+
+    async def _merge_evidence(
+        self,
+        session: AsyncSession,
+        case: DisputeSupportCase,
+        items: Sequence[DisputeEvidenceItem],
+        files: Sequence[File],
+    ) -> dict[str, Any]:
+        dispute = await DisputeRepository.from_session(session).get_by_id(
+            case.dispute_id
+        )
+        assert dispute is not None
+        merchant_kinds: dict[DisputeEvidenceField, DisputeEvidenceKind] = {
+            requirement.field: requirement.kind
+            for requirement in dispute.evidence_requirements
+            if requirement.source == DisputeEvidenceSource.merchant
+            and requirement.field != DisputeEvidenceField.uncategorized_text
+        }
+        files_by_id = {file.id: file for file in files}
+        evidence = dict(case.evidence or {})
+        errors: list[ValidationError] = []
+
+        for index, item in enumerate(items):
+            kind = merchant_kinds.get(item.field)
+            file = files_by_id.get(item.file_id) if item.file_id else None
+            if kind is None:
+                errors.append(
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "evidence", index, "field"),
+                        "msg": "This evidence is not requested for the dispute.",
+                        "input": item.field,
+                    }
+                )
+            elif kind == DisputeEvidenceKind.text and item.text is not None:
+                evidence[item.field] = {"text": item.text}
+            elif kind == DisputeEvidenceKind.text:
+                errors.append(
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "evidence", index, "text"),
+                        "msg": "This evidence must be text.",
+                        "input": item.text,
+                    }
+                )
+            elif file is None:
+                errors.append(
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "evidence", index, "file_id"),
+                        "msg": "This evidence must be a file.",
+                        "input": item.file_id,
+                    }
+                )
+            elif file.mime_type not in EVIDENCE_FILE_MIME_TYPES:
+                errors.append(
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "evidence", index, "file_id"),
+                        "msg": "Evidence files must be PDF, JPEG or PNG.",
+                        "input": item.file_id,
+                    }
+                )
+            else:
+                evidence[item.field] = {"file_id": str(file.id), "size": file.size}
+
+        files_size = sum(entry.get("size", 0) for entry in evidence.values())
+        if files_size > EVIDENCE_FILES_MAX_SIZE:
+            errors.append(
+                {
+                    "type": "value_error",
+                    "loc": ("body", "evidence"),
+                    "msg": "Evidence files can't be larger than 4.5 MB combined.",
+                    "input": files_size,
+                }
+            )
+
+        if errors:
+            raise PolarRequestValidationError(errors)
+        return evidence
 
     async def resolve(
         self, session: AsyncSession, case: DisputeSupportCase, *, won: bool

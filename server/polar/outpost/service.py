@@ -14,14 +14,15 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
 from opentelemetry.proto.common.v1.common_pb2 import AnyValue, KeyValue
 from opentelemetry.proto.resource.v1.resource_pb2 import Resource
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import BadRequest, NotPermitted, ResourceNotFound
 from polar.kit.db.postgres import AsyncReadSession
 from polar.meter.aggregation import UniqueAggregation
-from polar.models import Customer, Organization, Reducer
+from polar.meter.repository import MeterRepository
+from polar.models import Customer, MeterReducer, Organization, Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
 from polar.reducer.bucket_repository import get_customer_identities
@@ -183,7 +184,9 @@ class OutpostService:
         reducers = await reducer_repository.get_all_active_by_organization_and_kinds(
             organization.id,
             tuple(ReducerKind),
-            options=(selectinload(Reducer.meter_reducers),),
+            options=(
+                selectinload(Reducer.meter_reducers).joinedload(MeterReducer.meter),
+            ),
         )
         return Configuration.model_validate(
             {
@@ -267,7 +270,13 @@ class OutpostService:
                 )
             reducer = await ReducerRepository.from_session(
                 session
-            ).get_active_by_id_and_kinds(payload.reducer_id, (ReducerKind.usage,))
+            ).get_active_by_id_and_kinds(
+                payload.reducer_id,
+                (ReducerKind.usage,),
+                options=(
+                    joinedload(Reducer.meter_reducers).joinedload(MeterReducer.meter),
+                ),
+            )
             if reducer is None or reducer.organization_id != organization.id:
                 raise ResourceNotFound()
             identity = _get_identity(payload)
@@ -304,7 +313,11 @@ class OutpostService:
             for reducer in await ReducerRepository.from_session(
                 session
             ).get_all_active_by_organization_and_kinds(
-                organization.id, tuple(ReducerKind)
+                organization.id,
+                tuple(ReducerKind),
+                options=(
+                    joinedload(Reducer.meter_reducers).joinedload(MeterReducer.meter),
+                ),
             )
         }
 
@@ -420,6 +433,24 @@ class OutpostService:
                 if customer is not None
             },
         )
+        # Only the meters whose versions share an external ID can differ in billing.
+        billed_versions = await MeterRepository.from_session(
+            session
+        ).get_billed_versions(
+            organization_id,
+            {
+                customer.id
+                for customers in requested.values()
+                for customer in customers.values()
+                if customer is not None
+            },
+            {
+                meter.external_id
+                for reducer in requested
+                for meter in reducer.meters
+                if meter.external_id is not None
+            },
+        )
         payloads = []
         for reducer, customers in requested.items():
             for identity, customer in customers.items():
@@ -441,6 +472,11 @@ class OutpostService:
                         customer_id=customer_id,
                         external_customer_id=external_customer_id,
                         customer_exists=customer is not None,
+                        is_billed=customer is not None
+                        and any(
+                            meter.id in billed_versions.get(customer.id, ())
+                            for meter in reducer.meters
+                        ),
                         version=version,
                         cold_until=cold_until,
                         count=count,

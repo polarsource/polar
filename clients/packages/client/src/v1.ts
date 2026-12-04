@@ -19363,6 +19363,18 @@ export interface components {
       /** Reducers */
       reducers: components['schemas']['ConfigurationReducer'][]
     }
+    /** ConfigurationMeter */
+    ConfigurationMeter: {
+      /**
+       * Id
+       * Format: uuid4
+       */
+      id: string
+      /** External Id */
+      external_id: string | null
+      /** Is Current */
+      is_current: boolean
+    }
     /** ConfigurationReducer */
     ConfigurationReducer: {
       /**
@@ -19378,8 +19390,8 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
-      /** Meter Ids */
-      meter_ids: string[]
+      /** Meters */
+      meters: components['schemas']['ConfigurationMeter'][]
     }
     /** Confirmation */
     Confirmation: {
@@ -39843,6 +39855,8 @@ export interface components {
       external_customer_id: string | null
       /** Customer Exists */
       customer_exists: boolean
+      /** Is Billed */
+      is_billed: boolean
       version: components['schemas']['EpochMicroseconds-Output']
       cold_until: components['schemas']['EpochMicroseconds-Output']
       /** Count */

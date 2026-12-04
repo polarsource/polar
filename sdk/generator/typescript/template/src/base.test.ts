@@ -468,6 +468,22 @@ test("propagates meter API errors without opening the delivery queue", async () 
   }
 });
 
+test.each([
+  {},
+  { customer_id: "customer", external_customer_id: "alice" },
+])("rejects a meter read without exactly one customer: %j", async (customer) => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  const polar = createPolar({ accessToken: "token" });
+  try {
+    await expect(
+      polar.meter({ meter_id: "meter", ...customer } as unknown as Parameters<typeof polar.meter>[0]),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    await polar.close();
+  }
+});
+
 test("closing an unused helper does not start resources", async () => {
   const strategy = { start: vi.fn(), enqueue: vi.fn(), close: vi.fn() };
   const polar = createPolar({ accessToken: "token", eventQueue: { ...strategy, flush: vi.fn() } });

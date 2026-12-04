@@ -195,3 +195,56 @@ class TestGetBilledByExternalId:
 
         assert meter is not None
         assert meter.id == current.id
+
+
+@pytest.mark.anyio
+class TestGetBilledVersions:
+    async def test_returns_the_versions_each_customer_is_billed_on(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        customer_second: Customer,
+        customer_external_id: Customer,
+        meter_versions: tuple[Meter, Meter, Meter],
+    ) -> None:
+        previous, current, _ = meter_versions
+        unversioned = await create_meter(
+            save_fixture, organization=organization, id=uuid.uuid4()
+        )
+        products = [
+            await create_product(
+                save_fixture,
+                organization=organization,
+                recurring_interval=SubscriptionRecurringInterval.month,
+                prices=[(meter, Decimal(100), None, "usd")],
+            )
+            for meter in (previous, current, unversioned)
+        ]
+        await create_active_subscription(
+            save_fixture, product=products[0], customer=customer
+        )
+        subscription = await create_active_subscription(
+            save_fixture, product=products[0], customer=customer_external_id
+        )
+        await create_customer_seat(
+            save_fixture,
+            subscription=subscription,
+            status=SeatStatus.claimed,
+            customer=customer_second,
+            claimed_at=utc_now(),
+        )
+        for product in products[1:]:
+            await create_active_subscription(
+                save_fixture, product=product, customer=customer_second
+            )
+
+        versions = await MeterRepository.from_session(session).get_billed_versions(
+            organization.id, [customer.id, customer_second.id], ["tool-calls"]
+        )
+
+        assert versions == {
+            customer.id: {previous.id},
+            customer_second.id: {current.id},
+        }

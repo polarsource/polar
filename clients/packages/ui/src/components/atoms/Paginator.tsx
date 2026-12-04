@@ -151,7 +151,7 @@ const range = (start: number, end: number) => {
 
 const DOTS = Symbol('DOTS')
 
-export const usePagination = ({
+const usePagination = ({
   totalCount,
   pageSize,
   siblingCount = 1,

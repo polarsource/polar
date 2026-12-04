@@ -28,6 +28,8 @@ class ReducerState:
     pending: dict[int, BucketStatistics]
     # The pull's reset count when Polar last answered for it.
     confirmed_after_resets: int | None = None
+    # The customer is billed on this reducer's meter version.
+    is_billed: bool = False
 
 
 def decode_state(values: collections.abc.Sequence[str | bytes]) -> ReducerState:
@@ -36,6 +38,7 @@ def decode_state(values: collections.abc.Sequence[str | bytes]) -> ReducerState:
     buckets: dict[int, BucketStatistics] = {}
     pending: dict[int, BucketStatistics] = {}
     confirmed_after_resets: int | None = None
+    billed = False
     # The statistics each `<group>:<statistic>` field writes to, by group: `cold` and every
     # `bucket:<start>` or `pending:<start>` seen so far.
     groups: dict[str, BucketStatistics] = {"cold": cold}
@@ -54,6 +57,8 @@ def decode_state(values: collections.abc.Sequence[str | bytes]) -> ReducerState:
                     cold_until = int(value)
                 elif field == "reset":
                     confirmed_after_resets = int(value)
+                elif field == "is_billed":
+                    billed = value == "1"
                 continue
             kind, _, timestamp = group.partition(":")
             if kind == "invalid":
@@ -73,6 +78,7 @@ def decode_state(values: collections.abc.Sequence[str | bytes]) -> ReducerState:
         buckets=buckets,
         pending=pending,
         confirmed_after_resets=confirmed_after_resets,
+        is_billed=billed,
     )
 
 

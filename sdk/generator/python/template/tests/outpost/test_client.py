@@ -63,20 +63,28 @@ from tests.redis import _cost, _fake_redis_pool
 _ids = itertools.count(1)
 TIMESTAMP = "2026-10-12T12:00:00Z"
 BUCKET = get_bucket_start(datetime.datetime.fromisoformat(TIMESTAMP))
+
+
+def _meter(
+    id: str, external_id: str | None = None, is_current: bool = True
+) -> dict[str, typing.Any]:
+    return {"id": id, "external_id": external_id, "is_current": is_current}
+
+
 CONFIGURATION: dict[str, typing.Any] = {
     "organization_id": "org-1",
     "reducers": [
         {
             "id": "tokens",
             "kind": "usage",
-            "meter_ids": ["meter"],
+            "meters": [_meter("meter")],
             "filter": {"conjunction": "and", "clauses": []},
             "aggregation": {"func": "sum", "property": "tokens"},
         },
         {
             "id": "credits",
             "kind": "credit",
-            "meter_ids": ["meter"],
+            "meters": [_meter("meter")],
             "filter": {
                 "conjunction": "and",
                 "clauses": [
@@ -534,10 +542,10 @@ async def test_ingest_pipelines_buckets(
     url, redis = redis_connection
     reducer, credit = configuration["reducers"]
     configuration["reducers"] = [
-        {**reducer, "id": f"tokens-{i}", "meter_ids": [f"meter-{i}"]}
+        {**reducer, "id": f"tokens-{i}", "meters": [_meter(f"meter-{i}")]}
         for i in range(bucket_count)
     ] + [
-        {**credit, "id": f"credits-{i}", "meter_ids": [f"meter-{i}"]}
+        {**credit, "id": f"credits-{i}", "meters": [_meter(f"meter-{i}")]}
         for i in range(bucket_count)
     ]
     for i in range(bucket_count):
@@ -854,7 +862,7 @@ async def test_reduces_no_meter_polar_aggregates_by_unique_values(
         {
             **configuration["reducers"][0],
             "id": "visitors",
-            "meter_ids": ["visitors"],
+            "meters": [_meter("visitors")],
             "aggregation": {"func": "unique", "property": "visitor"},
         }
     )
@@ -1298,7 +1306,7 @@ async def test_fetches_the_configuration_again_when_polar_changed_it(
             {
                 **configuration["reducers"][0],
                 "id": "requests",
-                "meter_ids": ["requests"],
+                "meters": [_meter("requests")],
             }
         )
         changes["configuration_changed"] = True
@@ -1341,7 +1349,7 @@ async def test_reloads_the_configuration_another_instance_pulled(
             {
                 **configuration["reducers"][0],
                 "id": "requests",
-                "meter_ids": ["requests"],
+                "meters": [_meter("requests")],
             }
         )
         changes["configuration_changed"] = True
@@ -1378,7 +1386,7 @@ async def test_reloads_a_configuration_another_instance_pulled_while_this_one_st
             {
                 **configuration["reducers"][0],
                 "id": "requests",
-                "meter_ids": ["requests"],
+                "meters": [_meter("requests")],
             }
         )
         [stored] = await redis.keys("outpost:v1:configuration:*")
@@ -1460,7 +1468,7 @@ async def test_keeps_the_organizations_configuration_a_pull_wrote_while_another_
                 {
                     **configuration["reducers"][0],
                     "id": "requests",
-                    "meter_ids": ["requests"],
+                    "meters": [_meter("requests")],
                 }
             )
             changes["configuration_changed"] = True
@@ -1496,7 +1504,7 @@ async def test_reloads_a_configuration_another_token_of_the_organization_pulled(
             {
                 **configuration["reducers"][0],
                 "id": "requests",
-                "meter_ids": ["requests"],
+                "meters": [_meter("requests")],
             }
         )
         changes["configuration_changed"] = True
@@ -1940,19 +1948,19 @@ async def test_independent_reducers_concurrent_statistics_and_meter_credits(
     configuration: dict[str, typing.Any],
 ) -> None:
     url, redis = redis_connection
-    configuration["reducers"][0]["meter_ids"].append("shared")
+    configuration["reducers"][0]["meters"].append(_meter("shared"))
     configuration["reducers"] += [
         {
             "id": "average",
             "kind": "usage",
-            "meter_ids": ["average-meter"],
+            "meters": [_meter("average-meter")],
             "filter": {"conjunction": "and", "clauses": []},
             "aggregation": {"func": "avg", "property": "tokens"},
         },
         {
             **configuration["reducers"][1],
             "id": "shared-credits",
-            "meter_ids": ["shared"],
+            "meters": [_meter("shared")],
         },
     ]
     apply_snapshot = redis.register_script(APPLY_SNAPSHOT_SCRIPT)
@@ -2638,7 +2646,7 @@ async def test_confirms_once_per_reducer_whatever_its_meters(
 ) -> None:
     url, redis = redis_connection
     key = "outpost:v1:org-1:state:external:alice:tokens"
-    configuration["reducers"][0]["meter_ids"] = ["meter", "other"]
+    configuration["reducers"][0]["meters"] = [_meter("meter"), _meter("other")]
     await _seal(redis, BUCKET)
     async with Outpost(url, client=polar_client) as outpost:
         await outpost.actor(external_customer_id="alice")
@@ -3421,6 +3429,124 @@ async def test_meter_without_a_credit_reducer_reads_no_credits(
     assert read_outcomes(exported_metrics) == [("meter", "ready")]
 
 
+@pytest.fixture
+def meter_versions(configuration: dict[str, typing.Any]) -> None:
+    """Two versions of the `tokens` meter: `meter` before `meter-2`, the current one."""
+    usage, credit = configuration["reducers"]
+    usage["meters"] = [_meter("meter", "tokens", is_current=False)]
+    configuration["reducers"] += [
+        {**usage, "id": "tokens-2", "meters": [_meter("meter-2", "tokens")]},
+        {
+            **credit,
+            "id": "credits-2",
+            "meters": [_meter("meter-2")],
+            "filter": {
+                "conjunction": "and",
+                "clauses": [
+                    *credit["filter"]["clauses"][:2],
+                    {"property": "meter_id", "operator": "eq", "value": "meter-2"},
+                ],
+            },
+        },
+    ]
+
+
+SECOND_VERSION = {**ALICE_SNAPSHOT, "sum": 7, "min": 7, "max": 7}
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("meter_versions")
+@pytest.mark.parametrize(
+    ("billed", "meter_id", "consumed"),
+    [("tokens", "meter", 3), ("tokens-2", "meter-2", 7), (None, "meter-2", 7)],
+)
+async def test_meter_by_external_id_reads_the_billed_version(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    billed: str | None,
+    meter_id: str,
+    consumed: int,
+) -> None:
+    url, _ = redis_connection
+    for reducer, snapshot in (
+        ("tokens", ALICE_SNAPSHOT),
+        ("credits", ALICE_CREDITS),
+        ("tokens-2", SECOND_VERSION),
+        ("credits-2", ALICE_CREDITS),
+    ):
+        snapshots[f"external:alice:{reducer}"] = {
+            **snapshot,
+            "is_billed": reducer == billed,
+        }
+    async with Outpost(url, client=polar_client) as outpost:
+        meter = await outpost.meter(
+            external_meter_id="tokens", external_customer_id="alice"
+        )
+    assert meter is not None
+    assert (meter.meter_id, meter.consumed_units, meter.credited_units) == (
+        meter_id,
+        consumed,
+        10,
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("meter_versions")
+async def test_meter_by_external_id_follows_a_move_that_leaves_usage_unchanged(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    changes: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    snapshots["external:alice:tokens"] = {**ALICE_SNAPSHOT, "is_billed": True}
+    snapshots["external:alice:credits"] = ALICE_CREDITS
+    snapshots["external:alice:tokens-2"] = SECOND_VERSION
+    snapshots["external:alice:credits-2"] = ALICE_CREDITS
+    version = ALICE_SNAPSHOT["version"] + 1
+    async with Outpost(url, client=polar_client) as outpost:
+        meter = await outpost.meter(
+            external_meter_id="tokens", external_customer_id="alice"
+        )
+        assert meter is not None
+        assert meter.meter_id == "meter"
+        await _deliver(
+            outpost,
+            changes,
+            {
+                **ALICE_SNAPSHOT,
+                "customer_exists": True,
+                "reducer_id": "tokens",
+                "version": version,
+                "is_billed": False,
+            },
+            {
+                **SECOND_VERSION,
+                "customer_exists": True,
+                "reducer_id": "tokens-2",
+                "version": version,
+                "is_billed": True,
+            },
+        )
+        meter = await outpost.meter(
+            external_meter_id="tokens", external_customer_id="alice"
+        )
+    assert meter is not None
+    assert meter.meter_id == "meter-2"
+
+
+@pytest.mark.anyio
+async def test_meter_by_unknown_external_id_raises(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+) -> None:
+    url, _ = redis_connection
+    async with Outpost(url, client=polar_client) as outpost:
+        with pytest.raises(UnknownMeterError):
+            await outpost.meter(external_meter_id="other", external_customer_id="alice")
+
+
 @pytest.mark.anyio
 async def test_local_events_never_land_in_a_credit_reducer(
     redis_connection: tuple[str, Redis],
@@ -3540,12 +3666,12 @@ async def test_cold_read_waits_for_its_own_meter(
         "outpost:v1:org-1:state:external:alice:tokens",
         mapping={"cold_until": BUCKET, "cold:sum": 3},
     )
-    configuration["reducers"][0]["meter_ids"].append("shared")
+    configuration["reducers"][0]["meters"].append(_meter("shared"))
     configuration["reducers"].append(
         {
             **configuration["reducers"][1],
             "id": "shared-credits",
-            "meter_ids": ["shared"],
+            "meters": [_meter("shared")],
         }
     )
     snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
@@ -4022,7 +4148,7 @@ async def test_warms_a_known_customer_over_eleven_reducers_in_one_command(
     url, _ = redis_connection
     usage, credit = configuration["reducers"]
     configuration["reducers"] = [
-        {**usage, "id": f"tokens-{index}", "meter_ids": [f"meter-{index}"]}
+        {**usage, "id": f"tokens-{index}", "meters": [_meter(f"meter-{index}")]}
         for index in range(10)
     ] + [credit]
     for reducer in configuration["reducers"]:

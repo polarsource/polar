@@ -669,6 +669,21 @@ async def test_meter_api_error_propagates(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    "customer", [{}, {"customer_id": "customer", "external_customer_id": "alice"}]
+)
+async def test_meter_without_exactly_one_customer(
+    monkeypatch: pytest.MonkeyPatch, customer: dict[str, typing.Any]
+) -> None:
+    send = AsyncMock()
+    async with PolarAsync("token") as polar:
+        monkeypatch.setattr(polar._client, "send_request", send)
+        with pytest.raises(ValueError):
+            await polar.meter(meter_id="meter", **customer)
+    send.assert_not_awaited()
+
+
+@pytest.mark.anyio
 async def test_uses_active_queue_returned_by_open() -> None:
     queue = MagicMock(spec=EventQueue)
     active = AsyncMock(spec=EventQueue)

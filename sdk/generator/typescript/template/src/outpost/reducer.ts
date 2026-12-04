@@ -12,12 +12,18 @@ export interface Filter {
 export type Aggregation =
   | { func: "count" }
   | { func: "sum" | "min" | "max" | "avg"; property: string };
+// The meter versions sharing an external ID each have their own reducers: one only is current.
+export interface ReducerMeter {
+  id: string;
+  external_id: string | null;
+  is_current: boolean;
+}
 export interface Reducer {
   id: string;
   kind: "usage" | "credit";
   filter: Filter;
   aggregation: Aggregation;
-  meter_ids?: string[];
+  meters?: ReducerMeter[];
 }
 const REDUCIBLE: ReadonlySet<string> = new Set(["count", "sum", "min", "max", "avg"]);
 // Polar aggregates in ways Outpost does not reduce: those meters are unknown to it.

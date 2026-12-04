@@ -9,9 +9,9 @@ import {
 } from '@/hooks/queries/catalogs'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
-import { Alert, Button, Text } from '@polar-sh/orbit'
+import { Alert, Button, Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import {
   type CatalogMigrationView,
   catalogMigrationView,
@@ -29,7 +29,7 @@ const IdleBanner = ({
   onMigrate,
 }: {
   title: string
-  description: string
+  description?: string
   onMigrate: () => void
 }) => (
   <Box
@@ -47,10 +47,10 @@ const IdleBanner = ({
   >
     <Box flexDirection="column" rowGap="xs" minWidth={0}>
       <Text variant="title">{title}</Text>
-      <Text color="muted">{description}</Text>
+      {description ? <Text color="muted">{description}</Text> : null}
     </Box>
     <Box flexShrink={0}>
-      <Button onClick={onMigrate}>Move to current version</Button>
+      <Button onClick={onMigrate}>Migrate</Button>
     </Box>
   </Box>
 )
@@ -75,15 +75,14 @@ export const CatalogMigrationStatus = ({
           title={`${subscriptions(subscriptions_count)} ${subscriptions_count === 1 ? 'is on an older version' : 'are on older versions'}`}
           description={
             customers_count > 0
-              ? 'Each one switches at its next renewal. Credits on older meters move too.'
-              : 'Each one switches at its next renewal.'
+              ? 'Migrating switches each one at its next renewal. Credits on older meters move too.'
+              : 'Migrating switches each one at its next renewal.'
           }
           onMigrate={onMigrate}
         />
       ) : (
         <IdleBanner
-          title="Some customers have credits on older meters"
-          description="Move their unused credits to the current version's meters."
+          title={`${customers(customers_count)} ${customers_count === 1 ? 'has' : 'have'} credits on older meters`}
           onMigrate={onMigrate}
         />
       )
@@ -98,12 +97,12 @@ export const CatalogMigrationStatus = ({
           title="Moving to the current version"
           description={`${
             scheduled > 0 && moved > 0
-              ? `${subscriptions(scheduled)} scheduled and credits moved for ${customers(moved)} so far.`
+              ? `So far ${subscriptions(scheduled)} scheduled and credits moved for ${customers(moved)}.`
               : scheduled > 0
-                ? `${subscriptions(scheduled)} scheduled so far.`
+                ? `So far ${subscriptions(scheduled)} scheduled.`
                 : moved > 0
-                  ? `Credits moved for ${customers(moved)} so far.`
-                  : 'Getting started.'
+                  ? `So far credits moved for ${customers(moved)}.`
+                  : 'Starting…'
           } You can leave this page.`}
         />
       )
@@ -116,8 +115,10 @@ export const CatalogMigrationStatus = ({
           title="Moving to the current version has stalled"
           description={
             view.migration.subscriptions_count > 0
-              ? `${subscriptions(view.migration.subscriptions_count)} already scheduled will still switch. Contact support and we'll move the rest.`
-              : "Contact support and we'll move the rest."
+              ? `The ${count(view.migration.subscriptions_count)} already scheduled will still switch. Contact support to move the rest.`
+              : view.migration.customers_count > 0
+                ? 'Contact support to finish it.'
+                : 'Nothing has moved yet. Contact support to finish it.'
           }
           actions={[
             {
@@ -137,9 +138,9 @@ export const CatalogMigrationStatus = ({
             variant="warning"
             surface="primary"
             title={`${count(scheduled)} of ${subscriptions(scheduled + view.leftover)} will switch to the current version`}
-            description={`${count(view.leftover)} changed while we were moving them, so they're still on an older version.${credits}`}
+            description={`${count(view.leftover)} changed during the move and ${view.leftover === 1 ? 'stays' : 'stay'} on an older version.${credits}`}
             onDismiss={onDismiss}
-            actions={[{ text: 'Move the rest', onClick: onMigrate }]}
+            actions={[{ text: 'Migrate the rest', onClick: onMigrate }]}
           />
         )
       }
@@ -152,20 +153,74 @@ export const CatalogMigrationStatus = ({
               ? `${subscriptions(scheduled)} will switch to the current version`
               : moved > 0
                 ? `Credits moved for ${customers(moved)}`
-                : 'Nothing needed moving'
+                : 'Nothing to move'
           }
           description={
             scheduled > 0
-              ? `Each one switches at its next renewal, listed as a scheduled update.${credits}`
+              ? `Each one switches at its next renewal.${credits}`
               : moved > 0
-                ? "Their unused credits are now on the current version's meters."
-                : 'No customer had unused credits left on older meters.'
+                ? undefined
+                : 'Everyone is already on the current version.'
           }
           onDismiss={onDismiss}
         />
       )
     }
   }
+}
+
+// What a migration started now would do, in the rows `polar config migrate` shows.
+const CatalogMigrationPreview = ({
+  preview,
+}: {
+  preview: schemas['CatalogOutdatedSummary']
+}) => {
+  const canceling = preview.canceling_subscriptions_count
+  const changing = preview.changing_subscriptions_count
+  const notMoving = [
+    canceling > 0 && `${count(canceling)} canceling`,
+    changing > 0 && `${count(changing)} with another change scheduled`,
+  ]
+    .filter(Boolean)
+    .join(' and ')
+  const rows = [
+    preview.subscriptions_count > 0 && {
+      label: 'At next renewal',
+      value: subscriptions(preview.subscriptions_count),
+    },
+    preview.customers_count > 0 && {
+      label: 'Right away',
+      value:
+        preview.customers_count === 1
+          ? "1 customer's credits"
+          : `${count(preview.customers_count)} customers' credits`,
+    },
+    canceling + changing > 0 && {
+      label: 'Not moving',
+      value: notMoving,
+      muted: true,
+    },
+  ].filter((row) => row !== false)
+  return (
+    <Box flexDirection="column" rowGap="xl">
+      <Grid templateColumns="max-content 1fr" columnGap="2xl" rowGap="s">
+        {rows.map((row) => (
+          <Fragment key={row.label}>
+            <Text color="muted">{row.label}</Text>
+            <Text color={'muted' in row ? 'muted' : 'default'}>
+              {row.value}
+            </Text>
+          </Fragment>
+        ))}
+      </Grid>
+      {preview.subscriptions_count > 0 ? (
+        <Text color="muted">
+          Customers aren&apos;t emailed, so let them know first if their price
+          changes.
+        </Text>
+      ) : null}
+    </Box>
+  )
 }
 
 const useNow = (enabled: boolean) => {
@@ -205,11 +260,6 @@ export const CatalogMigrationBanner = ({
     watched: latest && latest.id === watchedId ? latest : null,
     now,
   })
-  const staying = preview
-    ? preview.canceling_subscriptions_count +
-      preview.changing_subscriptions_count
-    : 0
-
   const onConfirm = async () => {
     const { error } = await start.mutateAsync()
     if (error) {
@@ -232,30 +282,9 @@ export const CatalogMigrationBanner = ({
           isShown={isShown}
           hide={hide}
           onConfirm={onConfirm}
-          title={
-            preview.subscriptions_count > 0
-              ? `Move ${subscriptions(preview.subscriptions_count)} to the current version?`
-              : 'Move credits to the current version?'
-          }
-          description={[
-            preview.subscriptions_count > 0 &&
-              'Each subscription switches at its next renewal and is billed its current price from then on. Its unused credits carry over then.',
-            preview.customers_count > 0 &&
-              'Credits customers have on older meters without a subscription, such as one-time packs, move right away.',
-            preview.subscriptions_count > 0 &&
-              "We don't email your customers, so let them know first if their price changes.",
-          ]
-            .filter(Boolean)
-            .join(' ')}
-          body={
-            staying > 0 ? (
-              <Text color="muted">
-                {staying === 1
-                  ? '1 subscription is canceling or has another change scheduled, so it stays as it is.'
-                  : `${count(staying)} subscriptions are canceling or have another change scheduled, so they stay as they are.`}
-              </Text>
-            ) : undefined
-          }
+          headerTitle="Migrate"
+          title="Migrate customers to the current version?"
+          body={<CatalogMigrationPreview preview={preview} />}
         />
       ) : null}
     </>

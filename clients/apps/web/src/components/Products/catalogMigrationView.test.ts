@@ -26,6 +26,7 @@ const preview = (subscriptions_count: number, customers_count = 0) => ({
   canceling_subscriptions_count: 0,
   changing_subscriptions_count: 0,
   customers_count,
+  items: [],
 })
 
 describe('catalogMigrationView', () => {

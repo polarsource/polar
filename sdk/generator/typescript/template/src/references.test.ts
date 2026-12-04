@@ -1,6 +1,11 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { createPolar, type ExternalId } from "./{{ ir.versions[-1].version }}";
-import { InvalidEventMetadataError, type EventInput, type EventQueue, type EventSchema } from "./metering";
+import {
+  InvalidEventMetadataError,
+  type EventInput,
+  type EventQueue,
+  type EventSchema,
+} from "./metering";
 
 // The shape `defineConfig` from `@polar-sh/config` carries under `~catalogReferences`.
 const config = {} as {
@@ -189,9 +194,15 @@ describe("a client whose config declares event schemas", () => {
 
   it("rejects metadata the schema refuses, without sending it", async () => {
     enqueued.length = 0;
-    const tracking = polar.track({ name: "request", metadata: { duration: 420 }, customer_id: "c1" });
+    const tracking = polar.track({
+      name: "request",
+      metadata: { duration: 420 },
+      customer_id: "c1",
+    });
     await expect(tracking).rejects.toBeInstanceOf(InvalidEventMetadataError);
-    await expect(tracking).rejects.toThrow('Invalid metadata for event "request": duration: Expected a string');
+    await expect(tracking).rejects.toThrow(
+      'Invalid metadata for event "request": duration: Expected a string',
+    );
     expect(enqueued).toEqual([]);
   });
 

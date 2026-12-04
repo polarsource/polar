@@ -107,11 +107,12 @@ def benefit_external_id(benefit: CanonicalBenefit) -> str:
 
 
 def _sources_key(migration_id: UUID) -> str:
-    return f"merchant_migration:{migration_id}:benefit_sources"
+    # v2: CanonicalBenefit.type became kind, so older entries don't parse.
+    return f"merchant_migration:{migration_id}:benefit_sources:v2"
 
 
 def _sources_loading_key(migration_id: UUID) -> str:
-    return f"merchant_migration:{migration_id}:benefit_sources:loading"
+    return f"merchant_migration:{migration_id}:benefit_sources:v2:loading"
 
 
 async def get_cached_sources(

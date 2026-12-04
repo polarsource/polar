@@ -36,6 +36,8 @@ export function CatalogEmptyPanel({
 }: Props) {
   const refreshing = rerunning && !stalled
   const canContinue = kind === 'benefits_only' && onContinue !== undefined
+  const canChooseScope =
+    kind === 'no_stripe_subscriptions' || kind === 'benefits_only'
   const continueFailure = canContinue ? continueError : undefined
   const error = readError ?? continueFailure
   const failed = Boolean(error) && !rerunning
@@ -82,7 +84,7 @@ export function CatalogEmptyPanel({
             {refreshing ? 'Refreshing…' : 'Refresh catalog'}
           </Button>
         )}
-        {canContinue && migrationId && (
+        {canChooseScope && migrationId && (
           <MigrationSettingsButton
             migrationId={migrationId}
             disabled={continuing || refreshing}

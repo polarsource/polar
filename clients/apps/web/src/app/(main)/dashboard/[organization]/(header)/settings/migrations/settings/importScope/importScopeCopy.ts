@@ -15,15 +15,15 @@ export const scopeOptions = (source: Source): ScopeOption[] => [
     value: 'subscriptions',
     title: 'Subscriptions only',
     description:
-      'The products, customers and discounts your active subscriptions use.',
+      'The products and customers your active subscriptions use, and discounts for subscription products.',
   },
   {
     value: 'everything',
     title: 'Everything',
     description:
       source === 'lemon_squeezy'
-        ? 'Also one-time and lifetime products, customers who never subscribed, and every discount.'
-        : 'Also one-time products, customers who never subscribed, and every discount.',
+        ? 'Also one-time and lifetime products, customers who never subscribed, and discounts for one-time products.'
+        : 'Also one-time products, customers who never subscribed, and discounts for one-time products.',
   },
 ]
 

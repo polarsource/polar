@@ -34,6 +34,9 @@ export function ImportScopeSection({ migrationId }: { migrationId: string }) {
   const saved = migration.import_scope
   const choice = draft ?? saved
   const editable = EDITABLE_STEPS.has(migration.step)
+  const operationOpen =
+    migration.operation?.status === 'pending' ||
+    migration.operation?.status === 'running'
   const counts = summary?.import_scopes ?? []
   const totals = (scope: Scope) =>
     itemCount(counts.reduce((sum, count) => sum + count[scope], 0))
@@ -44,7 +47,7 @@ export function ImportScopeSection({ migrationId }: { migrationId: string }) {
       <ImportScopeChoice
         options={scopeOptions(migration.source_platform)}
         value={choice}
-        disabled={!editable || updateMigration.isPending}
+        disabled={!editable || operationOpen || updateMigration.isPending}
         onChange={(next) => {
           setDraft(next)
           updateMigration.reset()
@@ -72,7 +75,7 @@ export function ImportScopeSection({ migrationId }: { migrationId: string }) {
         <Box justifyContent="end">
           <Button
             size="sm"
-            disabled={choice === saved}
+            disabled={choice === saved || operationOpen}
             loading={updateMigration.isPending}
             onClick={() =>
               updateMigration.mutate(

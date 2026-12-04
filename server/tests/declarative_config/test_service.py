@@ -5197,7 +5197,7 @@ class TestBenefitVersioning:
                 session, redis, auth_subject, benefits_only
             )
 
-    async def test_slack_shared_channel_cannot_change(
+    async def test_slack_shared_channel_change_gets_new_row(
         self,
         session: AsyncSession,
         redis: Redis,
@@ -5214,24 +5214,70 @@ class TestBenefitVersioning:
         )
         [created] = await repository.get_all_by_external_ids(organization.id, ["slack"])
 
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {"benefits": [{**slack_benefit, "description": "Shared Slack"}]}
+            ),
+        )
+        [updated] = await repository.get_all_by_external_ids(organization.id, ["slack"])
+
+        assert updated.id != created.id
+
+    async def test_slack_shared_channel_integration_cannot_change(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        slack_benefit: dict[str, Any],
+    ) -> None:
+        other_integration = SlackApp(
+            organization=organization,
+            display_name="Sales",
+            slack_app_id="A0OTHERAPPID",
+            client_id="300.400",
+            team_id="T2",
+        )
+        other_integration.id = SlackApp.generate_id()
+        other_integration.bot_token_encrypted = await SlackApp.encrypt_bot_token(
+            other_integration.id, "xoxb-other-token"
+        )
+        await save_fixture(other_integration)
+        repository = BenefitRepository.from_session(session)
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate({"benefits": [slack_benefit]}),
+        )
+        [created] = await repository.get_all_by_external_ids(organization.id, ["slack"])
+        moved = {
+            **slack_benefit,
+            "properties": {
+                **slack_benefit["properties"],
+                "slack_integration_id": str(other_integration.id),
+            },
+        }
+
         with pytest.raises(ConfigInvalid) as raised:
             await declarative_config_service.apply(
                 session,
                 redis,
                 auth_subject,
-                Config.model_validate(
-                    {"benefits": [{**slack_benefit, "description": "Shared Slack"}]}
-                ),
+                Config.model_validate({"benefits": [moved]}),
             )
-        unchanged = await declarative_config_service.plan(
-            session, auth_subject, Config.model_validate({"benefits": [slack_benefit]})
-        )
         [current] = await repository.get_all_by_external_ids(organization.id, ["slack"])
 
         assert [(issue.type, issue.loc) for issue in raised.value.errors] == [
-            (ConfigIssueType.not_supported, ["body", "benefits", 0])
+            (
+                ConfigIssueType.not_supported,
+                ["body", "benefits", 0, "properties", "slack_integration_id"],
+            )
         ]
-        assert unchanged.issues == []
         assert current.id == created.id
 
     async def test_license_keys_change_gets_new_row(

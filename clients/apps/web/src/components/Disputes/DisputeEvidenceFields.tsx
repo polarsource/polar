@@ -2,10 +2,9 @@
 
 import { DisputeEvidenceCopy, DisputePolarEvidenceLabel } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
 import { Textarea } from '@polar-sh/orbit/ui/textarea'
 import { DisputeEvidenceUpload } from './DisputeEvidenceUpload'
+import { DisputeFormField } from './DisputeFormSection'
 
 type DisputeEvidenceField = schemas['DisputeEvidenceField']
 
@@ -32,6 +31,18 @@ export const toDisputeEvidenceItems = (
     },
   )
 
+export const getPolarEvidenceNote = (
+  requirements: schemas['DisputeEvidenceRequirement'][],
+): string => {
+  const labels = requirements.flatMap(({ field, source }) => {
+    const label = DisputePolarEvidenceLabel[field]
+    return source === 'polar' && label ? [label] : []
+  })
+  return labels.length > 0
+    ? ` Polar adds the ${new Intl.ListFormat('en').format(labels)} from the order.`
+    : ''
+}
+
 interface Props {
   organization: schemas['Organization']
   requirements: schemas['DisputeEvidenceRequirement'][]
@@ -50,10 +61,6 @@ export const DisputeEvidenceFields = ({
   const merchantRequirements = requirements.filter(
     ({ field, source }) => source === 'merchant' && DisputeEvidenceCopy[field],
   )
-  const polarLabels = requirements.flatMap(({ field, source }) => {
-    const label = DisputePolarEvidenceLabel[field]
-    return source === 'polar' && label ? [label] : []
-  })
 
   const setValue = (field: DisputeEvidenceField, value: DisputeEvidenceValue) =>
     onChange((previous) => ({ ...previous, [field]: value }))
@@ -61,15 +68,11 @@ export const DisputeEvidenceFields = ({
   return (
     <>
       {merchantRequirements.map(({ field, kind }) => (
-        <Box key={field} flexDirection="column" rowGap="xs">
-          <Box flexDirection="column" rowGap="xs" marginBottom="s">
-            <Text variant="heading-xxs" as="h3">
-              {DisputeEvidenceCopy[field]?.title}
-            </Text>
-            <Text variant="caption" color="muted">
-              {DisputeEvidenceCopy[field]?.description}
-            </Text>
-          </Box>
+        <DisputeFormField
+          key={field}
+          label={DisputeEvidenceCopy[field]?.title ?? field}
+          description={DisputeEvidenceCopy[field]?.description}
+        >
           {kind === 'file' ? (
             <DisputeEvidenceUpload
               organization={organization}
@@ -89,14 +92,8 @@ export const DisputeEvidenceFields = ({
               maxLength={20000}
             />
           )}
-        </Box>
+        </DisputeFormField>
       ))}
-      {polarLabels.length > 0 && (
-        <Text variant="caption" color="muted">
-          You don&apos;t need to provide the {polarLabels.join(', ')}. Polar
-          adds them from the order.
-        </Text>
-      )}
     </>
   )
 }

@@ -13,7 +13,7 @@ export interface Filter {
 }
 export type Aggregation =
   | { func: "count" }
-  | { func: "sum" | "min" | "max" | "avg"; property: string };
+  | { func: "sum" | "min" | "max" | "avg" | "unique"; property: string };
 // The meter versions sharing an external ID each have their own reducers: one only is current.
 export interface ReducerMeter {
   id: string;
@@ -85,11 +85,14 @@ export const quantity = (statistics: BucketStatistics, func: Aggregation["func"]
       return statistics.max ?? 0;
     case "avg":
       return statistics.count ? statistics.sum / statistics.count : 0;
+    case "unique":
+      throw new TypeError("Bucket statistics hold no distinct values");
   }
 };
 export interface EventMatch {
   reducer: string;
-  value: number | null;
+  // A unique reducer's value is `u:` and its hash in hex.
+  value: number | string | null;
 }
 export const BUCKET_SIZE = {{ redis_constants.outpost_bucket_size }};
 
@@ -179,6 +182,11 @@ export const matchEvent = (matchers: ReducerMatchers, event: Event): EventMatch[
   for (const [reducer, match, read] of matchers) {
     if (!match(event)) continue;
     const value = read(event);
+    if (reducer.aggregation.func === "unique") {
+      const hash = hashUniqueValue(value);
+      if (hash) matches.push({ reducer: reducer.id, value: `u:${hash.toString("hex")}` });
+      continue;
+    }
     if (typeof value !== "number") continue;
     if (!Number.isFinite(value)) throw new TypeError("Aggregation values must be finite");
     matches.push({ reducer: reducer.id, value: reducer.aggregation.func === "count" ? null : value });

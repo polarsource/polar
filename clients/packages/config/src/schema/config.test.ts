@@ -410,6 +410,20 @@ test('license keys serialize their options', () => {
   ])
 })
 
+test('license key expiration is capped per timeframe', () => {
+  const config = (count: number, timeframe: 'year' | 'month' | 'day') =>
+    defineConfig({
+      meters: () => ({}),
+      benefits: ({ licenseKey }) => ({
+        license: licenseKey('License key').expires(count, timeframe),
+      }),
+    })
+
+  expect(() => config(457, 'year')).not.toThrow()
+  expect(() => config(458, 'year')).toThrow("Must be at most 457 for 'year'")
+  expect(() => config(36501, 'day')).toThrow("Must be at most 36500 for 'day'")
+})
+
 test('meter credits only accept declared meter keys', () => {
   expect(() =>
     defineConfig({

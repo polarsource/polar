@@ -8,8 +8,7 @@ Cloud VMs (Claude Code on the web, Cursor Cloud): read `dev/CLOUD_AGENTS.md` fir
 ## Rules
 
 - Do not create GitHub pull requests unless the user explicitly asks. A plain "open a PR"
-  is `gh pr create`; run the `open-pr` skill only when the user names it. Do not mark a PR
-  ready for review unless told so.
+  is `gh pr create`. Do not mark a PR ready for review unless told so.
 - The repository is public: PR titles, descriptions and comments must not contain
   production numbers (customers, orders, organizations affected), PII or internal
   business data.

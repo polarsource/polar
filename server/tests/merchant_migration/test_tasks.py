@@ -20,7 +20,6 @@ from polar.merchant_migration.tasks import (
     merchant_migration_close,
     merchant_migration_close_idle,
     merchant_migration_notify_created,
-    merchant_migration_notify_switch_ready,
     merchant_migration_notify_waiting_for_ops,
 )
 from polar.models import (
@@ -164,31 +163,6 @@ class TestNotifyWaitingForOps:
         await merchant_migration_notify_waiting_for_ops(migration.id, "authorize_copy")
 
         chat_post_message.assert_not_awaited()
-
-
-@pytest.mark.anyio
-class TestNotifySwitchReady:
-    async def test_sends_for_the_loaded_migration(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-    ) -> None:
-        mocker.patch(
-            "polar.merchant_migration.tasks.AsyncSessionMaker",
-            side_effect=lambda: contextlib.nullcontext(session),
-        )
-        send = mocker.patch.object(
-            merchant_migration_service, "send_switch_ready_email", new=AsyncMock()
-        )
-        migration = await build_connected_migration(save_fixture, organization)
-
-        await merchant_migration_notify_switch_ready(migration.id)
-
-        send.assert_awaited_once()
-        assert send.await_args is not None
-        assert send.await_args.args[1].id == migration.id
 
 
 IDLE = settings.MERCHANT_MIGRATION_IDLE_RETENTION_PERIOD + timedelta(days=1)

@@ -4385,8 +4385,8 @@ class TestImportPaymentMethodMappings:
 
 
 @pytest.mark.anyio
-class TestSendSwitchReadyEmail:
-    async def test_emails_members_who_manage_the_organization(
+class TestRunCardVerification:
+    async def test_emails_managers_once_cards_are_verified(
         self,
         mocker: MockerFixture,
         session: AsyncSession,
@@ -4395,20 +4395,17 @@ class TestSendSwitchReadyEmail:
         user_organization: UserOrganization,
         user_organization_second: UserOrganization,
     ) -> None:
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
         enqueue_email = mocker.patch(
             "polar.merchant_migration.service.enqueue_email_template"
         )
         migration = await build_connected_migration(save_fixture, organization)
         migration.pan_transfer_steps = pan_steps_until(
-            migration.pan_transfer_method, STEP_CUTOVER
+            migration.pan_transfer_method, STEP_VERIFY_CARDS
         )
         await save_fixture(migration)
-        loaded = await MerchantMigrationRepository.from_session(session).get_ops_by_id(
-            migration.id
-        )
-        assert loaded is not None
 
-        await service.send_switch_ready_email(session, loaded)
+        await service.run_card_verification(session, migration.id)
 
         enqueue_email.assert_called_once()
         email = enqueue_email.call_args.args[0]
@@ -4420,55 +4417,6 @@ class TestSendSwitchReadyEmail:
         )
         assert enqueue_email.call_args.kwargs["to_email_addr"] == (
             user_organization.user.email
-        )
-
-    async def test_skips_once_the_switch_has_started(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        user_organization: UserOrganization,
-    ) -> None:
-        enqueue_email = mocker.patch(
-            "polar.merchant_migration.service.enqueue_email_template"
-        )
-        migration = await build_connected_migration(save_fixture, organization)
-        migration.pan_transfer_steps = pan_steps_until(
-            migration.pan_transfer_method, STEP_MOVE_SUBSCRIPTIONS
-        )
-        await save_fixture(migration)
-        loaded = await MerchantMigrationRepository.from_session(session).get_ops_by_id(
-            migration.id
-        )
-        assert loaded is not None
-
-        await service.send_switch_ready_email(session, loaded)
-
-        enqueue_email.assert_not_called()
-
-
-@pytest.mark.anyio
-class TestRunCardVerification:
-    async def test_queues_switch_ready_email_once_cards_are_verified(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-    ) -> None:
-        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
-        migration = await build_connected_migration(save_fixture, organization)
-        migration.pan_transfer_steps = pan_steps_until(
-            migration.pan_transfer_method, STEP_VERIFY_CARDS
-        )
-        await save_fixture(migration)
-
-        await service.run_card_verification(session, migration.id)
-
-        enqueue_job.assert_any_call(
-            "merchant_migration.notify_switch_ready",
-            merchant_migration_id=migration.id,
         )
 
     @pytest.mark.auth

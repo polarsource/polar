@@ -1569,10 +1569,7 @@ class MerchantMigrationService:
         if task is not None:
             enqueue_job(task, merchant_migration_id=migration.id)
         if current is not None and current.key == STEP_CUTOVER:
-            enqueue_job(
-                "merchant_migration.notify_switch_ready",
-                merchant_migration_id=migration.id,
-            )
+            await self._send_switch_ready_email(session, migration)
         self._enqueue_waiting_for_ops(migration, steps)
 
     def _enqueue_waiting_for_ops(
@@ -1586,13 +1583,14 @@ class MerchantMigrationService:
                 step_key=step.key,
             )
 
-    async def send_switch_ready_email(
+    async def _send_switch_ready_email(
         self, session: AsyncReadSession, migration: MerchantMigration
     ) -> None:
-        current = pan_transfer.current(migration.pan_transfer_steps or [])
-        if current is None or current.key != STEP_CUTOVER:
+        organization = await OrganizationRepository.from_session(session).get_by_id(
+            migration.organization_id
+        )
+        if organization is None:
             return
-        organization = migration.organization
         migration_url = settings.generate_frontend_url(
             f"/dashboard/{organization.slug}/settings/migrations/{migration.id}"
         )

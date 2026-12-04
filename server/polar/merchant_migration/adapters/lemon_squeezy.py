@@ -64,7 +64,7 @@ FILES_CONCURRENCY = 5
 # The API allows 300 calls a minute; a large store's full read goes over it.
 RATE_LIMIT_RETRY_DELAYS: tuple[float, ...] = (2, 5, 15, 30, 60)
 # Lemon Squeezy answers slow or flaky reads with a 500. Only reads are retried.
-SERVER_ERROR_RETRY_DELAYS: tuple[float, ...] = (2, 5, 15)
+SERVER_ERROR_RETRY_DELAYS: tuple[float, ...] = (2,)
 
 # `expired` is over; `cancelled` still runs until `ends_at` and is taken over
 # as a pending cancellation.

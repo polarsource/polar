@@ -241,3 +241,31 @@ export const FinanceMark = poster(
   finance,
   'A sale with its fee splitting off, and the rest running on to a payout',
 )
+
+/**
+ * Versioning: one catalog stepping down through three versions. The line that sells is Snow, and each older version
+ * runs on in Mist with the customers who stay on it.
+ */
+const versioning = (
+  <>
+    <path d="M46 40H98M70 60H98" stroke={MIST} />
+    <path
+      d="M22 40H46A4 4 0 0 1 50 44V56A4 4 0 0 0 54 60H70A4 4 0 0 1 74 64V76A4 4 0 0 0 78 80H96"
+      stroke={SNOW}
+    />
+    {[
+      [66, 40],
+      [86, 40],
+      [88, 60],
+    ].map(([x, y]) => (
+      <circle key={x + y} cx={x} cy={y} r={2} stroke={MIST} fill={GROUND} />
+    ))}
+    <circle cx={22} cy={40} r={2.5} stroke={SNOW} fill={GROUND} />
+    <rect x={95} y={77} width={6} height={6} fill={SNOW} />
+  </>
+)
+
+export const VersioningMark = poster(
+  versioning,
+  'A catalog stepping down through three versions, the older ones running on beside the current one',
+)

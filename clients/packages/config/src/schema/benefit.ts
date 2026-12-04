@@ -25,6 +25,12 @@ const LicenseKeyTimeframe = Schema.Literals(['year', 'month', 'day'])
 
 type LicenseKeyTimeframe = typeof LicenseKeyTimeframe.Type
 
+const maxExpiration: Record<LicenseKeyTimeframe, number> = {
+  year: 457,
+  month: 1200,
+  day: 36500,
+}
+
 export const BenefitConfig = Schema.Union([
   Schema.Struct({
     ...benefitFields,
@@ -74,7 +80,16 @@ export const BenefitConfig = Schema.Union([
           Schema.Struct({
             ttl: PositiveInt32,
             timeframe: LicenseKeyTimeframe,
-          }),
+          }).check(
+            Schema.makeFilter(({ ttl, timeframe }) =>
+              ttl <= maxExpiration[timeframe]
+                ? undefined
+                : {
+                    path: ['ttl'],
+                    issue: `Must be at most ${maxExpiration[timeframe]} for '${timeframe}'`,
+                  },
+            ),
+          ),
         ),
       ),
       activations: Schema.optionalKey(

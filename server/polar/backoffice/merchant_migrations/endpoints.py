@@ -6,6 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse
 from pydantic import UUID4, ValidationError
 from starlette.datastructures import UploadFile
 from tagflow import attr, tag, text
@@ -19,6 +20,7 @@ from polar.merchant_migration.pan_transfer import (
     PanStepOwner,
     PanStepStatus,
     PanTransferStep,
+    matches_migration_request_id,
 )
 from polar.merchant_migration.repository import (
     MerchantMigrationRecordRepository,
@@ -212,6 +214,7 @@ def _render_table(
                                 text(migration.organization.name)
                         with tag.td():
                             views.source_cell(migration)
+                            views.request_id_cell(migration)
                         with tag.td():
                             views.step_cell(migration)
                         with tag.td():
@@ -228,16 +231,52 @@ def _render_table(
                             )
 
 
-@router.get("/", name="merchant_migrations:list")
+def _request_id_search(request: Request, request_id: str | None) -> None:
+    with tag.form(
+        method="get",
+        action=str(request.url_for("merchant_migrations:list")),
+        classes="flex gap-2 items-center",
+    ):
+        with tag.input(
+            type="search",
+            name="request_id",
+            value=request_id or "",
+            placeholder="Find by Stripe request ID (migreq_…)",
+            classes="input w-full max-w-lg font-mono",
+        ):
+            pass
+        with button(type="submit"):
+            text("Find")
+
+
+@router.get("/", name="merchant_migrations:list", response_model=None)
 async def list_migrations(
     request: Request,
     pagination: PaginationParamsQuery,
     view: Annotated[View, Query()] = View.active,
+    request_id: Annotated[str | None, Query()] = None,
     session: AsyncReadSession = Depends(get_db_read_session),
     redis: Redis = Depends(get_redis),
-) -> None:
+) -> RedirectResponse | None:
     rows = await _load_rows(session)
-    matching = [row for row in rows if row.matches(view)]
+    request_id = (request_id or "").strip() or None
+    if request_id is None:
+        matching = [row for row in rows if row.matches(view)]
+    else:
+        matching = [
+            row
+            for row in rows
+            if matches_migration_request_id(
+                row.migration.pan_transfer_steps, request_id
+            )
+        ]
+        if len(matching) == 1:
+            return RedirectResponse(
+                request.url_for(
+                    "merchant_migrations:detail", id=matching[0].migration.id
+                ),
+                status_code=303,
+            )
     start = (pagination.page - 1) * pagination.limit
     page = matching[start : start + pagination.limit]
     mrr_by_migration = await _page_mrr(session, page)
@@ -253,11 +292,22 @@ async def list_migrations(
         with tag.div(classes="flex flex-col gap-4"):
             with tag.h1(classes="text-4xl"):
                 text("Migrations")
-            with tab_nav(_view_tabs(request, rows, view)):
-                pass
+            _request_id_search(request, request_id)
+            if request_id is not None:
+                with alert("warning" if matching else "error", soft=True):
+                    text(
+                        f"{len(matching)} migrations share the first characters of "
+                        "this request ID. Compare the customer counts to pick one."
+                        if matching
+                        else "No migration has a Stripe request ID that matches."
+                    )
+            else:
+                with tab_nav(_view_tabs(request, rows, view)):
+                    pass
             _render_table(request, page, mrr_by_migration, rates)
             with datatable.pagination(request, pagination, len(matching)):
                 pass
+    return None
 
 
 async def _get_migration(

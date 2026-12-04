@@ -100,6 +100,16 @@ def _advance_to(key: str) -> list[PanTransferStep]:
         )
 
 
+def _steps_with_request_id(request_id: str) -> list[PanTransferStep]:
+    return pan_transfer.complete(
+        PanTransferMethod.pan_copy,
+        pan_transfer.build(PanTransferMethod.pan_copy),
+        "start_copy",
+        actor=PanStepActor.merchant,
+        inputs={"stripe_migration_request_id": request_id},
+    )
+
+
 async def _post_action(
     client: httpx2.AsyncClient, url: str, data: dict[str, str] | None = None
 ) -> httpx2.Response:
@@ -138,6 +148,79 @@ class TestList:
 
         assert response.status_code == 200
         assert organization.name in response.text
+
+    async def test_request_id_search_opens_the_matching_migration(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_steps_with_request_id("migreq_1UiRR5EkNJHWF29kiz7ACAQO"),
+        )
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/",
+            params={"request_id": " migreq_1UiRR5DG1jUQrXwCX45Wzhw3 "},
+        )
+
+        assert response.status_code == 303
+        assert response.headers["location"].endswith(
+            f"/merchant-migrations/{migration.id}"
+        )
+
+    async def test_request_id_search_lists_migrations_sharing_the_prefix(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        for org, request_id in (
+            (organization, "migreq_1UiRR5EkNJHWF29kiz7ACAQO"),
+            (organization_second, "migreq_1UiRR5EkNJHWF29kAAAAAAAA"),
+        ):
+            await _create_migration(
+                save_fixture,
+                org,
+                step=MerchantMigrationStep.copy_cards,
+                steps=_steps_with_request_id(request_id),
+            )
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/",
+            params={"request_id": "migreq_1UiRR5DG1jUQrXwCX45Wzhw3"},
+        )
+
+        assert response.status_code == 200
+        assert "2 migrations share the first characters" in response.text
+        assert organization.name in response.text
+        assert organization_second.name in response.text
+
+    async def test_request_id_search_says_when_nothing_matches(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_steps_with_request_id("migreq_1UiRR5EkNJHWF29kiz7ACAQO"),
+        )
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/",
+            params={"request_id": "migreq_1UiQztDG1jUQrXwC0U5zZcqF"},
+        )
+
+        assert response.status_code == 200
+        assert "No migration has a Stripe request ID that matches." in response.text
+        assert organization.name not in response.text
 
     async def test_needs_ops_view_hides_a_migration_waiting_on_the_merchant(
         self,

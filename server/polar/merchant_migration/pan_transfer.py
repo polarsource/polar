@@ -101,7 +101,37 @@ STEP_RESOLVE_UNCOVERED = "resolve_uncovered"
 STEP_CUTOVER = "cutover"
 STEP_MOVE_SUBSCRIPTIONS = "move_subscriptions"
 STRIPE_MIGRATION_REQUEST_ID_INPUT = "stripe_migration_request_id"
+RECEIVED_MIGRATION_REQUEST_ID_INPUT = "received_migration_request_id"
+MIGRATION_REQUEST_ID_INPUTS = (
+    STRIPE_MIGRATION_REQUEST_ID_INPUT,
+    RECEIVED_MIGRATION_REQUEST_ID_INPUT,
+)
 STRIPE_MIGRATION_REQUEST_ID_PATTERN = re.compile(r"^migreq_[A-Za-z0-9_]+$")
+# Stripe gives a copy request one ID on each account, minted together. The
+# leading characters encode when it was created, so both IDs share them even
+# though the account part and the random tail differ.
+MIGRATION_REQUEST_ID_SHARED_PREFIX_LENGTH = len("migreq_") + 6
+
+
+def migration_request_ids(steps: Sequence["PanTransferStep"]) -> list[str]:
+    return [
+        step.inputs[name]
+        for step in steps
+        for name in MIGRATION_REQUEST_ID_INPUTS
+        if name in step.inputs
+    ]
+
+
+def matches_migration_request_id(
+    steps: Sequence["PanTransferStep"], request_id: str
+) -> bool:
+    prefix = request_id[:MIGRATION_REQUEST_ID_SHARED_PREFIX_LENGTH]
+    if len(prefix) < MIGRATION_REQUEST_ID_SHARED_PREFIX_LENGTH:
+        return False
+    return any(
+        stored == request_id or stored.startswith(prefix)
+        for stored in migration_request_ids(steps)
+    )
 
 
 def stripe_mapping_applied(
@@ -250,6 +280,7 @@ PAN_COPY_TEMPLATES: tuple[PanStepTemplate, ...] = (
         key="authorize_copy",
         owner=PanStepOwner.polar_ops,
         kind=PanStepKind.confirm,
+        optional_inputs=(RECEIVED_MIGRATION_REQUEST_ID_INPUT,),
     ),
     PanStepTemplate(
         key="stripe_copy",
@@ -492,23 +523,19 @@ def _validate_inputs(template: PanStepTemplate, inputs: dict[str, str]) -> None:
         }
         for key in sorted(set(template.required_inputs) - set(inputs))
     ]
-    stripe_migration_request_id = inputs.get(STRIPE_MIGRATION_REQUEST_ID_INPUT)
-    if (
-        stripe_migration_request_id is not None
-        and STRIPE_MIGRATION_REQUEST_ID_PATTERN.fullmatch(stripe_migration_request_id)
-        is None
-    ):
-        errors.append(
-            {
-                "type": "string_pattern_mismatch",
-                "loc": ("body", "inputs", STRIPE_MIGRATION_REQUEST_ID_INPUT),
-                "msg": (
-                    "Must start with migreq_ followed by letters, numbers, "
-                    "or underscores."
-                ),
-                "input": stripe_migration_request_id,
-            }
-        )
+    errors += [
+        {
+            "type": "string_pattern_mismatch",
+            "loc": ("body", "inputs", name),
+            "msg": (
+                "Must start with migreq_ followed by letters, numbers, or underscores."
+            ),
+            "input": inputs[name],
+        }
+        for name in MIGRATION_REQUEST_ID_INPUTS
+        if name in inputs
+        and STRIPE_MIGRATION_REQUEST_ID_PATTERN.fullmatch(inputs[name]) is None
+    ]
     if errors:
         raise PolarRequestValidationError(errors)
 

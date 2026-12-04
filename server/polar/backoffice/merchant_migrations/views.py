@@ -7,8 +7,10 @@ from fastapi import Request
 from tagflow import tag, text
 
 from polar.merchant_migration.pan_transfer import (
+    MIGRATION_REQUEST_ID_SHARED_PREFIX_LENGTH,
     PanStepStatus,
     PanTransferStep,
+    migration_request_ids,
 )
 from polar.models import MerchantMigration, MerchantMigrationRecord
 
@@ -77,6 +79,17 @@ def source_cell(migration: MerchantMigration) -> None:
         elif migration.source_credentials.get("livemode") is False:
             with tag.div(classes="badge badge-sm badge-outline whitespace-nowrap"):
                 text("Test mode")
+
+
+def request_id_cell(migration: MerchantMigration) -> None:
+    for request_id in migration_request_ids(migration.pan_transfer_steps):
+        with tag.div(
+            classes="font-mono text-xs text-base-content/60", title=request_id
+        ):
+            text(
+                f"{request_id[:MIGRATION_REQUEST_ID_SHARED_PREFIX_LENGTH]}…"
+                f"{request_id[-4:]}"
+            )
 
 
 def step_cell(migration: MerchantMigration) -> None:

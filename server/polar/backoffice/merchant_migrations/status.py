@@ -111,6 +111,7 @@ PAN_STEP_GUIDANCE: dict[str, str] = {
 
 INPUT_LABELS: dict[str, str] = {
     "stripe_migration_request_id": "Stripe request ID",
+    "received_migration_request_id": "Stripe request ID on Polar's account",
     "provider_reference": "Provider ticket reference",
     "provider_contact": "Provider contact",
 }

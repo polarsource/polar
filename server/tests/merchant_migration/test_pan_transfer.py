@@ -499,3 +499,88 @@ class TestKinds:
         for template in pan_transfer.templates_for(method):
             if template.kind == PanStepKind.auto:
                 assert template.owner != PanStepOwner.merchant
+
+
+def _steps_with_request_id(request_id: str) -> list[PanTransferStep]:
+    return pan_transfer.complete(
+        PanTransferMethod.pan_copy,
+        _copy_steps(),
+        "start_copy",
+        actor=PanStepActor.merchant,
+        inputs={"stripe_migration_request_id": request_id},
+    )
+
+
+class TestMatchesMigrationRequestId:
+    def test_matches_the_stored_id(self) -> None:
+        steps = _steps_with_request_id("migreq_1UiRR5EkNJHWF29kiz7ACAQO")
+
+        assert pan_transfer.matches_migration_request_id(
+            steps, "migreq_1UiRR5EkNJHWF29kiz7ACAQO"
+        )
+
+    def test_matches_the_id_stripe_shows_on_polars_account(self) -> None:
+        steps = _steps_with_request_id("migreq_1UiRR5EkNJHWF29kiz7ACAQO")
+
+        assert pan_transfer.matches_migration_request_id(
+            steps, "migreq_1UiRR5DG1jUQrXwCX45Wzhw3"
+        )
+
+    def test_does_not_match_a_request_created_at_another_time(self) -> None:
+        steps = _steps_with_request_id("migreq_1UiRR5EkNJHWF29kiz7ACAQO")
+
+        assert not pan_transfer.matches_migration_request_id(
+            steps, "migreq_1UiRTQDG1jUQrXwCn0HyZHC5"
+        )
+
+    def test_does_not_match_on_a_too_short_id(self) -> None:
+        steps = _steps_with_request_id("migreq_1UiRR5EkNJHWF29kiz7ACAQO")
+
+        assert not pan_transfer.matches_migration_request_id(steps, "migreq_1Ui")
+
+    def test_matches_the_id_recorded_when_authorizing(self) -> None:
+        steps = _advance_to(_copy_steps(), "authorize_copy")
+        steps = pan_transfer.complete(
+            PanTransferMethod.pan_copy,
+            steps,
+            "authorize_copy",
+            actor=PanStepActor.ops,
+            inputs={"received_migration_request_id": "migreq_1UiRR5DG1jUQrXwCX45Wzhw3"},
+        )
+
+        assert pan_transfer.matches_migration_request_id(
+            steps, "migreq_1UiRR5DG1jUQrXwCX45Wzhw3"
+        )
+
+
+class TestAuthorizeCopyInputs:
+    def test_rejects_an_invalid_received_request_id(self) -> None:
+        steps = _advance_to(_copy_steps(), "authorize_copy")
+
+        with pytest.raises(PolarRequestValidationError) as exc:
+            pan_transfer.complete(
+                PanTransferMethod.pan_copy,
+                steps,
+                "authorize_copy",
+                actor=PanStepActor.ops,
+                inputs={"received_migration_request_id": "mig_123"},
+            )
+
+        errors = exc.value.errors()
+        assert [error["type"] for error in errors] == ["string_pattern_mismatch"]
+        assert errors[0]["loc"] == ("body", "inputs", "received_migration_request_id")
+
+    def test_authorizes_without_the_received_request_id(self) -> None:
+        steps = _advance_to(_copy_steps(), "authorize_copy")
+
+        steps = pan_transfer.complete(
+            PanTransferMethod.pan_copy,
+            steps,
+            "authorize_copy",
+            actor=PanStepActor.ops,
+            inputs={"received_migration_request_id": ""},
+        )
+
+        current = pan_transfer.current(steps)
+        assert current is not None
+        assert current.key == "stripe_copy"

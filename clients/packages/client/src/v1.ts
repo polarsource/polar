@@ -39828,6 +39828,8 @@ export interface components {
       external_customer_id: string | null
       /** Customer Exists */
       customer_exists: boolean
+      /** Is Billed */
+      is_billed: boolean
       version: components['schemas']['EpochMicroseconds-Output']
       cold_until: components['schemas']['EpochMicroseconds-Output']
       /** Count */

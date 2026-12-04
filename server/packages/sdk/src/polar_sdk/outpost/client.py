@@ -68,6 +68,7 @@ from polar_sdk.outpost.reducer import (
     get_bucket_start,
     is_reducible,
     match_event,
+    unique_values,
     with_matchers,
 )
 from polar_sdk.outpost.state import (
@@ -757,6 +758,8 @@ class Snapshot(typing.TypedDict):
     sum: int | float
     min: int | float | None
     max: int | float | None
+    # A unique reducer's values: their 16-byte hashes in base64.
+    unique_hashes: typing.NotRequired[str | None]
 
 
 class Confirmed(typing.TypedDict):
@@ -2054,6 +2057,10 @@ class Outpost:
             resets if resets is not None else "",
             "1" if snapshot.get("is_billed") else "",
         ]
+        # A unique reducer's snapshot, even with no value, carries its hashes, as "" at least.
+        unique_hashes = snapshot.get("unique_hashes")
+        if unique_hashes is not None:
+            snapshot_arguments += ["u", *unique_values(unique_hashes)]
         confirmed = {
             bucket_start: ids
             for bucket_start, ids in (

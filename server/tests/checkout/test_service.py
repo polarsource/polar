@@ -9037,7 +9037,6 @@ class TestHandleSuccess:
         await create_customer_seat(
             save_fixture,
             order=previous_order,
-            customer=customer,
             status=SeatStatus.claimed,
             email=customer.email,
         )

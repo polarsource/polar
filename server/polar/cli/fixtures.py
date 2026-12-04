@@ -567,8 +567,6 @@ class TriggerFixtures:
                 id=self._uuid(),
                 created_at=self.now,
                 status=SeatStatus.pending,
-                customer=self.customer,
-                customer_id=self.customer.id,
                 seat_metadata={},
                 member=self.member,
                 member_id=self.member.id,

@@ -305,14 +305,6 @@ export default {
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Canal compartilhado do Slack',
   },
-  ordinal: {
-    zero: 'º',
-    one: 'º',
-    two: 'º',
-    few: 'º',
-    many: 'º',
-    other: 'º',
-  },
   embedPaymentMethod: {
     title: 'Adicionar forma de pagamento',
     close: 'Fechar',

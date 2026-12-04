@@ -300,14 +300,6 @@ export default {
     feature_flag: '기능 플래그',
     slack_shared_channel: '공유 Slack 채널',
   },
-  ordinal: {
-    zero: '번째',
-    one: '번째',
-    two: '번째',
-    few: '번째',
-    many: '번째',
-    other: '번째',
-  },
   embedPaymentMethod: {
     title: '결제 수단 추가',
     close: '닫기',

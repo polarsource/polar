@@ -11,6 +11,9 @@ from polar_currency import PresentmentCurrency
 
 from polar.benefit.repository import BenefitRepository
 from polar.benefit.strategies.custom.schemas import BenefitCustomProperties
+from polar.benefit.strategies.license_keys.properties import (
+    BenefitLicenseKeysProperties,
+)
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
@@ -821,6 +824,14 @@ def benefit_properties(
         return BenefitCustomProperties.model_validate(benefit.properties).model_dump(
             mode="json"
         )
+    if benefit.type == BenefitType.license_keys:
+        license_keys = cast(BenefitLicenseKeysProperties, benefit.properties)
+        return {
+            "prefix": license_keys.get("prefix"),
+            "expires": license_keys.get("expires"),
+            "activations": license_keys.get("activations"),
+            "limit_usage": license_keys.get("limit_usage"),
+        }
     if benefit.type != BenefitType.meter_credit:
         return {}
     properties = cast(BenefitMeterCreditProperties, benefit.properties)
@@ -941,8 +952,9 @@ def benefit_type_changes(changes: Sequence[BenefitChange]) -> list[ConfigIssue]:
                     loc=_loc(ConfigResource.benefit, change.index, "type"),
                     msg=(
                         f"This is a {existing.type.get_display_name()} benefit. "
-                        "Only feature flag, meter credit, Slack shared channel "
-                        "and custom benefits can be managed in the config."
+                        "Only feature flag, meter credit, Slack shared channel, "
+                        "custom and license key benefits can be managed in the "
+                        "config."
                     ),
                     input=change.config.type,
                 )
@@ -960,24 +972,34 @@ def benefit_type_changes(changes: Sequence[BenefitChange]) -> list[ConfigIssue]:
     return issues
 
 
-def changed_slack_shared_channels(
+_UNCHANGEABLE_BENEFIT_TYPES = {
+    BenefitType.slack_shared_channel: "Slack shared channel",
+    BenefitType.license_keys: "license key",
+}
+
+
+def changed_unchangeable_benefits(
     changes: Sequence[BenefitChange],
 ) -> list[ConfigIssue]:
     """A changed benefit gets a new row and grants don't follow it, so a customer
-    moved to the new row would have their channel archived."""
+    moved to the new row would have their channel archived, or their license key
+    replaced by a new one. A draft's own row is updated in place, so it can change."""
     return [
         ConfigIssue(
             severity=ConfigIssueSeverity.error,
             type=ConfigIssueType.not_supported,
             loc=_loc(ConfigResource.benefit, change.index),
-            msg="A Slack shared channel benefit can't be changed from the config yet.",
+            msg=(
+                f"A {_UNCHANGEABLE_BENEFIT_TYPES[change.config.type]} benefit "
+                "can't be changed from the config yet."
+            ),
             input=change.config.external_id,
         )
         for change in changes
         if change.existing is not None
-        and change.existing.type
-        == change.config.type
-        == BenefitType.slack_shared_channel
+        and change.existing.is_current
+        and change.existing.type == change.config.type
+        and change.config.type in _UNCHANGEABLE_BENEFIT_TYPES
         and change.update_dict
     ]
 
@@ -1402,7 +1424,7 @@ async def check(
         *custom_field_type_changes(custom_fields),
         *await unknown_events(session, organization, meters),
         *benefit_type_changes(benefits),
-        *changed_slack_shared_channels(benefits),
+        *changed_unchangeable_benefits(benefits),
         *unsupported_prices(products),
         *invalid_prices(products, meters),
         *changed_intervals(products),

@@ -582,6 +582,16 @@ class TestUpdate:
                 {"country": "BR", "state": "SP", "city": "Campinas"},
                 id="BR city",
             ),
+            pytest.param(
+                {"country": "IN", "state": "TN"},
+                {"country": "IN", "state": "KA"},
+                id="IN state",
+            ),
+            pytest.param(
+                {"country": "IN"},
+                {"country": "FR"},
+                id="IN without state to FR",
+            ),
         ],
     )
     async def test_locked_field_update(
@@ -631,6 +641,16 @@ class TestUpdate:
                     "line1": "1 Market St",
                 },
                 id="US non-tax fields",
+            ),
+            pytest.param(
+                {"country": "IN"},
+                {"country": "IN", "state": "TN"},
+                id="IN missing state",
+            ),
+            pytest.param(
+                {"country": "IN", "state": "XX"},
+                {"country": "IN", "state": "TN"},
+                id="IN invalid state",
             ),
         ],
     )

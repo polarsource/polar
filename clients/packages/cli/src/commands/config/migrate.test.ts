@@ -48,7 +48,7 @@ const completed: Migration = {
   id: 'migration-1',
   status: 'completed',
   subscriptions_count: 12,
-  customers_count: 9,
+  customers_count: 0,
   customer_ids: ['customer-1'],
   created_at: '2026-12-03T09:12:00Z',
 }
@@ -216,15 +216,27 @@ describe('polar config migrate', () => {
       ['--status'],
       {},
       started,
-      [{ ...started, subscriptions_count: 4830 }, completed],
+      [
+        { ...started, subscriptions_count: 4830, customers_count: 14 },
+        completed,
+      ],
     )
     expect(previewed).toEqual([])
     expect(migrated).toEqual([])
     expect(output).toMatch(
-      /2026-12-04 11:03 UTC {2}4830 subscriptions so far · running/,
+      /2026-12-04 11:03 UTC {2}4830 subscriptions, credits of 14 customers/,
     )
     expect(output).toMatch(
       /2026-12-03 09:12 UTC {2}12 subscriptions \(1 customer only\) · done/,
+    )
+  })
+
+  test('shows credit-only migrations by their customers', async () => {
+    const { output } = await run(outdated, ['--status'], {}, started, [
+      { ...started, subscriptions_count: 0, customers_count: 14 },
+    ])
+    expect(output).toMatch(
+      /2026-12-04 11:03 UTC {2}credits of 14 customers so far · running/,
     )
   })
 

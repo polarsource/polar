@@ -272,6 +272,7 @@ export const PublishOutput = Schema.Struct({
   published: Schema.Boolean,
   drift: Schema.NullOr(Schema.Array(AppliedEntry)),
   subscriptions_to_migrate: Schema.NullOr(Schema.Finite),
+  customers_to_migrate: Schema.NullOr(Schema.Finite),
 })
 
 export const ConfigDocument = Schema.Record(

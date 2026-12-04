@@ -158,8 +158,15 @@ const render = (
 const started = (migration: Migration) =>
   `${migration.created_at.slice(0, 10)} ${migration.created_at.slice(11, 16)} UTC`
 
+const counted = ({ subscriptions_count, customers_count }: Migration) => {
+  const credits = `credits of ${plural(customers_count, 'customer')}`
+  if (customers_count === 0) return subscriptions(subscriptions_count)
+  if (subscriptions_count === 0) return credits
+  return `${subscriptions(subscriptions_count)}, ${credits}`
+}
+
 const moved = (migration: Migration) => {
-  const count = subscriptions(migration.subscriptions_count)
+  const count = counted(migration)
   const only = migration.customer_ids
     ? ` (${plural(migration.customer_ids.length, 'customer')} only)`
     : ''

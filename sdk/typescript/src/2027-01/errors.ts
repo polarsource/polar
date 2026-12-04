@@ -25,6 +25,7 @@ import type {
   OrderNotEligibleForInvoice as OrderNotEligibleForInvoiceModel,
   OrderNotEligibleForRetry as OrderNotEligibleForRetryModel,
   OrganizationDomainAlreadyExists as OrganizationDomainAlreadyExistsModel,
+  OrganizationDomainRequiredBySSO as OrganizationDomainRequiredBySSOModel,
   OrganizationDomainVerificationFailed as OrganizationDomainVerificationFailedModel,
   OrganizationDomainVerifiedElsewhere as OrganizationDomainVerifiedElsewhereModel,
   OrganizationNotReadyForPayments as OrganizationNotReadyForPaymentsModel,
@@ -1242,6 +1243,18 @@ export class OrganizationDomainAlreadyExists extends PolarClientError<Organizati
   ) {
     super(statusCode, error);
     this.name = "OrganizationDomainAlreadyExists";
+  }
+}
+/**
+ * The organization enforces SSO and this is its last verified domain.
+ */
+export class OrganizationDomainRequiredBySSO extends PolarClientError<OrganizationDomainRequiredBySSOModel> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: OrganizationDomainRequiredBySSOModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OrganizationDomainRequiredBySSO";
   }
 }
 /**

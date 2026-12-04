@@ -10,6 +10,26 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-04
+
+### Added
+
+- TypeScript: `createPolar` accepts a `config` option, the `defineConfig` from `@polar-sh/config`. Requests then accept only the config's keys where they take an external ID, and its custom fields' answers, and `track` accepts only the events it declares, with the metadata each event's schema takes. Type a client with `Polar<typeof config>`.
+- 2027-01: `meter` and `actor.meter` accept `external_meter_id` instead of `meter_id`, and read the meter version the customer is billed on.
+- Outpost supports meters that use the unique aggregation.
+- 2027-01: `organizationDomains.delete` (`organization_domains.delete` in Python) throws `OrganizationDomainRequiredBySSO` (409) when the domain is the last verified domain of an organization that enforces SSO.
+- 2027-01: card payment metadata includes `wallet`, the digital wallet the card was paid through, such as `apple_pay` or `google_pay`.
+- 2027-01: `_llm` event metadata accepts `uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens` and `reasoning_output_tokens`.
+- 2027-01: meter credit events can have the `meter_version_change` reason, and include `subscription_id`, `from_meter_id` and `catalog_migration_id`. Meter reset events include `to_meter_id`.
+
+### Changed
+
+- Breaking: `meter` and `actor.meter` take the meter as a named field instead of a positional argument. In TypeScript, `polar.meter(meterId, { customer_id })` becomes `polar.meter({ meter_id, customer_id })` and `actor.meter(meterId)` becomes `actor.meter({ meter_id })`. In Python, pass `meter_id=` as a keyword argument.
+
+### Deprecated
+
+- 2027-01: `cached_input_tokens` in `_llm` event metadata. Use `cache_read_input_tokens` instead.
+
 ## [1.4.0] - 2026-12-02
 
 ### Added
@@ -125,7 +145,8 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 - Generate next 2027-01 version.
 
-[Unreleased]: https://github.com/polarsource/polar/compare/sdk%2F1.4.0...HEAD
+[Unreleased]: https://github.com/polarsource/polar/compare/sdk%2F1.5.0...HEAD
+[1.5.0]: https://github.com/polarsource/polar/compare/sdk%2F1.4.0...sdk%2F1.5.0
 [1.4.0]: https://github.com/polarsource/polar/compare/sdk%2F1.3.3...sdk%2F1.4.0
 [1.3.3]: https://github.com/polarsource/polar/compare/sdk%2F1.3.2...sdk%2F1.3.3
 [1.3.2]: https://github.com/polarsource/polar/compare/sdk%2F1.3.1...sdk%2F1.3.2

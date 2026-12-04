@@ -21,7 +21,7 @@ from polar.auth.scope import Scope
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import UniqueAggregation
+from polar.meter.aggregation import UniqueAggregation, hash_unique_value
 from polar.models import (
     Customer,
     Meter,
@@ -31,7 +31,7 @@ from polar.models import (
 )
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
-from polar.outpost.schemas import to_epoch_microseconds
+from polar.outpost.schemas import encode_unique_hashes, to_epoch_microseconds
 from polar.outpost.service import SYNCED_LOOKBACK
 from polar.outpost.service import outpost as outpost_service
 from polar.postgres import AsyncSession
@@ -180,6 +180,7 @@ class TestChanges:
             "sum": 4.0,
             "min": 4.0,
             "max": 4.0,
+            "unique_hashes": None,
         }
         assert changes["has_more"] is False
         assert (await _get_changes(client, changes["cursor"]))["changes"] == []
@@ -260,7 +261,134 @@ class TestChanges:
             "sum": 7.0,
             "min": 3.0,
             "max": 4.0,
+            "unique_hashes": None,
         }
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_unique_meter_changes(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            "reducer_billing_enabled": True,
+            "reducer_unique_meters_enabled": True,
+        }
+        await save_fixture(organization)
+        visitors = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            name="Visitors",
+            aggregation=UniqueAggregation(property="visitor"),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[visitors]
+        )
+        customer_a = await create_customer(
+            save_fixture,
+            organization=organization,
+            email="cust-a@example.com",
+            external_id="cust-a",
+        )
+        customer_b = await create_customer(
+            save_fixture,
+            organization=organization,
+            email="cust-b@example.com",
+            external_id="cust-b",
+        )
+        h_alice = hash_unique_value("alice")
+        h_bob = hash_unique_value("bob")
+        h_carol = hash_unique_value("carol")
+        h_dave = hash_unique_value("dave")
+        assert h_alice is not None
+        assert h_bob is not None
+        assert h_carol is not None
+        assert h_dave is not None
+
+        start = get_reducer_bucket_start(utc_now()) - timedelta(minutes=30)
+        cold_until = start + timedelta(minutes=10)
+        for bucket_start, ext_id, sealed, hashes in (
+            # Sealed bucket must be excluded
+            (start - timedelta(minutes=5), "cust-a", True, [h_dave]),
+            # Two synced unsealed buckets with overlapping hash
+            (start, "cust-a", False, sorted([h_alice, h_bob])),
+            (start + timedelta(minutes=5), "cust-a", False, sorted([h_bob, h_carol])),
+            # Second customer
+            (start, "cust-b", False, [h_dave]),
+        ):
+            bucket_end = bucket_start + timedelta(minutes=5)
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=reducer,
+                    external_customer_id=ext_id,
+                    bucket_start=bucket_start,
+                    bucket_end=bucket_end,
+                    count=len(hashes),
+                    sum=Decimal(0),
+                    hashes=hashes,
+                    synced_at=bucket_end,
+                    sealed_at=bucket_end if sealed else None,
+                )
+            )
+
+        cursor = (await _get_changes(client))["cursor"]
+        for ext_id in ("cust-a", "cust-b"):
+            await _append_change(
+                redis,
+                organization,
+                {
+                    "type": "reducer_bucket",
+                    "reducer_id": str(reducer.id),
+                    "customer_id": None,
+                    "external_customer_id": ext_id,
+                },
+            )
+
+        response = await _get_changes(client, cursor)
+        assert response["has_more"] is False
+        changes_by_customer = {
+            change["external_customer_id"]: change for change in response["changes"]
+        }
+        assert set(changes_by_customer) == {
+            customer_a.external_id,
+            customer_b.external_id,
+        }
+        change_a = changes_by_customer[customer_a.external_id]
+        assert isinstance(change_a.pop("version"), int)
+        assert change_a == {
+            "reducer_id": str(reducer.id),
+            "customer_id": None,
+            "external_customer_id": customer_a.external_id,
+            "customer_exists": True,
+            "is_billed": False,
+            "cold_until": to_epoch_microseconds(cold_until),
+            "count": 4,
+            "sum": 0.0,
+            "min": None,
+            "max": None,
+            "unique_hashes": encode_unique_hashes(sorted([h_alice, h_bob, h_carol])),
+        }
+
+        change_b = changes_by_customer[customer_b.external_id]
+        assert isinstance(change_b.pop("version"), int)
+        assert change_b == {
+            "reducer_id": str(reducer.id),
+            "customer_id": None,
+            "external_customer_id": customer_b.external_id,
+            "customer_exists": True,
+            "is_billed": False,
+            "cold_until": to_epoch_microseconds(start + timedelta(minutes=5)),
+            "count": 1,
+            "sum": 0.0,
+            "min": None,
+            "max": None,
+            "unique_hashes": encode_unique_hashes([h_dave]),
+        }
+        assert (await _get_changes(client, response["cursor"]))["changes"] == []
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_change_split_half_synced(
@@ -664,6 +792,42 @@ class TestRequests:
             for reducer, meter, current in zip(
                 reducers, versions, (False, True), strict=True
             )
+        }
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_configuration_includes_unique_when_enabled(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        organization.feature_settings = {
+            "reducer_billing_enabled": True,
+            "reducer_unique_meters_enabled": True,
+        }
+        await save_fixture(organization)
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        visitors = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            name="Visitors",
+            aggregation=UniqueAggregation(property="visitor"),
+        )
+        unique_reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[visitors]
+        )
+
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 200
+        configuration = response.json()
+        assert {r["id"] for r in configuration["reducers"]} == {
+            str(reducer.id),
+            str(unique_reducer.id),
         }
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
@@ -1246,6 +1410,7 @@ class TestRequests:
                 "sum": 2.0,
                 "min": 1.0,
                 "max": 1.0,
+                "unique_hashes": None,
             },
         }
 
@@ -1276,6 +1441,91 @@ class TestRequests:
         assert response.status_code == 200
         snapshot = response.json()["snapshot"]
         assert (snapshot["customer_exists"], snapshot["is_billed"]) == (True, False)
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_unique_meter_usage_and_confirm(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            "reducer_billing_enabled": True,
+            "reducer_unique_meters_enabled": True,
+        }
+        await save_fixture(organization)
+        visitors = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            name="Visitors",
+            aggregation=UniqueAggregation(property="visitor"),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[visitors]
+        )
+        h_alice = hash_unique_value("alice")
+        h_bob = hash_unique_value("bob")
+        assert h_alice is not None
+        assert h_bob is not None
+        bucket_start = get_reducer_bucket_start(utc_now()) - timedelta(minutes=30)
+        bucket_end = bucket_start + timedelta(minutes=5)
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="ext-1",
+            external_id="evt-1",
+            timestamp=bucket_start + timedelta(seconds=10),
+            ingested_at=bucket_start + timedelta(seconds=10),
+            metadata={"visitor": "alice"},
+        )
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducer,
+                external_customer_id="ext-1",
+                bucket_start=bucket_start,
+                bucket_end=bucket_end,
+                count=2,
+                sum=Decimal(0),
+                hashes=sorted([h_alice, h_bob]),
+                synced_at=bucket_end,
+            )
+        )
+
+        usage_response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {
+                        "reducer_id": str(reducer.id),
+                        "external_customer_id": "ext-1",
+                    }
+                ]
+            },
+        )
+        assert usage_response.status_code == 200
+        [snapshot] = usage_response.json()
+        assert snapshot["count"] == 2
+        assert snapshot["unique_hashes"] == encode_unique_hashes(
+            sorted([h_alice, h_bob])
+        )
+
+        confirm_response = await client.post(
+            "/v1/outpost/confirm",
+            json={
+                "reducer_id": str(reducer.id),
+                "external_customer_id": "ext-1",
+                "bucket_start": to_epoch_microseconds(bucket_start),
+                "ids": ["evt-1", "missing"],
+            },
+        )
+        assert confirm_response.status_code == 200
+        confirmation = confirm_response.json()
+        assert confirmation["ids"] == ["evt-1"]
+        assert confirmation["snapshot"]["unique_hashes"] == encode_unique_hashes(
+            sorted([h_alice, h_bob])
+        )
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_confirm_split_bucket(

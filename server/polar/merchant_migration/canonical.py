@@ -369,8 +369,9 @@ class CanonicalLicenseKeySettings:
 class CanonicalBenefit:
     """Access a source product gives, offered to become a Polar benefit.
 
-    Staged on the ledger as a ``benefit`` record. ``source_id`` is stable
-    across reads, so a retry finds the benefit it already created."""
+    Staged at precheck, so setting benefits up never reads the source again.
+    ``source_id`` is stable across reads, so a retry finds the benefit it
+    already created."""
 
     source_id: str
     kind: CanonicalBenefitType

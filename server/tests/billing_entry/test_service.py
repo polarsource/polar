@@ -12,7 +12,7 @@ from polar.billing_entry.service import ReducerUsageAlreadyBilled
 from polar.billing_entry.service import billing_entry as billing_entry_service
 from polar.billing_interval.repository import BillingIntervalRepository
 from polar.billing_interval.service import billing_interval as billing_interval_service
-from polar.billing_interval.types import MeterCharge
+from polar.billing_interval.types import MeterCharge, MeterChargeLine
 from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
@@ -2769,8 +2769,7 @@ class TestCreateOrderItemsFromReducers:
                 {
                     meter.id: MeterCharge(
                         Decimal(20),
-                        {price_id: Decimal(20)},
-                        {price_id: Decimal(1)},
+                        (MeterChargeLine(price_id, Decimal(20), Decimal(1)),),
                         Decimal(0),
                     )
                 },

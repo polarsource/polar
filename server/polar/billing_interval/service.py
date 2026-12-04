@@ -46,6 +46,7 @@ from .types import (
     IntervalUsage,
     IntervalUsageGroup,
     MeterCharge,
+    MeterChargeLine,
     SubscriptionMeterBillingState,
 )
 
@@ -370,7 +371,7 @@ class BillingIntervalService:
         async with self._settlement_windows(
             session, subscription, meter_ids, cutoff=cutoff
         ) as windows:
-            period_starts = await self._get_usage_period_starts(
+            period_starts, last_resets = await self._get_usage_period_starts(
                 session,
                 subscription.customer,
                 meter_ids,
@@ -388,7 +389,12 @@ class BillingIntervalService:
         if usage.keys() != set(meter_ids):
             raise ReducerUsageUnavailable(subscription, set(meter_ids) - usage.keys())
         charges = await self._get_meter_charges(
-            session, subscription, usage, period_starts=period_starts, cutoff=cutoff
+            session,
+            subscription,
+            usage,
+            period_starts=period_starts,
+            last_resets=last_resets,
+            cutoff=cutoff,
         )
         return charges, bucket_ids
 
@@ -408,7 +414,7 @@ class BillingIntervalService:
         windows = await self._get_settlement_windows(
             session, subscription, meter_ids, cutoff=cutoff
         )
-        period_starts = await self._get_usage_period_starts(
+        period_starts, last_resets = await self._get_usage_period_starts(
             session,
             subscription.customer,
             meter_ids,
@@ -424,7 +430,12 @@ class BillingIntervalService:
             windows=split_windows(windows, at=period_starts),
         )
         return await self._get_meter_charges(
-            session, subscription, usage, period_starts=period_starts, cutoff=cutoff
+            session,
+            subscription,
+            usage,
+            period_starts=period_starts,
+            last_resets=last_resets,
+            cutoff=cutoff,
         )
 
     async def _get_meter_charges(
@@ -434,6 +445,7 @@ class BillingIntervalService:
         usage: Mapping[UUID, MeterUsage],
         *,
         period_starts: Mapping[UUID, datetime | None],
+        last_resets: Mapping[UUID, datetime | None],
         cutoff: datetime,
     ) -> dict[UUID, MeterCharge]:
         intervals = await BillingIntervalRepository.from_session(
@@ -445,6 +457,7 @@ class BillingIntervalService:
                 meter_usage,
                 price_ids,
                 period_start=period_starts[meter_id],
+                last_reset_at=last_resets[meter_id],
                 cutoff=cutoff,
             )
             for meter_id, meter_usage in usage.items()
@@ -478,21 +491,23 @@ class BillingIntervalService:
         *,
         period_start: datetime | None,
         cutoff: datetime,
-    ) -> dict[UUID, datetime | None]:
+    ) -> tuple[dict[UUID, datetime | None], dict[UUID, datetime | None]]:
         """The start of the usage an order billing from `period_start` to `cutoff`
-        settles on each meter."""
+        settles on each meter, and each meter's latest reset before `cutoff`."""
         repository = EventRepository.from_session(session)
         period_starts: dict[UUID, datetime | None] = {}
+        last_resets: dict[UUID, datetime | None] = {}
         for meter_id in meter_ids:
             reset = await repository.get_latest_meter_reset(
                 customer, meter_id, cutoff=cutoff
             )
+            last_resets[meter_id] = None if reset is None else reset.timestamp
             period_starts[meter_id] = get_usage_period_start(
                 period_start,
-                None if reset is None else reset.timestamp,
+                last_resets[meter_id],
                 [window for window in windows if window.meter_id == meter_id],
             )
-        return period_starts
+        return period_starts, last_resets
 
     @contextlib.asynccontextmanager
     async def _settlement_windows(
@@ -555,52 +570,82 @@ def get_meter_charge(
     price_ids: Mapping[UUID, UUID],
     *,
     period_start: datetime | None,
+    last_reset_at: datetime | None = None,
     cutoff: datetime,
 ) -> MeterCharge:
     """The meter's usage by the price of the interval each window is in, for an
     order billing the period from `period_start` to `cutoff`.
     `price_ids` are the price ids by interval id.
 
+    A sum or count is one line per price. Any other function is one line per run
+    of consecutive windows at a price, so a price the subscription returns to is
+    charged its value of each run.
+
     A max, min or average only counts the usage of the billed period. Usage
     arriving late for an earlier period is left out: that period's value is
-    already billed, and a late reading can't be added to it like a sum can."""
-    windows_by_price: dict[UUID, list[WindowUsage]] = defaultdict(list)
+    already billed, and a late reading can't be added to it like a sum can.
+
+    A run without usage of its own is charged the max, min or avg of the
+    period's earlier windows that end after `last_reset_at`: the value standing
+    when the price took over. A unique count always includes the values of those
+    windows: usage at a price doesn't mean the earlier values are gone."""
+    summable = usage.function in SUMMABLE_FUNCTIONS
+    runs: list[tuple[UUID, list[WindowUsage]]] = []
     for window_usage in sorted(usage.windows, key=lambda usage: usage.window.start):
         if (
-            usage.function not in SUMMABLE_FUNCTIONS
+            not summable
             and period_start is not None
             and window_usage.window.end <= period_start
         ):
             continue
         price_id = price_ids[window_usage.window.interval_id]
-        windows_by_price[price_id].append(window_usage)
+        for run_price_id, windows in runs if summable else runs[-1:]:
+            if run_price_id == price_id:
+                windows.append(window_usage)
+                break
+        else:
+            runs.append((price_id, [window_usage]))
+    lines: list[MeterChargeLine] = []
+    for index, (price_id, windows) in enumerate(runs):
+        summary = merge_summaries([window_usage.summary for window_usage in windows])
+        if not summable and (
+            usage.function == AggregationFunction.unique or not summary.count
+        ):
+            summary = merge_summaries(
+                [
+                    summary,
+                    *(
+                        earlier.summary
+                        for _, earlier_windows in runs[:index]
+                        for earlier in earlier_windows
+                        if last_reset_at is None or earlier.window.end > last_reset_at
+                    ),
+                ]
+            )
+        lines.append(
+            MeterChargeLine(
+                price_id,
+                finalize_quantity(summary, usage.function),
+                get_period_share(
+                    usage.function,
+                    [window_usage.window for window_usage in windows],
+                    period_start=period_start,
+                    cutoff=cutoff,
+                ),
+            )
+        )
     return MeterCharge(
         units=finalize_quantity(
             merge_summaries(
                 [
                     window_usage.summary
-                    for windows in windows_by_price.values()
+                    for _, windows in runs
                     for window_usage in windows
                 ]
             ),
             usage.function,
         ),
-        units_by_price={
-            price_id: finalize_quantity(
-                merge_summaries([window_usage.summary for window_usage in windows]),
-                usage.function,
-            )
-            for price_id, windows in windows_by_price.items()
-        },
-        period_shares={
-            price_id: get_period_share(
-                usage.function,
-                [window_usage.window for window_usage in windows],
-                period_start=period_start,
-                cutoff=cutoff,
-            )
-            for price_id, windows in windows_by_price.items()
-        },
+        lines=tuple(lines),
         credited_units=usage.credits,
     )
 

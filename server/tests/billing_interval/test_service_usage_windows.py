@@ -16,7 +16,7 @@ from polar.billing_interval.service import (
     split_windows,
 )
 from polar.billing_interval.service import billing_interval as billing_interval_service
-from polar.billing_interval.types import MeterCharge
+from polar.billing_interval.types import MeterCharge, MeterChargeLine
 from polar.meter.aggregation import AggregationFunction, hash_unique_value
 from polar.models import Customer, Meter, Organization, Product
 from polar.models.subscription import SubscriptionStatus
@@ -264,11 +264,12 @@ class TestGetMeterCharge:
 
         assert charge == MeterCharge(
             units=Decimal(12),
-            units_by_price={old_price_id: Decimal(4), new_price_id: Decimal(8)},
-            period_shares={old_price_id: Decimal(1), new_price_id: Decimal(1)},
+            lines=(
+                MeterChargeLine(old_price_id, Decimal(4), Decimal(1)),
+                MeterChargeLine(new_price_id, Decimal(8), Decimal(1)),
+            ),
             credited_units=Decimal(3),
         )
-        assert list(charge.units_by_price) == [old_price_id, new_price_id]
 
     def test_average_is_per_price_with_its_share_of_the_period(self) -> None:
         old_price_id, new_price_id = uuid4(), uuid4()
@@ -288,14 +289,10 @@ class TestGetMeterCharge:
             cutoff=CUTOFF,
         )
 
-        assert charge.units_by_price == {
-            old_price_id: Decimal(3),
-            new_price_id: Decimal(4),
-        }
-        assert charge.period_shares == {
-            old_price_id: Decimal("0.25"),
-            new_price_id: Decimal("0.75"),
-        }
+        assert charge.lines == (
+            MeterChargeLine(old_price_id, Decimal(3), Decimal("0.25")),
+            MeterChargeLine(new_price_id, Decimal(4), Decimal("0.75")),
+        )
 
     @pytest.mark.parametrize(
         ("function", "last_reset_at", "expected_units"),
@@ -335,14 +332,10 @@ class TestGetMeterCharge:
         )
 
         assert charge.units == expected_units
-        assert charge.units_by_price == {
-            old_price_id: expected_units,
-            new_price_id: expected_units,
-        }
-        assert charge.period_shares == {
-            old_price_id: Decimal("0.25"),
-            new_price_id: Decimal("0.75"),
-        }
+        assert charge.lines == (
+            MeterChargeLine(old_price_id, expected_units, Decimal("0.25")),
+            MeterChargeLine(new_price_id, expected_units, Decimal("0.75")),
+        )
 
     @pytest.mark.parametrize(
         ("function", "new_price_summary", "last_reset_at"),
@@ -387,7 +380,7 @@ class TestGetMeterCharge:
             cutoff=CUTOFF,
         )
 
-        assert charge.units_by_price[new_price_id] == Decimal(0)
+        assert charge.lines[-1].units == Decimal(0)
 
     @pytest.mark.parametrize(
         ("function", "expected_lines"),
@@ -439,13 +432,10 @@ class TestGetMeterCharge:
             cutoff=CUTOFF,
         )
 
-        assert [
-            (line.product_price_id, line.units, line.period_share)
-            for line in charge.lines
-        ] == [
-            (price_ids[price], Decimal(units), Decimal(share))
+        assert charge.lines == tuple(
+            MeterChargeLine(price_ids[price], Decimal(units), Decimal(share))
             for price, units, share in expected_lines
-        ]
+        )
 
     @pytest.mark.parametrize(
         ("new_price_values", "last_reset_at", "expected_new_units"),
@@ -497,14 +487,10 @@ class TestGetMeterCharge:
             cutoff=CUTOFF,
         )
 
-        assert charge.units_by_price == {
-            old_price_id: Decimal(2),
-            new_price_id: expected_new_units,
-        }
-        assert charge.period_shares == {
-            old_price_id: Decimal("0.25"),
-            new_price_id: Decimal("0.75"),
-        }
+        assert charge.lines == (
+            MeterChargeLine(old_price_id, Decimal(2), Decimal("0.25")),
+            MeterChargeLine(new_price_id, expected_new_units, Decimal("0.75")),
+        )
 
     def test_unique_is_deduplicated_across_prices_with_its_share_of_the_period(
         self,
@@ -553,14 +539,10 @@ class TestGetMeterCharge:
         )
 
         assert charge.units == Decimal(3)
-        assert charge.units_by_price == {
-            old_price_id: Decimal(2),
-            new_price_id: Decimal(3),
-        }
-        assert charge.period_shares == {
-            old_price_id: Decimal("0.25"),
-            new_price_id: Decimal("0.75"),
-        }
+        assert charge.lines == (
+            MeterChargeLine(old_price_id, Decimal(2), Decimal("0.25")),
+            MeterChargeLine(new_price_id, Decimal(3), Decimal("0.75")),
+        )
 
     @pytest.mark.parametrize(
         ("function", "expected_units"),
@@ -586,7 +568,7 @@ class TestGetMeterCharge:
             cutoff=CUTOFF,
         )
 
-        assert list(charge.units_by_price.values()) == list(expected_units.values())
+        assert [line.units for line in charge.lines] == list(expected_units.values())
 
 
 class TestGetUsagePeriodStart:

@@ -26419,6 +26419,17 @@ export interface components {
       | 'uncategorized_file'
       | 'uncategorized_text'
     /**
+     * DisputeEvidenceItem
+     * @description One piece of evidence for a dispute: text, or an uploaded file.
+     */
+    DisputeEvidenceItem: {
+      field: components['schemas']['DisputeEvidenceField']
+      /** Text */
+      text?: string | null
+      /** File Id */
+      file_id?: string | null
+    }
+    /**
      * DisputeEvidenceKind
      * @enum {string}
      */
@@ -26516,6 +26527,11 @@ export interface components {
        * @description Free-text detail when `win_reason` is `other`.
        */
       win_reason_other?: string | null
+      /**
+       * Evidence
+       * @description Evidence for the dispute's `evidence_requirements`, one item per field.
+       */
+      evidence?: components['schemas']['DisputeEvidenceItem'][]
     }
     /**
      * DisputeWinReason

@@ -165,7 +165,7 @@ async def reply_to_support_case(
         raise ResourceNotFound()
 
     files: list[File] = []
-    for file_id in message.file_ids:
+    for file_id in message.attachment_file_ids:
         file = await file_service.get(session, auth_subject, file_id)
         if (
             file is None

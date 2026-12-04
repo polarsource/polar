@@ -1,3 +1,4 @@
+import base64
 import datetime
 import json
 import math
@@ -16,6 +17,7 @@ from polar.outpost.reducer import (
     get_matcher,
     hash_unique_value,
     match_event,
+    unique_values,
     with_matchers,
 )
 
@@ -258,3 +260,15 @@ def test_hashes_a_unique_value_as_polar_does(vector: dict[str, typing.Any]) -> N
 @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
 def test_gives_a_value_that_is_not_finite_no_hash(value: float) -> None:
     assert hash_unique_value(value) is None
+
+
+def test_reads_the_unique_values_of_polars_snapshot_as_outpost_stores_them() -> None:
+    hashes = [hash_unique_value("alice"), hash_unique_value("bob")]
+    assert hashes[0] is not None and hashes[1] is not None
+    encoded = base64.b64encode(hashes[0] + hashes[1]).decode()
+    assert unique_values(encoded) == [f"u:{hashes[0].hex()}", f"u:{hashes[1].hex()}"]
+
+
+@pytest.mark.parametrize("hashes", ["", None])
+def test_reads_no_unique_value(hashes: str | None) -> None:
+    assert unique_values(hashes) == []

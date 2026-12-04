@@ -581,7 +581,7 @@ it("reports a missing customer snapshot and an unknown meter", async () => {
   );
 });
 
-it("reduces no meter Polar aggregates by unique values", async () => {
+it("reduces a meter Polar aggregates by unique values", async () => {
   reducers = [
     ...reducers,
     {
@@ -589,19 +589,24 @@ it("reduces no meter Polar aggregates by unique values", async () => {
       id: "visitors",
       meters: [meterVersion("visitors")],
       aggregation: { func: "unique", property: "visitor" },
-    } as unknown as Reducer,
+    },
   ];
+  // Polar already counted alice and bob.
+  const hashes = ["alice", "bob"].map((visitor) => hashUniqueValue(visitor)!);
+  snapshot = aliceSnapshot;
+  reducerSnapshots = {
+    visitors: { count: 2, sum: 0, min: null, max: null, unique_hashes: Buffer.concat(hashes).toString("base64") },
+  };
   const outpost = await start();
-  await outpost.track({
-    ...customer,
-    name: "visit",
-    external_id: eventId(),
-    timestamp,
-    metadata: { visitor: "bob", tokens: 1 },
-  });
-  await expect(outpost.meter({ ...customer, meter_id: "visitors" })).rejects.toThrow(
-    UnknownMeterError,
-  );
+  for (const visitor of ["bob", "carol", "carol"])
+    await outpost.track({
+      ...customer,
+      name: "visit",
+      external_id: eventId(),
+      timestamp,
+      metadata: { visitor, tokens: 1 },
+    });
+  expect((await outpost.meter({ ...customer, meter_id: "visitors" }))?.consumed_units).toBe(3);
 });
 
 it("propagates snapshots, rejects older cutoffs, and counts a late write until Polar confirms it", async () => {

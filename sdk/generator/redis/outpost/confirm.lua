@@ -2,9 +2,29 @@
 -- ARGV starts with the mode, then each group's bucket start, ID count and IDs.
 local BATCH = 1000
 local mode = ARGV[1]
--- An entry is the event's value, or nothing when it only counts.
+-- An entry is the event's value, or nothing when it only counts. A unique value's entry, 'u:'
+-- and its hash, is no number.
 local function value_of(entry)
     return entry ~= '' and tonumber(entry) or nil
+end
+-- Each event of a unique value counts under it: the settled ones come off.
+local function take_off(state, prefix, uniques)
+    for value, events in pairs(uniques) do
+        if tonumber(redis.call('HINCRBY', state, prefix .. value, -events)) <= 0 then
+            redis.call('HDEL', state, prefix .. value)
+        end
+    end
+end
+local function drop_uniques(state, prefix)
+    local fields = {}
+    for _, field in ipairs(redis.call('HKEYS', state)) do
+        if string.sub(field, 1, #prefix + 2) == prefix .. 'u:' then
+            fields[#fields + 1] = field
+        end
+    end
+    for offset = 1, #fields, BATCH do
+        redis.call('HDEL', state, unpack(fields, offset, math.min(offset + BATCH - 1, #fields)))
+    end
 end
 local function settle(state, pending_key, start, ids, rejection_key)
     local bucket = 'bucket:' .. start .. ':'
@@ -29,8 +49,9 @@ local function settle(state, pending_key, start, ids, rejection_key)
         end
         redis.call('EXPIRE', rejection_key, 3900)
     end
-    local gone, seen = {}, {}
+    local gone, seen, uniques = {}, {}, {}
     local removed, sum = 0, 0
+    local unique = false
     local current = redis.call('HMGET', state, pending .. 'min', pending .. 'max')
     local min, max = tonumber(current[1]), tonumber(current[2])
     local extremum = false
@@ -45,7 +66,10 @@ local function settle(state, pending_key, start, ids, rejection_key)
                 table.insert(gone, id)
                 removed = removed + 1
                 local value = value_of(entry)
-                if value then
+                if string.sub(entry, 1, 2) == 'u:' then
+                    unique = true
+                    uniques[entry] = (uniques[entry] or 0) + 1
+                elseif value then
                     sum = sum + value
                     removed_min = not removed_min and value or math.min(removed_min, value)
                     removed_max = not removed_max and value or math.max(removed_max, value)
@@ -61,13 +85,18 @@ local function settle(state, pending_key, start, ids, rejection_key)
         redis.call('HDEL', pending_key, unpack(gone, offset, math.min(offset + BATCH - 1, #gone)))
     end
     local count = tonumber(redis.call('HINCRBY', state, pending .. 'count', -removed))
-    redis.call('HINCRBYFLOAT', state, pending .. 'sum', -sum)
+    if unique then
+        take_off(state, pending, uniques)
+    else
+        redis.call('HINCRBYFLOAT', state, pending .. 'sum', -sum)
+    end
     if count <= 0 then
         redis.call('HDEL', state, pending .. 'count', pending .. 'sum', pending .. 'min', pending .. 'max')
         local cutoff = redis.call('HGET', state, 'cold_until')
         -- Polar counts the whole bucket once it is cold: the local copy has nothing left to add.
         if cutoff and tonumber(start) < tonumber(cutoff) then
             redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max')
+            if unique then drop_uniques(state, bucket) end
         end
     elseif extremum then
         -- Extrema cannot be decremented: read them off the events still pending.
@@ -96,9 +125,10 @@ local function settle(state, pending_key, start, ids, rejection_key)
         end
     elseif rejection_key and hot then
         local remaining = tonumber(redis.call('HINCRBY', state, bucket .. 'count', -removed))
+        if unique then take_off(state, bucket, uniques) end
         if remaining <= 0 then
             redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max')
-        else
+        elseif not unique then
             redis.call('HINCRBYFLOAT', state, bucket .. 'sum', -sum)
             local legacy = remaining - count > tonumber(redis.call('HGET', state, confirmed .. 'count') or '0')
             for _, func in ipairs({'min', 'max'}) do

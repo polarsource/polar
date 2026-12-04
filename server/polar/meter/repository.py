@@ -287,6 +287,7 @@ class MeterRepository(
             self.get_base_statement()
             .where(
                 Meter.organization_id == organization_id,
+                Meter.deleted_at.is_(None),
                 Meter.aggregation["func"].astext == AggregationFunction.unique.value,
             )
             .exists()

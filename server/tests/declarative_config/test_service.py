@@ -535,6 +535,27 @@ class TestInit:
         assert not organization.is_config_as_code_enabled
         assert not organization.is_reducer_billing_enabled
 
+    async def test_deleted_unique_meters_enable_reducer_billing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        meter.set_deleted_at()
+        await save_fixture(meter)
+
+        await declarative_config_service.init(
+            session, auth_subject, ConfigInit.model_validate({})
+        )
+
+        assert organization.is_reducer_billing_enabled
+
     async def test_unique_meters_with_unique_meter_support(
         self,
         save_fixture: SaveFixture,

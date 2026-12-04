@@ -511,7 +511,6 @@ class DisputeService:
         return payment, payment.order
 
     async def _revoke(self, session: AsyncSession, dispute: Dispute) -> None:
-        # Immediately cancel the subscription if applicable
         if dispute.order.subscription_id is not None:
             subscription_repository = SubscriptionRepository.from_session(session)
             subscription = await subscription_repository.get_by_id(
@@ -519,11 +518,20 @@ class DisputeService:
                 options=subscription_repository.get_eager_options(),
             )
             assert subscription is not None
-            if subscription.can_cancel(immediately=True):
+            # The merchant keeps the funds of a won dispute: let the customer
+            # use the period they paid for, but don't renew.
+            immediately = dispute.status != DisputeStatus.won
+            if subscription.can_cancel(immediately=immediately):
                 async with SubscriptionUpdateContext(
                     session, subscription, subscription_service
                 ) as ctx:
-                    await subscription_service.revoke(session, ctx, subscription)
+                    if immediately:
+                        await subscription_service.revoke(session, ctx, subscription)
+                    else:
+                        await subscription_service.cancel(session, ctx, subscription)
+        # The merchant keeps the funds of a won dispute: one-time access stays.
+        elif dispute.status == DisputeStatus.won:
+            return
         elif dispute.order.seats is not None:
             await customer_seat_service.revoke_all_seats_for_order(
                 session, dispute.order

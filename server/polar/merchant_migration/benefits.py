@@ -86,10 +86,9 @@ from .repository import MerchantMigrationRecordRepository
 log = structlog.get_logger()
 
 EXTERNAL_ID_PREFIX = "lemon_squeezy:"
-# Order pages granted per run. Each run reads all of the store's license keys
-# once, so fewer, bigger runs read them fewer times: 5,000 orders fit well
-# within the job's time limit.
-PURCHASE_PAGES_PER_RUN = 50
+# Order pages granted per run. Small, so each run's transaction stays short,
+# even though each run reads all of the store's license keys again.
+PURCHASE_PAGES_PER_RUN = 5
 DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 
 

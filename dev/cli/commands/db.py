@@ -6,7 +6,14 @@ from typing import Annotated
 import typer
 
 from migration_drift import find_drift, roll_back
-from shared import ROOT_DIR, SERVER_DIR, CommandGroup, console, local_redis_db, run_command
+from shared import (
+    ROOT_DIR,
+    SERVER_DIR,
+    CommandGroup,
+    console,
+    local_redis_db,
+    run_command,
+)
 
 
 def register(app: typer.Typer, prompt_setup: callable) -> None:

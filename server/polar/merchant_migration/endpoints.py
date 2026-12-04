@@ -31,6 +31,7 @@ from .pan_transfer import (
     PanTransferNotReady,
     PanTransferNotStarted,
     PanTransferUnavailable,
+    ProviderCopyUnavailableInSandbox,
 )
 from .schemas import MerchantMigration as MerchantMigrationSchema
 from .schemas import (
@@ -423,11 +424,12 @@ async def pan_transfer(
         409: {
             "description": "The catalog isn't imported yet, benefits failed to "
             "set up, the transfer already started, card transfers aren't "
-            "configured, or another operation is still running.",
+            "configured or unavailable in sandbox, or another operation is still running.",
             "model": PanTransferNotReady.schema()
             | BenefitsNotReady.schema()
             | PanTransferAlreadyStarted.schema()
             | PanTransferUnavailable.schema()
+            | ProviderCopyUnavailableInSandbox.schema()
             | MigrationOperationInProgress.schema(),
         },
     },

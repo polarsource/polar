@@ -42,6 +42,7 @@ from polar.declarative_config.guard import (
 from polar.event.repository import EventRepository
 from polar.event.tinybird_repository import TinybirdEventRepository
 from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
+from polar.kit.concurrency import create_task_group
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause, get_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -197,11 +198,22 @@ class MeterService:
         org_ids = await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.products_read
         )
-        last_events = await repository.get_last_events(id, org_ids)
-        return [
-            MeterActivity(meter_id=meter_id, last_event_id=event_id, last_event_at=at)
-            for meter_id, (event_id, at) in last_events.items()
-        ]
+        meters = await repository.get_all_readable_by_ids(id, org_ids)
+        tinybird_repository = TinybirdEventRepository()
+        async with create_task_group() as tg:
+            last_events = [
+                (meter, tg.create_task(tinybird_repository.get_meter_last_event(meter)))
+                for meter in meters
+            ]
+        activity: builtins.list[MeterActivity] = []
+        for meter, task in last_events:
+            event_id, at = task.return_value or (None, None)
+            activity.append(
+                MeterActivity(
+                    meter_id=meter.id, last_event_id=event_id, last_event_at=at
+                )
+            )
+        return activity
 
     async def get_external(
         self,
@@ -260,7 +272,7 @@ class MeterService:
             )
 
         if (
-            not organization.is_reducer_billing_enabled
+            organization.supports_unique_meters
             and meter_create.aggregation.func == AggregationFunction.unique
         ):
             raise PolarRequestValidationError(
@@ -287,7 +299,7 @@ class MeterService:
         """Create a meter. A draft's meter isn't current and matches no events
         until `activate` runs when the draft is published."""
         if (
-            organization.is_reducer_billing_enabled
+            not organization.supports_unique_meters
             and meter_create.aggregation.func == AggregationFunction.unique
         ):
             raise PolarRequestValidationError(
@@ -390,9 +402,7 @@ class MeterService:
             meter_update.aggregation is not MISSING
             and meter_update.aggregation.func == AggregationFunction.unique
         ):
-            if await OrganizationRepository.from_session(session).get_ids_with_feature(
-                {meter.organization_id}, "reducer_billing_enabled"
-            ):
+            if not await self._supports_unique_meters(session, meter.organization_id):
                 errors.append(
                     {
                         "type": "value_error",
@@ -515,14 +525,22 @@ class MeterService:
             meter, update_dict={"archived_at": datetime.now(UTC)}
         )
 
+    async def _supports_unique_meters(
+        self, session: AsyncSession, organization_id: uuid.UUID
+    ) -> bool:
+        organization = await OrganizationRepository.from_session(session).get_by_id(
+            organization_id,
+            include_blocked=True,
+            include_deleted=True,
+        )
+        return organization is not None and organization.supports_unique_meters
+
     async def _assert_aggregation_supported(
         self, session: AsyncSession, meter: Meter
     ) -> None:
         if (
             meter.aggregation.func == AggregationFunction.unique
-            and await OrganizationRepository.from_session(session).get_ids_with_feature(
-                {meter.organization_id}, "reducer_billing_enabled"
-            )
+            and not await self._supports_unique_meters(session, meter.organization_id)
         ):
             raise UniqueAggregationUnsupported()
 

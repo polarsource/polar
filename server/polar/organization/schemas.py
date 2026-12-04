@@ -4,6 +4,7 @@ from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 from urllib.parse import urlparse
 
+from polar_currency import PresentmentCurrency
 from pydantic import (
     MISSING,
     UUID4,
@@ -21,7 +22,6 @@ from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
 from polar.config import settings
 from polar.enums import ProrationBehaviorSetting, TaxBehaviorOption
 from polar.kit.address import CountryAlpha2, CountryAlpha2Input
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.email import EmailStrDNS
 from polar.kit.schemas import (
     ORGANIZATION_ID_EXAMPLE,
@@ -269,6 +269,16 @@ class OrganizationFeatureSettings(Schema):
             description=(
                 "If this organization's metered usage is billed from the reducer "
                 "instead of the legacy billing entries."
+            ),
+        ),
+    ] = False
+    reducer_unique_meters_enabled: Annotated[
+        bool,
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "If this organization can use unique aggregation meters "
+                "with reducer billing."
             ),
         ),
     ] = False

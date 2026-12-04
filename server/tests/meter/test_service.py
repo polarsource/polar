@@ -249,17 +249,29 @@ class TestCreate:
 
         assert e.value.errors()[0]["loc"] == ("body", "external_id")
 
-    @pytest.mark.parametrize("reducer_billing", [True, False])
+    @pytest.mark.parametrize(
+        ("reducer_billing", "unique_meters", "message"),
+        [
+            (False, False, UNIQUE_AGGREGATION_DEPRECATED_MESSAGE),
+            (True, False, UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE),
+            (True, True, UNIQUE_AGGREGATION_DEPRECATED_MESSAGE),
+        ],
+    )
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_unique_aggregation(
         self,
         reducer_billing: bool,
+        unique_meters: bool,
+        message: str,
         save_fixture: SaveFixture,
         session: AsyncSession,
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
+        organization.feature_settings = {
+            "reducer_billing_enabled": reducer_billing,
+            "reducer_unique_meters_enabled": unique_meters,
+        }
         await save_fixture(organization)
         meter_create = MeterCreate(
             name="Meter",
@@ -272,11 +284,7 @@ class TestCreate:
 
         error = e.value.errors()[0]
         assert error["loc"] == ("body", "aggregation")
-        assert error["msg"] == (
-            UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE
-            if reducer_billing
-            else UNIQUE_AGGREGATION_DEPRECATED_MESSAGE
-        )
+        assert error["msg"] == message
 
 
 @pytest.mark.anyio
@@ -577,18 +585,30 @@ class TestUpdate:
 
         assert e.value.errors()[0]["loc"] == ("body", "external_id")
 
-    @pytest.mark.parametrize("reducer_billing", [True, False])
+    @pytest.mark.parametrize(
+        ("reducer_billing", "unique_meters", "message"),
+        [
+            (False, False, UNIQUE_AGGREGATION_DEPRECATED_MESSAGE),
+            (True, False, UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE),
+            (True, True, UNIQUE_AGGREGATION_DEPRECATED_MESSAGE),
+        ],
+    )
     @pytest.mark.auth
     async def test_unique_aggregation(
         self,
         reducer_billing: bool,
+        unique_meters: bool,
+        message: str,
         auth_subject: AuthSubject[User],
         user_organization: UserOrganization,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
+        organization.feature_settings = {
+            "reducer_billing_enabled": reducer_billing,
+            "reducer_unique_meters_enabled": unique_meters,
+        }
         await save_fixture(organization)
         meter = await create_meter(save_fixture, organization=organization)
         meter_update = MeterUpdate(  # pyright: ignore
@@ -600,11 +620,7 @@ class TestUpdate:
 
         error = e.value.errors()[0]
         assert error["loc"] == ("body", "aggregation")
-        assert error["msg"] == (
-            UNIQUE_AGGREGATION_UNSUPPORTED_MESSAGE
-            if reducer_billing
-            else UNIQUE_AGGREGATION_DEPRECATED_MESSAGE
-        )
+        assert error["msg"] == message
 
     @pytest.mark.auth
     async def test_existing_unique_aggregation_meter(
@@ -634,11 +650,20 @@ class TestUpdate:
         assert meter.name == "Renamed"
         assert meter.aggregation == UniqueAggregation(property="account_id")
 
-    @pytest.mark.parametrize("reducer_billing", [True, False])
+    @pytest.mark.parametrize(
+        ("reducer_billing", "unique_meters", "allowed"),
+        [
+            (False, False, True),
+            (True, False, False),
+            (True, True, True),
+        ],
+    )
     @pytest.mark.auth
     async def test_unarchive_unique_aggregation(
         self,
         reducer_billing: bool,
+        unique_meters: bool,
+        allowed: bool,
         mocker: MockerFixture,
         auth_subject: AuthSubject[User],
         user_organization: UserOrganization,
@@ -650,7 +675,10 @@ class TestUpdate:
             "polar.meter.service.TinybirdEventRepository.get_meter_customer_ids",
             return_value=([], []),
         )
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
+        organization.feature_settings = {
+            "reducer_billing_enabled": reducer_billing,
+            "reducer_unique_meters_enabled": unique_meters,
+        }
         await save_fixture(organization)
         meter = await create_meter(
             save_fixture,
@@ -660,7 +688,7 @@ class TestUpdate:
         )
         meter_update = MeterUpdate(is_archived=False)  # pyright: ignore
 
-        if not reducer_billing:
+        if allowed:
             meter = await meter_service.update(
                 session, meter, meter_update, auth_subject
             )

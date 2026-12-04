@@ -2,6 +2,16 @@
 
 The official TypeScript client for the [Polar API](https://polar.sh/docs/api-reference).
 
+## Building with a coding agent
+
+Polar has skills for coding agents that cover setup, checkout, webhooks, billing config, testing and migrations. Install them with the [Polar CLI](https://polar.sh/docs/integrate/cli/introduction):
+
+```bash
+polar agent setup
+```
+
+Or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
+
 ## Installation
 
 ```bash
@@ -110,7 +120,7 @@ const polar = createPolar({ accessToken: "polar_oat_xxx" });
 async function recordUsage() {
   const actor = polar.actor({ external_customer_id: "customer_123" });
   await actor.track({ name: "api_request", metadata: { tokens: 42 } });
-  const usage = await actor.meter("meter_uuid");
+  const usage = await actor.meter({ meter_id: "meter_uuid" });
 }
 ```
 
@@ -194,11 +204,12 @@ termination still requires external durable storage and replay for strict no-los
 Read a customer's meter directly or through an actor:
 
 ```typescript
-const meter = await polar.meter("meter_uuid", {
+const meter = await polar.meter({
+  meter_id: "meter_uuid",
   external_customer_id: "customer_123",
 });
 const actor = polar.actor({ external_customer_id: "customer_123" });
-const actorMeter = await actor.meter("meter_uuid");
+const actorMeter = await actor.meter({ meter_id: "meter_uuid" });
 if (meter !== null) console.log(meter.consumed_units, meter.credited_units, meter.balance);
 ```
 

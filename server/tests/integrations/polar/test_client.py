@@ -4,30 +4,30 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from polar.base import PolarNetworkError, PolarServerError, deserialize
-from polar.v2026_04.errors import (
+from polar_sdk.base import PolarNetworkError, PolarServerError, deserialize
+from polar_sdk.v2026_04.errors import (
     AlreadyCanceledSubscription as SDKAlreadyCanceledSubscription,
 )
-from polar.v2026_04.errors import HTTPValidationError as SDKHTTPValidationError
-from polar.v2026_04.errors import (
+from polar_sdk.v2026_04.errors import HTTPValidationError as SDKHTTPValidationError
+from polar_sdk.v2026_04.errors import (
     MissingInvoiceBillingDetails as SDKMissingInvoiceBillingDetails,
 )
-from polar.v2026_04.errors import (
+from polar_sdk.v2026_04.errors import (
     OrderNotEligibleForInvoice as SDKOrderNotEligibleForInvoice,
 )
-from polar.v2026_04.errors import (
+from polar_sdk.v2026_04.errors import (
     ResourceNotFound as SDKResourceNotFound,
 )
-from polar.v2026_04.outputs import (
+from polar_sdk.v2026_04.outputs import (
     AlreadyCanceledSubscription as AlreadyCanceledSubscriptionData,
 )
-from polar.v2026_04.outputs import (
+from polar_sdk.v2026_04.outputs import (
     MissingInvoiceBillingDetails as MissingInvoiceBillingDetailsData,
 )
-from polar.v2026_04.outputs import (
+from polar_sdk.v2026_04.outputs import (
     OrderNotEligibleForInvoice as OrderNotEligibleForInvoiceData,
 )
-from polar.v2026_04.outputs import (
+from polar_sdk.v2026_04.outputs import (
     ResourceNotFound as ResourceNotFoundData,
 )
 from pytest_mock import MockerFixture

@@ -65,6 +65,18 @@ class CatalogUpdate(Schema):
     )
 
 
+class CatalogPublish(Schema):
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=255,
+        description=(
+            "Name to publish the draft under. Defaults to the draft's name, or "
+            "`v{n}` if it has none."
+        ),
+    )
+
+
 class CatalogProduct(Schema):
     external_id: str = Field(description="Key of the product in the catalog.")
     product_id: UUID4 = Field(description="The product version in this catalog.")

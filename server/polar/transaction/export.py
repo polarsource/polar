@@ -3,12 +3,12 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
+from polar_currency import get_currency_decimal_factor
 from pydantic import AwareDatetime, Field
 from pydantic_extra_types.timezone_name import TimeZoneName
 from sqlalchemy.orm import selectinload
 
 from polar.kit.csv import IterableCSVWriter
-from polar.kit.currency import get_currency_decimal_factor
 from polar.kit.db.postgres import AsyncReadSession
 from polar.kit.schemas import MultipleQueryFilter
 from polar.kit.utils import utc_now

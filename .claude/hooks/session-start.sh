@@ -234,7 +234,7 @@ fi
 
 # mypy is the only CPU-bound step, so it overlaps the frontend install, not the pull.
 MYPY_LOG="$TMP/polar-mypy-warm.log"
-uv run --directory "$ROOT/server" task lint_types >"$MYPY_LOG" 2>&1 &
+uv run --directory "$ROOT/server" mypy --num-workers 4 polar scripts tests benchmarks >"$MYPY_LOG" 2>&1 &
 MYPY_PID=$!
 
 # Warms bytecode and absorbs a first-run database flake. Needs Postgres even though these

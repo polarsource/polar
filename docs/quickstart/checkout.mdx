@@ -52,7 +52,7 @@ When the user clicks **Upgrade**, create a checkout session from your backend an
 <CodeGroup>
 ```typescript TypeScript
 const checkout = await polar.checkouts.create({
-  products: [product.id],
+  products: [process.env.POLAR_PRODUCT_ID!],
   external_customer_id: "user_123",
   success_url: "https://example.com/billing?checkout_id={CHECKOUT_ID}",
 });
@@ -61,8 +61,10 @@ redirect(checkout.url);
 ```
 
 ```python Python
+import os
+
 checkout = polar.checkouts.create(
-    products=[product.id],
+    products=[os.environ["POLAR_PRODUCT_ID"]],
     external_customer_id="user_123",
     success_url="https://example.com/billing?checkout_id={CHECKOUT_ID}",
 )
@@ -76,7 +78,7 @@ curl -X POST https://sandbox-api.polar.sh/v1/checkouts/ \
   -H "Polar-Version: 2026-10" \
   -H "Content-Type: application/json" \
   -d '{
-    "products": ["'"$PRODUCT_ID"'"],
+    "products": ["'"$POLAR_PRODUCT_ID"'"],
     "external_customer_id": "user_123",
     "success_url": "https://example.com/billing?checkout_id={CHECKOUT_ID}"
   }'
@@ -84,6 +86,57 @@ curl -X POST https://sandbox-api.polar.sh/v1/checkouts/ \
 </CodeGroup>
 
 Passing `external_customer_id` ties the purchase to your user and locks the email field to theirs. After paying, the customer returns to your `success_url`, with `{CHECKOUT_ID}` replaced by the session ID.
+
+### With Pricing as Code <Badge color="gray">Beta</Badge>
+
+<Note>Available from API version 2027-01.</Note>
+
+If you manage your catalog with [Pricing as Code](/features/pricing-as-code/overview), skip `POLAR_PRODUCT_ID` and refer to the product by its external ID. A Polar ID changes when a new [catalog version](/features/pricing-as-code/versioning) changes the product, but the external ID matches across versions. Pass `external_products` instead of `products`, on API version `2027-01`:
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2027-01";
+
+const polar = createPolar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
+  environment: "sandbox",
+});
+
+const checkout = await polar.checkouts.create({
+  external_products: ["pro"],
+  external_customer_id: "user_123",
+  success_url: "https://example.com/billing?checkout_id={CHECKOUT_ID}",
+});
+```
+
+```python Python
+import os
+
+from polar.v2027_01 import Polar
+
+polar = Polar(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox")
+
+checkout = polar.checkouts.create(
+    external_products=["pro"],
+    external_customer_id="user_123",
+    success_url="https://example.com/billing?checkout_id={CHECKOUT_ID}",
+)
+```
+
+```bash cURL
+curl -X POST https://sandbox-api.polar.sh/v1/checkouts/ \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2027-01" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "external_products": ["pro"],
+    "external_customer_id": "user_123",
+    "success_url": "https://example.com/billing?checkout_id={CHECKOUT_ID}"
+  }'
+```
+</CodeGroup>
+
+See [Use external IDs in your app](/features/pricing-as-code/versioning#use-external-ids-in-your-code).
 
 <Tip>
   Don't need per-user sessions? Create a [Checkout Link](/features/checkout/links) under **Catalog → Checkout Links**, or with `polar checkout_links create`, and link to it from your pricing page. To keep customers on your site, use [embedded checkout](/features/checkout/embed).

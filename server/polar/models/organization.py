@@ -15,6 +15,7 @@ from typing import (
 from urllib.parse import urlparse
 from uuid import UUID
 
+from polar_currency import PresentmentCurrency
 from pydantic import Field
 from pydantic.json_schema import WithJsonSchema
 from sqlalchemy import (
@@ -47,7 +48,6 @@ from polar.enums import (
     TaxBehaviorOption,
 )
 from polar.exceptions import PolarError
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.models import RateLimitGroupMixin, RecordModel
 from polar.kit.extensions.sqlalchemy import StringEnum
 from polar.kit.versioning import Version
@@ -788,6 +788,16 @@ class Organization(RateLimitGroupMixin, RecordModel):
     @property
     def is_reducer_billing_enabled(self) -> bool:
         return self.feature_settings.get("reducer_billing_enabled", False)
+
+    @property
+    def is_reducer_unique_meters_enabled(self) -> bool:
+        return self.feature_settings.get("reducer_unique_meters_enabled", False)
+
+    @property
+    def supports_unique_meters(self) -> bool:
+        return (
+            not self.is_reducer_billing_enabled or self.is_reducer_unique_meters_enabled
+        )
 
     products_limit: Mapped[int] = mapped_column(
         Integer,

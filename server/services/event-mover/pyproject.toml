@@ -1,0 +1,15 @@
+[project]
+name = "event-mover"
+version = "0.0.0"
+requires-python = ">=3.14"
+dependencies = ["polar", "dramatiq>=2.2.1", "logfire>=5.2.0", "structlog>=26.1.0"]
+
+[tool.uv.sources]
+polar = { workspace = true }
+
+[dependency-groups]
+dev = ["pytest<9.2", "pytest-mock>=3.10.0"]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"

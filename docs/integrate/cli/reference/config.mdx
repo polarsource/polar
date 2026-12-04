@@ -19,7 +19,7 @@ polar config <subcommand> [flags]
 - [`polar config reset`](#polar-config-reset) Rewrite your billing config file to match what is on Polar: the draft if there is one, the live catalog otherwise
 - [`polar config generate`](#polar-config-generate) Write the names in a billing config (its meters, benefits, products and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time
 - [`polar config prune`](#polar-config-prune) Remove unused deprecated entries from a billing config file, without changing anything on Polar
-- [`polar config disable`](#polar-config-disable) Stop managing your catalog with config, so it can be edited in the dashboard again. Only possible until a second catalog is published
+- [`polar config disable`](#polar-config-disable) Stop managing your catalog with config, so it can be edited in the dashboard again. Only possible until a publish replaces your live catalog
 
 ## polar config init
 
@@ -207,6 +207,7 @@ polar config publish [flags] [<file>]
 | --- | --- | --- |
 | `--org` | `string` | Organization ID or slug for this invocation only |
 | `--confirm`, `-c` | `boolean` | Skip the confirmation prompt |
+| `--name` | `string` | Name of the catalog version to publish. Defaults to the name of the draft, or v&#123;n&#125; if it has none |
 
 **Examples**
 
@@ -218,6 +219,11 @@ polar config publish
 Publish the draft of another organization, by slug or ID
 ```bash
 polar config publish --org acme
+```
+
+Name the catalog version when publishing it
+```bash
+polar config publish --name 'Spring launch'
 ```
 
 Save and publish in one go, for scripts and CI
@@ -352,7 +358,7 @@ polar config prune --confirm --json
 
 ## polar config disable
 
-Stop managing your catalog with config, so it can be edited in the dashboard again. Only possible until a second catalog is published
+Stop managing your catalog with config, so it can be edited in the dashboard again. Only possible until a publish replaces your live catalog
 
 ```bash
 polar config disable [flags]

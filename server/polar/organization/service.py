@@ -11,6 +11,7 @@ from uuid import UUID
 import email_validator
 import stripe as stripe_lib
 import structlog
+from polar_currency import PresentmentCurrency
 from pydantic import MISSING, BaseModel, Field, TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy.exc import IntegrityError
@@ -43,7 +44,6 @@ from polar.integrations.stripe.account_risk import (
 from polar.integrations.stripe.service import StripeAccountRejectReason
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.anonymization import anonymize_email_for_deletion, anonymize_for_deletion
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.http import check_url_reachable
 from polar.kit.pagination import PaginationParams
 from polar.kit.repository import Options

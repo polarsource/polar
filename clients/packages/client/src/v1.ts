@@ -1953,53 +1953,6 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/v1/subscriptions/bulk-update': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    /**
-     * Bulk Update Subscriptions
-     * @description Move the active subscriptions of a product, in any version, to another product.
-     *
-     *     Subscriptions move in the background, each one at its own renewal. Subscriptions
-     *     that are canceling or already have a pending change are left alone.
-     *
-     *     **Scopes**: `subscriptions:write`
-     */
-    post: operations['subscriptions:bulk_update']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/v1/subscriptions/bulk-update/{id}': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * Get Subscription Bulk Update
-     * @description Get the progress of a subscription bulk update.
-     *
-     *     **Scopes**: `subscriptions:read` `subscriptions:write`
-     */
-    get: operations['subscriptions:get_bulk_update']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
   '/v1/products/': {
     parameters: {
       query?: never
@@ -6743,6 +6696,58 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/catalogs/migrations/': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Create Catalog Migration
+     * @description Move the customers on archived catalog versions to the live catalog.
+     *
+     *     Each subscription switches to the live version of its product at its next
+     *     renewal, and its unused rollover credits move to the live meters then.
+     *     Credits on a meter version none of the customer's subscriptions use move
+     *     right away, for example a pack bought by a customer without a subscription.
+     *     Canceling subscriptions and those with a pending change are left alone.
+     *
+     *     With `dry_run`, nothing changes: you get counts of what would move.
+     *
+     *     **Scopes**: `subscriptions:write`
+     */
+    post: operations['catalogs:create_migration']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/catalogs/migrations/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Catalog Migration
+     * @description Get the progress of a catalog migration.
+     *
+     *     **Scopes**: `catalogs:read` `catalogs:write`
+     */
+    get: operations['catalogs:get_migration']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/catalogs/': {
     parameters: {
       query?: never
@@ -6900,7 +6905,8 @@ export interface paths {
      *     of each section the assignments touch.
      *
      *     Enabling also requires `benefits:read` and `products:read`, to check that
-     *     config can manage every benefit and product.
+     *     config can manage every benefit and product. Organizations that allow
+     *     multiple subscriptions per customer can't enable it.
      *
      *     The products and benefits that have an `external_id` are published as the
      *     first catalog, unless one is already live. Disabling reverts to it.
@@ -14656,6 +14662,13 @@ export interface components {
        * @example 4242
        */
       last4: string
+      /**
+       * Wallet
+       * @description The digital wallet the card was paid through, if any, e.g. Apple Pay or Google Pay.
+       * @example apple_pay
+       * @example google_pay
+       */
+      wallet: string | null
     }
     /** CaseAlreadyExistsError */
     CaseAlreadyExistsError: {
@@ -14811,6 +14824,121 @@ export interface components {
        */
       meter_id: string
     }
+    /**
+     * CatalogMigration
+     * @description Moves customers on archived catalog versions to the live catalog.
+     */
+    CatalogMigration: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Organization Id
+       * Format: uuid4
+       * @description The organization ID.
+       * @example 1dbfc517-0bbf-4301-9ba8-555ca42b9737
+       */
+      organization_id: string
+      /**
+       * Catalog Id
+       * Format: uuid4
+       * @description The live catalog customers move to.
+       */
+      catalog_id: string
+      /**
+       * Customer Ids
+       * @description The customers it migrates. Null for all of them.
+       */
+      customer_ids: string[] | null
+      /**
+       * Status
+       * @description `completed` once every subscription and customer was handled.
+       * @enum {string}
+       */
+      status: 'running' | 'completed'
+      /**
+       * Subscriptions Count
+       * @description Subscriptions scheduled to switch to the live product version at their next renewal so far.
+       */
+      subscriptions_count: number
+      /**
+       * Customers Count
+       * @description Customers without a subscription whose credits moved so far.
+       */
+      customers_count: number
+      /**
+       * Completed At
+       * @description When the migration finished. Null while running.
+       */
+      completed_at: string | null
+    }
+    /** CatalogMigrationCreate */
+    CatalogMigrationCreate: {
+      /**
+       * Organization Id
+       * @description The organization to migrate. Required unless you use an organization token.
+       */
+      organization_id?: string | null
+      /**
+       * Customer Ids
+       * @description Only migrate these customers. Defaults to all of them.
+       */
+      customer_ids?: string[] | null
+      /**
+       * Dry Run
+       * @description Only count what would move, without changing anything or starting a migration.
+       * @default false
+       */
+      dry_run: boolean
+    }
+    /**
+     * CatalogMigrationPreview
+     * @description What a migration would move if it started now.
+     */
+    CatalogMigrationPreview: {
+      /**
+       * Dry Run
+       * @default true
+       * @constant
+       */
+      dry_run: true
+      /**
+       * Subscriptions Count
+       * @description Subscriptions that would switch to the live product version at their next renewal.
+       */
+      subscriptions_count: number
+      /**
+       * Customers Count
+       * @description Upper bound on the customers whose credits would move right away: customers with a meter version that has a live version. When it runs, meters without unused credits, or still used by one of their subscriptions, are skipped.
+       */
+      customers_count: number
+    }
+    /** CatalogMigrationRunning */
+    CatalogMigrationRunning: {
+      /**
+       * Error
+       * @example CatalogMigrationRunning
+       * @constant
+       */
+      error: 'CatalogMigrationRunning'
+      /** Detail */
+      detail: string
+    }
     /** CatalogMissingCurrency */
     CatalogMissingCurrency: {
       /**
@@ -14857,6 +14985,14 @@ export interface components {
        * @description The product version in this catalog.
        */
       product_id: string
+    }
+    /** CatalogPublish */
+    CatalogPublish: {
+      /**
+       * Name
+       * @description Name to publish the draft under. Defaults to the draft's name, or `v{n}` if it has none.
+       */
+      name?: string | null
     }
     /**
      * CatalogStatus
@@ -18370,6 +18506,17 @@ export interface components {
         | components['schemas']['UniqueAggregation']
       metadata: components['schemas']['MetadataOutputType']
     }
+    /** ConfigMultipleSubscriptionsNotSupported */
+    ConfigMultipleSubscriptionsNotSupported: {
+      /**
+       * Error
+       * @example ConfigMultipleSubscriptionsNotSupported
+       * @constant
+       */
+      error: 'ConfigMultipleSubscriptionsNotSupported'
+      /** Detail */
+      detail: string
+    }
     /** ConfigPlan */
     ConfigPlan: {
       /** Changes */
@@ -19064,7 +19211,7 @@ export interface components {
     ConfigSettingsSubscriptions: {
       /**
        * Allow Multiple Subscriptions
-       * @description Whether a customer can have several active subscriptions at once. Defaults to `false`.
+       * @description Whether a customer can have several active subscriptions at once. Config as code doesn't support it yet, so it must be `false`. Defaults to `false`.
        * @default false
        */
       allow_multiple_subscriptions: boolean
@@ -27439,7 +27586,28 @@ export interface components {
        */
       input_tokens: number
       /**
+       * Uncached Input Tokens
+       * @description The number of LLM input tokens neither read from nor written to the cache. `input_tokens` is the sum of `uncached_input_tokens`, `cache_read_input_tokens` and `cache_write_input_tokens`.
+       */
+      uncached_input_tokens?: number
+      /**
+       * Cache Read Input Tokens
+       * @description The number of LLM input tokens read from the cache. Part of `input_tokens`. Replaces the deprecated `cached_input_tokens`.
+       */
+      cache_read_input_tokens?: number
+      /**
+       * Cache Write Input Tokens
+       * @description The number of LLM input tokens written to the cache, with any retention. Part of `input_tokens`.
+       */
+      cache_write_input_tokens?: number
+      /**
+       * Cache Write 1H Input Tokens
+       * @description The part of `cache_write_input_tokens` written to the cache with a 1-hour retention.
+       */
+      cache_write_1h_input_tokens?: number
+      /**
        * Cached Input Tokens
+       * @deprecated
        * @description The number of LLM cached tokens that were used for the event.
        */
       cached_input_tokens?: number
@@ -27448,6 +27616,11 @@ export interface components {
        * @description The number of LLM output tokens used for the event.
        */
       output_tokens: number
+      /**
+       * Reasoning Output Tokens
+       * @description The number of LLM reasoning (thinking) tokens used for the event. Part of `output_tokens`.
+       */
+      reasoning_output_tokens?: number
       /**
        * Total Tokens
        * @description The total number of LLM tokens used for the event.
@@ -29901,7 +30074,13 @@ export interface components {
        * @default benefit
        * @enum {string}
        */
-      reason: 'benefit' | 'manual'
+      reason: 'benefit' | 'manual' | 'meter_version_change'
+      /** From Meter Id */
+      from_meter_id?: string
+      /** Subscription Id */
+      subscription_id?: string
+      /** Catalog Migration Id */
+      catalog_migration_id?: string
     }
     /** MeterQuantities */
     MeterQuantities: {
@@ -30010,6 +30189,8 @@ export interface components {
     MeterResetMetadata: {
       /** Meter Id */
       meter_id: string
+      /** To Meter Id */
+      to_meter_id?: string
     }
     /**
      * MeterSortProperty
@@ -30609,6 +30790,17 @@ export interface components {
        * @constant
        */
       error: 'NoActiveListener'
+      /** Detail */
+      detail: string
+    }
+    /** NoLiveCatalog */
+    NoLiveCatalog: {
+      /**
+       * Error
+       * @example NoLiveCatalog
+       * @constant
+       */
+      error: 'NoLiveCatalog'
       /** Detail */
       detail: string
     }
@@ -33628,6 +33820,17 @@ export interface components {
        */
       domain: string
     }
+    /** OrganizationDomainRequiredBySSO */
+    OrganizationDomainRequiredBySSO: {
+      /**
+       * Error
+       * @example OrganizationDomainRequiredBySSO
+       * @constant
+       */
+      error: 'OrganizationDomainRequiredBySSO'
+      /** Detail */
+      detail: string
+    }
     /** OrganizationDomainVerificationFailed */
     OrganizationDomainVerificationFailed: {
       /**
@@ -33816,6 +34019,12 @@ export interface components {
        * @default false
        */
       reducer_billing_enabled: boolean
+      /**
+       * Reducer Unique Meters Enabled
+       * @description If this organization can use unique aggregation meters with reducer billing.
+       * @default false
+       */
+      reducer_unique_meters_enabled: boolean
     }
     /**
      * OrganizationFeatureSettingsUpdate
@@ -34358,6 +34567,8 @@ export interface components {
       exp_month: number
       /** Exp Year */
       exp_year: number
+      /** Wallet */
+      wallet: string | null
     }
     /** OrganizationPaymentMethodGeneric */
     OrganizationPaymentMethodGeneric: {
@@ -38392,6 +38603,17 @@ export interface components {
         [key: string]: string
       }
     }
+    /** ProviderCopyUnavailableInSandbox */
+    ProviderCopyUnavailableInSandbox: {
+      /**
+       * Error
+       * @example ProviderCopyUnavailableInSandbox
+       * @constant
+       */
+      error: 'ProviderCopyUnavailableInSandbox'
+      /** Detail */
+      detail: string
+    }
     /** RecordNotSubscription */
     RecordNotSubscription: {
       /**
@@ -40216,83 +40438,6 @@ export interface components {
       old_period_end: string
       /** New Period End */
       new_period_end: string
-    }
-    /** SubscriptionBulkUpdate */
-    SubscriptionBulkUpdate: {
-      /**
-       * Created At
-       * Format: date-time
-       * @description Creation timestamp of the object.
-       * @example 2026-01-01T00:00:00.000000Z
-       */
-      created_at: string
-      /**
-       * Modified At
-       * @description Last modification timestamp of the object.
-       */
-      modified_at: string | null
-      /**
-       * Id
-       * Format: uuid4
-       * @description The ID of the object.
-       */
-      id: string
-      /**
-       * Organization Id
-       * Format: uuid4
-       * @description The organization ID.
-       */
-      organization_id: string
-      /**
-       * External Product Id
-       * @description `external_id` of the product whose subscriptions move.
-       */
-      external_product_id: string
-      /**
-       * Target Product Id
-       * Format: uuid4
-       * @description ID of the product to move to.
-       */
-      target_product_id: string
-      /** @description When each subscription moves. */
-      proration_behavior: components['schemas']['SubscriptionProrationBehavior']
-      /**
-       * Subscriptions Count
-       * @description Subscriptions scheduled to move at their renewal so far.
-       */
-      subscriptions_count: number
-      /**
-       * Skipped Count
-       * @description Subscriptions that couldn't move, for example on a currency mismatch.
-       */
-      skipped_count: number
-      /**
-       * Completed At
-       * @description When every subscription was handled. `None` while running.
-       */
-      completed_at: string | null
-    }
-    /** SubscriptionBulkUpdateCreate */
-    SubscriptionBulkUpdateCreate: {
-      /**
-       * External Product Id
-       * @description `external_id` of the product whose subscriptions move, in any version.
-       */
-      external_product_id: string
-      /**
-       * Target Product Id
-       * Format: uuid4
-       * @description ID of the product to move to. Must be a current version.
-       * @example d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23
-       */
-      target_product_id: string
-      /**
-       * Proration Behavior
-       * @description When each subscription moves. Each one moves at its own renewal.
-       * @default next_period
-       * @constant
-       */
-      proration_behavior: 'next_period'
     }
     /** SubscriptionCancel */
     SubscriptionCancel: {
@@ -53403,89 +53548,6 @@ export interface operations {
       }
     }
   }
-  'subscriptions:bulk_update': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SubscriptionBulkUpdateCreate']
-      }
-    }
-    responses: {
-      /** @description Bulk update started. */
-      202: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['SubscriptionBulkUpdate']
-        }
-      }
-      /** @description You don't have the permission to update subscriptions, or the organization doesn't use catalog versioning. */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['NotPermitted']
-        }
-      }
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
-  'subscriptions:get_bulk_update': {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description The subscription bulk update ID. */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['SubscriptionBulkUpdate']
-        }
-      }
-      /** @description Subscription bulk update not found. */
-      404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ResourceNotFound']
-        }
-      }
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
   'products:list': {
     parameters: {
       query?: {
@@ -64729,6 +64791,15 @@ export interface operations {
           'application/json': components['schemas']['ResourceNotFound']
         }
       }
+      /** @description The organization enforces SSO and this is its last verified domain. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationDomainRequiredBySSO']
+        }
+      }
       /** @description Validation Error */
       422: {
         headers: {
@@ -66730,7 +66801,7 @@ export interface operations {
           'application/json': components['schemas']['MerchantMigrationNotFound']
         }
       }
-      /** @description The catalog isn't imported yet, benefits failed to set up, the transfer already started, card transfers aren't configured, or another operation is still running. */
+      /** @description The catalog isn't imported yet, benefits failed to set up, the transfer already started, card transfers aren't configured or unavailable in sandbox, or another operation is still running. */
       409: {
         headers: {
           [name: string]: unknown
@@ -66741,6 +66812,7 @@ export interface operations {
             | components['schemas']['BenefitsNotReady']
             | components['schemas']['PanTransferAlreadyStarted']
             | components['schemas']['PanTransferUnavailable']
+            | components['schemas']['ProviderCopyUnavailableInSandbox']
             | components['schemas']['MigrationOperationInProgress']
         }
       }
@@ -67875,6 +67947,110 @@ export interface operations {
       }
     }
   }
+  'catalogs:create_migration': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CatalogMigrationCreate']
+      }
+    }
+    responses: {
+      /** @description Dry run: what the migration would move. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogMigrationPreview']
+        }
+      }
+      /** @description Migration started. */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['CatalogMigration']
+            | components['schemas']['CatalogMigrationPreview']
+        }
+      }
+      /** @description You can't move this organization's subscriptions, or it doesn't use config as code. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description The organization has no live catalog, or a migration is already running. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['NoLiveCatalog']
+            | components['schemas']['CatalogMigrationRunning']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'catalogs:get_migration': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogMigration']
+        }
+      }
+      /** @description Catalog migration not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'catalogs:list': {
     parameters: {
       query?: {
@@ -68044,7 +68220,11 @@ export interface operations {
       }
       cookie?: never
     }
-    requestBody?: never
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['CatalogPublish'] | null
+      }
+    }
     responses: {
       /** @description Successful Response */
       200: {
@@ -68146,7 +68326,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description Config as code isn't enabled and config can't manage some of the organization's benefits or products, or a section has more resources than a config holds. */
+      /** @description Config as code isn't enabled and config can't manage some of the organization's benefits or products, the organization allows multiple subscriptions, or a section has more resources than a config holds. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68154,6 +68334,7 @@ export interface operations {
         content: {
           'application/json':
             | components['schemas']['ConfigUnsupportedResources']
+            | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
         }
       }
@@ -68197,7 +68378,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, a section has more resources than a config holds, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68205,6 +68386,7 @@ export interface operations {
         content: {
           'application/json':
             | components['schemas']['ConfigUnsupportedResources']
+            | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
@@ -76432,6 +76614,9 @@ export const canonicalPaymentMethodTypeValues: ReadonlyArray<
   'paypal',
   'other',
 ]
+export const catalogMigrationStatusValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['CatalogMigration']['status']
+> = ['running', 'completed']
 export const catalogStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['CatalogStatus']
 > = ['draft', 'live', 'archived']
@@ -77525,7 +77710,7 @@ export const meterCreditEventNameValues: ReadonlyArray<
 > = ['meter.credited']
 export const meterCreditedMetadataReasonValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MeterCreditedMetadata']['reason']
-> = ['benefit', 'manual']
+> = ['benefit', 'manual', 'meter_version_change']
 export const meterResetEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MeterResetEvent']['name']
 > = ['meter.reset']

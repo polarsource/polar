@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
 from fastapi import Path
+from polar_currency import PresentmentCurrency, format_currency
 from pydantic import (
     MISSING,
     UUID4,
@@ -26,7 +27,6 @@ from polar.enums import (
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
 )
-from polar.kit.currency import PresentmentCurrency, format_currency
 from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputMixin
 from polar.kit.schemas import (
@@ -913,51 +913,6 @@ SubscriptionChange = Annotated[
     SubscriptionChangeProduct | SubscriptionChangeSeats | SubscriptionChangeUnits,
     SetSchemaReference("SubscriptionChange"),
 ]
-
-
-SubscriptionBulkUpdateID = Annotated[
-    UUID4, Path(description="The subscription bulk update ID.")
-]
-
-
-class SubscriptionBulkUpdateCreate(Schema):
-    model_config = ConfigDict(extra="forbid")
-
-    external_product_id: str = Field(
-        min_length=1,
-        description=(
-            "`external_id` of the product whose subscriptions move, in any version."
-        ),
-    )
-    target_product_id: UUID4 = Field(
-        description="ID of the product to move to. Must be a current version.",
-        examples=[PRODUCT_ID_EXAMPLE],
-    )
-    proration_behavior: Literal[SubscriptionProrationBehavior.next_period] = Field(
-        default=SubscriptionProrationBehavior.next_period,
-        description="When each subscription moves. Each one moves at its own renewal.",
-    )
-
-
-class SubscriptionBulkUpdate(IDSchema, TimestampedSchema):
-    organization_id: UUID4 = Field(description="The organization ID.")
-    external_product_id: str = Field(
-        validation_alias="source_external_id",
-        description="`external_id` of the product whose subscriptions move.",
-    )
-    target_product_id: UUID4 = Field(description="ID of the product to move to.")
-    proration_behavior: SubscriptionProrationBehavior = Field(
-        description="When each subscription moves."
-    )
-    subscriptions_count: int = Field(
-        description="Subscriptions scheduled to move at their renewal so far."
-    )
-    skipped_count: int = Field(
-        description="Subscriptions that couldn't move, for example on a currency mismatch."
-    )
-    completed_at: datetime | None = Field(
-        description="When every subscription was handled. `None` while running."
-    )
 
 
 class SubscriptionListParams(QuerySchema):

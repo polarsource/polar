@@ -1,4 +1,5 @@
 import { ClientBase, ClientOptions, resolveBaseUrl } from "../base";
+import type { Actor as MeteringActor } from "../metering/actor";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
 {% for service in api.services %}
 import { create{{ service.name }}Service } from "./services/{{ service.name | snake }}";
@@ -12,6 +13,18 @@ const SERVERS: Record<Environment, string> = {
   {% endif %}
   {% endfor %}
 };
+
+{% for type_name, selectors in [("MeterSelector", meter_selectors), ("CustomerSelector", customer_selectors)] %}
+type {{ type_name }} =
+{% for name, type in selectors.items() %}
+  | { {{ name }}: {{ type | ts_type }}; {% for other in selectors if other != name %}{{ other }}?: never; {% endfor %}}
+{% else %}
+  never
+{% endfor %}
+;
+
+{% endfor %}
+export type Actor = MeteringActor<MeterSelector>;
 
 export interface PolarOptions
   extends Omit<ClientOptions, "baseUrl" | "version">, PolarEventOptions {
@@ -35,7 +48,7 @@ export type PolarCore = ReturnType<typeof createPolarCore>;
 
 export function createPolar(options: PolarOptions) {
   const client = createPolarCore(options);
-  const events = new PolarEventClient(client, options);
+  const events = new PolarEventClient<MeterSelector>(client, options);
 
   const services = {
     {% for service in api.services %}
@@ -48,7 +61,7 @@ export function createPolar(options: PolarOptions) {
     ...services,
     actor: events.actor.bind(events),
     track: events.track.bind(events),
-    meter: events.meter.bind(events),
+    meter: (input: CustomerSelector & MeterSelector) => events.meter(input),
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

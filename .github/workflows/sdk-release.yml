@@ -266,13 +266,23 @@ jobs:
       - name: Update lockfile
         run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
 
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: clients/packages/cli/package.json
+
+      - name: Regenerate the CLI reference docs
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts --filter "@polar-sh/cli..."
+          pnpm --filter @polar-sh/config build
+          pnpm --filter @polar-sh/cli docs:generate
+
       - name: Create SDK dependency update pull request
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RELEASE_VERSION: ${{ needs.detect-release.outputs.version }}
         run: |
-          git add adapters/*/package.json packages/cli/package.json pnpm-lock.yaml .changeset/ ../sdk/cli-commands
+          git add adapters/*/package.json packages/cli/package.json pnpm-lock.yaml .changeset/ ../sdk/cli-commands ../docs/integrate/cli ../docs/docs.json
           if git diff --cached --quiet; then
             exit 0
           fi
@@ -298,7 +308,7 @@ jobs:
             "" \
             "Includes updated SDK dependencies and peer dependencies, the pnpm lockfile, and a patch changeset for every adapter and polar-cli." \
             "" \
-            "The CLI's API commands in sdk/cli-commands are regenerated from the OpenAPI specs at sdk/$RELEASE_VERSION, so they match the released SDK." \
+            "The CLI's API commands in sdk/cli-commands are regenerated from the OpenAPI specs at sdk/$RELEASE_VERSION, so they match the released SDK, and the CLI reference in docs/integrate/cli is regenerated from them." \
             > "$body_file"
           gh pr create --base main --head "$branch" --draft --title "$title" --body-file "$body_file"
 

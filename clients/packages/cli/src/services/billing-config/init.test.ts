@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
 import { Effect, FileSystem, Layer } from 'effect'
 import type { ActiveOrganization } from '@/schemas/Auth'
+import { CONFIG_SCHEMA_URL } from '@/services/api'
 import { Auth } from '@/services/auth'
 import {
   init,
@@ -226,6 +227,7 @@ describe('init', () => {
       already_enabled: false,
     })
     expect(JSON.parse(await read('polar.config.json'))).toEqual({
+      $schema: CONFIG_SCHEMA_URL,
       meters: [],
       benefits: [],
       products: [],
@@ -249,6 +251,7 @@ describe('init', () => {
     await run()
 
     expect(JSON.parse(await read('polar.config.json'))).toEqual({
+      $schema: CONFIG_SCHEMA_URL,
       settings: { payments: { tax: 'inclusive' } },
       ...EMPTY,
     })
@@ -268,6 +271,7 @@ describe('init', () => {
     await run()
 
     expect(JSON.parse(await read('polar.config.json'))).toEqual({
+      $schema: CONFIG_SCHEMA_URL,
       settings: {},
       ...EMPTY,
     })
@@ -374,6 +378,19 @@ describe('init', () => {
 
   test('does not enable config when the kept file cannot be read', async () => {
     await writeFile(join(directory, 'polar.json'), '{ broken')
+
+    await failure(run())
+
+    expect(api.urls()).toEqual([exportUrl])
+  })
+
+  test('does not enable config when the kept file asks for a malformed API version', async () => {
+    await writeFile(
+      join(directory, 'polar.json'),
+      JSON.stringify({
+        $schema: `${CONFIG_SCHEMA_URL.split('?')[0]}?version=latest`,
+      }),
+    )
 
     await failure(run())
 

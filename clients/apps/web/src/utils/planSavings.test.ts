@@ -7,6 +7,7 @@ import {
   EARLY_MEMBER_SUBSCRIPTION_SURCHARGE_BPS,
   computePlanSavings,
   isEarlyMember,
+  isEarlyMemberPlan,
   monthlyPlanCost,
   pickBestPlanSavings,
 } from './planSavings'
@@ -116,6 +117,26 @@ const SCALE = plan({
   priceAmount: 40000,
   feePercent: 340,
   feeFixed: 30,
+})
+
+describe('isEarlyMemberPlan', () => {
+  it('matches the synthesized Early Member plan', () => {
+    expect(isEarlyMemberPlan(subscription({}).plan)).toBe(true)
+  })
+
+  it('does not match a paid plan with the same fee', () => {
+    expect(
+      isEarlyMemberPlan(plan({ name: 'Paid', feePercent: 400, feeFixed: 40 })),
+    ).toBe(false)
+  })
+
+  it('does not match the standard free plan', () => {
+    expect(
+      isEarlyMemberPlan(
+        subscription({ fee: { percent: 500, fixed: 50 } }).plan,
+      ),
+    ).toBe(false)
+  })
 })
 
 describe('isEarlyMember', () => {

@@ -179,7 +179,7 @@ the API, SDK or dashboard only:
   (dashboard only).
 
 CLI only: `polar webhook listen|trigger`, `polar auth token`, `polar agent setup`, `polar config`
-(see `docs/integrate/cli/reference/config.mdx`). MCP only (API
+(see `docs/integrate/cli/config.mdx`). MCP only (API
 `2027-01`): `benefit_grants_create|update|revoke`, `customer_meters_reverse_credit`,
 `organizations_list_embed_hosts|add_embed_hosts|remove_embed_host`,
 `organization_domains_list|create|verify|delete`.
@@ -213,7 +213,7 @@ CLI only: `polar webhook listen|trigger`, `polar auth token`, `polar agent setup
 
 The SDKs are generated. Check method names, parameters and result fields before publishing:
 
-- Python: `sdk/python/polar/v{version}/services/` for methods, `inputs.py` / `outputs.py` for
+- Python: `sdk/python/src/polar/v{version}/services/` for methods, `inputs.py` / `outputs.py` for
   fields, `webhooks.py` for payloads.
 - TypeScript: `sdk/typescript/src/{version}/`.
 - HTTP paths, methods and operation names: `docs/openapi/{version}.openapi.json`.

@@ -9,6 +9,7 @@ import pytest
 import stripe as stripe_lib
 import time_machine
 from babel.dates import format_date
+from polar_currency import PresentmentCurrency
 from pytest_mock import MockerFixture
 
 from polar.auth.models import AuthSubject
@@ -37,7 +38,6 @@ from polar.exceptions import (
     ResourceUnavailable,
 )
 from polar.kit.address import Address, CountryAlpha2
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.pagination import PaginationParams
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
@@ -1919,6 +1919,7 @@ class TestCycle:
             updated_subscription,
             reset_at=utc_now(),
             include_meter_credits=not cancel_at_period_end,
+            exclude_meter_ids=set(),
         )
 
     @time_machine.travel("2024-01-15T12:00:00Z", tick=False)
@@ -1948,7 +1949,11 @@ class TestCycle:
             )
 
         reset_meters_mock.assert_awaited_once_with(
-            session, updated_subscription, reset_at=cycle_at, include_meter_credits=True
+            session,
+            updated_subscription,
+            reset_at=cycle_at,
+            include_meter_credits=True,
+            exclude_meter_ids=set(),
         )
 
     async def test_not_billable(
@@ -5126,14 +5131,14 @@ class TestResetMeters:
             save_fixture, product=product_recurring_metered, customer=customer
         )
         subscription_meter = subscription.meters[0]
-        get_rollover_units_mock = mocker.patch(
-            "polar.subscription.service.customer_meter_service.get_rollover_units",
-            return_value=0,
+        get_unused_units_mock = mocker.patch(
+            "polar.subscription.service.customer_meter_service.get_unused_units",
+            return_value=(0, 0),
         )
 
         await subscription_service.reset_meters(session, subscription)
 
-        get_rollover_units_mock.assert_awaited_once_with(
+        get_unused_units_mock.assert_awaited_once_with(
             session, customer, subscription_meter.meter, cutoff=None
         )
         reset_events = await get_all_by_name(session, SystemEvent.meter_reset)
@@ -5157,16 +5162,16 @@ class TestResetMeters:
         )
         subscription_meter = subscription.meters[0]
         reset_at = utc_now()
-        get_rollover_units_mock = mocker.patch(
-            "polar.subscription.service.customer_meter_service.get_rollover_units",
-            return_value=25,
+        get_unused_units_mock = mocker.patch(
+            "polar.subscription.service.customer_meter_service.get_unused_units",
+            return_value=(25, 10),
         )
 
         await subscription_service.reset_meters(
             session, subscription, reset_at=reset_at
         )
 
-        get_rollover_units_mock.assert_awaited_once_with(
+        get_unused_units_mock.assert_awaited_once_with(
             session, customer, subscription_meter.meter, cutoff=reset_at
         )
         reset_events = await get_all_by_name(session, SystemEvent.meter_reset)

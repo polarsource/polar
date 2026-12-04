@@ -15,6 +15,7 @@ import { command as licenseKeys } from './license_keys'
 import { command as meters } from './meters'
 import { command as metrics } from './metrics'
 import { command as orders } from './orders'
+import { command as organizationDomains } from './organization_domains'
 import { command as organizations } from './organizations'
 import { command as payments } from './payments'
 import { command as products } from './products'
@@ -39,6 +40,7 @@ export {
   meters,
   metrics,
   orders,
+  organizationDomains,
   organizations,
   payments,
   products,
@@ -63,6 +65,7 @@ export const commands = [
   meters,
   metrics,
   orders,
+  organizationDomains,
   organizations,
   payments,
   products,

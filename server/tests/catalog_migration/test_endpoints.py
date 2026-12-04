@@ -1,0 +1,247 @@
+import uuid
+
+import pytest
+from httpx2 import AsyncClient
+from pytest_mock import MockerFixture
+
+from polar.auth.models import AuthSubject, is_organization
+from polar.auth.scope import Scope
+from polar.enums import SubscriptionRecurringInterval
+from polar.kit.utils import utc_now
+from polar.models import Catalog, CatalogMigration, Customer, Organization, User
+from polar.models.catalog import CatalogStatus
+from tests.fixtures.auth import AuthSubjectFixture
+from tests.fixtures.database import SaveFixture
+from tests.fixtures.random_objects import create_active_subscription, create_product
+
+WRITERS = (
+    AuthSubjectFixture(subject="user", scopes={Scope.subscriptions_write}),
+    AuthSubjectFixture(subject="organization", scopes={Scope.subscriptions_write}),
+)
+
+
+def _body(
+    organization: Organization, auth_subject: AuthSubject[User | Organization]
+) -> dict[str, str]:
+    if is_organization(auth_subject):
+        return {}
+    return {"organization_id": str(organization.id)}
+
+
+@pytest.fixture
+async def live_catalog(
+    save_fixture: SaveFixture, organization: Organization
+) -> Catalog:
+    catalog = Catalog(
+        organization=organization,
+        version_hash="b" * 64,
+        status=CatalogStatus.live,
+        published_at=utc_now(),
+    )
+    await save_fixture(catalog)
+    return catalog
+
+
+@pytest.fixture
+async def subscription_on_archived_version(
+    save_fixture: SaveFixture, organization: Organization, customer: Customer
+) -> None:
+    archived = await create_product(
+        save_fixture,
+        organization=organization,
+        recurring_interval=SubscriptionRecurringInterval.month,
+        external_id="pro",
+        is_current=False,
+    )
+    await create_product(
+        save_fixture,
+        organization=organization,
+        recurring_interval=SubscriptionRecurringInterval.month,
+        external_id="pro",
+    )
+    await create_active_subscription(save_fixture, product=archived, customer=customer)
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled", "user_organization", "live_catalog")
+class TestCreate:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.post("/v1/catalogs/migrations/", json={})
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="user", scopes={Scope.products_write}))
+    async def test_without_subscriptions_write(
+        self, client: AsyncClient, organization: Organization
+    ) -> None:
+        response = await client.post(
+            "/v1/catalogs/migrations/", json={"organization_id": str(organization.id)}
+        )
+
+        assert response.status_code == 403
+
+    @pytest.mark.auth(*WRITERS)
+    async def test_config_as_code_disabled(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        auth_subject: AuthSubject[User | Organization],
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "config_as_code_enabled": False,
+        }
+        await save_fixture(organization)
+
+        response = await client.post(
+            "/v1/catalogs/migrations/", json=_body(organization, auth_subject)
+        )
+
+        assert response.status_code == 403
+
+    @pytest.mark.auth(*WRITERS)
+    async def test_no_live_catalog(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        live_catalog: Catalog,
+        auth_subject: AuthSubject[User | Organization],
+    ) -> None:
+        live_catalog.status = CatalogStatus.archived
+        await save_fixture(live_catalog)
+
+        for dry_run in (True, False):
+            response = await client.post(
+                "/v1/catalogs/migrations/",
+                json={**_body(organization, auth_subject), "dry_run": dry_run},
+            )
+
+            assert response.status_code == 409
+
+    @pytest.mark.auth(*WRITERS)
+    @pytest.mark.usefixtures("subscription_on_archived_version")
+    async def test_dry_run(
+        self,
+        client: AsyncClient,
+        mocker: MockerFixture,
+        organization: Organization,
+        auth_subject: AuthSubject[User | Organization],
+    ) -> None:
+        enqueue_job = mocker.patch("polar.catalog_migration.service.enqueue_job")
+
+        response = await client.post(
+            "/v1/catalogs/migrations/",
+            json={**_body(organization, auth_subject), "dry_run": True},
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "dry_run": True,
+            "subscriptions_count": 1,
+            "customers_count": 0,
+        }
+        enqueue_job.assert_not_called()
+
+    @pytest.mark.auth(*WRITERS)
+    @pytest.mark.usefixtures("subscription_on_archived_version")
+    async def test_dry_run_other_customers(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        auth_subject: AuthSubject[User | Organization],
+    ) -> None:
+        response = await client.post(
+            "/v1/catalogs/migrations/",
+            json={
+                **_body(organization, auth_subject),
+                "dry_run": True,
+                "customer_ids": [str(uuid.uuid4())],
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.json()["subscriptions_count"] == 0
+
+    @pytest.mark.auth(*WRITERS)
+    async def test_start(
+        self,
+        client: AsyncClient,
+        mocker: MockerFixture,
+        organization: Organization,
+        live_catalog: Catalog,
+        auth_subject: AuthSubject[User | Organization],
+    ) -> None:
+        enqueue_job = mocker.patch("polar.catalog_migration.service.enqueue_job")
+
+        response = await client.post(
+            "/v1/catalogs/migrations/", json=_body(organization, auth_subject)
+        )
+
+        assert response.status_code == 201
+        json = response.json()
+        assert json["organization_id"] == str(organization.id)
+        assert json["catalog_id"] == str(live_catalog.id)
+        assert json["status"] == "running"
+        assert json["customer_ids"] is None
+        enqueue_job.assert_called_once_with(
+            "catalog_migration.run", migration_id=uuid.UUID(json["id"])
+        )
+
+        for dry_run in (True, False):
+            response = await client.post(
+                "/v1/catalogs/migrations/",
+                json={**_body(organization, auth_subject), "dry_run": dry_run},
+            )
+            assert response.status_code == 409
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled")
+class TestGet:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get(f"/v1/catalogs/migrations/{uuid.uuid4()}")
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth
+    async def test_not_member(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        live_catalog: Catalog,
+    ) -> None:
+        migration = CatalogMigration(organization=organization, catalog=live_catalog)
+        await save_fixture(migration)
+
+        response = await client.get(f"/v1/catalogs/migrations/{migration.id}")
+
+        assert response.status_code == 404
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_valid(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        live_catalog: Catalog,
+    ) -> None:
+        migration = CatalogMigration(
+            organization=organization,
+            catalog=live_catalog,
+            subscriptions_count=3,
+            customers_count=1,
+            completed_at=utc_now(),
+        )
+        await save_fixture(migration)
+
+        response = await client.get(f"/v1/catalogs/migrations/{migration.id}")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["status"] == "completed"
+        assert json["subscriptions_count"] == 3
+        assert json["customers_count"] == 1

@@ -135,6 +135,13 @@ events_table = Table(
     Column("ancestors", String),
 )
 
+events_by_ingested_at_table = Table(
+    "events_by_ingested_at",
+    metadata,
+    *(Column(column.name, column.type) for column in events_table.columns),
+    Column("ingested_at", DateTime),
+)
+
 event_types_by_customer_id_table = Table(
     "event_types_by_customer_id",
     metadata,
@@ -905,6 +912,26 @@ class TinybirdEventsQuery:
         event_ids = [str(row["id"]) for row in id_rows]
 
         return event_ids, total
+
+    async def get_last_event(self) -> tuple[UUID, datetime] | None:
+        table = events_by_ingested_at_table
+        adapter = ClauseAdapter(table, adapt_on_names=True)
+        statement = (
+            sqlalchemy.select(table.c.id, table.c.ingested_at)
+            .where(
+                *(
+                    adapter.traverse(clause)
+                    for clause in (self._get_organization_filter(), *self._filters)
+                )
+            )
+            .order_by(table.c.ingested_at.desc(), table.c.id.desc())
+            .limit(1)
+        )
+        sql, params = _compile(statement)
+        rows = await client.query(sql, parameters=params, db_statement=sql)
+        if not rows:
+            return None
+        return _parse_uuid(rows[0]["id"]), _parse_datetime(rows[0]["ingested_at"])
 
     async def get_distinct_customer_ids(self) -> tuple[list[str], list[str]]:
         base_filter = self._get_organization_filter()

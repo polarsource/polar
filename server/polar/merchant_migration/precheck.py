@@ -15,6 +15,12 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from polar_currency import (
+    PresentmentCurrency,
+    format_currency,
+    get_maximum_currency_amount,
+    get_minimum_currency_amount,
+)
 from pydantic import TypeAdapter, ValidationError
 
 from polar.customer.repository import CustomerStripeIdentity
@@ -22,12 +28,6 @@ from polar.discount.schemas import BasisPoints, DurationInMonths
 from polar.enums import SubscriptionRecurringInterval, TaxBehavior
 from polar.invoice.generator import format_date
 from polar.kit.address import Address
-from polar.kit.currency import (
-    PresentmentCurrency,
-    format_currency,
-    get_maximum_currency_amount,
-    get_minimum_currency_amount,
-)
 from polar.models import Organization
 from polar.models.organization import OrganizationStatus
 from polar.product.schemas import PRODUCT_NAME_MAX_LENGTH, PRODUCT_NAME_MIN_LENGTH

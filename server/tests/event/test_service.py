@@ -19,6 +19,7 @@ from polar.event.schemas import (
     EventCreateCustomer,
     EventCreateExternalCustomer,
     EventsIngest,
+    LLMMetadata,
 )
 from polar.event.service import event as event_service
 from polar.event.sorting import EventNamesSortProperty
@@ -29,12 +30,14 @@ from polar.integrations.tinybird.service import TinybirdEventTypeStats
 from polar.kit.pagination import PaginationParams
 from polar.kit.time_queries import TimeInterval
 from polar.kit.utils import utc_now
+from polar.kit.versioning import APIVersion, api_version_context
 from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
     CountAggregation,
     PropertyAggregation,
     UniqueAggregation,
+    hash_unique_value,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import (
@@ -62,7 +65,10 @@ from polar.models.user_organization import OrganizationRole
 from polar.order.service import order as order_service
 from polar.postgres import AsyncSession
 from polar.redis import Redis
-from polar.reducer.redis_store import get_reducer_bucket_key
+from polar.reducer.redis_store import (
+    get_reducer_bucket_key,
+    get_unique_bucket_hashes,
+)
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import (
     REDUCER_BUCKET_SIZE,
@@ -71,6 +77,7 @@ from polar.reducer.service import (
 from polar.reducer.service import reducer as reducer_service
 from polar.subscription.service import SubscriptionUpdateContext
 from polar.subscription.service import subscription as subscription_service
+from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.events import get_all_by_name, get_all_by_organization
@@ -1086,10 +1093,17 @@ class TestIngest:
 
         assert cast(bytes | None, await redis.get(key(count_reducer))) == b"2"
         assert cast(bytes | None, await redis.get(key(sum_reducer))) == b"7"
-        assert await redis.exists(key(unique_reducer)) == 0
+        [unique_hashes] = await get_unique_bucket_hashes(
+            redis,
+            unique_reducer.id,
+            [get_reducer_bucket_start(timestamp)],
+            [(None, "test")],
+        )
+        assert unique_hashes == {hash_unique_value(3), hash_unique_value(4)}
         assert await redis.exists(key(archived_reducer)) == 0
         assert await redis.exists(key(count_reducer, late_timestamp)) == 0
         assert await redis.exists(key(sum_reducer, late_timestamp)) == 0
+        assert await redis.exists(key(unique_reducer, late_timestamp)) == 0
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_rollup_reducer_buckets_duplicates(
@@ -1302,6 +1316,67 @@ class TestIngest:
 
         events = await get_all_by_organization(session, auth_subject.subject.id)
         assert len(events) == 1
+
+    @pytest.mark.parametrize(
+        ("version", "dropped_keys"),
+        [
+            pytest.param(V2027_01, set(), id="2027-01"),
+            pytest.param(
+                V2026_10,
+                {
+                    "uncached_input_tokens",
+                    "cache_read_input_tokens",
+                    "cache_write_input_tokens",
+                    "cache_write_1h_input_tokens",
+                    "reasoning_output_tokens",
+                },
+                id="2026-10",
+            ),
+        ],
+    )
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_llm_cache_and_reasoning_tokens(
+        self,
+        version: APIVersion,
+        dropped_keys: set[str],
+        enqueue_events_mock: AsyncMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+    ) -> None:
+        llm_metadata: LLMMetadata = {
+            "vendor": "anthropic",
+            "model": "claude-sonnet-4-5",
+            "prompt": None,
+            "response": None,
+            "input_tokens": 9700,
+            "uncached_input_tokens": 200,
+            "cache_read_input_tokens": 8000,
+            "cache_write_input_tokens": 1500,
+            "cache_write_1h_input_tokens": 1000,
+            "cached_input_tokens": 8000,
+            "output_tokens": 400,
+            "reasoning_output_tokens": 150,
+            "total_tokens": 10100,
+        }
+        ingest = EventsIngest(
+            events=[
+                EventCreateExternalCustomer(
+                    name="test",
+                    external_customer_id="test",
+                    metadata={"_llm": llm_metadata},
+                )
+            ]
+        )
+
+        with api_version_context(version):
+            await event_service.ingest(session, auth_subject, ingest)
+        await event_service.move_staged_events(session, 1000)
+
+        events = await get_all_by_organization(session, auth_subject.subject.id)
+        assert len(events) == 1
+        assert events[0].user_metadata["_llm"] == {
+            key: value for key, value in llm_metadata.items() if key not in dropped_keys
+        }
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_event_type_lookup(

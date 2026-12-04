@@ -1,10 +1,11 @@
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, Query, status
+from fastapi import Depends, Query, Response, status
 from pydantic import UUID4
 
 from polar.catalog.service import CatalogNotFound
-from polar.exceptions import NotPermitted, Unauthorized
+from polar.exceptions import NotPermitted, ResourceNotFound, Unauthorized
+from polar.kit.versioning import APIVersion
 from polar.openapi import APITag, destructive
 from polar.postgres import (
     AsyncReadSession,
@@ -14,6 +15,7 @@ from polar.postgres import (
 )
 from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
+from polar.version import CURRENT_API_VERSION, VERSIONS
 
 from .auth import ConfigOrganizationWrite, ConfigRead, ConfigWrite
 from .schemas import (
@@ -25,6 +27,7 @@ from .schemas import (
     ConfigPlan,
     ConfigPrune,
     DeclarativeConfigExportParams,
+    config_file_json_schema,
 )
 from .service import (
     ConfigAsCodeNotEnabled,
@@ -33,6 +36,7 @@ from .service import (
     ConfigCustomFieldConflict,
     ConfigInvalid,
     ConfigMeterConflict,
+    ConfigMultipleSubscriptionsNotSupported,
     ConfigProductConflict,
     ConfigTooManyResources,
     ConfigUnsupportedResources,
@@ -72,10 +76,12 @@ CatalogQuery = Annotated[
         409: {
             "description": (
                 "Config as code isn't enabled and config can't manage "
-                "some of the organization's benefits or products, or a section "
-                "has more resources than a config holds."
+                "some of the organization's benefits or products, the organization "
+                "allows multiple subscriptions, or a section has more resources "
+                "than a config holds."
             ),
             "model": ConfigUnsupportedResources.schema()
+            | ConfigMultipleSubscriptionsNotSupported.schema()
             | ConfigTooManyResources.schema(),
         },
     },
@@ -107,6 +113,26 @@ async def export(
     )
 
 
+@router.get("/schema", include_in_schema=False)
+async def file_schema(response: Response, version: str | None = None) -> dict[str, Any]:
+    """
+    Get the JSON Schema of a `polar.config.json` file, for its `$schema` key.
+
+    It describes the document validate and draft accept in one API version,
+    without `organization_id`: the one in `version`, or else the current one.
+    An editor can't send the `Polar-Version` header, so it isn't read here.
+    Needs no authentication.
+    """
+    try:
+        api_version = APIVersion.parse(version) if version else CURRENT_API_VERSION
+    except ValueError as e:
+        raise ResourceNotFound() from e
+    if api_version not in VERSIONS:
+        raise ResourceNotFound()
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return config_file_json_schema(api_version)
+
+
 @router.post(
     "/init",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -120,10 +146,12 @@ async def export(
         409: {
             "description": (
                 "The organization has benefits or products config can't manage yet, "
+                "allows multiple subscriptions, "
                 "a section has more resources than a config holds, "
                 "or another request gave a resource the same external ID."
             ),
             "model": ConfigUnsupportedResources.schema()
+            | ConfigMultipleSubscriptionsNotSupported.schema()
             | ConfigTooManyResources.schema()
             | ConfigMeterConflict.schema()
             | ConfigBenefitConflict.schema()
@@ -145,7 +173,8 @@ async def init(
     of each section the assignments touch.
 
     Enabling also requires `benefits:read` and `products:read`, to check that
-    config can manage every benefit and product.
+    config can manage every benefit and product. Organizations that allow
+    multiple subscriptions per customer can't enable it.
 
     The products and benefits that have an `external_id` are published as the
     first catalog, unless one is already live. Disabling reverts to it.

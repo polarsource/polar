@@ -94,6 +94,7 @@ from .pan_transfer import (
     PanTransferNotStarted,
     PanTransferStep,
     PanTransferUnavailable,
+    ProviderCopyUnavailableInSandbox,
 )
 from .precheck import (
     RENEWAL_ENABLED_STATUSES,
@@ -1389,6 +1390,8 @@ class MerchantMigrationService:
         # nothing, and they'd address the transfer to no one.
         if not settings.MERCHANT_MIGRATION_DESTINATION_STRIPE_ACCOUNT_ID:
             raise PanTransferUnavailable()
+        if migration.provider_starts_copy and settings.is_sandbox():
+            raise ProviderCopyUnavailableInSandbox()
 
         steps = pan_transfer.build(
             migration.pan_transfer_method,

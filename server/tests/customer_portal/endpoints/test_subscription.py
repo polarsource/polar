@@ -3,9 +3,9 @@ from datetime import timedelta
 
 import pytest
 from httpx2 import AsyncClient
+from polar_currency import PresentmentCurrency
 
 from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
 from polar.models import Customer, Member, Organization, Product, Subscription

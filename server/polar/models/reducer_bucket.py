@@ -16,6 +16,7 @@ from sqlalchemy import (
     Uuid,
     text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from polar.kit.db.models import RecordModel
@@ -91,6 +92,7 @@ class ReducerBucket(RecordModel):
     sum: Mapped[Decimal] = mapped_column(Numeric, nullable=False, default=Decimal(0))
     min: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
     max: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
+    hashes: Mapped[list[UUID] | None] = mapped_column(ARRAY(Uuid), nullable=True)
     sealed_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )

@@ -48,9 +48,6 @@ def test_tool_properties_are_derived_from_the_route() -> None:
         "x-tool-title": "List Custom Fields",
         "x-tool-description": "List custom fields.",
         "x-tool-annotations": ["read_only", "idempotent"],
-        "x-speakeasy-ignore": True,
-        "x-speakeasy-name-override": "list",
-        "x-speakeasy-group": "custom-fields",
     }
     assert get_openapi_extra(router, "delete")["x-tool-annotations"] == [
         "destructive",

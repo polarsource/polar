@@ -96,6 +96,14 @@ The sandbox and production are separate: agents, organizations, products, access
 
 Then complete the [account review](/merchant-of-record/account-reviews) so the organization can take payments.
 
+## Manage your Pricing as Code <Badge color="gray">Beta</Badge>
+
+Because the sandbox and production catalogs are separate, we recommend asking the agent to set up [Pricing as Code](/features/pricing-as-code/overview) with `polar config init`. The same billing config in your repository works for both organizations: the agent publishes it to sandbox first, then to production once you've tested it, one organization at a time. Every later pricing change is a pull request that ships as a new catalog version.
+
+```text Prompt
+Move my pricing into a Polar billing config, using my sandbox organization.
+```
+
 ## Learn more
 
 | Resource | Description |
@@ -105,3 +113,4 @@ Then complete the [account review](/merchant-of-record/account-reviews) so the o
 | [Build with agents](/agents/overview) | Other ways to connect an agent to Polar |
 | [Account reviews](/merchant-of-record/account-reviews) | What happens before the organization can take payments |
 | [Access tokens](/integrate/oat) | Give an agent access to one organization only |
+| [Pricing as Code](/features/pricing-as-code/overview) | Keep the catalog in a billing config in your repository |

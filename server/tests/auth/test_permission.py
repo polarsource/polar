@@ -26,6 +26,8 @@ def test_agent_permissions() -> None:
         OrganizationPermission.catalog_publish,
         OrganizationPermission.products_read,
         OrganizationPermission.products_manage,
+        OrganizationPermission.custom_fields_read,
+        OrganizationPermission.custom_fields_manage,
         OrganizationPermission.sales_read,
         OrganizationPermission.sales_manage,
         OrganizationPermission.analytics_read,

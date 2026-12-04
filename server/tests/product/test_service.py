@@ -5,6 +5,7 @@ from typing import Any
 from unittest.mock import AsyncMock, call
 
 import pytest
+from polar_currency import PresentmentCurrency
 from pytest_mock import MockerFixture
 from sqlalchemy import delete
 from sqlalchemy import event as sqlalchemy_event
@@ -15,7 +16,6 @@ from polar.config import settings
 from polar.custom_field.schemas import AttachedCustomFieldCreate
 from polar.enums import SubscriptionRecurringInterval, TaxBehaviorOption
 from polar.exceptions import PolarRequestValidationError
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.postgres import create_async_engine, create_async_sessionmaker
 from polar.kit.pagination import PaginationParams
 from polar.kit.trial import TrialInterval

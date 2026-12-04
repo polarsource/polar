@@ -7,6 +7,8 @@ from dataclasses import field as dataclass_field
 from decimal import Decimal
 from typing import Any, cast
 
+from polar_currency import PresentmentCurrency
+
 from polar.benefit.repository import BenefitRepository
 from polar.benefit.strategies.custom.schemas import BenefitCustomProperties
 from polar.benefit.strategies.meter_credit.properties import (
@@ -25,7 +27,6 @@ from polar.custom_field.repository import CustomFieldRepository
 from polar.enums import SubscriptionProrationBehavior
 from polar.event.system import SystemEvent
 from polar.event_type.repository import EventTypeRepository
-from polar.kit.currency import PresentmentCurrency
 from polar.meter.filter import Filter, FilterOperator
 from polar.meter.repository import MeterRepository
 from polar.meter.schemas import MeterCreateBase
@@ -510,6 +511,28 @@ def reset_proration_not_enabled(
             loc=_settings_loc(field),
             msg="The reset proration behavior isn't enabled for this organization.",
             input=SubscriptionProrationBehavior.reset,
+        )
+    ]
+
+
+def multiple_subscriptions_not_supported(
+    current: Mapping[str, Any], settings: ConfigSettings | None
+) -> list[ConfigIssue]:
+    field = "subscriptions.allow_multiple_subscriptions"
+    allowed = (
+        current[SETTINGS_FIELDS[field]]
+        if settings is None
+        else _setting(settings, field)
+    )
+    if not allowed:
+        return []
+    return [
+        ConfigIssue(
+            severity=ConfigIssueSeverity.error,
+            type=ConfigIssueType.not_supported,
+            loc=_settings_loc(field),
+            msg="Config as code doesn't support multiple subscriptions per customer.",
+            input=True,
         )
     ]
 
@@ -1392,6 +1415,9 @@ async def check(
     )
     settings = diff_settings(current_settings, config.settings)
     issues.extend(reset_proration_not_enabled(organization, settings))
+    issues.extend(
+        multiple_subscriptions_not_supported(current_settings, config.settings)
+    )
     new_currency = (
         None if settings is None else settings.update_dict.get("payments.currency")
     )

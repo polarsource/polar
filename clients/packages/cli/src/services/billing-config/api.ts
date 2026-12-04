@@ -15,9 +15,14 @@ import {
   type Removal,
   type SettingsResult,
 } from '@/schemas/BillingConfig'
-import { apiUrl, describeApiFailure, withOrganization } from '@/services/api'
+import {
+  apiUrl,
+  CONFIG_SCHEMA_URL,
+  describeApiFailure,
+  withOrganization,
+} from '@/services/api'
 import type { ApiClient } from '@/services/client'
-import { isSet, record } from '@/utils/billing-config/describe'
+import { isSet, name as label, record } from '@/utils/billing-config/describe'
 import { versionKey } from '@/utils/billing-config/versions'
 
 export type Clients = Record<PolarEnvironment, ApiClient>
@@ -27,16 +32,30 @@ export interface CatalogOptions {
   readonly catalogId?: string | undefined
 }
 
-// Sections the config API doesn't accept yet
-const UNSUPPORTED_SECTIONS = new Set([''])
+const unsupportedApiVersion = (config: LoadedConfig, version: string) =>
+  new BillingConfigError({
+    message: `${config.file} asks for API version ${label(version)}, which Polar does not support`,
+    hint: `Set "$schema" to "${CONFIG_SCHEMA_URL}".`,
+  })
+
+export const pinnedApiVersion = (config: LoadedConfig) =>
+  Effect.gen(function* () {
+    const schema = record(config.input)?.['$schema']
+    if (typeof schema !== 'string' || !URL.canParse(schema)) return undefined
+    const url = new URL(schema)
+    const version = url.searchParams.get('version')
+    if (!url.pathname.endsWith('/config/schema') || !version) return undefined
+    if (!/^\d{4}-\d{2}$/.test(version)) {
+      return yield* unsupportedApiVersion(config, version)
+    }
+    return version
+  })
 
 const requestBody = (input: unknown, { name }: CatalogOptions) =>
   typeof input === 'object' && input !== null && !Array.isArray(input)
     ? {
         ...Object.fromEntries(
-          Object.entries(input).filter(
-            ([section]) => !UNSUPPORTED_SECTIONS.has(section),
-          ),
+          Object.entries(input).filter(([key]) => key !== '$schema'),
         ),
         ...(name !== undefined && { catalog_name: name }),
       }
@@ -50,13 +69,22 @@ export const post = (
   options: CatalogOptions = {},
 ) =>
   Effect.gen(function* () {
+    const version = yield* pinnedApiVersion(config)
     const request = yield* HttpClientRequest.post(
       yield* apiUrl(organization.environment, path),
     ).pipe(
       withOrganization(organization.id),
+      HttpClientRequest.setHeaders(
+        version === undefined ? {} : { 'Polar-Version': version },
+      ),
       HttpClientRequest.bodyJson(requestBody(config.input, options)),
     )
-    return yield* clients[organization.environment].execute(request)
+    const response = yield* clients[organization.environment].execute(request)
+    const rejectedByVersion = response.headers['polar-version'] === undefined
+    if (response.status === 404 && version !== undefined && rejectedByVersion) {
+      return yield* unsupportedApiVersion(config, version)
+    }
+    return response
   })
 
 export const errorName = (response: HttpClientResponse.HttpClientResponse) =>

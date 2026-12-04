@@ -39,6 +39,16 @@ bun install -g --trust @polar-sh/cli
 
 Check that it works with `polar --version`.
 
+## Building with a coding agent
+
+Polar has skills for coding agents that cover setup, checkout, webhooks, billing config, testing and migrations. Install them with the CLI:
+
+```bash
+polar agent setup
+```
+
+Or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
+
 ## Development
 
 From `clients/`, install dependencies with `pnpm install`, then use

@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema'
-import { type IngestionContext, LLMUsage } from '../../ingestion'
+import { type IngestionContext, LLMTotals, LLMUsage } from '../../ingestion'
 import {
   IngestionStrategy,
   type IngestionStrategyCustomer,
@@ -27,7 +27,7 @@ export type { LLMStrategyTanStackAI } from './tanstack'
 
 export const LLMStrategyContext = Schema.toStandardSchemaV1(
   Schema.Struct({
-    ...LLMUsage.fields,
+    ...LLMTotals.fields,
     strategy: Schema.Literal('LLM'),
     _llm: LLMUsage,
     _cost: Schema.optionalKey(
@@ -62,10 +62,30 @@ const context = (identity: Identity, usage: Usage): LLMStrategyContext => {
   return {
     ...llm,
     strategy: 'LLM',
-    _llm: llm,
+    _llm: { ...llm, ...tokenBreakdown(inputTokens, usage) },
     ...(usage.cost ? { _cost: { amount: usage.cost, currency: 'usd' } } : {}),
   }
 }
+
+// A count the provider doesn't report is left out rather than sent as 0
+const tokenBreakdown = (
+  inputTokens: number,
+  {
+    cachedInputTokens: cacheReadInputTokens,
+    cacheWriteInputTokens,
+    cacheWrite1hInputTokens,
+    reasoningOutputTokens,
+  }: Usage,
+) => ({
+  uncachedInputTokens: Math.max(
+    0,
+    inputTokens - (cacheReadInputTokens ?? 0) - (cacheWriteInputTokens ?? 0),
+  ),
+  ...(cacheReadInputTokens !== undefined && { cacheReadInputTokens }),
+  ...(cacheWriteInputTokens !== undefined && { cacheWriteInputTokens }),
+  ...(cacheWrite1hInputTokens !== undefined && { cacheWrite1hInputTokens }),
+  ...(reasoningOutputTokens !== undefined && { reasoningOutputTokens }),
+})
 
 type LLMStrategyModel =
   | LLMStrategyAISDK

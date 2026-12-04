@@ -51,8 +51,7 @@ polar/
 ├── sdk/                    # SDKs and generators
 │   ├── generator/              # Internal SDK code generator
 │   ├── python/                 # Generated Python SDK
-│   ├── typescript/             # Generated TypeScript SDK
-│   └── overlays/               # OpenAPI Overlay tweaks for Speakeasy-generated SDKs
+│   └── typescript/             # Generated TypeScript SDK
 ├── .agents/                # Agent Skills (Cursor, Claude, Codex)
 └── .claude/                # Claude Code config (settings, hooks). skills/ → ../.agents/skills
 ```
@@ -60,8 +59,7 @@ polar/
 The TypeScript API client is generated from the backend's OpenAPI schema. After changing the
 API, run `pnpm run generate` in `clients/packages/client`.
 
-**Never edit `sdk/python/` or `sdk/typescript/` directly.** Every file in them is generated, and
-the SDK release deletes both directories and regenerates them. A direct edit, even to a
+**Never edit `sdk/python/`, `sdk/typescript/`, or `server/packages/sdk/` directly.** The SDK release regenerates all three directories. A direct edit, even to a
 hand-written-looking file like `src/metering/buffered.ts` or a new test, is silently reverted on
 the next release. Change the template in `sdk/generator/{python,typescript}/template/` (or the
 emitter), then regenerate. See `sdk/generator/AGENTS.md`.
@@ -125,14 +123,14 @@ project dependencies, environment variables, and virtualenv context.
 
 ```bash
 cd server
-uv run task test_fast                                     # backend tests, parallel, no coverage
-uv run task lint && uv run task lint_types                # lint + type-check
+just test                                                 # backend tests, parallel, no coverage
+just lint-fix && just typecheck                           # lint + type-check
 uv run alembic revision --autogenerate -m "description"   # generate a migration from model changes
 uv run alembic upgrade head                               # apply migrations
 ```
 
-`uv run task test` adds coverage and runs serially. Use `task test_fast` (`-n auto`, no coverage)
-interactively, or scope to a path: `POLAR_ENV=testing uv run python -m pytest tests/<module>`.
+`just test-coverage` adds coverage and runs serially. Use `just test` (`-n auto`, no coverage)
+interactively, or scope to a path: `just test tests/<module>`.
 
 Set `POLAR_TEST_DATABASE_TEMPLATE=polar_test` (with `polar_test` created and migrated) and each
 xdist worker clones that database instead of replaying the whole migration history into its own
@@ -201,7 +199,7 @@ Reusable workflows live in `.agents/skills/`. `.claude/skills` is a symlink to t
 directory. Invoke as `/name` in Cursor and Claude Code, or `$name` in Codex.
 
 - `polar-code-review` — Polar-specific review of the branch diff. Bugs, security, and simplification are `/code-review`, `/security-review`, and `/simplify`.
-- `open-pr` — draft PR after lint, type-check, `test_fast`, `polar-code-review`, and cubic CLI (`CUBIC_API_KEY`). Do not mark ready unless asked.
+- `open-pr` — draft PR after lint, type-check, `just test`, `polar-code-review`, and cubic CLI (`CUBIC_API_KEY`). Do not mark ready unless asked.
 
 ## Documentation
 

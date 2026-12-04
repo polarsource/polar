@@ -115,10 +115,15 @@ class MeterCreditedMetadata(TypedDict):
     units: int
     rollover: bool
     reason: Annotated[
-        NotRequired[Literal["benefit", "manual"]],
+        NotRequired[Literal["benefit", "manual", "meter_version_change"]],
         Field(default="benefit"),
         Version(starting_from=V2027_01),
     ]
+    # Set when `reason` is `meter_version_change`: the meter version the
+    # credits came from, and what moved them.
+    from_meter_id: Annotated[NotRequired[str], Version(starting_from=V2027_01)]
+    subscription_id: Annotated[NotRequired[str], Version(starting_from=V2027_01)]
+    catalog_migration_id: Annotated[NotRequired[str], Version(starting_from=V2027_01)]
 
 
 class MeterCreditedEvent(Event):
@@ -130,6 +135,8 @@ class MeterCreditedEvent(Event):
 
 class MeterResetMetadata(TypedDict):
     meter_id: str
+    # Set when the unused credits moved to another version of the meter.
+    to_meter_id: Annotated[NotRequired[str], Version(starting_from=V2027_01)]
 
 
 class MeterResetEvent(Event):

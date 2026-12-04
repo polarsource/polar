@@ -91,13 +91,15 @@ WORKDIR /app/server
 
 RUN --mount=type=bind,source=uv.lock,target=uv.lock \
   --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+  --mount=type=bind,source=packages,target=packages \
+  --mount=type=bind,source=services,target=services \
   --mount=type=cache,target=/root/.cache/uv \
   apt-get update \
   && apt-get install -y build-essential ca-certificates curl git libpq5 \
   && sed -i -e 's|^mozilla/emSign_ECC_Root_CA_-_G3.crt|!&|' \
     -e 's|^mozilla/Comodo_AAA_Services_root.crt|!&|' /etc/ca-certificates.conf \
   && update-ca-certificates \
-  && uv sync --no-group dev --frozen \
+  && uv sync --no-group dev --frozen --no-editable --package event-mover --no-install-package polar \
   && uv tool install tinybird --python 3.13 \
   && apt-get autoremove -y build-essential git \
   && rm -rf /var/lib/apt/lists/*
@@ -109,6 +111,7 @@ COPY --from=download-cjk-fonts /fonts/ /app/server/polar/invoice/fonts/
 COPY --from=build-emails-bin /app/bin/react-email-pkg /app/server/
 COPY --from=build-backoffice /app/static /app/server/polar/backoffice/static
 COPY . /app/server/
+RUN --mount=type=cache,target=/root/.cache/uv uv pip install --no-deps --editable .
 COPY --from=repo /security.txt /app/security.txt
 
 ARG RELEASE_VERSION
@@ -151,9 +154,11 @@ WORKDIR /app/server
 
 RUN --mount=type=bind,source=uv.lock,target=uv.lock \
   --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+  --mount=type=bind,source=packages,target=packages \
+  --mount=type=bind,source=services,target=services \
   --mount=type=cache,target=/root/.cache/uv \
   dnf install -y gcc gcc-c++ git make \
-  && uv sync --no-group dev --frozen \
+  && uv sync --no-group dev --frozen --no-editable --no-install-project \
   && dnf clean all
 
 # Lambda worker image, with dependencies but without the build toolchain.

@@ -425,6 +425,27 @@ class TestPublish:
         assert response.json()["status"] == CatalogStatus.live
 
     @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.catalogs_write))
+    async def test_name(
+        self, client: AsyncClient, products_only_draft: Catalog
+    ) -> None:
+        response = await client.post(
+            f"/v1/catalogs/{products_only_draft.id}/publish", json={"name": "BFCM"}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["name"] == "BFCM"
+
+    @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.catalogs_write))
+    async def test_empty_name(
+        self, client: AsyncClient, products_only_draft: Catalog
+    ) -> None:
+        response = await client.post(
+            f"/v1/catalogs/{products_only_draft.id}/publish", json={"name": ""}
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.catalogs_write))
     async def test_benefit_changes_without_benefits_write(
         self, client: AsyncClient, benefits_draft: Catalog
     ) -> None:

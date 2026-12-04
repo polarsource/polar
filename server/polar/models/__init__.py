@@ -17,6 +17,7 @@ from .catalog import Catalog
 from .catalog_benefit import CatalogBenefit
 from .catalog_custom_field import CatalogCustomField
 from .catalog_meter import CatalogMeter
+from .catalog_migration import CatalogMigration
 from .catalog_product import CatalogProduct
 from .checkout import Checkout
 from .checkout_link import CheckoutLink
@@ -124,7 +125,6 @@ from .scheduled_cron import ScheduledCron
 from .slack_app import SlackApp
 from .staged_event import StagedEvent
 from .subscription import Subscription
-from .subscription_bulk_update import SubscriptionBulkUpdate
 from .subscription_meter import SubscriptionMeter
 from .subscription_product_price import SubscriptionProductPrice
 from .subscription_update import SubscriptionUpdate
@@ -169,6 +169,7 @@ __all__ = [
     "CatalogBenefit",
     "CatalogCustomField",
     "CatalogMeter",
+    "CatalogMigration",
     "CatalogProduct",
     "Checkout",
     "CheckoutLink",
@@ -276,7 +277,6 @@ __all__ = [
     "SlackApp",
     "StagedEvent",
     "Subscription",
-    "SubscriptionBulkUpdate",
     "SubscriptionMeter",
     "SubscriptionProductPrice",
     "SubscriptionUpdate",

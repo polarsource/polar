@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Fail when SECURITY.md and docs/security.mdx state different policies.
+
+The two files carry the same text: the Markdown one for GitHub, the MDX one
+for the docs site. Only the page header, MDX frontmatter and <Visibility>
+wrappers may differ.
+"""
+
+import difflib
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FRONTMATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
+WRAPPER = re.compile(r"^\s*</?Visibility\b[^>]*>\s*$")
+
+
+def normalize(path: Path) -> list[str]:
+    text = FRONTMATTER.sub("", path.read_text(encoding="utf-8"))
+    return [
+        line.rstrip()
+        for line in text.splitlines()
+        if line.strip() and not line.startswith("# ") and not WRAPPER.match(line)
+    ]
+
+
+def main() -> int:
+    github = ROOT / "SECURITY.md"
+    docs = ROOT / "docs" / "security.mdx"
+    diff = list(
+        difflib.unified_diff(
+            normalize(github), normalize(docs), str(github), str(docs), lineterm=""
+        )
+    )
+    if diff:
+        print("\n".join(diff))
+        print("\nApply the policy change to both files.", file=sys.stderr)
+        return 1
+    print("OK: SECURITY.md and docs/security.mdx match.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

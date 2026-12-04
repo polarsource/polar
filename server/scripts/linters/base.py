@@ -2,6 +2,7 @@ import ast
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 Violation = tuple[int, str]
 
@@ -13,6 +14,7 @@ class Rule:
     summary: str
     check: Callable[[ast.Module], list[Violation]]
     root: str = "polar"
+    applies_to: Callable[[PurePosixPath], bool] = lambda path: True
 
 
 _SKIP_RE = re.compile(r"#\s*lint-skip(?::\s*(?P<codes>[^#]*))?")

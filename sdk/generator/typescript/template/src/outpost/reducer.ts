@@ -73,7 +73,10 @@ export const addStatistics = (target: BucketStatistics, other: BucketStatistics)
   if (other.max !== null)
     target.max = target.max === null ? other.max : Math.max(target.max, other.max);
 };
-export const quantity = (statistics: BucketStatistics, func: Aggregation["func"]): number => {
+export const quantity = (
+  statistics: BucketStatistics,
+  func: Exclude<Aggregation["func"], "unique">,
+): number => {
   switch (func) {
     case "count":
       return statistics.count;
@@ -85,8 +88,6 @@ export const quantity = (statistics: BucketStatistics, func: Aggregation["func"]
       return statistics.max ?? 0;
     case "avg":
       return statistics.count ? statistics.sum / statistics.count : 0;
-    case "unique":
-      throw new TypeError("Bucket statistics hold no distinct values");
   }
 };
 // Polar's snapshot holds a unique reducer's values as their 16-byte hashes, in one base64 string.

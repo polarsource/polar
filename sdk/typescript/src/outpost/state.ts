@@ -22,6 +22,8 @@ export interface State {
   confirmedAfterResets?: number;
   // The customer is billed on this reducer's meter version.
   is_billed?: boolean;
+  // A unique reducer's distinct values, as Redis counts them on a read.
+  unique?: number;
 }
 
 // A customer's state for one reducer, or `missing` while Polar does not know the customer.
@@ -65,17 +67,19 @@ export const decodeState = (value: string[]): State => {
     else if (field === "cold_until") state.coldUntil = number(raw);
     else if (field === "reset") state.confirmedAfterResets = number(raw);
     else if (field === "is_billed") state.is_billed = raw === "1";
+    else if (field === "unique") state.unique = number(raw);
   }
   return state;
 };
 
 // The statistics a reducer's quantity adds up: all a read needs of its state.
 export const statisticsOf = ({ aggregation }: Reducer): string =>
-  aggregation.func === "avg" ? "sum,count" : aggregation.func;
+  aggregation.func === "avg" ? "sum,count" : aggregation.func === "unique" ? "u" : aggregation.func;
 
 // Polar's totals cover the cold buckets: the local read adds what Polar has not confirmed in
 // them, and every local event in the buckets Polar has not sealed yet.
 export const consumedUnits = (state: State, func: Aggregation["func"]): number => {
+  if (func === "unique") return state.unique ?? 0;
   const combined = { ...state.cold };
   for (const [start, statistics] of state.pending)
     if (start < state.coldUntil!) addStatistics(combined, statistics);

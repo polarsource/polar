@@ -19,8 +19,13 @@ import { Outpost, outpost, type OutpostOptions, isSampled, TELEMETRY_ENV } from 
 import { PolarOutpostError, UnavailableRedisError } from "./errors";
 import { NotReadyError } from "./index";
 import { BUCKET_SIZE, getBucketStart, hashUniqueValue, type Reducer } from "./reducer";
-import { APPLY_SNAPSHOT_SCRIPT, CONFIRM_SCRIPT, WRITE_BUCKET_SCRIPT } from "./scripts";
-import { decodeState } from "./state";
+import {
+  APPLY_SNAPSHOT_SCRIPT,
+  CONFIRM_SCRIPT,
+  READ_STATES_SCRIPT,
+  WRITE_BUCKET_SCRIPT,
+} from "./scripts";
+import { consumedUnits, decodeState } from "./state";
 import { SAMPLE_RATE_ATTRIBUTE } from "./telemetry";
 import { startRedisServer, type RedisServer } from "./testing";
 
@@ -3056,5 +3061,34 @@ describe("a unique reducer's state", () => {
       "cold:sum": "0",
       [`cold:${bob}`]: "1",
     });
+  });
+
+  it("reads a unique meter as its number of distinct values", async () => {
+    const [carol, dave, erin] = [visitor("carol"), visitor("dave"), visitor("erin")];
+    const cold = bucket - BUCKET_SIZE;
+    await redis.hset(key, {
+      cold_until: bucket,
+      [`cold:${alice}`]: "1",
+      [`cold:${bob}`]: "1",
+      // Polar counts a cold bucket: only its pending events add to the snapshot.
+      [`bucket:${cold}:${erin}`]: "1",
+      [`pending:${cold}:${dave}`]: "1",
+      [`bucket:${bucket}:${alice}`]: "1",
+      [`bucket:${bucket}:${carol}`]: "2",
+      [`pending:${bucket}:${carol}`]: "1",
+    });
+    const [[, kept]] = (await redis.eval(
+      READ_STATES_SCRIPT,
+      3,
+      key,
+      `outpost:v1:org-1:missing:${identity}`,
+      "outpost:v1:org-1:pull",
+      "u",
+    )) as [[string | null, string[]]];
+    const fields = Object.fromEntries(
+      kept.flatMap((field, index) => (index % 2 ? [] : [[field, kept[index + 1]]])),
+    );
+    expect(fields).toEqual({ cold_until: String(bucket), unique: "4" });
+    expect(consumedUnits(decodeState(kept), "unique")).toBe(4);
   });
 });

@@ -14989,12 +14989,6 @@ export interface components {
      */
     CatalogMigrationPreview: {
       /**
-       * Dry Run
-       * @default true
-       * @constant
-       */
-      dry_run: true
-      /**
        * Subscriptions Count
        * @description Subscriptions that would switch to the live product version at their next renewal.
        */
@@ -15019,6 +15013,12 @@ export interface components {
        * @description Customers whose unused credits would move right away: credits on a meter version that has a live version, and that none of their subscriptions uses. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
       customers_count: number
+      /**
+       * Dry Run
+       * @default true
+       * @constant
+       */
+      dry_run: true
     }
     /** CatalogMigrationRunning */
     CatalogMigrationRunning: {

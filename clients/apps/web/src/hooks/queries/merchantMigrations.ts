@@ -414,3 +414,24 @@ export const useUpdateMigrationRecord = (id: string) =>
       invalidateMigrationRecords(id)
     },
   })
+
+const updateMigrationKey = (id: string) => ['updateMerchantMigration', { id }]
+
+export const useUpdateMerchantMigration = (id: string) =>
+  useMutation({
+    mutationKey: updateMigrationKey(id),
+    mutationFn: (update: schemas['MerchantMigrationUpdate']) =>
+      dataOrThrow(
+        api.PATCH('/v1/merchant-migrations/{id}', {
+          params: { path: { id } },
+          body: update,
+        }),
+        "We couldn't save what to import.",
+      ),
+    onSuccess: () => {
+      invalidateMigrationRecords(id)
+    },
+  })
+
+export const useIsUpdatingMerchantMigration = (id: string) =>
+  useIsMutating({ mutationKey: updateMigrationKey(id) }) > 0

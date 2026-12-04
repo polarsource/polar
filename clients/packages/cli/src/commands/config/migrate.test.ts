@@ -58,7 +58,6 @@ const run = async (
   args: ReadonlyArray<string> = [],
   options: Parameters<typeof runCli>[2] = {},
   migration: Migration = started,
-  migrations: ReadonlyArray<Migration> = [],
 ) => {
   const previewed = vi.fn(
     (_organization: unknown, _customers: ReadonlyArray<string>) =>
@@ -85,7 +84,7 @@ const run = async (
           publish: () => Effect.die('unused'),
           previewMigration: previewed,
           migrate: migrated,
-          migrations: () => Effect.succeed(migrations),
+          migrations: () => Effect.die('unused'),
           init: () => Effect.die('unused'),
           install: () => Effect.die('unused'),
           disable: () => Effect.die('unused'),
@@ -137,9 +136,7 @@ describe('polar config migrate', () => {
     expect(output).toContain(
       'The migration keeps going after you close the terminal.',
     )
-    expect(output).toContain(
-      'Run polar config migrate --status to check progress.',
-    )
+    expect(output).toContain('Run polar config migrations to check progress.')
   })
 
   test('migrates only the given customers', async () => {
@@ -207,56 +204,7 @@ describe('polar config migrate', () => {
   test('says when the migration finished right away', async () => {
     const { output } = await run(outdated, ['--confirm'], {}, completed)
     expect(output).toContain('Migrated Acme (sandbox) to the live catalog')
-    expect(output).not.toContain('--status')
-  })
-
-  test('lists the migrations with --status, without starting one', async () => {
-    const { output, previewed, migrated } = await run(
-      outdated,
-      ['--status'],
-      {},
-      started,
-      [
-        { ...started, subscriptions_count: 4830, customers_count: 14 },
-        completed,
-      ],
-    )
-    expect(previewed).toEqual([])
-    expect(migrated).toEqual([])
-    expect(output.replace(/\s*│\s*/g, ' ')).toMatch(
-      /2026-12-04 11:03 UTC {2}4830 subscriptions, credits of 14 customers so far +· running/,
-    )
-    expect(output).toMatch(
-      /2026-12-03 09:12 UTC {2}12 subscriptions \(1 customer only\) · done/,
-    )
-  })
-
-  test('shows credit-only migrations by their customers', async () => {
-    const { output } = await run(outdated, ['--status'], {}, started, [
-      { ...started, subscriptions_count: 0, customers_count: 14 },
-    ])
-    expect(output).toMatch(
-      /2026-12-04 11:03 UTC {2}credits of 14 customers so far +· running/,
-    )
-  })
-
-  test('says when there are no migrations yet', async () => {
-    const { output } = await run(outdated, ['--status'])
-    expect(output).toContain('No migrations for Acme (sandbox) yet')
-  })
-
-  test('prints the migrations as JSON with --status', async () => {
-    const { output } = await run(
-      outdated,
-      ['--status', '--json'],
-      {},
-      started,
-      [completed],
-    )
-    expect(JSON.parse(output)).toEqual({
-      organization: acme,
-      migrations: [completed],
-    })
+    expect(output).not.toContain('polar config migrations')
   })
 
   test('prints the preview and the migration as JSON', async () => {

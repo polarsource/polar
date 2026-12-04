@@ -25,13 +25,6 @@ const customers = Flag.String('customer-id').pipe(
   Flag.atLeast(0),
 )
 
-const status = Flag.Boolean('status').pipe(
-  Flag.withDefault(false),
-  Flag.withDescription(
-    'Show the latest migrations and whether they are still running, without starting one',
-  ),
-)
-
 const subscriptions = (count: number) => plural(count, 'subscription')
 
 const nonZero = (count: number, label: string, detail: string) =>
@@ -124,7 +117,7 @@ const approve = (
 
 const checkOn = () =>
   next(
-    `${ui.INDENT}The migration keeps going after you close the terminal.\n${ui.INDENT}Run ${ui.command('polar config migrate --status')} to check progress.`,
+    `${ui.INDENT}The migration keeps going after you close the terminal.\n${ui.INDENT}Run ${ui.command('polar config migrations')} to check progress.`,
   )
 
 const render = (
@@ -155,64 +148,19 @@ const render = (
       ]
 }
 
-const started = (migration: Migration) =>
-  `${migration.created_at.slice(0, 10)} ${migration.created_at.slice(11, 16)} UTC`
-
-const counted = ({ subscriptions_count, customers_count }: Migration) => {
-  const credits = `credits of ${plural(customers_count, 'customer')}`
-  if (customers_count === 0) return subscriptions(subscriptions_count)
-  if (subscriptions_count === 0) return credits
-  return `${subscriptions(subscriptions_count)}, ${credits}`
-}
-
-const moved = (migration: Migration) => {
-  const count = counted(migration)
-  const only = migration.customer_ids
-    ? ` (${plural(migration.customer_ids.length, 'customer')} only)`
-    : ''
-  return migration.status === 'completed'
-    ? `${count}${only} · ${ui.green('done')}`
-    : `${count} so far${only} · ${ui.yellow('running')}`
-}
-
-const renderStatus = (
-  organization: ActiveOrganization,
-  migrations: ReadonlyArray<Migration>,
-) =>
-  migrations.length === 0
-    ? [
-        ui.blank,
-        ui.step(`No migrations for ${target(organization)} yet`),
-        ui.blank,
-      ]
-    : [
-        ...section(
-          'Migrations',
-          ui.keyValue(
-            migrations.map((migration) => [
-              started(migration),
-              moved(migration),
-            ]),
-          ),
-        ),
-        ui.blank,
-      ]
-
 interface Flags {
   readonly org: Option.Option<string>
   readonly confirmed: boolean
   readonly customers: ReadonlyArray<string>
-  readonly status: boolean
 }
 
 export const migrate = Command.make('migrate', {
   org,
   confirmed,
   customers,
-  status,
 }).pipe(
   Command.withDescription(
-    'Move customers on older catalog versions to the live one. Each subscription switches to the live version of its product at its next renewal, without an email to the customer, and credit balances that no subscription uses move to the live meters right away. Canceling subscriptions and those with a pending change stay as they are. The migration keeps going after you close the terminal: use --status to check progress',
+    'Move customers on older catalog versions to the live one. Each subscription switches to the live version of its product at its next renewal, without an email to the customer, and credit balances that no subscription uses move to the live meters right away. Canceling subscriptions and those with a pending change stay as they are. The migration keeps going after you close the terminal: run polar config migrations to check progress',
   ),
   Command.withExamples([
     {
@@ -223,26 +171,16 @@ export const migrate = Command.make('migrate', {
       command: 'polar config migrate --customer-id <id> --confirm',
       description: 'Migrate a single customer without asking',
     },
-    {
-      command: 'polar config migrate --status',
-      description: 'Check whether a migration is still running',
-    },
   ]),
   output({
     result: MigrateOutput,
-    run: ({ org, confirmed, customers, status }: Flags, { say }: Say) =>
+    run: ({ org, confirmed, customers }: Flags, { say }: Say) =>
       Effect.gen(function* () {
         const billing = yield* BillingConfig
         const { json } = yield* Output
         const organization = yield* (yield* Organizations).resolve(
           Option.getOrUndefined(org),
         )
-        if (status) {
-          return {
-            organization,
-            migrations: yield* billing.migrations(organization),
-          }
-        }
         const preview = yield* billing.previewMigration(organization, customers)
         yield* say(summary(organization, preview))
         if (empty(preview)) {
@@ -253,14 +191,9 @@ export const migrate = Command.make('migrate', {
         return { organization, preview, migration }
       }),
     render: (result) =>
-      'migrations' in result
-        ? renderStatus(result.organization, result.migrations)
-        : render(result.organization, result.preview, result.migration),
+      render(result.organization, result.preview, result.migration),
     telemetry: (result) => ({
-      config_status:
-        'migrations' in result
-          ? 'status'
-          : (result.migration?.status ?? 'previewed'),
+      config_status: result.migration?.status ?? 'previewed',
     }),
   }),
 )

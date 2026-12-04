@@ -254,17 +254,16 @@ export type Migration = typeof Migration.Type
 
 export const MigrationList = Schema.Struct({ items: Schema.Array(Migration) })
 
-export const MigrateOutput = Schema.Union([
-  Schema.Struct({
-    organization: ActiveOrganization,
-    preview: MigrationPreview,
-    migration: Schema.NullOr(Migration),
-  }),
-  Schema.Struct({
-    organization: ActiveOrganization,
-    migrations: Schema.Array(Migration),
-  }),
-])
+export const MigrateOutput = Schema.Struct({
+  organization: ActiveOrganization,
+  preview: MigrationPreview,
+  migration: Schema.NullOr(Migration),
+})
+
+export const MigrationsOutput = Schema.Struct({
+  organization: ActiveOrganization,
+  migrations: Schema.Array(Migration),
+})
 
 export const PublishOutput = Schema.Struct({
   organization: ActiveOrganization,

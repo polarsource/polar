@@ -101,9 +101,7 @@ describe('previewMigration', () => {
     const error = await failure(run(previewMigration))
 
     expect(error.message).toBe('A migration is already running for Acme')
-    expect(error.hint).toBe(
-      'Run polar config migrate --status to check progress.',
-    )
+    expect(error.hint).toBe('Run polar config migrations to check progress.')
   })
 
   test('reports an organization without a live catalog', async () => {

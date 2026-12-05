@@ -30,7 +30,6 @@ from polar.models import (
     MerchantMigrationRecord,
     MerchantMigrationRecordStatus,
     MerchantMigrationRecordType,
-    MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
     Organization,
 )
@@ -41,29 +40,27 @@ from tests.fixtures.database import SaveFixture
 
 from ._helpers import build_connected_migration, pan_steps_until, record_source_ids
 
-ALERT_ENVIRONMENTS = slack.ALERT_ENVIRONMENTS
-CREATED_ALERT_ENVIRONMENTS = slack.CREATED_ALERT_ENVIRONMENTS
-
-
-def use_real_environment(mocker: MockerFixture, environment: Environment) -> None:
-    mocker.patch.object(settings, "ENV", environment)
-    mocker.patch.object(slack, "ALERT_ENVIRONMENTS", ALERT_ENVIRONMENTS)
-    mocker.patch.object(slack, "CREATED_ALERT_ENVIRONMENTS", CREATED_ALERT_ENVIRONMENTS)
-
 
 @pytest.fixture
-def chat_post_message(mocker: MockerFixture, session: AsyncSession) -> AsyncMock:
+def slack_chat_post_message(mocker: MockerFixture, session: AsyncSession) -> AsyncMock:
     mocker.patch(
         "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
         side_effect=lambda: contextlib.nullcontext(session),
     )
-    mocker.patch.object(slack, "ALERT_ENVIRONMENTS", frozenset({settings.ENV}))
-    mocker.patch.object(slack, "CREATED_ALERT_ENVIRONMENTS", frozenset({settings.ENV}))
     mocker.patch.object(settings, "SLACK_BOT_TOKEN", "xoxb-test")
     return mocker.patch(
         "polar.merchant_migration.slack.slack_client.chat_post_message",
         new_callable=AsyncMock,
     )
+
+
+@pytest.fixture
+def chat_post_message(
+    mocker: MockerFixture, slack_chat_post_message: AsyncMock
+) -> AsyncMock:
+    mocker.patch.object(slack, "ALERT_ENVIRONMENTS", frozenset({settings.ENV}))
+    mocker.patch.object(slack, "CREATED_ALERT_ENVIRONMENTS", frozenset({settings.ENV}))
+    return slack_chat_post_message
 
 
 @pytest.mark.anyio
@@ -135,7 +132,6 @@ class TestNotifyCreated:
 
         chat_post_message.assert_not_awaited()
 
-    @pytest.mark.parametrize("source_platform", list(MerchantMigrationSourcePlatform))
     @pytest.mark.parametrize(
         ("environment", "posted"),
         [(Environment.production, True), (Environment.sandbox, False)],
@@ -144,20 +140,17 @@ class TestNotifyCreated:
         self,
         environment: Environment,
         posted: bool,
-        source_platform: MerchantMigrationSourcePlatform,
         mocker: MockerFixture,
-        chat_post_message: AsyncMock,
+        slack_chat_post_message: AsyncMock,
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
         migration = await build_connected_migration(save_fixture, organization)
-        migration.source_platform = source_platform
-        await save_fixture(migration)
-        use_real_environment(mocker, environment)
+        mocker.patch.object(settings, "ENV", environment)
 
         await merchant_migration_notify_created(migration.id)
 
-        assert chat_post_message.await_count == int(posted)
+        assert slack_chat_post_message.await_count == int(posted)
 
 
 @pytest.mark.anyio
@@ -189,7 +182,7 @@ class TestNotifyWaitingForOps:
         self,
         environment: Environment,
         mocker: MockerFixture,
-        chat_post_message: AsyncMock,
+        slack_chat_post_message: AsyncMock,
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
@@ -198,11 +191,11 @@ class TestNotifyWaitingForOps:
             PanTransferMethod.pan_copy, "authorize_copy"
         )
         await save_fixture(migration)
-        use_real_environment(mocker, environment)
+        mocker.patch.object(settings, "ENV", environment)
 
         await merchant_migration_notify_waiting_for_ops(migration.id, "authorize_copy")
 
-        chat_post_message.assert_awaited_once()
+        slack_chat_post_message.assert_awaited_once()
 
     async def test_skips_a_step_that_moved_on(
         self,

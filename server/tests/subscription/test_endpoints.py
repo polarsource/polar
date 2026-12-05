@@ -426,6 +426,44 @@ class TestCreateSubscription:
         else:
             assert response.status_code == 422
 
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    async def test_paid_with_full_forever_discount(
+        self,
+        client: AsyncClient,
+        api_version: APIVersion,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=10_000,
+            duration=DiscountDuration.forever,
+            organization=organization,
+        )
+
+        response = await client.post(
+            "/v1/subscriptions/",
+            json={
+                "product_id": str(product.id),
+                "customer_id": str(customer.id),
+                "discount_id": str(discount.id),
+            },
+        )
+
+        if api_version == V2027_01:
+            assert response.status_code == 201
+            json = response.json()
+            assert json["status"] == SubscriptionStatus.active
+            assert json["discount_id"] == str(discount.id)
+            assert json["amount"] == 0
+        else:
+            assert response.status_code == 422
+
     async def test_anonymous(
         self,
         client: AsyncClient,

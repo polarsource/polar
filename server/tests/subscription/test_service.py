@@ -802,6 +802,199 @@ class TestCreate:
         enqueue_benefits_grants_mock.assert_called_once_with(session, subscription)
 
     @pytest.mark.auth
+    async def test_valid_paid_with_full_forever_discount(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=10_000,
+            duration=DiscountDuration.forever,
+            organization=organization,
+        )
+
+        subscription = await subscription_service.create(
+            session,
+            SubscriptionCreateCustomer(
+                product_id=product.id,
+                customer_id=customer.id,
+                discount_id=discount.id,
+            ),
+            auth_subject,
+        )
+
+        assert subscription.status == SubscriptionStatus.active
+        assert subscription.trial_end is None
+        assert subscription.discount == discount
+        assert subscription.discount_applied_at == subscription.current_period_start
+        assert subscription.amount == 0
+        await session.refresh(discount, {"redemptions_count"})
+        assert discount.redemptions_count == 1
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize("trial_payment_setup_required", [False, True])
+    async def test_valid_trial_with_full_forever_discount(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+        user_organization: UserOrganization,
+        trial_payment_setup_required: bool,
+    ) -> None:
+        product.trial_interval = TrialInterval.day
+        product.trial_interval_count = 14
+        product.trial_payment_setup_required = trial_payment_setup_required
+        await save_fixture(product)
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=10_000,
+            duration=DiscountDuration.forever,
+            organization=organization,
+        )
+
+        subscription = await subscription_service.create(
+            session,
+            SubscriptionCreateCustomer(
+                product_id=product.id,
+                customer_id=customer.id,
+                discount_id=discount.id,
+            ),
+            auth_subject,
+        )
+
+        assert subscription.status == SubscriptionStatus.trialing
+        assert subscription.trial_end == subscription.current_period_end
+        assert subscription.discount == discount
+        assert subscription.discount_applied_at is None
+        assert subscription_service.should_expire_trial(subscription) is False
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("basis_points", "duration", "duration_in_months"),
+        [
+            (5_000, DiscountDuration.forever, None),
+            (10_000, DiscountDuration.once, None),
+            (10_000, DiscountDuration.repeating, 12),
+        ],
+    )
+    async def test_discount_not_full_forever(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+        user_organization: UserOrganization,
+        basis_points: int,
+        duration: DiscountDuration,
+        duration_in_months: int | None,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=basis_points,
+            duration=duration,
+            duration_in_months=duration_in_months,
+            organization=organization,
+        )
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product.id,
+                    customer_id=customer.id,
+                    discount_id=discount.id,
+                ),
+                auth_subject,
+            )
+
+        errors = exc_info.value.errors()
+        assert len(errors) == 1
+        assert errors[0]["loc"] == ("body", "discount_id")
+
+    @pytest.mark.auth
+    async def test_valid_discount_past_its_limits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=10_000,
+            duration=DiscountDuration.forever,
+            organization=organization,
+            ends_at=utc_now() - timedelta(days=1),
+            max_redemptions=0,
+        )
+
+        subscription = await subscription_service.create(
+            session,
+            SubscriptionCreateCustomer(
+                product_id=product.id,
+                customer_id=customer.id,
+                discount_id=discount.id,
+            ),
+            auth_subject,
+        )
+
+        assert subscription.discount == discount
+
+    @pytest.mark.auth
+    async def test_discount_not_applicable_to_product(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        product_recurring_free_price: Product,
+        customer: Customer,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=10_000,
+            duration=DiscountDuration.forever,
+            organization=organization,
+            products=[product_recurring_free_price],
+        )
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product.id,
+                    customer_id=customer.id,
+                    discount_id=discount.id,
+                ),
+                auth_subject,
+            )
+
+        errors = exc_info.value.errors()
+        assert len(errors) == 1
+        assert errors[0]["loc"] == ("body", "discount_id")
+
+    @pytest.mark.auth
     async def test_valid_snapshots_meter_interval_and_clock(
         self,
         enqueue_benefits_grants_mock: MagicMock,

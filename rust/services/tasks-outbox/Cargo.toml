@@ -1,0 +1,15 @@
+[package]
+name = "tasks-outbox"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ctrlc = { version = "3.5.4", features = ["termination"] }
+polar-config = { version = "0.1.0", path = "../../crates/polar-config" }
+polar-postgres = { version = "0.1.0", path = "../../crates/polar-postgres" }
+serde = { version = "1.0.229", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["full"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+uuid = { version = "1.29.3", features = ["v4"] }

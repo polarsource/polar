@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-deadpool-postgres = { version = "0.14.2", features = ["serde"] }
+deadpool-postgres = { version = "0.14.2", features = ["serde", "with-uuid-1"] }
 native-tls = "0.2.18"
 postgres-native-tls = "0.5.3"
 thiserror = "2.0.21"

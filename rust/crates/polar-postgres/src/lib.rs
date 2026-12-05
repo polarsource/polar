@@ -1,7 +1,10 @@
 //! Polar helpers to work with PostgreSQL.
 
+pub mod testing;
+
 pub use deadpool_postgres::Pool;
 pub use deadpool_postgres::SslMode;
+pub use deadpool_postgres::Transaction;
 
 /// An error while setting up the PostgreSQL pool.
 #[derive(Debug, thiserror::Error)]
@@ -17,6 +20,18 @@ pub enum ConnectError {
     /// The PostgreSQL connection could not be established.
     #[error("failed to connect to PostgreSQL")]
     Connect(#[from] deadpool_postgres::PoolError),
+}
+
+/// A PostgreSQL transaction error.
+#[derive(Debug, thiserror::Error)]
+pub enum TransactionError {
+    /// An error while acquiring a PostgreSQL connection from the pool.
+    #[error("failed to acquire PostgreSQL connection from the pool")]
+    Acquire(#[from] deadpool_postgres::PoolError),
+
+    /// An error while executing a PostgreSQL query.
+    #[error("failed to execute PostgreSQL query")]
+    Query(#[from] tokio_postgres::Error),
 }
 
 /// Creates a PostgreSQL connection pool that requires TLS.
@@ -69,4 +84,30 @@ pub async fn connect(
     tracing::debug!("Successfully connected to PostgreSQL");
 
     Ok(pool)
+}
+
+pub async fn with_transaction<T, E>(
+    pool: &Pool,
+    work: impl AsyncFnOnce(&deadpool_postgres::Transaction<'_>) -> Result<T, E>,
+) -> Result<T, E>
+where
+    E: From<TransactionError>,
+{
+    let mut client = pool.get().await.map_err(TransactionError::from)?;
+    let tx = client.transaction().await.map_err(TransactionError::from)?;
+
+    match work(&tx).await {
+        Ok(value) => {
+            tx.commit().await.map_err(TransactionError::from)?;
+            tracing::debug!("Transaction committed successfully");
+            Ok(value)
+        }
+        Err(err) => {
+            tracing::debug!("Transaction failed, rolling back");
+            if let Err(rollback_err) = tx.rollback().await {
+                tracing::warn!(%rollback_err, "Failed to rollback transaction");
+            }
+            Err(err)
+        }
+    }
 }

@@ -8,8 +8,12 @@ publish = false
 ctrlc = { version = "3.5.4", features = ["termination"] }
 polar-config = { version = "0.1.0", path = "../../crates/polar-config" }
 polar-postgres = { version = "0.1.0", path = "../../crates/polar-postgres" }
+polar-redis = { version = "0.1.0", path = "../../crates/polar-redis" }
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full"] }
+tokio-postgres = "0.7.19"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-uuid = { version = "1.29.3", features = ["v4"] }
+uuid = { version = "1.29.3", features = ["v4", "serde"] }

@@ -10,5 +10,5 @@ native-tls = "0.2.18"
 postgres-native-tls = "0.5.3"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt"] }
-tokio-postgres = "0.7.18"
+tokio-postgres = { version = "0.7.18", features = ["with-serde_json-1"] }
 tracing = "0.1.44"

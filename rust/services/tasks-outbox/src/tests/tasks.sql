@@ -1,10 +1,10 @@
 CREATE TABLE tasks (
+    id uuid PRIMARY KEY,
     created_at timestamptz NOT NULL,
     actor varchar NOT NULL,
     payload jsonb NOT NULL,
     delay_milliseconds bigint,
-    debounce_key varchar,
-    id uuid PRIMARY KEY
+    debounce_key varchar
 );
 
 CREATE INDEX ix_outbox_tasks_eta ON tasks (

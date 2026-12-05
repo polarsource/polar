@@ -13,3 +13,8 @@ pub async fn connect(url: &str) -> Result<redis::aio::ConnectionManager, Connect
     let connection = redis::aio::ConnectionManager::new(client).await?;
     Ok(connection)
 }
+
+pub use redis::AsyncTypedCommands;
+pub use redis::RedisError;
+pub use redis::aio::ConnectionManager as RedisConnection;
+pub use redis::cmd;

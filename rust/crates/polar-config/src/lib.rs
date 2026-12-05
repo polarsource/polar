@@ -46,6 +46,7 @@ mod tests {
     #[derive(serde::Deserialize)]
     struct TestSettings {
         port: u16,
+        optional: Option<String>,
     }
 
     #[test]
@@ -55,5 +56,6 @@ mod tests {
         }
         let settings = load_settings::<TestSettings>().unwrap();
         assert_eq!(settings.port, 8000);
+        assert_eq!(settings.optional, None);
     }
 }

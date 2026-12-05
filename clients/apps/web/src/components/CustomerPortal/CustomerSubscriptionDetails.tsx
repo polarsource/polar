@@ -12,8 +12,7 @@ import { Client, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import CustomerPortalSubscription from './CustomerPortalSubscription'
 import { InlineModal } from '@polar-sh/orbit'
@@ -25,6 +24,7 @@ import { SubscriptionRetryPaymentButton } from './SubscriptionRetryPaymentButton
 import { UpcomingUsageCharge } from './UpcomingUsageCharge'
 import { PendingUpdateRows, SubscriptionDateRows } from './SubscriptionDateRows'
 import CustomerChangePlanModal from './CustomerChangePlanModal'
+import { ManageSubscriptionButton } from './ManageSubscriptionButton'
 import { CustomerSubscriptionHeader } from './CustomerSubscriptionHeader'
 import UncancelSubscriptionButton from './UncancelSubscriptionButton'
 import {
@@ -87,7 +87,6 @@ const CustomerSubscriptionDetails = ({
 
   const clearPendingUpdate = useCustomerClearPendingSubscriptionUpdate(api)
   const router = useRouter()
-  const searchParams = useSearchParams()
 
   const pendingUpdate = subscription.pending_update
 
@@ -192,14 +191,22 @@ const CustomerSubscriptionDetails = ({
             />
           )
         ) : isTrialing && !isCanceled ? (
-          canManageBilling && (
-            <TrialSubscriptionActions
-              api={api}
-              subscription={subscription}
-              canChangePlan={showSubscriptionUpdates}
-              onChangePlan={() => setShowChangePlanModal(true)}
+          <>
+            {canManageBilling && (
+              <TrialSubscriptionActions
+                api={api}
+                subscription={subscription}
+                canChangePlan={showSubscriptionUpdates}
+                onChangePlan={() => setShowChangePlanModal(true)}
+              />
+            )}
+            <ManageSubscriptionButton
+              organizationSlug={organization.slug}
+              subscriptionId={subscription.id}
+              variant="secondary"
+              onClick={showBenefitGrantsModal}
             />
-          )
+          </>
         ) : (
           <>
             {canManageBilling &&
@@ -215,29 +222,12 @@ const CustomerSubscriptionDetails = ({
               )}
 
             {!isTrialing && (
-              <>
-                <Box display={{ base: 'none', md: 'flex' }}>
-                  <Button
-                    variant={canUncancel || isPastDue ? 'secondary' : 'default'}
-                    onClick={showBenefitGrantsModal}
-                  >
-                    Manage subscription
-                  </Button>
-                </Box>
-                <Box display={{ base: 'flex', md: 'none' }}>
-                  <Link
-                    href={`/${organization.slug}/portal/subscriptions/${subscription.id}?${searchParams.toString()}`}
-                  >
-                    <Button
-                      variant={
-                        canUncancel || isPastDue ? 'secondary' : 'default'
-                      }
-                    >
-                      Manage subscription
-                    </Button>
-                  </Link>
-                </Box>
-              </>
+              <ManageSubscriptionButton
+                organizationSlug={organization.slug}
+                subscriptionId={subscription.id}
+                variant={canUncancel || isPastDue ? 'secondary' : 'default'}
+                onClick={showBenefitGrantsModal}
+              />
             )}
 
             {canManageBilling && isPastDue && (

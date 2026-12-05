@@ -2,6 +2,7 @@ import { Avatar, Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { ReactNode } from 'react'
+import { Band, Heading } from './home/kit'
 
 interface Testimonial {
   link: string
@@ -99,33 +100,18 @@ const Attribution = ({ testimonial }: { testimonial: Testimonial }) => (
 )
 
 /**
- * Testimonials: one lead quote set large as type on the page, the rest as cards in a row. Everything is
- * visible at once; each quote links to its source.
+ * Testimonials on a tinted band: one lead quote set large beside the heading, the rest in a ruled row under it.
+ * Everything is visible at once; each quote links to its source.
  */
 export const Testimonials = () => {
   const [lead, ...rest] = TESTIMONIALS
   return (
-    <Box
-      as="section"
-      width="100%"
-      flexDirection="column"
-      rowGap={{ base: '3xl', md: '5xl' }}
-      paddingVertical={{ base: '4xl', md: '5xl' }}
-      marginVertical={{ base: 'none', md: '2xl' }}
-      borderTopWidth={1}
-      borderStyle="solid"
-      borderColor="border-primary"
-    >
-      {/* The chapter grid, with the lead quote where a chapter puts its headline. */}
+    <Band>
       <Grid
         templateColumns={{ base: '1fr', lg: 'repeat(2, 1fr)' }}
         gap={{ base: '2xl', lg: 'l' }}
       >
-        <Box alignItems="start" display={{ md: 'flex', base: 'none' }}>
-          <Text variant="heading-s" as="h2">
-            What people say
-          </Text>
-        </Box>
+        <Heading title="What people say" />
         <QuoteLink testimonial={lead}>
           <figure>
             <Box
@@ -147,17 +133,24 @@ export const Testimonials = () => {
       </Grid>
       <Grid
         templateColumns={{ base: '1fr', md: `repeat(${rest.length}, 1fr)` }}
-        gap="xs"
+        columnGap="2xl"
+        rowGap="2xl"
       >
         {rest.map((testimonial) => (
           <QuoteLink key={testimonial.name} testimonial={testimonial}>
-            <figure className="dark:bg-polar-900 dark:hover:bg-polar-800 flex h-full flex-col rounded-xl bg-gray-50 transition-colors hover:bg-gray-100">
+            <figure className="flex h-full flex-col">
               <Box
                 flexDirection="column"
                 rowGap="3xl"
                 flex={1}
                 justifyContent="between"
-                padding="xl"
+                paddingTop="xl"
+                borderTopWidth={1}
+                borderStyle="solid"
+                borderColor="border-primary"
+                opacity={{ base: 1, hover: 0.75 }}
+                transitionProperty="opacity"
+                transitionDuration="base"
               >
                 <blockquote>
                   <Text variant="heading-xxs" as="p" wrap="pretty">
@@ -170,6 +163,6 @@ export const Testimonials = () => {
           </QuoteLink>
         ))}
       </Grid>
-    </Box>
+    </Band>
   )
 }

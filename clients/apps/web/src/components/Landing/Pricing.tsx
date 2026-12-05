@@ -5,8 +5,8 @@ import { Button, Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import GetStartedButton from '../Auth/GetStartedButton'
-import { Chapter } from './Chapter'
-import { Sheet, Window } from './story/Frame'
+import { Heading, Section } from './home/kit'
+import { Sheet } from './story/Frame'
 
 export type Tier = {
   name: string
@@ -60,35 +60,33 @@ export const TIERS: Tier[] = [
 export const Pricing = () => (
   <>
     <span id="pricing" className="block scroll-mt-12 md:scroll-mt-28" />
-    <Chapter
-      index="05"
-      name="Pricing"
-      title="Pricing that scales with you"
-      subtitle="Start free, upgrade as you grow"
-      cta={
-        <>
-          <GetStartedButton size="default" />
-          <Link href="mailto:support@polar.sh">
-            <Button variant="secondary">Contact Sales</Button>
-          </Link>
-        </>
-      }
-    >
-      <Window flow={2} bare aside="Start free, upgrade as you grow">
-        <Grid
-          templateColumns={{
-            base: '1fr',
-            md: 'repeat(2, 1fr)',
-            xl: 'repeat(4, 1fr)',
-          }}
-          gap="xs"
-        >
-          {TIERS.map((tier) => (
-            <TierSheet key={tier.name} tier={tier} />
-          ))}
-        </Grid>
-      </Window>
-    </Chapter>
+    <Section>
+      <Heading
+        center
+        title="Pricing that scales with you"
+        subtitle="Start free, upgrade as you grow"
+        actions={
+          <>
+            <GetStartedButton size="default" />
+            <Link href="mailto:support@polar.sh">
+              <Button variant="secondary">Contact Sales</Button>
+            </Link>
+          </>
+        }
+      />
+      <Grid
+        templateColumns={{
+          base: '1fr',
+          md: 'repeat(2, 1fr)',
+          xl: 'repeat(4, 1fr)',
+        }}
+        gap="xs"
+      >
+        {TIERS.map((tier) => (
+          <TierSheet key={tier.name} tier={tier} />
+        ))}
+      </Grid>
+    </Section>
   </>
 )
 

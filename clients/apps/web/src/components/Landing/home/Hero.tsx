@@ -1,14 +1,10 @@
+import GetStartedButton from '@/components/Auth/GetStartedButton'
+import { StaticImage } from '@/components/Image/StaticImage'
 import { Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
-import { HeroTiles } from '../Hero/HeroTiles'
 
-interface Feature {
-  label: string
-  href: string
-}
-
-const FEATURES: Feature[] = [
+const FEATURES = [
   { label: 'Event ingestion', href: '/features/event-ingestion' },
   { label: 'Real-time meters', href: '/features/meters' },
   { label: 'Usage billing', href: '/features/usage-billing' },
@@ -16,22 +12,51 @@ const FEATURES: Feature[] = [
   { label: 'Cost insights', href: '/features/cost-insights' },
 ]
 
-export const UsageBilling = () => (
+/** The headline and the way in, then the product beside the pitch and the features it links to. */
+export const Hero = () => (
   <Box
     as="section"
     width="100%"
     flexDirection="column"
-    rowGap={{ base: '3xl', md: '5xl' }}
+    rowGap={{ base: '3xl', md: '4xl' }}
+    paddingTop={{ base: 'm', md: '3xl' }}
     paddingBottom={{ base: '4xl', md: '5xl' }}
-    marginBottom={{ base: 'none', md: '2xl' }}
   >
+    <Box flexDirection="column" alignItems="start" rowGap="3xl">
+      <Box flexDirection="column">
+        <Text variant="heading-m" as="h1" wrap="balance">
+          Meet Polar
+        </Text>
+        <Text variant="heading-m" as="p" color="muted" wrap="balance">
+          Modern billing for AI companies
+        </Text>
+      </Box>
+      <GetStartedButton size="lg" text="Get Started" />
+    </Box>
     <div className="[animation:rise_700ms_cubic-bezier(0.2,0.8,0.2,1)_150ms_both]">
       <Grid
         templateColumns={{ base: '1fr', lg: '3fr 1fr' }}
-        gap={{ base: '3xl', lg: '3xl' }}
+        gap="3xl"
         alignItems="center"
       >
-        <HeroTiles />
+        <Box
+          display="block"
+          position="relative"
+          width="100%"
+          aspectRatio="3 / 2"
+          borderRadius="m"
+          overflow="hidden"
+        >
+          <StaticImage
+            src="/assets/landing/hero/features.webp"
+            alt="Dark cards floating in the dark, each printed with the Polar mark and a product: Usage Billing, Subscriptions, Finance"
+            fill
+            sizes="(min-width: 1024px) 75vw, 100vw"
+            className="object-cover"
+            priority
+            unoptimized
+          />
+        </Box>
         <Box flexDirection="column" rowGap="3xl">
           <Box display="block">
             <Text variant="heading-s" as="span">

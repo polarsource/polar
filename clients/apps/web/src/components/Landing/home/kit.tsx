@@ -1,0 +1,95 @@
+import { Text } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
+import { ArrowRight } from '@polar-sh/orbit/icons'
+import Link from 'next/link'
+import type { PropsWithChildren, ReactNode } from 'react'
+
+/** A landing section: generous air above and below, and no rule. Sections are told apart by space and by bands. */
+export const Section = ({
+  id,
+  children,
+}: PropsWithChildren<{ id?: string }>) => (
+  <Box
+    as="section"
+    id={id}
+    width="100%"
+    flexDirection="column"
+    rowGap={{ base: '3xl', md: '4xl' }}
+    paddingVertical={{ base: '4xl', md: '5xl' }}
+  >
+    {children}
+  </Box>
+)
+
+/** The same section on a tinted band that runs out to both edges of the screen. */
+export const Band = ({ id, children }: PropsWithChildren<{ id?: string }>) => (
+  <div className="dark:bg-polar-900 mx-[calc(50%-50vw)] bg-gray-50 px-[calc(50vw-50%)]">
+    <Section id={id}>{children}</Section>
+  </div>
+)
+
+interface HeadingProps {
+  title: string
+  subtitle?: string
+  description?: ReactNode
+  /** Buttons or links under the heading. */
+  actions?: ReactNode
+  center?: boolean
+}
+
+/** A section's two-tone headline, with an optional paragraph and actions. Centred for the page's main beats. */
+export const Heading = ({
+  title,
+  subtitle,
+  description,
+  actions,
+  center = false,
+}: HeadingProps) => (
+  <Box
+    flexDirection="column"
+    alignItems={center ? 'center' : 'start'}
+    textAlign={center ? 'center' : 'left'}
+    rowGap="xl"
+  >
+    <Box flexDirection="column">
+      <Text variant="heading-m" as="h2" wrap="balance">
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text variant="heading-m" as="p" color="muted" wrap="balance">
+          {subtitle}
+        </Text>
+      ) : null}
+    </Box>
+    {description ? (
+      <Box display="block" maxWidth="40rem">
+        <Text variant="heading-xxs" as="p" color="muted" wrap="pretty">
+          {description}
+        </Text>
+      </Box>
+    ) : null}
+    {actions ? (
+      <Box alignItems="center" columnGap="m" paddingTop="s">
+        {actions}
+      </Box>
+    ) : null}
+  </Box>
+)
+
+/** A quiet text link with an arrow, for the way out of a card or a quote. */
+export const MoreLink = ({ href, label }: { href: string; label: string }) => (
+  <Link href={href} prefetch>
+    <Box
+      alignItems="center"
+      columnGap="xs"
+      color={{ base: 'text-primary', hover: 'text-secondary' }}
+      transitionProperty="colors"
+      transitionDuration="fast"
+    >
+      <Text variant="body" color="inherit">
+        {label}
+      </Text>
+      <ArrowRight size={16} />
+    </Box>
+  </Link>
+)

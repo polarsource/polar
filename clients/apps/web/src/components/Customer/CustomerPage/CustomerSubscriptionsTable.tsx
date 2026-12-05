@@ -1,5 +1,6 @@
 'use client'
 
+import { AddSubscriptionButton } from '@/components/Customer/AddSubscription/AddSubscriptionButton'
 import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
 import AmountLabel from '@/components/Shared/AmountLabel'
 import { SubscriptionStatusLabel } from '@/components/Subscriptions/utils'
@@ -27,11 +28,23 @@ export const CustomerSubscriptionsTable = ({
     },
   )
 
+  const hasNoSubscription =
+    subscriptions !== undefined &&
+    subscriptions.items.every(({ ended_at }) => ended_at !== null)
+
   return (
     <Box flexDirection="column" rowGap="l">
-      <Text variant="heading-xxs" as="h3">
-        Subscriptions
-      </Text>
+      <Box alignItems="center" justifyContent="between" columnGap="m">
+        <Text variant="heading-xxs" as="h3">
+          Subscriptions
+        </Text>
+        {hasNoSubscription && (
+          <AddSubscriptionButton
+            organization={organization}
+            customer={customer}
+          />
+        )}
+      </Box>
       <DataTable
         data={subscriptions?.items ?? []}
         columns={[

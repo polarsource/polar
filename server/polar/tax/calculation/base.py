@@ -1,4 +1,6 @@
+import math
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
 from typing import Literal, Protocol, TypedDict, overload
@@ -152,6 +154,38 @@ class TaxBreakdownItem(TypedDict):
     subdivision: str | None
     amount: float
     taxability_reason: TaxabilityReason
+
+
+def allocate_tax_amounts(amounts: Sequence[float], total: int) -> list[int]:
+    floors = [math.floor(amount) for amount in amounts]
+    remainder = total - sum(floors)
+    if not 0 <= remainder <= len(amounts):
+        return [math.floor(amount + 0.5) for amount in amounts]
+
+    by_fraction = sorted(
+        range(len(amounts)), key=lambda i: amounts[i] - floors[i], reverse=True
+    )
+    for i in by_fraction[:remainder]:
+        floors[i] += 1
+    return floors
+
+
+def round_tax_breakdown(
+    tax_breakdown: Sequence[TaxBreakdownItem], tax_amount: int
+) -> list[TaxBreakdownItem]:
+    """Round standard-rated breakdown amounts to whole units summing to tax_amount."""
+    standard_rated_indices = [
+        i
+        for i, item in enumerate(tax_breakdown)
+        if item["taxability_reason"] == TaxabilityReason.standard_rated
+    ]
+    amounts = allocate_tax_amounts(
+        [tax_breakdown[i]["amount"] for i in standard_rated_indices], tax_amount
+    )
+    rounded = list(tax_breakdown)
+    for i, amount in zip(standard_rated_indices, amounts, strict=True):
+        rounded[i] = {**rounded[i], "amount": amount}
+    return rounded
 
 
 class TaxCalculation(TypedDict):

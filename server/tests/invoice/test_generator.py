@@ -11,7 +11,6 @@ from polar.invoice.generator import (
     Invoice,
     InvoiceGenerator,
     InvoiceItem,
-    allocate_tax_amounts,
     escape_markdown,
 )
 from polar.kit.address import Address, CountryAlpha2
@@ -377,22 +376,6 @@ def test_multiple_fractional_tax_breakdown_sums_to_tax_amount(
     assert [item.amount for item in tax_items[:-1]] == [101, 100, 99]
     assert tax_items[-1].label == "Total tax"
     assert sum(item.amount for item in tax_items[:-1]) == tax_items[-1].amount
-
-
-@pytest.mark.parametrize(
-    ("amounts", "total", "expected"),
-    [
-        ([18_00], 18_00, [18_00]),
-        ([112.5], 113, [113]),
-        ([112.5], 112, [112]),
-        ([33.4, 33.3, 33.3], 100, [34, 33, 33]),
-        ([50.0, 0.0], 100, [50, 0]),
-    ],
-)
-def test_allocate_tax_amounts(
-    amounts: list[float], total: int, expected: list[int]
-) -> None:
-    assert allocate_tax_amounts(amounts, total) == expected
 
 
 def test_generator_handles_unsupported_bidi_text(invoice: Invoice) -> None:

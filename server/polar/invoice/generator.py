@@ -1,4 +1,3 @@
-import math
 import re
 import textwrap
 from collections.abc import Iterator
@@ -31,7 +30,11 @@ from polar.config import Environment, settings
 from polar.invoice.seller import get_polar_additional_info
 from polar.kit.address import Address
 from polar.kit.utils import utc_now
-from polar.tax.calculation.base import TaxabilityReason, TaxBreakdownItem
+from polar.tax.calculation.base import (
+    TaxabilityReason,
+    TaxBreakdownItem,
+    round_tax_breakdown,
+)
 
 if TYPE_CHECKING:
     from polar.models import Order
@@ -51,20 +54,6 @@ def format_percent(rate: float) -> str:
 
 def format_date(date: date | datetime) -> str:
     return _format_date(date, format="long", locale="en_US")
-
-
-def allocate_tax_amounts(amounts: list[float], total: int) -> list[int]:
-    floors = [math.floor(amount) for amount in amounts]
-    remainder = total - sum(floors)
-    if not 0 <= remainder <= len(amounts):
-        return [math.floor(amount + 0.5) for amount in amounts]
-
-    by_fraction = sorted(
-        range(len(amounts)), key=lambda i: amounts[i] - floors[i], reverse=True
-    )
-    for i in by_fraction[:remainder]:
-        floors[i] += 1
-    return floors
 
 
 def escape_markdown(text: str) -> str:
@@ -132,17 +121,11 @@ class Invoice(BaseModel):
 
     @property
     def tax_items(self) -> list[InvoiceTotalsItem]:
-        standard_rated = [
-            item
-            for item in self.tax_breakdown
-            if item["taxability_reason"] == TaxabilityReason.standard_rated
-        ]
-        amounts = allocate_tax_amounts(
-            [item["amount"] for item in standard_rated], self.tax_amount
-        )
-
         items: list[InvoiceTotalsItem] = []
-        for item, amount in zip(standard_rated, amounts, strict=True):
+        for item in round_tax_breakdown(self.tax_breakdown, self.tax_amount):
+            if item["taxability_reason"] != TaxabilityReason.standard_rated:
+                continue
+
             label = item["display_name"]
 
             if item["country"] is not None:
@@ -168,7 +151,7 @@ class Invoice(BaseModel):
             items.append(
                 InvoiceTotalsItem(
                     label=label,
-                    amount=amount,
+                    amount=item["amount"],
                     currency=self.currency,
                 )
             )

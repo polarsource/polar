@@ -1,0 +1,30 @@
+server/tests/tasks_outbox/test_repository.py
+  s_b13ca0ed847fc1::t_af7107f960c9e7 22,45,51-57,64-65,68,70,73,79,82-83,85,93-94,96
+  s_b13ca0ed847fc1::t_bd4a02431d56e9 46-50,74-78
+server/polar/tasks_outbox/repository.py
+  s_b13ca0ed847fc1::t_3f504ecb880095 27-28,34
+  s_b13ca0ed847fc1::t_ed049b7f286a5f 4,29-32,43
+server/polar/worker/_enqueue.py
+  s_b13ca0ed847fc1::t_ed049b7f286a5f 146-160,163,169
+server/tests/worker/test_enqueue.py
+  s_b13ca0ed847fc1::t_3f504ecb880095 8,11,13-14,21-28,30-41
+  s_b13ca0ed847fc1::t_f5a7d5418d5fd2 29
+server/polar/models/task.py
+  s_b13ca0ed847fc1::t_ed049b7f286a5f 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "269b33cdaec5f19f877a04f11a3c24a7be6a6b2f",
+  "prompts": {},
+  "sessions": {
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

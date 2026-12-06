@@ -355,10 +355,8 @@ def test_fractional_tax_breakdown_matches_tax_amount(invoice: Invoice) -> None:
 
     totals = {item.label: item.amount for item in invoice.totals_items}
     assert totals["VAT — France (20%)"] == 1_13
-    assert (
-        totals["Total excluding tax"] + totals["VAT — France (20%)"]
-        == (totals["Total"])
-    )
+    vat_inclusive_total = totals["Total excluding tax"] + totals["VAT — France (20%)"]
+    assert vat_inclusive_total == totals["Total"]
 
 
 def test_multiple_fractional_tax_breakdown_sums_to_tax_amount(

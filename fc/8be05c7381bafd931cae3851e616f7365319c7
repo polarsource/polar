@@ -1,0 +1,19 @@
+.github/workflows/test_rust.yaml
+  s_b13ca0ed847fc1::t_5f98ec469fbb31 21-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc8be05c7381bafd931cae3851e616f7365319c7",
+  "prompts": {},
+  "sessions": {
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

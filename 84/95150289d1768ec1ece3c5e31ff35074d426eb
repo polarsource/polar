@@ -1,0 +1,38 @@
+server/tests/merchant_migration/test_service.py
+  s_55eafcaf61a561::t_57fe8fb2cd5bf2 6290
+server/polar/merchant_migration/benefits.py
+  s_55eafcaf61a561::t_90ab85ee82defc 306,317
+server/polar/models/merchant_migration_record.py
+  s_55eafcaf61a561::t_8550e638ee0dd7 23-24
+server/polar/backoffice/merchant_migrations/status.py
+  s_55eafcaf61a561::t_8550e638ee0dd7 124,186-187
+server/polar/merchant_migration/service.py
+  s_55eafcaf61a561::t_90ab85ee82defc 1153
+server/tests/merchant_migration/test_canonical.py
+  s_55eafcaf61a561::t_3c936e0bb415b7 225
+  s_55eafcaf61a561::t_8550e638ee0dd7 10-12,16,192-224
+server/polar/merchant_migration/adapters/lemon_squeezy.py
+  s_55eafcaf61a561::t_8550e638ee0dd7 722,727,732,782,1108
+server/polar/merchant_migration/canonical.py
+  s_55eafcaf61a561::t_8550e638ee0dd7 376,385-386,428-432,769-781
+  s_55eafcaf61a561::t_345d38a240f947 782
+  s_55eafcaf61a561::t_b6041bee64cbe6 372-373
+server/tests/backoffice/merchant_migrations/test_status.py
+  s_55eafcaf61a561::t_89cd62446d66b2 318-337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8495150289d1768ec1ece3c5e31ff35074d426eb",
+  "prompts": {},
+  "sessions": {
+    "s_55eafcaf61a561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b16ba13a-c212-4ab0-a6a8-de9b9efe663e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

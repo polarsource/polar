@@ -1,0 +1,59 @@
+server/tests/merchant_migration/test_lemon_squeezy_adapter.py
+  s_55eafcaf61a561::t_dd05c3595e2892 16,200,322-331
+  s_55eafcaf61a561::t_92d3a95c782ad5 332
+server/polar/merchant_migration/benefits.py
+  s_55eafcaf61a561::t_0e56d6a0bd7998 14,16-17
+  s_55eafcaf61a561::t_2a50b367c917a9 4-7,63,68-71,82
+  s_55eafcaf61a561::t_b93c16144107d6 100-113,170,176,190-192,208,240,251,288-302
+  s_55eafcaf61a561::t_0b519222a615ef 303
+server/tests/merchant_migration/test_service.py
+  s_55eafcaf61a561::t_78e5fcfe76b769 3-4
+  s_55eafcaf61a561::t_f4bd3c8fb60bee 6319-6320,6343,6347-6349,6474,6487,6489-6490,6492,6495,6504,6507-6512,6514-6523,6525,6527,6529,6532,6544-6545,6547,6549,6552,6560,6562-6563,6634,6668,6679,6704,6717,6796,6805,6810,6842
+  s_55eafcaf61a561::t_1704258b9388d6 979-1009
+  s_55eafcaf61a561::t_8976fbbe6e3601 6735-6744
+  s_55eafcaf61a561::t_2d61d183a65369 978
+server/polar/merchant_migration/adapters/lemon_squeezy.py
+  s_55eafcaf61a561::t_0bf00579e24bdd 99,256,714,719,724,774,1100
+  s_55eafcaf61a561::t_5ee22db577a58d 257
+server/scripts/stage_merchant_migration_benefits.py
+  s_55eafcaf61a561::t_e0788497dceff0 1-76
+server/polar/models/merchant_migration_record.py
+  s_55eafcaf61a561::t_6673ac170dce7b 23-24
+server/polar/merchant_migration/endpoints.py
+  s_55eafcaf61a561::t_693cdb2f1fad45 339
+server/polar/backoffice/merchant_migrations/status.py
+  s_55eafcaf61a561::t_27cbb227d97cce 124,186-187
+server/tests/merchant_migration/test_canonical.py
+  s_55eafcaf61a561::t_a4c82c49628b3d 10-12,16,192-224
+  s_55eafcaf61a561::t_353450260f66ee 225
+server/polar/merchant_migration/repository.py
+  s_55eafcaf61a561::t_6b1bc4445ab9a2 316-333
+server/polar/merchant_migration/service.py
+  s_55eafcaf61a561::t_f4369bc48022bc 67
+  s_55eafcaf61a561::t_94d24186a7b358 1094,1096-1102,1128,1243
+server/polar/merchant_migration/canonical.py
+  s_55eafcaf61a561::t_32791bb592308b 386-387
+  s_55eafcaf61a561::t_a474e4c10deb03 372-374,377
+  s_55eafcaf61a561::t_c6d4c7d3eb5c6a 429-433
+  s_55eafcaf61a561::t_92e040258070ce 770-783
+server/polar/merchant_migration/tasks.py
+  s_55eafcaf61a561::t_693cdb2f1fad45 25
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/benefits/BenefitsStep.tsx
+  s_55eafcaf61a561::t_8caad684314ad0 72,75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "813dba3b389821614125ba9220105c236de6f8a1",
+  "prompts": {},
+  "sessions": {
+    "s_55eafcaf61a561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b16ba13a-c212-4ab0-a6a8-de9b9efe663e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

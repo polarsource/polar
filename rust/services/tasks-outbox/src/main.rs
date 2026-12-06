@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod noop;
 mod redis;
 
 #[cfg(test)]
@@ -75,56 +76,70 @@ impl<E> From<tokio_postgres::Error> for BatchError<E> {
     }
 }
 
-async fn process_batch<T: Transport>(
-    transaction: &polar_postgres::Transaction<'_>,
-    batch_size: i64,
-    transport: &mut T,
-) -> Result<u64, BatchError<T::Error>> {
-    let rows = transaction
-        .query(
-            "
-              SELECT id, created_at, actor, payload, queue_name
-              FROM tasks
-              WHERE eta <= now()
-              ORDER BY eta ASC
-              LIMIT $1
-              FOR UPDATE SKIP LOCKED
-              ",
-            &[&batch_size],
-        )
-        .await?;
-    let tasks = rows
-        .iter()
-        .map(Task::from_row)
-        .collect::<Result<Vec<Task>, _>>()?;
-    let ids = transport
-        .enqueue(&tasks)
-        .await
-        .map_err(BatchError::TransportError)?;
-    let deleted = transaction
-        .execute(
-            "
-                DELETE FROM tasks
-                WHERE id = ANY($1)
-                ",
-            &[&ids],
-        )
-        .await?;
-    Ok(deleted)
-}
-
 async fn batch<T: Transport>(
     pool: &polar_postgres::Pool,
     batch_size: i64,
     transport: &mut T,
 ) -> Result<u64, BatchError<T::Error>> {
-    polar_postgres::with_transaction(pool, async |tx| {
-        process_batch(tx, batch_size, transport).await
+    polar_postgres::with_transaction(pool, async |transaction| {
+        let rows = transaction
+            .query(
+                "
+                SELECT id, created_at, actor, payload, queue_name
+                FROM tasks
+                WHERE eta <= now()
+                ORDER BY eta ASC
+                LIMIT $1
+                FOR UPDATE SKIP LOCKED
+                ",
+                &[&batch_size],
+            )
+            .await?;
+        let tasks = rows
+            .iter()
+            .map(Task::from_row)
+            .collect::<Result<Vec<Task>, _>>()?;
+        let ids = transport
+            .enqueue(&tasks)
+            .await
+            .map_err(BatchError::TransportError)?;
+        let deleted = transaction
+            .execute(
+                "
+                  DELETE FROM tasks
+                  WHERE id = ANY($1)
+                  ",
+                &[&ids],
+            )
+            .await?;
+        Ok(deleted)
     })
     .await
 }
 
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+async fn run<T: Transport>(pool: &polar_postgres::Pool, settings: &AppSettings, transport: &mut T)
+where
+    T::Error: std::fmt::Debug,
+{
+    while !SHUTDOWN.load(Ordering::Relaxed) {
+        let delay = match batch(pool, settings.batch_size, transport).await {
+            Ok(0) => settings.idle_delay,
+            Ok(deleted_count) => {
+                tracing::info!(deleted_count, "Deleted tasks");
+                0
+            }
+            Err(error) => {
+                tracing::error!(error=?error, "Failed to proces batch");
+                settings.error_delay
+            }
+        };
+        if delay > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(delay)).await
+        }
+    }
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -146,25 +161,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .await?;
 
-    let redis_url = settings.redis_url.as_deref().ok_or("Missing Redis")?;
-    let mut transport = redis::RedisTransport::new(redis_url).await?;
-
     ctrlc::set_handler(|| SHUTDOWN.store(true, Ordering::Relaxed))?;
 
-    while !SHUTDOWN.load(Ordering::Relaxed) {
-        let delay = match batch(&pool, settings.batch_size, &mut transport).await {
-            Ok(0) => settings.idle_delay,
-            Ok(deleted_count) => {
-                tracing::info!(deleted_count, "Deleted tasks");
-                0
-            }
-            Err(error) => {
-                tracing::error!(error=?error, "Failed to proces batch");
-                settings.error_delay
-            }
-        };
-        if delay > 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(delay)).await
+    match settings.redis_url.as_deref() {
+        Some(redis_url) => {
+            tracing::info!("Using Redis transport");
+            let mut transport = redis::RedisTransport::new(redis_url).await?;
+            run(&pool, &settings, &mut transport).await;
+        }
+        None => {
+            tracing::info!("Using no-op transport");
+            let mut transport = noop::NoopTransport;
+            run(&pool, &settings, &mut transport).await;
         }
     }
 

@@ -1,0 +1,32 @@
+server/polar/config.py
+  s_44cb160657539f::t_4302344dae5685 160
+terraform/modules/backend_environment/variables.tf
+  s_44cb160657539f::t_4302344dae5685 61
+terraform/modules/backend_environment/main.tf
+  s_44cb160657539f::t_d3b70f5e90bfcc 42
+server/polar/worker/_enqueue.py
+  s_44cb160657539f::t_4302344dae5685 127-129
+terraform/modules/render_service/variables.tf
+  s_44cb160657539f::t_d3b70f5e90bfcc 139
+terraform/test/environment.tf
+  s_44cb160657539f::t_4302344dae5685 29
+server/tests/scripts/test_seeds_load.py
+  s_44cb160657539f::t_d3b70f5e90bfcc 109-111
+  s_44cb160657539f::t_4302344dae5685 15,76,82,84,106-108,112-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "486b23168e52f8f41dcd70abf16b206bd7f515bd",
+  "prompts": {},
+  "sessions": {
+    "s_44cb160657539f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2409a-2d73-7303-af39-eb1fed12568c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

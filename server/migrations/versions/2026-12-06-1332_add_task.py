@@ -32,6 +32,7 @@ def upgrade() -> None:
         sa.Column("queue_name", sa.String(), nullable=False),
         sa.Column("eta", sa.TIMESTAMP(timezone=True), nullable=False),
         sa.Column("debounce_key", sa.String(), nullable=True),
+        sa.Column("debounce_deadline", sa.TIMESTAMP(timezone=True), nullable=True),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.PrimaryKeyConstraint("id", name=op.f("tasks_pkey")),
     )

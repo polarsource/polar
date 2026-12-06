@@ -33,3 +33,6 @@ class Task(IDModel):
         TIMESTAMP(timezone=True), nullable=False, default=utc_now, index=True
     )
     debounce_key: Mapped[str | None] = mapped_column(nullable=True)
+    debounce_deadline: Mapped[datetime.datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )

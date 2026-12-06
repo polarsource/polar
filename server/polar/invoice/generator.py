@@ -1,3 +1,4 @@
+import math
 import re
 import textwrap
 from collections.abc import Iterator
@@ -50,6 +51,20 @@ def format_percent(rate: float) -> str:
 
 def format_date(date: date | datetime) -> str:
     return _format_date(date, format="long", locale="en_US")
+
+
+def allocate_tax_amounts(amounts: list[float], total: int) -> list[int]:
+    floors = [math.floor(amount) for amount in amounts]
+    remainder = total - sum(floors)
+    if not 0 <= remainder <= len(amounts):
+        return [math.floor(amount + 0.5) for amount in amounts]
+
+    by_fraction = sorted(
+        range(len(amounts)), key=lambda i: amounts[i] - floors[i], reverse=True
+    )
+    for i in by_fraction[:remainder]:
+        floors[i] += 1
+    return floors
 
 
 def escape_markdown(text: str) -> str:
@@ -117,11 +132,17 @@ class Invoice(BaseModel):
 
     @property
     def tax_items(self) -> list[InvoiceTotalsItem]:
-        items: list[InvoiceTotalsItem] = []
-        for item in self.tax_breakdown:
-            if item["taxability_reason"] != TaxabilityReason.standard_rated:
-                continue
+        standard_rated = [
+            item
+            for item in self.tax_breakdown
+            if item["taxability_reason"] == TaxabilityReason.standard_rated
+        ]
+        amounts = allocate_tax_amounts(
+            [item["amount"] for item in standard_rated], self.tax_amount
+        )
 
+        items: list[InvoiceTotalsItem] = []
+        for item, amount in zip(standard_rated, amounts, strict=True):
             label = item["display_name"]
 
             if item["country"] is not None:
@@ -147,7 +168,7 @@ class Invoice(BaseModel):
             items.append(
                 InvoiceTotalsItem(
                     label=label,
-                    amount=item["amount"],
+                    amount=amount,
                     currency=self.currency,
                 )
             )

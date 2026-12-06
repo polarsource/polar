@@ -11,6 +11,7 @@ from polar.invoice.generator import (
     Invoice,
     InvoiceGenerator,
     InvoiceItem,
+    allocate_tax_amounts,
     escape_markdown,
 )
 from polar.kit.address import Address, CountryAlpha2
@@ -328,6 +329,72 @@ def test_standard_rated_has_no_reverse_charge_notice(invoice: Invoice) -> None:
         "VAT — France (20%)",
         "Total",
     ]
+
+
+def _standard_rated_item(display_name: str, amount: float) -> dict[str, Any]:
+    return {
+        "rate": 0.2,
+        "amount": amount,
+        "country": "FR",
+        "state": None,
+        "subdivision": None,
+        "rate_type": "percentage",
+        "display_name": display_name,
+        "taxability_reason": TaxabilityReason.standard_rated,
+    }
+
+
+def test_fractional_tax_breakdown_matches_tax_amount(invoice: Invoice) -> None:
+    invoice = invoice.model_copy(
+        update={
+            "net_amount": 5_63,
+            "tax_amount": 1_13,
+            "tax_breakdown": [_standard_rated_item("VAT", 112.5)],
+        }
+    )
+
+    totals = {item.label: item.amount for item in invoice.totals_items}
+    assert totals["VAT — France (20%)"] == 1_13
+    assert (
+        totals["Total excluding tax"] + totals["VAT — France (20%)"]
+        == (totals["Total"])
+    )
+
+
+def test_multiple_fractional_tax_breakdown_sums_to_tax_amount(
+    invoice: Invoice,
+) -> None:
+    invoice = invoice.model_copy(
+        update={
+            "tax_amount": 3_00,
+            "tax_breakdown": [
+                _standard_rated_item("State Tax", 100.4),
+                _standard_rated_item("County Tax", 100.3),
+                _standard_rated_item("City Tax", 99.3),
+            ],
+        }
+    )
+
+    tax_items = invoice.tax_items
+    assert [item.amount for item in tax_items[:-1]] == [101, 100, 99]
+    assert tax_items[-1].label == "Total tax"
+    assert sum(item.amount for item in tax_items[:-1]) == tax_items[-1].amount
+
+
+@pytest.mark.parametrize(
+    ("amounts", "total", "expected"),
+    [
+        ([18_00], 18_00, [18_00]),
+        ([112.5], 113, [113]),
+        ([112.5], 112, [112]),
+        ([33.4, 33.3, 33.3], 100, [34, 33, 33]),
+        ([50.0, 0.0], 100, [50, 0]),
+    ],
+)
+def test_allocate_tax_amounts(
+    amounts: list[float], total: int, expected: list[int]
+) -> None:
+    assert allocate_tax_amounts(amounts, total) == expected
 
 
 def test_generator_handles_unsupported_bidi_text(invoice: Invoice) -> None:

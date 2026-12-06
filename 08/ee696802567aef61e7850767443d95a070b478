@@ -1,0 +1,21 @@
+server/migrations/versions/2026-12-06-1332_add_task.py
+  s_b13ca0ed847fc1::t_24006c4d3410df 35
+server/polar/models/task.py
+  s_b13ca0ed847fc1::t_24006c4d3410df 36-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "08ee696802567aef61e7850767443d95a070b478",
+  "prompts": {},
+  "sessions": {
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

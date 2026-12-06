@@ -1,0 +1,25 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d3d55f32ca81d6374f09fc5c6213a55515034986",
+  "prompts": {},
+  "sessions": {
+    "s_d64ab2b514e552": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231f1-39ed-7291-8c2e-b19aeb997b9d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    },
+    "s_d98cc639d5402e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23109-f1d3-73d1-9d86-10913cc2816a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    }
+  }
+}

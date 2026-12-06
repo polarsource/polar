@@ -19,6 +19,7 @@ def task() -> TaskDict:
         "queue_name": "default",
         "eta": now,
         "debounce_key": None,
+        "debounce_deadline": None,
     }
 
 
@@ -41,26 +42,47 @@ class TestInsert:
         self, session: AsyncSession, task: TaskDict
     ) -> None:
         repository = TaskRepository.from_session(session)
-        first: TaskDict = {**task, "debounce_key": "customer"}
-        last: TaskDict = {**first, "payload": {"args": ["latest"], "kwargs": {}}}
+        deadline = task["created_at"] + timedelta(seconds=5)
+        first: TaskDict = {
+            **task,
+            "debounce_key": "customer",
+            "debounce_deadline": deadline,
+        }
+        last: TaskDict = {
+            **first,
+            "created_at": deadline - timedelta(seconds=1),
+            "eta": deadline + timedelta(seconds=1),
+            "debounce_deadline": deadline + timedelta(seconds=4),
+            "payload": {"args": ["latest"], "kwargs": {}},
+        }
 
         ids = await repository.insert([first, last])
 
         stored = (await session.scalars(select(Task))).one()
         assert list(ids) == [stored.id]
         assert stored.debounce_key == "customer"
+        assert stored.created_at == first["created_at"]
+        assert stored.eta == stored.debounce_deadline == deadline
         assert stored.payload == last["payload"]
 
+    @pytest.mark.parametrize("elapsed", [1, 5])
     async def test_updates_an_existing_task_with_the_same_key(
-        self, session: AsyncSession, task: TaskDict
+        self, session: AsyncSession, task: TaskDict, elapsed: int
     ) -> None:
         repository = TaskRepository.from_session(session)
-        first: TaskDict = {**task, "debounce_key": "customer"}
+        deadline = task["created_at"] + timedelta(seconds=5)
+        first: TaskDict = {
+            **task,
+            "debounce_key": "customer",
+            "debounce_deadline": deadline,
+        }
+        later = first["created_at"] + timedelta(seconds=elapsed)
         updated: TaskDict = {
             **first,
-            "created_at": first["created_at"] + timedelta(seconds=1),
+            "created_at": later,
+            "debounce_deadline": later + timedelta(seconds=5),
             "payload": {"args": ["updated"], "kwargs": {}},
-            "eta": first["eta"] + timedelta(seconds=1),
+            "eta": later + timedelta(seconds=1),
         }
 
         (task_id,) = await repository.insert([first])
@@ -68,6 +90,7 @@ class TestInsert:
 
         stored = (await session.scalars(select(Task))).one()
         assert list(ids) == [stored.id] == [task_id]
-        assert stored.created_at == updated["created_at"]
+        assert stored.created_at == first["created_at"]
+        assert stored.debounce_deadline == deadline
         assert stored.payload == updated["payload"]
-        assert stored.eta == updated["eta"]
+        assert stored.eta == min(updated["eta"], deadline)

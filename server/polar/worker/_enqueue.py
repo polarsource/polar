@@ -143,14 +143,30 @@ class JobQueueManager:
             debounce_key = get_debounce_key(fn, args, kwargs)
             created_at = utc_now()
             eta = created_at + datetime.timedelta(milliseconds=delay_milliseconds or 0)
+            debounce_deadline = None
+            if debounce_key is not None:
+                min_seconds = fn.options.get(
+                    "debounce_min_threshold",
+                    settings.WORKER_DEFAULT_DEBOUNCE_MIN_THRESHOLD.total_seconds(),
+                )
+                max_seconds = fn.options.get(
+                    "debounce_max_threshold",
+                    settings.WORKER_DEFAULT_DEBOUNCE_MAX_THRESHOLD.total_seconds(),
+                )
+                debounce_deadline = created_at + datetime.timedelta(seconds=max_seconds)
+                eta = min(
+                    max(eta, created_at + datetime.timedelta(seconds=min_seconds)),
+                    debounce_deadline,
+                )
             tasks.append(
                 TaskDict(
-                    created_at=utc_now(),
+                    created_at=created_at,
                     actor=actor,
                     payload=to_jsonable_python(payload),
                     queue_name=fn.queue_name,
                     eta=eta,
                     debounce_key=debounce_key,
+                    debounce_deadline=debounce_deadline,
                 )
             )
 

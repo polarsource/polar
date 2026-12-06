@@ -21,6 +21,7 @@ class TaskDict(typing.TypedDict):
     queue_name: str
     eta: datetime.datetime
     debounce_key: str | None
+    debounce_deadline: datetime.datetime | None
 
 
 class Task(IDModel):

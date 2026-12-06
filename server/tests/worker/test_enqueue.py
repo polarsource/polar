@@ -5,15 +5,40 @@ import dramatiq
 import pytest
 from pytest_mock import MockerFixture
 from redis.exceptions import RedisError
+from sqlalchemy import select
 
 import polar.tasks  # noqa: F401  (registers actors with the broker)
+from polar.config import settings
 from polar.logging import CorrelationID
+from polar.models.task import Task
+from polar.postgres import AsyncSession
 from polar.redis import Redis
 from polar.worker import JobQueueManager
 
 
 @pytest.mark.anyio
 class TestFlush:
+    @pytest.mark.parametrize(
+        ("delay", "eta_seconds"), [(None, 1), (3000, 3), (9000, 5)]
+    )
+    async def test_writes_debounced_eta(
+        self,
+        session: AsyncSession,
+        mocker: MockerFixture,
+        delay: int | None,
+        eta_seconds: int,
+    ) -> None:
+        mocker.patch.object(settings, "TASKS_OUTBOX_ENABLED", True)
+        jqm = JobQueueManager()
+        jqm.enqueue_job(
+            "customer.webhook", "customer.state_changed", uuid4(), delay=delay
+        )
+        await jqm.flush_to_database(dramatiq.get_broker(), session)
+
+        task = (await session.scalars(select(Task))).one()
+        assert task.eta == task.created_at + timedelta(seconds=eta_seconds)
+        assert task.debounce_deadline == task.created_at + timedelta(seconds=5)
+
     async def test_enqueues_jobs_when_publishing_fails(
         self, redis: Redis, mocker: MockerFixture
     ) -> None:

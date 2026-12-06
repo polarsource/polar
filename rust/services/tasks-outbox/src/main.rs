@@ -39,8 +39,7 @@ struct Task {
     created_at: std::time::SystemTime,
     actor: String,
     payload: serde_json::Value,
-    delay_milliseconds: Option<i64>,
-    debounce_key: Option<String>,
+    queue_name: String,
 }
 
 impl Task {
@@ -50,8 +49,7 @@ impl Task {
             created_at: row.try_get("created_at")?,
             actor: row.try_get("actor")?,
             payload: row.try_get("payload")?,
-            delay_milliseconds: row.try_get("delay_milliseconds")?,
-            debounce_key: row.try_get("debounce_key")?,
+            queue_name: row.try_get("queue_name")?,
         })
     }
 }
@@ -85,9 +83,10 @@ async fn process_batch<T: Transport>(
     let rows = transaction
         .query(
             "
-              SELECT id, created_at, actor, payload, delay_milliseconds, debounce_key
+              SELECT id, created_at, actor, payload, queue_name
               FROM tasks
-              ORDER BY created_at ASC
+              WHERE eta <= now()
+              ORDER BY eta ASC
               LIMIT $1
               FOR UPDATE SKIP LOCKED
               ",

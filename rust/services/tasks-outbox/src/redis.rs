@@ -41,7 +41,7 @@ impl crate::Transport for RedisTransport {
         let empty_map = serde_json::Map::new();
         for task in tasks {
             let redis_message_id = uuid::Uuid::new_v4();
-            let queue_name = "#TODO#";
+            let queue_name = task.queue_name.as_str();
             let message = DramatiqMessage {
                 queue_name,
                 actor_name: &task.actor,

@@ -49,21 +49,31 @@ async fn empty_batch_returns_zero() -> TestResult<()> {
 }
 
 #[tokio::test]
-async fn batch_deletes_tasks() -> TestResult<()> {
-    let count = with_tasks_database(async |pool| {
+async fn batch_flushes_due_tasks_in_eta_order() -> TestResult<()> {
+    with_tasks_database(async |pool| {
         let client = pool.get().await?;
+        let earliest = uuid::Uuid::new_v4();
         client
             .execute(
                 "
-                INSERT INTO tasks (id, created_at, actor, payload, debounce_key)
-                VALUES ($1, NOW(), 'test_actor', '{}'::jsonb, NULL)
+                INSERT INTO tasks (id, created_at, actor, payload, queue_name, eta)
+                VALUES ($1, now(), 'test_actor', '{}', 'test', now() - interval '1 minute'),
+                       ($2, now() - interval '1 hour', 'test_actor', '{}', 'test', now()),
+                       ($3, now(), 'test_actor', '{}', 'test', now() + interval '1 hour')
             ",
-                &[&uuid::Uuid::new_v4()],
+                &[&earliest, &uuid::Uuid::new_v4(), &uuid::Uuid::new_v4()],
             )
             .await?;
-        Ok(crate::batch(pool, 1000, &mut NoopTransport).await?)
+        assert_eq!(crate::batch(pool, 1, &mut NoopTransport).await?, 1);
+        assert!(
+            client
+                .query_opt("SELECT id FROM tasks WHERE id = $1", &[&earliest])
+                .await?
+                .is_none()
+        );
+        assert_eq!(crate::batch(pool, 1000, &mut NoopTransport).await?, 1);
+        assert_eq!(crate::batch(pool, 1000, &mut NoopTransport).await?, 0);
+        Ok(())
     })
-    .await?;
-    assert_eq!(count, 1);
-    Ok(())
+    .await
 }

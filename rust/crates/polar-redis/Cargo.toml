@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-redis = { version = "1.8.3", features = ["tokio-comp", "connection-manager"] }
+redis = { version = "1.8.3", features = ["connection-manager", "tokio-native-tls-comp"] }
 thiserror = "2.0.21"
 
 [dev-dependencies]

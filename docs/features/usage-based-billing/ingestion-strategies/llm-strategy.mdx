@@ -199,17 +199,19 @@ A streamed message sends its event when it finishes, so a stream you abort sends
 
 The event also carries camelCase copies of the token counts at the top level of `metadata`, like `totalTokens`. They stay for backwards compatibility, so meter on the `_llm` fields.
 
-`_llm` also breaks the token counts down:
+When a provider reports prompt caching or reasoning usage, `_llm` breaks those counts out alongside the totals:
 
-| Key | What it counts |
+| Key | Description |
 | --- | --- |
-| `uncached_input_tokens` | Input that didn't touch the cache |
-| `cache_read_input_tokens` | Input read from the cache. Use it instead of `cached_input_tokens` in new meters. |
-| `cache_write_input_tokens` | Input written to the cache |
-| `cache_write_1h_input_tokens` | Cache writes kept for an hour, part of `cache_write_input_tokens` |
-| `reasoning_output_tokens` | Reasoning tokens, part of `output_tokens` |
+| `uncached_input_tokens` | Input tokens neither read from nor written to the prompt cache |
+| `cache_read_input_tokens` | Input tokens read from the prompt cache |
+| `cache_write_input_tokens` | Input tokens written to the prompt cache (all retention tiers) |
+| `cache_write_1h_input_tokens` | Subset of `cache_write_input_tokens` written with 1-hour retention |
+| `reasoning_output_tokens` | Subset of `output_tokens` spent on reasoning |
 
-The first three add up to `input_tokens`. A count the provider doesn't report is left out, like the cache writes above, which OpenAI doesn't report. These keys need API version 2027-01, so import `createPolar` from `@polar-sh/sdk/2027-01`. Older versions drop them.
+`input_tokens` equals `uncached_input_tokens` + `cache_read_input_tokens` + `cache_write_input_tokens`, with any omitted key counting as `0`. Counts the provider doesn't report are omitted rather than sent as `0` (for example, OpenAI doesn't report cache writes). `cached_input_tokens` is still sent for backwards compatibility with existing meters, but new meters should use `cache_read_input_tokens`.
+
+These breakdown keys require API version `2027-01`, so import `createPolar` from `@polar-sh/sdk/2027-01`. Older versions drop them.
 
 ## Record the cost
 
@@ -266,7 +268,7 @@ The two gateways differ when you use your own provider key. The Vercel AI Gatewa
 A few setups get no reported cost. Use `.cost()` for these:
 
 - An OpenAI or Anthropic client pointed at the Vercel AI Gateway. Only an AI SDK model gets the cost back.
-- `@openrouter/ai-sdk-provider` on AI SDK 5. It doesn't say whether a call used your own key, so the strategy can't tell a fee from a full cost.
+- `@openrouter/ai-sdk-provider` on AI SDK 5, which doesn't expose raw usage data to detect BYOK calls.
 - TanStack AI adapters.
 
 ### Set it yourself
@@ -295,7 +297,7 @@ const llm = Ingestion(polar)
   .ingest("ai_usage");
 ```
 
-Use your provider's current rates. `inputTokens` includes the cached tokens, which providers bill at a lower rate. Anthropic bills cache writes above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache). To price them at their own rate, read the [breakdown](#the-event-it-sends) from `ctx._llm` in camelCase, like `ctx._llm.cacheWriteInputTokens`. A key is `undefined` when the provider doesn't report it.
+Use your provider's current rates. `inputTokens` includes the cached tokens, which providers bill at a lower rate. Anthropic bills cache writes above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache). To price cached or reasoning tokens at their own rates, read them from `ctx._llm` in camelCase (`uncachedInputTokens`, `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens`, `reasoningOutputTokens`). Any field the provider didn't report is `undefined`.
 
 ## Python: PydanticAI
 
@@ -364,7 +366,7 @@ Without FastAPI, open the client yourself with `async with PolarAsync(...) as po
 
 This uses PydanticAI 2.x, where `result.usage` is a property. To record the cost, add `"_cost": {"amount": ..., "currency": "usd"}` next to `_llm`, with the amount in cents.
 
-To also send [cached and reasoning tokens](#the-event-it-sends), import `PolarAsync` from `polar.v2027_01` and add these keys to `_llm`. They need PydanticAI 2.58 or later, which reports 0 for counts the provider doesn't report.
+To include [cached and reasoning tokens](#the-event-it-sends), import `PolarAsync` from `polar.v2027_01` and add the breakdown fields to `_llm` (requires PydanticAI 2.58+, which defaults unreported counts to `0`):
 
 ```python
 "uncached_input_tokens": usage.input_tokens - usage.cache_read_tokens - usage.cache_write_tokens,
@@ -406,7 +408,7 @@ Sum `_llm.total_tokens` across `ai_usage` events. The same meter works for event
   </Tab>
 </Tabs>
 
-To bill input and output tokens at different prices, create two meters, one summing `_llm.input_tokens` and one summing `_llm.output_tokens`, and add a metered price for each. To also charge less for cached input, replace the input meter with three: `_llm.uncached_input_tokens`, `_llm.cache_read_input_tokens` and `_llm.cache_write_input_tokens`. See [Usage-based pricing](/features/usage-based-billing/billing).
+To bill input and output tokens at different rates, create separate meters summing `_llm.input_tokens` and `_llm.output_tokens` and attach a metered price to each. To price cached input separately, split the input meter into `_llm.uncached_input_tokens`, `_llm.cache_read_input_tokens` and `_llm.cache_write_input_tokens`. Make sure every metered event includes those keys, since events without them won't contribute to the split meters. See [Usage-based pricing](/features/usage-based-billing/billing).
 
 ## Verify it works
 
@@ -418,7 +420,7 @@ polar meters quantities <meter-id> --external-customer-id user_123 \
 ```
 
 <Visibility for="agents">
-  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. The cache and reasoning keys are only in `_llm`, need a client on API version 2027-01, and are left out when the provider doesn't report them. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Pass one shared `createPolar` client to `Ingestion()` and flush it before a serverless function returns. With a Vercel AI Gateway or OpenRouter model, skip `.cost()`. In Python, send events with `await polar.track(...)` on a `PolarAsync` client, using `PolarMiddleware` and `PolarDependency[PolarAsync]` in FastAPI. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
+  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. The breakdown keys (`uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens`, `reasoning_output_tokens`) are only in `_llm`, require a client on API version 2027-01, and are omitted when unreported by the provider. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Pass one shared `createPolar` client to `Ingestion()` and flush it before a serverless function returns. With a Vercel AI Gateway or OpenRouter model, skip `.cost()`. In Python, send events with `await polar.track(...)` on a `PolarAsync` client, using `PolarMiddleware` and `PolarDependency[PolarAsync]` in FastAPI. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
 </Visibility>
 
 ## Learn more

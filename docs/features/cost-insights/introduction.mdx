@@ -105,16 +105,16 @@ The amount is in cents, not dollars: `150` is $1.50, and `0.0014` is $0.000014. 
 | `input_tokens` | Yes | Input tokens |
 | `output_tokens` | Yes | Output tokens |
 | `total_tokens` | Yes | Total tokens |
-| `cached_input_tokens` | No | Input tokens served from cache |
-| `uncached_input_tokens` | No | Input tokens that didn't touch the cache |
-| `cache_read_input_tokens` | No | Input tokens read from the cache. Replaces `cached_input_tokens`. |
-| `cache_write_input_tokens` | No | Input tokens written to the cache |
-| `cache_write_1h_input_tokens` | No | The part of `cache_write_input_tokens` cached for an hour |
-| `reasoning_output_tokens` | No | Reasoning tokens, part of `output_tokens` |
+| `cached_input_tokens` | No | Deprecated. Input tokens served from cache (emitted as `0` by the LLM strategy when unreported). |
+| `uncached_input_tokens` | No | Input tokens neither read from nor written to the prompt cache |
+| `cache_read_input_tokens` | No | Input tokens read from the prompt cache. Use this for new meters; omitted when unreported. |
+| `cache_write_input_tokens` | No | Input tokens written to the prompt cache (all retention tiers) |
+| `cache_write_1h_input_tokens` | No | Subset of `cache_write_input_tokens` written with 1-hour retention |
+| `reasoning_output_tokens` | No | Subset of `output_tokens` spent on reasoning |
 | `prompt` | No | The prompt |
 | `response` | No | The response |
 
-The cache and reasoning fields are accepted from API version 2027-01.
+The breakdown fields (`uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens` and `reasoning_output_tokens`) are accepted from API version `2027-01`.
 
 These two are the only nested objects metadata accepts. A meter can read inside them with a dot path, like `_cost.amount` or `_llm.total_tokens`.
 

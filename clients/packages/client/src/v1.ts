@@ -7409,6 +7409,28 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/outpost/benefit-grants': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Benefit Grants
+     * @description The benefits granted to each requested customer, under every identity.
+     *
+     *     **Scopes**: `events:write`
+     */
+    post: operations['outpost:benefit_grants']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/outpost/confirm': {
     parameters: {
       query?: never
@@ -13030,6 +13052,14 @@ export interface components {
        */
       name: 'benefit.granted'
       metadata: components['schemas']['BenefitGrantMetadata']
+    }
+    BenefitGrantsIdentity:
+      | components['schemas']['CustomerBenefitGrantsIdentity']
+      | components['schemas']['ExternalCustomerBenefitGrantsIdentity']
+    /** BenefitGrantsRequest */
+    BenefitGrantsRequest: {
+      /** Identities */
+      identities: components['schemas']['BenefitGrantsIdentity'][]
     }
     /** BenefitLicenseKeyActivationCreateProperties */
     BenefitLicenseKeyActivationCreateProperties: {
@@ -21516,6 +21546,14 @@ export interface components {
       | components['schemas']['CustomerBenefitGrantMeterCreditUpdate']
       | components['schemas']['CustomerBenefitGrantFeatureFlagUpdate']
       | components['schemas']['CustomerBenefitGrantSlackSharedChannelUpdate']
+    /** CustomerBenefitGrantsIdentity */
+    CustomerBenefitGrantsIdentity: {
+      /**
+       * Customer Id
+       * Format: uuid4
+       */
+      customer_id: string
+    }
     /**
      * CustomerCancellationReason
      * @enum {string}
@@ -27131,6 +27169,11 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** ExternalCustomerBenefitGrantsIdentity */
+    ExternalCustomerBenefitGrantsIdentity: {
+      /** External Customer Id */
+      external_customer_id: string
+    }
     /** ExternalCustomerConfirmRequest */
     ExternalCustomerConfirmRequest: {
       /**
@@ -27501,6 +27544,20 @@ export interface components {
        */
       sso_discovery: boolean
     }
+    /** GrantedBenefit */
+    GrantedBenefit: {
+      /**
+       * Id
+       * Format: uuid4
+       */
+      id: string
+      /** External Id */
+      external_id: string | null
+      /** Member Id */
+      member_id: string | null
+      /** External Member Id */
+      external_member_id: string | null
+    }
     /** GrantedLicenseKey */
     GrantedLicenseKey: {
       /**
@@ -27580,6 +27637,18 @@ export interface components {
       order_id: string | null
       /** @description The one-time order granting the license key, if any. */
       order: components['schemas']['LicenseKeyOrder'] | null
+    }
+    /** GrantsSnapshot */
+    GrantsSnapshot: {
+      /** Customer Id */
+      customer_id: string | null
+      /** External Customer Id */
+      external_customer_id: string | null
+      /** Customer Exists */
+      customer_exists: boolean
+      version: components['schemas']['EpochMicroseconds-Output']
+      /** Benefits */
+      benefits: components['schemas']['GrantedBenefit'][]
     }
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -69964,6 +70033,39 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['Snapshot'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'outpost:benefit_grants': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BenefitGrantsRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GrantsSnapshot'][]
         }
       }
       /** @description Validation Error */

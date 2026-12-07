@@ -70,6 +70,25 @@ class MeterUsageRequest(Schema):
     )
 
 
+class CustomerBenefitGrantsIdentity(Schema):
+    customer_id: UUID4
+
+
+class ExternalCustomerBenefitGrantsIdentity(Schema):
+    external_customer_id: str
+
+
+type BenefitGrantsIdentity = (
+    CustomerBenefitGrantsIdentity | ExternalCustomerBenefitGrantsIdentity
+)
+
+
+class BenefitGrantsRequest(Schema):
+    identities: list[BenefitGrantsIdentity] = Field(
+        min_length=1, max_length=METER_USAGE_MAX_IDENTITIES
+    )
+
+
 class ConfirmRequestBase(Schema):
     reducer_id: UUID4
     bucket_start: EpochMicroseconds
@@ -126,6 +145,25 @@ class Snapshot(Schema):
     max: float | None
     # Base64-encoded concatenated sorted 16-byte hashes for unique reducers, null otherwise.
     unique_hashes: str | None
+
+
+class GrantedBenefit(Schema):
+    id: UUID4
+    # Shared by every version of the benefit.
+    external_id: str | None
+    # The seat holder the benefit is granted to; null for the whole customer.
+    member_id: UUID4 | None
+    external_member_id: str | None
+
+
+class GrantsSnapshot(Schema):
+    customer_id: UUID4 | None
+    external_customer_id: str | None
+    customer_exists: bool
+    # Database time of the read: keep the payload with the highest version.
+    version: EpochMicroseconds
+    # Every benefit granted to the customer, never a delta.
+    benefits: list[GrantedBenefit]
 
 
 class Confirmation(Schema):

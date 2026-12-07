@@ -3,7 +3,7 @@ title: "Send events"
 description: "Send usage events from your application with the SDK or API, make sure queued events are delivered, and see the limits each event must meet."
 ---
 
-An **event** is a record of something a customer did in your application: an API call, 77 LLM tokens, a 3 MB upload. You send events to Polar, and [meters](/features/usage-based-billing/meters) add them up into usage per customer. Billing that usage, and checking whether a customer has credits left, happens on the meter: see [Read usage](/features/usage-based-billing/meters#read-usage). For how events, meters and prices fit together, see [Usage](/concepts/usage).
+An **event** is a record of something a customer did in your application: an API call, 77 LLM tokens, a 3 MB upload. You send events to Polar, and [meters](/features/usage-based-billing/meters) add them up into usage per customer. Reading usage and checking whether a customer has credits left happens on the meter: see [Monitor usage in your application](/features/usage-based-billing/monitor-application). For how events, meters and prices fit together, see [Usage](/concepts/usage).
 
 The examples on this page use the sandbox and API version `2026-10`.
 
@@ -80,7 +80,7 @@ curl -X POST https://sandbox-api.polar.sh/v1/events/ingest \
 
 `track()` doesn't wait for Polar. It adds the event to a queue and returns, and the SDK sends it in the background. `flush()` waits until queued events are sent. In Python, leaving the `async with` block does the same. See [Send events in batches](#send-events-in-batches).
 
-To check it arrived, open **Analytics → Events** in the dashboard.
+To verify events arrived and inspect raw payloads, see [Monitor usage in the dashboard](/features/usage-based-billing/monitor-dashboard#raw-events).
 
 Send one event per thing that happened, like the tokens used by one request, not running totals. Meters do the counting, so the same events can feed several of them: one that sums `total_tokens`, another that counts requests per `model`.
 
@@ -219,37 +219,6 @@ The `timestamp` places the event on the time series in the dashboard and the Cus
 
 Set `parent_id` to the Polar ID or `external_id` of another event to make it a child, for example one event per LLM call under one event for the agent run. The parent can arrive in a later request. Until it does, the child is held back and isn't processed. See [Cost insights](/features/cost-insights/introduction#traces) for how traces roll up costs.
 
-## View events
-
-**Analytics → Events** lists every event, with filters for time range, event name, source (`user` for events you send, `system` for events Polar writes), cost and LLM events. On a customer's page, the **Events** tab shows that customer's events.
-
-To give an event name a readable label in the dashboard, set it on its event type:
-
-<Tabs>
-  <Tab title="Dashboard">
-    - Open **Analytics → Costs**
-    - Select the event type under **Breakdown**
-    - Click **Edit** and set the label
-
-    Only event types that carry a cost are listed there. Use the CLI or API for the others.
-  </Tab>
-  <Tab title="CLI">
-    ```bash
-    polar event_types list --query ai_usage
-    polar event_types update <event-type-id> --label "AI usage"
-    ```
-
-    See the [`event_types` reference](/integrate/cli/reference/event_types).
-  </Tab>
-  <Tab title="Prompt">
-    ```text Prompt
-    Rename the ai_usage event type to "AI usage" in my Polar sandbox organization.
-    ```
-
-    Uses the `event_types_list` and `event_types_update` operations of the [Polar MCP server](/integrate/mcp).
-  </Tab>
-</Tabs>
-
 <Visibility for="agents">
   There is no CLI command or MCP operation to ingest events. Send them from application code with `polar.track()` (TypeScript `createPolar`, Python `PolarAsync`), or over HTTP with `POST /v1/events/ingest`. With `track()`, make sure queued events are sent: `close()` on shutdown for servers, `await polar.flush()` before returning in serverless handlers. Use the sandbox (`https://sandbox-api.polar.sh`) until the user says otherwise, and use the app's user ID as `external_customer_id`. Always set `external_id` so retries don't double-count. Never send events from client-side code: the access token must stay on the server.
 </Visibility>
@@ -258,9 +227,10 @@ To give an event name a readable label in the dashboard, set it on its event typ
 
 | Resource | Description |
 | --- | --- |
-| [Usage](/concepts/usage) | How events, meters, metered prices and credits fit together |
 | [Meters](/features/usage-based-billing/meters) | Filter and aggregate events into usage |
 | [Ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy) | Send events for streams, S3 uploads and timings automatically (TypeScript) |
 | [Track LLM tokens](/features/usage-based-billing/ingestion-strategies/llm-strategy) | Track token usage from AI SDK or PydanticAI calls |
+| [Monitor usage in the dashboard](/features/usage-based-billing/monitor-dashboard) | Browse raw events, filter logs and label event types |
+| [Monitor usage in your application](/features/usage-based-billing/monitor-application) | Read balances and meter quantities in code |
 | [Cost insights](/features/cost-insights/introduction) | Record what each event costs you |
 | [Ingest Events API](/api-reference/current/events/ingest-events) | API reference |

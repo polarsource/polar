@@ -1,0 +1,202 @@
+---
+title: "Monitor usage in your application"
+sidebarTitle: "In your application"
+description: "Read meter balances to gate features, query usage over time for charts, and show usage to customers via the Customer Portal API or hosted portal."
+---
+
+Read usage and meter balances from your application to gate features, render usage charts or show customers what they have consumed. To inspect usage by hand in the Polar UI or CLI, see [Monitor usage in the dashboard](/features/usage-based-billing/monitor-dashboard).
+
+The examples on this page use the sandbox and API version `2026-10`.
+
+## Choose an API
+
+| Goal | What to use |
+| --- | --- |
+| Gate features and check credit balances | [Customer state](/integrate/customer-state) and the `customer.state_changed` webhook |
+| Read balances across meters without full customer state | [Customer Meters API](/api-reference/current/customer_meters/list-customer-meters) |
+| Build usage charts over a time range | [Get Meter Quantities API](/api-reference/current/meters/get-meter-quantities) |
+| Show usage inside your own customer billing UI | [Customer Portal API](/api-reference/current/customer_portal/list-meters) with a customer session token |
+| Let Polar host the usage view | Hosted [Customer Portal](/features/customer-portal/introduction) |
+
+## Check balances and gate features
+
+<Warning>
+  Polar never blocks usage when a customer runs out of credits. Events are always accepted, and the balance goes negative. Check the balance in your application before serving requests if you want to enforce a limit.
+</Warning>
+
+Read the customer's [customer state](/integrate/customer-state) using your own user ID (`external_id`). Each entry in `active_meters` carries `meter_id`, `consumed_units`, `credited_units` and `balance` (credited minus consumed):
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2026-10";
+
+const polar = createPolar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
+  environment: "sandbox",
+});
+
+const state = await polar.customers.getStateExternal("user_123");
+const tokens = state.active_meters.find((m) => m.meter_id === meterId);
+
+if (!tokens || tokens.balance <= 0) {
+  throw new Error("No token credits remaining");
+}
+```
+
+```python Python
+import os
+
+from polar.v2026_10 import Polar
+
+polar = Polar(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox")
+
+state = polar.customers.get_state_external("user_123")
+tokens = next((m for m in state.active_meters if m.meter_id == meter_id), None)
+
+if not tokens or tokens.balance <= 0:
+    raise RuntimeError("No token credits remaining")
+```
+
+```bash cURL
+curl https://sandbox-api.polar.sh/v1/customers/external/user_123/state \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2026-10"
+```
+</CodeGroup>
+
+To avoid calling Polar on every request, listen for the [`customer.state_changed`](/integrate/customer-state#handle-customerstate_changed) webhook and cache each customer's meter balances in your own database. Polar fires `customer.state_changed` whenever a meter balance changes from usage or credits.
+
+### Read customer meters directly
+
+If you only need meter balances or want to filter by `meter_id` across customers, call the [Customer Meters API](/api-reference/current/customer_meters/list-customer-meters):
+
+<CodeGroup>
+```typescript TypeScript
+const customerMeters = await polar.customerMeters.list({
+  external_customer_id: "user_123",
+  meter_id: meterId,
+});
+```
+
+```python Python
+customer_meters = polar.customer_meters.list(
+    external_customer_id="user_123",
+    meter_id=meter_id,
+)
+```
+
+```bash cURL
+curl -G "https://sandbox-api.polar.sh/v1/customer-meters/" \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2026-10" \
+  --data-urlencode "external_customer_id=user_123" \
+  --data-urlencode "meter_id=$METER_ID"
+```
+</CodeGroup>
+
+## Query usage over time
+
+Call `meters.quantities` to read a meter's aggregated usage bucketed by `hour`, `day`, `week`, `month` or `year`. Pass `external_customer_id` or `customer_id` to scope it to one customer, or omit both to read organization-wide usage:
+
+<CodeGroup>
+```typescript TypeScript
+const quantities = await polar.meters.quantities(meterId, {
+  start_timestamp: "2026-11-01T00:00:00Z",
+  end_timestamp: "2026-12-01T00:00:00Z",
+  interval: "day",
+  external_customer_id: "user_123",
+});
+```
+
+```python Python
+quantities = polar.meters.quantities(
+    meter_id,
+    start_timestamp="2026-11-01T00:00:00Z",
+    end_timestamp="2026-12-01T00:00:00Z",
+    interval="day",
+    external_customer_id="user_123",
+)
+```
+
+```bash cURL
+curl -G "https://sandbox-api.polar.sh/v1/meters/$METER_ID/quantities" \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2026-10" \
+  --data-urlencode "start_timestamp=2026-11-01T00:00:00Z" \
+  --data-urlencode "end_timestamp=2026-12-01T00:00:00Z" \
+  --data-urlencode "interval=day" \
+  --data-urlencode "external_customer_id=user_123"
+```
+</CodeGroup>
+
+The response contains `quantities` (an array of `{ timestamp, quantity }` buckets for each interval) and `total` for the whole range.
+
+## Show usage to customers
+
+You can let Polar display usage in the hosted portal or render it yourself inside your own app.
+
+### Hosted Customer Portal
+
+Turn on **Settings → Customer Portal → Show metered usage** to show each customer's consumed units, credit balances and estimated charges on their **Usage** page in the [Customer Portal](/features/customer-portal/introduction).
+
+### Custom in-app UI
+
+To display balances inside your own frontend without exposing your organization access token, create a [customer session](/features/customer-portal/custom-portal#create-a-customer-session) on your backend and call the Customer Portal API with the returned `polar_mst_` session token:
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2026-10";
+
+// Create on your server with your organization access token:
+const session = await polar.customerSessions.create({
+  external_customer_id: "user_123",
+});
+
+// Safe to call with the customer session token:
+const portal = createPolar({
+  accessToken: session.token,
+  environment: "sandbox",
+});
+
+const meters = await portal.customerPortal.customerMeters.list();
+```
+
+```python Python
+from polar.v2026_10 import Polar
+
+# Create on your server with your organization access token:
+session = polar.customer_sessions.create(external_customer_id="user_123")
+
+# Safe to call with the customer session token:
+portal = Polar(session.token, environment="sandbox")
+meters = portal.customer_portal.customer_meters.list()
+```
+
+```bash cURL
+curl "https://sandbox-api.polar.sh/v1/customer-portal/meters/" \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  -H "Polar-Version: 2026-10"
+```
+</CodeGroup>
+
+The Customer Portal meters endpoints keep working even if **Show metered usage** is turned off in your portal settings.
+
+<Visibility for="agents">
+  Rules for monitoring usage in application code:
+
+  - Use the sandbox (`https://sandbox-api.polar.sh`) until the user says otherwise.
+  - Keep `POLAR_ACCESS_TOKEN` on the server. For browser or client-side usage views, create a customer session (`POST /v1/customer-sessions/`) on the server and call `GET /v1/customer-portal/meters/` with the `polar_mst_` session token.
+  - Polar never blocks usage when a balance runs out. Enforce limits in application code by reading `active_meters` from `GET /v1/customers/external/{external_id}/state` and caching updates from the `customer.state_changed` webhook.
+  - For time-series charts, call `GET /v1/meters/{id}/quantities` with `start_timestamp`, `end_timestamp` and `interval`.
+</Visibility>
+
+## Learn more
+
+| Resource | Description |
+| --- | --- |
+| [Monitor usage in the dashboard](/features/usage-based-billing/monitor-dashboard) | Inspect meters, events and balances in the Polar UI or CLI |
+| [Customer state](/integrate/customer-state) | Read active subscriptions, benefits and meter balances together |
+| [Build your own portal](/features/customer-portal/custom-portal) | Create customer sessions and call the Customer Portal API |
+| [Credits](/features/usage-based-billing/credits) | How credit balances, rollover and overage work |
+| [Get Meter Quantities API](/api-reference/current/meters/get-meter-quantities) | API reference |
+| [List Customer Meters API](/api-reference/current/customer_meters/list-customer-meters) | API reference |

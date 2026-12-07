@@ -93,7 +93,7 @@ def cli_api_version(version: "APIVersion") -> dict[str, Any]:
     effect and can be removed.
 
     The CLI generator refuses a marked operation that drops a flag, newly requires
-    one or turns one into a JSON flag. It doesn't compare the shape of JSON flags,
+    one or narrows the values one accepts. It doesn't compare the shape of JSON flags,
     so only mark operations whose JSON inputs are the same in both versions.
     """
     return {CLI_API_VERSION: str(version)}

@@ -45,6 +45,9 @@ class Placeholder:
 type OperationKey = tuple[str, str]
 
 _PATH_PARAMETER = re.compile(r"\{[^}]+\}")
+_LITERALS_FLAG = re.compile(
+    r'Flag\.Literals\("[^"]*", (?P<values>\[[^\]]*\])\)(?P<suffix>.*)'
+)
 
 
 def _operation_key(method: Method) -> OperationKey:
@@ -194,11 +197,13 @@ class CLICommandsEmitter(EmitterBase):
                 if field.required
                 and not (name in current_inputs and current_inputs[name].required)
             },
-            "turns into JSON flags": {
+            "narrows the accepted values of": {
                 name
                 for name in current_inputs.keys() & next_inputs.keys()
-                if self._is_json_flag(next_inputs[name], next_api)
-                and not self._is_json_flag(current_inputs[name], api)
+                if not self._accepts_current_values(
+                    self._flag_expression(current_inputs[name].type, name, api),
+                    self._flag_expression(next_inputs[name].type, name, next_api),
+                )
             },
         }
         for change, names in breaking.items():
@@ -215,10 +220,20 @@ class CLICommandsEmitter(EmitterBase):
             return {field.name: field for field in self._body_fields(method.body, api)}
         return {param.name: param for param in method.query_params}
 
-    def _is_json_flag(self, field: Field | Parameter, api: APIVersion) -> bool:
-        return self._flag_expression(field.type, field.name, api).startswith(
-            "jsonFlag("
-        )
+    def _accepts_current_values(self, current: str, upcoming: str) -> bool:
+        if current == upcoming:
+            return True
+
+        current_choices = _LITERALS_FLAG.fullmatch(current)
+        next_choices = _LITERALS_FLAG.fullmatch(upcoming)
+        if current_choices and next_choices:
+            return current_choices["suffix"] == next_choices["suffix"] and set(
+                json.loads(current_choices["values"])
+            ) <= set(json.loads(next_choices["values"]))
+
+        # Before 2027-01, the API ignored null on fields that don't accept it, so
+        # the Current flag's "null" was a no-op and Next makes them plain strings.
+        return current.replace("nullableStringFlag(", "Flag.String(", 1) == upcoming
 
     def _flags(self, names: set[str]) -> str:
         return ", ".join(f"--{name.replace('_', '-')}" for name in sorted(names))

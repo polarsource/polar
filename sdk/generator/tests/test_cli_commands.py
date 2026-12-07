@@ -942,16 +942,44 @@ def test_marked_operation_cannot_require_new_inputs(
         _emit_versions([cli_spec, upcoming], tmp_path)
 
 
-def test_marked_operation_cannot_turn_flags_into_json(
+_STATUS = {"type": "string", "enum": ["active", "paused"]}
+
+
+@pytest.mark.parametrize(
+    ("current", "upcoming"),
+    [
+        pytest.param(
+            {"type": "boolean"},
+            {"type": "object", "additionalProperties": True},
+            id="json",
+        ),
+        pytest.param({"type": "string"}, {"type": "integer"}, id="scalar"),
+        pytest.param(_STATUS, {"type": "string", "enum": ["active"]}, id="choices"),
+    ],
+)
+def test_marked_operation_cannot_narrow_accepted_values(
+    cli_spec: dict, tmp_path: pathlib.Path, current: dict, upcoming: dict
+) -> None:
+    cli_spec["components"]["schemas"]["WidgetUpdate"]["properties"]["state"] = current
+    next_spec = _marked_next_spec(cli_spec)
+    next_spec["components"]["schemas"]["WidgetUpdate"]["properties"]["state"] = upcoming
+    with pytest.raises(ValueError, match="narrows the accepted values of --state"):
+        _emit_versions([cli_spec, next_spec], tmp_path)
+
+
+def test_marked_operation_can_widen_choices(
     cli_spec: dict, tmp_path: pathlib.Path
 ) -> None:
-    upcoming = _marked_next_spec(cli_spec)
-    upcoming["components"]["schemas"]["WidgetUpdate"]["properties"]["is_archived"] = {
-        "type": "object",
-        "additionalProperties": True,
+    cli_spec["components"]["schemas"]["WidgetUpdate"]["properties"]["state"] = _STATUS
+    next_spec = _marked_next_spec(cli_spec)
+    next_spec["components"]["schemas"]["WidgetUpdate"]["properties"]["state"] = {
+        "type": "string",
+        "enum": ["active", "paused", "archived"],
     }
-    with pytest.raises(ValueError, match="turns into JSON flags --is-archived"):
-        _emit_versions([cli_spec, upcoming], tmp_path)
+    _emit_versions([cli_spec, next_spec], tmp_path)
+
+    update = (tmp_path / "src/widgets/update.ts").read_text()
+    assert 'apiVersion: "2027-01",' in update
 
 
 def test_unions_of_string_enums_and_literals_are_choices(

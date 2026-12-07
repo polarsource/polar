@@ -297,14 +297,6 @@ export default {
     feature_flag: '功能旗標',
     slack_shared_channel: '共用 Slack 頻道',
   },
-  ordinal: {
-    zero: '',
-    one: '',
-    two: '',
-    few: '',
-    many: '',
-    other: '',
-  },
   embedPaymentMethod: {
     title: '新增付款方式',
     close: '關閉',

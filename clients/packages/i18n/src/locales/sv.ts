@@ -303,14 +303,6 @@ export default {
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Delad Slack-kanal',
   },
-  ordinal: {
-    zero: ':e',
-    one: ':a',
-    two: ':a',
-    few: ':e',
-    many: ':e',
-    other: ':e',
-  },
   embedPaymentMethod: {
     title: 'Lägg till betalningsmetod',
     close: 'Stäng',

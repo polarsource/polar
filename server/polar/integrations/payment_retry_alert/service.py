@@ -38,6 +38,8 @@ FALLBACK_MATCHING_WINDOW_BEFORE = timedelta(seconds=5)
 FALLBACK_MATCHING_WINDOW_AFTER = timedelta(seconds=120)
 # An alert this soon after the decline is unlikely to mean the funds are back.
 MIN_DELAY_SINCE_DECLINE = timedelta(hours=1)
+# Link and Amazon Pay can charge a card without exposing its details.
+CARD_PAYMENT_METHODS = {"card", "link", "amazon_pay"}
 
 
 def _is_in_holdout(order_id: UUID) -> bool:
@@ -69,7 +71,8 @@ def _pick_same_card(
     card_scheme = alert.get("card_scheme")
 
     def could_be_alerted_card(payment: Payment) -> bool:
-        # Link and Amazon Pay payments store no card details to compare.
+        if payment.method not in CARD_PAYMENT_METHODS:
+            return False
         payment_last_four = payment.method_metadata.get("last4")
         brand = payment.method_metadata.get("brand")
         return (payment_last_four is None or payment_last_four == last_four) and (
@@ -274,7 +277,7 @@ class PaymentRetryAlertService:
             return None
         try:
             declined_at = datetime.fromisoformat(transaction_time)
-        except ValueError:
+        except TypeError, ValueError:
             return None
         if declined_at.tzinfo is None:
             declined_at = declined_at.replace(tzinfo=UTC)

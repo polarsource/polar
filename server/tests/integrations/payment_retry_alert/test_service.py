@@ -317,6 +317,32 @@ class TestHandleAlert:
         assert decision.declined_payment_id is None
         assert decision.order_id is None
 
+    async def test_unmatched_non_card_payment(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        stripe_service_mock: MagicMock,
+        organization: Organization,
+        dunning_order: Order,
+    ) -> None:
+        await create_payment(
+            save_fixture,
+            organization,
+            status=PaymentStatus.failed,
+            created_at=utc_now() - DECLINED_AGO,
+            amount=999,
+            method="cashapp",
+            order=dunning_order,
+        )
+
+        await payment_retry_alert_service.handle_alert(
+            session, build_alert("UNKNOWN", amount=999)
+        )
+
+        stripe_service_mock.create_payment_intent.assert_not_called()
+        decision = await get_decision(session)
+        assert decision.skip_reason == SkipReason.unmatched
+
     async def test_too_soon(
         self,
         save_fixture: SaveFixture,

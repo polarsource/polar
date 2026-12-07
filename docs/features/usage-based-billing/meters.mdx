@@ -85,7 +85,8 @@ export METER_ID=$(curl -s -X POST https://sandbox-api.polar.sh/v1/meters/ \
 
 The name needs at least 3 characters. It's shown to customers on invoices and in the Customer Portal.
 
-A new meter counts events you've already sent, so you can add a meter later without changing your code.
+A new meter counts events you've already sent, so you can add a meter later without changing your code. 
+Keep in mind that usage timestamped before a subscription started or during a free trial will not count toward the usage even if it is ingested later.
 
 ## Filters
 

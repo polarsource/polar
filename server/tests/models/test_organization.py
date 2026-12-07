@@ -37,6 +37,19 @@ class TestCanChangePlan:
         assert organization.can_change_plan() is False
 
 
+class TestStatementDescriptor:
+    @pytest.mark.parametrize(
+        ("slug", "expected"),
+        [
+            ("12345", "org-12345"),
+            ("123456789012345-abc", "org-12345678901"),
+        ],
+    )
+    def test_slug_without_letter_gets_a_prefix(self, slug: str, expected: str) -> None:
+        organization = Organization(slug=slug)
+        assert organization.statement_descriptor() == expected
+
+
 @pytest.mark.anyio
 class TestReviewRelationship:
     async def test_resolves_to_live_review_when_soft_deleted_exists(

@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from unittest.mock import Mock
 from uuid import UUID
 
@@ -11,6 +12,7 @@ import stripe as stripe_lib
 import time_machine
 from pytest_mock import MockerFixture
 from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlalchemy.orm import selectinload
 
 from polar.auth.models import AuthSubject
@@ -6738,6 +6740,56 @@ class TestExecuteBenefits:
                 "lemon_squeezy:1:license_keys:3:1:year", organization.id
             )
             is None
+        )
+
+    @pytest.mark.auth
+    async def test_reads_the_migration_through_the_snapshot(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        _benefits_adapter(mocker)
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(ids=["1:license_keys:3:1:year"]),
+        )
+        await session.flush()
+        snapshot_sessions: list[SQLAlchemyAsyncSession] = []
+
+        @asynccontextmanager
+        async def snapshot() -> AsyncIterator[AsyncSession]:
+            async with SQLAlchemyAsyncSession(
+                bind=session.bind, expire_on_commit=False
+            ) as snapshot_session:
+                snapshot_sessions.append(snapshot_session)
+                yield cast(AsyncSession, snapshot_session)
+
+        from_session = mocker.spy(MerchantMigrationRepository, "from_session")
+
+        await service.execute_benefits(
+            session, redis, migration.id, _run(migration), snapshot=snapshot
+        )
+
+        [snapshot_session] = snapshot_sessions
+        assert from_session.call_args_list[0].args[-1] is snapshot_session
+        assert (
+            await BenefitRepository.from_session(
+                session
+            ).get_by_external_id_and_organization(
+                "lemon_squeezy:1:license_keys:3:1:year", organization.id
+            )
+            is not None
         )
 
     @pytest.mark.auth

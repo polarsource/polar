@@ -57,12 +57,12 @@ const render = (
 
 export const migrations = Command.make('migrations', { org }).pipe(
   Command.withDescription(
-    'Show the latest migrations started with polar config migrate and whether they are still running',
+    'List the latest migrations, with how much each has moved so far and whether it is still running',
   ),
   Command.withExamples([
     {
       command: 'polar config migrations',
-      description: 'Check whether a migration is still running',
+      description: 'Check the progress of the latest migrations',
     },
   ]),
   output({

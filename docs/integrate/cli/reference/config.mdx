@@ -17,7 +17,7 @@ polar config <subcommand> [flags]
 - [`polar config draft`](#polar-config-draft) Save a billing config file to the draft catalog of your organization. Nothing changes for customers until you publish it
 - [`polar config publish`](#polar-config-publish) Make your organization's draft catalog live, so new checkouts sell its products, benefits and meters
 - [`polar config migrate`](#polar-config-migrate) Move customers on older catalog versions to the live one. Each subscription switches to the live version of its product at its next renewal, without an email to the customer, and credit balances that no subscription uses move to the live meters right away. Canceling subscriptions and those with a pending change stay as they are. The migration keeps going after you close the terminal: run polar config migrations to check progress
-- [`polar config migrations`](#polar-config-migrations) Show the latest migrations started with polar config migrate and whether they are still running
+- [`polar config migrations`](#polar-config-migrations) List the latest migrations, with how much each has moved so far and whether it is still running
 - [`polar config reset`](#polar-config-reset) Rewrite your billing config file to match what is on Polar: the draft if there is one, the live catalog otherwise
 - [`polar config types`](#polar-config-types) Write the names in a billing config (its meters, benefits, products, custom fields and the events its meters count) to a file your application code imports. A misspelled name then fails in your type checker instead of at run time
 - [`polar config prune`](#polar-config-prune) Remove unused deprecated entries from a billing config file, without changing anything on Polar
@@ -263,7 +263,7 @@ polar config migrate --customer-id <id> --confirm
 
 ## polar config migrations
 
-Show the latest migrations started with polar config migrate and whether they are still running
+List the latest migrations, with how much each has moved so far and whether it is still running
 
 ```bash
 polar config migrations [flags]
@@ -277,7 +277,7 @@ polar config migrations [flags]
 
 **Examples**
 
-Check whether a migration is still running
+Check the progress of the latest migrations
 ```bash
 polar config migrations
 ```

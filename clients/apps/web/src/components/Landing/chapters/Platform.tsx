@@ -1,58 +1,53 @@
-import { StaticImage } from '@/components/Image/StaticImage'
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ArrowRight } from '@polar-sh/orbit/icons'
-import type { ReactNode } from 'react'
-import { Chapter } from '../Chapter'
-import {
-  CheckoutVignette,
-  MeterVignette,
-  PayoutVignette,
-} from './PlatformVignettes'
+import { Heading, Section } from '../home/kit'
+import { Plate } from '../home/Plate'
 
-interface Pillar {
-  title: string
-  desc: string
-  image: string
-  focus: string
-  docs: string
-  vignette: ReactNode
-}
-
-const PILLARS: Pillar[] = [
+const PILLARS = [
   {
     title: 'Usage metering',
     desc: 'Every token, agent run and GPU second streams into live meters, priced and ready to bill the moment it happens.',
-    image: '/assets/landing/company/Polar_Flow_01_No_Logo.jpg',
-    focus: 'center',
     docs: '/docs/concepts/usage',
-    vignette: <MeterVignette />,
+    image: {
+      src: '/assets/landing/platform/feature-cards.webp',
+      alt: 'Dark rounded cards with bright edges tumbling through the frame, the one in focus labelled Usage Billing',
+    },
   },
   {
-    title: 'Checkout',
-    desc: 'A hosted checkout that converts out of the box. Localized currencies, sales tax included, one link to start selling.',
-    image: '/assets/landing/company/Polar_Flow_02_No_Logo.jpg',
-    focus: 'center',
+    title: 'Global payments',
+    desc: 'Accept cards and wallets from customers worldwide. Localized currencies, sales tax included, one link to start selling.',
     docs: '/docs/features/checkout/session',
-    vignette: <CheckoutVignette />,
+    image: {
+      src: '/assets/landing/platform/checkout-plate.webp',
+      alt: 'A dark payment card balanced on one corner on a lit pedestal',
+    },
   },
   {
-    title: 'Payouts',
-    desc: 'Revenue settles to your bank account on your schedule. Sales tax already collected, remitted and off your plate.',
-    image: '/assets/landing/company/Polar_Flow_03_No_Logo.jpg',
-    focus: 'right center',
+    title: 'On-demand payouts',
+    desc: 'Withdraw your balance to your bank account whenever you want. Sales tax already collected, remitted and off your plate.',
     docs: '/docs/features/finance/payouts',
-    vignette: <PayoutVignette />,
+    image: {
+      src: '/assets/landing/platform/payouts-plate-3.webp',
+      alt: 'A fan of dark sheets, each printed with a payout amount and the date it was paid',
+    },
   },
 ]
 
 export const Platform = () => (
-  <Chapter
-    name="Platform"
-    title="The brains of a finance team"
-    subtitle="in the body of an API"
-    description="Polar meters your usage, runs your subscriptions & invoicing, and sells to your customers as merchant of record. One integration, from first event to payout."
-  >
+  <Section id="platform-overview" close>
+    <Box
+      flexDirection="column"
+      alignItems="center"
+      paddingBottom={{ base: 'l', md: '2xl' }}
+    >
+      <Heading
+        center
+        large
+        title="Usage in, revenue out"
+        subtitle="Polar runs everything in between"
+        description="Meter usage, collect payment worldwide and get paid out on demand."
+      />
+    </Box>
     <Grid
       templateColumns={{
         base: '1fr',
@@ -62,51 +57,14 @@ export const Platform = () => (
       gap="2xl"
     >
       {PILLARS.map((pillar) => (
-        <Box key={pillar.title} flexDirection="column" rowGap="xl">
-          <div className="dark:border-polar-800 relative flex min-h-[14rem] items-center justify-center overflow-hidden rounded-md border border-gray-200 px-8 py-10 xl:min-h-[20rem]">
-            <StaticImage
-              src={pillar.image}
-              alt=""
-              fill
-              sizes="(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"
-              className="object-cover"
-              style={{ objectPosition: pillar.focus }}
-            />
-            <div className="pointer-events-none absolute inset-0 bg-black/40" />
-            <Box
-              position="relative"
-              width="100%"
-              alignItems="center"
-              justifyContent="center"
-            >
-              {pillar.vignette}
-            </Box>
-          </div>
-          <Box flexDirection="column" rowGap="xs">
-            <Text variant="heading-xxs" as="h3">
-              {pillar.title}
-            </Text>
-            <Text variant="body" color="muted" as="p">
-              {pillar.desc}
-            </Text>
-            <a href={pillar.docs}>
-              <Box
-                alignItems="center"
-                columnGap="xs"
-                paddingTop="s"
-                color={{ base: 'text-primary', hover: 'text-secondary' }}
-                transitionProperty="colors"
-                transitionDuration="fast"
-              >
-                <Text variant="body" color="inherit">
-                  Learn more
-                </Text>
-                <ArrowRight size={16} />
-              </Box>
-            </a>
-          </Box>
-        </Box>
+        <Plate
+          key={pillar.title}
+          title={pillar.title}
+          desc={pillar.desc}
+          href={pillar.docs}
+          image={pillar.image}
+        />
       ))}
     </Grid>
-  </Chapter>
+  </Section>
 )

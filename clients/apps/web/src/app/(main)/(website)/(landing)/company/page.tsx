@@ -5,7 +5,6 @@ import { TextRings } from '@/components/Landing/graphics/TextRings'
 import { Button, Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
-import { HeroMark } from './HeroMark'
 import { HowWeWork } from './HowWeWork'
 import { investors } from './investors'
 import { OpenRoles } from './OpenRoles'
@@ -24,8 +23,8 @@ export default function CompanyPage() {
         as="section"
         width="100%"
         flexDirection="column"
-        rowGap={{ base: '3xl', md: '5xl' }}
-        paddingTop={{ base: 'm', md: '5xl' }}
+        rowGap={{ base: '3xl', md: '4xl' }}
+        paddingTop={{ base: 'm', md: '3xl' }}
         paddingBottom={{ base: '3xl', md: '5xl' }}
       >
         <Grid
@@ -34,27 +33,25 @@ export default function CompanyPage() {
         >
           <Box
             flexDirection="column"
-            justifyContent={{ base: 'end', lg: 'between' }}
+            justifyContent="between"
             alignItems="start"
-            rowGap="2xl"
+            rowGap="3xl"
           >
-            <HeroMark />
-            <Box flexDirection="column" alignItems="start" rowGap="2xl">
-              <Box display="block" maxWidth="32rem">
-                <Text variant="heading-s" as="h1" wrap="pretty">
-                  A small senior team, remote across the world.
-                </Text>
-                <Text variant="heading-s" as="p" color="muted" wrap="pretty">
-                  Building the billing stack for the next generation of AI
-                  companies.
-                </Text>
-              </Box>
-              <a href="#open-roles">
-                <Button size="lg">Join us</Button>
-              </a>
+            <Box display="block" maxWidth="34rem">
+              <Text variant="heading-m" as="h1" wrap="balance">
+                The people behind Polar
+              </Text>
+              <Text variant="heading-m" as="p" color="muted" wrap="balance">
+                Building payments for the intelligence era
+              </Text>
             </Box>
+            <a href="#open-roles">
+              <Button size="lg">Join us</Button>
+            </a>
           </Box>
-          <TeamCarouselWrapper />
+          <Box display="block" width="100%" borderRadius="m" overflow="hidden">
+            <TeamCarouselWrapper />
+          </Box>
         </Grid>
       </Box>
 

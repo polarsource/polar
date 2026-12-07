@@ -2,9 +2,8 @@ import { Grid, GridItem, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
-import { ChapterHeadline } from './Chapter'
-import { FeatureCarousel } from './FeatureCarousel'
-import { StillaAI } from './Logos'
+import { ChapterHeadline } from '../Chapter'
+import { StillaAI } from '../Logos'
 
 const STORY = {
   href: '/customers/stilla-ai',
@@ -15,14 +14,14 @@ const STORY = {
   company: 'Stilla AI',
 }
 
-export const CustomerStory = () => (
+/** Who runs on Polar, between two rules: the claim and the way to the story on the left, what they said on the right. */
+export const Trusted = () => (
   <Box
     as="section"
     width="100%"
-    flexDirection="column"
     paddingVertical={{ base: '4xl', md: '5xl' }}
-    marginVertical={{ base: 'none', md: '2xl' }}
     borderTopWidth={1}
+    borderBottomWidth={1}
     borderStyle="solid"
     borderColor="border-primary"
   >
@@ -80,25 +79,13 @@ export const CustomerStory = () => (
               </Text>
             </blockquote>
             <figcaption>
-              <Box flexDirection="column" alignItems="start" rowGap="l">
-                <Text color="muted">
-                  {STORY.name}, {STORY.company}
-                </Text>
-              </Box>
+              <Text color="muted">
+                {STORY.name}, {STORY.company}
+              </Text>
             </figcaption>
           </Box>
         </figure>
       </GridItem>
     </Grid>
-    {/* the features, below the story, filling the room before the first chapter */}
-    <Box
-      marginTop={{ base: '4xl', md: '5xl' }}
-      paddingTop={{ base: '4xl', md: '5xl' }}
-      borderTopWidth={1}
-      borderStyle="solid"
-      borderColor="border-primary"
-    >
-      <FeatureCarousel />
-    </Box>
   </Box>
 )

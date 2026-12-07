@@ -61,3 +61,29 @@ jobs:
         run: cargo +stable test --workspace --locked
       - name: Build workspace
         run: cargo +stable build --workspace --locked
+
+  tasks-outbox-image:
+    needs: check
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          image=ghcr.io/polarsource/polar-tasks-outbox
+          docker build -f rust/services/tasks-outbox/Dockerfile -t "$image:$GITHUB_SHA" -t "$image:latest" rust
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: github.event_name == 'push'
+        run: |
+          image=ghcr.io/polarsource/polar-tasks-outbox
+          docker push "$image:$GITHUB_SHA"
+          docker push "$image:latest"

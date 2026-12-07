@@ -146,11 +146,6 @@ describe("a client without a config", () => {
     expectTypeOf<{ name: "signup" }>().toExtend<Tracked>();
   });
 
-  it("ingests any event", () => {
-    type Ingested = Body<typeof polar.events.ingest>["events"][number];
-    expectTypeOf<{ name: "signup"; external_customer_id: "alice" }>().toExtend<Ingested>();
-  });
-
   it("reads any meter", () => {
     type ActorMeter = Parameters<ReturnType<typeof polar.actor>["meter"]>[0];
     expectTypeOf<

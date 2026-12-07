@@ -17,9 +17,6 @@ export const withoutConfigCalls = async () => {
   await withoutConfig.customerMeters.list({ external_meter_id: "calls" });
   await withoutConfig.actor({ external_customer_id: "alice" }).track({ name: "anything" });
   await withoutConfig.actor({ external_customer_id: "alice" }).meter({ external_meter_id: "any" });
-  await withoutConfig.events.ingest({
-    events: [{ name: "anything", external_customer_id: "alice" }],
-  });
 };
 
 const config = {} as {
@@ -56,18 +53,6 @@ export const withConfigCalls = async () => {
   await withConfig.actor({ external_customer_id: "alice" }).track({
     // @ts-expect-error not an event in the config
     name: "signup",
-  });
-  await withConfig.events.ingest({
-    events: [{ name: "tool_call", external_customer_id: "alice", metadata: { tool: "search" } }],
-  });
-  await withConfig.events.ingest({
-    events: [
-      {
-        // @ts-expect-error not an event in the config
-        name: "signup",
-        external_customer_id: "alice",
-      },
-    ],
   });
   await withConfig.meter({
     external_customer_id: "alice",

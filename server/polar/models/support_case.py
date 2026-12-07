@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -15,7 +15,7 @@ from sqlalchemy import (
     Uuid,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from polar.kit.db.models import RecordModel
@@ -223,6 +223,10 @@ class DisputeSupportCase(SupportCase):
 
     win_reason_other: Mapped[str | None] = mapped_column(
         Text, nullable=True, default=None
+    )
+
+    evidence: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB, nullable=True, default=None
     )
 
     @declared_attr

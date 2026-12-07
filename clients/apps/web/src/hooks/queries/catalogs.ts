@@ -189,6 +189,9 @@ export const useCatalogMigrations = (organizationId: string) =>
       lastPageParam < lastPage.pagination.max_page
         ? lastPageParam + 1
         : undefined,
+    // The newest migration comes first; poll until it finishes.
+    refetchInterval: (query) =>
+      query.state.data?.pages[0]?.items[0]?.status === 'running' ? 3000 : false,
     retry: defaultRetry,
     staleTime: 0,
   })

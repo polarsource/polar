@@ -15221,6 +15221,11 @@ export interface components {
        */
       changes: components['schemas']['Snapshot'][]
       /**
+       * Grants
+       * @description The granted benefits of each customer whose grants changed since the cursor.
+       */
+      grants: components['schemas']['GrantsSnapshot'][]
+      /**
        * Cursor
        * @description Pull the next changes after this one.
        */

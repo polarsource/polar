@@ -1,0 +1,144 @@
+---
+title: Pricing as Code & Versioning
+slug: pricing-as-code
+description: Define events, meters, benefits, products and pricing in code, with every publish kept as a version.
+created_at: 2026-12-08
+---
+
+<BlogHero
+  title="Pricing as Code & Versioning"
+  description="Define events, meters, benefits, products and pricing in code, with every publish kept as a version."
+  publishDate="2026-12-08"
+/>
+
+![An edit to polar.config.ts, the catalog version it becomes, and the list of versions](/posts/blog/pricing-as-code/cover.jpg)
+
+<InnerWrapper>
+
+Today, Polar is launching Pricing as Code.
+
+A brand new way to define events, meters, benefits, products and pricing through code instead of the traditional way of using point-and-click dashboards. Of course, we still support that for those who prefer it, but this is the future for how startups integrate billing.
+
+### Why?
+
+Pricing is one of the most impactful parts of your business and becoming more dynamic with each day as new LLM models drop and your own costs change to stay at the frontier. Yet, it's the hardest to iterate on with velocity, confidence and alignment across stakeholders (finance, engineering and GTM).
+
+Pricing as Code changes that.
+
+- **Agent-first.** Just ask an agent to setup, configure or tweak your pricing in a format that they love instead of countless MCP, CLI or API calls. Agents can provide suggestions on improvements too - based on your metrics or new model drops.
+- **Type-safe pricing definitions.** Our SDK becomes tailored and type-safe to your configuration down to custom event and metering definitions, ensuring you catch misconfigurations in a failed build instead of on customer invoices or, worse, your bottom line.
+- **Pull requests.** Founders, CFOs and GTM can leverage agents to make iterations that show up as PRs for engineers to review, merge and deploy.
+- **Version controlled.** Pricing of features live in the same repository as the feature implementation itself, enabling audit trails of changes to both.
+
+It lays the foundation for the next chapter of Polar. We're obsessed over increasing the velocity, confidence and alignment across stakeholders within startups to optimize their pricing and billing.
+
+![A stack of dark sheets, one per catalog version, each labelled with its change and the date it was published](/posts/blog/pricing-as-code/figures/history.jpg)
+
+### Example
+
+Let's say you're building an AI assistant and want to offer a Pro plan at $20/month/seat and keep track of underlying token consumption.
+
+At the core, Pricing as Code is a JSON representation of your Polar catalog; meters, benefits, products and prices and how they are linked to each other. Supporting any language or custom integrations.
+
+For Typescript (and more languages to come), we also offer the package `@polar-sh/config`. Giving your agent some idiomatic syntactic sugar to work with and compile time reassurances of a valid configuration.
+
+```ts
+// polar.config.ts
+import { defineConfig, usd } from '@polar-sh/config'
+import { z } from 'zod'
+
+export default defineConfig({
+  events: ({ event }) => ({
+    review: event(
+      z.object({
+        repository: z.string(),
+        branch: z.string(),
+        decision: z.enum(['approve', 'request_changes', 'comment']),
+      }),
+    )
+      .withTokens()
+      .withCosts(),
+  }),
+  meters: ({ meter, events }) => ({
+    reviews: meter('Code reviews').on(events.review).count(),
+  }),
+  benefits: ({ credits }) => ({
+    included_reviews: credits('50 code reviews per month')
+      .meter('reviews')
+      .units(50),
+  }),
+  products: ({ product, seats }) => ({
+    pro: product('Pro')
+      .prices(
+        seats().flat().amount(usd(20)),
+        meter('reviews').flat().amount(usd(1)),
+      )
+      .recurring('monthly')
+      .grants(['included_reviews']),
+  }),
+})
+```
+
+In the example above, we're defining a simple pricing model for a code review agent.
+
+It all starts with the most granular unit: tracking the work your application is doing. We're creating a `review` event and define the metadata that we want to store on it: the branch we reviewed, and the decision our agent made.
+
+We've built our agent on Vercel's AI SDK, and by using `.withTokens()` and `.withCosts()` and our event ingestion strategies, we can unlock [Cost Insights](https://polar.sh/features/cost-insights) out of the box.
+
+By defining the shape of the event in our configuration, we gain two things. First of all, [it ties naturally to our meters](https://polar.sh/features/usage-billing). We can simply define meters in the billing config file by referencing our events by name and the aggregation method & properties to bill on. Second, `polar.track()` now does both compile time and runtime validation of the ingested events, ensuring everything will be matching our meters correctly.
+
+We now have event tracking & metering set up correctly. It's now straight forward to add a credit grant benefit to the created meter, and then link everything together on a $20 Pro plan that grants 50 reviews for free, charging $1 per review beyond that. Again, all cross-references to meters and benefits are verified at compile time. Pricing as code helps you set up and ship your billing with confidence.
+
+### CLI, CI/CD & Agentic Iterations
+
+Everything is managed through our CLI.
+
+Your agent can run `polar config validate` to validate your local changes. Or `polar config draft` to stage local changes on Polar, where you can double-check the changes and the impact on your current customers.
+
+Ready to go live? Ship it with `polar config publish`. Call these commands from your CI/CD pipeline to make sure no PR breaks your billing implementation.
+
+Bringing all this together, you can now ask your agent to "Add a Team plan with 20,000 included credits for $20/mo". It'll make the changes to the config file, validate it for mistakes, draft it on Polar, ready to publish when you're ready.
+
+### Versioning
+
+You can now give external ID's to anything in your Polar catalog (meters, benefits, and products). Every new publish creates a new catalog version. Existing subscriptions always stay grandfathered on their current plan until you explicitly move them over.
+
+![Versions 10, 11 and 12 laid out as cards, the older two marked Archived and the newest Live](/posts/blog/pricing-as-code/figures/versions.jpg)
+
+### Get started
+
+Set up our CLI & set up your agents:
+
+```bash
+curl -fsSL https://polar.sh/install.sh | bash
+polar agent setup
+```
+
+#### If you're already on Polar
+
+You can opt in to Pricing as Code by running
+
+```bash
+polar config init
+```
+
+We'll generate a config file from your existing catalog and opt you in to versioning. As long as you don't publish a new version, this is reversible. Once you've published a new version, you'll no longer be able to switch back your dashboard to editor mode.
+
+#### If you're new to Polar
+
+We'd love for you to try this out. Ask your agent to set up Polar:
+
+```text
+Sign up for Polar following https://polar.sh/auth.md,
+then run `polar config init` to get started.
+```
+
+### Just the beginning
+
+A versioned, typed catalog means you can define how you think about pricing. We have touched upon this before in our [Field Guide.](https://polar.sh/field-guide) Soon you'll be able to set your business guardrails (target margins, unit economics, cost ceilings) alongside your product catalog. Polar will then help you find alternative ways to price your business. For example: what would last quarter have looked like if tokens were billed differently per feature instead of in bulk? You'll be able to run simulations against previous versions, replay historical usage against different hypothesis, or run simulations on assumptions based in your business actuals.
+
+The same guardrails are also available in your app. Polar's SDK will give you signals when a customer is close to triggering certain business guardrails. This allows you to run a fair use policy, protect your margins, or stop a runaway agent before the inference bill arrives.
+
+We're just getting started.
+
+</InnerWrapper>

@@ -96,8 +96,7 @@ export const DisputeEvidenceCopy: Partial<
   },
   cancellation_policy_disclosure: {
     title: 'How the customer saw the cancellation policy',
-    description:
-      'Where and when the policy was shown before the purchase, such as a link at checkout.',
+    description: 'Where and when the policy was shown before the purchase.',
   },
   cancellation_rebuttal: {
     title: 'Why the subscription was still active',
@@ -111,8 +110,7 @@ export const DisputeEvidenceCopy: Partial<
   },
   refund_policy_disclosure: {
     title: 'How the customer saw the refund policy',
-    description:
-      'Where and when the policy was shown before the purchase, such as a link at checkout.',
+    description: 'Where and when the policy was shown before the purchase.',
   },
   refund_refusal_explanation: {
     title: "Why the customer isn't owed a refund",

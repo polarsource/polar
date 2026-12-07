@@ -19,10 +19,7 @@ export const DisputeRespondTitle = ({ reason }: { reason: string | null }) => (
           label={getDisputeReasonDisplay(reason)}
         />
       )}
-      <Text color="muted">
-        {getDisputeReasonExplanation(reason)} Use this form to show why
-        that&apos;s incorrect.
-      </Text>
+      <Text color="muted">{getDisputeReasonExplanation(reason)}</Text>
     </Box>
   </Box>
 )

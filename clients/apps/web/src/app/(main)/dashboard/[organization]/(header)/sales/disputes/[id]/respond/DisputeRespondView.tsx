@@ -33,8 +33,6 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-const MIN_EXPLANATION_LENGTH = 20
-
 const REASON_OPTIONS = [
   {
     value: 'cardholder_withdrew',
@@ -77,7 +75,7 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
   const hasReason = reason !== ''
   const otherReasonProvided =
     reason === 'other' ? otherReason.trim().length > 0 : true
-  const hasExplanation = explanation.trim().length >= MIN_EXPLANATION_LENGTH
+  const hasExplanation = explanation.trim().length > 0
   const hasCase = caseId != null
 
   const isValid = hasReason && otherReasonProvided && hasExplanation && hasCase
@@ -127,10 +125,7 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
               title="Your response"
               description="Tell us why the dispute should be decided in your favor."
             >
-              <DisputeFormField
-                label="Why should you win this dispute?"
-                description="Choose the reason that best describes your case."
-              >
+              <DisputeFormField label="Why should you win this dispute?">
                 <RadioGroup
                   value={reason}
                   onValueChange={(value) =>
@@ -173,10 +168,7 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
                   className="min-h-32"
                   maxLength={5000}
                 />
-                <Box justifyContent="between">
-                  <Text variant="caption" color="muted">
-                    Minimum {MIN_EXPLANATION_LENGTH} characters
-                  </Text>
+                <Box justifyContent="end">
                   <Text variant="caption" color="muted">
                     {explanation.trim().length} / 5000
                   </Text>

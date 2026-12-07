@@ -70,7 +70,7 @@ class TestFlushGate:
         CorrelationID.set()
         jqm = JobQueueManager()
         jqm.enqueue_job("customer.state_changed", uuid4())
-        await jqm.flush(dramatiq.get_broker(), redis)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
 
         send_jobs.assert_not_called()
         assert await redis.llen("dramatiq:high_priority") == 1
@@ -87,7 +87,7 @@ class TestFlushGate:
         jqm = JobQueueManager()
         jqm.enqueue_job("customer.state_changed", customer_id)  # HIGH priority, SQS
         jqm.enqueue_job("order.created", uuid4())  # LOW priority, Redis
-        await jqm.flush(dramatiq.get_broker(), redis)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
 
         # Allowlisted actor went to SQS, with its args intact.
         send_jobs.assert_awaited_once()
@@ -113,7 +113,7 @@ class TestFlushGate:
         jqm.enqueue_job(
             "customer.webhook", WebhookEventType.customer_state_changed, customer_id
         )
-        await jqm.flush(dramatiq.get_broker(), redis)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
 
         send_jobs.assert_awaited_once()
         assert send_jobs.await_args is not None
@@ -146,7 +146,7 @@ class TestFlushIngestedEventsChunking:
         event_ids = [uuid4() for _ in range(8)]
         jqm = JobQueueManager()
         jqm.enqueue_events(*event_ids)
-        await jqm.flush(dramatiq.get_broker(), redis)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
 
         chunks = [job["args"][0] for job in await self.get_low_priority_jobs(redis)]
         assert [len(chunk) for chunk in chunks] == [3, 3, 2]
@@ -156,7 +156,7 @@ class TestFlushIngestedEventsChunking:
         CorrelationID.set()
         jqm = JobQueueManager()
         jqm.enqueue_events(*(uuid4() for _ in range(EVENT_INGESTED_CHUNK_SIZE + 1)))
-        await jqm.flush(dramatiq.get_broker(), redis)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
 
         messages = await redis.hgetall("dramatiq:low_priority.msgs")
         assert len(messages) == 2
@@ -166,7 +166,7 @@ class TestFlushIngestedEventsChunking:
     async def test_no_job_without_events(self, redis: Redis) -> None:
         CorrelationID.set()
         jqm = JobQueueManager()
-        await jqm.flush(dramatiq.get_broker(), redis)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
 
         assert await redis.llen("dramatiq:low_priority") == 0
 
@@ -187,7 +187,7 @@ class TestDiscardOnError:
             raise RuntimeError
         with jqm.discard_on_error():
             jqm.enqueue_job("dummy", "succeeded")
-        await jqm.flush(dramatiq.get_broker(), redis)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
 
         message_ids = await redis.lrange("dramatiq:low_priority", 0, -1)
         messages = await redis.hgetall("dramatiq:low_priority.msgs")

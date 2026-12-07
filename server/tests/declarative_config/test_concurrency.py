@@ -103,7 +103,10 @@ async def organization_with_draft(
         organization = await create_organization(
             save_fixture,
             account,
-            feature_settings={"config_as_code_enabled": True},
+            feature_settings={
+                "config_as_code_enabled": True,
+                "reducer_billing_enabled": True,
+            },
         )
         await session.commit()
         ids = (user.id, account.id, organization.id)

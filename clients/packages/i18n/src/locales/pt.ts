@@ -253,6 +253,7 @@ export default {
       paymentNotCompleted: 'O pagamento não foi concluído. Tente novamente.',
       paymentFormNotLoaded:
         'O formulário de pagamento não foi carregado. Atualize a página e tente novamente.',
+      confirmFailed: 'Algo deu errado. Tente novamente.',
     },
     cta: {
       startTrial: 'Começar teste',
@@ -304,14 +305,6 @@ export default {
     meter_credit: 'Créditos de uso',
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Canal compartilhado do Slack',
-  },
-  ordinal: {
-    zero: 'º',
-    one: 'º',
-    two: 'º',
-    few: 'º',
-    many: 'º',
-    other: 'º',
   },
   embedPaymentMethod: {
     title: 'Adicionar forma de pagamento',

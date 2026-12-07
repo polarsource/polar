@@ -44,13 +44,11 @@ def now_timestamp() -> int:
     return int(datetime.now(UTC).timestamp())
 
 
-def set_debounce_key(
-    pipeline: RedisAsyncIOPipeline,
+def get_debounce_key(
     actor: dramatiq.Actor[Any, Any],
-    message_id: str,
     args: tuple["JSONSerializable", ...],
     kwargs: dict[str, "JSONSerializable"],
-) -> tuple[str, int] | None:
+) -> str | None:
     debounce_key_factory: Callable[..., str | None] | None = actor.options.get(
         "debounce_key"
     )
@@ -61,7 +59,20 @@ def set_debounce_key(
     if debounce_key is None:
         return None
 
-    key = f"{DEBOUNCE_KEY_PREFIX}{debounce_key}"
+    return f"{DEBOUNCE_KEY_PREFIX}{debounce_key}"
+
+
+def set_debounce_key(
+    pipeline: RedisAsyncIOPipeline,
+    actor: dramatiq.Actor[Any, Any],
+    message_id: str,
+    args: tuple["JSONSerializable", ...],
+    kwargs: dict[str, "JSONSerializable"],
+) -> tuple[str, int] | None:
+    key = get_debounce_key(actor, args, kwargs)
+    if key is None:
+        return None
+
     delay: int = (
         actor.options.get(
             "debounce_min_threshold",

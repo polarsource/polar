@@ -972,34 +972,25 @@ def benefit_type_changes(changes: Sequence[BenefitChange]) -> list[ConfigIssue]:
     return issues
 
 
-_UNCHANGEABLE_BENEFIT_TYPES = {
-    BenefitType.slack_shared_channel: "Slack shared channel",
-    BenefitType.license_keys: "license key",
-}
-
-
-def changed_unchangeable_benefits(
+def changed_slack_shared_channels(
     changes: Sequence[BenefitChange],
 ) -> list[ConfigIssue]:
     """A changed benefit gets a new row and grants don't follow it, so a customer
-    moved to the new row would have their channel archived, or their license key
-    replaced by a new one. A draft's own row is updated in place, so it can change."""
+    moved to the new row would have their channel archived."""
     return [
         ConfigIssue(
             severity=ConfigIssueSeverity.error,
             type=ConfigIssueType.not_supported,
             loc=_loc(ConfigResource.benefit, change.index),
-            msg=(
-                f"A {_UNCHANGEABLE_BENEFIT_TYPES[change.config.type]} benefit "
-                "can't be changed from the config yet."
-            ),
+            msg="A Slack shared channel benefit can't be changed from the config yet.",
             input=change.config.external_id,
         )
         for change in changes
         if change.existing is not None
         and change.existing.is_current
-        and change.existing.type == change.config.type
-        and change.config.type in _UNCHANGEABLE_BENEFIT_TYPES
+        and change.existing.type
+        == change.config.type
+        == BenefitType.slack_shared_channel
         and change.update_dict
     ]
 
@@ -1424,7 +1415,7 @@ async def check(
         *custom_field_type_changes(custom_fields),
         *await unknown_events(session, organization, meters),
         *benefit_type_changes(benefits),
-        *changed_unchangeable_benefits(benefits),
+        *changed_slack_shared_channels(benefits),
         *unsupported_prices(products),
         *invalid_prices(products, meters),
         *changed_intervals(products),

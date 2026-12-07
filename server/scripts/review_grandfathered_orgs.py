@@ -29,10 +29,9 @@ which ``--skip-already-reviewed`` (on by default) excludes. Disabling that flag
 makes re-runs re-review every clean org again, and each auto-approve doubles its
 ``next_review_threshold``, so keep it on unless you have a reason not to.
 
-The per-batch DB commit and the job enqueue are not atomic across Postgres and
-Redis: if the flush fails after a batch commits, those orgs are left in REVIEW
-with no enqueued agent job and a re-run will not pick them up (they are no
-longer ACTIVE). Recover them from the backoffice "run review agent" action.
+The task records commit with each batch. If the Redis flush fails after commit,
+the affected organizations are already in REVIEW and a re-run skips them.
+Use the backoffice "run review agent" action to retry delivery.
 
 Usage:
     cd server
@@ -261,7 +260,7 @@ async def _run_reviews(
                 batch_limit = min(batch_size, remaining)
 
                 async with sessionmaker() as session:
-                    async with JobQueueManager.open(broker, redis):
+                    async with JobQueueManager.open(broker, redis, session) as manager:
                         target_ids = (
                             (
                                 await session.execute(
@@ -296,9 +295,8 @@ async def _run_reviews(
                             )
                             processed += 1
 
+                        await manager.flush_to_database(broker, session)
                         await session.commit()
-                        # JobQueueManager.open() flushes on context exit, i.e.
-                        # after the commit above.
 
                 batch_number += 1
                 progress.update(

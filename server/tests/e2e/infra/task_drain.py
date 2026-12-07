@@ -132,7 +132,7 @@ class TaskDrain:
         # Flush the HTTP request's JQM to Redis
         try:
             jqm = JobQueueManager.get()
-            await jqm.flush(broker, self._redis)
+            await jqm.flush(broker, self._redis, None)
         except RuntimeError as exc:
             # Only suppress "not initialized" — let other RuntimeErrors propagate
             if "not initialized" not in str(exc).lower():
@@ -142,7 +142,7 @@ class TaskDrain:
         jqm = JobQueueManager.set()
         while await event_service.move_staged_events(self._session, 1000):
             pass
-        await jqm.flush(broker, self._redis)
+        await jqm.flush(broker, self._redis, None)
 
         for _ in range(MAX_DRAIN_ITERATIONS):
             message = await self._pop_next_message()

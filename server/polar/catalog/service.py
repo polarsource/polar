@@ -321,6 +321,22 @@ class CatalogUniqueAggregationUnsupported(PolarError):
         )
 
 
+class CatalogReducerBillingRequired(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Catalogs need this organization on the new usage billing. "
+            "Contact support to switch it.",
+            409,
+        )
+
+
+def assert_reducer_billing(organization: Organization) -> None:
+    """Moving customers between catalog versions carries their meter credits,
+    which only the reducer billing settles correctly."""
+    if not organization.is_reducer_billing_enabled:
+        raise CatalogReducerBillingRequired()
+
+
 class CatalogService:
     async def list(
         self,
@@ -1040,6 +1056,7 @@ class CatalogService:
             organization.id,
             OrganizationPermission.catalog_publish,
         )
+        assert_reducer_billing(organization)
         repository = CatalogRepository.from_session(session)
         await repository.lock(organization.id)
         await self._assert_still_draft(session, draft)

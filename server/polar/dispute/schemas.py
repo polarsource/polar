@@ -11,12 +11,20 @@ from polar.kit.schemas import (
     PAYMENT_ID_EXAMPLE,
     IDSchema,
     MultipleQueryFilter,
+    Schema,
     TimestampedSchema,
 )
-from polar.kit.versioning import QuerySchema
+from polar.kit.versioning import QuerySchema, Version
 from polar.models.dispute import DisputeStatus
 from polar.order.schemas import OrderID
 from polar.organization.schemas import OrganizationID
+from polar.version import V2027_01
+
+from .evidence import (
+    DisputeEvidenceField,
+    DisputeEvidenceKind,
+    DisputeEvidenceSource,
+)
 
 DisputeID = Annotated[UUID4, Path(description="The dispute ID.")]
 
@@ -28,6 +36,28 @@ DisputeNotFound = {
     "description": "Dispute not found.",
     "model": ResourceNotFound.schema(),
 }
+
+
+class DisputeEvidenceRequirement(Schema):
+    """A piece of evidence that supports countering a dispute."""
+
+    field: Annotated[
+        DisputeEvidenceField,
+        Field(description="The evidence the card network expects."),
+    ]
+    kind: Annotated[
+        DisputeEvidenceKind,
+        Field(description="Whether the evidence is text or an uploaded file."),
+    ]
+    source: Annotated[
+        DisputeEvidenceSource,
+        Field(
+            description=(
+                "Who provides the evidence. "
+                "`platform` evidence is filled in by Polar from the order."
+            ),
+        ),
+    ]
 
 
 class DisputeBase(IDSchema, TimestampedSchema):
@@ -144,6 +174,16 @@ class Dispute(DisputeBase):
         Field(
             description=(
                 "The ID of the support case for this dispute, if one was opened."
+            ),
+        ),
+    ]
+    evidence_requirements: Annotated[
+        list[DisputeEvidenceRequirement],
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "The evidence to provide when countering the dispute, "
+                "based on its `reason`."
             ),
         ),
     ]

@@ -11,6 +11,7 @@ from polar.kit.address import Address, CountryAlpha2
 from polar.models import Customer, Order, Product
 from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
+from polar.tax.calculation import TaxabilityReason
 from polar.tax.tax_id import TaxIDFormat
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -202,6 +203,43 @@ class TestRefund:
         assert order.customer.tax_id == ("FR40303265045", TaxIDFormat.eu_vat)
         assert order.tax_id is None
         assert create.call_args.kwargs["amount"] == 0
+
+
+@pytest.mark.anyio
+class TestGet:
+    async def test_fractional_tax_breakdown_matches_tax_amount(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        order, _, _ = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=5_63,
+            tax_amount=1_13,
+        )
+        order.tax_breakdown = [
+            {
+                "rate_type": "percentage",
+                "rate": 0.2,
+                "display_name": "VAT",
+                "country": "FR",
+                "state": None,
+                "subdivision": None,
+                "amount": 112.5,
+                "taxability_reason": TaxabilityReason.standard_rated,
+            }
+        ]
+        await save_fixture(order)
+
+        response = await backoffice_client.get(f"/orders/{order.id}")
+
+        assert response.status_code == 200
+        assert "$1.13" in response.text
+        assert "$1.12" not in response.text
 
 
 @pytest.mark.anyio

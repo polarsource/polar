@@ -7,9 +7,13 @@ from polar_currency import PresentmentCurrency
 
 from polar.enums import TaxBehavior
 from polar.merchant_migration.canonical import (
+    CanonicalBenefit,
+    CanonicalBenefitFile,
+    CanonicalBenefitLink,
     CanonicalCollectionMethod,
     CanonicalCustomer,
     CanonicalDiscount,
+    CanonicalLicenseKeySettings,
     CanonicalPaymentMethod,
     CanonicalPaymentMethodType,
     CanonicalPrice,
@@ -184,6 +188,40 @@ class TestDeserialize:
         result = deserialize(MerchantMigrationRecordType.customer, serialize(customer))
 
         assert result == customer
+
+    @pytest.mark.parametrize(
+        "benefit",
+        [
+            CanonicalBenefit(
+                source_id="1:license_keys:3:1:year",
+                kind="license_keys",
+                description="Pro license key",
+                product_source_ids=["10", "11"],
+                license_keys=CanonicalLicenseKeySettings(
+                    activation_limit=3, expires_ttl=1, expires_timeframe="year"
+                ),
+                for_one_time=True,
+            ),
+            CanonicalBenefit(
+                source_id="1:downloadables:10",
+                kind="downloadables",
+                description="Pro files",
+                product_source_ids=["10"],
+                files=[CanonicalBenefitFile(source_id="1", name="1.zip", size=1024)],
+            ),
+            CanonicalBenefit(
+                source_id="1:custom:11",
+                kind="custom",
+                description="Pro links",
+                product_source_ids=["11"],
+                links=[CanonicalBenefitLink(title="Docs", url="https://example.com")],
+            ),
+        ],
+    )
+    def test_benefit_round_trips(self, benefit: CanonicalBenefit) -> None:
+        result = deserialize(MerchantMigrationRecordType.benefit, serialize(benefit))
+
+        assert result == benefit
 
     def test_customer_tax_exempt_round_trips(self) -> None:
         customer = CanonicalCustomer(

@@ -146,6 +146,7 @@ async def create_loadtest_data(
     )
     typer.echo(f"Created meter: Usage (tier) - {meter_tier.id}", err=True)
 
+    await JobQueueManager.get().flush_to_database(dramatiq.get_broker(), session)
     await session.commit()
 
     # Get existing API token from environment if set
@@ -203,13 +204,15 @@ def setup(
 
     async def run() -> None:
         redis = create_redis("app")
-        async with JobQueueManager.open(dramatiq.get_broker(), redis):
-            engine = create_async_engine("script")
-            sessionmaker = create_async_sessionmaker(engine)
-            async with sessionmaker() as session:
-                await create_loadtest_data(
-                    session, organization_slug, num_customers, output
-                )
+        engine = create_async_engine("script")
+        sessionmaker = create_async_sessionmaker(engine)
+        async with (
+            sessionmaker() as session,
+            JobQueueManager.open(dramatiq.get_broker(), redis, session),
+        ):
+            await create_loadtest_data(
+                session, organization_slug, num_customers, output
+            )
 
     asyncio.run(run())
 

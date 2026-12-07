@@ -66,12 +66,11 @@ class LicenseKeyRepository(
         )
         return await self.get_one_or_none(statement)
 
-    async def get_by_id_organization_customer_and_benefit(
+    async def get_by_id_organization_and_customer(
         self,
         id: UUID,
         organization: UUID,
         customer: UUID,
-        benefit: UUID,
         *,
         include_deleted: bool = False,
         options: Options = (),
@@ -82,7 +81,6 @@ class LicenseKeyRepository(
                 LicenseKey.id == id,
                 LicenseKey.organization_id == organization,
                 LicenseKey.customer_id == customer,
-                LicenseKey.benefit_id == benefit,
             )
             .options(*options)
         )

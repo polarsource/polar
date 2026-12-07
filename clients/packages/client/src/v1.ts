@@ -6942,6 +6942,9 @@ export interface paths {
      *     config can manage every benefit and product. Organizations that allow
      *     multiple subscriptions per customer can't enable it.
      *
+     *     The organization has to be on the new usage billing, which settles
+     *     customers moved between catalog versions. Support switches it.
+     *
      *     The products and benefits that have an `external_id` are published as the
      *     first catalog, unless one is already live. Disabling reverts to it.
      *
@@ -15079,6 +15082,17 @@ export interface components {
        * @description Name to publish the draft under. Defaults to the draft's name, or `v{n}` if it has none.
        */
       name?: string | null
+    }
+    /** CatalogReducerBillingRequired */
+    CatalogReducerBillingRequired: {
+      /**
+       * Error
+       * @example CatalogReducerBillingRequired
+       * @constant
+       */
+      error: 'CatalogReducerBillingRequired'
+      /** Detail */
+      detail: string
     }
     /**
      * CatalogStatus
@@ -26276,6 +26290,11 @@ export interface components {
        * @description The ID of the support case for this dispute, if one was opened.
        */
       case_id: string | null
+      /**
+       * Evidence Requirements
+       * @description The evidence to provide when countering the dispute, based on its `reason`.
+       */
+      evidence_requirements: components['schemas']['DisputeEvidenceRequirement'][]
     }
     /** DisputeAutoAcceptNotEnabled */
     DisputeAutoAcceptNotEnabled: {
@@ -26378,6 +26397,49 @@ export interface components {
        */
       avatar_url: string | null
     }
+    /**
+     * DisputeEvidenceField
+     * @enum {string}
+     */
+    DisputeEvidenceField:
+      | 'access_activity_log'
+      | 'cancellation_policy'
+      | 'cancellation_policy_disclosure'
+      | 'cancellation_rebuttal'
+      | 'customer_communication'
+      | 'customer_email_address'
+      | 'customer_name'
+      | 'customer_purchase_ip'
+      | 'duplicate_charge_documentation'
+      | 'duplicate_charge_explanation'
+      | 'product_description'
+      | 'refund_policy'
+      | 'refund_policy_disclosure'
+      | 'refund_refusal_explanation'
+      | 'uncategorized_file'
+      | 'uncategorized_text'
+    /**
+     * DisputeEvidenceKind
+     * @enum {string}
+     */
+    DisputeEvidenceKind: 'text' | 'file'
+    /**
+     * DisputeEvidenceRequirement
+     * @description A piece of evidence that supports countering a dispute.
+     */
+    DisputeEvidenceRequirement: {
+      /** @description The evidence the card network expects. */
+      field: components['schemas']['DisputeEvidenceField']
+      /** @description Whether the evidence is text or an uploaded file. */
+      kind: components['schemas']['DisputeEvidenceKind']
+      /** @description Who provides the evidence. `platform` evidence is filled in by Polar from the order. */
+      source: components['schemas']['DisputeEvidenceSource']
+    }
+    /**
+     * DisputeEvidenceSource
+     * @enum {string}
+     */
+    DisputeEvidenceSource: 'merchant' | 'platform'
     /** DisputeNotOpenError */
     DisputeNotOpenError: {
       /**
@@ -29490,8 +29552,6 @@ export interface components {
     }
     /** MerchantMigrationBenefits */
     MerchantMigrationBenefits: {
-      /** @description loading while Polar reads the source, ready once `items` holds what it found, failed when the read failed. Ask again to retry. */
-      status: components['schemas']['MerchantMigrationBenefitsStatus']
       /**
        * Items
        * @description What the source gives buyers, as Polar benefits.
@@ -29517,11 +29577,6 @@ export interface components {
        */
       grant_past_purchases: boolean
     }
-    /**
-     * MerchantMigrationBenefitsStatus
-     * @enum {string}
-     */
-    MerchantMigrationBenefitsStatus: 'loading' | 'ready' | 'failed'
     /**
      * MerchantMigrationCardStatus
      * @enum {string}
@@ -66882,15 +66937,6 @@ export interface operations {
           'application/json': components['schemas']['MerchantMigrationBenefits']
         }
       }
-      /** @description The source isn't connected. */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['SourceNotConnected']
-        }
-      }
       /** @description Not allowed to manage this organization. */
       403: {
         headers: {
@@ -68376,7 +68422,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has no live catalog, or a migration is already running. */
+      /** @description The organization has no live catalog, a migration is already running, or it isn't on the new usage billing. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68385,6 +68431,7 @@ export interface operations {
           'application/json':
             | components['schemas']['NoLiveCatalog']
             | components['schemas']['CatalogMigrationRunning']
+            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -68690,7 +68737,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, or it adds a meter with an unsupported aggregation. */
+      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, it adds a meter with an unsupported aggregation, or the organization isn't on the new usage billing. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68700,6 +68747,7 @@ export interface operations {
             | components['schemas']['CatalogNotDraft']
             | components['schemas']['CatalogMissingCurrency']
             | components['schemas']['CatalogUniqueAggregationUnsupported']
+            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -68815,7 +68863,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, it isn't on the new usage billing yet, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68825,6 +68873,7 @@ export interface operations {
             | components['schemas']['ConfigUnsupportedResources']
             | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
+            | components['schemas']['CatalogReducerBillingRequired']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
             | components['schemas']['ConfigProductConflict']
@@ -77960,6 +78009,32 @@ export const discountSortPropertyValues: ReadonlyArray<
 export const discountTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DiscountType']
 > = ['fixed', 'percentage']
+export const disputeEvidenceFieldValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceField']
+> = [
+  'access_activity_log',
+  'cancellation_policy',
+  'cancellation_policy_disclosure',
+  'cancellation_rebuttal',
+  'customer_communication',
+  'customer_email_address',
+  'customer_name',
+  'customer_purchase_ip',
+  'duplicate_charge_documentation',
+  'duplicate_charge_explanation',
+  'product_description',
+  'refund_policy',
+  'refund_policy_disclosure',
+  'refund_refusal_explanation',
+  'uncategorized_file',
+  'uncategorized_text',
+]
+export const disputeEvidenceKindValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceKind']
+> = ['text', 'file']
+export const disputeEvidenceSourceValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceSource']
+> = ['merchant', 'platform']
 export const disputeSortPropertyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeSortProperty']
 > = ['created_at', '-created_at', 'amount', '-amount']
@@ -78109,9 +78184,6 @@ export const merchantMigrationBenefitTypeValues: ReadonlyArray<
 export const merchantMigrationBenefitExpires_timeframeAnyOf0Values: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MerchantMigrationBenefit']['expires_timeframe']
 > = ['day', 'month', 'year']
-export const merchantMigrationBenefitsStatusValues: ReadonlyArray<
-  FlattenedDeepRequired<components>['schemas']['MerchantMigrationBenefitsStatus']
-> = ['loading', 'ready', 'failed']
 export const merchantMigrationCardStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MerchantMigrationCardStatus']
 > = ['ready', 'india_card', 'expired_card', 'no_card']

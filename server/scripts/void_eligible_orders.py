@@ -23,6 +23,7 @@ from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 from sqlalchemy import Select, func, or_, select
 
+from polar import tasks  # noqa: F401
 from polar.kit.db.postgres import AsyncSession, create_async_sessionmaker
 from polar.models import (
     Customer,
@@ -198,11 +199,11 @@ async def main(
         )
 
     redis = create_redis("app")
-    async with JobQueueManager.open(dramatiq.get_broker(), redis) as manager:
-        engine = create_async_engine("script")
-        sessionmaker = create_async_sessionmaker(engine)
-
-        async with sessionmaker() as session:
+    engine = create_async_engine("script")
+    sessionmaker = create_async_sessionmaker(engine)
+    broker = dramatiq.get_broker()
+    async with sessionmaker() as session:
+        async with JobQueueManager.open(broker, redis, session) as manager:
             # Initialize services
             order_service = OrderService()
 
@@ -238,8 +239,9 @@ async def main(
             display_summary(stats, total_count)
 
             if commit:
+                await manager.flush_to_database(broker, session)
                 await session.commit()
-                await manager.flush(dramatiq.get_broker(), redis)
+                await manager.flush(broker, redis, session)
                 print(
                     "[bold green]✅ Changes have been committed to the database[/bold green]"
                 )

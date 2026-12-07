@@ -81,11 +81,12 @@ def emit_meter_reset_events(
     async def run() -> None:
         engine = create_async_engine("script")
         sessionmaker = create_async_sessionmaker(engine)
+        broker = dramatiq.get_broker()
         redis = create_redis("app")
 
         async with (
-            JobQueueManager.open(dramatiq.get_broker(), redis) as job_queue_manager,
             sessionmaker() as session,
+            JobQueueManager.open(broker, redis, session) as job_queue_manager,
         ):
             repository = SubscriptionRepository.from_session(session)
             event_repository = EventRepository.from_session(session)
@@ -154,8 +155,9 @@ def emit_meter_reset_events(
                     reset_at=reset_at,
                 )
 
+            await job_queue_manager.flush_to_database(broker, session)
             await session.commit()
-            await job_queue_manager.flush(dramatiq.get_broker(), redis)
+            await job_queue_manager.flush(broker, redis, session)
             typer.echo(f"Emitted {len(to_reset)} meter reset event(s).")
 
     asyncio.run(run())

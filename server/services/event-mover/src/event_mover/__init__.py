@@ -93,8 +93,8 @@ async def run() -> None:
     async def move_batch(limit: int) -> int:
         nonlocal last_backlog_report
         began = time.monotonic()
-        async with JobQueueManager.open(broker, redis):
-            async with sessionmaker() as session:
+        async with sessionmaker() as session:
+            async with JobQueueManager.open(broker, redis, session) as manager:
                 if (
                     began - last_backlog_report
                     >= settings.GRAFANA_CLOUD_PROMETHEUS_WRITE_INTERVAL
@@ -102,8 +102,9 @@ async def run() -> None:
                     last_backlog_report = began
                     await _report_backlog(session)
                 moved = await event_service.move_staged_events(session, limit)
+                await manager.flush_to_database(broker, session)
                 await session.commit()
-        return moved
+            return moved
 
     await _poll(move_batch)
 

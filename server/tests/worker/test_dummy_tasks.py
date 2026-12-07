@@ -28,15 +28,25 @@ async def test_dummy_task_uses_database_and_redis(
 
     flush_mock = mocker.patch.object(JobQueueManager, "flush", side_effect=flush)
 
+    async def flush_to_database(*args: object) -> None:
+        session.commit.assert_not_awaited()
+
+    outbox_flush = mocker.patch.object(
+        JobQueueManager, "flush_to_database", side_effect=flush_to_database
+    )
+
     if fails:
         with pytest.raises(RuntimeError, match="query failed"):
             await dummy_task(redis_key="dummy:test")
         session.rollback.assert_awaited_once()
         session.commit.assert_not_awaited()
+        outbox_flush.assert_not_awaited()
         flush_mock.assert_not_awaited()
         assert await redis.get("dummy:test") is None
     else:
         await dummy_task(redis_key="dummy:test")
+        session.commit.assert_awaited_once()
+        outbox_flush.assert_awaited_once()
         flush_mock.assert_awaited_once()
         session.rollback.assert_not_awaited()
         assert await redis.get("dummy:test") in ("1", b"1")

@@ -138,6 +138,7 @@ from .support_case import (
     SupportCaseParticipant,
     SupportCaseType,
 )
+from .task import Task
 from .totp_enrollment import TOTPEnrollment
 from .transaction import Transaction
 from .trial_redemption import TrialRedemption
@@ -288,6 +289,7 @@ __all__ = [
     "SupportCaseParticipant",
     "SupportCaseType",
     "TOTPEnrollment",
+    "Task",
     "TimestampedModel",
     "Transaction",
     "TrialRedemption",

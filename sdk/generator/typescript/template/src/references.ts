@@ -31,9 +31,28 @@ export interface NoConfig {
 /** A config's catalog references, or `NoConfig` when the client has none. */
 export type References = CatalogReferences | NoConfig;
 
+/** An issue a Standard Schema reports when it refuses a value. */
+export interface EventSchemaIssue {
+  readonly message: string;
+  readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }> | undefined;
+}
+
+type EventSchemaResult =
+  | { readonly value: unknown; readonly issues?: undefined }
+  | { readonly issues: ReadonlyArray<EventSchemaIssue> };
+
+/** A Standard Schema an event's metadata is validated and transformed by. */
+export interface EventSchema {
+  readonly "~standard": {
+    readonly validate: (value: unknown) => EventSchemaResult | Promise<EventSchemaResult>;
+  };
+}
+
 /** A config that carries catalog references, like the result of `defineConfig`. */
 export interface HasCatalogReferences {
   readonly "~catalogReferences"?: CatalogReferences;
+  /** The schema of each declared event, which tracked metadata goes through before it's sent. */
+  readonly "~eventSchemas"?: Readonly<Record<string, EventSchema>>;
 }
 
 /** The catalog references of a config passed to `createPolar`, or `NoConfig` without one. */

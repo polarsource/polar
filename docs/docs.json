@@ -3636,6 +3636,38 @@
     {
       "source": "/features/webhooks",
       "destination": "/integrate/webhooks/endpoints"
+    },
+    {
+      "source": "/webhooks",
+      "destination": "/integrate/webhooks/endpoints"
+    },
+    {
+      "source": "/finance/payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/merchant-of-record/payout-accounts",
+      "destination": "/features/finance/accounts"
+    },
+    {
+      "source": "/merchant-of-record/overview",
+      "destination": "/merchant-of-record/introduction"
+    },
+    {
+      "source": "/features/benefits/license-keys/integrate",
+      "destination": "/features/benefits/validate-license-keys"
+    },
+    {
+      "source": "/guides/allow-multiple-subscriptions-per-customer",
+      "destination": "/features/subscriptions/introduction#multiple-subscriptions-per-customer"
+    },
+    {
+      "source": "/docs/introduction",
+      "destination": "/introduction"
+    },
+    {
+      "source": "/docs/changelog/recent",
+      "destination": "/changelog/recent"
     }
   ]
 }

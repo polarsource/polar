@@ -233,7 +233,12 @@ test('meters on events with tokens and costs aggregate on _llm and _cost', () =>
     .toEqualTypeOf<
       | '_llm.input_tokens'
       | '_llm.cached_input_tokens'
+      | '_llm.uncached_input_tokens'
+      | '_llm.cache_read_input_tokens'
+      | '_llm.cache_write_input_tokens'
+      | '_llm.cache_write_1h_input_tokens'
       | '_llm.output_tokens'
+      | '_llm.reasoning_output_tokens'
       | '_llm.total_tokens'
       | '_cost.amount'
     >()
@@ -246,7 +251,12 @@ test('meters on events with tokens and costs aggregate on _llm and _cost', () =>
     .toEqualTypeOf<
       | '_llm.input_tokens'
       | '_llm.cached_input_tokens'
+      | '_llm.uncached_input_tokens'
+      | '_llm.cache_read_input_tokens'
+      | '_llm.cache_write_input_tokens'
+      | '_llm.cache_write_1h_input_tokens'
       | '_llm.output_tokens'
+      | '_llm.reasoning_output_tokens'
       | '_llm.total_tokens'
     >()
   expectTypeOf(meter<typeof definitions>().on(events.tool_call).sum)

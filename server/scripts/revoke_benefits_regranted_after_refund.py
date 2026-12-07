@@ -125,7 +125,11 @@ async def main(
         return
 
     redis = create_redis("app")
-    async with JobQueueManager.open(dramatiq.get_broker(), redis):
+    broker = dramatiq.get_broker()
+    async with (
+        sessionmaker() as session,
+        JobQueueManager.open(broker, redis, session) as manager,
+    ):
         calculate_delay = make_bulk_job_delay_calculator(len(grants))
         for index, grant in enumerate(grants):
             enqueue_job(
@@ -136,6 +140,8 @@ async def main(
                 order_id=grant.order_id,
                 delay=calculate_delay(index),
             )
+        await manager.flush_to_database(broker, session)
+        await session.commit()
 
     print(f"[bold green]Enqueued {len(grants)} revocations[/bold green]")
 

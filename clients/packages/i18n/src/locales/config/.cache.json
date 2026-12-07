@@ -205,7 +205,8 @@
     "checkout.orderSummary": "Order summary",
     "checkout.loading.paymentNotCompleted": "Payment was not completed. Please try again.",
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "fr": {
     "checkout.footer.poweredBy": "Powered by",
@@ -413,7 +414,8 @@
     "checkout.pricing.units.range": "{min} - {max} {unitLabelPlural}",
     "checkout.pricing.units.minimum": "Minimum {min} {unitLabelPlural}",
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "sv": {
     "checkout.footer.poweredBy": "Powered by",
@@ -621,7 +623,8 @@
     "checkout.pricing.units.range": "{min} - {max} {unitLabelPlural}",
     "checkout.pricing.units.minimum": "Minimum {min} {unitLabelPlural}",
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "es": {
     "checkout.footer.poweredBy": "Powered by",
@@ -829,7 +832,8 @@
     "checkout.orderSummary": "Order summary",
     "checkout.loading.paymentNotCompleted": "Payment was not completed. Please try again.",
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "de": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1037,7 +1041,8 @@
     "checkout.orderSummary": "Order summary",
     "checkout.loading.paymentNotCompleted": "Payment was not completed. Please try again.",
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "hu": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1237,7 +1242,8 @@
     "checkout.pricing.units.range": "{min} - {max} {unitLabelPlural}",
     "checkout.pricing.units.minimum": "Minimum {min} {unitLabelPlural}",
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "it": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1437,7 +1443,8 @@
     "checkout.orderSummary": "Order summary",
     "checkout.loading.paymentNotCompleted": "Payment was not completed. Please try again.",
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "ko": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1637,7 +1644,8 @@
     "checkout.pricing.units.range": "{min} - {max} {unitLabelPlural}",
     "checkout.pricing.units.minimum": "Minimum {min} {unitLabelPlural}",
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "pt": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1837,7 +1845,8 @@
     "checkout.pricing.units.range": "{min} - {max} {unitLabelPlural}",
     "checkout.pricing.units.minimum": "Minimum {min} {unitLabelPlural}",
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "pt-PT": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2037,7 +2046,8 @@
     "checkout.pricing.units.range": "{min} - {max} {unitLabelPlural}",
     "checkout.pricing.units.minimum": "Minimum {min} {unitLabelPlural}",
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "ja": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2237,7 +2247,8 @@
     "checkout.orderSummary": "Order summary",
     "checkout.loading.paymentNotCompleted": "Payment was not completed. Please try again.",
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "tr": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2437,7 +2448,8 @@
     "checkout.orderSummary": "Order summary",
     "checkout.loading.paymentNotCompleted": "Payment was not completed. Please try again.",
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "pl": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2637,7 +2649,8 @@
     "checkout.orderSummary": "Order summary",
     "checkout.loading.paymentNotCompleted": "Payment was not completed. Please try again.",
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   },
   "zh-TW": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2837,6 +2850,7 @@
     "checkout.pricing.units.range": "{min} - {max} {unitLabelPlural}",
     "checkout.pricing.units.minimum": "Minimum {min} {unitLabelPlural}",
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
-    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay."
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   }
 }

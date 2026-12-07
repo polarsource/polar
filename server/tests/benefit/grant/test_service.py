@@ -1528,6 +1528,76 @@ class TestEnqueueBenefitsGrants:
         enqueue_job_mock.assert_not_called()
         group_mock.assert_not_called()
 
+    @pytest.mark.parametrize(
+        "case", ["type_does_not_follow", "deleted_benefit", "other_member"]
+    )
+    async def test_grant_that_cannot_follow_new_version_is_revoked(
+        self,
+        case: str,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        subscription: Subscription,
+        customer: Customer,
+    ) -> None:
+        mocker.patch("polar.benefit.grant.service.group")
+        broker_mock = mocker.patch("polar.benefit.grant.service.dramatiq.get_broker")
+        benefit_type = (
+            BenefitType.custom
+            if case == "type_does_not_follow"
+            else BenefitType.license_keys
+        )
+        previous = await create_benefit(
+            save_fixture,
+            type=benefit_type,
+            organization=organization,
+            external_id="license",
+            is_current=case == "deleted_benefit",
+        )
+        if case == "deleted_benefit":
+            previous.set_deleted_at()
+            await save_fixture(previous)
+        current = await create_benefit(
+            save_fixture,
+            type=benefit_type,
+            organization=organization,
+            external_id="license",
+        )
+        member = (
+            await create_member(
+                save_fixture,
+                customer=customer,
+                organization=organization,
+                email="seat-member@example.com",
+            )
+            if case == "other_member"
+            else None
+        )
+        grant = await create_benefit_grant(
+            save_fixture,
+            customer,
+            previous,
+            granted=True,
+            member=member,
+            subscription=subscription,
+        )
+        product = await set_product_benefits(
+            save_fixture, product=product, benefits=[current]
+        )
+
+        await benefit_grant_service.enqueue_benefits_grants(
+            session, "grant", customer, product, subscription=subscription
+        )
+
+        actor = broker_mock.return_value.get_actor.return_value
+        assert grant.benefit_id == previous.id
+        assert actor.message.call_args_list[0].kwargs["benefit_id"] == previous.id
+        assert actor.message.call_args_list[1].kwargs["grant_benefit_ids"] == [
+            current.id
+        ]
+
     async def test_subscription_upgrade_revokes_before_grants(
         self,
         mocker: MockerFixture,

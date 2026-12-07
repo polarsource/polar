@@ -3447,7 +3447,9 @@ async def edit_organization(
     if request.method == "POST":
         data = await request.form()
         try:
-            form = UpdateOrganizationBasicForm.model_validate_form(data)
+            form = UpdateOrganizationBasicForm.model_validate_form(
+                data, context={"current_slug": organization.slug}
+            )
             slug_changed = form.slug != organization.slug
             if slug_changed:
                 existing_slug = await repository.get_by_slug(

@@ -47,7 +47,7 @@ export const catalogs =
         ),
       )
       if (response.status !== 200) {
-        return yield* unexpected(response, organization, ['catalogs:read'])
+        return yield* unexpected(response, organization)
       }
       const { items } =
         yield* HttpClientResponse.schemaBodyJson(CatalogList)(response)
@@ -108,19 +108,20 @@ export const publish =
         response.status === 403 &&
         (yield* errorName(response)) === 'NotPermitted'
       ) {
+        const detail = yield* HttpClientResponse.schemaBodyJson(Refusal)(
+          response,
+        ).pipe(
+          Effect.map(({ detail }) => detail),
+          Effect.orElseSucceed(() => ''),
+        )
         return yield* new BillingConfigError({
-          message: `You don't have permission to publish the catalog of ${organization.name}`,
+          message:
+            detail ||
+            `You don't have permission to publish the catalog of ${organization.name}`,
           hint: 'Publishing needs the owner or admin role, or an organization access token with the catalogs:write scope.',
         })
       }
-      // Benefit, meter and settings changes need their own scope: the API names the missing one
-      const scope =
-        response.headers['www-authenticate']?.match(/scope="([^"]+)"/)?.[1]
-      return yield* unexpected(
-        response,
-        organization,
-        scope?.split(' ') ?? ['products:write', 'catalogs:write'],
-      )
+      return yield* unexpected(response, organization)
     }).pipe(
       Effect.scoped,
       Effect.catchTags({

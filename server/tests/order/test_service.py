@@ -582,6 +582,16 @@ class TestUpdate:
                 {"country": "BR", "state": "SP", "city": "Campinas"},
                 id="BR city",
             ),
+            pytest.param(
+                {"country": "IN", "state": "TN"},
+                {"country": "IN", "state": "KA"},
+                id="IN state",
+            ),
+            pytest.param(
+                {"country": "IN"},
+                {"country": "FR"},
+                id="IN without state to FR",
+            ),
         ],
     )
     async def test_locked_field_update(
@@ -631,6 +641,16 @@ class TestUpdate:
                     "line1": "1 Market St",
                 },
                 id="US non-tax fields",
+            ),
+            pytest.param(
+                {"country": "IN"},
+                {"country": "IN", "state": "TN"},
+                id="IN missing state",
+            ),
+            pytest.param(
+                {"country": "IN", "state": "XX"},
+                {"country": "IN", "state": "TN"},
+                id="IN invalid state",
             ),
         ],
     )
@@ -6315,7 +6335,7 @@ class TestTriggerPayment:
         with pytest.raises(PaymentAlreadyInProgress):
             await order_service.trigger_payment(session, order, payment_method)
 
-    @pytest.mark.parametrize("method_type", ["card", "sepa_debit"])
+    @pytest.mark.parametrize("method_type", ["card", "link", "sepa_debit"])
     async def test_acquires_lock_successfully(
         self,
         stripe_service_mock: MagicMock,
@@ -6346,9 +6366,7 @@ class TestTriggerPayment:
 
         params = stripe_service_mock.create_payment_intent.call_args.kwargs
         assert params["off_session"] is True
-        assert params.get("payment_method_types") == (
-            ["sepa_debit"] if method_type == "sepa_debit" else None
-        )
+        assert params["payment_method_types"] == [method_type]
         assert "automatic_payment_methods" not in params
 
         await session.refresh(order)
@@ -6516,7 +6534,6 @@ class TestTriggerPayment:
         )
         await save_fixture(order)
 
-        # An unrelated InvalidRequestError should NOT trigger payment method deletion
         invalid_request_error = stripe_lib.InvalidRequestError(
             "Amount must be at least 50 cents",
             param="amount",
@@ -6528,10 +6545,51 @@ class TestTriggerPayment:
             "polar.order.service.payment_method_service.delete", new=AsyncMock()
         )
 
-        # When/Then - should re-raise the original error, not catch it
         with pytest.raises(stripe_lib.InvalidRequestError):
             await order_service.trigger_payment(session, order, payment_method)
 
+        delete_mock.assert_not_called()
+
+    async def test_payment_method_type_not_allowed_triggers_dunning(
+        self,
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        # Given
+        payment_method = await create_payment_method(
+            save_fixture, customer=customer, type="link"
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+        await save_fixture(order)
+
+        message = (
+            "The PaymentMethod provided (link) is not allowed for this PaymentIntent."
+        )
+        invalid_request_error = stripe_lib.InvalidRequestError(
+            message, param=None, json_body={"error": {"message": message}}
+        )
+        stripe_service_mock.create_payment_intent.side_effect = invalid_request_error
+
+        delete_mock = mocker.patch(
+            "polar.order.service.payment_method_service.delete", new=AsyncMock()
+        )
+        handle_payment_failure_mock = mocker.patch.object(
+            order_service, "handle_payment_failure", new=AsyncMock()
+        )
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        handle_payment_failure_mock.assert_awaited_once()
         delete_mock.assert_not_called()
 
     async def test_shared_payment_token(
@@ -6568,6 +6626,7 @@ class TestTriggerPayment:
         assert params["amount"] == order.due_amount
         assert params["metadata"][STRIPE_METADATA_SHARED_PAYMENT_TOKEN] == "spt_123"
         assert "payment_method" not in params
+        assert "payment_method_types" not in params
 
     @pytest.mark.parametrize(
         "granted_token",
@@ -6997,7 +7056,7 @@ class TestHandleOnSessionPayment:
         assert params["usage"] == "off_session"
         assert params["metadata"]["order_id"] == str(order.id)
 
-    @pytest.mark.parametrize("method_type", ["card", "sepa_debit"])
+    @pytest.mark.parametrize("method_type", ["card", "link", "sepa_debit"])
     async def test_saved_payment_method_types(
         self,
         stripe_service_mock: MagicMock,
@@ -7033,15 +7092,8 @@ class TestHandleOnSessionPayment:
         assert result.payment_processor_metadata["intent_status"] == "succeeded"
         params = stripe_service_mock.create_payment_intent.call_args.kwargs
         assert params["payment_method"] == payment_method.processor_id
-        if method_type == "sepa_debit":
-            assert params["payment_method_types"] == ["sepa_debit"]
-            assert "automatic_payment_methods" not in params
-        else:
-            assert "payment_method_types" not in params
-            assert params["automatic_payment_methods"] == {
-                "enabled": True,
-                "allow_redirects": "never",
-            }
+        assert params["payment_method_types"] == [method_type]
+        assert "automatic_payment_methods" not in params
 
     async def test_handle_on_session_payment_success(
         self,

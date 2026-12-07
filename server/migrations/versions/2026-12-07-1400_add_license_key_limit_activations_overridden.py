@@ -1,8 +1,8 @@
 """Add license_keys.limit_activations_overridden
 
 Revision ID: 9b4e1d7c2a58
-Revises: 3f8d2c6a1e47
-Create Date: 2026-12-04 15:00:00.000000
+Revises: 5b1d7e2c9a40
+Create Date: 2026-12-07 14:00:00.000000
 
 """
 
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "9b4e1d7c2a58"
-down_revision = "3f8d2c6a1e47"
+down_revision = "5b1d7e2c9a40"
 branch_labels: tuple[str] | None = None
 depends_on: tuple[str] | None = None
 

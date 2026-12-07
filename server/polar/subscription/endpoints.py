@@ -9,7 +9,11 @@ from polar.auth.permission import OrganizationPermission
 from polar.authz.service import assert_resource_permission
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.billing_interval.types import IntervalUsage
-from polar.exceptions import PaymentNotReady, ResourceNotFound
+from polar.exceptions import (
+    PaymentNotReady,
+    PolarRequestValidationError,
+    ResourceNotFound,
+)
 from polar.kit.csv import CSVStreamingResponse
 from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
@@ -43,6 +47,7 @@ from .schemas import (
     SubscriptionChangeUnits,
     SubscriptionChargePreview,
     SubscriptionCreate,
+    SubscriptionCreateCustomer,
     SubscriptionCreateV2027_01,
     SubscriptionID,
     SubscriptionMeterChargePreview,
@@ -375,9 +380,29 @@ async def create(
 
     No initial order will be created and no confirmation email will be sent.
     """
-    return await subscription_service.create(
-        session, subscription_create, auth_subject, allow_trial=False
-    )
+    try:
+        return await subscription_service.create(
+            session, subscription_create, auth_subject, allow_trial=False
+        )
+    except AlreadyActiveSubscription as e:
+        # Versions before 2027-01 don't document the 409.
+        if isinstance(subscription_create, SubscriptionCreateCustomer):
+            loc, value = "customer_id", str(subscription_create.customer_id)
+        else:
+            loc, value = (
+                "external_customer_id",
+                subscription_create.external_customer_id,
+            )
+        raise PolarRequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", loc),
+                    "msg": e.message,
+                    "input": value,
+                }
+            ]
+        ) from e
 
 
 @router.post(

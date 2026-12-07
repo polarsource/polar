@@ -426,6 +426,46 @@ class TestCreateSubscription:
         else:
             assert response.status_code == 422
 
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2026_04, V2026_10, V2027_01)
+    async def test_already_active_subscription(
+        self,
+        client: AsyncClient,
+        api_version: APIVersion,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        product: Product,
+        product_recurring_free_price: Product,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": False,
+        }
+        await save_fixture(organization)
+        await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.active,
+        )
+
+        response = await client.post(
+            "/v1/subscriptions/",
+            json={
+                "product_id": str(product_recurring_free_price.id),
+                "customer_id": str(customer.id),
+            },
+        )
+
+        if api_version == V2027_01:
+            assert response.status_code == 409
+            assert response.json()["error"] == "AlreadyActiveSubscription"
+        else:
+            assert response.status_code == 422
+            assert response.json()["detail"][0]["loc"] == ["body", "customer_id"]
+
     async def test_anonymous(
         self,
         client: AsyncClient,

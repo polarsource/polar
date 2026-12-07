@@ -75,10 +75,12 @@ async def stage_merchant_migration_benefits(
                     record_repository = MerchantMigrationRecordRepository.from_session(
                         session
                     )
-                    benefit_repository = BenefitRepository.from_session(session)
+                    get_benefit = BenefitRepository.from_session(
+                        session
+                    ).get_by_external_id_and_organization
                     linked = 0
                     for source in sources:
-                        benefit = await benefit_repository.get_by_external_id_and_organization(
+                        benefit = await get_benefit(
                             benefit_external_id(source), organization.id
                         )
                         if benefit is not None:

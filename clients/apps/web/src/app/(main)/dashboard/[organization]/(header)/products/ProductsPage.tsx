@@ -6,6 +6,7 @@ import {
   DraftContents,
   versionsHref,
 } from '@/components/Layout/Dashboard/CatalogHoverCard'
+import { DraftChangesStrip } from '@/components/Products/DraftChangesNotice'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import Pagination from '@/components/Pagination/Pagination'
 import {
@@ -274,6 +275,9 @@ export default function ClientPage({
               </Link>
             )}
           </div>
+        )}
+        {show !== 'removed' && items.length > 0 && (
+          <DraftChangesStrip organization={org} resource="products" />
         )}
         {show === 'removed' ? (
           <RemovedProducts organization={org} query={query} />

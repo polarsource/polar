@@ -45,7 +45,7 @@ A strategy wraps something you already use, like an LLM client or an S3 client, 
 | ---------------------------------------- | ---------------------- | ---------------------------------- |
 | [`llm/`](#llm-strategy)                  | LLM Strategy           | Tokens used by every LLM call      |
 | [`s3.ts`](./s3.ts)                       | S3 Strategy            | Bytes uploaded to S3               |
-| [`stream.ts`](./stream.ts)               | Stream Strategy        | Bytes read from a stream           |
+| [`stream.ts`](./stream.ts)               | Stream Strategy        | Bytes that pass through a stream   |
 | [`delta-time.ts`](./delta-time.ts)       | Delta Time Strategy    | Time spent running a piece of code |
 | [`opentelemetry.ts`](./opentelemetry.ts) | OpenTelemetry exporter | Spans you already record           |
 | [`events.ts`](./events.ts)               | None                   | Events you build yourself          |

@@ -365,31 +365,53 @@ export async function POST(req: Request) {
 
 ### Stream Strategy
 
-Wrap a Readable or Writable stream to ingest the bytes that pass through it. The event is sent when the stream ends, so your code has to read the stream to the end. The strategy doesn't read it for you.
+Pipe a stream through the strategy to ingest the bytes that pass through it. `client()` returns a web [`TransformStream`](https://developer.mozilla.org/en-US/docs/Web/API/TransformStream), so it works with `fetch` and `Response` bodies on Node, Bun, Deno and Cloudflare Workers.
 
 ```
 pnpm add @polar-sh/ingestion @polar-sh/sdk
 ```
 
 ```typescript
-import { createReadStream, type ReadStream } from 'node:fs'
-import { Readable } from 'node:stream'
 import { Ingestion } from '@polar-sh/ingestion'
 import { StreamStrategy } from '@polar-sh/ingestion/strategies/Stream'
 import { after } from 'next/server'
 import { polar } from './polar'
 
+const streamIngestion = Ingestion(polar)
+  .strategy(new StreamStrategy())
+  .ingest('video_streamed')
+
 export async function GET() {
-  // A stream can only be read once, so set up the strategy for each stream
-  const stream = Ingestion(polar)
-    .strategy(new StreamStrategy<ReadStream>(createReadStream('./video.mp4')))
-    .ingest('video_streamed')
-    .client({ external_customer_id: 'user_123' })
+  const video = await fetch('https://storage.example.com/video.mp4')
+  const meter = streamIngestion.client({ external_customer_id: 'user_123' })
 
-  after(() => polar.flush())
+  // The event is ingested when the stream ends, which is after this function returns
+  after(() => meter.done.then(() => polar.flush()))
 
-  return new Response(Readable.toWeb(stream) as ReadableStream)
+  return new Response(video.body!.pipeThrough(meter))
 }
+```
+
+Each stream sends one event when it ends. If the stream is cut short, because the client disconnected or the source failed, the event carries the bytes that passed through until then. That can be a little more than the client received, since some bytes are still in buffers on the way out. A stream that carried no bytes sends nothing.
+
+`meter.done` resolves once the stream has ended and its event has been handed to Polar. On Cloudflare Workers, pass it to `ctx.waitUntil()`, and set a compatibility date of `2025-01-01` or later. With an older date a Worker keeps reading the stream after the client disconnects, so the whole stream is counted.
+
+The meter has a writable side too. To count what you write instead of what you read, write to `meter.writable` and pipe `meter.readable` to the destination.
+
+#### Node streams
+
+Wrap the meter with `Duplex.fromWeb()` and put it in a `pipeline()`. Don't chain `.pipe()` calls: they don't notice when the client disconnects, so nothing is ingested for a download that was cut short.
+
+```typescript
+import { createReadStream } from 'node:fs'
+import { Duplex } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+
+app.get('/video', async (req, res) => {
+  const meter = streamIngestion.client({ external_customer_id: 'user_123' })
+
+  await pipeline(createReadStream('./video.mp4'), Duplex.fromWeb(meter), res)
+})
 ```
 
 #### Ingestion Payload

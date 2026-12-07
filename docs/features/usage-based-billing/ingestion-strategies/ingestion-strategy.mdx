@@ -8,7 +8,7 @@ An **ingestion strategy** wraps a client you already use, like an S3 client or a
 | Strategy | Wraps | Sends |
 | --- | --- | --- |
 | [S3](#s3) | An AWS SDK v3 `S3Client` | Bytes uploaded |
-| [Stream](#stream) | A Node.js stream | Bytes read |
+| [Stream](#stream) | A web or Node.js stream | Bytes that pass through |
 | [Delta time](#delta-time) | A clock function | Elapsed time |
 | [LLM](/features/usage-based-billing/ingestion-strategies/llm-strategy) | An AI SDK model | Input, output and total tokens |
 
@@ -114,24 +114,42 @@ Each request with a body sends one event. Requests with a `Content-Length` of ze
 
 ## Stream
 
-Wrap a Node.js stream to send the bytes that pass through it. The event is sent when the stream ends.
+Pipe a stream through the strategy to send the bytes that pass through it. `.client()` returns a web `TransformStream`, so it works with `fetch` and `Response` bodies on Node.js, Bun, Deno and Cloudflare Workers.
 
 ```typescript
-import { createReadStream } from "node:fs";
 import { Ingestion } from "@polar-sh/ingestion";
 import { StreamStrategy } from "@polar-sh/ingestion/strategies/Stream";
 
-export function streamFile(userId: string, path: string) {
-  const stream = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
-    .strategy(new StreamStrategy(createReadStream(path)))
-    .ingest("file_streamed")
-    .client({ externalCustomerId: userId });
+const streamIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
+  .strategy(new StreamStrategy())
+  .ingest("file_streamed");
 
-  return stream;
+export function streamFile(userId: string, file: ReadableStream<Uint8Array>) {
+  const meter = streamIngestion.client({ externalCustomerId: userId });
+
+  return new Response(file.pipeThrough(meter));
 }
 ```
 
-Create one strategy per stream. A stream can only be read once, so it's tracked for the first customer you pass to `.client()`.
+Each stream sends one event when it ends. If the stream is cut short, because the client disconnected or the source failed, the event has the bytes that passed through until then. That can be a little more than the client received, because some bytes are still in buffers on the way out. A stream that carried no bytes sends nothing.
+
+`meter.done` resolves once the stream has ended and its event has been sent. On serverless platforms, wait for it before the function stops. On Cloudflare Workers that is `ctx.waitUntil(meter.done)`.
+
+<Warning>
+  On Cloudflare Workers, set a compatibility date of `2025-01-01` or later. With an older date a Worker keeps reading the stream after the client disconnects, so the whole stream is counted.
+</Warning>
+
+For Node.js streams, wrap the meter with `Duplex.fromWeb()` and put it in a `pipeline()`:
+
+```typescript
+import { createReadStream } from "node:fs";
+import { Duplex } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
+await pipeline(createReadStream(path), Duplex.fromWeb(meter), res);
+```
+
+Don't chain `.pipe()` calls instead. They don't notice when the client disconnects, so a download that was cut short sends nothing.
 
 ```json Event
 {

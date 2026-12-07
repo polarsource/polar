@@ -231,12 +231,19 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> types.SimpleNamespace:
 def changes() -> dict[str, typing.Any]:
     return {
         "changes": [],
+        "grants": [],
         "reset": False,
         "configuration_changed": False,
         "cursor": 0,
         "status": 200,
         "delay": 0,
     }
+
+
+# The benefits Polar grants every customer asked for; None for a customer it does not know.
+@pytest.fixture
+def benefit_grants() -> dict[str, typing.Any]:
+    return {"benefits": None}
 
 
 # Polar's answer to a configuration request, and how long it holds it back in seconds.
@@ -311,6 +318,7 @@ async def polar_client(
     telemetry_requests: list[tuple[str, bytes]],
     telemetry_status: dict[str, float],
     ingest: dict[str, typing.Any],
+    benefit_grants: dict[str, typing.Any],
 ) -> collections.abc.AsyncIterator[httpx2.AsyncClient]:
     def identity(body: dict[str, typing.Any]) -> str:
         kind = "customer" if "customer_id" in body else "external"
@@ -400,6 +408,22 @@ async def polar_client(
             await anyio.sleep(delay)
             meter_usage["in_flight"] -= 1
             return await respond(answers)
+        if route == "POST /v1/outpost/benefit-grants":
+            polar_requests.append((route, body["identities"]))
+            benefits = benefit_grants["benefits"]
+            return await respond(
+                [
+                    {
+                        "customer_id": None,
+                        "external_customer_id": None,
+                        **requested,
+                        "customer_exists": benefits is not None,
+                        "version": 1,
+                        "benefits": benefits or [],
+                    }
+                    for requested in body["identities"]
+                ]
+            )
         if route == "POST /v1/outpost/confirm":
             polar_requests.append((route, body))
             # Unanswered: the client gives up after its confirm timeout.
@@ -458,13 +482,16 @@ async def polar_client(
                 "changes": [
                     {"customer_exists": True, **change} for change in changes["changes"]
                 ],
+                "grants": changes["grants"],
                 "cursor": f"{changes['cursor']}-0",
                 "has_more": False,
                 "reset": changes["reset"],
                 "configuration_changed": changes["configuration_changed"],
                 "next_poll_in": 30,
             }
-            changes.update(changes=[], reset=False, configuration_changed=False)
+            changes.update(
+                changes=[], grants=[], reset=False, configuration_changed=False
+            )
             await anyio.sleep(changes["delay"])
             return await respond(page)
         await respond({}, 404)
@@ -4433,6 +4460,155 @@ async def test_waits_on_a_cold_customers_fetch_at_the_same_cost_however_many_rea
     polls = sum(cost.get(command, 0) for command in ("exists", "get", "hget"))
     assert polls <= 2 * (0.5 / 0.025 + 2)
 
+
+
+def _granted(benefit_id: str, **fields: typing.Any) -> dict[str, typing.Any]:
+    return {
+        "id": benefit_id,
+        "external_id": None,
+        "member_id": None,
+        "external_member_id": None,
+        **fields,
+    }
+
+
+@pytest.mark.anyio
+async def test_checks_the_benefits_polar_grants_the_customer(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    polar_requests: list[tuple[str, typing.Any]],
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    benefit_grants["benefits"] = [_granted("pro", external_id="pro-plan")]
+    async with Outpost(url, client=polar_client) as outpost:
+        assert await outpost.check(external_customer_id="alice", benefit_id="pro")
+        assert await outpost.check(
+            external_customer_id="alice", external_benefit_id="pro-plan"
+        )
+        assert not await outpost.check(external_customer_id="alice", benefit_id="beta")
+    assert _requested(polar_requests, "POST /v1/outpost/benefit-grants") == [
+        [{"external_customer_id": "alice"}]
+    ]
+
+
+@pytest.mark.anyio
+async def test_checks_a_seat_for_the_member_who_holds_it(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    benefit_grants["benefits"] = [
+        _granted("seat", member_id="member-bob", external_member_id="bob"),
+        _granted("team"),
+    ]
+    async with Outpost(url, client=polar_client) as outpost:
+
+        async def check(benefit_id: str, member: str | None) -> bool:
+            return await outpost.check(
+                external_customer_id="alice",
+                external_member_id=member,
+                benefit_id=benefit_id,
+            )
+
+        assert await check("seat", "bob")
+        assert not await check("seat", "carol")
+        assert await check("team", "carol")
+        assert await check("seat", None)
+
+
+@pytest.mark.anyio
+async def test_checks_no_benefit_for_a_customer_polar_does_not_know(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+) -> None:
+    url, _ = redis_connection
+    async with Outpost(url, client=polar_client) as outpost:
+        assert not await outpost.check(external_customer_id="alice", benefit_id="pro")
+
+
+@pytest.mark.anyio
+async def test_revokes_a_benefit_a_pulled_change_takes_away(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    polar_requests: list[tuple[str, typing.Any]],
+    changes: dict[str, typing.Any],
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    benefit_grants["benefits"] = [_granted("pro")]
+    async with Outpost(url, client=polar_client) as outpost:
+        assert await outpost.check(external_customer_id="alice", benefit_id="pro")
+        changes["grants"].append(
+            {
+                "customer_id": None,
+                "external_customer_id": "alice",
+                "customer_exists": True,
+                "version": 2,
+                "benefits": [],
+            }
+        )
+        await outpost._pull()
+        assert not await outpost.check(external_customer_id="alice", benefit_id="pro")
+    assert len(_requested(polar_requests, "POST /v1/outpost/benefit-grants")) == 1
+
+
+@pytest.mark.anyio
+async def test_serves_grants_a_reset_left_unconfirmed_while_polar_confirms_them(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    changes: dict[str, typing.Any],
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    benefit_grants["benefits"] = [_granted("pro")]
+    async with Outpost(url, client=polar_client) as outpost:
+
+        async def check() -> bool:
+            return await outpost.check(external_customer_id="alice", benefit_id="pro")
+
+        assert await check()
+        benefit_grants["benefits"] = []
+        changes["reset"] = True
+        await outpost._pull()
+        assert await check()
+        with anyio.fail_after(1):
+            while await check():
+                await anyio.lowlevel.checkpoint()
+
+
+@pytest.mark.anyio
+async def test_asks_polar_for_grants_apart_from_meters_in_the_same_fetch(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    polar_requests: list[tuple[str, typing.Any]],
+    snapshots: dict[str, dict[str, typing.Any]],
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
+    snapshots["external:alice:credits"] = ALICE_CREDITS
+    benefit_grants["benefits"] = [_granted("pro")]
+    checked: list[bool] = []
+    async with Outpost(url, client=polar_client) as outpost:
+
+        async def check() -> None:
+            checked.append(
+                await outpost.check(external_customer_id="alice", benefit_id="pro")
+            )
+
+        async with anyio.create_task_group() as group:
+            group.start_soon(_consumed, outpost)
+            group.start_soon(check)
+    assert checked == [True]
+    assert _requested(polar_requests, "POST /v1/outpost/benefit-grants") == [
+        [{"external_customer_id": "alice"}]
+    ]
+    assert sorted(
+        body["reducer_id"]
+        for body in _requested(polar_requests, "POST /v1/outpost/meter-usage")
+    ) == ["credits", "tokens"]
 
 GRANTS_KEY = "outpost:v1:org-1:grants:external:alice"
 GRANTS_MISSING_KEY = "outpost:v1:org-1:missing:external:alice:grants"

@@ -18,7 +18,7 @@ const LINES = [
   'polar agent setup',
   '',
   '# Implement Polar for Billing',
-  'claude "Sign up for Polar following https://polar.sh/auth.md and then, add Polar billing to this project: create products, add a checkout flow, handle webhooks, and gate paid features by subscription."',
+  'claude "Sign up at https://polar.sh, then add billing to this project: products, checkout, webhooks and paid features."',
 ]
 
 /** Shell set in one ink at three weights: commands brightest, their arguments a step back, comments furthest. */

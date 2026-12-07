@@ -3,25 +3,15 @@ import { StaticImage } from '@/components/Image/StaticImage'
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { AgentSession } from '../versioning/AgentSession'
-import { Note, Section, SectionHead } from '../versioning/kit'
+import { Section, SectionHead } from '../versioning/kit'
 import { Pipeline } from '../versioning/Pipeline'
 import { VersionGraph } from '../versioning/VersionGraph'
-import { VersionCard, VersioningHero } from '../versioning/VersioningHero'
+import { VersionHistory } from '../versioning/VersionHistory'
+import { VersioningHero } from '../versioning/VersioningHero'
 import { FeatureCTA, FeaturePageLayout } from './FeaturePageLayout'
 
 /** The docs live on their own app, so this is a plain link, as the other feature pages have it. */
 const DOCS = '/docs/features/pricing-as-code/overview'
-
-const DECLARATIVE = [
-  [
-    'The file is the catalog',
-    'It states what you sell, not the steps to get there.',
-  ],
-  [
-    'Skills included',
-    'Agent skills teach your coding agent to write, validate and publish it.',
-  ],
-] as const
 
 export const VersioningPage = () => (
   <FeaturePageLayout>
@@ -61,19 +51,14 @@ export const VersioningPage = () => (
         <div className="flex flex-col justify-between gap-12 lg:col-span-5 lg:col-start-8 lg:row-start-1">
           <SectionHead
             title="Declare your pricing, and let agents change it"
-            description="Meters, benefits, products and prices are declared in one config file next to your code. You describe the catalog you want, and Polar works out what has to change."
+            description="Your catalog lives in one config file next to your code. Describe what you want, and Polar works out what has to change."
           />
           <AgentSession />
-          <dl className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-            {DECLARATIVE.map(([title, description]) => (
-              <Note key={title} title={title} description={description} />
-            ))}
-          </dl>
         </div>
         <div className="relative aspect-4/5 w-full overflow-hidden rounded-lg lg:col-span-6 lg:col-start-1 lg:row-start-1">
           <StaticImage
-            src="/assets/landing/versioning/config-text.webp"
-            alt="Three dark sheets fanned on a diagonal, the top one printed with polar.config.ts and one price changed from 29 to 39 dollars"
+            src="/assets/landing/versioning/poster.webp"
+            alt="Two folded dark posters: one reading Introducing Versioning with a large 12, the other a polar.config.ts sheet for Version 12 with one price changed from 29 to 39 dollars"
             fill
             sizes="(min-width: 1024px) 50vw, 100vw"
             className="object-cover"
@@ -99,9 +84,9 @@ export const VersioningPage = () => (
         <div className="flex flex-col justify-between gap-12 lg:col-span-5">
           <SectionHead
             title="Every change, field by field"
-            description="A few edited lines become a version anyone can read. Old values sit beside the new ones."
+            description="Each publish adds a version to the catalog’s history. Open any one to see what it changed, old values beside the new."
           />
-          <VersionCard />
+          <VersionHistory />
         </div>
         <div className="relative aspect-4/5 w-full overflow-hidden rounded-lg lg:col-span-6 lg:col-start-7">
           <StaticImage

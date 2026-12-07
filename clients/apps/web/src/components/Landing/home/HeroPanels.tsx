@@ -54,28 +54,39 @@ export const HeroPanels = () => {
   useScrollShift(stage)
 
   return (
-    <div ref={stage} className="relative aspect-4/3 w-full md:aspect-video">
+    <div className="relative aspect-8/5 w-full overflow-y-clip md:aspect-[80/37]">
       <div
-        className="absolute top-[11%] left-0 w-[24%] [animation:appear_2s_ease-out_500ms_both] brightness-75 will-change-transform motion-reduce:[animation:none] md:left-[7%] md:w-[18%]"
-        style={{ translate: `0 calc(var(--shift, 0px) * ${LIST_DRIFT})` }}
+        ref={stage}
+        className="absolute inset-x-0 top-0 aspect-4/3 md:aspect-video"
       >
-        <Panel src={`${BASE}/panel-list.webp`} alt="" aspect="640 / 1679" />
+        <div
+          className="absolute top-[11%] left-0 w-[24%] brightness-75 will-change-transform md:left-[7%] md:w-[18%]"
+          style={{ translate: `0 calc(var(--shift, 0px) * ${LIST_DRIFT})` }}
+        >
+          <Panel src={`${BASE}/panel-list.webp`} alt="" aspect="640 / 1679" />
+        </div>
+        <div className="absolute top-[4%] left-[10%] w-[70%] shadow-2xl shadow-black/60 md:left-[20%] md:w-[56%]">
+          <Panel
+            src={`${BASE}/panel-meter.webp`}
+            alt="The Bandwidth meter in the Polar dashboard: its usage chart and its top customers with what each consumed, was credited and owes in overage"
+            aspect="1856 / 1679"
+            glint
+            priority
+          />
+        </div>
+        <div
+          className="absolute top-[9%] left-[78%] w-[22%] shadow-2xl shadow-black/60 will-change-transform md:left-[74.5%] md:w-[17%]"
+          style={{ translate: `0 calc(var(--shift, 0px) * ${DETAIL_DRIFT})` }}
+        >
+          <Panel
+            src={`${BASE}/panel-details.webp`}
+            alt=""
+            aspect="592 / 1679"
+          />
+        </div>
       </div>
-      <div className="absolute top-[4%] left-[10%] w-[70%] [animation:appear_2s_ease-out_800ms_both] shadow-2xl shadow-black/60 motion-reduce:[animation:none] md:left-[20%] md:w-[56%]">
-        <Panel
-          src={`${BASE}/panel-meter.webp`}
-          alt="The Bandwidth meter in the Polar dashboard: its usage chart and its top customers with what each consumed, was credited and owes in overage"
-          aspect="1856 / 1679"
-          glint
-          priority
-        />
-      </div>
-      <div
-        className="absolute top-[9%] left-[78%] w-[22%] [animation:appear_2s_ease-out_1100ms_both] shadow-2xl shadow-black/60 will-change-transform motion-reduce:[animation:none] md:left-[74.5%] md:w-[17%]"
-        style={{ translate: `0 calc(var(--shift, 0px) * ${DETAIL_DRIFT})` }}
-      >
-        <Panel src={`${BASE}/panel-details.webp`} alt="" aspect="592 / 1679" />
-      </div>
+      {/* The stage is cut short and the panels sink into the page at its foot. */}
+      <div className="dark:from-polar-950 pointer-events-none absolute inset-x-0 -bottom-px h-3/5 bg-linear-to-t from-white to-transparent" />
     </div>
   )
 }

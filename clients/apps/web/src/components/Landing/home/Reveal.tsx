@@ -3,10 +3,9 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 
-const HIDDEN =
-  'opacity-0 blur-md motion-reduce:opacity-100 motion-reduce:blur-none'
+const HIDDEN = 'opacity-0 motion-reduce:opacity-100'
 
-/** Brings a section in from a blur the first time it enters the viewport, and leaves it alone after that. */
+/** Fades a section in the first time it enters the viewport, and leaves it alone after that. */
 export const Reveal = ({ children }: { children: ReactNode }) => {
   const ref = useRef<HTMLDivElement>(null)
   const [shown, setShown] = useState(false)
@@ -30,7 +29,7 @@ export const Reveal = ({ children }: { children: ReactNode }) => {
     <div
       ref={ref}
       className={twMerge(
-        'w-full transition-[opacity,filter] duration-1000 ease-out motion-reduce:transition-none',
+        'w-full transition-opacity duration-1000 ease-out motion-reduce:transition-none',
         shown ? '' : HIDDEN,
       )}
     >

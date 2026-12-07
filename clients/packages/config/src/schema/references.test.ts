@@ -86,7 +86,12 @@ test('a config carries its events and the metadata they take as catalog referenc
 
 test('a config exposes its event schemas, which produce the metadata to send', async () => {
   const schemas = config['~eventSchemas']
-  expect(Object.keys(schemas)).toEqual(['call', 'signup', 'completion', 'request'])
+  expect(Object.keys(schemas)).toEqual([
+    'call',
+    'signup',
+    'completion',
+    'request',
+  ])
   expect(
     await schemas.request?.['~standard'].validate({ duration: '420' }),
   ).toEqual({ value: { duration_ms: 420 } })

@@ -1,5 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
-import { Predicate, Schema } from 'effect'
+import { Predicate, Schema, SchemaTransformation } from 'effect'
 import { Builder } from './builder'
 
 type Scalar = string | number | boolean
@@ -29,9 +29,13 @@ const decimalPlaces = (amount: number) => {
   return Math.max(0, fraction.length - Number(exponent))
 }
 
+const DecimalString = Schema.String.check(
+  Schema.isPattern(/^-?\d+(\.\d+)?$/),
+).pipe(Schema.decodeTo(Schema.Finite, SchemaTransformation.numberFromString))
+
 export const CostMetadata = Schema.Struct({
-  /** The amount in cents, below 100,000 and with at most 12 decimal places. */
-  amount: Schema.Finite.check(
+  /** The amount in cents, as a number or a decimal string, below 100,000 and with at most 12 decimal places. */
+  amount: Schema.Union([Schema.Finite, DecimalString]).check(
     Schema.isGreaterThan(-100_000),
     Schema.isLessThan(100_000),
     Schema.makeFilter((amount) =>
@@ -44,6 +48,8 @@ export const CostMetadata = Schema.Struct({
 })
 
 export type CostMetadata = typeof CostMetadata.Type
+
+export type CostMetadataInput = typeof CostMetadata.Encoded
 
 export type EventMetadata = {
   readonly _llm?: LLMMetadata
@@ -128,7 +134,7 @@ export class EventDefinition<
 
   /** Carries what the event cost you in `_cost`, so meters can sum `_cost.amount`. */
   withCosts(): EventDefinition<
-    Extended<Input, { readonly _cost: CostMetadata }>,
+    Extended<Input, { readonly _cost: CostMetadataInput }>,
     Extended<Output, { readonly _cost: CostMetadata }>
   > {
     return this.extend('_cost')

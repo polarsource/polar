@@ -482,7 +482,7 @@ test("tracks a declared event with the metadata its schema outputs", async () =>
 test("sends events as they were when tracked or ingested", async () => {
   const fetch = vi
     .spyOn(globalThis, "fetch")
-    .mockResolvedValue(new Response('{"inserted":1,"duplicates":0}'));
+    .mockImplementation(async () => new Response('{"inserted":1,"duplicates":0}'));
   const queue = {
     start: vi.fn().mockResolvedValue(undefined),
     enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
@@ -507,6 +507,16 @@ test("sends events as they were when tracked or ingested", async () => {
     await ingesting;
     expect(JSON.parse(fetch.mock.calls[0][1]!.body as string).events[0]).toMatchObject({
       external_customer_id: "alice",
+    });
+
+    const metadata = { tokens: 3 };
+    const ingestingWithoutSchema = createPolar({ accessToken: "token" }).events.ingest({
+      events: [{ ...event, metadata }],
+    });
+    metadata.tokens = 99;
+    await ingestingWithoutSchema;
+    expect(JSON.parse(fetch.mock.calls[1][1]!.body as string).events[0].metadata).toEqual({
+      tokens: 3,
     });
   } finally {
     await polar.close();

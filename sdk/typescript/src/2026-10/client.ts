@@ -128,8 +128,10 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
   const ingestEvents = async (
     body: IngestBody<CatalogReferencesOf<Config>, Parameters<typeof ingest>[0]>,
     requestOptions?: RequestOptions,
-  ) =>
-    ingest(
+  ) => {
+    if (!body.events.some((event) => Object.hasOwn(eventSchemas, event.name)))
+      return ingest(body as Parameters<typeof ingest>[0], requestOptions);
+    return ingest(
       {
         ...body,
         events: await Promise.all(
@@ -140,6 +142,7 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
       } as Parameters<typeof ingest>[0],
       requestOptions,
     );
+  };
 
   const actor: (input: ActorInput) => Actor<CatalogReferencesOf<Config>> =
     events.actor.bind(events);

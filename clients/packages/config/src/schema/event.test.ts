@@ -21,7 +21,10 @@ test('withTokens and withCosts add _llm and _cost in any order', async () => {
   expectTypeOf<EventInput<typeof completion>>().toEqualTypeOf<{
     feature: string
     readonly _llm: LLMMetadata
-    readonly _cost: { readonly amount: number; readonly currency: 'usd' }
+    readonly _cost: {
+      readonly amount: number | string
+      readonly currency: 'usd'
+    }
   }>()
 
   const metadata = {
@@ -85,6 +88,19 @@ test('cost amounts fit the API decimal limits', async () => {
   }
   for (const invalid of [0.1 + 0.2, 1e-13, 100_000, 1e20, -100_000]) {
     expect(await amount(invalid)).toEqual(['_cost', 'amount'])
+  }
+})
+
+test('cost amounts can be decimal strings, and are numbers once validated', async () => {
+  const costs = event().withCosts()
+  await expect(
+    validate(costs, { _cost: { amount: '0.25', currency: 'usd' } }),
+  ).resolves.toEqual({ value: { _cost: { amount: 0.25, currency: 'usd' } } })
+  for (const invalid of ['', '1e3', '0x10', '0.1234567890123', '100000']) {
+    const result = await validate(costs, {
+      _cost: { amount: invalid, currency: 'usd' },
+    })
+    expect(result.issues?.[0]?.path).toEqual(['_cost', 'amount'])
   }
 })
 

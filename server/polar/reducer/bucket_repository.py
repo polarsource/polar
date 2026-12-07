@@ -226,6 +226,21 @@ def _distinct_hashes(
     return func.array(distinct_hashes.scalar_subquery(), type_=ARRAY(Uuid))
 
 
+def _with_distinct_hashes(
+    statement: Select[Any], *, ordered: bool = False
+) -> Select[Any]:
+    """The grouped statement with its trailing `bucket_ids` column replaced by
+    the distinct hashes of those buckets, sorted if `ordered`."""
+    grouped = statement.subquery()
+    *columns, bucket_ids = grouped.c
+    return select(
+        *columns,
+        _distinct_hashes(ReducerBucket.id == any_(bucket_ids), ordered=ordered).label(
+            "hashes"
+        ),
+    )
+
+
 def get_customer_identities(
     customer: Customer,
 ) -> list[tuple[UUID | None, str | None]]:
@@ -522,7 +537,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 func.max(ReducerBucket.bucket_end),
                 func.bool_or(ReducerBucket.sealed_at.is_(None)),
                 func.bool_or(ReducerBucket.billed_at.is_(None)),
-                func.array_agg(ReducerBucket.id)
+                func.array_agg(ReducerBucket.id).label("bucket_ids")
                 if is_unique
                 else null().cast(ARRAY(Uuid)),
             )
@@ -531,11 +546,9 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .where(*where_clauses)
             .group_by(*keys)
         )
-        result = (await self.session.execute(statement)).tuples().all()
-        hashes_by_key: dict[tuple[Any, ...], list[UUID]] = {}
-        for *key, _, _, _, _, _, _, _, _, bucket_ids in result:
-            if bucket_ids is not None:
-                hashes_by_key[tuple(key)] = await self.get_distinct_hashes(bucket_ids)
+        if is_unique:
+            statement = _with_distinct_hashes(statement)
+        result = await self.session.execute(statement)
         return {
             (index, root_order_id, root_open, generation, order_id): BucketTotals(
                 UsageSummary(
@@ -543,11 +556,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                     total,
                     minimum,
                     maximum,
-                    unique_hashes=frozenset(
-                        hashes_by_key.get(
-                            (index, root_order_id, root_open, generation, order_id), ()
-                        )
-                    ),
+                    unique_hashes=frozenset(hashes or ()),
                 ),
                 start,
                 end,
@@ -568,8 +577,8 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 end,
                 has_open,
                 has_unbilled,
-                _,
-            ) in result
+                hashes,
+            ) in result.tuples().all()
             if index is not None
         }
 
@@ -719,39 +728,26 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                     func.max(ReducerBucket.max).label("max"),
                     null().cast(ARRAY(Uuid)).label("hashes"),
                 )
+            statement = statement.where(*clauses).group_by(
+                ReducerBucket.reducer_id,
+                ReducerBucket.customer_id,
+                ReducerBucket.external_customer_id,
+            )
             statements.append(
-                statement.where(*clauses).group_by(
-                    ReducerBucket.reducer_id,
-                    ReducerBucket.customer_id,
-                    ReducerBucket.external_customer_id,
-                )
+                _with_distinct_hashes(statement, ordered=True)
+                if is_unique
+                else statement
             )
         result = await self.session.execute(
             statements[0] if len(statements) == 1 else union_all(*statements)
         )
-        rows = result.all()
-        hashes_by_group: dict[tuple[int, UUID, CustomerIdentity], list[UUID]] = {}
-        for (
-            index,
-            reducer_id,
-            customer_id,
-            external_customer_id,
-            *_,
-            bucket_ids,
-        ) in rows:
-            if bucket_ids is not None:
-                hashes_by_group[
-                    (index, reducer_id, (customer_id, external_customer_id))
-                ] = await self.get_distinct_hashes(bucket_ids, ordered=True)
         totals: dict[ReducerIdentity, UnsealedTotals] = {
             key: (
                 count,
                 total,
                 minimum,
                 maximum,
-                hashes_by_group.get((index, reducer_id, key[1]), [])
-                if reducer_id in unique_ids
-                else None,
+                list(hashes) if hashes is not None else None,
             )
             for (
                 index,
@@ -762,8 +758,8 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 total,
                 minimum,
                 maximum,
-                _,
-            ) in rows
+                hashes,
+            ) in result
             for key in ((reducer_id, (customer_id, external_customer_id)),)
             if group_of.get(key) == index
         }

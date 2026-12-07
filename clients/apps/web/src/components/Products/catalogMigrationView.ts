@@ -14,6 +14,7 @@ export type CatalogMigrationView =
       kind: 'done'
       migration: schemas['CatalogMigration']
       leftover: number
+      leftoverCustomers: number
     }
 
 // `watched` is the migration this page saw running: only that one gets a
@@ -41,6 +42,7 @@ export const catalogMigrationView = ({
       kind: 'done',
       migration: watched,
       leftover: preview?.subscriptions_count ?? 0,
+      leftoverCustomers: preview?.customers_count ?? 0,
     }
   }
   if (

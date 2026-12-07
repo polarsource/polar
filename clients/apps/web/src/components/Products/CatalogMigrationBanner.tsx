@@ -145,15 +145,28 @@ export const CatalogMigrationStatus = ({
     case 'done': {
       const scheduled = view.migration.subscriptions_count
       const moved = view.migration.customers_count
+      const { leftover, leftoverCustomers } = view
       const credits =
         moved > 0 ? ` Meter balances moved for ${customers(moved)}.` : ''
-      if (view.leftover > 0) {
+      if (leftover > 0 || leftoverCustomers > 0) {
+        const stayingCredits =
+          leftoverCustomers > 0
+            ? ` ${customers(leftoverCustomers)} still ${leftoverCustomers === 1 ? 'has a meter balance' : 'have meter balances'} on an older version.`
+            : ''
         return (
           <Alert
             variant="warning"
             surface="primary"
-            title={`${count(scheduled)} of ${subscriptions(scheduled + view.leftover)} will switch to the current version`}
-            description={`${count(view.leftover)} changed during the move and ${view.leftover === 1 ? 'stays' : 'stay'} on an older version.${credits}`}
+            title={
+              leftover > 0
+                ? `${count(scheduled)} of ${subscriptions(scheduled + leftover)} will switch to the current version`
+                : 'Some meter balances are still on an older version'
+            }
+            description={`${
+              leftover > 0
+                ? `${count(leftover)} changed during the move and ${leftover === 1 ? 'stays' : 'stay'} on an older version.`
+                : ''
+            }${credits}${stayingCredits}`.trim()}
             onDismiss={onDismiss}
             actions={[{ text: 'Migrate the rest', onClick: onMigrate }]}
           />

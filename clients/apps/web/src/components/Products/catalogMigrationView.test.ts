@@ -77,11 +77,16 @@ describe('catalogMigrationView', () => {
     expect(
       catalogMigrationView({
         latest: completed,
-        preview: preview(6),
+        preview: preview(6, 2),
         watched: completed,
         now,
       }),
-    ).toEqual({ kind: 'done', migration: completed, leftover: 6 })
+    ).toEqual({
+      kind: 'done',
+      migration: completed,
+      leftover: 6,
+      leftoverCustomers: 2,
+    })
   })
 
   it('does not report an old migration on a later visit', () => {

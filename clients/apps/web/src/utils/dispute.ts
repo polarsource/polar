@@ -137,3 +137,8 @@ export const DisputePolarEvidenceLabel: Partial<
   customer_purchase_ip: 'IP address at purchase',
   product_description: 'product description',
 }
+
+export const getDisputeCounterMessageId = (
+  thread: schemas['SupportCaseThread'] | undefined,
+): string | undefined =>
+  thread?.messages.find(({ author_kind }) => author_kind === 'merchant')?.id

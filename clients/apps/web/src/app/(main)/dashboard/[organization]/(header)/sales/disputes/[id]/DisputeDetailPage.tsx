@@ -4,6 +4,7 @@ import { DisputeBanner } from '@/components/Disputes/DisputeBanner'
 import { DisputeContextView } from '@/components/Disputes/DisputeContextView'
 import { DisputeConversation } from '@/components/Disputes/DisputeConversation'
 import { DisputeCountdownBadge } from '@/components/Disputes/DisputeCountdownBadge'
+import { DisputeSubmittedEvidence } from '@/components/Disputes/DisputeSubmittedEvidence'
 import { DisputeTimeline } from '@/components/Disputes/DisputeTimeline'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { useDispute } from '@/hooks/queries/disputes'
@@ -177,7 +178,12 @@ const DisputeDetailPage = ({ organization, disputeId }: Props) => {
       contextViewClassName="bg-transparent dark:bg-transparent border-none rounded-none md:shadow-none"
       contextView={
         order ? (
-          <DisputeContextView organization={organization} order={order} />
+          <DisputeContextView organization={organization} order={order}>
+            <DisputeSubmittedEvidence
+              requirements={dispute.evidence_requirements}
+              thread={thread}
+            />
+          </DisputeContextView>
         ) : undefined
       }
       className={bodyClassName}

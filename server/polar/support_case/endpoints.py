@@ -131,6 +131,11 @@ async def get_support_case(
             "is_open": is_open,
             "messages": messages,
             "attachments": attachments,
+            "evidence": (
+                dispute_case_service.list_evidence(case, attachments)
+                if isinstance(case, DisputeSupportCase)
+                else []
+            ),
         }
     )
 

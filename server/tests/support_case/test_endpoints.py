@@ -446,8 +446,20 @@ class TestReplyToDisputeCaseWithEvidence:
             "cancellation_rebuttal": {"text": "Still active."},
             "cancellation_policy": {"file_id": str(file.id), "size": file.size},
         }
-        thread = await client.get(f"/v1/support-cases/{case.id}")
-        assert len(thread.json()["attachments"]) == 1
+        thread = (await client.get(f"/v1/support-cases/{case.id}")).json()
+        assert len(thread["attachments"]) == 1
+        assert sorted(thread["evidence"], key=lambda item: item["field"]) == [
+            {
+                "field": "cancellation_policy",
+                "text": None,
+                "attachment_id": thread["attachments"][0]["id"],
+            },
+            {
+                "field": "cancellation_rebuttal",
+                "text": "Still active.",
+                "attachment_id": None,
+            },
+        ]
 
     @pytest.mark.auth
     async def test_later_reply_adds_to_evidence(
@@ -649,6 +661,55 @@ class TestDownloadSupportCaseAttachment:
             "00000000-0000-4000-8000-000000000000/download"
         )
         assert response.status_code == 404
+
+    @pytest.mark.auth
+    async def test_not_found_for_member_without_manage(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        user_organization.role = OrganizationRole.member
+        await save_fixture(user_organization)
+        case = await create_appeal_case(save_fixture, organization)
+        file = await create_support_case_attachment_file(save_fixture, organization)
+        attachment = await support_case_service.add_attachment(
+            session, case, file=file, audience=[SupportCaseAudience.merchant]
+        )
+        await session.flush()
+
+        response = await client.get(
+            f"/v1/support-cases/{case.id}/attachments/{attachment.id}/download"
+        )
+        assert response.status_code == 404
+
+    @pytest.mark.auth
+    async def test_attachment_from_other_organization_case(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        case = await create_appeal_case(save_fixture, organization)
+        other_case = await create_appeal_case(save_fixture, organization_second)
+        file = await create_support_case_attachment_file(
+            save_fixture, organization_second
+        )
+        attachment = await support_case_service.add_attachment(
+            session, other_case, file=file, audience=[SupportCaseAudience.merchant]
+        )
+        await session.flush()
+
+        for case_id in (case.id, other_case.id):
+            response = await client.get(
+                f"/v1/support-cases/{case_id}/attachments/{attachment.id}/download"
+            )
+            assert response.status_code == 404
 
 
 @pytest.mark.anyio

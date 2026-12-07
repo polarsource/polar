@@ -315,6 +315,7 @@ class TestCreateLemonSqueezy:
         assert (
             migration.source_platform == MerchantMigrationSourcePlatform.lemon_squeezy
         )
+        assert migration.import_scope == MerchantMigrationImportScope.everything
         assert migration.source_connected is True
         assert migration.source_credentials["store_id"] == "1"
         assert migration.source_credentials["store_name"] == "Acme"
@@ -486,6 +487,7 @@ class TestCreate:
         ]
         stripe_adapter.assert_called_with("rk_test_123")
         assert migration.step == MerchantMigrationStep.source_setup
+        assert migration.import_scope == MerchantMigrationImportScope.subscriptions
         assert migration.source_connected is True
         credentials = migration.source_credentials
         assert credentials["stripe_user_id"] == "acct_test"

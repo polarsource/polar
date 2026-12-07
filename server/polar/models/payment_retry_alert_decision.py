@@ -22,6 +22,7 @@ class PaymentRetryAlertSkipReason(StrEnum):
     payment_method_changed = "payment_method_changed"
     not_charged = "not_charged"
     unmatched = "unmatched"
+    too_soon = "too_soon"
 
 
 class PaymentRetryAlertDecision(RecordModel):

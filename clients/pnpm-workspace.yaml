@@ -87,7 +87,9 @@ catalog:
 
 overrides:
   'glob@>=9 <14.0.6': '^14.0.6'
-  'minimatch@>=7.4.0 <11.0.8': '^11.0.8'
+  'minimatch@>=7.4.0 <11.0.10': '^11.0.10'
+  'babel-plugin-istanbul>test-exclude@6': '^7.0.2'
+  'jest-expo>jest-watch-typeahead@2': '^3.0.1'
   'postcss-selector-parser@>=6 <6.1.5': '^6.1.5'
   'tinypool@<2.1.2': '2.1.2'
   '@types/react': 19.3.3

@@ -17,6 +17,9 @@ import { Testimonials } from './Testimonials'
 export default function Page() {
   return (
     <div className="flex w-full flex-col">
+      <noscript>
+        <style>{'[data-reveal]{opacity:1!important}'}</style>
+      </noscript>
       <Reveal>
         <Hero />
       </Reveal>

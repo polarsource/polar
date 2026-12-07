@@ -28,6 +28,7 @@ export const Reveal = ({ children }: { children: ReactNode }) => {
   return (
     <div
       ref={ref}
+      data-reveal
       className={twMerge(
         'w-full transition-opacity duration-1000 ease-out motion-reduce:transition-none',
         shown ? '' : HIDDEN,

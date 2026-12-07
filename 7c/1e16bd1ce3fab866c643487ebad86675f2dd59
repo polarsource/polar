@@ -1,0 +1,19 @@
+terraform/test/tasks_outbox.tf
+  s_cb805e3752e8d3::t_b18fb5ff5c973a 13-24,64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c1e16bd1ce3fab866c643487ebad86675f2dd59",
+  "prompts": {},
+  "sessions": {
+    "s_cb805e3752e8d3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24f9f-6374-72e3-b038-bfde65e85dca",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

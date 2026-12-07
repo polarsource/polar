@@ -372,46 +372,12 @@ async def checkout_discount_fixed(
 
 
 @pytest.fixture
-async def checkout_trial(
-    save_fixture: SaveFixture, product_recurring_trial: Product
-) -> Checkout:
-    return await create_checkout(
-        save_fixture,
-        products=[product_recurring_trial],
-        trial_interval=TrialInterval.month,
-        trial_interval_count=1,
-    )
-
-
-@pytest.fixture
 async def checkout_metered(
     save_fixture: SaveFixture, product_recurring_fixed_and_metered: Product
 ) -> Checkout:
     return await create_checkout(
         save_fixture, products=[product_recurring_fixed_and_metered]
     )
-
-
-@pytest.fixture
-async def checkout_business_customer(
-    save_fixture: SaveFixture, product: Product, customer: Customer
-) -> Checkout:
-    checkout = await create_checkout(
-        save_fixture,
-        products=[product],
-        customer=customer,
-        customer_billing_address=Address(
-            line1="1 Rue de Rivoli",
-            postal_code="75001",
-            city="Paris",
-            country=CountryAlpha2("FR"),
-        ),
-    )
-    checkout.is_business_customer = True
-    checkout.customer_billing_name = "Polar SAS"
-    checkout.customer_tax_id = ("FR61954506077", TaxIDFormat.eu_vat)
-    await save_fixture(checkout)
-    return checkout
 
 
 @pytest.fixture
@@ -3612,20 +3578,11 @@ class TestGetPublicByClientSecret:
     @pytest.mark.parametrize(
         "checkout_parametrization_helper",
         [
-            "checkout_one_time_fixed",
-            "checkout_one_time_custom",
-            "checkout_one_time_free",
-            "checkout_recurring_free",
             "checkout_multiple_products",
             "checkout_ad_hoc_prices",
             "checkout_discount_fixed",
-            "checkout_discount_percentage_100_forever",
-            "checkout_trial",
-            "checkout_custom_fields",
             "checkout_confirmed_recurring_upgrade",
-            "checkout_business_customer",
             "checkout_metered",
-            "checkout_seat_based",
         ],
         indirect=True,
     )

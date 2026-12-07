@@ -109,7 +109,10 @@ EmbedHostsInput = Annotated[
 
 
 def validate_reserved_keywords(value: str) -> str:
-    if value in settings.ORGANIZATION_SLUG_RESERVED_KEYWORDS:
+    if (
+        value in settings.ORGANIZATION_SLUG_RESERVED_KEYWORDS
+        or value == settings.EMAIL_FROM_LOCAL
+    ):
         raise ValueError("This slug is reserved.")
     return value
 

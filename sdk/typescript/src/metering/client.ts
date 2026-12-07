@@ -80,11 +80,11 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
     const queue = this.requireQueue();
     this.begin();
     try {
-      const queued = {
-        ...(await parseEventMetadata(this.eventSchemas, event)),
+      const queued = await parseEventMetadata(this.eventSchemas, {
+        ...event,
         timestamp: event.timestamp ?? new Date().toISOString(),
         external_id: event.external_id || crypto.randomUUID(),
-      };
+      });
       await this.startQueue(queue);
       await queue.enqueue(queued);
       try {

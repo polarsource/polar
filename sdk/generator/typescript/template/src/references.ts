@@ -34,7 +34,7 @@ export type References = CatalogReferences | NoConfig;
 /** An issue a Standard Schema reports when it refuses a value. */
 export interface EventSchemaIssue {
   readonly message: string;
-  readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>;
+  readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }> | undefined;
 }
 
 type EventSchemaResult =

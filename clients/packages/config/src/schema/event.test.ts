@@ -59,6 +59,20 @@ test('declared usage is required and validated', async () => {
   expect(cost.issues?.[0]?.path).toEqual(['_cost', 'currency'])
 })
 
+test('withTokens keeps every token detail the API takes', async () => {
+  const details = {
+    ...usage,
+    uncached_input_tokens: 1,
+    cache_read_input_tokens: 2,
+    cache_write_input_tokens: 3,
+    cache_write_1h_input_tokens: 1,
+    reasoning_output_tokens: 4,
+  }
+  await expect(
+    validate(event().withTokens(), { _llm: details }),
+  ).resolves.toEqual({ value: { _llm: details } })
+})
+
 test('cost amounts fit the API decimal limits', async () => {
   const amount = async (value: number) =>
     (

@@ -85,12 +85,10 @@ export type TrackedEventInput<R extends References = NoConfig> = TrackedEvent<R>
  *
  * @throws InvalidEventError if the metadata doesn't match the event's schema.
  */
-export const parseEventMetadata = async <
-  Event extends Pick<ContextualEventInput, "name" | "metadata">,
->(
+export const parseEventMetadata = async (
   schemas: Readonly<Record<string, EventSchema>>,
-  event: Event,
-): Promise<Event> => {
+  event: EventInput,
+): Promise<EventInput> => {
   if (!Object.hasOwn(schemas, event.name)) return event;
   const result = await schemas[event.name]["~standard"].validate(event.metadata ?? {});
   if (result.issues !== undefined) throw new InvalidEventError(event.name, result.issues);

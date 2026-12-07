@@ -138,7 +138,9 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
       {
         ...body,
         events: await Promise.all(
-          body.events.map((event) => parseEventMetadata(eventSchemas, event as EventInput)),
+          body.events.map((event) =>
+            parseEventMetadata(eventSchemas, { ...(event as EventInput) }),
+          ),
         ),
       } as Parameters<typeof ingest>[0],
       requestOptions,

@@ -11,7 +11,12 @@ export const LLMMetadata = Schema.Struct({
   response: Schema.optionalKey(Schema.NullOr(Schema.String)),
   input_tokens: Schema.Int,
   cached_input_tokens: Schema.optionalKey(Schema.Int),
+  uncached_input_tokens: Schema.optionalKey(Schema.Int),
+  cache_read_input_tokens: Schema.optionalKey(Schema.Int),
+  cache_write_input_tokens: Schema.optionalKey(Schema.Int),
+  cache_write_1h_input_tokens: Schema.optionalKey(Schema.Int),
   output_tokens: Schema.Int,
+  reasoning_output_tokens: Schema.optionalKey(Schema.Int),
   total_tokens: Schema.Int,
 })
 

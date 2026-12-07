@@ -461,6 +461,40 @@ test("tracks a declared event with the metadata its schema outputs", async () =>
   }
 });
 
+test("sends events as they were when tracked or ingested", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response('{"inserted":1,"duplicates":0}'));
+  const queue = {
+    start: vi.fn().mockResolvedValue(undefined),
+    enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    flush: vi.fn().mockResolvedValue(undefined),
+  };
+  const polar = createPolar({
+    accessToken: "token",
+    eventQueue: queue,
+    config: { "~eventSchemas": { request } },
+  });
+  try {
+    const tracked = { ...event, name: "request", metadata: { duration: "420" } };
+    const tracking = polar.track(tracked);
+    tracked.external_customer_id = "bob";
+    await tracking;
+    expect(queue.enqueue.mock.calls[0][0]).toMatchObject({ external_customer_id: "alice" });
+
+    const ingested = { ...event, name: "request", metadata: { duration: "420" } };
+    const ingesting = polar.events.ingest({ events: [ingested] });
+    ingested.external_customer_id = "bob";
+    await ingesting;
+    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string).events[0]).toMatchObject({
+      external_customer_id: "alice",
+    });
+  } finally {
+    await polar.close();
+  }
+});
+
 test("ingests declared events with the metadata their schemas output", async () => {
   const fetch = vi
     .spyOn(globalThis, "fetch")

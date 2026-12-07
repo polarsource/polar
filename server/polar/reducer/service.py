@@ -1012,10 +1012,7 @@ class ReducerService:
         post_reset_requests: list[
             tuple[int, UUID, datetime, datetime, UUID | None, str | None]
         ] = []
-        for index, (
-            (customer, meter_id),
-            (usage, _, unsplit_identities, _),
-        ) in enumerate(zip(customer_meters, parsed, strict=True)):
+        for index, (usage, _, unsplit_identities, _) in enumerate(parsed):
             if usage is None:
                 continue
             reducer_id, _, since = usage
@@ -1026,26 +1023,19 @@ class ReducerService:
                 since is not None
                 and since != get_reducer_bucket_start(since)
                 and unsplit_identities
+                and now < since + POST_RESET_EVENTS_READ_LIMIT
             ):
-                if now < since + POST_RESET_EVENTS_READ_LIMIT:
-                    slot_end = get_reducer_bucket_start(since) + REDUCER_BUCKET_SIZE
-                    for customer_id, external_customer_id in unsplit_identities:
-                        post_reset_requests.append(
-                            (
-                                index,
-                                reducer_id,
-                                since,
-                                slot_end,
-                                customer_id,
-                                external_customer_id,
-                            )
+                slot_end = get_reducer_bucket_start(since) + REDUCER_BUCKET_SIZE
+                for customer_id, external_customer_id in unsplit_identities:
+                    post_reset_requests.append(
+                        (
+                            index,
+                            reducer_id,
+                            since,
+                            slot_end,
+                            customer_id,
+                            external_customer_id,
                         )
-                else:
-                    log.warning(
-                        "Reducer slot of the latest meter reset isn't split",
-                        customer_id=customer.id,
-                        meter_id=meter_id,
-                        since=since.isoformat(),
                     )
 
         post_reset_usage_by_item: dict[int, list[UsageSummary]] = defaultdict(list)

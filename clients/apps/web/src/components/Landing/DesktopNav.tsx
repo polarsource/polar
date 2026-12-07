@@ -12,7 +12,7 @@ import * as m from 'motion/react-m'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
-import { NavLink } from './NavLink'
+import { NavLink, navPill } from './NavLink'
 import { NavMenu, NavMenuLink, navMenus } from './desktopNavigation'
 
 export const LandingPageDesktopNavigation = () => {
@@ -59,10 +59,10 @@ export const LandingPageDesktopNavigation = () => {
         alignItems="center"
         justifyContent="between"
       >
-        <PolarLogotype logoVariant="logotype" size={93} href="/" />
+        <PolarLogotype logoVariant="logotype" size={76} href="/" />
         {/* the links sit at the true centre, whatever the widths either side */}
         <div className="absolute left-1/2 -translate-x-1/2">
-          <Box as="ul" alignItems="center" columnGap="2xl">
+          <Box as="ul" alignItems="center" columnGap="none">
             {navMenus.map((menu) => (
               <Box as="li" key={menu.id}>
                 <NavMenuTrigger
@@ -74,10 +74,14 @@ export const LandingPageDesktopNavigation = () => {
               </Box>
             ))}
             <Box as="li" onMouseEnter={closeMenu}>
-              <NavLink href="/blog">Blog</NavLink>
+              <NavLink href="/blog" pill>
+                Blog
+              </NavLink>
             </Box>
             <Box as="li" onMouseEnter={closeMenu}>
-              <NavLink href="/company">Company</NavLink>
+              <NavLink href="/company" pill>
+                Company
+              </NavLink>
             </Box>
           </Box>
         </div>
@@ -125,11 +129,15 @@ const NavMenuTrigger = ({
       onFocus={onOpen}
       cursor="pointer"
       color={{
-        base: menu.isActive?.(pathname) ? 'text-primary' : 'text-secondary',
+        base:
+          isOpen || menu.isActive?.(pathname)
+            ? 'text-primary'
+            : 'text-secondary',
         hover: 'text-primary',
       }}
       transitionProperty="colors"
       transitionDuration="fast"
+      {...navPill(isOpen)}
     >
       <Text variant="body" color="inherit">
         {menu.title}

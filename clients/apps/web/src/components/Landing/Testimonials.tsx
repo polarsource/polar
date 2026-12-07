@@ -2,7 +2,7 @@ import { Avatar, Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { ReactNode } from 'react'
-import { Band, Heading } from './home/kit'
+import { Heading, Section } from './home/kit'
 
 interface Testimonial {
   link: string
@@ -100,69 +100,46 @@ const Attribution = ({ testimonial }: { testimonial: Testimonial }) => (
 )
 
 /**
- * Testimonials on a tinted band: one lead quote set large beside the heading, the rest in a ruled row under it.
- * Everything is visible at once; each quote links to its source.
+ * Four quotes as one ruled block of cells, two to a row, sharing their borders like the feature cards. Each links to its
+ * source and lifts a shade when pointed at.
  */
-export const Testimonials = () => {
-  const [lead, ...rest] = TESTIMONIALS
-  return (
-    <Band>
-      <Grid
-        templateColumns={{ base: '1fr', lg: 'repeat(2, 1fr)' }}
-        gap={{ base: '2xl', lg: 'l' }}
-      >
-        <Heading title="What people say" />
-        <QuoteLink testimonial={lead}>
-          <figure>
+export const Testimonials = () => (
+  <Section divided>
+    <Heading title="What people say" />
+    <Grid
+      templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }}
+      borderTopWidth={1}
+      borderLeftWidth={1}
+      borderStyle="solid"
+      borderColor="border-primary"
+    >
+      {TESTIMONIALS.map((testimonial) => (
+        <QuoteLink key={testimonial.name} testimonial={testimonial}>
+          <figure className="flex h-full flex-col">
             <Box
               flexDirection="column"
-              rowGap="2xl"
-              opacity={{ base: 1, hover: 0.75 }}
-              transitionProperty="opacity"
+              rowGap="4xl"
+              flex={1}
+              justifyContent="between"
+              padding={{ base: 'xl', md: '2xl' }}
+              borderRightWidth={1}
+              borderBottomWidth={1}
+              borderStyle="solid"
+              borderColor="border-primary"
+              backgroundColor={{ hover: 'background-secondary' }}
+              transitionProperty="colors"
               transitionDuration="base"
             >
               <blockquote>
-                <Text variant="heading-s" as="p" wrap="pretty">
-                  “{lead.quote.join(' ')}”
+                <Text variant="heading-xxs" as="p" wrap="pretty">
+                  “{testimonial.quote.join(' ')}”
                 </Text>
               </blockquote>
-              <Attribution testimonial={lead} />
+              <Attribution testimonial={testimonial} />
             </Box>
           </figure>
         </QuoteLink>
-      </Grid>
-      <Grid
-        templateColumns={{ base: '1fr', md: `repeat(${rest.length}, 1fr)` }}
-        columnGap="2xl"
-        rowGap="2xl"
-      >
-        {rest.map((testimonial) => (
-          <QuoteLink key={testimonial.name} testimonial={testimonial}>
-            <figure className="flex h-full flex-col">
-              <Box
-                flexDirection="column"
-                rowGap="3xl"
-                flex={1}
-                justifyContent="between"
-                paddingTop="xl"
-                borderTopWidth={1}
-                borderStyle="solid"
-                borderColor="border-primary"
-                opacity={{ base: 1, hover: 0.75 }}
-                transitionProperty="opacity"
-                transitionDuration="base"
-              >
-                <blockquote>
-                  <Text variant="heading-xxs" as="p" wrap="pretty">
-                    “{testimonial.quote.join(' ')}”
-                  </Text>
-                </blockquote>
-                <Attribution testimonial={testimonial} />
-              </Box>
-            </figure>
-          </QuoteLink>
-        ))}
-      </Grid>
-    </Band>
-  )
-}
+      ))}
+    </Grid>
+  </Section>
+)

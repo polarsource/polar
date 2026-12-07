@@ -5,8 +5,8 @@ import { Plate } from './Plate'
 
 const PLATES = [
   {
-    src: '/assets/landing/versioning/file.webp',
-    alt: 'A screen showing polar.config.ts in an editor, with a new benefit added and a price changed from 29 to 39 dollars',
+    src: '/assets/landing/versioning/config-text.webp',
+    alt: 'Three dark sheets fanned on a diagonal, the top one printed with polar.config.ts and one price changed from 29 to 39 dollars',
     title: 'Pricing lives in a file',
     desc: 'Meters, benefits and prices are defined in polar.config.ts and reviewed like any other change.',
   },

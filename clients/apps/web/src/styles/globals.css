@@ -234,6 +234,12 @@
 
   --animate-send-off: send-off 0.5s ease-out;
 
+  @keyframes glint {
+    to {
+      rotate: 360deg;
+    }
+  }
+
   @keyframes bar-grow {
     from {
       transform: scaleY(0);

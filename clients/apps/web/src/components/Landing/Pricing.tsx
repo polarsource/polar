@@ -60,7 +60,7 @@ export const TIERS: Tier[] = [
 export const Pricing = () => (
   <>
     <span id="pricing" className="block scroll-mt-12 md:scroll-mt-28" />
-    <Section>
+    <Section divided>
       <Heading
         center
         title="Pricing that scales with you"

@@ -1,6 +1,5 @@
 'use client'
 
-import { StaticImage } from '@/components/Image/StaticImage'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowRight, ChevronLeft, ChevronRight } from '@polar-sh/orbit/icons'
@@ -112,7 +111,7 @@ const ArrowButton = ({
 )
 
 /**
- * One feature as a card in the strip: its graphic on a tall plate, then the name, a line and the way in. Three of
+ * One feature as a card in the strip: its graphic in a tall outlined plate, then the name, a line and the way in. Three of
  * them fill the content column on a desktop, two on a tablet, and a phone shows one with the next peeking in.
  */
 const Cell = ({
@@ -120,30 +119,19 @@ const Cell = ({
   desc,
   href,
   Graphic,
-  backdrop,
   echo = false,
-}: GraphicCardProps & { backdrop: string; echo?: boolean }) => (
+}: GraphicCardProps & { echo?: boolean }) => (
   <Link
     href={href ?? '#'}
     tabIndex={echo ? -1 : undefined}
-    className="group flex w-[78vw] shrink-0 snap-start flex-col gap-8 pr-6 md:w-[calc((min(100vw-6rem,80rem)+1.5rem)/2)] lg:w-[calc((min(100vw-6rem,80rem)+1.5rem)/3)]"
+    className="group flex w-[78vw] shrink-0 snap-start flex-col gap-8 md:w-[calc(min(100vw-6rem,80rem)/2)] lg:w-[calc(min(100vw-6rem,80rem)/3)]"
   >
-    <div className="relative aspect-4/5 w-full overflow-hidden rounded-lg p-8 lg:p-10">
-      <StaticImage
-        src={backdrop}
-        alt=""
-        fill
-        sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 78vw"
-        className="object-cover"
-      />
-      <div className="pointer-events-none absolute inset-0 hidden bg-black/40 dark:block" />
-      <div className="dark:bg-polar-900 dark:group-hover:bg-polar-800 relative flex h-full w-full items-center justify-center rounded-md bg-gray-100 transition-colors group-hover:bg-gray-200">
-        <div className="aspect-square w-2/3">
-          <Graphic />
-        </div>
+    <div className="dark:border-polar-700 dark:group-hover:bg-polar-900 flex aspect-4/5 w-full items-center justify-center border-y border-l border-gray-200 transition-colors group-hover:bg-gray-50">
+      <div className="aspect-square w-1/2">
+        <Graphic />
       </div>
     </div>
-    <Box flexDirection="column" rowGap="s">
+    <Box flexDirection="column" rowGap="s" paddingRight="xl">
       <Text variant="heading-xs" as="h3">
         {title}
       </Text>
@@ -157,13 +145,6 @@ const Cell = ({
     </Box>
   </Link>
 )
-
-/** The flow textures the cards sit on, taken in turn. */
-const BACKDROPS = [
-  '/assets/landing/company/Polar_Flow_01_No_Logo.jpg',
-  '/assets/landing/company/Polar_Flow_02_No_Logo.jpg',
-  '/assets/landing/company/Polar_Flow_03_No_Logo.jpg',
-]
 
 /** The strip holds three copies of the features; the middle one is the real one, the others let it wrap. */
 const COPIES = 3
@@ -269,7 +250,7 @@ export const FeatureCarousel = () => {
         className="relative mx-[calc(50%-50vw)] flex snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overscroll-x-contain opacity-0 transition-opacity duration-300 [&::-webkit-scrollbar]:hidden"
       >
         {Array.from({ length: COPIES }, (_, copy) =>
-          FEATURES.map((feature, index) => {
+          FEATURES.map((feature) => {
             const echo = copy !== 1
             return (
               <div
@@ -277,11 +258,7 @@ export const FeatureCarousel = () => {
                 aria-hidden={echo || undefined}
                 className="flex shrink-0"
               >
-                <Cell
-                  {...feature}
-                  backdrop={BACKDROPS[index % BACKDROPS.length]}
-                  echo={echo}
-                />
+                <Cell {...feature} echo={echo} />
               </div>
             )
           }),

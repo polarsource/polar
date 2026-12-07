@@ -1,9 +1,13 @@
 import { Contents } from '@/components/FieldGuide/Contents'
+import { StreamVideo } from '@/components/Shared/StreamVideo'
 import { Button } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { Heading, Section } from './kit'
 
-/** Early access to what we are building next, announced in the middle of the page with the field guide under it. */
+const FILM_VIDEO_ID = 'dd150505f55955403f2e2dd190771af7'
+
+/** Early access to what we are building next: the announcement, the field guide's contents, then the film. */
 export const Announcement = () => (
   <Section id="field-guide">
     <Heading
@@ -22,5 +26,14 @@ export const Announcement = () => (
       }
     />
     <Contents linked />
+    <Box
+      display="block"
+      width="100%"
+      aspectRatio="16 / 9"
+      borderRadius="m"
+      overflow="hidden"
+    >
+      <StreamVideo videoId={FILM_VIDEO_ID} />
+    </Box>
   </Section>
 )

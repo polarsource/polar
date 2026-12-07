@@ -1,9 +1,9 @@
 'use client'
 
 import { StaticImage } from '@/components/Image/StaticImage'
-import { Text } from '@polar-sh/orbit'
+import { Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { type ComponentType, Fragment, useState } from 'react'
+import { type ComponentType, useState } from 'react'
 import { Pipeline } from '../Pipeline'
 import { ChargeFigure } from '../story/ChargeFigure'
 import { UnderstandFigure } from '../story/UnderstandFigure'
@@ -14,7 +14,6 @@ interface Part {
   name: string
   title: string
   subtitle: string
-  description: string
   Figure: ComponentType
 }
 
@@ -24,7 +23,8 @@ const MetersFigure = () => (
     display="block"
     position="relative"
     width="100%"
-    aspectRatio="3 / 2"
+    height="100%"
+    minHeight="20rem"
     borderRadius="m"
     overflow="hidden"
   >
@@ -45,119 +45,99 @@ const PARTS: Part[] = [
     id: 'meter',
     name: 'Measure',
     title: 'Every token becomes revenue',
-    subtitle: 'the moment your model streams it',
-    description:
-      'Tokens, agent runs and GPU seconds flow through live meters and land on the invoice, priced however you sell.',
+    subtitle: 'the moment your model streams it.',
     Figure: MetersFigure,
   },
   {
     id: 'charge',
     name: 'Charge',
-    title: 'One invoice for everything',
-    subtitle: 'subscriptions, credits and usage together',
-    description:
-      'Combine a base plan, prepaid credits and metered usage on one product. Polar draws credits down first, bills the overage and settles it at the end of the cycle.',
+    title: 'One invoice for everything.',
+    subtitle: 'Subscriptions, credits and usage together.',
     Figure: ChargeFigure,
   },
   {
     id: 'understand',
     name: 'Understand',
     title: 'Know your margin',
-    subtitle: 'for every customer, not just on average',
-    description:
-      'Attach the inference cost to the events you already send. Polar collects the revenue, so it can put the two side by side and show the customer burning more than they pay.',
+    subtitle: 'for every customer, not just on average.',
     Figure: UnderstandFigure,
   },
   {
     id: 'sell',
     name: 'Sell',
-    title: 'Polar as the merchant of record',
-    subtitle: 'the liability lands on our name, not yours',
-    description:
-      'We act as the reseller of your product in over 100 markets. Payments, sales tax, fraud, refunds and chargebacks are our responsibility, never your paperwork.',
+    title: 'Polar is the merchant of record.',
+    subtitle: 'The liability lands on our name, not yours.',
     Figure: Pipeline,
   },
 ]
 
-/** Static so Tailwind can see them: each part's row in the left column on a desktop. */
-const ROW = [
-  'lg:row-start-1',
-  'lg:row-start-2',
-  'lg:row-start-3',
-  'lg:row-start-4',
-]
-
 /**
- * The parts of the platform as a list on the left that opens one at a time, with the open part's figure on the
- * right. On a phone the figure follows its part in the list.
+ * The parts of the platform as a plain list of names on the left, with the chosen part's line set at the foot of
+ * the column and its figure on the right.
  */
 export const Product = () => {
   const [open, setOpen] = useState(0)
+  const part = PARTS[open]
   return (
     <Section id="platform">
       <Heading
         title="From usage to revenue"
         subtitle="Measure, charge, understand, sell"
       />
-      <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[repeat(4,auto)_1fr] lg:gap-x-8">
-        {PARTS.map((part, index) => {
-          const active = index === open
-          return (
-            <Fragment key={part.id}>
-              <div
-                id={part.id}
-                className={`dark:border-polar-700 scroll-mt-28 border-t border-gray-200 lg:col-span-4 lg:col-start-1 ${ROW[index]}`}
-              >
+      <Grid
+        templateColumns={{ base: '1fr', lg: '1fr 2fr' }}
+        columnGap="2xl"
+        rowGap="2xl"
+      >
+        <Box flexDirection="column" justifyContent="between" rowGap="2xl">
+          <Box as="ul" flexDirection="column" alignItems="start" rowGap="xs">
+            {PARTS.map((item, index) => (
+              <Box as="li" key={item.id} id={item.id}>
                 <button
                   type="button"
-                  aria-expanded={active}
-                  aria-controls={`${part.id}-panel`}
+                  aria-pressed={index === open}
                   onClick={() => setOpen(index)}
-                  className="flex w-full cursor-pointer py-6 text-left"
+                  className="cursor-pointer text-left"
                 >
-                  <Text
-                    variant="heading-xs"
+                  <Box
                     as="span"
-                    color={active ? 'default' : 'muted'}
+                    color={{
+                      base: index === open ? 'text-primary' : 'text-secondary',
+                      hover: 'text-primary',
+                    }}
+                    transitionProperty="colors"
+                    transitionDuration="fast"
                   >
-                    {part.name}
-                  </Text>
+                    <Text variant="heading-xs" as="span" color="inherit">
+                      {item.name}
+                    </Text>
+                  </Box>
                 </button>
-                <div
-                  id={`${part.id}-panel`}
-                  className={`grid transition-[grid-template-rows] duration-300 ease-out ${active ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
-                >
-                  <div className="overflow-hidden" inert={!active}>
-                    <Box
-                      flexDirection="column"
-                      alignItems="start"
-                      rowGap="l"
-                      paddingBottom="2xl"
-                    >
-                      <Box flexDirection="column">
-                        <Text variant="heading-xxs" as="h3">
-                          {part.title}
-                        </Text>
-                        <Text variant="heading-xxs" as="p" color="muted">
-                          {part.subtitle}
-                        </Text>
-                      </Box>
-                      <Text variant="body" as="p" color="muted" wrap="pretty">
-                        {part.description}
-                      </Text>
-                    </Box>
-                  </div>
-                </div>
-              </div>
-              {active ? (
-                <div className="min-w-0 pb-12 lg:col-span-8 lg:col-start-5 lg:row-span-full lg:row-start-1 lg:pb-0">
-                  <part.Figure />
-                </div>
-              ) : null}
-            </Fragment>
-          )
-        })}
-      </div>
+              </Box>
+            ))}
+          </Box>
+          <Box display="block" maxWidth="20rem" minHeight="5.25rem">
+            <Text variant="heading-xxs" as="span">
+              {part.title}{' '}
+            </Text>
+            <Text variant="heading-xxs" as="span" color="muted">
+              {part.subtitle}
+            </Text>
+          </Box>
+        </Box>
+        {/* Every figure shares one cell and stretches to it, so the section keeps the tallest one's height whichever is showing. */}
+        <div className="grid min-w-0">
+          {PARTS.map((item, index) => (
+            <div
+              key={item.id}
+              inert={index !== open}
+              className={`col-start-1 row-start-1 min-w-0 transition-opacity duration-300 *:flex *:h-full *:flex-col *:justify-center ${index === open ? 'opacity-100' : 'invisible opacity-0'}`}
+            >
+              <item.Figure />
+            </div>
+          ))}
+        </div>
+      </Grid>
     </Section>
   )
 }

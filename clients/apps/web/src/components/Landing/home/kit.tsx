@@ -4,20 +4,29 @@ import { ArrowRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import type { PropsWithChildren, ReactNode } from 'react'
 
-/** A landing section: generous air above and below, and no rule. Sections are told apart by space and by bands. */
+/**
+ * A landing section: generous air above and below, and a hairline above it when `divided`. The air is larger than
+ * the spacing scale's top step, so it is set with a class on a plain wrapper.
+ */
 export const Section = ({
   id,
+  divided = false,
   children,
-}: PropsWithChildren<{ id?: string }>) => (
+}: PropsWithChildren<{ id?: string; divided?: boolean }>) => (
   <Box
     as="section"
     id={id}
+    display="block"
     width="100%"
-    flexDirection="column"
-    rowGap={{ base: '3xl', md: '4xl' }}
-    paddingVertical={{ base: '4xl', md: '5xl' }}
+    borderTopWidth={divided ? 1 : 0}
+    borderStyle="solid"
+    borderColor="border-primary"
   >
-    {children}
+    <div className="py-20 md:py-36">
+      <Box flexDirection="column" rowGap={{ base: '3xl', md: '4xl' }}>
+        {children}
+      </Box>
+    </div>
   </Box>
 )
 

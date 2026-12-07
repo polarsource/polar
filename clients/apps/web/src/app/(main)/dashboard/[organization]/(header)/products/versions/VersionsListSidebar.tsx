@@ -3,6 +3,7 @@
 import { DraftGlyph } from '@/components/Layout/Dashboard/CatalogHoverCard'
 import {
   uniqueCatalogs,
+  useCatalogMigrations,
   useInfiniteCatalogs,
   useRemovedCatalogItems,
 } from '@/hooks/queries/catalogs'
@@ -10,7 +11,7 @@ import { useInViewport } from '@/hooks/utils'
 import { schemas } from '@polar-sh/client'
 import { Spinner, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { CircleCheck, Search, Trash } from '@polar-sh/orbit/icons'
+import { CircleCheck, History, Search, Trash } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { useParams, useSelectedLayoutSegment } from 'next/navigation'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -39,6 +40,7 @@ export const VersionsListSidebar = ({
   const { data: removed, isError: isRemovedError } = useRemovedCatalogItems(
     organization.id,
   )
+  const { data: migrations } = useCatalogMigrations(organization.id)
   const { ref: loadingRef, inViewport } = useInViewport<HTMLDivElement>()
 
   useEffect(() => {
@@ -131,7 +133,7 @@ export const VersionsListSidebar = ({
       </Box>
 
       {/* Kept when the count fails to load, so its page can ask again. */}
-      {removed?.length || isRemovedError ? (
+      {removed?.length || isRemovedError || migrations?.items.length ? (
         <Box
           flexDirection="column"
           flexShrink={0}
@@ -140,20 +142,38 @@ export const VersionsListSidebar = ({
           borderStyle="solid"
           borderColor="border-secondary"
         >
-          <VersionRow
-            href={`${versionsPath}/removed`}
-            selected={segment === 'removed'}
-            title="Removed"
-          >
-            <Box as="span" display="flex" alignItems="center" columnGap="xs">
-              <Trash size={12} aria-hidden />
-              <Text as="span" color="inherit" variant="caption">
-                {removed
-                  ? `${removed.length} ${removed.length === 1 ? 'item' : 'items'}`
-                  : 'Could not load'}
-              </Text>
-            </Box>
-          </VersionRow>
+          {migrations?.items.length ? (
+            <VersionRow
+              href={`${versionsPath}/migrations`}
+              selected={segment === 'migrations'}
+              title="Migrations"
+            >
+              <Box as="span" display="flex" alignItems="center" columnGap="xs">
+                <History size={12} aria-hidden />
+                <Text as="span" color="inherit" variant="caption">
+                  {migrations.items[0].status === 'running'
+                    ? 'Running…'
+                    : `${migrations.pagination.total_count} ${migrations.pagination.total_count === 1 ? 'migration' : 'migrations'}`}
+                </Text>
+              </Box>
+            </VersionRow>
+          ) : null}
+          {removed?.length || isRemovedError ? (
+            <VersionRow
+              href={`${versionsPath}/removed`}
+              selected={segment === 'removed'}
+              title="Removed"
+            >
+              <Box as="span" display="flex" alignItems="center" columnGap="xs">
+                <Trash size={12} aria-hidden />
+                <Text as="span" color="inherit" variant="caption">
+                  {removed
+                    ? `${removed.length} ${removed.length === 1 ? 'item' : 'items'}`
+                    : 'Could not load'}
+                </Text>
+              </Box>
+            </VersionRow>
+          ) : null}
         </Box>
       ) : null}
     </Box>

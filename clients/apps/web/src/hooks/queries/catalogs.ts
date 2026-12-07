@@ -172,6 +172,19 @@ export const useRemovedCatalogItems = (
     enabled,
   })
 
+export const useCatalogMigrations = (organizationId: string) =>
+  useQuery({
+    queryKey: ['catalogs', 'migrations', { organizationId }],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/migrations/', {
+          params: { query: { organization_id: organizationId, limit: 100 } },
+        }),
+      ),
+    retry: defaultRetry,
+    staleTime: 0,
+  })
+
 export const usePublishCatalog = () =>
   useMutation({
     mutationFn: (id: string) =>

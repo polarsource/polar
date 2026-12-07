@@ -36,6 +36,8 @@ MATCHING_WINDOW = timedelta(days=31)
 # after the decline the alert reports.
 FALLBACK_MATCHING_WINDOW_BEFORE = timedelta(seconds=5)
 FALLBACK_MATCHING_WINDOW_AFTER = timedelta(seconds=120)
+# An alert this soon after the decline is unlikely to mean the funds are back.
+MIN_DELAY_SINCE_DECLINE = timedelta(hours=1)
 
 
 def _is_in_holdout(order_id: UUID) -> bool:
@@ -200,6 +202,9 @@ class PaymentRetryAlertService:
             payment_method, declined_payment
         ):
             return SkipReason.payment_method_changed
+
+        if utc_now() - declined_payment.created_at < MIN_DELAY_SINCE_DECLINE:
+            return SkipReason.too_soon
 
         # Checked after every eligibility check, so both groups hold only orders
         # we would have retried. Compare them as assigned: a retry can still end

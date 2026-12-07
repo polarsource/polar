@@ -58,9 +58,7 @@ export const CustomerPortalOverview = ({
   )
 
   const activeClaimedSubscriptions = claimedSubscriptions.filter(
-    (s) =>
-      (s.status === 'active' || s.status === 'trialing') &&
-      !(canManageBilling && subscriptions.some((owned) => owned.id === s.id)),
+    (s) => s.status === 'active' || s.status === 'trialing',
   )
 
   const latestOrder = orders.at(0) ?? null

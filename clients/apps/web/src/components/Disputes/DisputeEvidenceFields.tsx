@@ -36,7 +36,7 @@ export const getPolarEvidenceNote = (
 ): string => {
   const labels = requirements.flatMap(({ field, source }) => {
     const label = DisputePolarEvidenceLabel[field]
-    return source === 'polar' && label ? [label] : []
+    return source === 'platform' && label ? [label] : []
   })
   return labels.length > 0
     ? ` Polar adds the ${new Intl.ListFormat('en').format(labels)} from the order.`

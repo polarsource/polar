@@ -1,5 +1,5 @@
-// Generated from meters:update (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from meters:update (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect, Schema } from 'effect'
 import { Argument, Command, Flag } from 'effect/cli'
 import { ApiRuntime, ApiCommandError } from '../runtime'
@@ -26,13 +26,19 @@ export const command = Command.make(
     },
     data,
     input: {
+      external_id: nullableStringFlag('external-id').pipe(
+        Flag.optional,
+        Flag.withDescription(
+          'An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.',
+        ),
+      ),
       metadata: jsonFlag('metadata').pipe(
         Flag.optional,
         Flag.withDescription(
           'Key-value object allowing you to store additional information. JSON: {"<key>": string | integer | number | boolean}',
         ),
       ),
-      name: nullableStringFlag('name').pipe(
+      name: Flag.String('name').pipe(
         Flag.optional,
         Flag.withDescription(
           "The name of the meter. Will be shown on customer's invoices and usage.",
@@ -78,6 +84,7 @@ export const command = Command.make(
     Effect.gen(function* () {
       const api = yield* ApiRuntime
       const body = mergeInput<Body>(config.data, {
+        external_id: config.input.external_id,
         metadata: config.input.metadata,
         name: config.input.name,
         unit: config.input.unit,
@@ -89,7 +96,7 @@ export const command = Command.make(
       })
       const confirmationInput = yield* Schema.decodeUnknownEffect(
         Schema.Struct({
-          is_archived: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+          is_archived: Schema.optionalKey(Schema.Boolean),
         }),
       )(body).pipe(
         Effect.mapError(
@@ -98,6 +105,7 @@ export const command = Command.make(
       )
       yield* api.execute({
         operationId: 'meters:update',
+        apiVersion: '2027-01',
         method: 'PATCH',
         requiresConfirmation: confirmationInput['is_archived'] === true,
         confirm: config.confirm,
@@ -114,4 +122,4 @@ export const command = Command.make(
         invoke: (client) => client.meters.update(config.path.id, body),
       })
     }),
-).pipe(Command.withDescription('Update a meter.'))
+).pipe(Command.withDescription('Update a meter. (preview, API 2027-01)'))

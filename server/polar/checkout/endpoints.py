@@ -18,7 +18,7 @@ from polar.kit.schemas import (
 )
 from polar.kit.versioning import version
 from polar.models import Checkout
-from polar.openapi import APITag
+from polar.openapi import APITag, cli_api_version
 from polar.organization.embed_hosts import (
     csp_frame_ancestors,
     match_origin,
@@ -115,6 +115,7 @@ CheckoutForbiddenError = {
     summary="List Checkout Sessions",
     response_model=ListResource[CheckoutSchema],
     tags=[APITag.mcp, APITag.cli],
+    openapi_extra=cli_api_version(V2027_01),
 )
 async def list(
     filters: Annotated[CheckoutListParams, Query()],

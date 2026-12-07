@@ -13,7 +13,7 @@ polar benefit_grants <subcommand> [flags]
 **Subcommands**
 
 - [`polar benefit_grants create`](#polar-benefit_grants-create) Manually grant a benefit to a customer or one of their members. (preview, API 2027-01)
-- [`polar benefit_grants list`](#polar-benefit_grants-list) List benefit grants across all benefits accessible to the authenticated subject.
+- [`polar benefit_grants list`](#polar-benefit_grants-list) List benefit grants across all benefits accessible to the authenticated subject. (preview, API 2027-01)
 - [`polar benefit_grants revoke`](#polar-benefit_grants-revoke) Manually revoke a benefit grant, including grants from purchases. (preview, API 2027-01)
 - [`polar benefit_grants update`](#polar-benefit_grants-update) Undo a manual revocation by setting `manually_revoked_at` to `None`. (preview, API 2027-01)
 
@@ -41,7 +41,7 @@ polar benefit_grants create [flags]
 
 ## polar benefit_grants list
 
-List benefit grants across all benefits accessible to the authenticated subject.
+List benefit grants across all benefits accessible to the authenticated subject. (preview, API 2027-01)
 
 ```bash
 polar benefit_grants list [flags]
@@ -56,6 +56,9 @@ polar benefit_grants list [flags]
 | `--organization-id`, `--org` | `string` | Filter by organization ID. Defaults to the active organization. |
 | `--customer-id` | `string` | Filter by customer ID. |
 | `--external-customer-id` | `string` | Filter by customer external ID. |
+| `--external-benefit-id` | `string` | Filter by benefit external ID. |
+| `--member-id` | `string` | Filter by member ID. |
+| `--external-member-id` | `string` | Filter by member external ID. |
 | `--is-granted` | `boolean` | Filter by granted status. If `true`, only granted benefits will be returned. If `false`, only revoked benefits will be returned.  |
 | `--page` | `integer` | Page number, defaults to 1. |
 | `--limit` | `integer` | Size of a page, defaults to 10. Maximum is 100. |

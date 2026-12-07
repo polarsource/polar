@@ -8,7 +8,7 @@ from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import BenefitGrant as BenefitGrantModel
-from polar.openapi import APITag, open_world
+from polar.openapi import APITag, cli_api_version, open_world
 from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
 from polar.version import V2027_01
@@ -104,7 +104,10 @@ async def revoke(
 
 
 @router.get(
-    "/", response_model=ListResource[BenefitGrant], summary="List Benefit Grants"
+    "/",
+    response_model=ListResource[BenefitGrant],
+    summary="List Benefit Grants",
+    openapi_extra=cli_api_version(V2027_01),
 )
 async def list(
     auth_subject: BenefitGrantsRead,

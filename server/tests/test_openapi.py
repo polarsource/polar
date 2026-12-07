@@ -16,10 +16,12 @@ from polar.openapi import (
     VERSIONING_POLICY_URL,
     APITag,
     add_destructive_tool_annotations,
+    cli_api_version,
     destructive,
     destructive_when_equals,
     destructive_when_one_of,
     open_world,
+    prune_cli_api_versions,
 )
 from polar.routing import APIRouter
 from polar.version import V2026_10, V2027_01, VERSIONS
@@ -369,3 +371,22 @@ async def test_legacy_recurring_product_price_schema(
 
     schemas = response.json()["components"]["schemas"]
     assert ("LegacyRecurringProductPrice" in schemas) is included
+
+
+class TestPruneCLIAPIVersions:
+    @pytest.mark.parametrize(("version", "kept"), [(V2027_01, True), (V2026_10, False)])
+    def test_kept_only_in_the_named_version(
+        self, version: APIVersion, kept: bool
+    ) -> None:
+        router = APIRouter(
+            prefix="/widgets", tags=["widgets", APITag.public, APITag.cli]
+        )
+
+        @router.get("/{id}", openapi_extra=cli_api_version(V2027_01))
+        async def get(id: str) -> None: ...
+
+        schema = prune_cli_api_versions(
+            get_openapi(title="Widgets", version="1", routes=router.routes), version
+        )
+        operation = schema["paths"]["/widgets/{id}"]["get"]
+        assert ("x-polar-cli-api-version" in operation) is kept

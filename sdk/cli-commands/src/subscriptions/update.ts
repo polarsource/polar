@@ -1,5 +1,5 @@
-// Generated from subscriptions:update (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from subscriptions:update (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect, Schema } from 'effect'
 import { Argument, Command, Flag } from 'effect/cli'
 import { ApiRuntime, ApiCommandError } from '../runtime'
@@ -32,15 +32,22 @@ export const command = Command.make(
           'Key-value object allowing you to store additional information. JSON: {"<key>": string | integer | number | boolean}',
         ),
       ),
-      product_id: nullableStringFlag('product-id').pipe(
+      product_id: Flag.String('product-id').pipe(
         Flag.optional,
         Flag.withDescription('Update subscription to another product.'),
+      ),
+      external_product_id: Flag.String('external-product-id').pipe(
+        Flag.optional,
+        Flag.withDescription(
+          "Update subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`.",
+        ),
       ),
       proration_behavior: Flag.Literals('proration-behavior', [
         'invoice',
         'prorate',
         'next_period',
         'reset',
+        'auto',
       ]).pipe(
         Flag.optional,
         Flag.withDescription(
@@ -53,7 +60,7 @@ export const command = Command.make(
           'Update the subscription to apply a new discount. If set to `null`, the discount will be removed. The change will be applied on the next billing cycle.',
         ),
       ),
-      trial_end: nullableStringFlag('trial-end').pipe(
+      trial_end: Flag.String('trial-end').pipe(
         Flag.optional,
         Flag.withDescription(
           'Set or extend the trial period of the subscription. If set to `now`, the trial will end immediately and the first billing cycle will be charged synchronously. The subscription remains trialing if the payment fails.',
@@ -147,6 +154,7 @@ export const command = Command.make(
       const body = mergeInput<Body>(config.data, {
         metadata: config.input.metadata,
         product_id: config.input.product_id,
+        external_product_id: config.input.external_product_id,
         proration_behavior: config.input.proration_behavior,
         discount_id: config.input.discount_id,
         trial_end: config.input.trial_end,
@@ -177,6 +185,7 @@ export const command = Command.make(
       )
       yield* api.execute({
         operationId: 'subscriptions:update',
+        apiVersion: '2027-01',
         method: 'PATCH',
         requiresConfirmation:
           confirmationInput['cancel_at_period_end'] === true ||
@@ -198,4 +207,4 @@ export const command = Command.make(
         invoke: (client) => client.subscriptions.update(config.path.id, body),
       })
     }),
-).pipe(Command.withDescription('Update a subscription.'))
+).pipe(Command.withDescription('Update a subscription. (preview, API 2027-01)'))

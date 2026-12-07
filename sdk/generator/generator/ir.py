@@ -303,6 +303,7 @@ class Pagination(BaseModel):
 
 
 CLI_PREVIEW = "x-polar-cli-preview"
+CLI_API_VERSION = "x-polar-cli-api-version"
 
 
 class CLIPreviewField(BaseModel):
@@ -331,6 +332,7 @@ class Method(BaseModel):
     deprecated: bool | None = None
     pagination: Pagination | None = None
     cli_preview: CLIPreview | None = None
+    cli_api_version: str | None = None
     destructive: bool | None = None
     security: list[dict[str, list[str]]] | None = None
     pending_response: str | None = None
@@ -1386,6 +1388,9 @@ def _generate_ir_version(
                     deprecated=True if operation.deprecated else None,
                     pagination=pagination,
                     cli_preview=cli_preview,
+                    cli_api_version=(operation.__pydantic_extra__ or {}).get(
+                        CLI_API_VERSION
+                    ),
                     destructive=(
                         "destructive"
                         in (operation.__pydantic_extra__ or {}).get(

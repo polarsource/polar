@@ -1,5 +1,5 @@
-// Generated from products:list (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from products:list (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import { ApiRuntime } from '../runtime'
@@ -22,6 +22,12 @@ export const command = Command.make(
       id: Flag.String('id')
         .pipe(Flag.atLeast(1))
         .pipe(Flag.optional, Flag.withDescription('Filter by product ID.')),
+      external_id: Flag.String('external-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription('Filter by product external ID.'),
+        ),
       organization_id: Flag.String('organization-id')
         .pipe(Flag.atLeast(1))
         .pipe(
@@ -31,6 +37,16 @@ export const command = Command.make(
             'Filter by organization ID. Defaults to the active organization.',
           ),
         ),
+      catalog_id: Flag.String('catalog-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(Flag.optional, Flag.withDescription('Filter by catalog ID.')),
+      catalog_status: Flag.Literals('catalog-status', [
+        'draft',
+        'live',
+        'archived',
+      ])
+        .pipe(Flag.atLeast(1))
+        .pipe(Flag.optional, Flag.withDescription('Filter by catalog status.')),
       query: nullableStringFlag('query').pipe(
         Flag.optional,
         Flag.withDescription('Filter by product name.'),
@@ -54,6 +70,14 @@ export const command = Command.make(
       visibility: Flag.Literals('visibility', ['draft', 'private', 'public'])
         .pipe(Flag.atLeast(1))
         .pipe(Flag.optional, Flag.withDescription('Filter by visibility.')),
+      meter_id: Flag.String('meter-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription(
+            'Filter products with a metered price on one of these meters.',
+          ),
+        ),
       page: Flag.Int('page').pipe(
         Flag.optional,
         Flag.withDescription('Page number, defaults to 1.'),
@@ -92,12 +116,16 @@ export const command = Command.make(
       const api = yield* ApiRuntime
       const query = mergeInput<Query>(config.data, {
         id: config.input.id,
+        external_id: config.input.external_id,
         organization_id: config.input.organization_id,
+        catalog_id: config.input.catalog_id,
+        catalog_status: config.input.catalog_status,
         query: config.input.query,
         is_archived: config.input.is_archived,
         is_recurring: config.input.is_recurring,
         benefit_id: config.input.benefit_id,
         visibility: config.input.visibility,
+        meter_id: config.input.meter_id,
         page: config.input.page,
         limit: config.input.limit,
         sorting: config.input.sorting,
@@ -105,6 +133,7 @@ export const command = Command.make(
       })
       yield* api.execute({
         operationId: 'products:list',
+        apiVersion: '2027-01',
         method: 'GET',
         requiresConfirmation: false,
         confirm: false,
@@ -113,4 +142,4 @@ export const command = Command.make(
         invoke: (client) => client.products.list(query),
       })
     }),
-).pipe(Command.withDescription('List products.'))
+).pipe(Command.withDescription('List products. (preview, API 2027-01)'))

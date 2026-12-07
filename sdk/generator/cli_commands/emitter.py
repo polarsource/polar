@@ -52,12 +52,16 @@ def _operation_key(method: Method) -> OperationKey:
 
 
 def _operation_keys(services: list[Service]) -> set[OperationKey]:
+    return set(_methods_by_key(services))
+
+
+def _methods_by_key(services: list[Service]) -> dict[OperationKey, Method]:
     return {
-        key
+        key: method
         for service in services
-        for key in (
-            *(_operation_key(method) for method in service.methods),
-            *_operation_keys(service.services),
+        for key, method in (
+            *((_operation_key(method), method) for method in service.methods),
+            *_methods_by_key(service.services).items(),
         )
     }
 
@@ -78,6 +82,9 @@ class CLICommandsEmitter(EmitterBase):
         self._operation_apis = {key: api for key in _operation_keys(api.services)}
         merged = api.services
         for next_api in upcoming:
+            promoted = self._promoted_methods(api, next_api)
+            merged = self._replace_methods(merged, promoted)
+            self._operation_apis.update({key: next_api for key in promoted})
             next_services = self._next_only_services(
                 next_api.services, set(self._operation_apis)
             )
@@ -150,6 +157,87 @@ class CLICommandsEmitter(EmitterBase):
             f"pnpm exec oxfmt --config .oxfmtrc.json {shlex.quote(str(output))}",
             cwd=clients,
         )
+
+    def _promoted_methods(
+        self, api: APIVersion, next_api: APIVersion
+    ) -> dict[OperationKey, Method]:
+        current = _methods_by_key(api.services)
+        promoted: dict[OperationKey, Method] = {}
+        for key, method in _methods_by_key(next_api.services).items():
+            if method.cli_api_version != next_api.version or key not in current:
+                continue
+            self._check_promotion(current[key], api, method, next_api)
+            promoted[key] = method
+        return promoted
+
+    def _check_promotion(
+        self,
+        current: Method,
+        api: APIVersion,
+        upcoming: Method,
+        next_api: APIVersion,
+    ) -> None:
+        operation = f"{upcoming.operation_id} is marked for API {next_api.version}"
+        if upcoming.name != current.name:
+            raise ValueError(
+                f"{operation}, which renames the {current.name} command "
+                f"to {upcoming.name}."
+            )
+
+        current_inputs = self._inputs(current, api)
+        next_inputs = self._inputs(upcoming, next_api)
+        breaking = {
+            "drops": current_inputs.keys() - next_inputs.keys(),
+            "newly requires": {
+                name
+                for name, field in next_inputs.items()
+                if field.required
+                and not (name in current_inputs and current_inputs[name].required)
+            },
+            "turns into JSON flags": {
+                name
+                for name in current_inputs.keys() & next_inputs.keys()
+                if self._is_json_flag(next_inputs[name], next_api)
+                and not self._is_json_flag(current_inputs[name], api)
+            },
+        }
+        for change, names in breaking.items():
+            if names:
+                raise ValueError(
+                    f"{operation}, which {change} {self._flags(names)}. "
+                    "Keep it on Current until that version becomes Current."
+                )
+
+    def _inputs(
+        self, method: Method, api: APIVersion
+    ) -> dict[str, Field] | dict[str, Parameter]:
+        if method.body:
+            return {field.name: field for field in self._body_fields(method.body, api)}
+        return {param.name: param for param in method.query_params}
+
+    def _is_json_flag(self, field: Field | Parameter, api: APIVersion) -> bool:
+        return self._flag_expression(field.type, field.name, api).startswith(
+            "jsonFlag("
+        )
+
+    def _flags(self, names: set[str]) -> str:
+        return ", ".join(f"--{name.replace('_', '-')}" for name in sorted(names))
+
+    def _replace_methods(
+        self, services: list[Service], replacements: dict[OperationKey, Method]
+    ) -> list[Service]:
+        return [
+            service.model_copy(
+                update={
+                    "methods": [
+                        replacements.get(_operation_key(method), method)
+                        for method in service.methods
+                    ],
+                    "services": self._replace_methods(service.services, replacements),
+                }
+            )
+            for service in services
+        ]
 
     def _next_only_services(
         self, services: list[Service], known: set[OperationKey]
@@ -674,6 +762,16 @@ class CLICommandsEmitter(EmitterBase):
     def _is_null(self, type_ref: TypeRef) -> bool:
         return isinstance(type_ref, LiteralType) and type_ref.value is None
 
+    def _string_choices(self, type_ref: TypeRef, api: APIVersion) -> list[str] | None:
+        if isinstance(type_ref, LiteralType) and isinstance(type_ref.value, str):
+            return [type_ref.value]
+        if isinstance(type_ref, EnumRef):
+            enum = next(e for e in api.enums if e.name == type_ref.name)
+            values = [v.value for v in enum.values]
+            if all(isinstance(v, str) for v in values):
+                return typing.cast(list[str], values)
+        return None
+
     def _flag_expression(self, type_ref: TypeRef, name: str, api: APIVersion) -> str:
         quoted = json.dumps(name)
 
@@ -714,12 +812,12 @@ class CLICommandsEmitter(EmitterBase):
                 if not (isinstance(v, LiteralType) and v.value is None)
             ]
 
-            if all(
-                isinstance(v, LiteralType) and isinstance(v.value, str)
-                for v in variants
-            ):
-                values = [v.value for v in variants if isinstance(v, LiteralType)]
-                return f"Flag.Literals({quoted}, {json.dumps(values)})"
+            choices = [self._string_choices(v, api) for v in variants]
+            if None not in choices:
+                values = dict.fromkeys(
+                    value for choice in choices for value in choice or []
+                )
+                return f"Flag.Literals({quoted}, {json.dumps(list(values))})"
 
             if any(
                 isinstance(v, PrimitiveType) and v.type == "string" for v in variants

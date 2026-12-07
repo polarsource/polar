@@ -12,17 +12,17 @@ polar benefits <subcommand> [flags]
 
 **Subcommands**
 
-- [`polar benefits create`](#polar-benefits-create) Create a benefit, for example license keys, file downloads or Discord access.
+- [`polar benefits create`](#polar-benefits-create) Create a benefit, for example license keys, file downloads or Discord access. (preview, API 2027-01)
 - [`polar benefits delete`](#polar-benefits-delete) Delete a benefit.
 - [`polar benefits files`](#polar-benefits-files) List the downloadable files for a benefit with their download statistics.
 - [`polar benefits get`](#polar-benefits-get) Get a benefit by ID.
 - [`polar benefits grants`](#polar-benefits-grants) List the individual grants for a benefit.
-- [`polar benefits list`](#polar-benefits-list) List benefits.
-- [`polar benefits update`](#polar-benefits-update) Update a benefit.
+- [`polar benefits list`](#polar-benefits-list) List benefits. (preview, API 2027-01)
+- [`polar benefits update`](#polar-benefits-update) Update a benefit. (preview, API 2027-01)
 
 ## polar benefits create
 
-Create a benefit, for example license keys, file downloads or Discord access.
+Create a benefit, for example license keys, file downloads or Discord access. (preview, API 2027-01)
 
 ```bash
 polar benefits create [flags]
@@ -34,6 +34,7 @@ polar benefits create [flags]
 | --- | --- | --- |
 | `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
 | `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
+| `--external-id` | `string` | An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`. |
 | `--metadata` | `string` | Key-value object allowing you to store additional information. JSON: &#123;"&lt;key&gt;": string \| integer \| number \| boolean&#125; |
 | `--type` | `choice` | Required. type (choices: custom, discord, github_repository, downloadables, license_keys, meter_credit, feature_flag, slack_shared_channel) |
 | `--description` | `string` | Required. The description of the benefit. Will be displayed on products having this benefit. |
@@ -136,7 +137,7 @@ polar benefits grants [flags] <id>
 
 ## polar benefits list
 
-List benefits.
+List benefits. (preview, API 2027-01)
 
 ```bash
 polar benefits list [flags]
@@ -151,7 +152,10 @@ polar benefits list [flags]
 | `--organization-id`, `--org` | `string` | Filter by organization ID. Defaults to the active organization. |
 | `--type` | `choice` | Filter by benefit type. (choices: custom, discord, github_repository, downloadables, license_keys, meter_credit, feature_flag, slack_shared_channel) |
 | `--id` | `string` | Filter by benefit IDs. |
+| `--external-id` | `string` | Filter by benefit external ID. |
 | `--exclude-id` | `string` | Exclude benefits with these IDs. |
+| `--catalog-id` | `string` | Filter by catalog ID. |
+| `--catalog-status` | `choice` | Filter by catalog status. (choices: draft, live, archived) |
 | `--query` | `string` | Filter by description. |
 | `--page` | `integer` | Page number, defaults to 1. |
 | `--limit` | `integer` | Size of a page, defaults to 10. Maximum is 100. |
@@ -160,7 +164,7 @@ polar benefits list [flags]
 
 ## polar benefits update
 
-Update a benefit.
+Update a benefit. (preview, API 2027-01)
 
 ```bash
 polar benefits update [flags] <id>
@@ -180,6 +184,7 @@ polar benefits update [flags] <id>
 | `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
 | `--org` | `string` | Organization ID or slug for this invocation only |
 | `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
+| `--external-id` | `string` | An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`. |
 | `--metadata` | `string` | Key-value object allowing you to store additional information. JSON: &#123;"&lt;key&gt;": string \| integer \| number \| boolean&#125; |
 | `--description` | `string` | The description of the benefit. Will be displayed on products having this benefit. |
 | `--visibility` | `choice` | The visibility of the benefit in the customer portal. (choices: draft, private, public) |

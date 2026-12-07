@@ -15,7 +15,7 @@ from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import Subscription
-from polar.openapi import APITag, cli_preview
+from polar.openapi import APITag, cli_api_version, cli_preview
 from polar.order.service import PaymentActionRequired, PaymentFailed
 from polar.postgres import (
     AsyncReadSession,
@@ -74,7 +74,10 @@ SubscriptionNotFound = {
     response_model=ListResource[SubscriptionSchema],
     summary="List Subscriptions",
     tags=[APITag.mcp, APITag.cli],
-    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
+    openapi_extra={
+        "parameters": [get_metadata_query_openapi_schema()],
+        **cli_api_version(V2027_01),
+    },
 )
 async def list(
     auth_subject: auth.SubscriptionsRead,
@@ -419,6 +422,7 @@ async def create_v2027_01(
     summary="Update Subscription",
     response_model=SubscriptionSchema,
     tags=[APITag.mcp, APITag.cli],
+    openapi_extra=cli_api_version(V2027_01),
     responses={
         200: {"description": "Subscription updated."},
         402: {

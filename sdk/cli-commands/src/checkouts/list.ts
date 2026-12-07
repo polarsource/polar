@@ -1,5 +1,5 @@
-// Generated from checkouts:list (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from checkouts:list (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import { ApiRuntime } from '../runtime'
@@ -25,6 +25,12 @@ export const command = Command.make(
       product_id: Flag.String('product-id')
         .pipe(Flag.atLeast(1))
         .pipe(Flag.optional, Flag.withDescription('Filter by product ID.')),
+      external_product_id: Flag.String('external-product-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription('Filter by product external ID.'),
+        ),
       customer_id: Flag.String('customer-id')
         .pipe(Flag.atLeast(1))
         .pipe(Flag.optional, Flag.withDescription('Filter by customer ID.')),
@@ -49,6 +55,18 @@ export const command = Command.make(
       query: nullableStringFlag('query').pipe(
         Flag.optional,
         Flag.withDescription('Filter by customer email.'),
+      ),
+      created_after: nullableStringFlag('created-after').pipe(
+        Flag.optional,
+        Flag.withDescription(
+          'Only include checkout sessions created after this date.',
+        ),
+      ),
+      created_before: nullableStringFlag('created-before').pipe(
+        Flag.optional,
+        Flag.withDescription(
+          'Only include checkout sessions created before this date.',
+        ),
       ),
       page: Flag.Int('page').pipe(
         Flag.optional,
@@ -81,16 +99,20 @@ export const command = Command.make(
       const query = mergeInput<Query>(config.data, {
         organization_id: config.input.organization_id,
         product_id: config.input.product_id,
+        external_product_id: config.input.external_product_id,
         customer_id: config.input.customer_id,
         external_customer_id: config.input.external_customer_id,
         status: config.input.status,
         query: config.input.query,
+        created_after: config.input.created_after,
+        created_before: config.input.created_before,
         page: config.input.page,
         limit: config.input.limit,
         sorting: config.input.sorting,
       })
       yield* api.execute({
         operationId: 'checkouts:list',
+        apiVersion: '2027-01',
         method: 'GET',
         requiresConfirmation: false,
         confirm: false,
@@ -99,4 +121,6 @@ export const command = Command.make(
         invoke: (client) => client.checkouts.list(query),
       })
     }),
-).pipe(Command.withDescription('List checkout sessions.'))
+).pipe(
+  Command.withDescription('List checkout sessions. (preview, API 2027-01)'),
+)

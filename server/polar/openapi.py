@@ -80,6 +80,43 @@ def cli_preview(*fields: tuple[str, str]) -> dict[str, Any]:
     }
 
 
+CLI_API_VERSION = "x-polar-cli-api-version"
+
+
+def cli_api_version(version: "APIVersion") -> dict[str, Any]:
+    """
+    Run the CLI command for this operation on `version` while it is the Next
+    API version, instead of the Current one.
+
+    The CLI takes the operation's flags from that version, so it can expose new
+    inputs before the version becomes Current. Once it does, the marker has no
+    effect and can be removed.
+
+    The CLI generator refuses a marked operation that drops a flag, newly requires
+    one or turns one into a JSON flag. It doesn't compare the shape of JSON flags,
+    so only mark operations whose JSON inputs are the same in both versions.
+    """
+    return {CLI_API_VERSION: str(version)}
+
+
+def prune_cli_api_versions(
+    openapi_schema: dict[str, Any], version: "APIVersion"
+) -> dict[str, Any]:
+    """
+    Keep `cli_api_version` markers only in the spec of the version they name,
+    so the other versions' contracts don't change.
+    """
+    for path_item in openapi_schema.get("paths", {}).values():
+        for operation in path_item.values():
+            if not isinstance(operation, dict):
+                continue
+            marker = operation.get(CLI_API_VERSION)
+            if marker is not None and marker != str(version):
+                del operation[CLI_API_VERSION]
+
+    return openapi_schema
+
+
 TOOL_ANNOTATIONS = "x-tool-annotations"
 TOOL_DESTRUCTIVE = "x-tool-destructive"
 TOOL_DESTRUCTIVE_WHEN = "x-tool-destructive-when"
@@ -215,12 +252,14 @@ def get_openapi(
     openapi_schema = add_oauth2_form_schemas(openapi_schema)
     openapi_schema = prune_version_omitted_schemas(openapi_schema, version)
     openapi_schema = add_destructive_tool_annotations(openapi_schema)
+    openapi_schema = prune_cli_api_versions(openapi_schema, version)
 
     return openapi_schema
 
 
 __all__ = [
     "APITag",
+    "cli_api_version",
     "destructive",
     "destructive_when_equals",
     "destructive_when_one_of",

@@ -889,6 +889,98 @@ def test_renamed_path_parameter_in_next_stays_on_current(
     assert "apiVersion" not in current
 
 
+def _marked_next_spec(cli_spec: dict, version: str = "2027-01") -> dict:
+    upcoming = _next_spec(cli_spec)
+    upcoming["paths"]["/widgets/{id}"]["patch"]["x-polar-cli-api-version"] = version
+    upcoming["components"]["schemas"]["WidgetUpdate"]["properties"]["name"] = {
+        "type": "string"
+    }
+    return upcoming
+
+
+def test_marked_operation_runs_on_next_with_its_flags(
+    cli_spec: dict, tmp_path: pathlib.Path
+) -> None:
+    _emit_versions([cli_spec, _marked_next_spec(cli_spec)], tmp_path)
+
+    update = (tmp_path / "src/widgets/update.ts").read_text()
+    assert 'apiVersion: "2027-01",' in update
+    assert "(preview, API 2027-01)" in update
+    assert '"is-archived"' in update
+    assert 'Flag.String("name")' in update
+
+    get = (tmp_path / "src/widgets/get.ts").read_text()
+    assert "apiVersion" not in get
+
+
+@pytest.mark.parametrize("version", ["2026-10", "2026-04"])
+def test_marker_for_another_version_keeps_current(
+    cli_spec: dict, tmp_path: pathlib.Path, version: str
+) -> None:
+    _emit_versions([cli_spec, _marked_next_spec(cli_spec, version)], tmp_path)
+
+    update = (tmp_path / "src/widgets/update.ts").read_text()
+    assert "apiVersion" not in update
+    assert 'Flag.String("name")' not in update
+
+
+def test_marked_operation_cannot_drop_current_inputs(
+    cli_spec: dict, tmp_path: pathlib.Path
+) -> None:
+    upcoming = _marked_next_spec(cli_spec)
+    del upcoming["components"]["schemas"]["WidgetUpdate"]["properties"]["is_archived"]
+    with pytest.raises(ValueError, match="drops --is-archived"):
+        _emit_versions([cli_spec, upcoming], tmp_path)
+
+
+def test_marked_operation_cannot_require_new_inputs(
+    cli_spec: dict, tmp_path: pathlib.Path
+) -> None:
+    upcoming = _marked_next_spec(cli_spec)
+    upcoming["components"]["schemas"]["WidgetUpdate"]["required"] = ["name"]
+    with pytest.raises(ValueError, match="newly requires --name"):
+        _emit_versions([cli_spec, upcoming], tmp_path)
+
+
+def test_marked_operation_cannot_turn_flags_into_json(
+    cli_spec: dict, tmp_path: pathlib.Path
+) -> None:
+    upcoming = _marked_next_spec(cli_spec)
+    upcoming["components"]["schemas"]["WidgetUpdate"]["properties"]["is_archived"] = {
+        "type": "object",
+        "additionalProperties": True,
+    }
+    with pytest.raises(ValueError, match="turns into JSON flags --is-archived"):
+        _emit_versions([cli_spec, upcoming], tmp_path)
+
+
+def test_unions_of_string_enums_and_literals_are_choices(
+    cli_spec: dict, tmp_path: pathlib.Path
+) -> None:
+    cli_spec["components"]["schemas"]["Proration"] = {
+        "type": "string",
+        "enum": ["invoice", "prorate"],
+    }
+    cli_spec["components"]["schemas"]["WidgetUpdate"]["properties"]["proration"] = {
+        "anyOf": [{"$ref": "#/components/schemas/Proration"}, {"const": "auto"}]
+    }
+    _emit(cli_spec, tmp_path)
+
+    update = (tmp_path / "src/widgets/update.ts").read_text()
+    assert 'Flag.Literals("proration", ["invoice", "prorate", "auto"])' in _flag(
+        update, "proration"
+    )
+
+
+def test_marked_operation_cannot_rename_its_command(
+    cli_spec: dict, tmp_path: pathlib.Path
+) -> None:
+    upcoming = _marked_next_spec(cli_spec)
+    upcoming["paths"]["/widgets/{id}"]["patch"]["operationId"] = "widgets:modify"
+    with pytest.raises(ValueError, match="renames the update command"):
+        _emit_versions([cli_spec, upcoming], tmp_path)
+
+
 def test_next_only_operation_cannot_reuse_a_current_command_name(
     cli_spec: dict, tmp_path: pathlib.Path
 ) -> None:

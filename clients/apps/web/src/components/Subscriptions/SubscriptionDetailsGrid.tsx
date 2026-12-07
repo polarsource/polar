@@ -1,7 +1,10 @@
 'use client'
 
 import { DetailCell, DetailGrid } from '@/components/Orders/OrderSection'
-import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
+import {
+  ProductVersionLink,
+  showsProductVersion,
+} from '@/components/Products/ProductVersion'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
@@ -145,10 +148,6 @@ export const SubscriptionDetailsGrid = ({
                   <Text as="span" variant="body" truncate>
                     {productName}
                   </Text>
-                  <CatalogVersionLabel
-                    organization={organization}
-                    version={product ?? subscription.product}
-                  />
                   <Box as="span" display="inline-flex">
                     <ArrowUpRightIcon size={16} />
                   </Box>
@@ -156,6 +155,17 @@ export const SubscriptionDetailsGrid = ({
               </Link>
             }
           />
+          {showsProductVersion(organization) && (
+            <DetailCell
+              label="Version"
+              value={
+                <ProductVersionLink
+                  organization={organization}
+                  product={product ?? subscription.product}
+                />
+              }
+            />
+          )}
           <DetailCell
             label="Status"
             value={<SubscriptionStatus subscription={subscription} />}

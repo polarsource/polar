@@ -80,11 +80,13 @@ export const StatusIcon = ({ shape, tone = 'neutral' }: StatusIconProps) => {
   const cutout = CUTOUT[shape]
   const pendingMark = PENDING_MARK[shape]
   return (
+    // Drawn at 14px, but takes up 16px like the other icons, so the text
+    // after it lines up with the text after theirs.
     <svg
       viewBox="0 0 14 14"
       fill="none"
       aria-hidden="true"
-      className={`size-3.5 shrink-0 ${TONE_CLASS[tone]}`}
+      className={`m-px size-3.5 shrink-0 ${TONE_CLASS[tone]}`}
     >
       {cutout ? (
         <>

@@ -93,11 +93,26 @@ class LemonSqueezyStoreNotFound(MerchantMigrationError):
         )
 
 
+class LemonSqueezyBenefitsUnreadable(MerchantMigrationError):
+    def __init__(self) -> None:
+        super().__init__(
+            "We couldn't read your Lemon Squeezy files and license keys. "
+            "Please run the check again.",
+            502,
+        )
+
+
+# Ends the read before the precheck job's 10 min limit, so the failure is
+# recorded instead of retried.
+BENEFITS_READ_TIMEOUT = 8 * 60
+
+
 class LemonSqueezyExtractionPhase(StrEnum):
     variants = "variants"
     discounts = "discounts"
     customers = "customers"
     subscriptions = "subscriptions"
+    benefits = "benefits"
 
 
 _PHASES = list(LemonSqueezyExtractionPhase)
@@ -263,6 +278,8 @@ class LemonSqueezyAdapter:
                 records, has_more = await self._extract_customers(extraction_cursor)
             case LemonSqueezyExtractionPhase.subscriptions:
                 records, has_more = await self._extract_subscriptions(extraction_cursor)
+            case LemonSqueezyExtractionPhase.benefits:
+                records, has_more = [*await self._extract_benefits()], False
         return ExtractionPage(
             records=records, next_cursor=self._next_cursor(extraction_cursor, has_more)
         )
@@ -686,6 +703,17 @@ class LemonSqueezyAdapter:
             if not has_more:
                 return activations
             page += 1
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def _extract_benefits(self) -> list[CanonicalBenefit]:
+        try:
+            async with asyncio.timeout(BENEFITS_READ_TIMEOUT):
+                return await self.list_benefits()
+        # Concurrent file reads that fail together arrive as a group.
+        except* (httpx2.HTTPError, TimeoutError) as group:
+            raise LemonSqueezyBenefitsUnreadable() from group
 
     async def list_benefits(self) -> list[CanonicalBenefit]:
         """License key settings, files and links per variant, grouped so

@@ -66,7 +66,10 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.file import FileServiceTypes
-from polar.models.merchant_migration_record import MerchantMigrationRecordType
+from polar.models.merchant_migration_record import (
+    MerchantMigrationRecordStatus,
+    MerchantMigrationRecordType,
+)
 from polar.product.service import product as product_service
 from polar.redis import Redis
 from polar.worker import enqueue_job
@@ -272,6 +275,7 @@ class MigrationBenefits:
             benefit = proposal.created or await self._create(proposal.source)
             for product_id in proposal.product_ids:
                 await self._attach(product_id, benefit)
+            await self._mark_created(proposal.source, benefit)
             if proposal.created is None:
                 self._proposals = None
                 return True
@@ -351,6 +355,28 @@ class MigrationBenefits:
         return await benefit_service.user_create(
             self.session, self.redis, create, self.auth_subject
         )
+
+    async def _mark_created(self, source: CanonicalBenefit, benefit: Benefit) -> None:
+        """Also for a benefit that existed before precheck staged its row.
+        Migrations whose precheck ran before it read benefits have no row."""
+        repository = MerchantMigrationRecordRepository.from_session(self.session)
+        record = await repository.get_by_source(
+            organization_id=self.organization.id,
+            type=MerchantMigrationRecordType.benefit,
+            source_id=source.source_id,
+        )
+        if (
+            record is not None
+            and record.status == MerchantMigrationRecordStatus.pending
+        ):
+            await repository.update(
+                record,
+                update_dict={
+                    "status": MerchantMigrationRecordStatus.imported,
+                    "target_id": benefit.id,
+                    "error": None,
+                },
+            )
 
     async def _attach(self, product_id: UUID, benefit: Benefit) -> None:
         product = await product_service.get(self.session, self.auth_subject, product_id)

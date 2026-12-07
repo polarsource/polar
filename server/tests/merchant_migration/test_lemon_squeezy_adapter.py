@@ -9,11 +9,13 @@ from polar.merchant_migration.adapters import lemon_squeezy
 from polar.merchant_migration.adapters.lemon_squeezy import (
     API_BASE_URL,
     LemonSqueezyAdapter,
+    LemonSqueezyBenefitsUnreadable,
     LemonSqueezyStoreNotFound,
     LemonSqueezyStoreRequired,
     _description,
 )
 from polar.merchant_migration.canonical import (
+    CanonicalBenefit,
     CanonicalCustomer,
     CanonicalDiscount,
     CanonicalDiscountDuration,
@@ -197,6 +199,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "/v1/subscription-invoices": _page([]),
     "/v1/orders": _page([ORDER]),
     "/v1/orders/70": {"data": ORDER},
+    "/v1/files": _page([]),
     "/v1/license-keys": _page(
         [
             {
@@ -317,6 +320,48 @@ class TestExtract:
         assert subscription.price_tax_behavior == TaxBehavior.exclusive
         assert subscription.import_tax_behavior() == TaxBehavior.exclusive
         assert subscription.order_item_source_id == "80"
+
+    async def test_reads_benefits_last(self) -> None:
+        adapter, _ = _adapter({"/v1/files": _page([_file("1", 10)])}, store_id="1")
+
+        records = [record async for record in adapter.extract()]
+
+        [benefit] = [r for r in records if isinstance(r, CanonicalBenefit)]
+        assert records[-1] is benefit
+        assert benefit.source_id.startswith("1:")
+        assert benefit.product_source_ids == ["10"]
+        assert [file.name for file in benefit.files] == ["1.zip"]
+
+    async def test_unreadable_benefits_fail_the_precheck(self) -> None:
+        adapter, _ = _adapter({"/v1/files": None}, store_id="1")
+
+        with pytest.raises(LemonSqueezyBenefitsUnreadable):
+            await adapter.extract_page({"phase": "benefits"})
+
+    async def test_files_failing_together_fail_the_precheck(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/variants": _page(
+                    [_variant("10", 5), _variant("11", 5)],
+                    included=[
+                        {
+                            "type": "products",
+                            "id": "5",
+                            "attributes": {"store_id": 1, "name": "App"},
+                        }
+                    ],
+                ),
+                "/v1/files": [
+                    httpx2.Response(200, json=_page([], last_page=3)),
+                    httpx2.Response(403, json={"errors": []}),
+                    httpx2.Response(403, json={"errors": []}),
+                ],
+            },
+            store_id="1",
+        )
+
+        with pytest.raises(LemonSqueezyBenefitsUnreadable):
+            await adapter.extract_page({"phase": "benefits"})
 
     async def test_reads_tax_from_the_included_order_only(self) -> None:
         adapter, requests = _adapter()

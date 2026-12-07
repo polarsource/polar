@@ -36,7 +36,7 @@ const refused = (
         hint: 'Run polar config publish first.',
       })
     }
-    return yield* unexpected(response, organization, ['subscriptions:write'])
+    return yield* unexpected(response, organization)
   })
 
 const create = (
@@ -102,7 +102,7 @@ export const migrations =
         urlParams: { organization_id: organization.id },
       })
       if (response.status !== 200) {
-        return yield* unexpected(response, organization, ['catalogs:read'])
+        return yield* unexpected(response, organization)
       }
       const { items } =
         yield* HttpClientResponse.schemaBodyJson(MigrationList)(response)

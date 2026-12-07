@@ -6942,6 +6942,9 @@ export interface paths {
      *     config can manage every benefit and product. Organizations that allow
      *     multiple subscriptions per customer can't enable it.
      *
+     *     The organization has to be on the new usage billing, which settles
+     *     customers moved between catalog versions. Support switches it.
+     *
      *     The products and benefits that have an `external_id` are published as the
      *     first catalog, unless one is already live. Disabling reverts to it.
      *
@@ -15079,6 +15082,17 @@ export interface components {
        * @description Name to publish the draft under. Defaults to the draft's name, or `v{n}` if it has none.
        */
       name?: string | null
+    }
+    /** CatalogReducerBillingRequired */
+    CatalogReducerBillingRequired: {
+      /**
+       * Error
+       * @example CatalogReducerBillingRequired
+       * @constant
+       */
+      error: 'CatalogReducerBillingRequired'
+      /** Detail */
+      detail: string
     }
     /**
      * CatalogStatus
@@ -68376,7 +68390,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has no live catalog, or a migration is already running. */
+      /** @description The organization has no live catalog, a migration is already running, or it isn't on the new usage billing. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68385,6 +68399,7 @@ export interface operations {
           'application/json':
             | components['schemas']['NoLiveCatalog']
             | components['schemas']['CatalogMigrationRunning']
+            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -68690,7 +68705,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, or it adds a meter with an unsupported aggregation. */
+      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, it adds a meter with an unsupported aggregation, or the organization isn't on the new usage billing. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68700,6 +68715,7 @@ export interface operations {
             | components['schemas']['CatalogNotDraft']
             | components['schemas']['CatalogMissingCurrency']
             | components['schemas']['CatalogUniqueAggregationUnsupported']
+            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -68815,7 +68831,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, it isn't on the new usage billing yet, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68825,6 +68841,7 @@ export interface operations {
             | components['schemas']['ConfigUnsupportedResources']
             | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
+            | components['schemas']['CatalogReducerBillingRequired']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
             | components['schemas']['ConfigProductConflict']

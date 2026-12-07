@@ -23,8 +23,8 @@ from polar.catalog.repository import (
     CatalogProductRepository,
     CatalogRepository,
 )
+from polar.catalog.service import CatalogReducerBillingRequired, compute_version_hash
 from polar.catalog.service import catalog as catalog_service
-from polar.catalog.service import compute_version_hash
 from polar.custom_field.repository import CustomFieldRepository
 from polar.declarative_config.schemas import (
     Config,
@@ -316,6 +316,7 @@ SEATS_FIELD = {
 
 @pytest.mark.anyio
 @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+@pytest.mark.usefixtures("reducer_billing_enabled")
 class TestInit:
     async def test_assigned_external_ids_round_trip(
         self,
@@ -482,6 +483,27 @@ class TestInit:
         )
 
         assert organization.is_config_as_code_enabled
+
+    async def test_refuses_organizations_without_reducer_billing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_billing_enabled": False,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(CatalogReducerBillingRequired):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+
+        assert not organization.is_config_as_code_enabled
+        assert not organization.is_reducer_billing_enabled
 
     async def test_archived_products_in_use_become_deprecated(
         self,
@@ -816,6 +838,7 @@ class TestInit:
 
 @pytest.mark.anyio
 @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+@pytest.mark.usefixtures("reducer_billing_enabled")
 class TestDisable:
     async def test_reverts_to_the_catalog_before_init(
         self,
@@ -975,6 +998,36 @@ class TestApply:
         organization: Organization,
     ) -> None:
         with pytest.raises(InsufficientScopeError):
+            await declarative_config_service.apply(
+                session,
+                redis,
+                auth_subject,
+                Config.model_validate({"meters": [TOOL_CALLS_METER]}),
+            )
+
+        assert (
+            await MeterRepository.from_session(session).get_all_by_external_ids(
+                organization.id, ["sdk-tool-calls"]
+            )
+            == []
+        )
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_publish_without_reducer_billing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_billing_enabled": False,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(CatalogReducerBillingRequired):
             await declarative_config_service.apply(
                 session,
                 redis,

@@ -11,6 +11,7 @@ import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
 import { Alert, Button, Grid, GridItem, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
+import { Info } from '@polar-sh/orbit/icons'
 import { Fragment, useEffect, useState } from 'react'
 import {
   type CatalogMigrationView,
@@ -23,36 +24,47 @@ const subscriptions = (n: number) =>
 const customers = (n: number) =>
   `${count(n)} ${n === 1 ? 'customer' : 'customers'}`
 
+// Orbit's Alert draws its actions small beneath the copy, so this keeps the
+// full-size Migrate button beside it.
 const IdleBanner = ({
   title,
   description,
   onMigrate,
 }: {
   title: string
-  description?: string
+  description: string
   onMigrate: () => void
 }) => (
-  <Box
-    flexDirection={{ base: 'column', md: 'row' }}
-    alignItems={{ base: 'start', md: 'center' }}
-    justifyContent="between"
-    columnGap="2xl"
-    rowGap="l"
-    paddingVertical="l"
-    paddingHorizontal="xl"
-    borderRadius="l"
+  <Grid
+    templateColumns={{ base: 'auto 1fr', md: 'auto 1fr auto' }}
+    columnGap="m"
+    rowGap="xs"
+    alignItems="center"
     borderWidth={1}
     borderStyle="solid"
     borderColor="border-primary"
+    borderRadius="l"
+    paddingVertical="l"
+    paddingHorizontal="xl"
   >
-    <Box flexDirection="column" rowGap="xs" minWidth={0}>
-      <Text variant="title">{title}</Text>
-      {description ? <Text color="muted">{description}</Text> : null}
+    <Box as="span" display="flex">
+      <Info size={16} aria-hidden />
     </Box>
-    <Box flexShrink={0}>
+    <Text variant="title" wrap="pretty">
+      {title}
+    </Text>
+    <GridItem
+      colStart={{ base: 2, md: 3 }}
+      rowStart={{ base: 3, md: 1 }}
+      rowSpan={{ base: 1, md: 2 }}
+      marginTop={{ base: 'l', md: 'none' }}
+    >
       <Button onClick={onMigrate}>Migrate</Button>
-    </Box>
-  </Box>
+    </GridItem>
+    <GridItem colStart={2}>
+      <Text color="muted">{description}</Text>
+    </GridItem>
+  </Grid>
 )
 
 // What the banner shows for each state of a migration, without fetching.
@@ -70,19 +82,18 @@ export const CatalogMigrationStatus = ({
       return null
     case 'idle': {
       const { subscriptions_count, customers_count } = view.preview
-      return subscriptions_count > 0 ? (
+      return (
         <IdleBanner
-          title={`${subscriptions(subscriptions_count)} ${subscriptions_count === 1 ? 'is on an older version' : 'are on older versions'}`}
-          description={
-            customers_count > 0
-              ? 'Migrating switches each one at its next renewal. Meter balances not tied to a subscription move immediately.'
-              : 'Migrating switches each one at its next renewal.'
+          title={
+            subscriptions_count > 0
+              ? `${subscriptions(subscriptions_count)} ${subscriptions_count === 1 ? 'is on an older version' : 'are on older versions'}`
+              : `${customers(customers_count)} ${customers_count === 1 ? 'has a meter balance' : 'have meter balances'} not tied to a subscription`
           }
-          onMigrate={onMigrate}
-        />
-      ) : (
-        <IdleBanner
-          title={`${customers(customers_count)} ${customers_count === 1 ? 'has a meter balance' : 'have meter balances'} not tied to a subscription`}
+          description={
+            subscriptions_count > 0
+              ? `${subscriptions_count === 1 ? 'It switches at its' : 'They switch at their'} next renewal once you migrate.`
+              : `${customers_count === 1 ? 'It moves' : 'They move'} right away once you migrate.`
+          }
           onMigrate={onMigrate}
         />
       )
@@ -191,7 +202,7 @@ const CatalogMigrationPreview = ({
   ].filter((row) => row !== false)
   const notMigrating = [
     preview.canceling_subscriptions_count > 0 && {
-      label: 'Canceled',
+      label: 'Canceling',
       value: `${subscriptions(preview.canceling_subscriptions_count)} canceling at period end`,
     },
     preview.changing_subscriptions_count > 0 && {
@@ -223,10 +234,7 @@ const CatalogMigrationPreview = ({
         ))}
       </Grid>
       {preview.subscriptions_count > 0 ? (
-        <Alert
-          title="Customers aren't emailed"
-          description="Let them know first if their price changes."
-        />
+        <Alert title="Customers aren't emailed, so let them know first if their price changes." />
       ) : null}
     </Box>
   )
@@ -294,6 +302,7 @@ export const CatalogMigrationBanner = ({
           headerTitle="Migrate"
           title="Migrate customers to the current version?"
           body={<CatalogMigrationPreview preview={preview} />}
+          confirmText="Start migration"
         />
       ) : null}
     </>

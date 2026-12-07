@@ -27,6 +27,7 @@ export interface ConfirmModalProps extends Omit<
   body?: React.ReactNode
   destructive?: boolean
   destructiveText?: string
+  confirmText?: string
   confirmPrompt?: string
   onConfirm: () => unknown
   onCancel?: () => void
@@ -39,6 +40,7 @@ export const ConfirmModal = ({
   body,
   destructive,
   destructiveText = 'Delete',
+  confirmText = 'Confirm',
   confirmPrompt = undefined,
   onConfirm,
   onCancel,
@@ -164,7 +166,7 @@ export const ConfirmModal = ({
                   loading={isConfirming}
                   disabled={promptMismatch || isConfirming}
                 >
-                  {destructive ? destructiveText : 'Confirm'}
+                  {destructive ? destructiveText : confirmText}
                 </Button>
                 <Button
                   variant="ghost"

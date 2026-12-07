@@ -15,7 +15,7 @@ import { type Say, output } from '@/utils/command'
 import { confirm as confirmed, org } from '@/utils/flags'
 import { Output } from '@/utils/output'
 import { interactive } from '@/utils/prompt'
-import { section } from '@/utils/sections'
+import { heading, section } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 const customers = Flag.String('customer-id').pipe(
@@ -28,22 +28,36 @@ const customers = Flag.String('customer-id').pipe(
 const subscriptions = (count: number) => plural(count, 'subscription')
 
 const nonZero = (count: number, label: string, detail: string) =>
-  count > 0 ? [[label, `${subscriptions(count)}, ${detail}`] as const] : []
+  count > 0 ? [[label, `${subscriptions(count)} ${detail}`] as const] : []
+
+const group = (
+  title: string,
+  rows: ReadonlyArray<readonly [string, string]>,
+  lines: ReadonlyArray<string>,
+) =>
+  rows.length > 0
+    ? [heading(title), ...lines.map((line) => `${ui.INDENT}${line}`)]
+    : []
 
 const summary = (
   organization: ActiveOrganization,
   preview: MigrationPreview,
 ) => {
-  const switching = `${subscriptions(preview.subscriptions_count)} ${preview.subscriptions_count === 1 ? 'switches' : 'switch'}, credits included`
-  const moving = [
+  const their = preview.subscriptions_count === 1 ? 'its' : 'their'
+  const migrating = [
     ...(preview.subscriptions_count > 0
-      ? [['Next renewal', switching] as const]
+      ? [
+          [
+            'Next renewal',
+            `${subscriptions(preview.subscriptions_count)} will switch on ${their} next cycle`,
+          ] as const,
+        ]
       : []),
     ...(preview.customers_count > 0
       ? [
           [
-            'Now',
-            `credits of ${plural(preview.customers_count, 'customer')} outside a subscription`,
+            'Immediately',
+            `${plural(preview.customers_count, 'customer')} with a meter balance not tied to a subscription`,
           ] as const,
         ]
       : []),
@@ -53,17 +67,23 @@ const summary = (
       'from an earlier migration or change',
     ),
   ]
-  const staying = [
+  const notMigrating = [
     ...nonZero(
       preview.canceling_subscriptions_count,
-      'Canceling',
-      'ending at their next renewal',
+      'Canceled',
+      'canceling at period end',
     ),
     ...nonZero(
       preview.changing_subscriptions_count,
-      'Scheduled',
-      'with a product or seat change scheduled',
+      'Scheduled changes',
+      'with scheduled changes',
     ),
+  ]
+  const lines = ui.keyValue([...migrating, ...notMigrating]).split('\n')
+  const changes = [
+    ...group('Migrating', migrating, lines.slice(0, migrating.length)),
+    ...(migrating.length > 0 && notMigrating.length > 0 ? [ui.blank] : []),
+    ...group('Not migrating', notMigrating, lines.slice(migrating.length)),
   ]
   return [
     ...section(
@@ -73,11 +93,8 @@ const summary = (
         ['Environment', organization.environment],
       ]),
     ),
-    ...(moving.length > 0
-      ? section('Moving to the live catalog', ui.keyValue(moving))
-      : []),
-    ...(staying.length > 0
-      ? section('Staying as they are', ui.keyValue(staying))
+    ...(changes.length > 0
+      ? section('Review the changes', changes.join('\n'))
       : []),
   ]
 }

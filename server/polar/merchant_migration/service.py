@@ -64,15 +64,8 @@ from polar.worker import can_retry, enqueue_job
 
 from . import pan_transfer
 from .adapters import LemonSqueezyAdapter, PaginatedSourceAdapter, StripeAdapter
-from .benefits import (
-    MigrationBenefits,
-    claim_sources_load,
-    get_cached_sources,
-    list_proposals,
-    load_sources,
-)
+from .benefits import MigrationBenefits, list_proposals, staged_sources
 from .canonical import (
-    CanonicalBenefit,
     CanonicalCustomer,
     CanonicalPaymentMethod,
     CanonicalProduct,
@@ -124,7 +117,6 @@ from .schemas import (
     MerchantMigrationBenefitProduct,
     MerchantMigrationBenefits,
     MerchantMigrationBenefitsCreate,
-    MerchantMigrationBenefitsStatus,
     MerchantMigrationCardStatusCount,
     MerchantMigrationCreate,
     MerchantMigrationCutoverReport,
@@ -158,7 +150,6 @@ IMPORT_SCOPE_STEPS = {MerchantMigrationStep.source_setup, *IMPORTABLE_STEPS}
 
 _IMPORT_TASK = "merchant_migration.import_catalog"
 _BENEFITS_TASK = "merchant_migration.set_up_benefits"
-_LOAD_BENEFITS_TASK = "merchant_migration.load_benefit_sources"
 # The set-up actor's time limit: a run copies all of one benefit's files.
 BENEFITS_RUN_LIMIT = timedelta(hours=1)
 _BENEFITS_FAILURE = (
@@ -1102,33 +1093,17 @@ class MerchantMigrationService:
     async def get_benefits(
         self,
         session: AsyncReadSession,
-        redis: Redis,
         auth_subject: AuthSubject[User | Organization],
         migration_id: UUID,
     ) -> MerchantMigrationBenefits:
-        """What the source gives buyers. Reading the source can take minutes,
-        so the first call starts the read in a job and says it's loading."""
         migration = await self._get_manageable(session, auth_subject, migration_id)
-        sources = await get_cached_sources(redis, migration.id)
-        if sources == "failed":
-            return MerchantMigrationBenefits(
-                status=MerchantMigrationBenefitsStatus.failed,
-                items=[],
-                past_buyers_granted=None,
-            )
-        if sources is None:
-            self._assert_benefits_source(migration)
-            claim = await claim_sources_load(redis, migration.id)
-            if claim is not None:
-                enqueue_job(
-                    _LOAD_BENEFITS_TASK, merchant_migration_id=migration.id, claim=claim
-                )
-            return MerchantMigrationBenefits(
-                status=MerchantMigrationBenefitsStatus.loading,
-                items=[],
-                past_buyers_granted=None,
-            )
-        proposals = await list_proposals(session, migration.organization_id, sources)
+        if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
+            raise BenefitsUnavailable()
+        proposals = await list_proposals(
+            session,
+            migration.organization_id,
+            await staged_sources(session, migration),
+        )
         product_ids = {
             product_id for proposal in proposals for product_id in proposal.product_ids
         }
@@ -1150,7 +1125,6 @@ class MerchantMigrationService:
                 granted_before=operation.last_progress_at or utc_now(),
             )
         return MerchantMigrationBenefits(
-            status=MerchantMigrationBenefitsStatus.ready,
             past_buyers_granted=past_buyers_granted,
             items=[
                 MerchantMigrationBenefit(
@@ -1179,21 +1153,6 @@ class MerchantMigrationService:
                 for settings in [proposal.source.license_keys]
             ],
         )
-
-    async def load_benefit_sources(
-        self, session: AsyncReadSession, redis: Redis, migration_id: UUID, claim: str
-    ) -> None:
-        migration = await MerchantMigrationRepository.from_session(session).get_by_id(
-            migration_id
-        )
-        if migration is None:
-            return
-
-        async def read() -> list[CanonicalBenefit]:
-            adapter = await self._benefits_adapter(migration)
-            return await adapter.list_benefits()
-
-        await load_sources(redis, migration.id, claim, read)
 
     async def set_up_benefits(
         self,
@@ -1285,6 +1244,7 @@ class MerchantMigrationService:
                 benefits = MigrationBenefits(
                     session,
                     redis,
+                    migration,
                     organization,
                     await self._benefits_adapter(migration),
                 )
@@ -1365,7 +1325,7 @@ class MerchantMigrationService:
         )
 
     def _assert_benefits_source(self, migration: MerchantMigration) -> None:
-        """Without decrypting the key, which the page asks for on every poll."""
+        """Without decrypting the key."""
         if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
             raise BenefitsUnavailable()
         if not migration.source_credentials.get("api_key_encrypted"):

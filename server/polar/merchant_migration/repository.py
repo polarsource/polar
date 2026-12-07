@@ -341,6 +341,24 @@ class MerchantMigrationRecordRepository(
         )
         return await self.get_all(statement)
 
+    async def list_benefits(
+        self, organization_id: UUID, store_id: str
+    ) -> Sequence[MerchantMigrationRecord]:
+        """The store's benefits, those an earlier migration created included.
+        Their source ids start with the store id."""
+        statement = (
+            self.get_base_statement()
+            .where(
+                MerchantMigrationRecord.organization_id == organization_id,
+                MerchantMigrationRecord.type == MerchantMigrationRecordType.benefit,
+                MerchantMigrationRecord.source_id.startswith(
+                    f"{store_id}:", autoescape=True
+                ),
+            )
+            .order_by(MerchantMigrationRecord.created_at, MerchantMigrationRecord.id)
+        )
+        return await self.get_all(statement)
+
     async def stream_imported_customer_source_ids(
         self, migration_id: UUID
     ) -> AsyncGenerator[str]:

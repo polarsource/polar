@@ -1012,10 +1012,7 @@ class MerchantMigrationService:
         return migration
 
     async def execute_import(
-        self,
-        session: AsyncSession,
-        migration_id: UUID,
-        snapshot: SnapshotSession | None = None,
+        self, session: AsyncSession, migration_id: UUID
     ) -> MerchantMigrationImportReport | None:
         """Import one batch of the catalog, then re-enqueue until the pass is done.
 
@@ -1023,7 +1020,7 @@ class MerchantMigrationService:
         operation failed and stays on the review step. An unexpected failure
         rolls the batch back and retries while attempts remain.
         """
-        migration = await self._load(session, migration_id, snapshot)
+        migration = await self._load(session, migration_id)
         if migration is None:
             return None
         repository = MerchantMigrationRepository.from_session(session)
@@ -2307,7 +2304,7 @@ class MerchantMigrationService:
                     snapshot_session
                 ).get_by_id(migration_id)
             if migration is not None:
-                session.add(migration)
+                migration = await session.merge(migration, load=False)
         if migration is None:
             log.warning(
                 "merchant_migration.missing", merchant_migration_id=migration_id

@@ -63,9 +63,7 @@ async def merchant_migration_import_catalog(
 ) -> None:
     """Create products, discounts, and customers, one batch per run."""
     session = SQLAlchemyMiddleware.get()
-    await merchant_migration_service.execute_import(
-        session, merchant_migration_id, snapshot=SQLAlchemyMiddleware.transaction
-    )
+    await merchant_migration_service.execute_import(session, merchant_migration_id)
 
 
 @actor(

@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from unittest.mock import Mock
 from uuid import UUID
 
@@ -12,6 +12,7 @@ import stripe as stripe_lib
 import time_machine
 from pytest_mock import MockerFixture
 from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from sqlalchemy.orm import selectinload
 
 from polar.auth.models import AuthSubject
@@ -6763,18 +6764,25 @@ class TestExecuteBenefits:
             migration.id,
             MerchantMigrationBenefitsCreate(ids=["1:license_keys:3:1:year"]),
         )
-        snapshots: list[AsyncSession] = []
+        await session.flush()
+        snapshot_sessions: list[SQLAlchemyAsyncSession] = []
 
         @asynccontextmanager
         async def snapshot() -> AsyncIterator[AsyncSession]:
-            snapshots.append(session)
-            yield session
+            async with SQLAlchemyAsyncSession(
+                bind=session.bind, expire_on_commit=False
+            ) as snapshot_session:
+                snapshot_sessions.append(snapshot_session)
+                yield cast(AsyncSession, snapshot_session)
+
+        from_session = mocker.spy(MerchantMigrationRepository, "from_session")
 
         await service.execute_benefits(
             session, redis, migration.id, _run(migration), snapshot=snapshot
         )
 
-        assert len(snapshots) == 1
+        [snapshot_session] = snapshot_sessions
+        assert from_session.call_args_list[0].args[-1] is snapshot_session
         assert (
             await BenefitRepository.from_session(
                 session

@@ -133,10 +133,10 @@ describe('polar config publish', () => {
     )
   })
 
-  test('points to migrate when only credit balances are on older meters', async () => {
+  test('points to migrate when only credits are on older meters', async () => {
     const { output } = await run(withDraft, ['--confirm'], {}, [], [], 0, 14)
     expect(output).toContain(
-      'Run polar config migrate to move credit balances of 14 customers.',
+      'Run polar config migrate to move credits of 14 customers.',
     )
   })
 

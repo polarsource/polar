@@ -117,10 +117,10 @@ describe('polar config migrate', () => {
     expect(message).toBeUndefined()
     expect(migrated).toEqual([[]])
     expect(output).toMatch(
-      /Next renewal +212 subscriptions switch to the live version/,
+      /Next renewal +212 subscriptions switch, credits included/,
     )
     expect(output).toMatch(
-      /Now +credit balances of 14 customers move to the live meters/,
+      /Now +credits of 14 customers outside a subscription/,
     )
     expect(output).toMatch(
       /Already scheduled {2}40 subscriptions, from an earlier migration or change/,
@@ -131,7 +131,9 @@ describe('polar config migrate', () => {
     expect(output).toMatch(
       /Scheduled {2}1 subscription, with a product or seat change scheduled/,
     )
-    expect(output).toContain('Migration started for Acme (sandbox), it runs in the background')
+    expect(output).toContain(
+      'Migration started for Acme (sandbox), it runs in the background',
+    )
     expect(output).toContain('04 / Next')
     expect(output).not.toContain('keeps going after you close the terminal')
     expect(output).toContain('Run polar config migrations to check progress.')
@@ -154,7 +156,7 @@ describe('polar config migrate', () => {
     expect(migrated).toEqual([])
     expect(output).toContain('Nothing to migrate for Acme (sandbox)')
     expect(output).not.toContain('Already scheduled')
-    expect(output).not.toMatch(/Now +credit balances/)
+    expect(output).not.toMatch(/Now +credits/)
     expect(output).not.toContain('Staying as they are')
   })
 
@@ -176,7 +178,7 @@ describe('polar config migrate', () => {
       { interactive: true, input: [...keys.type('y'), keys.enter] },
     )
     expect(terminal).toContain(
-      'Move credit balances of Acme (sandbox) to the live meters?',
+      'Move credits outside a subscription of Acme (sandbox) to the live catalog?',
     )
     expect(migrated).toEqual([[]])
   })
@@ -194,7 +196,7 @@ describe('polar config migrate', () => {
     const { output, migrated, message } = await run(outdated)
     expect(migrated).toEqual([])
     expect(output).toMatch(
-      /Next renewal +212 subscriptions switch to the live version/,
+      /Next renewal +212 subscriptions switch, credits included/,
     )
     expect(message).toBe('Confirmation needed to migrate Acme (sandbox)')
   })

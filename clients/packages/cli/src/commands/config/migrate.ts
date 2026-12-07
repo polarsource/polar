@@ -59,13 +59,13 @@ const summary = (
       ui.keyValue([
         [
           'Next renewal',
-          `${subscriptions(preview.subscriptions_count)} ${preview.subscriptions_count === 1 ? 'switches' : 'switch'} to the live version`,
+          `${subscriptions(preview.subscriptions_count)} ${preview.subscriptions_count === 1 ? 'switches' : 'switch'}, credits included`,
         ],
         ...(preview.customers_count > 0
           ? [
               [
                 'Now',
-                `credit balances of ${plural(preview.customers_count, 'customer')} move to the live meters`,
+                `credits of ${plural(preview.customers_count, 'customer')} outside a subscription`,
               ] as const,
             ]
           : []),
@@ -104,7 +104,7 @@ const approve = (
         message:
           preview.subscriptions_count > 0
             ? `Move ${subscriptions(preview.subscriptions_count)} of ${target(organization)} to the live catalog?`
-            : `Move credit balances of ${target(organization)} to the live meters?`,
+            : `Move credits outside a subscription of ${target(organization)} to the live catalog?`,
         initial: false,
       }),
     ).pipe(Effect.orElseSucceed(() => false))
@@ -162,7 +162,7 @@ export const migrate = Command.make('migrate', {
   customers,
 }).pipe(
   Command.withDescription(
-    'Move customers on older catalog versions to the live one. Each subscription switches to the live version of its product at its next renewal, without an email to the customer, and credit balances that no subscription uses move to the live meters right away. Canceling subscriptions and those with a pending change stay as they are. The migration keeps going after you close the terminal: run polar config migrations to check progress',
+    'Move customers on older catalog versions to the live one. Each subscription switches to the live version of its product at its next renewal, without an email to the customer, and credits outside a subscription move right away. Canceling subscriptions and those with a pending change stay as they are. The migration keeps going after you close the terminal: run polar config migrations to check progress',
   ),
   Command.withExamples([
     {

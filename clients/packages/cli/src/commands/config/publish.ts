@@ -118,7 +118,7 @@ const outdated = (toMigrate: MigrationPreview) => {
     return `${plural(toMigrate.subscriptions_count, 'subscription')} on older versions`
   }
   if (toMigrate.customers_count > 0) {
-    return `credit balances of ${plural(toMigrate.customers_count, 'customer')}`
+    return `credits of ${plural(toMigrate.customers_count, 'customer')}`
   }
   return null
 }

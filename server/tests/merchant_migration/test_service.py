@@ -6818,7 +6818,7 @@ class TestExecuteBenefits:
         )
         _benefits_adapter(mocker)
         mocker.patch("polar.merchant_migration.service.enqueue_job")
-        create = MerchantMigrationBenefitsCreate(ids=["license_keys:3:1:year"])
+        create = MerchantMigrationBenefitsCreate(ids=["1:license_keys:3:1:year"])
         await service.set_up_benefits(session, auth_subject, migration.id, create)
         for _ in range(5):
             await service.execute_benefits(
@@ -6829,7 +6829,7 @@ class TestExecuteBenefits:
         ).get_by_source(
             organization_id=organization.id,
             type=MerchantMigrationRecordType.benefit,
-            source_id="license_keys:3:1:year",
+            source_id="1:license_keys:3:1:year",
         )
         assert record is not None
         record.status = MerchantMigrationRecordStatus.pending

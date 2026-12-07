@@ -1869,12 +1869,12 @@ class SubscriptionService:
         catalog_migration: CatalogMigration | None = None,
     ) -> bool:
         """
-        Move the customer's credits on archived meter versions no subscription
-        of theirs uses, such as one-time packs, to the live versions. Nothing
-        resets those meters, so unused non-rollover credits move too.
+        Move the customer's leftover credits from old meter versions to the
+        live ones. This covers credits outside a subscription, like one-time
+        packs, so all unused credits move, not only rollover ones.
 
-        `reset_meter_ids` holds the live meters already reset at `reset_at`, and
-        gains the ones reset here. Return whether any credit moved.
+        `reset_meter_ids`: live meters already reset. Updated in place.
+        Returns True if any credits moved.
         """
         customer_meter_repository = CustomerMeterRepository.from_session(session)
         subscription_repository = SubscriptionRepository.from_session(session)
@@ -1895,9 +1895,8 @@ class SubscriptionService:
             )
             if rollover_units + non_rollover_units <= 0:
                 continue
-            # The live meter matches the same events, so it counted usage from
-            # before the move. Start its window now, keeping its own unused
-            # credits, unless a subscription already resets it.
+            # The live meter already counted past usage. Reset it first so the
+            # moved credits aren't spent on it, unless a subscription resets it.
             if (
                 live_meter.id not in reset_meter_ids
                 and not await subscription_repository.is_meter_used_by_customer(

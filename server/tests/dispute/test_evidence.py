@@ -31,11 +31,11 @@ def test_reason_requirements_have_no_duplicates() -> None:
         assert len(fields) == len(set(fields))
 
 
-def test_polar_provides_customer_details() -> None:
+def test_platform_provides_customer_details() -> None:
     by_field = {r.field: r for r in get_evidence_requirements("fraudulent")}
     assert (
         by_field[DisputeEvidenceField.customer_name].source
-        == DisputeEvidenceSource.polar
+        == DisputeEvidenceSource.platform
     )
     assert (
         by_field[DisputeEvidenceField.access_activity_log].kind

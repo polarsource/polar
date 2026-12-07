@@ -9,7 +9,7 @@ class DisputeEvidenceKind(StrEnum):
 
 class DisputeEvidenceSource(StrEnum):
     merchant = "merchant"
-    polar = "polar"
+    platform = "platform"
 
 
 class DisputeEvidenceField(StrEnum):
@@ -48,7 +48,7 @@ _FILE_FIELDS = frozenset(
     }
 )
 
-_POLAR_FIELDS = frozenset(
+_PLATFORM_FIELDS = frozenset(
     {
         DisputeEvidenceField.customer_email_address,
         DisputeEvidenceField.customer_name,
@@ -109,8 +109,8 @@ def get_evidence_requirements(
                 else DisputeEvidenceKind.text
             ),
             source=(
-                DisputeEvidenceSource.polar
-                if field in _POLAR_FIELDS
+                DisputeEvidenceSource.platform
+                if field in _PLATFORM_FIELDS
                 else DisputeEvidenceSource.merchant
             ),
         )

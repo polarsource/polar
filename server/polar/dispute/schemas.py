@@ -54,7 +54,7 @@ class DisputeEvidenceRequirement(Schema):
         Field(
             description=(
                 "Who provides the evidence. "
-                "Polar fills in `polar` evidence from the order."
+                "`platform` evidence is filled in by Polar from the order."
             ),
         ),
     ]

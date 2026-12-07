@@ -26341,14 +26341,14 @@ export interface components {
       field: components['schemas']['DisputeEvidenceField']
       /** @description Whether the evidence is text or an uploaded file. */
       kind: components['schemas']['DisputeEvidenceKind']
-      /** @description Who provides the evidence. Polar fills in `polar` evidence from the order. */
+      /** @description Who provides the evidence. `platform` evidence is filled in by Polar from the order. */
       source: components['schemas']['DisputeEvidenceSource']
     }
     /**
      * DisputeEvidenceSource
      * @enum {string}
      */
-    DisputeEvidenceSource: 'merchant' | 'polar'
+    DisputeEvidenceSource: 'merchant' | 'platform'
     /** DisputeNotOpenError */
     DisputeNotOpenError: {
       /**
@@ -77950,7 +77950,7 @@ export const disputeEvidenceKindValues: ReadonlyArray<
 > = ['text', 'file']
 export const disputeEvidenceSourceValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeEvidenceSource']
-> = ['merchant', 'polar']
+> = ['merchant', 'platform']
 export const disputeSortPropertyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeSortProperty']
 > = ['created_at', '-created_at', 'amount', '-amount']

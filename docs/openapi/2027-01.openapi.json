@@ -57764,7 +57764,7 @@
           },
           "source": {
             "$ref": "#/components/schemas/DisputeEvidenceSource",
-            "description": "Who provides the evidence. Polar fills in `polar` evidence from the order."
+            "description": "Who provides the evidence. `platform` evidence is filled in by Polar from the order."
           }
         },
         "type": "object",
@@ -57780,7 +57780,7 @@
         "type": "string",
         "enum": [
           "merchant",
-          "polar"
+          "platform"
         ],
         "title": "DisputeEvidenceSource"
       },

@@ -30,7 +30,11 @@ from polar.config import Environment, settings
 from polar.invoice.seller import get_polar_additional_info
 from polar.kit.address import Address
 from polar.kit.utils import utc_now
-from polar.tax.calculation.base import TaxabilityReason, TaxBreakdownItem
+from polar.tax.calculation.base import (
+    TaxabilityReason,
+    TaxBreakdownItem,
+    round_tax_breakdown,
+)
 
 if TYPE_CHECKING:
     from polar.models import Order
@@ -118,7 +122,7 @@ class Invoice(BaseModel):
     @property
     def tax_items(self) -> list[InvoiceTotalsItem]:
         items: list[InvoiceTotalsItem] = []
-        for item in self.tax_breakdown:
+        for item in round_tax_breakdown(self.tax_breakdown, self.tax_amount):
             if item["taxability_reason"] != TaxabilityReason.standard_rated:
                 continue
 

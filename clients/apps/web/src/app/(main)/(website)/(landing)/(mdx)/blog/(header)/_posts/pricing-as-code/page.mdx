@@ -67,7 +67,7 @@ export default defineConfig({
       .meter('reviews')
       .units(50),
   }),
-  products: ({ product, seats }) => ({
+  products: ({ product, seats, meter }) => ({
     pro: product('Pro')
       .prices(
         seats().flat().amount(usd(20)),

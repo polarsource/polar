@@ -1,12 +1,12 @@
 'use client'
 
 import { StaticImage } from '@/components/Image/StaticImage'
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
+import { useScrollShift } from './useScrollShift'
 
 const BASE = '/assets/landing/hero'
 
-/** How far down the page the layers keep drifting, and how far each back layer moves per pixel scrolled. */
-const REACH = 1200
+/** How far each layer moves per pixel scrolled: the one behind lags, the one in front runs ahead. */
 const LIST_DRIFT = 0.04
 const DETAIL_DRIFT = -0.05
 
@@ -51,26 +51,7 @@ const Panel = ({
 export const HeroPanels = () => {
   const stage = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const el = stage.current
-    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-      return
-    let frame = 0
-    const update = () => {
-      frame = 0
-      const shift = Math.min(Math.max(window.scrollY, 0), REACH)
-      el.style.setProperty('--shift', `${shift}px`)
-    }
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update)
-    }
-    update()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      cancelAnimationFrame(frame)
-    }
-  }, [])
+  useScrollShift(stage)
 
   return (
     <div ref={stage} className="relative aspect-4/3 w-full md:aspect-video">

@@ -1,12 +1,12 @@
 import { DiffTable, type DiffItem } from './DiffFigure'
 
-const VERSIONS = [
+export const VERSIONS = [
   { name: 'Version 3', summary: '2 changes', current: true },
   { name: 'Version 2', summary: '1 change' },
   { name: 'Version 1', summary: 'First catalog' },
 ]
 
-const PRODUCTS: DiffItem[] = [
+export const PRODUCTS: DiffItem[] = [
   {
     name: 'Pro',
     change: 'changed',
@@ -17,7 +17,7 @@ const PRODUCTS: DiffItem[] = [
   },
 ]
 
-const BENEFITS: DiffItem[] = [
+export const BENEFITS: DiffItem[] = [
   {
     name: 'Priority support',
     change: 'added',

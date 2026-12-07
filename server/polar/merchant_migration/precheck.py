@@ -120,6 +120,7 @@ DISCOUNT_DROP_CODES = {
     "unsupported_fixed_amount",
     "unsupported_repeating_duration",
     "discount_products_not_importable",
+    "discount_products_unreadable",
 }
 # Reasons the merchant has to act on. Every other code is informational: the
 # record either imports as-is, or Polar can't take it and there is nothing to do.
@@ -933,6 +934,17 @@ class PrecheckEngine:
                 message=(
                     f"Coupon '{discount.name}' repeats for a duration Polar can't "
                     "represent, so it and subscriptions using it won't be imported."
+                ),
+                source_id=source_id,
+            )
+        if discount.products_unreadable:
+            yield PrecheckIssue(
+                level=PrecheckIssueLevel.warning,
+                code="discount_products_unreadable",
+                message=(
+                    f"We couldn't read which products coupon '{discount.name}' "
+                    "applies to, so it and subscriptions using it won't be "
+                    "imported. Recreate the coupon in Polar."
                 ),
                 source_id=source_id,
             )

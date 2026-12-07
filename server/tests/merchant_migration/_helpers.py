@@ -166,6 +166,7 @@ def canonical_discount(
     ends_at: datetime | None = None,
     max_redemptions: int | None = None,
     product_source_ids: list[str] | None = None,
+    products_unreadable: bool = False,
 ) -> CanonicalDiscount:
     return CanonicalDiscount(
         source_id=source_id,
@@ -182,6 +183,7 @@ def canonical_discount(
         ends_at=ends_at,
         max_redemptions=max_redemptions,
         product_source_ids=product_source_ids or [],
+        products_unreadable=products_unreadable,
     )
 
 

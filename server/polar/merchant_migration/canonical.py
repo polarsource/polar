@@ -337,6 +337,8 @@ class CanonicalDiscount:
     # source has no cap; 0 when the cap is already spent.
     max_redemptions: int | None = None
     product_source_ids: list[str] = field(default_factory=list)
+    # The coupon is limited to some products, but the source wouldn't say which.
+    products_unreadable: bool = False
 
     type = MerchantMigrationRecordType.discount
 
@@ -765,6 +767,7 @@ def deserialize(
                 ends_at=parse_datetime(data["ends_at"]),
                 max_redemptions=data["max_redemptions"],
                 product_source_ids=list(data["product_source_ids"]),
+                products_unreadable=data.get("products_unreadable", False),
             )
         case MerchantMigrationRecordType.benefit:
             license_keys = data.get("license_keys")

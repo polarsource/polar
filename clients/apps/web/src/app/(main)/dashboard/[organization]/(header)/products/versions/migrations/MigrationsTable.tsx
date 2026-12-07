@@ -11,7 +11,7 @@ import {
   type CondensedTableColumn,
 } from '@/components/Shared/CondensedTable'
 import { StatusLabel } from '@/components/Shared/StatusIcon'
-import { useCatalog } from '@/hooks/queries/catalogs'
+import { useCatalogVersionLabels } from '@/hooks/queries/catalogs'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -49,7 +49,8 @@ const Version = ({
   organization: schemas['Organization']
   catalogId: string
 }) => {
-  const { data: catalog } = useCatalog(catalogId)
+  const { data: labels } = useCatalogVersionLabels(organization)
+  const catalog = labels?.get(catalogId)
   return (
     <Box alignItems="center" columnGap="s" minWidth={0}>
       <Text truncate>
@@ -58,7 +59,7 @@ const Version = ({
           onClick={(event) => event.stopPropagation()}
           className="hover:underline hover:decoration-current/30 hover:underline-offset-4"
         >
-          {catalog ? (catalog.name ?? 'Untitled') : '…'}
+          {labels ? (catalog?.name ?? 'Untitled') : '…'}
         </Link>
       </Text>
       {catalog?.status === 'live' ? (

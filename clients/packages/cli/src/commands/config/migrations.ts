@@ -28,8 +28,8 @@ const moved = (migration: Migration) => {
     ? ` (${plural(migration.customer_ids.length, 'customer')} only)`
     : ''
   return migration.status === 'completed'
-    ? `${count}${only} · ${ui.green('done')}`
-    : `${count} so far${only} · ${ui.yellow('running')}`
+    ? `${ui.green('done   ')}  ${count}${only}`
+    : `${ui.yellow('running')}  ${count} so far${only}`
 }
 
 const render = (

@@ -273,6 +273,10 @@ class CacheControlMiddleware:
         await self.app(scope, receive, send_wrapper)
 
 
+class _RequestBodyTooLarge(Exception):
+    pass
+
+
 class MaxBodySizeMiddleware:
     def __init__(self, app: ASGIApp, limit: int) -> None:
         self.app = app
@@ -285,32 +289,63 @@ class MaxBodySizeMiddleware:
 
         headers = Headers(scope=scope)
         content_length = headers.get("content-length")
-        if content_length is None:
-            if scope["method"] in ("POST", "PUT", "PATCH"):
-                await self._send_error(
-                    send,
-                    status=411,
-                    error="LengthRequired",
-                    detail="A Content-Length header is required.",
-                )
-                return
-        else:
+        if content_length is not None:
             try:
-                if int(content_length) > self.limit:
-                    await self._send_error(
-                        send,
-                        status=413,
-                        error="RequestBodyTooLarge",
-                        detail=(
-                            "Request body exceeded the maximum allowed size "
-                            f"of {self.limit} bytes."
-                        ),
-                    )
-                    return
+                declared_length = int(content_length)
             except ValueError:
                 pass
+            else:
+                if declared_length > self.limit:
+                    await self._send_too_large(send)
+                    return
+                await self.app(scope, receive, send)
+                return
 
-        await self.app(scope, receive, send)
+        await self._call_with_streamed_limit(scope, receive, send)
+
+    async def _call_with_streamed_limit(
+        self, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        received = 0
+        exceeded = False
+        response_started = False
+
+        async def receive_wrapper() -> Message:
+            nonlocal received, exceeded
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.limit:
+                    exceeded = True
+                    raise _RequestBodyTooLarge()
+            return message
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal response_started
+            if exceeded:
+                return
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive_wrapper, send_wrapper)
+        except Exception:
+            if not exceeded:
+                raise
+
+        if exceeded and not response_started:
+            await self._send_too_large(send)
+
+    async def _send_too_large(self, send: Send) -> None:
+        await self._send_error(
+            send,
+            status=413,
+            error="RequestBodyTooLarge",
+            detail=(
+                f"Request body exceeded the maximum allowed size of {self.limit} bytes."
+            ),
+        )
 
     async def _send_error(
         self, send: Send, *, status: int, error: str, detail: str

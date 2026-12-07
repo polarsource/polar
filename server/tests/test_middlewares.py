@@ -24,6 +24,7 @@ def _run(
     headers: list[tuple[bytes, bytes]],
     body_chunks: list[bytes],
     method: str = "POST",
+    swallow_errors: bool = False,
 ) -> tuple[list[Message], bool]:
     app_called = False
 
@@ -31,9 +32,16 @@ def _run(
         nonlocal app_called
         app_called = True
         more_body = True
-        while more_body:
-            message = await receive()
-            more_body = message.get("more_body", False)
+        try:
+            while more_body:
+                message = await receive()
+                more_body = message.get("more_body", False)
+        except Exception:
+            if not swallow_errors:
+                raise
+            await send({"type": "http.response.start", "status": 400, "headers": []})
+            await send({"type": "http.response.body", "body": b"bad"})
+            return
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": b"ok"})
 
@@ -92,15 +100,44 @@ class TestMaxBodySizeMiddleware:
         assert _response_status(sent) == 413
         assert _response_json(sent)["error"] == "RequestBodyTooLarge"
 
-    def test_missing_content_length_post(self) -> None:
+    def test_chunked_under_limit(self) -> None:
         sent, app_called = _run(
             limit=10,
-            headers=[],
-            body_chunks=[b"1234"],
+            headers=[(b"transfer-encoding", b"chunked")],
+            body_chunks=[b"1234", b"5678", b""],
         )
-        assert app_called is False
-        assert _response_status(sent) == 411
-        assert _response_json(sent)["error"] == "LengthRequired"
+        assert app_called is True
+        assert _response_status(sent) == 200
+
+    def test_chunked_over_limit(self) -> None:
+        sent, app_called = _run(
+            limit=10,
+            headers=[(b"transfer-encoding", b"chunked")],
+            body_chunks=[b"123456", b"789012", b""],
+        )
+        assert app_called is True
+        assert _response_status(sent) == 413
+        assert _response_json(sent)["error"] == "RequestBodyTooLarge"
+
+    def test_chunked_over_limit_error_handled_by_app(self) -> None:
+        sent, _ = _run(
+            limit=10,
+            headers=[(b"transfer-encoding", b"chunked")],
+            body_chunks=[b"123456", b"789012", b""],
+            swallow_errors=True,
+        )
+        assert [m["status"] for m in sent if m["type"] == "http.response.start"] == [
+            413
+        ]
+        assert _response_json(sent)["error"] == "RequestBodyTooLarge"
+
+    def test_invalid_content_length_over_limit(self) -> None:
+        sent, _ = _run(
+            limit=10,
+            headers=[(b"content-length", b"abc")],
+            body_chunks=[b"12345678901"],
+        )
+        assert _response_status(sent) == 413
 
     def test_missing_content_length_get(self) -> None:
         sent, app_called = _run(

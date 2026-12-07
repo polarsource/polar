@@ -28,7 +28,7 @@ from polar.models import (
     WalletTransaction,
 )
 from polar.models.checkout import CheckoutStatus
-from polar.models.payment import DUNNING_COUNTING_TRIGGERS, PaymentTrigger
+from polar.models.payment import RETRY_COUNTING_TRIGGERS, PaymentTrigger
 from polar.order.repository import OrderRepository
 from polar.order.service import order as order_service
 from polar.organization.repository import OrganizationRepository
@@ -332,15 +332,17 @@ async def handle_failure(
             ):
                 return
 
-        # Failures from triggers that don't count toward the dunning ceiling
-        # also shouldn't progress the dunning state machine — otherwise a
+        # Failures from triggers that don't count toward the retry ceiling
+        # also shouldn't progress the retry state machine — otherwise a
         # one-shot recovery attempt (manual portal retry, post-card-update
         # retry) could push the next scheduled retry around without ever
         # being recorded as a real attempt. A NULL trigger (legacy / unknown
         # call site) is treated as countable, so it follows the normal flow.
-        skip_dunning = trigger is not None and trigger not in DUNNING_COUNTING_TRIGGERS
+        skip_retry_progression = (
+            trigger is not None and trigger not in RETRY_COUNTING_TRIGGERS
+        )
         await order_service.handle_payment_failure(
-            session, order, skip_dunning=skip_dunning
+            session, order, skip_retry_progression=skip_retry_progression
         )
 
 

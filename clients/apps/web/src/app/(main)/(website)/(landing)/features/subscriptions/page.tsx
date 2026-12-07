@@ -4,9 +4,9 @@ import { Metadata } from 'next'
 export const metadata: Metadata = {
   title: 'Subscriptions',
   description:
-    'Recurring revenue on autopilot. Renewals, proration, dunning, and customer self-service — all handled.',
+    'Recurring revenue on autopilot. Renewals, proration, failed payment retries, and customer self-service — all handled.',
   keywords:
-    'subscriptions, recurring billing, saas billing, proration, dunning, renewal, customer portal',
+    'subscriptions, recurring billing, saas billing, proration, payment retries, renewal, customer portal',
   openGraph: {
     siteName: 'Polar',
     type: 'website',

@@ -49,5 +49,5 @@ export function cardStatusSummaryText(
   })
   if (flagged.length === 0) return null
   const affected = flagged.reduce((sum, entry) => sum + entry.count, 0)
-  return `${plural(affected, 'subscription')} not switched yet can't be charged with what the card copy left on Polar: ${joinList(flagged.map((entry) => entry.text))}. You can still switch them, but their first renewal fails and goes to dunning until the customer adds a payment method. Leave them unselected to keep them at your current provider for now.`
+  return `${plural(affected, 'subscription')} not switched yet can't be charged with what the card copy left on Polar: ${joinList(flagged.map((entry) => entry.text))}. You can still switch them, but their first renewal fails and goes into payment retries until the customer adds a payment method. Leave them unselected to keep them at your current provider for now.`
 }

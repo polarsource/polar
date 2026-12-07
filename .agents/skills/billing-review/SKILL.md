@@ -1,6 +1,6 @@
 ---
 name: billing-review
-description: Review a diff that touches Polar's billing domain — subscriptions, cycles and crons, orders, billing entries, meters and usage, discounts, checkout, payments and dunning, refunds, disputes, payouts, wallets, tax and invoices. Use before opening a PR that changes money movement or subscription lifecycle, when the user asks for a billing review, or when a reviewer needs the domain rules the team enforces in review but that no linter catches.
+description: Review a diff that touches Polar's billing domain — subscriptions, cycles and crons, orders, billing entries, meters and usage, discounts, checkout, payments and payment retries, refunds, disputes, payouts, wallets, tax and invoices. Use before opening a PR that changes money movement or subscription lifecycle, when the user asks for a billing review, or when a reviewer needs the domain rules the team enforces in review but that no linter catches.
 license: MIT
 metadata:
   author: polar
@@ -20,7 +20,7 @@ February and August 2026, plus domain invariants raised by `pieterbeulque`, `psi
 `joebon` and `Yopi` on the same PRs. Each rule cites its PR.
 
 **Read `.agents/skills/polar-billing.md` first.** That is the map of the domain — entities,
-services, tasks, the cycle flow, proration, dunning, the ledger. This file is the checklist
+services, tasks, the cycle flow, proration, payment retries, the ledger. This file is the checklist
 that assumes it.
 
 ## Scope
@@ -72,9 +72,9 @@ The cycle already moves periods, writes events, and grants or revokes benefits.
 - **One cycle, one invoice.** Overages from a meter cycle that coincides with a billing cycle
   belong on the renewal invoice, not a second order with a second payment. (#12510)
 
-### 3. Dunning decisions live in the dunning entry point
+### 3. Retry decisions live in the retry entry point
 
-- The retry decision belongs in `_handle_first_dunning_attempt`, not the caller. Check the
+- The retry decision belongs in `_handle_first_retry_attempt`, not the caller. Check the
   latest payment's decline code, set a retry date if recoverable, leave it `None` otherwise.
   Everything else (past due, benefit enqueue) is untouched. (#9744)
 - Never schedule a retry for a non-recoverable decline. (#9744)
@@ -92,7 +92,7 @@ The cycle already moves periods, writes events, and grants or revokes benefits.
   codebase for this reason. A diff reintroducing it is a regression. (#10653)
 - `with_for_update` belongs in the task that owns the unit of work, not inside
   `transfer_stripe`. *"This logic should be independent from Stripe behavior."* (#12097)
-- A wedged lock breaks dunning silently. (#13272)
+- A wedged lock breaks payment retries silently. (#13272)
 
 ### 5. Keep processor state in sync, keep processor names out of the domain
 

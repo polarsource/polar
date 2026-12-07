@@ -309,7 +309,7 @@ async def trigger_payment(
     )
     if payment_method is None:
         log.info(
-            "Payment method not found, triggering dunning process",
+            "Payment method not found, triggering payment retry process",
             order_id=order_id,
             payment_method_id=payment_method_id,
         )
@@ -323,16 +323,16 @@ async def trigger_payment(
             session, order, payment_method, payment_trigger=trigger
         )
     except PaymentFailed:
-        # Payment failures should not be retried - they will be handled by the dunning process
+        # Payment failures should not be retried - they will be handled by the payment retry process
         # Log the failure but don't retry the task
         log.info(
-            "Card payment failed, not retrying - will be handled by dunning",
+            "Card payment failed, not retrying - will be handled by payment retries",
             order_id=order_id,
         )
         return
     except PaymentAlreadyInProgress:
         # Retrying would pile up behind the lock and, once released, burst
-        # real attempts that exhaust dunning. Stale locks are recovered by
+        # real attempts that exhaust payment retries. Stale locks are recovered by
         # the order.process_stale_payment_lock cron.
         log.info(
             "Payment already in progress, not retrying",
@@ -482,11 +482,11 @@ async def order_invoice(
     cron_trigger=CronTrigger.from_crontab("0 * * * *"),
     priority=TaskPriority.MEDIUM,
 )
-async def process_dunning() -> None:
-    """Process all orders that are due for dunning (payment retry)."""
+async def process_retries() -> None:
+    """Process all orders that are due for a payment retry."""
     session = SQLAlchemyMiddleware.get()
     order_repository = OrderRepository.from_session(session)
-    due_orders = await order_repository.get_due_dunning_orders()
+    due_orders = await order_repository.get_due_retry_orders()
 
     for order in due_orders:
         enqueue_job("order.process_dunning_order", order.id)
@@ -496,8 +496,8 @@ async def process_dunning() -> None:
     actor_name="order.process_dunning_order",
     priority=TaskPriority.MEDIUM,
 )
-async def process_dunning_order(order_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    """Process a single order due for dunning (payment retry)."""
+async def process_retry_order(order_id: Annotated[uuid.UUID, LoggableField]) -> None:
+    """Process a single order due for a payment retry."""
     session = SQLAlchemyMiddleware.get()
     order_repository = OrderRepository.from_session(session)
     order = await order_repository.get_by_id(
@@ -506,7 +506,7 @@ async def process_dunning_order(order_id: Annotated[uuid.UUID, LoggableField]) -
     if order is None:
         raise OrderDoesNotExist(order_id)
 
-    await order_service.process_dunning_order(session, order)
+    await order_service.process_retry_order(session, order)
 
 
 @actor(
@@ -559,8 +559,10 @@ async def process_stale_payment_lock(
     )
 
     # Treat stale payment locks as manual retry payment failures,
-    # so the lock is released, but the dunning sequence is untouched.
-    await order_service.handle_payment_failure(session, order, skip_dunning=True)
+    # so the lock is released, but the retry sequence is untouched.
+    await order_service.handle_payment_failure(
+        session, order, skip_retry_progression=True
+    )
 
 
 @actor(

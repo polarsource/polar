@@ -275,7 +275,7 @@ class TestHandleFailure:
         )
 
     @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
-    async def test_full_dunning_flow_with_repositories(
+    async def test_full_retry_flow_with_repositories(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -283,7 +283,7 @@ class TestHandleFailure:
         customer: Customer,
         product: Product,
     ) -> None:
-        """Test the complete dunning flow with actual repository calls"""
+        """Test the complete payment retry flow with actual repository calls"""
         # Given
         order = await create_order(
             save_fixture,
@@ -449,7 +449,7 @@ class TestHandleFailureTrigger:
         assert payment is not None
         assert payment.trigger == PaymentTrigger.retry_dunning
 
-    async def test_payment_retry_alert_failure_keeps_dunning_schedule(
+    async def test_payment_retry_alert_failure_keeps_retry_schedule(
         self,
         mocker: MockerFixture,
         session: AsyncSession,

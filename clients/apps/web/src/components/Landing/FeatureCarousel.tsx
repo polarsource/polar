@@ -31,7 +31,7 @@ const FEATURES: GraphicCardProps[] = [
   },
   {
     title: 'Subscriptions',
-    desc: 'Renewals, proration, dunning and customer self-service, all handled.',
+    desc: 'Renewals, proration, failed payment retries and customer self-service, all handled.',
     href: '/features/subscriptions',
     Graphic: SubscriptionsMark,
   },

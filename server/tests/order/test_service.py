@@ -2888,7 +2888,7 @@ class TestCreateSubscriptionOrder:
             == 1
         )
 
-    async def test_missing_payment_method_emits_order_updated_with_dunning_state(
+    async def test_missing_payment_method_emits_order_updated_with_retry_state(
         self,
         mocker: MockerFixture,
         calculate_tax_mock: MagicMock,
@@ -2897,7 +2897,7 @@ class TestCreateSubscriptionOrder:
         product: Product,
         organization: Organization,
     ) -> None:
-        # `order.created` is emitted before dunning starts, so merchants only
+        # `order.created` is emitted before payment retries start, so merchants only
         # learn the retry schedule from the follow-up `order.updated`.
         customer = await create_customer(
             save_fixture,
@@ -4646,7 +4646,7 @@ class TestHandlePayment:
         assert subscription.discount_id is None
         assert subscription.discount_applied_at is None
 
-    async def test_past_due_subscription_other_dunning(
+    async def test_past_due_subscription_other_retries(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -4659,7 +4659,7 @@ class TestHandlePayment:
             customer=customer,
             status=SubscriptionStatus.past_due,
         )
-        _past_order_dunning = await create_order(
+        _past_order_retrying = await create_order(
             save_fixture,
             product=product,
             customer=customer,
@@ -4698,7 +4698,7 @@ class TestHandlePaymentFailure:
         order.invoice_number = None
 
         result = await order_service.handle_payment_failure(
-            session, order, skip_dunning=True
+            session, order, skip_retry_progression=True
         )
 
         assert result.status == OrderStatus.draft
@@ -4726,7 +4726,9 @@ class TestHandlePaymentFailure:
         existing_redemption = DiscountRedemption(discount=discount)
         await save_fixture(existing_redemption)
 
-        await order_service.handle_payment_failure(session, order, skip_dunning=True)
+        await order_service.handle_payment_failure(
+            session, order, skip_retry_progression=True
+        )
 
         await session.refresh(discount, {"redemptions_count"})
         assert discount.redemptions_count == 1
@@ -4816,7 +4818,7 @@ class TestHandlePaymentFailure:
         result_order = await order_service.handle_payment_failure(session, order)
 
         # Subscription untouched, but the payment is rescheduled on the first
-        # dunning interval — the order stays pending and in-flight.
+        # retry interval — the order stays pending and in-flight.
         mock_mark_past_due.assert_not_called()
         assert result_order.status == OrderStatus.pending
         assert (
@@ -4832,7 +4834,7 @@ class TestHandlePaymentFailure:
         product: Product,
         mocker: MockerFixture,
     ) -> None:
-        """Once the dunning intervals are exhausted, a meter-cycle order is voided
+        """Once the retry intervals are exhausted, a meter-cycle order is voided
         so it doesn't linger pending — still without touching the subscription."""
         subscription = await create_active_subscription(
             save_fixture,
@@ -4848,7 +4850,7 @@ class TestHandlePaymentFailure:
             billing_reason=OrderBillingReasonInternal.subscription_meter_cycle,
         )
         await save_fixture(order)
-        # One failure beyond the retry intervals exhausts dunning.
+        # One failure beyond the retry intervals exhausts payment retries.
         for _ in range(len(settings.DUNNING_RETRY_INTERVALS) + 1):
             await create_payment(
                 save_fixture,
@@ -4884,8 +4886,8 @@ class TestHandlePaymentFailure:
         mocker: MockerFixture,
     ) -> None:
         """A non-recoverable decline on a meter-cycle charge skips the
-        intermediate retries and schedules the next attempt at the dunning
-        deadline, like subscription dunning does."""
+        intermediate retries and schedules the next attempt at the retry
+        deadline, like subscriptions do."""
         subscription = await create_active_subscription(
             save_fixture,
             product=product,
@@ -4924,7 +4926,7 @@ class TestHandlePaymentFailure:
             + timedelta(minutes=1)
         )
 
-    async def test_meter_cycle_order_voids_after_dunning_deadline(
+    async def test_meter_cycle_order_voids_after_retry_deadline(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -4932,7 +4934,7 @@ class TestHandlePaymentFailure:
         product: Product,
         mocker: MockerFixture,
     ) -> None:
-        """The attempt scheduled at the dunning deadline voids the order when it
+        """The attempt scheduled at the retry deadline voids the order when it
         fails, even though fewer than all retry intervals were used."""
         subscription = await create_active_subscription(
             save_fixture,
@@ -4940,7 +4942,7 @@ class TestHandlePaymentFailure:
             customer=customer,
         )
         created_at = datetime(2024, 1, 1, 12, 0, 0, tzinfo=UTC)
-        dunning_deadline = (
+        retry_deadline = (
             created_at
             + sum(settings.DUNNING_RETRY_INTERVALS, timedelta())
             + timedelta(minutes=1)
@@ -4954,7 +4956,7 @@ class TestHandlePaymentFailure:
                 status=OrderStatus.pending,
                 billing_reason=OrderBillingReasonInternal.subscription_meter_cycle,
             )
-            order.next_payment_attempt_at = dunning_deadline
+            order.next_payment_attempt_at = retry_deadline
             await save_fixture(order)
             await create_payment(
                 save_fixture,
@@ -4964,7 +4966,7 @@ class TestHandlePaymentFailure:
                 trigger=PaymentTrigger.purchase,
                 order=order,
             )
-        with time_machine.travel(dunning_deadline + timedelta(minutes=1), tick=False):
+        with time_machine.travel(retry_deadline + timedelta(minutes=1), tick=False):
             await create_payment(
                 save_fixture,
                 order.organization,
@@ -4992,7 +4994,7 @@ class TestHandlePaymentFailure:
         product: Product,
     ) -> None:
         """Failures without a payment method leave no Payment row, but the
-        order is still voided once the dunning window has passed."""
+        order is still voided once the retry window has passed."""
         subscription = await create_active_subscription(
             save_fixture,
             product=product,
@@ -5038,7 +5040,7 @@ class TestHandlePaymentFailure:
         assert result_order.next_payment_attempt_at is None
 
     @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
-    async def test_first_dunning_enqueues_benefit_revocation(
+    async def test_first_retry_enqueues_benefit_revocation(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -5047,7 +5049,7 @@ class TestHandlePaymentFailure:
         mocker: MockerFixture,
     ) -> None:
         """When a subscription product update grants benefits before payment,
-        the first dunning attempt must re-enqueue benefit grants so that
+        the first retry attempt must re-enqueue benefit grants so that
         benefits are revoked for the now past-due subscription."""
         subscription = await create_active_subscription(
             save_fixture,
@@ -5079,7 +5081,7 @@ class TestHandlePaymentFailure:
         mock_enqueue_benefits_grants.assert_called_once_with(session, subscription)
 
     @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
-    async def test_first_dunning_attempt_skips_ended_subscription(
+    async def test_first_retry_attempt_skips_ended_subscription(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -5087,8 +5089,8 @@ class TestHandlePaymentFailure:
         product: Product,
         mocker: MockerFixture,
     ) -> None:
-        """A dunning order that fires after the subscription has already
-        ended must not progress dunning or overwrite the terminal status."""
+        """A retry order that fires after the subscription has already
+        ended must not progress payment retries or overwrite the terminal status."""
         # Given
         subscription = await create_canceled_subscription(
             save_fixture,
@@ -5164,7 +5166,7 @@ class TestHandlePaymentFailure:
         product: Product,
         mocker: MockerFixture,
     ) -> None:
-        """Test that order service skips dunning for non-subscription orders"""
+        """Test that order service skips payment retries for non-subscription orders"""
         # Given
         order = await create_order(
             save_fixture,
@@ -5626,7 +5628,7 @@ class TestHandlePaymentFailure:
         assert result_order.status == OrderStatus.void
 
     @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
-    async def test_non_recoverable_decline_code_skips_dunning(
+    async def test_non_recoverable_decline_code_skips_retries(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -5636,7 +5638,7 @@ class TestHandlePaymentFailure:
     ) -> None:
         """When a payment fails with a non-recoverable decline code (e.g., stolen_card),
         the subscription should be marked as past_due and next_payment_attempt_at
-        set to the past_due_deadline so the dunning worker can revoke it."""
+        set to the past_due_deadline so the retry worker can revoke it."""
         # Given
         subscription = await create_active_subscription(
             save_fixture,
@@ -5690,7 +5692,7 @@ class TestHandlePaymentFailure:
         mock_enqueue_benefits_grants.assert_called_once_with(session, subscription)
 
     @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
-    async def test_recoverable_decline_enters_dunning(
+    async def test_recoverable_decline_enters_retries(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -5699,7 +5701,7 @@ class TestHandlePaymentFailure:
         mocker: MockerFixture,
     ) -> None:
         """When a payment fails with a recoverable decline reason
-        (e.g., insufficient_funds), the normal dunning retry flow should proceed."""
+        (e.g., insufficient_funds), the normal payment retry flow should proceed."""
         # Given
         subscription = await create_active_subscription(
             save_fixture,
@@ -5733,7 +5735,7 @@ class TestHandlePaymentFailure:
         # When
         result_order = await order_service.handle_payment_failure(session, order)
 
-        # Then — normal dunning: retry scheduled
+        # Then — normal payment retries: retry scheduled
         assert result_order.next_payment_attempt_at is not None
         expected_retry_date = utc_now() + timedelta(days=2)
         assert result_order.next_payment_attempt_at == expected_retry_date
@@ -5748,7 +5750,7 @@ class TestHandlePaymentFailure:
         product: Product,
         mocker: MockerFixture,
     ) -> None:
-        """When the dunning worker re-processes a non-recoverable order after
+        """When the retry worker re-processes a non-recoverable order after
         the past_due_deadline has passed, the subscription should be revoked."""
         # Given — subscription already past_due with deadline in the past
         past_due_at = datetime(2024, 1, 1, 0, 0, 0, tzinfo=UTC)
@@ -5790,10 +5792,10 @@ class TestHandlePaymentFailure:
 
 
 @pytest.mark.anyio
-class TestProcessDunningOrder:
-    """Test order service process dunning order functionality"""
+class TestProcessRetryOrder:
+    """Test order service process retry order functionality"""
 
-    async def test_process_dunning_order_no_subscription(
+    async def test_process_retry_order_no_subscription(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -5801,7 +5803,7 @@ class TestProcessDunningOrder:
         product: Product,
         mocker: MockerFixture,
     ) -> None:
-        """Test that process_dunning_order logs warning for orders without subscription"""
+        """Test that process_retry_order logs warning for orders without subscription"""
         # Given
         log_mock = mocker.patch("polar.order.service.log")
         order = await create_order(
@@ -5812,22 +5814,22 @@ class TestProcessDunningOrder:
         )
 
         # When
-        await order_service.process_dunning_order(session, order)
+        await order_service.process_retry_order(session, order)
 
         # Then
         log_mock.warning.assert_called_once_with(
-            "Order has no subscription, skipping dunning",
+            "Order has no subscription, skipping payment retries",
             order_id=order.id,
         )
 
-    async def test_process_dunning_order_cancelled_subscription(
+    async def test_process_retry_order_cancelled_subscription(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
         customer: Customer,
         product: Product,
     ) -> None:
-        """Test that process_dunning_order removes retry date for cancelled subscriptions"""
+        """Test that process_retry_order removes retry date for cancelled subscriptions"""
         # Given - create a subscription and manually set it to canceled status
         subscription = await create_canceled_subscription(
             save_fixture,
@@ -5848,12 +5850,12 @@ class TestProcessDunningOrder:
         await save_fixture(order)
 
         # When
-        order = await order_service.process_dunning_order(session, order)
+        order = await order_service.process_retry_order(session, order)
 
         # Then
         assert order.next_payment_attempt_at is None
 
-    async def test_process_dunning_order_no_payment_method(
+    async def test_process_retry_order_no_payment_method(
         self,
         enqueue_job_mock: MagicMock,
         session: AsyncSession,
@@ -5863,7 +5865,7 @@ class TestProcessDunningOrder:
         subscription: Subscription,
         mocker: MockerFixture,
     ) -> None:
-        """Test that process_dunning_order logs warning for subscriptions without payment method"""
+        """Test that process_retry_order logs warning for subscriptions without payment method"""
         # Given
         log_mock = mocker.patch("polar.order.service.log")
         order = await create_order(
@@ -5877,7 +5879,7 @@ class TestProcessDunningOrder:
         await save_fixture(subscription)
 
         # When
-        order = await order_service.process_dunning_order(session, order)
+        order = await order_service.process_retry_order(session, order)
 
         # Then
         enqueue_job_mock.assert_not_called()
@@ -5887,7 +5889,7 @@ class TestProcessDunningOrder:
             subscription_id=subscription.id,
         )
 
-    async def test_process_dunning_order_soft_deleted_payment_method(
+    async def test_process_retry_order_soft_deleted_payment_method(
         self,
         enqueue_job_mock: MagicMock,
         session: AsyncSession,
@@ -5897,7 +5899,7 @@ class TestProcessDunningOrder:
         subscription: Subscription,
         mocker: MockerFixture,
     ) -> None:
-        """Test that process_dunning_order logs warning for subscriptions with a soft deleted payment method"""
+        """Test that process_retry_order logs warning for subscriptions with a soft deleted payment method"""
         # Given
         log_mock = mocker.patch("polar.order.service.log")
         order = await create_order(
@@ -5915,7 +5917,7 @@ class TestProcessDunningOrder:
         await save_fixture(subscription)
 
         # When
-        order = await order_service.process_dunning_order(session, order)
+        order = await order_service.process_retry_order(session, order)
 
         # Then
         enqueue_job_mock.assert_not_called()
@@ -5925,7 +5927,7 @@ class TestProcessDunningOrder:
             subscription_id=subscription.id,
         )
 
-    async def test_process_dunning_order_success(
+    async def test_process_retry_order_success(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -5934,7 +5936,7 @@ class TestProcessDunningOrder:
         subscription: Subscription,
         enqueue_job_mock: MagicMock,
     ) -> None:
-        """Test that process_dunning_order successfully enqueues payment retry"""
+        """Test that process_retry_order successfully enqueues payment retry"""
         # Given
         payment_method = await create_payment_method(save_fixture, customer=customer)
         subscription.payment_method_id = payment_method.id
@@ -5948,7 +5950,7 @@ class TestProcessDunningOrder:
         )
 
         # When
-        order = await order_service.process_dunning_order(session, order)
+        order = await order_service.process_retry_order(session, order)
 
         # Then
         enqueue_job_mock.assert_called_once_with(
@@ -5958,7 +5960,7 @@ class TestProcessDunningOrder:
             payment_trigger="retry_dunning",
         )
 
-    async def test_process_dunning_order_void_order(
+    async def test_process_retry_order_void_order(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -5967,7 +5969,7 @@ class TestProcessDunningOrder:
         subscription: Subscription,
         mocker: MockerFixture,
     ) -> None:
-        """Test that process_dunning_order skips void orders."""
+        """Test that process_retry_order skips void orders."""
         # Given
         payment_method = await create_payment_method(save_fixture, customer=customer)
         subscription.payment_method = payment_method
@@ -5982,16 +5984,16 @@ class TestProcessDunningOrder:
         await save_fixture(order)
 
         # When
-        result_order = await order_service.process_dunning_order(session, order)
+        result_order = await order_service.process_retry_order(session, order)
 
-        # Then - void orders should not be processed for dunning
+        # Then - void orders should not be processed for payment retries
         assert result_order.status == OrderStatus.void
         assert result_order.next_payment_attempt_at is None
 
 
 @pytest.mark.anyio
 class TestScheduleRetryForPastDueOrders:
-    """Test scheduling dunning retries when a customer saves a new payment method."""
+    """Test scheduling payment retries when a customer saves a new payment method."""
 
     @time_machine.travel("2024-01-15T12:00:00Z", tick=False)
     async def test_schedules_retry_for_past_due_no_next_attempt(
@@ -6550,7 +6552,7 @@ class TestTriggerPayment:
 
         delete_mock.assert_not_called()
 
-    async def test_payment_method_type_not_allowed_triggers_dunning(
+    async def test_payment_method_type_not_allowed_triggers_retries(
         self,
         stripe_service_mock: MagicMock,
         mocker: MockerFixture,

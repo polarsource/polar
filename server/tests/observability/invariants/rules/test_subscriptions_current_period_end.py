@@ -130,7 +130,7 @@ async def test_success_just_created_subscription(
     product: Product,
     customer: Customer,
 ) -> None:
-    """The dunning recovery race: overdue by days, but written seconds ago."""
+    """The payment retry recovery race: overdue by days, but written seconds ago."""
     await create_subscription(
         save_fixture,
         status=SubscriptionStatus.active,

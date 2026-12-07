@@ -464,7 +464,7 @@ CAPABILITY_METADATA: dict[CapabilityName, tuple[str, str]] = {
     ),
     "subscription_renewals": (
         "Subscription renewals",
-        "Allow recurring billing cycles and dunning retries.",
+        "Allow recurring billing cycles and payment retries.",
     ),
     "payouts": (
         "Payouts",

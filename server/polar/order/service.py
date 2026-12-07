@@ -1937,7 +1937,7 @@ class OrderService:
             if payment_method_id is None:
                 previous_status = order.status
                 order = await self.handle_payment_failure(session, order)
-                # Dunning state lands after `order.created` was emitted, so emit
+                # Retry state lands after `order.created` was emitted, so emit
                 # the update that carries the retry schedule to merchants.
                 await self._on_order_updated(session, order, previous_status)
             else:
@@ -2262,7 +2262,7 @@ class OrderService:
                 # double-charging. Scoping the key to the payment method keeps a
                 # retry with a *different* card a genuinely fresh attempt. Unless
                 # the caller passes a key, only the sync path sets this —
-                # background dunning relies on Stripe attempting a brand-new
+                # background payment retries relies on Stripe attempting a brand-new
                 # charge on each retry.
                 if idempotency_key is None and payment_mode == PaymentMode.sync:
                     idempotency_key = (
@@ -2300,7 +2300,7 @@ class OrderService:
                         )
                 except stripe_lib.CardError as e:
                     # Card errors (declines, expired cards, etc.) should not be retried
-                    # They will be handled by the dunning process
+                    # They will be handled by the payment retry process
                     log.info(
                         "Card payment failed",
                         order_id=order.id,
@@ -2362,7 +2362,7 @@ class OrderService:
                                     session, payment_method, force=True
                                 )
 
-                            # Mark the payment as failed to trigger dunning
+                            # Mark the payment as failed to trigger payment retries
                             await self.handle_payment_failure(session, order)
 
                             if payment_mode == PaymentMode.sync:
@@ -2388,7 +2388,7 @@ class OrderService:
                 # in one of the `requires_*` statuses. Only sync callers
                 # (draft-order finalize) surface a typed error so the merchant
                 # can re-authenticate the customer; background callers (checkout
-                # / dunning) must keep waiting for the webhook to drive dunning,
+                # / retry attempts) must keep waiting for the webhook to drive payment retries,
                 # exactly as before this path existed — raising here would break
                 # those flows.
                 if payment_mode == PaymentMode.sync and payment_intent.status in (
@@ -2736,7 +2736,7 @@ class OrderService:
                     )
             elif (
                 locked_subscription.status == SubscriptionStatus.past_due
-                and await repository.count_dunning_by_subscription(
+                and await repository.count_pending_retries_by_subscription(
                     locked_subscription.id
                 )
                 == 0
@@ -3638,7 +3638,7 @@ class OrderService:
             log.error("Could not save balance.credit_order event", error=str(e))
             raise
 
-    async def get_dunning_retries_remaining(
+    async def get_retries_remaining(
         self, session: AsyncReadSession, order: Order
     ) -> int:
         """Return the automatic retry budget, including the scheduled attempt."""
@@ -3660,7 +3660,7 @@ class OrderService:
             # This also accounts for retries without a payment method or Payment row.
             failed_attempts = max(
                 failed_attempts,
-                self._scheduled_dunning_attempts(
+                self._scheduled_retry_attempts(
                     subscription.past_due_at, order.next_payment_attempt_at
                 )
                 - 1,
@@ -3671,15 +3671,19 @@ class OrderService:
         )
 
     async def handle_payment_failure(
-        self, session: AsyncSession, order: Order, *, skip_dunning: bool = False
+        self,
+        session: AsyncSession,
+        order: Order,
+        *,
+        skip_retry_progression: bool = False,
     ) -> Order:
-        """Handle payment failure for an order, initiating dunning if necessary.
+        """Handle payment failure for an order, initiating payment retries if necessary.
 
         Args:
             session: Database session
             order: The order that failed payment
-            skip_dunning: If True, skip dunning progression (e.g., for manual retries
-                where the user can try again without advancing the dunning state machine)
+            skip_retry_progression: If True, skip retry progression (e.g., for manual retries
+                where the user can try again without advancing the retry state machine)
         """
         # Clear payment lock on failure
         if order.payment_lock_acquired_at is not None:
@@ -3702,10 +3706,10 @@ class OrderService:
         if order.status == OrderStatus.pending and order.invoice_number is None:
             return await self._revert_to_draft(session, order)
 
-        # Skip dunning for manual retries - user can retry again
-        if skip_dunning:
+        # Skip retry progression for manual retries - user can retry again
+        if skip_retry_progression:
             log.info(
-                "Skipping dunning progression for manual retry failure",
+                "Skipping retry progression for manual retry failure",
                 order_id=order.id,
             )
             return order
@@ -3713,26 +3717,26 @@ class OrderService:
         # A failed meter-cycle charge must not escalate the subscription (past_due
         # or revoke) — a small overage can't cancel a prepaid plan; dun it retry-only.
         if order.billing_reason == OrderBillingReasonInternal.subscription_meter_cycle:
-            return await self._handle_meter_cycle_dunning_attempt(session, order)
+            return await self._handle_meter_cycle_retry_attempt(session, order)
 
         if order.subscription is None:
             return order
 
         if order.next_payment_attempt_at is None:
-            return await self._handle_first_dunning_attempt(session, order)
+            return await self._handle_first_retry_attempt(session, order)
 
-        return await self._handle_consecutive_dunning_attempts(session, order)
+        return await self._handle_consecutive_retry_attempts(session, order)
 
-    async def _handle_first_dunning_attempt(
+    async def _handle_first_retry_attempt(
         self, session: AsyncSession, order: Order
     ) -> Order:
-        """Handle the first dunning attempt for an order, setting the next payment
+        """Handle the first retry attempt for an order, setting the next payment
         attempt date and marking the subscription as past due.
         """
         # Don't schedule retries for void orders
         if order.is_void:
             log.info(
-                "Ignoring first dunning attempt for void order",
+                "Ignoring first retry attempt for void order",
                 order_id=order.id,
             )
             repository = OrderRepository.from_session(session)
@@ -3743,11 +3747,11 @@ class OrderService:
         assert order.subscription is not None
         subscription = order.subscription
 
-        # Subscription already terminated — don't progress dunning or
+        # Subscription already terminated — don't progress payment retries or
         # overwrite its terminal status.
         if subscription.ended_at is not None:
             log.info(
-                "Ignoring first dunning attempt for ended subscription",
+                "Ignoring first retry attempt for ended subscription",
                 order_id=order.id,
                 subscription_id=subscription.id,
             )
@@ -3770,9 +3774,9 @@ class OrderService:
                 decline_reason=latest_payment.decline_reason,
             )
             # Immediately schedule retry at past_due_deadline for non-recoverable decline codes.
-            # The next dunning attempt will then move this subscription from
+            # The next retry attempt will then move this subscription from
             # past_due to revoked in the same vein as if all payment attempts failed.
-            # This ensures the same behavior as dunning retries, we just don't retry
+            # This ensures the same behavior as payment retries, we just don't retry
             # for payment methods that will just fail again.
             next_retry_date = subscription.past_due_deadline
         else:
@@ -3790,10 +3794,10 @@ class OrderService:
 
         return order
 
-    async def _handle_consecutive_dunning_attempts(
+    async def _handle_consecutive_retry_attempts(
         self, session: AsyncSession, order: Order
     ) -> Order:
-        """Handle consecutive dunning attempts for an order."""
+        """Handle consecutive retry attempts for an order."""
         repository = OrderRepository.from_session(session)
 
         payment_repository = PaymentRepository.from_session(session)
@@ -3808,12 +3812,12 @@ class OrderService:
         if subscription is not None:
             failed_attempts = max(
                 failed_attempts,
-                self._scheduled_dunning_attempts(subscription.past_due_at, now),
+                self._scheduled_retry_attempts(subscription.past_due_at, now),
             )
 
         # failed_attempts includes the current failure (upserted by the Stripe
         # webhook handler before we get here) and the initial cycle failure
-        # which _handle_first_dunning_attempt already paired with intervals[0].
+        # which _handle_first_retry_attempt already paired with intervals[0].
         if (
             failed_attempts > len(settings.DUNNING_RETRY_INTERVALS)
             or (
@@ -3851,23 +3855,23 @@ class OrderService:
 
         return order
 
-    def _scheduled_dunning_attempts(
-        self, dunning_started_at: datetime | None, now: datetime
+    def _scheduled_retry_attempts(
+        self, retries_started_at: datetime | None, now: datetime
     ) -> int:
         """Counts the initial failure, like `count_failed_payments_for_order`."""
-        if dunning_started_at is None:
+        if retries_started_at is None:
             return 1
-        elapsed = now - dunning_started_at
+        elapsed = now - retries_started_at
         return 1 + sum(
             1
             for retry_offset in itertools.accumulate(settings.DUNNING_RETRY_INTERVALS)
             if elapsed >= retry_offset
         )
 
-    async def _handle_meter_cycle_dunning_attempt(
+    async def _handle_meter_cycle_retry_attempt(
         self, session: AsyncSession, order: Order
     ) -> Order:
-        """Reschedule payment on the dunning intervals without touching the
+        """Reschedule payment on the retry intervals without touching the
         subscription; void once retries are exhausted."""
         repository = OrderRepository.from_session(session)
 
@@ -3882,11 +3886,11 @@ class OrderService:
         # schedule is the floor for the attempt count, as for subscriptions.
         failed_attempts = max(
             await payment_repository.count_failed_payments_for_order(order.id),
-            self._scheduled_dunning_attempts(order.created_at, now),
+            self._scheduled_retry_attempts(order.created_at, now),
         )
         # Mirrors subscription.past_due_deadline, anchored on the order since a
         # meter-cycle failure doesn't mark the subscription past_due.
-        dunning_deadline = (
+        retry_deadline = (
             order.created_at
             + sum(settings.DUNNING_RETRY_INTERVALS, timedelta())
             + timedelta(minutes=1)
@@ -3897,7 +3901,7 @@ class OrderService:
         # (order_voided event + order.updated webhook).
         if (
             failed_attempts > len(settings.DUNNING_RETRY_INTERVALS)
-            or dunning_deadline < now
+            or retry_deadline < now
         ):
             return await self.void(session, order)
 
@@ -3906,14 +3910,14 @@ class OrderService:
             if latest_payment is not None and latest_payment.is_non_recoverable:
                 log.info(
                     "Non-recoverable decline code detected, "
-                    "scheduling meter-cycle retry at dunning deadline",
+                    "scheduling meter-cycle retry at retry deadline",
                     order_id=order.id,
                     decline_reason=latest_payment.decline_reason,
                 )
-                # Same as _handle_first_dunning_attempt: skip the intermediate
+                # Same as _handle_first_retry_attempt: skip the intermediate
                 # retries and let the attempt at the deadline void the order.
                 return await repository.update(
-                    order, update_dict={"next_payment_attempt_at": dunning_deadline}
+                    order, update_dict={"next_payment_attempt_at": retry_deadline}
                 )
 
         next_interval = settings.DUNNING_RETRY_INTERVALS[max(failed_attempts - 1, 0)]
@@ -3928,7 +3932,7 @@ class OrderService:
         customer: Customer,
         payment_method: PaymentMethod,
     ) -> None:
-        """Schedule immediate dunning retry for past_due subscriptions when a
+        """Schedule immediate payment retry for past_due subscriptions when a
         customer saves a new default payment method.
 
         This handles the case where automatic retries were stopped (e.g., due to
@@ -3943,7 +3947,7 @@ class OrderService:
             assert order.subscription is not None
 
             log.info(
-                "Scheduling dunning retry after payment method update",
+                "Scheduling payment retry after payment method update",
                 order_id=order.id,
                 subscription_id=order.subscription.id,
                 payment_method_id=payment_method.id,
@@ -3959,13 +3963,13 @@ class OrderService:
                 payment_trigger=PaymentTrigger.retry_payment_method_update,
             )
 
-    async def process_dunning_order(self, session: AsyncSession, order: Order) -> Order:
-        """Process a single order due for dunning payment retry."""
+    async def process_retry_order(self, session: AsyncSession, order: Order) -> Order:
+        """Process a single order due for a payment retry."""
         # Defensive: capability may have flipped off after the cron picked
         # this order up. The repository filter normally prevents this.
         if not order.organization.can_renew_subscriptions:
             log.info(
-                "Subscription renewals disabled, skipping dunning",
+                "Subscription renewals disabled, skipping payment retries",
                 order_id=order.id,
                 organization_id=order.organization_id,
             )
@@ -3973,7 +3977,7 @@ class OrderService:
 
         if order.is_void:
             log.info(
-                "Order is void, skipping dunning",
+                "Order is void, skipping payment retries",
                 order_id=order.id,
             )
             repository = OrderRepository.from_session(session)
@@ -3983,14 +3987,14 @@ class OrderService:
 
         if order.subscription is None:
             log.warning(
-                "Order has no subscription, skipping dunning",
+                "Order has no subscription, skipping payment retries",
                 order_id=order.id,
             )
             return order
 
         if order.subscription.status == SubscriptionStatus.canceled:
             log.info(
-                "Order subscription is cancelled, removing order from dunning process",
+                "Order subscription is cancelled, removing order from payment retry process",
                 order_id=order.id,
                 subscription_id=order.subscription.id,
             )
@@ -4018,7 +4022,7 @@ class OrderService:
             return await self.handle_payment_failure(session, order)
 
         log.info(
-            "Processing dunning order",
+            "Processing retry order",
             order_id=order.id,
             subscription_id=order.subscription.id,
         )

@@ -304,7 +304,7 @@ async def send_renewal_reminder(
     priority=TaskPriority.LOW,
 )
 async def scan_grace_expired_revocations() -> None:
-    """Check grace expiry even when no dunning retry is scheduled."""
+    """Check grace expiry even when no payment retry is scheduled."""
     now = utc_now()
 
     session = SQLAlchemyMiddleware.get()

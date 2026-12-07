@@ -36,7 +36,7 @@ Turn usage into revenue. Polar is the financial layer for a new generation of in
 - **Ship any pricing model in an afternoon.** Usage billing, subscriptions, seats, credits, trials, and discounts. Compose them however your product charges.
 - **Meter what matters.** Bill tokens, API calls, agent runs, GPU seconds, and storage with precision down to the event.
 - **Checkouts that convert**, realtime metrics, and worldwide tax handled for you.
-- **We're the merchant of record**, so we take on the billing boilerplate (receipts, customer accounts, dunning) and the headaches (sales tax, VAT) on your behalf.
+- **We're the merchant of record**, so we take on the billing boilerplate (receipts, customer accounts, failed payment retries) and the headaches (sales tax, VAT) on your behalf.
 
 ### Built for AI workloads
 

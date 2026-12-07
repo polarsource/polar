@@ -77,7 +77,7 @@ class StatusDescriptionListItem(description_list.DescriptionListItem[Order]):
         return None
 
 
-class DunningRetriesItem(description_list.DescriptionListItem[Order]):
+class RetriesRemainingItem(description_list.DescriptionListItem[Order]):
     def __init__(self, retries_remaining: int) -> None:
         super().__init__("Automatic retries remaining")
         self.retries_remaining = retries_remaining
@@ -317,9 +317,7 @@ async def get(
     payment_repository = PaymentRepository.from_session(session)
     payments = await payment_repository.get_all_by_order(order.id)
     refunds = await RefundRepository.from_session(session).get_all_by_order(order.id)
-    retries_remaining = await order_service.get_dunning_retries_remaining(
-        session, order
-    )
+    retries_remaining = await order_service.get_retries_remaining(session, order)
 
     with layout(
         request,
@@ -448,12 +446,12 @@ async def get(
                     with tag.div(classes="card card-border w-full shadow-sm"):
                         with tag.div(classes="card-body"):
                             with tag.h2(classes="card-title"):
-                                text("Dunning")
+                                text("Payment retries")
                             with description_list.DescriptionList[Order](
                                 description_list.DescriptionListDateTimeItem(
                                     "next_payment_attempt_at", "Next retry (UTC)"
                                 ),
-                                DunningRetriesItem(retries_remaining),
+                                RetriesRemainingItem(retries_remaining),
                             ).render(request, order):
                                 pass
                             with tag.p(classes="text-sm text-base-content/60"):
@@ -1230,7 +1228,7 @@ async def unvoid(
             with tag.p():
                 text(
                     "This will return the order to pending. It will not retry payment, "
-                    "resume dunning, or change the linked subscription."
+                    "resume payment retries, or change the linked subscription."
                 )
             if order.subscription is not None:
                 with tag.p(classes="text-warning"):

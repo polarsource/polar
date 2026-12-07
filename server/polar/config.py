@@ -746,7 +746,7 @@ class Settings(BaseSettings):
     # close and sync to Postgres before the order is billed.
     SUBSCRIPTION_ORDER_GRACE_PERIOD: timedelta = timedelta(minutes=15)
 
-    # Dunning Configuration
+    # Payment retry configuration
     DUNNING_RETRY_INTERVALS: list[timedelta] = [
         timedelta(days=2),  # First retry after 2 days
         timedelta(days=5),  # Second retry after 7 days (2 + 5)
@@ -755,7 +755,7 @@ class Settings(BaseSettings):
     ]
     CUSTOMER_RETRY_MAX_ATTEMPTS: int = 5
     PAYMENT_RETRY_ALERT_MAX_ATTEMPTS: int = 3
-    # Share of eligible alerts left to normal dunning, to measure PRA's real lift.
+    # Share of eligible alerts left to normal payment retries, to measure PRA's real lift.
     PAYMENT_RETRY_ALERT_HOLDOUT_RATE: float = 0.5
     PAYMENT_LOCK_STALE_THRESHOLD: timedelta = timedelta(hours=1)
 

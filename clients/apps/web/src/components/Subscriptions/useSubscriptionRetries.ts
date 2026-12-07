@@ -1,15 +1,15 @@
 import { useOrders } from '@/hooks/queries/orders'
 import { usePayments } from '@/hooks/queries/payments'
-import { type SubscriptionDunning } from '@/utils/subscriptionSummary'
+import { type SubscriptionRetries } from '@/utils/subscriptionSummary'
 
 const ATTEMPT_LIMIT = 20
 
 // The failed charges on the latest order of a subscription, with either the
 // next automatic retry or the charge that finally went through.
-export const useSubscriptionDunning = (
+export const useSubscriptionRetries = (
   organizationId: string,
   subscriptionId: string,
-): SubscriptionDunning | undefined => {
+): SubscriptionRetries | undefined => {
   const { data: orders } = useOrders(organizationId, {
     subscription_id: subscriptionId,
     sorting: ['-created_at'],

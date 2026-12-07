@@ -212,19 +212,19 @@ _TRIALING_REASON = "On trial. Billing resumes on Polar when the trial ends."
 _PAYMENT_REENTRY_REASON = (
     "The payment method can't be copied. It still moves to Polar, and renews "
     "with another card copied for this customer if there is one. Otherwise its "
-    "next renewal fails and goes to dunning unless the customer re-enters their "
+    "next renewal fails and goes into payment retries unless the customer re-enters their "
     "billing details first."
 )
 _PAYMENT_METHOD_MISSING_REASON = (
     "The source has no payment method for this subscription. It still moves "
-    "to Polar, but its next renewal fails and goes to dunning unless the "
+    "to Polar, but its next renewal fails and goes into payment retries unless the "
     "customer adds one first."
 )
 _PAYMENT_INDIA_CARD_REASON = (
     "This looks like an India-issued card. India requires a mandate for "
     "recurring charges, and it doesn't move with the card. The subscription "
-    "still moves to Polar, but its next renewal is likely to fail and go to "
-    "dunning unless the customer adds another payment method first."
+    "still moves to Polar, but its next renewal is likely to fail and go "
+    "into payment retries unless the customer adds another payment method first."
 )
 _SUBSCRIPTION_DISCOUNT_REASON = (
     "This subscription's coupon isn't one Polar can import, so it stays on the "
@@ -1063,7 +1063,7 @@ def payment_method_reason(
     """What to know about the method a subscription will renew with on Polar.
 
     Never a reason to skip: the switch moves it either way, and a first renewal
-    that can't be charged goes to dunning like any other."""
+    that can't be charged goes into payment retries like any other."""
     match assess_payment_method(payment_method):
         case PaymentMethodAssessment.missing:
             return Reason("payment_method_missing", _PAYMENT_METHOD_MISSING_REASON)

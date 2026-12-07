@@ -15,7 +15,7 @@ const TRANSITIONS: {
   on: boolean
 }[] = [
   { id: 'start', event: 'subscription.active', access: 'GRANTED', on: true },
-  { id: 'dunning', event: 'subscription.past_due', access: 'KEPT', on: true },
+  { id: 'past-due', event: 'subscription.past_due', access: 'KEPT', on: true },
   {
     id: 'cancel',
     event: 'subscription.canceled',

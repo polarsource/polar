@@ -1143,7 +1143,7 @@ class SubscriptionService:
         skips the resumed side effects too, since nothing paused for them.
 
         With no ``payment_method``, the first renewal falls back to the
-        customer's default, and goes to dunning when there is none.
+        customer's default, and goes into payment retries when there is none.
 
         ``canceled_at`` keeps an end the customer already asked for on the old
         provider. Activation doesn't announce it as a new cancellation; the period
@@ -3496,7 +3496,7 @@ class SubscriptionService:
         """Immediately cancel all cancelable subscriptions of a customer.
 
         Used when a customer is deleted. This includes ``past_due`` subscriptions,
-        whose pending orders would otherwise keep being retried by dunning. Revoking
+        whose pending orders would otherwise keep being retried automatically. Revoking
         them voids any pending order through ``_on_subscription_revoked``. It also
         includes ``paused`` subscriptions, which would otherwise resume and charge
         the deleted customer.

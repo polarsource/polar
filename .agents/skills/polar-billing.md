@@ -22,7 +22,7 @@ Checkout → Payment → Order → Transaction → Benefits
 6. [Subscription Lifecycle](#6-subscription-lifecycle)
 7. [Proration System](#7-proration-system)
 8. [Benefits & Credits](#8-benefits--credits)
-9. [Dunning & Payment Retry](#9-dunning--payment-retry)
+9. [Payment Retries](#9-payment-retries)
 10. [Transaction Ledger](#10-transaction-ledger)
 11. [Key File Locations](#11-key-file-locations)
 
@@ -80,7 +80,7 @@ Represents a billing event (one-time purchase or subscription cycle).
 | `applied_balance_amount` | int | Account balance applied |
 | `platform_fee_amount` | int | Polar's fee |
 | `refunded_amount` | int | Already refunded |
-| `next_payment_attempt_at` | datetime | Dunning retry time |
+| `next_payment_attempt_at` | datetime | Next payment retry time |
 
 **Computed Properties:**
 - `net_amount` = subtotal - discount
@@ -636,16 +636,16 @@ Organizations can configure `benefit_revocation_grace_period` (days) to delay be
 
 ---
 
-## 9. Dunning & Payment Retry
+## 9. Payment Retries
 
-### Dunning Process
+### Retry Process
 
 ```
 1. order.process_dunning runs hourly
 2. Finds orders where next_payment_attempt_at <= now
 3. For each order:
    - Enqueue order.process_dunning_order
-4. process_dunning_order:
+4. process_retry_order (the task behind `order.process_dunning_order`):
    - Get customer's payment method
    - Attempt payment via Stripe
    - On success: mark order paid
@@ -660,7 +660,7 @@ Configured in organization settings. Typical pattern:
 - Day 5: Retry 2
 - Day 7: Final retry, then mark unpaid
 
-### Subscription Status During Dunning
+### Subscription Status During Retries
 
 ```
 payment fails → status=past_due, past_due_at=now

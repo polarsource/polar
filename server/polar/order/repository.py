@@ -281,7 +281,7 @@ class OrderRepository(
             statement = statement.where(Order.status == status)
         return await self.get_all(statement)
 
-    async def count_dunning_by_subscription(self, subscription_id: UUID) -> int:
+    async def count_pending_retries_by_subscription(self, subscription_id: UUID) -> int:
         statement = self.get_base_statement().where(
             Order.subscription_id == subscription_id,
             Order.status == OrderStatus.pending,
@@ -357,11 +357,11 @@ class OrderRepository(
         result = await self.session.execute(statement)
         return result.scalar_one()
 
-    async def get_due_dunning_orders(self, *, options: Options = ()) -> Sequence[Order]:
-        """Get orders that are due for dunning retry based on next_payment_attempt_at.
+    async def get_due_retry_orders(self, *, options: Options = ()) -> Sequence[Order]:
+        """Get orders that are due for payment retry based on next_payment_attempt_at.
 
         Skips orders for organizations whose ``subscription_renewals`` capability
-        is disabled — recurring billing pause covers both cycle and dunning.
+        is disabled — recurring billing pause covers both cycle and payment retries.
         """
 
         statement = (
@@ -383,7 +383,7 @@ class OrderRepository(
         self, customer_id: UUID
     ) -> Sequence[Order]:
         """Get pending subscription orders where the subscription is past_due
-        and still within the dunning window (past_due_deadline not yet expired)."""
+        and still within the retry window (past_due_deadline not yet expired)."""
         statement = (
             self.get_base_statement()
             .join(Subscription, Order.subscription_id == Subscription.id)

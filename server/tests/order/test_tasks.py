@@ -35,8 +35,8 @@ from polar.order.tasks import (
     create_subscription_order,
     enqueue_stale_payment_locks,
     order_subscription_renewal_notification,
-    process_dunning,
-    process_dunning_order,
+    process_retries,
+    process_retry_order,
     process_stale_payment_lock,
     trigger_payment,
 )
@@ -240,7 +240,7 @@ class TestCreateMeterCycleOrder:
 
 
 @pytest.mark.anyio
-class TestProcessDunning:
+class TestProcessRetries:
     async def test_enqueues_tasks_for_due_orders(
         self,
         save_fixture: SaveFixture,
@@ -263,7 +263,7 @@ class TestProcessDunning:
         enqueue_job_mock = mocker.patch("polar.order.tasks.enqueue_job")
 
         # When
-        await process_dunning()
+        await process_retries()
 
         # Then
         enqueue_job_mock.assert_called_once_with(
@@ -293,7 +293,7 @@ class TestProcessDunning:
         enqueue_job_mock = mocker.patch("polar.order.tasks.enqueue_job")
 
         # When
-        await process_dunning()
+        await process_retries()
 
         # Then
         enqueue_job_mock.assert_not_called()
@@ -330,7 +330,7 @@ class TestProcessDunning:
         enqueue_job_mock = mocker.patch("polar.order.tasks.enqueue_job")
 
         # When
-        await process_dunning()
+        await process_retries()
 
         # Then
         assert enqueue_job_mock.call_count == 2
@@ -339,7 +339,7 @@ class TestProcessDunning:
 
 
 @pytest.mark.anyio
-class TestProcessDunningOrder:
+class TestProcessRetryOrder:
     async def test_order_without_subscription_skipped(
         self,
         save_fixture: SaveFixture,
@@ -358,15 +358,15 @@ class TestProcessDunningOrder:
         )
 
         # When
-        await process_dunning_order(order.id)
+        await process_retry_order(order.id)
 
         # Then
         log_mock.warning.assert_called_once_with(
-            "Order has no subscription, skipping dunning",
+            "Order has no subscription, skipping payment retries",
             order_id=order.id,
         )
 
-    async def test_cancelled_subscription_order_cleared_from_dunning(
+    async def test_cancelled_subscription_order_cleared_from_retries(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -393,7 +393,7 @@ class TestProcessDunningOrder:
         await save_fixture(order)
 
         # When
-        await process_dunning_order(order.id)
+        await process_retry_order(order.id)
 
         # Then
         repository = OrderRepository.from_session(session)
@@ -430,7 +430,7 @@ class TestProcessDunningOrder:
         )
 
         # When
-        await process_dunning_order(order.id)
+        await process_retry_order(order.id)
 
         # Then
         log_mock.warning.assert_called_once_with(
@@ -470,7 +470,7 @@ class TestProcessDunningOrder:
         enqueue_job_mock = mocker.patch("polar.order.service.enqueue_job")
 
         # When
-        await process_dunning_order(order.id)
+        await process_retry_order(order.id)
 
         # Then
         enqueue_job_mock.assert_called_once_with(
@@ -480,7 +480,7 @@ class TestProcessDunningOrder:
             payment_trigger="retry_dunning",
         )
 
-    async def test_payment_retry_success_clears_dunning_and_reactivates_subscription(
+    async def test_payment_retry_success_clears_retries_and_reactivates_subscription(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -522,7 +522,7 @@ class TestProcessDunningOrder:
         # When: payment succeeds
         result_order = await order_service.handle_payment(session, order, payment)
 
-        # Then: order is paid, dunning cleared, and subscription reactivated
+        # Then: order is paid, payment retries cleared, and subscription reactivated
         assert result_order.status == OrderStatus.paid
         assert result_order.next_payment_attempt_at is None
 
@@ -631,7 +631,7 @@ class TestProcessDunningOrder:
         # When: final retry attempt fails
         result_order = await order_service.handle_payment_failure(session, order)
 
-        # Then: order removed from dunning and subscription marked as canceled
+        # Then: order removed from payment retries and subscription marked as canceled
         assert result_order.next_payment_attempt_at is None
 
         subscription_repo = SubscriptionRepository.from_session(session)

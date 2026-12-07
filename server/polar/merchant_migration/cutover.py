@@ -125,22 +125,22 @@ _DISCOUNT_END_UNREPRESENTABLE = (
 )
 _NO_PAYMENT_METHOD = (
     "No copied payment method has landed on Polar for this customer. Unless "
-    "they have a default one by the next renewal, it fails and goes to dunning."
+    "they have a default one by the next renewal, it fails and goes into payment retries."
 )
 _NOT_COPYABLE = (
     "It renews with a payment method that can't be copied to Polar. Its next "
-    "renewal fails and goes to dunning unless the customer re-enters their "
+    "renewal fails and goes into payment retries unless the customer re-enters their "
     "billing details first."
 )
 _NOT_PAUSED = "It isn't paused in Polar any more, so it was left alone."
 _CARD_EXPIRED = (
-    "The copied card has expired, so the first Polar renewal will fail and go to "
-    "dunning. The customer needs to enter a new one."
+    "The copied card has expired, so the first Polar renewal will fail and go "
+    "into payment retries. The customer needs to enter a new one."
 )
 _INDIA_CARD = (
     "The copied card is India-issued. India requires a mandate for recurring "
     "charges, and it didn't move with the card, so the first Polar renewal will "
-    "fail and go to dunning. The customer needs to add another payment method."
+    "fail and go into payment retries. The customer needs to add another payment method."
 )
 _UNREADABLE = (
     "We can't read what was imported for this subscription, so we can't tell "
@@ -972,7 +972,7 @@ class SubscriptionCutover:
         """What the merchant should chase, not a reason to hold the switch back.
 
         A card only proves itself on a real charge, and a first renewal that
-        fails already goes to dunning. Leaving the subscription on the provider
+        fails already goes into payment retries. Leaving the subscription on the provider
         the merchant is closing helps nobody, so the checks here stay free and
         the answer travels with a subscription that moved.
         """

@@ -52,7 +52,7 @@ export const canRetryOrderPayment = (
   )
 }
 
-export function isOrderInDunningLifecycle(
+export function isOrderInRetryLifecycle(
   order: schemas['Order'],
   payments: schemas['Payment'][],
 ): boolean {
@@ -63,23 +63,23 @@ export function isOrderInDunningLifecycle(
   )
 }
 
-export function isOrderInDunning(
+export function isOrderInRetries(
   order: schemas['Order'],
   payments: schemas['Payment'][],
 ): boolean {
   return (
-    isOrderInDunningLifecycle(order, payments) &&
+    isOrderInRetryLifecycle(order, payments) &&
     order.next_payment_attempt_at !== null
   )
 }
 
-export function isOrderDunningFailed(
+export function isOrderRetriesExhausted(
   order: schemas['Order'],
   subscription: schemas['Subscription'],
   payments: schemas['Payment'][],
 ): boolean {
   return (
-    isOrderInDunningLifecycle(order, payments) &&
+    isOrderInRetryLifecycle(order, payments) &&
     order.next_payment_attempt_at === null &&
     subscription.ended_at !== null &&
     subscription.customer_cancellation_reason === null
@@ -136,7 +136,7 @@ export function isOrderNonRecoverable(
   subscription: schemas['Subscription'],
   payments: schemas['Payment'][],
 ): boolean {
-  if (isOrderDunningFailed(order, subscription, payments)) {
+  if (isOrderRetriesExhausted(order, subscription, payments)) {
     return false
   }
 

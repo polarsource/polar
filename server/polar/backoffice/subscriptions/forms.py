@@ -28,7 +28,7 @@ class UpdateStatusForm(forms.BaseForm):
             default=False,
             title="Void pending orders",
             description=(
-                "Stops dunning retries so the subscription "
+                "Stops payment retries so the subscription "
                 "doesn't fall back to past due."
             ),
         ),

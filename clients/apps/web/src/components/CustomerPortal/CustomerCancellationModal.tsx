@@ -75,7 +75,7 @@ const CancellationDialog = ({
   // Block submission until the preview has loaded successfully. Otherwise a fast
   // click — or a failed preview request — would fall back to the
   // cancel-at-period-end path on a subscription that should be revoked, leaving
-  // dunning running.
+  // payment retries running.
   const previewPending = subscription.status === 'past_due' && !cancelPreview
 
   const isPending = cancelSubscription.isPending || revokeSubscription.isPending

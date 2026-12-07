@@ -28,9 +28,9 @@ import { usePayments } from '@/hooks/queries/payments'
 import { useRefunds } from '@/hooks/queries/refunds'
 import {
   getChargebackPreventionRefund,
-  isOrderDunningFailed,
-  isOrderInDunning,
-  isOrderInDunningLifecycle,
+  isOrderRetriesExhausted,
+  isOrderInRetries,
+  isOrderInRetryLifecycle,
 } from '@/utils/order'
 import { MoreVertOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
@@ -65,20 +65,20 @@ const ClientPage: React.FC<ClientPageProps> = ({
   const hasReceipt = order?.receipt_number != null
 
   const orderPayments = payments?.items ?? []
-  const inDunningLifecycle =
-    !!order && isOrderInDunningLifecycle(order, orderPayments)
+  const inRetryLifecycle =
+    !!order && isOrderInRetryLifecycle(order, orderPayments)
 
-  const { data: dunningSubscription } = useSubscription(
+  const { data: retrySubscription } = useSubscription(
     order?.subscription_id ?? '',
     undefined,
-    { enabled: inDunningLifecycle },
+    { enabled: inRetryLifecycle },
   )
 
-  const showDunningBanner =
+  const showRetriesBanner =
     !!order &&
-    !!dunningSubscription &&
-    (isOrderInDunning(order, orderPayments) ||
-      isOrderDunningFailed(order, dunningSubscription, orderPayments))
+    !!retrySubscription &&
+    (isOrderInRetries(order, orderPayments) ||
+      isOrderRetriesExhausted(order, retrySubscription, orderPayments))
 
   const chargebackPreventionRefund = order
     ? getChargebackPreventionRefund(order, refunds?.items ?? [])
@@ -183,11 +183,11 @@ const ClientPage: React.FC<ClientPageProps> = ({
       }
       contextViewClassName="bg-transparent dark:bg-transparent border-none rounded-none md:shadow-none"
     >
-      {showDunningBanner && dunningSubscription ? (
+      {showRetriesBanner && retrySubscription ? (
         <OrderCalloutBanner
           organization={organization}
           order={order}
-          subscription={dunningSubscription}
+          subscription={retrySubscription}
           payments={orderPayments}
         />
       ) : null}

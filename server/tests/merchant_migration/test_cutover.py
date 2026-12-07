@@ -1538,7 +1538,7 @@ class TestRun:
         cutover: RunCutover,
         pending_record: MerchantMigrationRecord,
     ) -> None:
-        """Dunning chases the card; left paused, nobody would bill them."""
+        """Payment retries chase the card; left paused, nobody would bill them."""
         copied_cards(mocker)
         adapter = _source(**STOPPED_BY_US)
 
@@ -1589,7 +1589,7 @@ class TestRun:
         assert outcome.status == MerchantMigrationCutoverStatus.moved
         assert "India-issued" in (outcome.message or "")
 
-    async def test_moves_without_a_card_and_leaves_it_to_dunning(
+    async def test_moves_without_a_card_and_leaves_it_to_retries(
         self,
         mocker: MockerFixture,
         session: AsyncSession,

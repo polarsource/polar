@@ -141,7 +141,7 @@ describe('getSubscriptionActivity orders', () => {
     { id: 'renewal', created_at: '2026-06-10T00:00:05Z' },
     { id: 'first', created_at: '2026-03-10T00:00:02Z' },
   ]
-  const dunning = {
+  const retries = {
     orderId: 'renewal',
     attempts: [
       {
@@ -169,7 +169,7 @@ describe('getSubscriptionActivity orders', () => {
 
   it('links payment attempts to the payments of the order they were for', () => {
     expect(
-      links(getSubscriptionActivity(subscription(), NOW, dunning, orders)),
+      links(getSubscriptionActivity(subscription(), NOW, retries, orders)),
     ).toMatchObject({
       'Payment failed': 'renewal#payments',
       'Payment retry': 'renewal#payments',

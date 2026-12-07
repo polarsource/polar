@@ -16,7 +16,7 @@ from polar.kit.repository import (
 )
 from polar.models import Order, Payment, Transaction
 from polar.models.payment import (
-    DUNNING_COUNTING_TRIGGERS,
+    RETRY_COUNTING_TRIGGERS,
     PaymentStatus,
     PaymentTrigger,
 )
@@ -109,16 +109,16 @@ class PaymentRepository(
                 return Payment.method
 
     async def count_failed_payments_for_order(self, order_id: UUID) -> int:
-        """Count failed payments that count toward the dunning ceiling.
+        """Count failed payments that count toward the retry ceiling.
 
-        See :data:`polar.models.payment.DUNNING_COUNTING_TRIGGERS` for the
+        See :data:`polar.models.payment.RETRY_COUNTING_TRIGGERS` for the
         set of triggers included. Legacy rows with ``trigger IS NULL`` are
         excluded — the safer default for customers on historical data.
         """
         statement = select(func.count(Payment.id)).where(
             Payment.order_id == order_id,
             Payment.status == PaymentStatus.failed,
-            Payment.trigger.in_(DUNNING_COUNTING_TRIGGERS),
+            Payment.trigger.in_(RETRY_COUNTING_TRIGGERS),
         )
         result = await self.session.execute(statement)
         return result.scalar() or 0
@@ -128,7 +128,7 @@ class PaymentRepository(
 
         Counts payments of *any* status (pending, failed, succeeded) with
         ``trigger = retry_customer`` to enforce a per-order ceiling on manual
-        retry attempts — separate from the dunning ceiling.
+        retry attempts — separate from the retry ceiling.
         """
         return await self.count_payments_for_order_by_trigger(
             order_id, PaymentTrigger.retry_customer

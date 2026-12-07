@@ -8,7 +8,7 @@ again after execution and confirm it reports 0 before resuming attempts.
     uv run python -m scripts.backfill_sepa_payment_locks
     uv run python -m scripts.backfill_sepa_payment_locks --execute
 
-Dry-run by default. Existing locks and dunning dates are left unchanged. The latest
+Dry-run by default. Existing locks and retry dates are left unchanged. The latest
 non-deleted payment is selected across ALL methods/statuses, by created_at then id.
 The update is batched and safe to rerun; no schema migration or Stripe calls occur.
 """

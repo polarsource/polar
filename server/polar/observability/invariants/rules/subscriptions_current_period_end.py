@@ -36,7 +36,7 @@ class SubscriptionsCurrentPeriodEndInvariant(Invariant):
     LEEWAY = timedelta(minutes=10)
     SETTLE_GRACE = timedelta(minutes=5)
     """
-    A dunning recovery flips the subscription back to active while current_period_end
+    A payment retry recovery flips the subscription back to active while current_period_end
     is still days old, so LEEWAY never applies. Every step of the handover writes the
     row: an untouched row is the one that is actually stuck. The trade is that a
     stuck subscription written more often than this would never be reported.

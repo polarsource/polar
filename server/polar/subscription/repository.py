@@ -528,7 +528,7 @@ class SubscriptionRepository(
         cutoff.
 
         Involuntary means the subscription ended while past due on payment
-        (`past_due_at` is set on entering dunning and cleared on recovery, so
+        (`past_due_at` is set on entering payment retries and cleared on recovery, so
         it survives on subscriptions revoked for payment failure). Everything
         else counts as voluntary, including immediate cancellations without a
         stated reason.

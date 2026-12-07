@@ -2,8 +2,8 @@ import pytest
 
 from polar.models import Customer, Organization, Product
 from polar.models.payment import (
-    DUNNING_COUNTING_TRIGGERS,
-    DUNNING_NON_COUNTING_TRIGGERS,
+    RETRY_COUNTING_TRIGGERS,
+    RETRY_NON_COUNTING_TRIGGERS,
     PaymentStatus,
     PaymentTrigger,
 )
@@ -16,35 +16,35 @@ from tests.fixtures.random_objects import create_order, create_payment
 def test_every_payment_trigger_is_classified() -> None:
     """Force a deliberate decision when a new ``PaymentTrigger`` is added.
 
-    Adding a new value without also updating ``DUNNING_COUNTING_TRIGGERS``
-    or ``DUNNING_NON_COUNTING_TRIGGERS`` would silently default the new
-    trigger to "not counted toward the dunning ceiling" — which has bitten
+    Adding a new value without also updating ``RETRY_COUNTING_TRIGGERS``
+    or ``RETRY_NON_COUNTING_TRIGGERS`` would silently default the new
+    trigger to "not counted toward the retry ceiling" — which has bitten
     us before. Fail loudly instead.
     """
-    classified = DUNNING_COUNTING_TRIGGERS | DUNNING_NON_COUNTING_TRIGGERS
+    classified = RETRY_COUNTING_TRIGGERS | RETRY_NON_COUNTING_TRIGGERS
     missing = set(PaymentTrigger) - classified
-    overlap = DUNNING_COUNTING_TRIGGERS & DUNNING_NON_COUNTING_TRIGGERS
+    overlap = RETRY_COUNTING_TRIGGERS & RETRY_NON_COUNTING_TRIGGERS
 
     assert not missing, (
         f"Unclassified PaymentTrigger value(s): {sorted(t.value for t in missing)}. "
-        f"Add to DUNNING_COUNTING_TRIGGERS (if it consumes the retry budget) "
-        f"or DUNNING_NON_COUNTING_TRIGGERS (if it's a one-shot recovery)."
+        f"Add to RETRY_COUNTING_TRIGGERS (if it consumes the retry budget) "
+        f"or RETRY_NON_COUNTING_TRIGGERS (if it's a one-shot recovery)."
     )
     assert not overlap, (
         f"PaymentTrigger value(s) in both sets: {sorted(t.value for t in overlap)}. "
-        f"A trigger must either count toward dunning or not — pick one."
+        f"A trigger must either count toward payment retries or not — pick one."
     )
 
 
 @pytest.mark.anyio
 class TestCountFailedPaymentsForOrder:
-    """The dunning ceiling counts failed payments to decide when to revoke a
-    subscription. Only the original ``purchase`` attempt and automated dunning
+    """The retry ceiling counts failed payments to decide when to revoke a
+    subscription. Only the original ``purchase`` attempt and automated payment
     retries (``retry_dunning``) should count toward that ceiling — customer-
     initiated retries from the portal (``retry_customer``) and one-shot
     recovery attempts triggered by a payment-method update
     (``retry_payment_method_update``) must be excluded so they don't shorten
-    the dunning window.
+    the retry window.
     """
 
     async def test_excludes_customer_retries(
@@ -102,7 +102,7 @@ class TestCountFailedPaymentsForOrder:
             order=order,
         )
         # The customer saves a new default payment method, which fires a
-        # one-shot recovery retry. It should not eat into the dunning budget.
+        # one-shot recovery retry. It should not eat into the retry budget.
         await create_payment(
             save_fixture,
             organization,
@@ -116,7 +116,7 @@ class TestCountFailedPaymentsForOrder:
 
         assert count == 1
 
-    async def test_counts_dunning_retries(
+    async def test_counts_payment_retries(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -207,7 +207,7 @@ class TestCountFailedPaymentsForOrder:
 
         assert count == 1
 
-    async def test_full_dunning_scenario_does_not_revoke(
+    async def test_full_retry_scenario_does_not_revoke(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -253,7 +253,7 @@ class TestCountFailedPaymentsForOrder:
             trigger=PaymentTrigger.retry_customer,
             order=order,
         )
-        # 5. Hourly dunning cron fires another auto retry, also fails.
+        # 5. Hourly retry cron fires another auto retry, also fails.
         await create_payment(
             save_fixture,
             organization,
@@ -267,7 +267,7 @@ class TestCountFailedPaymentsForOrder:
 
         # Only the original purchase + the cron-fired retry_dunning count.
         # 2 is not greater than 4 (len of DUNNING_RETRY_INTERVALS), so the
-        # subscription stays in dunning instead of being revoked.
+        # subscription stays in payment retries instead of being revoked.
         assert count == 2
 
 

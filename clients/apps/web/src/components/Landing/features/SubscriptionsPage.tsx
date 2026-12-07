@@ -19,7 +19,7 @@ export const SubscriptionsPage = () => {
       <FeaturePageHeader
         graphic={CycleArrow}
         title="Subscriptions, end to end"
-        description="Renewals, proration, dunning, and benefits."
+        description="Renewals, proration, failed payment retries, and benefits."
         docsHref="/docs/features/subscriptions/introduction"
       />
 

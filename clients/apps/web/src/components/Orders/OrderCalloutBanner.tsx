@@ -2,7 +2,7 @@
 
 import {
   getLatestFailedPayment,
-  isOrderDunningFailed,
+  isOrderRetriesExhausted,
   isOrderNonRecoverable,
 } from '@/utils/order'
 import { getPaymentDeclineMessage } from '@/utils/payment'
@@ -14,7 +14,7 @@ import { addDays, isPast, min, parseISO } from 'date-fns'
 import { ExternalLink as ExternalLinkIcon } from '@polar-sh/orbit/icons'
 import { Children, type ReactNode } from 'react'
 
-const DUNNING_TOTAL_RETRY_DAYS = 21
+const TOTAL_RETRY_DAYS = 21
 
 const FAILED_PAYMENTS_DOCS_URL =
   'https://polar.sh/docs/features/subscriptions/failed-payments'
@@ -163,7 +163,11 @@ export const OrderCalloutBanner = ({
   subscription,
   payments,
 }: OrderCalloutBannerProps) => {
-  const dunningFailed = isOrderDunningFailed(order, subscription, payments)
+  const retriesExhausted = isOrderRetriesExhausted(
+    order,
+    subscription,
+    payments,
+  )
   const latestFailedPayment = getLatestFailedPayment(payments)
   const nonRecoverable = isOrderNonRecoverable(order, subscription, payments)
 
@@ -172,7 +176,7 @@ export const OrderCalloutBanner = ({
     : null
 
   const revocationDeadline = pastDueAt
-    ? addDays(pastDueAt, DUNNING_TOTAL_RETRY_DAYS)
+    ? addDays(pastDueAt, TOTAL_RETRY_DAYS)
     : null
 
   const gracePeriodDays =
@@ -196,7 +200,7 @@ export const OrderCalloutBanner = ({
 
   const attemptAt = latestFailedPayment?.created_at ?? null
 
-  if (dunningFailed) {
+  if (retriesExhausted) {
     return (
       <BannerFrame heading="Payment couldn't be recovered">
         <BannerColumn>

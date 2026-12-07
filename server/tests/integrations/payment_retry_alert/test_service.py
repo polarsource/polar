@@ -95,7 +95,7 @@ def log_mock(mocker: MockerFixture) -> MagicMock:
 
 
 @pytest.fixture
-async def dunning_order(
+async def retry_order(
     save_fixture: SaveFixture, product: Product, customer: Customer
 ) -> Order:
     payment_method = await create_payment_method(
@@ -121,7 +121,7 @@ async def dunning_order(
 
 @pytest.fixture
 async def declined_payment(
-    save_fixture: SaveFixture, organization: Organization, dunning_order: Order
+    save_fixture: SaveFixture, organization: Organization, retry_order: Order
 ) -> Payment:
     return await create_payment(
         save_fixture,
@@ -131,7 +131,7 @@ async def declined_payment(
         method_metadata=DECLINED_CARD,
         decline_reason="insufficient_funds",
         trigger=PaymentTrigger.subscription_cycle,
-        order=dunning_order,
+        order=retry_order,
     )
 
 
@@ -149,7 +149,7 @@ class TestHandleAlert:
         network_transaction_id: str,
         session: AsyncSession,
         stripe_service_mock: MagicMock,
-        dunning_order: Order,
+        retry_order: Order,
         declined_payment: Payment,
     ) -> None:
         await payment_retry_alert_service.handle_alert(
@@ -158,14 +158,14 @@ class TestHandleAlert:
 
         params = stripe_service_mock.create_payment_intent.call_args.kwargs
         assert params["idempotency_key"] == "payment_retry_alert:alrt_test"
-        assert params["metadata"]["order_id"] == str(dunning_order.id)
+        assert params["metadata"]["order_id"] == str(retry_order.id)
         assert params["metadata"]["payment_trigger"] == "retry_payment_alert"
         assert params["metadata"][STRIPE_METADATA_PAYMENT_RETRY_ALERT_ID] == "alrt_test"
 
         decision = await get_decision(session)
         assert decision.skip_reason is None
         assert decision.declined_payment_id == declined_payment.id
-        assert decision.order_id == dunning_order.id
+        assert decision.order_id == retry_order.id
 
     async def test_holdout(
         self,
@@ -173,7 +173,7 @@ class TestHandleAlert:
         session: AsyncSession,
         stripe_service_mock: MagicMock,
         enqueue_job_mock: MagicMock,
-        dunning_order: Order,
+        retry_order: Order,
         declined_payment: Payment,
     ) -> None:
         mocker.patch.object(settings, "PAYMENT_RETRY_ALERT_HOLDOUT_RATE", 1.0)
@@ -188,7 +188,7 @@ class TestHandleAlert:
         )
         decision = await get_decision(session)
         assert decision.skip_reason == SkipReason.holdout
-        assert decision.order_id == dunning_order.id
+        assert decision.order_id == retry_order.id
 
     async def test_already_decided(
         self,
@@ -229,12 +229,12 @@ class TestHandleAlert:
         session: AsyncSession,
         stripe_service_mock: MagicMock,
         log_mock: MagicMock,
-        dunning_order: Order,
+        retry_order: Order,
         declined_payment: Payment,
     ) -> None:
-        dunning_order.status = OrderStatus.paid
-        dunning_order.next_payment_attempt_at = None
-        await save_fixture(dunning_order)
+        retry_order.status = OrderStatus.paid
+        retry_order.next_payment_attempt_at = None
+        await save_fixture(retry_order)
 
         await payment_retry_alert_service.handle_alert(session, build_alert())
 
@@ -251,7 +251,7 @@ class TestHandleAlert:
         enqueue_job_mock: MagicMock,
         log_mock: MagicMock,
         organization: Organization,
-        dunning_order: Order,
+        retry_order: Order,
         declined_payment: Payment,
     ) -> None:
         for _ in range(3):
@@ -260,7 +260,7 @@ class TestHandleAlert:
                 organization,
                 status=PaymentStatus.failed,
                 trigger=PaymentTrigger.retry_payment_alert,
-                order=dunning_order,
+                order=retry_order,
             )
 
         await payment_retry_alert_service.handle_alert(session, build_alert())

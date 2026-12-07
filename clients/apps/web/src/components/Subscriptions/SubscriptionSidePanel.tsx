@@ -27,7 +27,7 @@ import { SubscriptionSidePanelCustomer } from './SubscriptionSidePanelCustomer'
 import { SubscriptionStatus } from './SubscriptionStatus'
 import { SubscriptionStatusIcon } from './SubscriptionStatusIcon'
 import { SubscriptionSummary } from './SubscriptionSummary'
-import { useSubscriptionDunning } from './useSubscriptionDunning'
+import { useSubscriptionRetries } from './useSubscriptionRetries'
 import { useSubscriptionOrders } from './useSubscriptionOrders'
 import { formatSubscriptionPrice, getSubscriptionStatusLabel } from './utils'
 
@@ -66,11 +66,11 @@ export const SubscriptionSidePanel = ({
   const { customer, discount } = subscription
   const cancellationReason = getCancellationReason(subscription)
   const [today] = useState(() => new Date())
-  const dunning = useSubscriptionDunning(organization.id, subscription.id)
+  const retries = useSubscriptionRetries(organization.id, subscription.id)
   // The same requests the subscription page's billing history makes.
   const { orders } = useSubscriptionOrders(organization.id, subscription.id)
   const activity = withOrderActivity(
-    getSubscriptionActivity(subscription, today.getTime(), dunning, orders),
+    getSubscriptionActivity(subscription, today.getTime(), retries, orders),
     orders,
   )
   const { data: subscriptions } = useSubscriptions(organization.id, {

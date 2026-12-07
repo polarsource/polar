@@ -9540,7 +9540,7 @@ class TestSendTrialConversionReminderEmail:
 
 @pytest.mark.anyio
 class TestMarkPastDue:
-    """Test subscription service dunning functionality"""
+    """Test subscription service payment retry functionality"""
 
     @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
     async def test_mark_past_due(
@@ -12421,7 +12421,7 @@ class TestCancelCustomer:
         customer: Customer,
     ) -> None:
         """A past_due subscription is canceled on customer deletion, and its
-        pending orders are voided instead of being retried by dunning."""
+        pending orders are voided instead of being retried automatically."""
         subscription = await create_subscription(
             save_fixture,
             product=product,

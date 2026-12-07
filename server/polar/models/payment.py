@@ -12,7 +12,7 @@ from polar.kit.db.models import RecordModel
 from polar.kit.extensions.sqlalchemy.types import StringEnum
 
 # Stripe decline codes that indicate the payment method is permanently unusable
-# and should not be retried automatically via the dunning process.
+# and should not be retried automatically via the payment retry process.
 # Checked against Payment.decline_reason.
 # See: https://docs.stripe.com/declines/codes
 UNRECOVERABLE_DECLINE_CODES: set[str] = {
@@ -59,26 +59,26 @@ class PaymentTrigger(StrEnum):
 
     def is_renewal_payment(self) -> bool:
         """Whether this trigger drives a recurring-billing payment (cycle +
-        dunning + retries of failed renewals). ``purchase`` is the only
+        retries of failed renewals). ``purchase`` is the only
         non-renewal trigger and is gated by ``can_accept_payments`` instead
         of ``can_renew_subscriptions``.
         """
         return self is not PaymentTrigger.purchase
 
 
-# Triggers that count toward the dunning ceiling — i.e. failures from these
+# Triggers that count toward the retry ceiling — i.e. failures from these
 # attempts use up the customer's automated retry budget.
-DUNNING_COUNTING_TRIGGERS: set[PaymentTrigger] = {
+RETRY_COUNTING_TRIGGERS: set[PaymentTrigger] = {
     PaymentTrigger.purchase,
     PaymentTrigger.subscription_cycle,
     PaymentTrigger.retry_dunning,
 }
 
-# Triggers explicitly excluded from the dunning ceiling — one-shot recovery
-# attempts that shouldn't shorten the dunning window. Together with
-# ``DUNNING_COUNTING_TRIGGERS`` these must cover every ``PaymentTrigger``
+# Triggers explicitly excluded from the retry ceiling — one-shot recovery
+# attempts that shouldn't shorten the retry window. Together with
+# ``RETRY_COUNTING_TRIGGERS`` these must cover every ``PaymentTrigger``
 # value (enforced by ``test_every_payment_trigger_is_classified``).
-DUNNING_NON_COUNTING_TRIGGERS: set[PaymentTrigger] = {
+RETRY_NON_COUNTING_TRIGGERS: set[PaymentTrigger] = {
     PaymentTrigger.retry_customer,
     PaymentTrigger.retry_payment_method_update,
     PaymentTrigger.retry_admin,

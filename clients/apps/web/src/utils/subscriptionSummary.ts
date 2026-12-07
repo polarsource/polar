@@ -57,7 +57,7 @@ export interface SubscriptionActivityItem {
   isPayment?: boolean
 }
 
-export interface SubscriptionDunning {
+export interface SubscriptionRetries {
   // The order the attempts were made on.
   orderId?: string
   attempts: { at: number; isRetry: boolean; reason: string | null }[]
@@ -125,7 +125,7 @@ const findOrderAt = <T extends ActivityOrder>(
 export const getSubscriptionActivity = (
   subscription: ActivitySubscription,
   now: number,
-  dunning?: SubscriptionDunning,
+  retries?: SubscriptionRetries,
   orders: ActivityOrder[] = [],
 ): SubscriptionActivityItem[] => {
   const items: SubscriptionActivityItem[] = []
@@ -143,8 +143,8 @@ export const getSubscriptionActivity = (
       items.push({ kind, label, at, upcoming, ...(orderId ? { orderId } : {}) })
     }
   }
-  const payment = dunning?.orderId
-    ? { orderId: dunning.orderId, isPayment: true }
+  const payment = retries?.orderId
+    ? { orderId: retries.orderId, isPayment: true }
     : {}
 
   const startedAt = new Date(subscription.started_at).getTime()
@@ -184,8 +184,8 @@ export const getSubscriptionActivity = (
     add('renewal', 'Renewed', periodStart)
   }
   // The attempts say more than the past due date, which is the first of them.
-  if (dunning && dunning.attempts.length > 0) {
-    for (const { at, isRetry, reason } of dunning.attempts) {
+  if (retries && retries.attempts.length > 0) {
+    for (const { at, isRetry, reason } of retries.attempts) {
       items.push({
         kind: 'failed',
         label: isRetry ? 'Retry failed' : 'Payment failed',
@@ -198,20 +198,20 @@ export const getSubscriptionActivity = (
   } else {
     add('failed', 'Payment failed', toTime(subscription.past_due_at))
   }
-  if (dunning?.recoveredAt) {
+  if (retries?.recoveredAt) {
     items.push({
       kind: 'recovered',
       label: 'Payment recovered',
-      at: dunning.recoveredAt,
+      at: retries.recoveredAt,
       upcoming: false,
       ...payment,
     })
   }
-  if (dunning?.nextAttemptAt) {
+  if (retries?.nextAttemptAt) {
     items.push({
       kind: 'scheduled',
       label: 'Payment retry',
-      at: dunning.nextAttemptAt,
+      at: retries.nextAttemptAt,
       upcoming: true,
       ...payment,
     })

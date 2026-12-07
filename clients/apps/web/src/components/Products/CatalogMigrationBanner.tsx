@@ -9,7 +9,7 @@ import {
 } from '@/hooks/queries/catalogs'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
-import { Alert, Button, Grid, Text } from '@polar-sh/orbit'
+import { Alert, Button, Grid, GridItem, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Fragment, useEffect, useState } from 'react'
 import {
@@ -75,14 +75,14 @@ export const CatalogMigrationStatus = ({
           title={`${subscriptions(subscriptions_count)} ${subscriptions_count === 1 ? 'is on an older version' : 'are on older versions'}`}
           description={
             customers_count > 0
-              ? 'Migrating switches each one at its next renewal. Credits outside a subscription move right away.'
+              ? 'Migrating switches each one at its next renewal. Meter balances not tied to a subscription move immediately.'
               : 'Migrating switches each one at its next renewal.'
           }
           onMigrate={onMigrate}
         />
       ) : (
         <IdleBanner
-          title={`${customers(customers_count)} ${customers_count === 1 ? 'has' : 'have'} credits outside a subscription on older meters`}
+          title={`${customers(customers_count)} ${customers_count === 1 ? 'has a meter balance' : 'have meter balances'} not tied to a subscription`}
           onMigrate={onMigrate}
         />
       )
@@ -99,11 +99,11 @@ export const CatalogMigrationStatus = ({
             // Fixed-width digits, so the line holds still as the counts poll.
             <span className="tabular-nums">{`${
               scheduled > 0 && moved > 0
-                ? `So far ${subscriptions(scheduled)} scheduled and credits moved for ${customers(moved)}.`
+                ? `So far ${subscriptions(scheduled)} scheduled and meter balances moved for ${customers(moved)}.`
                 : scheduled > 0
                   ? `So far ${subscriptions(scheduled)} scheduled.`
                   : moved > 0
-                    ? `So far credits moved for ${customers(moved)}.`
+                    ? `So far meter balances moved for ${customers(moved)}.`
                     : 'Starting…'
             } You can leave this page.`}</span>
           }
@@ -134,7 +134,8 @@ export const CatalogMigrationStatus = ({
     case 'done': {
       const scheduled = view.migration.subscriptions_count
       const moved = view.migration.customers_count
-      const credits = moved > 0 ? ` Credits moved for ${customers(moved)}.` : ''
+      const credits =
+        moved > 0 ? ` Meter balances moved for ${customers(moved)}.` : ''
       if (view.leftover > 0) {
         return (
           <Alert
@@ -155,7 +156,7 @@ export const CatalogMigrationStatus = ({
             scheduled > 0
               ? `${subscriptions(scheduled)} will switch to the current version`
               : moved > 0
-                ? `Credits moved for ${customers(moved)}`
+                ? `Meter balances moved for ${customers(moved)}`
                 : 'Nothing to move'
           }
           description={
@@ -172,47 +173,52 @@ export const CatalogMigrationStatus = ({
   }
 }
 
-// What a migration started now would do, in the rows `polar config migrate` shows.
+// What a migration started now would do, in the groups `polar config migrate` shows.
 const CatalogMigrationPreview = ({
   preview,
 }: {
   preview: schemas['CatalogOutdatedSummary']
 }) => {
-  const canceling = preview.canceling_subscriptions_count
-  const changing = preview.changing_subscriptions_count
-  const notMoving = [
-    canceling > 0 && `${count(canceling)} canceling`,
-    changing > 0 && `${count(changing)} with another change scheduled`,
-  ]
-    .filter(Boolean)
-    .join(' and ')
-  const rows = [
+  const migrating = [
     preview.subscriptions_count > 0 && {
-      label: 'At next renewal',
-      value: `${subscriptions(preview.subscriptions_count)}, with their credits`,
+      label: 'Next renewal',
+      value: `${subscriptions(preview.subscriptions_count)} will switch on ${preview.subscriptions_count === 1 ? 'its' : 'their'} next cycle`,
     },
     preview.customers_count > 0 && {
-      label: 'Right away',
-      value:
-        preview.customers_count === 1
-          ? "1 customer's credits outside a subscription"
-          : `${count(preview.customers_count)} customers' credits outside a subscription`,
-    },
-    canceling + changing > 0 && {
-      label: 'Not moving',
-      value: notMoving,
-      muted: true,
+      label: 'Immediately',
+      value: `${customers(preview.customers_count)} with a meter balance not tied to a subscription`,
     },
   ].filter((row) => row !== false)
+  const notMigrating = [
+    preview.canceling_subscriptions_count > 0 && {
+      label: 'Canceled',
+      value: `${subscriptions(preview.canceling_subscriptions_count)} canceling at period end`,
+    },
+    preview.changing_subscriptions_count > 0 && {
+      label: 'Scheduled changes',
+      value: `${subscriptions(preview.changing_subscriptions_count)} with scheduled changes`,
+    },
+  ].filter((row) => row !== false)
+  const groups = [
+    { title: 'Migrating', rows: migrating, muted: false },
+    { title: 'Not migrating', rows: notMigrating, muted: true },
+  ].filter((group) => group.rows.length > 0)
   return (
     <Box flexDirection="column" rowGap="xl">
       <Grid templateColumns="max-content 1fr" columnGap="2xl" rowGap="s">
-        {rows.map((row) => (
-          <Fragment key={row.label}>
-            <Text color="muted">{row.label}</Text>
-            <Text color={'muted' in row ? 'muted' : 'default'}>
-              {row.value}
-            </Text>
+        {groups.map((group, index) => (
+          <Fragment key={group.title}>
+            <GridItem colSpan={2} paddingTop={index > 0 ? 'l' : 'none'}>
+              <Text variant="label">{group.title}</Text>
+            </GridItem>
+            {group.rows.map((row) => (
+              <Fragment key={row.label}>
+                <Text color="muted">{row.label}</Text>
+                <Text color={group.muted ? 'muted' : 'default'}>
+                  {row.value}
+                </Text>
+              </Fragment>
+            ))}
           </Fragment>
         ))}
       </Grid>

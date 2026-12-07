@@ -13,6 +13,11 @@ export type ActorInput =
       member_id?: never;
     });
 
+/** Exactly one benefit identifier. */
+export type BenefitSelector =
+  | { benefit_id: string; external_benefit_id?: never }
+  | { benefit_id?: never; external_benefit_id: string };
+
 /**
  * Customer-bound helper returned by polar.actor().
  *
@@ -36,6 +41,13 @@ export interface Actor<MeterSelector, R extends References = NoConfig> {
    * @returns Consumption, credits, and balance, or null if no meter is found.
    */
   meter(input: MeterSelector): Promise<CustomerMeter | null>;
+  /**
+   * Check whether this customer holds a benefit. With a member, a grant to that member or to
+   * the customer counts.
+   *
+   * @param input Benefit identifier.
+   */
+  check(input: BenefitSelector): Promise<boolean>;
 }
 
 export const validateActor = (input: {
@@ -52,5 +64,11 @@ export const validateActor = (input: {
   }
   if (input.external_member_id != null && input.external_customer_id == null) {
     throw new TypeError("external_member_id requires external_customer_id");
+  }
+};
+
+export const validateBenefit = (input: { benefit_id?: string; external_benefit_id?: string }): void => {
+  if ((input.benefit_id == null) === (input.external_benefit_id == null)) {
+    throw new TypeError("Provide exactly one benefit_id or external_benefit_id");
   }
 };

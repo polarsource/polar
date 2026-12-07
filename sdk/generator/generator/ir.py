@@ -386,13 +386,13 @@ class APIVersion(BaseModel):
     input_unions: list[NamedUnion]
     output_unions: list[NamedUnion]
 
-    def customer_meter_selectors(
-        self, names: tuple[str, ...]
+    def query_selectors(
+        self, operation_id: str, names: tuple[str, ...]
     ) -> dict[str, PrimitiveType]:
         selectors = {}
         for service in self.services:
             for method in service.methods:
-                if method.operation_id != "customer_meters:list":
+                if method.operation_id != operation_id:
                     continue
                 for param in method.query_params:
                     if param.name not in names:

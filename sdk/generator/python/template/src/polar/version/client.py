@@ -51,8 +51,25 @@ class Actor(ActorBase):
     async def meter(self, *, {{ name }}: {{ type | type_annotation }}) -> CustomerMeter | None:
         return await self._meter({{ name }}={{ name }})
 {% endfor %}
-{% else %}
+{% elif not benefit_checks %}
     pass
+{% endif %}
+{% if benefit_checks %}
+
+    @typing.overload
+    async def check(self, *, benefit_id: str) -> bool: ...
+
+    @typing.overload
+    async def check(self, *, external_benefit_id: str) -> bool: ...
+
+    async def check(
+        self, *, benefit_id: str | None = None, external_benefit_id: str | None = None
+    ) -> bool:
+        """Check whether this customer holds a benefit. With a member, a grant to that
+        member or to the customer counts."""
+        return await self._check(
+            benefit_id=benefit_id, external_benefit_id=external_benefit_id
+        )
 {% endif %}
 
 
@@ -136,6 +153,22 @@ class PolarAsync(PolarAsyncBase):
     async def meter(self, **selectors: str) -> CustomerMeter | None:
         """Read a customer meter from Outpost or the Polar API."""
         return await self._meter(**selectors)
+{% endif %}
+{% if benefit_checks %}
+{% for customer, member in [("customer_id", "member_id"), ("external_customer_id", "external_member_id")] %}
+{% for benefit in ["benefit_id", "external_benefit_id"] %}
+
+    @typing.overload
+    async def check(
+        self, *, {{ customer }}: str, {{ member }}: str | None = None, {{ benefit }}: str
+    ) -> bool: ...
+{% endfor %}
+{% endfor %}
+
+    async def check(self, **selectors: str | None) -> bool:
+        """Check whether a customer holds a benefit, from Outpost or the Polar API.
+        With a member, a grant to that member or to the customer counts."""
+        return await self._check(**selectors)
 {% endif %}
 
 __all__ = ["Actor", "Environment", "Polar", "PolarAsync"]

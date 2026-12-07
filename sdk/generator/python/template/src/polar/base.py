@@ -43,6 +43,7 @@ log = get_logger(__name__)
 _EnvironmentT = typing.TypeVar("_EnvironmentT", bound=str)
 _ModelT = typing.TypeVar("_ModelT")
 RequestTimeout: typing.TypeAlias = _httpx_compat.RequestTimeout
+_GRANTS_PAGE_SIZE = 100
 
 
 class _OpenEnumMarker:
@@ -466,6 +467,72 @@ class PolarAsyncBase:
         response = await self._client.send_request(request)
         result: CustomerMeterList = parse_response_json(response, CustomerMeterList)
         return result.items[0] if result.items else None
+
+    async def _check(
+        self,
+        *,
+        customer_id: str | None = None,
+        external_customer_id: str | None = None,
+        member_id: str | None = None,
+        external_member_id: str | None = None,
+        benefit_id: str | None = None,
+        external_benefit_id: str | None = None,
+    ) -> bool:
+        validate_actor(customer_id, member_id, external_customer_id, external_member_id)
+        if (benefit_id is None) == (external_benefit_id is None):
+            raise ValueError("Provide exactly one benefit_id or external_benefit_id")
+        if self.outpost is not None:
+            from {{ module_name }}.outpost.errors import PolarOutpostError
+
+            try:
+                return await self.outpost.check(
+                    customer_id=customer_id,
+                    external_customer_id=external_customer_id,
+                    member_id=member_id,
+                    external_member_id=external_member_id,
+                    benefit_id=benefit_id,
+                    external_benefit_id=external_benefit_id,
+                )
+            except PolarOutpostError:
+                pass
+        # The API filters grants by customer and external benefit ID only: the benefit ID
+        # and the member are matched here, so that a grant to the customer counts for each
+        # member.
+        page = 1
+        while True:
+            request = self._client.build_request(
+                method="GET",
+                url="/v1/benefit-grants/",
+                query_params={
+                    "customer_id": customer_id,
+                    "external_customer_id": external_customer_id,
+                    "external_benefit_id": external_benefit_id,
+                    "is_granted": "true",
+                    "limit": _GRANTS_PAGE_SIZE,
+                    "page": page if page > 1 else None,
+                },
+            )
+            response = await self._client.send_request(request)
+            result = parse_response_json(response)
+            for grant in result["items"]:
+                if grant["manually_revoked_at"] is None and (
+                    grant["benefit_id"] == benefit_id
+                    if benefit_id is not None
+                    else grant["benefit"].get("external_id") == external_benefit_id
+                ) and (
+                    grant["member_id"] is None
+                    or (
+                        grant["member_id"] == member_id
+                        if member_id is not None
+                        else (grant["member"] or {}).get("external_id") == external_member_id
+                        if external_member_id is not None
+                        else True
+                    )
+                ):
+                    return True
+            if page >= result["pagination"]["max_page"]:
+                return False
+            page += 1
 
     def _require_event_queue(self) -> EventQueue:
         if self._event_queue is None:

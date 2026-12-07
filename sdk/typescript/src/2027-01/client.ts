@@ -1,4 +1,4 @@
-import type { ActorInput, Actor as MeteringActor } from "../metering/actor";
+import type { ActorInput, BenefitSelector, Actor as MeteringActor } from "../metering/actor";
 import type {
   CatalogReferences,
   HasCatalogReferences,
@@ -161,6 +161,7 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     track,
     meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) =>
       events.meter(input),
+    check: (input: ActorInput & BenefitSelector) => events.check(input),
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

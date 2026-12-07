@@ -655,8 +655,8 @@ export class Outpost {
   async check(
     input: Customer &
       (
-        | { member_id?: string; external_member_id?: never }
-        | { member_id?: never; external_member_id?: string }
+        | { member_id?: string | null; external_member_id?: never }
+        | { member_id?: never; external_member_id?: string | null }
       ) &
       (
         | { benefit_id: string; external_benefit_id?: never }
@@ -672,9 +672,9 @@ export class Outpost {
           ? `id:${input.benefit_id}`
           : `external:${input.external_benefit_id}`;
       const fields =
-        input.member_id !== undefined
+        input.member_id != null
           ? [`${base}:`, `${base}:m:${input.member_id}`]
-          : input.external_member_id !== undefined
+          : input.external_member_id != null
             ? [`${base}:`, `${base}:x:${input.external_member_id}`]
             : [base];
       const held = await this.readGrants(customer, fields);

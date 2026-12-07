@@ -172,7 +172,7 @@ export const useRemovedCatalogItems = (
     enabled,
   })
 
-// Newest first, a page at a time as the list scrolls.
+// Newest first, a page at a time.
 export const useCatalogMigrations = (organizationId: string) =>
   useInfiniteQuery({
     queryKey: ['catalogs', 'migrations', { organizationId }],

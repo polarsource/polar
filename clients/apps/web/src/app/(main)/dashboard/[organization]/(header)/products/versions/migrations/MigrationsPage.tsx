@@ -1,11 +1,9 @@
 'use client'
 
 import { useCatalogMigrations } from '@/hooks/queries/catalogs'
-import { useInViewport } from '@/hooks/utils'
 import { schemas } from '@polar-sh/client'
-import { Alert, Spinner, Text } from '@polar-sh/orbit'
+import { Alert, Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { useEffect } from 'react'
 import { VersionsPageFrame } from '../VersionsPageFrame'
 import { MigrationsTable } from './MigrationsTable'
 
@@ -24,23 +22,6 @@ export const MigrationsPage = ({
     fetchNextPage,
   } = useCatalogMigrations(organization.id)
   const migrations = data?.pages.flatMap((page) => page.items)
-
-  const { ref: endRef, inViewport } = useInViewport<HTMLDivElement>()
-  useEffect(() => {
-    if (
-      inViewport &&
-      hasNextPage &&
-      !isFetchingNextPage &&
-      !isFetchNextPageError
-    )
-      fetchNextPage()
-  }, [
-    inViewport,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError,
-    fetchNextPage,
-  ])
 
   return (
     <VersionsPageFrame
@@ -65,17 +46,23 @@ export const MigrationsPage = ({
             organization={organization}
             migrations={migrations}
           />
-          <div ref={endRef} />
-          {isFetchingNextPage ? (
-            <Box justifyContent="center" paddingVertical="l">
-              <Spinner />
-            </Box>
-          ) : isFetchNextPageError ? (
+          {isFetchNextPageError ? (
             <Alert
               variant="danger"
               title="Could not load more migrations"
               actions={[{ text: 'Retry', onClick: () => fetchNextPage() }]}
             />
+          ) : hasNextPage ? (
+            <Box justifyContent="center" paddingVertical="l">
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={isFetchingNextPage}
+                onClick={() => fetchNextPage()}
+              >
+                Show more
+              </Button>
+            </Box>
           ) : null}
         </>
       ) : null}

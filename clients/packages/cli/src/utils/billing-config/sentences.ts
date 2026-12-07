@@ -205,30 +205,36 @@ export const productSentence = (input: unknown) => {
   ]
 }
 
-const licenseKeyFacts = (properties: Record<string, unknown>) => {
+const licenseKeyFacts = (
+  properties: Record<string, unknown>,
+): ReadonlyArray<readonly [string, string]> => {
   const expires = record(properties['expires'])
   const activations = record(properties['activations'])
-  const facts: (readonly [string, string])[] = [['type', 'license key']]
-  if (isSet(properties['prefix'])) {
-    facts.push(['prefix', name(properties['prefix'])])
-  }
-  if (expires !== undefined) {
-    const plural = expires['ttl'] === 1 ? '' : 's'
-    facts.push([
-      'expires',
-      `after ${count(expires['ttl'])} ${name(expires['timeframe'])}${plural}`,
-    ])
-  }
-  if (activations !== undefined) {
-    facts.push([
-      'activations',
-      `${count(activations['limit'])}${activations['enable_customer_admin'] === false ? ", customers can't deactivate" : ''}`,
-    ])
-  }
-  if (isSet(properties['limit_usage'])) {
-    facts.push(['usage limit', count(properties['limit_usage'])])
-  }
-  return facts
+  const plural = expires?.['ttl'] === 1 ? '' : 's'
+  const locked =
+    activations?.['enable_customer_admin'] === false
+      ? ", customers can't deactivate"
+      : ''
+  return [
+    ['type', 'license key'],
+    ...(isSet(properties['prefix'])
+      ? [['prefix', name(properties['prefix'])] as const]
+      : []),
+    ...(expires
+      ? [
+          [
+            'expires',
+            `after ${count(expires['ttl'])} ${name(expires['timeframe'])}${plural}`,
+          ] as const,
+        ]
+      : []),
+    ...(activations
+      ? [['activations', `${count(activations['limit'])}${locked}`] as const]
+      : []),
+    ...(isSet(properties['limit_usage'])
+      ? [['usage limit', count(properties['limit_usage'])] as const]
+      : []),
+  ]
 }
 
 export const benefitSentence = (input: unknown) => {

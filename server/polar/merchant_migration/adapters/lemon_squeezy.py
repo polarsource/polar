@@ -58,8 +58,6 @@ from .base import ExtractionPage
 log: Logger = structlog.get_logger()
 
 API_BASE_URL = "https://api.lemonsqueezy.com/v1"
-# Long enough for Lemon Squeezy's error detail, short enough for a log line.
-ERROR_DETAIL_MAX_LENGTH = 500
 PAGE_SIZE = 100
 # Each file is listed with a freshly signed download URL; a full page of
 # them can outlast Lemon Squeezy's own timeout and come back as a 500.
@@ -118,15 +116,13 @@ def _last_page(body: dict[str, Any], default: int) -> int:
     return int(body.get("meta", {}).get("page", {}).get("lastPage", default))
 
 
-def _error_detail(response: httpx2.Response) -> str:
+def _error_codes(response: httpx2.Response) -> list[str]:
+    """JSON:API error codes or titles: fixed labels, never the free-text detail."""
     try:
         errors = response.json().get("errors") or []
-        detail = "; ".join(
-            str(error.get("detail") or error.get("title") or "") for error in errors
-        )
+        return [str(error.get("code") or error.get("title") or "") for error in errors]
     except ValueError, AttributeError:
-        detail = response.text
-    return detail[:ERROR_DETAIL_MAX_LENGTH]
+        return []
 
 
 class LemonSqueezyAdapter:
@@ -189,7 +185,7 @@ class LemonSqueezyAdapter:
             method=method,
             path=path,
             status_code=response.status_code,
-            detail=_error_detail(response),
+            error_codes=_error_codes(response),
             store_id=self.store_id,
         )
 

@@ -2074,7 +2074,6 @@ class MerchantMigrationService:
             source_platform=migration.source_platform,
             kind=operation.kind if operation else None,
             cursor=operation.cursor if operation else None,
-            error=error,
         )
         await MerchantMigrationRepository.from_session(session).update(
             migration,

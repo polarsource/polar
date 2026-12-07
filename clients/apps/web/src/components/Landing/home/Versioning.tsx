@@ -8,7 +8,7 @@ const PLATES = [
     src: '/assets/landing/versioning/config-text.webp',
     alt: 'Three dark sheets fanned on a diagonal, the top one printed with polar.config.ts and one price changed from 29 to 39 dollars',
     title: 'Pricing lives in a file',
-    desc: 'Meters, benefits and prices are defined in polar.config.ts and reviewed like any other change.',
+    desc: 'Events, meters, benefits and products live in polar.config.ts and ship as pull requests, reviewed like any other change.',
   },
   {
     src: '/assets/landing/versioning/history.webp',
@@ -20,7 +20,7 @@ const PLATES = [
     src: '/assets/landing/versioning/archive.webp',
     alt: 'Versions 10, 11 and 12 laid out as cards, the older two marked Archived',
     title: 'Subscribers keep their version',
-    desc: 'Publishing never moves an existing customer. Only new checkouts get the new price.',
+    desc: 'Existing subscribers keep their plan until you move them. New checkouts get the latest version.',
   },
 ]
 

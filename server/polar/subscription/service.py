@@ -96,6 +96,7 @@ from polar.models import (
     Checkout,
     Customer,
     Discount,
+    DiscountRedemption,
     Meter,
     Order,
     OrderItem,
@@ -111,6 +112,7 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
+from polar.models.discount import DiscountDuration, DiscountPercentage
 from polar.models.order import OrderBillingReasonInternal
 from polar.models.product_price import (
     ProductPriceFixed,
@@ -784,9 +786,15 @@ class SubscriptionService:
         *,
         created_at: datetime | None = None,
         allow_trial: bool = True,
+        allow_discount: bool = True,
     ) -> Subscription:
         errors: list[ValidationError] = []
         is_trial = False
+        discount_id = (
+            subscription_create.discount_id
+            if allow_discount and subscription_create.discount_id is not MISSING
+            else None
+        )
 
         product_loc: str
         product_input: uuid.UUID | str
@@ -858,9 +866,16 @@ class SubscriptionService:
                     and any(not price.is_free for price in currency_prices)
                     and product.trial_interval is not None
                     and product.trial_interval_count is not None
-                    and not product.trial_payment_setup_required
+                    and (
+                        not product.trial_payment_setup_required
+                        or discount_id is not None
+                    )
                 )
-                if any(not price.is_free for price in currency_prices) and not is_trial:
+                if (
+                    any(not price.is_free for price in currency_prices)
+                    and not is_trial
+                    and discount_id is None
+                ):
                     errors.append(
                         {
                             "type": "value_error",
@@ -927,7 +942,24 @@ class SubscriptionService:
         ):
             raise TrialAlreadyRedeemed()
 
-        if is_trial and not product.organization.allow_multiple_subscriptions:
+        currency = (
+            product.organization.default_presentment_currency
+            if subscription_create.currency is MISSING
+            else subscription_create.currency
+        )
+        currency_prices = PriceSet.from_product(product, currency)
+
+        discount: Discount | None = None
+        if discount_id is not None:
+            discount = await self._get_full_forever_discount(
+                session,
+                discount_id,
+                product=product,
+                currency=currency,
+            )
+
+        is_paid = is_trial or any(not price.is_free for price in currency_prices)
+        if is_paid and not product.organization.allow_multiple_subscriptions:
             repository = SubscriptionRepository.from_session(session)
             if await repository.list_billable_by_customer(customer.id):
                 raise AlreadyActiveSubscription()
@@ -935,13 +967,6 @@ class SubscriptionService:
         assert is_recurring_product(product)
         recurring_interval = product.recurring_interval
         recurring_interval_count = product.recurring_interval_count
-
-        currency = (
-            product.organization.default_presentment_currency
-            if subscription_create.currency is MISSING
-            else subscription_create.currency
-        )
-        currency_prices = PriceSet.from_product(product, currency)
 
         # For seat-based products, determine initial seats from the price tiers
         seats: int | None = None
@@ -1000,7 +1025,10 @@ class SubscriptionService:
             units=units,
             user_metadata=subscription_create.metadata,
             pending_update=None,
+            discount=discount,
         )
+        if discount is not None and not is_trial:
+            subscription.discount_applied_at = current_period_start
         subscription.initialize_meter_period(None if is_trial else current_period_start)
         if created_at is not None:
             subscription.created_at = created_at
@@ -1010,6 +1038,10 @@ class SubscriptionService:
         if is_trial:
             await trial_redemption_service.create_trial_redemption(
                 session, customer=customer, product=product
+            )
+        if discount is not None:
+            session.add(
+                DiscountRedemption(discount=discount, subscription=subscription)
             )
         await billing_interval_service.record_subscription(
             session, subscription, effective_at=current_period_start
@@ -1031,6 +1063,57 @@ class SubscriptionService:
         await self.enqueue_benefits_grants(session, subscription)
 
         return subscription
+
+    async def _get_full_forever_discount(
+        self,
+        session: AsyncSession,
+        discount_id: uuid.UUID,
+        *,
+        product: Product,
+        currency: str,
+    ) -> Discount:
+        discount = await discount_service.get_by_id_and_organization(
+            session,
+            discount_id,
+            product.organization,
+            products=[product],
+            currency=currency,
+            redeemable=False,
+        )
+        if discount is None:
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "discount_id"),
+                        "msg": (
+                            "Discount does not exist "
+                            "or is not applicable to this product."
+                        ),
+                        "input": discount_id,
+                    }
+                ]
+            )
+        if not (
+            isinstance(discount, DiscountPercentage)
+            and discount.basis_points == 10_000
+            and discount.duration == DiscountDuration.forever
+        ):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "discount_id"),
+                        "msg": (
+                            "Only a 100% discount with a forever duration can be "
+                            "applied when creating a subscription. "
+                            "Otherwise, the customer should go through a checkout."
+                        ),
+                        "input": discount_id,
+                    }
+                ]
+            )
+        return discount
 
     async def create_imported(
         self,

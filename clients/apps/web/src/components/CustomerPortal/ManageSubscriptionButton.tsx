@@ -26,11 +26,13 @@ export const ManageSubscriptionButton = ({
         </Button>
       </Box>
       <Box display={{ base: 'flex', md: 'none' }}>
-        <Link
-          href={`/${organizationSlug}/portal/subscriptions/${subscriptionId}?${searchParams.toString()}`}
-        >
-          <Button variant={variant}>Manage subscription</Button>
-        </Link>
+        <Button variant={variant} asChild>
+          <Link
+            href={`/${organizationSlug}/portal/subscriptions/${subscriptionId}?${searchParams.toString()}`}
+          >
+            Manage subscription
+          </Link>
+        </Button>
       </Box>
     </>
   )

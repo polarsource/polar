@@ -229,14 +229,12 @@ const CustomerSubscriptionDetails = ({
                 </Button>
               )}
 
-            {!isTrialing && (
-              <ManageSubscriptionButton
-                organizationSlug={organization.slug}
-                subscriptionId={subscription.id}
-                variant={canUncancel || isPastDue ? 'secondary' : 'default'}
-                onClick={showBenefitGrantsModal}
-              />
-            )}
+            <ManageSubscriptionButton
+              organizationSlug={organization.slug}
+              subscriptionId={subscription.id}
+              variant={canUncancel || isPastDue ? 'secondary' : 'default'}
+              onClick={showBenefitGrantsModal}
+            />
 
             {canManageBilling && isPastDue && (
               <SubscriptionRetryPaymentButton

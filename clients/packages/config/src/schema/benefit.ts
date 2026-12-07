@@ -329,29 +329,18 @@ class LicenseKeyDefinition extends withDeprecation(
 
   /**
    * Limits how many devices or instances can activate a key. Customers can
-   * deactivate them from the customer portal, unless you chain
-   * `.disableCustomerDeactivation()`.
+   * deactivate them from the customer portal, unless you pass
+   * `{ allowCustomerDeactivation: false }`. Your app can still deactivate them.
    */
-  activations(limit: number): this {
+  activations(
+    limit: number,
+    options: { allowCustomerDeactivation?: boolean } = {},
+  ): this {
     return this.withProperties({
       activations: {
         limit,
-        enable_customer_admin:
-          this.properties.activations?.enable_customer_admin ?? true,
+        enable_customer_admin: options.allowCustomerDeactivation ?? true,
       },
-    })
-  }
-
-  /** Hides activations from the customer portal, so customers can't deactivate devices there. Your app can still deactivate them. */
-  disableCustomerDeactivation(): this {
-    const { activations } = this.properties
-    if (!activations) {
-      throw new Error(
-        'Call .activations(n) before .disableCustomerDeactivation()',
-      )
-    }
-    return this.withProperties({
-      activations: { ...activations, enable_customer_admin: false },
     })
   }
 

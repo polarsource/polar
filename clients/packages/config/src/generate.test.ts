@@ -365,8 +365,7 @@ const cases: [string, PolarConfig][] = [
             .usageLimit(100),
           trial: licenseKey('Trial key')
             .expires(30, 'days')
-            .activations(1)
-            .disableCustomerDeactivation()
+            .activations(1, { allowCustomerDeactivation: false })
             .private()
             .metadata({ tier: 2 })
             .deprecated(),

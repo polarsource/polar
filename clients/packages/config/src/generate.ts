@@ -168,9 +168,14 @@ const renderBenefit = (
             )})`,
           ]
         : []),
-      ...call('activations', activations?.limit),
-      ...(activations?.enable_customer_admin === false
-        ? ['.disableCustomerDeactivation()']
+      ...(activations
+        ? [
+            `.activations(${literal(activations.limit)}${
+              activations.enable_customer_admin
+                ? ''
+                : ', { allowCustomerDeactivation: false }'
+            })`,
+          ]
         : []),
       ...call('usageLimit', limit_usage ?? undefined),
       ...renderMetadata(benefit.metadata),

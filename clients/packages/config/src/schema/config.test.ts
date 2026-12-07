@@ -379,8 +379,7 @@ test('license keys serialize their options', () => {
       license: licenseKey('License key')
         .prefix('ACME')
         .expires(2, 'years')
-        .activations(3)
-        .disableCustomerDeactivation()
+        .activations(3, { allowCustomerDeactivation: false })
         .usageLimit(100),
       plain: licenseKey('Plain key'),
     }),
@@ -409,17 +408,6 @@ test('license keys serialize their options', () => {
       },
     },
   ])
-})
-
-test('disabling customer deactivation needs activations first', () => {
-  expect(() =>
-    defineConfig({
-      meters: () => ({}),
-      benefits: ({ licenseKey }) => ({
-        license: licenseKey().disableCustomerDeactivation(),
-      }),
-    }),
-  ).toThrow('Call .activations(n) before .disableCustomerDeactivation()')
 })
 
 test('license key expiration is capped per timeframe', () => {

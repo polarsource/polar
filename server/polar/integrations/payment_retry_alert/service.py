@@ -103,10 +103,9 @@ class PaymentRetryAlertService:
             return
 
         declined_payment = await self._match_declined_payment(session, alert)
-        if declined_payment is None:
-            order = None
-            skip_reason = SkipReason.unmatched
-        else:
+        order: Order | None = None
+        skip_reason: SkipReason | None = SkipReason.unmatched
+        if declined_payment is not None:
             order = await self._get_order(session, declined_payment)
             skip_reason = await self._retry_declined_payment(
                 session, alert, declined_payment, order

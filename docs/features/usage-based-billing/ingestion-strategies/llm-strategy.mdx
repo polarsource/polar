@@ -74,30 +74,30 @@ Requires Node.js 24 or later. More strategies, for S3, streams and timings, are 
 
 ### Cached and reasoning tokens
 
-<Note>Available from API version 2027-01. The TypeScript strategy already uses it.</Note>
+<Note>Available from API version 2027-01. The TypeScript strategy uses 2027-01 by default.</Note>
 
-Providers charge less for input that comes from the prompt cache, and more for input they add to it. So `_llm` also splits the token counts:
+When a provider reports prompt caching or reasoning usage, `_llm` breaks those counts out alongside the totals:
 
-| Key | What it counts |
+| Key | Description |
 | --- | --- |
-| `uncached_input_tokens` | Input that didn't touch the cache |
-| `cache_read_input_tokens` | Input read from the cache |
-| `cache_write_input_tokens` | Input written to the cache |
-| `cache_write_1h_input_tokens` | Cache writes kept for an hour. Part of `cache_write_input_tokens`. |
-| `reasoning_output_tokens` | Reasoning tokens. Part of `output_tokens`. |
+| `uncached_input_tokens` | Input tokens neither read from nor written to the prompt cache |
+| `cache_read_input_tokens` | Input tokens read from the prompt cache |
+| `cache_write_input_tokens` | Input tokens written to the prompt cache (all retention tiers) |
+| `cache_write_1h_input_tokens` | Subset of `cache_write_input_tokens` written with 1-hour retention |
+| `reasoning_output_tokens` | Subset of `output_tokens` spent on reasoning |
 
-Take a Claude call with a 9,700-token prompt. 8,000 tokens come from the cache and 1,500 are newly cached, so `_llm` has `input_tokens: 9700`, `cache_read_input_tokens: 8000`, `cache_write_input_tokens: 1500` and `uncached_input_tokens: 200`. The three input counts always add up to `input_tokens`.
+`input_tokens` equals `uncached_input_tokens` + `cache_read_input_tokens` + `cache_write_input_tokens`, with any omitted key counting as `0`. Counts the provider doesn't report are omitted rather than sent as `0` (AI SDK 5, for example, doesn't report cache writes).
 
-If the provider doesn't report a count, its key is left out. AI SDK 5, for example, doesn't report cache writes. `cached_input_tokens` stays for existing meters. Use `cache_read_input_tokens` in new ones.
+`cached_input_tokens` is still sent for backwards compatibility with existing meters, but new meters should use `cache_read_input_tokens`.
 
 ### Record the cost
 
-Polar shows what each call cost you when the event has a `_cost`, in cents. Some providers report it, and the strategy sends it for you:
+Events with a `_cost` field (in cents) appear in [Cost insights](/features/cost-insights/introduction). `LLMStrategy` populates `_cost` automatically when the provider reports call cost:
 
 - [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) models in the AI SDK.
-- [OpenRouter](https://openrouter.ai), through an OpenAI client or `@openrouter/ai-sdk-provider`. If you use your own provider key, the cost includes the provider's charge, not only OpenRouter's fee. On AI SDK 5 there's no OpenRouter cost, because it doesn't say whether you used your own key.
+- [OpenRouter](https://openrouter.ai) through an OpenAI client or `@openrouter/ai-sdk-provider` on AI SDK 6+. With your own provider key (BYOK), the strategy sums OpenRouter's fee and the upstream provider's cost. AI SDK 5 doesn't expose raw usage data to detect BYOK calls, so automatic OpenRouter cost isn't recorded there.
 
-For anything else, add `.cost()` with your provider's rates:
+For other providers, or to override a reported cost, pass a `.cost()` callback that returns the amount in cents:
 
 ```typescript
 const INPUT_CENTS_PER_TOKEN = 0.00001;
@@ -112,7 +112,7 @@ const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sa
   .ingest("ai_usage");
 ```
 
-The result is added to the event as `_cost`, and replaces any cost the provider reported. To price cached tokens separately, read the breakdown from `ctx._llm` in camelCase, like `ctx._llm.cacheReadInputTokens`. A key is `undefined` when the provider doesn't report it.
+To price cached or reasoning tokens separately in `.cost()`, read them from `ctx._llm` using camelCase names (`uncachedInputTokens`, `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens`, `reasoningOutputTokens`). Any field the provider didn't report is `undefined`.
 
 ## Python: PydanticAI
 
@@ -164,7 +164,7 @@ This sends one request per call. To send fewer requests, collect events and send
 
 This uses PydanticAI 2.x, where `result.usage` is a property. To record the cost, add `"_cost": {"amount": ..., "currency": "usd"}` next to `_llm`, with the amount in cents.
 
-To also send [cached and reasoning tokens](#cached-and-reasoning-tokens), import `Polar` from `polar.v2027_01` and add these keys to `_llm`. They need PydanticAI 2.58 or later, which reports 0 for counts the provider doesn't report.
+To include [cached and reasoning tokens](#cached-and-reasoning-tokens), import `Polar` from `polar.v2027_01` and add the breakdown fields to `_llm` (requires PydanticAI 2.58+, which defaults unreported counts to `0`):
 
 ```python
 "uncached_input_tokens": usage.input_tokens - usage.cache_read_tokens - usage.cache_write_tokens,
@@ -206,7 +206,7 @@ Sum `_llm.total_tokens` across `ai_usage` events. The same meter works for event
   </Tab>
 </Tabs>
 
-To bill input and output tokens at different prices, create two meters, one summing `_llm.input_tokens` and one summing `_llm.output_tokens`, and add a metered price for each. To also charge less for cached input, replace the input meter with three: `_llm.uncached_input_tokens`, `_llm.cache_read_input_tokens` and `_llm.cache_write_input_tokens`. See [Usage-based pricing](/features/usage-based-billing/billing).
+To bill input and output tokens at different rates, create separate meters summing `_llm.input_tokens` and `_llm.output_tokens` and attach a metered price to each. To price cached input separately, split the input meter into `_llm.uncached_input_tokens`, `_llm.cache_read_input_tokens` and `_llm.cache_write_input_tokens`. Make sure every metered event includes those keys, since events without them won't contribute to the split meters. See [Usage-based pricing](/features/usage-based-billing/billing).
 
 ## Verify it works
 
@@ -218,7 +218,7 @@ polar meters quantities <meter-id> --external-customer-id user_123 \
 ```
 
 <Visibility for="agents">
-  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. The cache and reasoning keys are only in `_llm`, need API version 2027-01, and are left out when the provider doesn't report them. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
+  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. The breakdown keys (`uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens`, `reasoning_output_tokens`) are only in `_llm`, require API version 2027-01, and are omitted when unreported by the provider. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
 </Visibility>
 
 ## Learn more

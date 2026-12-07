@@ -174,8 +174,11 @@ export const useRemovedCatalogItems = (
 
 export const usePublishCatalog = () =>
   useMutation({
-    mutationFn: (id: string) =>
-      api.POST('/v1/catalogs/{id}/publish', { params: { path: { id } } }),
+    mutationFn: ({ id, name }: { id: string; name?: string }) =>
+      api.POST('/v1/catalogs/{id}/publish', {
+        params: { path: { id } },
+        body: name ? { name } : undefined,
+      }),
     onSuccess: (result) => {
       if (result.error) {
         return

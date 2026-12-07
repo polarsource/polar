@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { ActorInput } from "./metering/actor";
-import type { EventInput } from "./metering/event";
+import type { EventInput, EventMetadataInput } from "./metering/event";
 import type { EventQueueStartOptions } from "./metering/queue/index";
 
 import { createPolar } from "./2026-10/client";
 import { createPolar as createJanuaryClient } from "./2027-01";
 import { ClientBase, PolarClientError, PolarNetworkError, resolveBaseUrl } from "./base";
-import { UnknownMeterError } from "./metering/errors";
+import { InvalidEventError, UnknownMeterError } from "./metering/errors";
 import { Outpost, outpost } from "./outpost/client";
 import { NotReadyError, UnavailableRedisError } from "./outpost/errors";
 
@@ -414,6 +414,165 @@ test.each([new NotReadyError("pending snapshot"), new UnknownMeterError("unknown
     }
   },
 );
+
+const request = {
+  "~standard": {
+    validate: async (value: unknown) => {
+      const { duration } = value as { duration?: unknown };
+      return typeof duration === "string"
+        ? { value: { duration_ms: Number(duration) } }
+        : { issues: [{ message: "Expected a string", path: ["duration"] }] };
+    },
+  },
+};
+
+test("tracks a declared event with the metadata its schema outputs", async () => {
+  const queue = {
+    start: vi.fn().mockResolvedValue(undefined),
+    enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    flush: vi.fn().mockResolvedValue(undefined),
+  };
+  const polar = createPolar({
+    accessToken: "token",
+    eventQueue: queue,
+    config: { "~eventSchemas": { request } },
+  });
+  try {
+    await polar.track({ ...event, name: "request", metadata: { duration: "420" } });
+    await polar
+      .actor({ external_customer_id: "alice" })
+      .track({ name: "request", metadata: { duration: "7" } });
+    await polar.track({ ...event, metadata: { duration: "420" } });
+    expect(queue.enqueue.mock.calls.map(([queued]) => queued.metadata)).toEqual([
+      { duration_ms: 420 },
+      { duration_ms: 7 },
+      { duration: "420" },
+    ]);
+
+    const invalid = polar.track({ ...event, name: "request", metadata: { duration: 420 } });
+    await expect(invalid).rejects.toBeInstanceOf(InvalidEventError);
+    await expect(invalid).rejects.toMatchObject({
+      issues: [{ message: "Expected a string", path: ["duration"] }],
+    });
+    expect(queue.enqueue).toHaveBeenCalledTimes(3);
+  } finally {
+    await polar.close();
+  }
+});
+
+test("sends events as they were when tracked or ingested", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => new Response('{"inserted":1,"duplicates":0}'));
+  const queue = {
+    start: vi.fn().mockResolvedValue(undefined),
+    enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    flush: vi.fn().mockResolvedValue(undefined),
+  };
+  const readLater = {
+    "~standard": {
+      validate: async (value: unknown) => {
+        await Promise.resolve();
+        return { value: structuredClone(value) };
+      },
+    },
+  };
+  const polar = createPolar({
+    accessToken: "token",
+    eventQueue: queue,
+    config: { "~eventSchemas": { usage: readLater } },
+  });
+  try {
+    const usage = { ...event, metadata: { _cost: { amount: 3, currency: "usd" } } };
+    const tracking = polar.track(usage);
+    const ingesting = polar.events.ingest({ events: [usage] });
+    usage.external_customer_id = "bob";
+    usage.metadata._cost.amount = 99;
+    await Promise.all([tracking, ingesting]);
+    const sent = {
+      external_customer_id: "alice",
+      metadata: { _cost: { amount: 3, currency: "usd" } },
+    };
+    expect(queue.enqueue.mock.calls[0][0]).toMatchObject(sent);
+    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string).events[0]).toMatchObject(sent);
+
+    const metadata = { tokens: 3 };
+    const ingestingWithoutSchema = createPolar({ accessToken: "token" }).events.ingest({
+      events: [{ ...event, metadata }],
+    });
+    metadata.tokens = 99;
+    await ingestingWithoutSchema;
+    expect(JSON.parse(fetch.mock.calls[1][1]!.body as string).events[0].metadata).toEqual({
+      tokens: 3,
+    });
+  } finally {
+    await polar.close();
+  }
+});
+
+test("passes values other than plain data to the event's schema as they are", async () => {
+  class Duration {
+    constructor(readonly ms: number) {}
+  }
+  const duration = {
+    "~standard": {
+      validate: (value: unknown) => {
+        const { since, until } = value as Record<string, unknown>;
+        return since instanceof Duration && typeof until === "function"
+          ? { value: { duration_ms: until() - since.ms } }
+          : { issues: [{ message: "Expected a duration" }] };
+      },
+    },
+  };
+  const queue = {
+    start: vi.fn().mockResolvedValue(undefined),
+    enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    flush: vi.fn().mockResolvedValue(undefined),
+  };
+  const polar = createPolar({
+    accessToken: "token",
+    eventQueue: queue,
+    config: { "~eventSchemas": { usage: duration } },
+  });
+  try {
+    const metadata = { since: new Duration(80), until: () => 500 };
+    await polar.track({ ...event, metadata: metadata as unknown as EventMetadataInput });
+    expect(queue.enqueue.mock.calls[0][0].metadata).toEqual({ duration_ms: 420 });
+  } finally {
+    await polar.close();
+  }
+});
+
+test("ingests declared events with the metadata their schemas output", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response('{"inserted":2,"duplicates":0}'));
+  const polar = createPolar({ accessToken: "token", config: { "~eventSchemas": { request } } });
+
+  await polar.events.ingest({
+    events: [
+      { ...event, name: "request", metadata: { duration: "420" } },
+      { ...event, metadata: { duration: "420" } },
+    ],
+  });
+  const body = JSON.parse(fetch.mock.calls[0][1]!.body as string);
+  expect(body.events.map(({ metadata }: EventInput) => metadata)).toEqual([
+    { duration_ms: 420 },
+    { duration: "420" },
+  ]);
+
+  const invalid = polar.events.ingest({
+    events: [
+      { ...event, name: "request", metadata: { duration: "7" } },
+      { ...event, name: "request", metadata: { duration: 7 } },
+    ],
+  });
+  await expect(invalid).rejects.toBeInstanceOf(InvalidEventError);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
 
 test.each([
   {},

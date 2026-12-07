@@ -2,6 +2,7 @@ export {
   MeteringError,
   IngestRejectedError,
   IngestRetryableError,
+  InvalidEventError,
   MeteringDeliveryError,
   MeteringTimeoutError,
   UnknownMeterError,

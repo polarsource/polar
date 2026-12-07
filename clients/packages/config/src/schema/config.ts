@@ -416,8 +416,9 @@ type ConnectedConfig<
   ? { readonly events: Extract<Events, EventSchemas> }
   : unknown)
 
-type MetadataInput<Event> =
-  Event extends StandardSchemaV1<infer Input extends object> ? Input : never
+type MetadataInput<Event> = Event extends StandardSchemaV1
+  ? Extract<StandardSchemaV1.InferInput<Event>, object>
+  : never
 
 type RefsFor<
   Events extends EventDefinitions | undefined,
@@ -452,6 +453,11 @@ export interface Config<
    * client can match it without depending on this package.
    */
   readonly '~catalogReferences'?: References
+  /**
+   * The schema of each declared event, keyed by name. A string key, so a client
+   * can validate tracked metadata without depending on this package.
+   */
+  readonly '~eventSchemas': Readonly<Record<string, StandardSchemaV1>>
   readonly toJSON: () => PolarConfig
   readonly [runtimeConfig]: () => ConnectedConfig<Meters, Benefits, Events>
 }
@@ -734,6 +740,7 @@ export const defineConfig = <
 
   type Connected = ConnectedConfig<Meters, Benefits, Events>
   return {
+    '~eventSchemas': events ?? {},
     toJSON: () => structuredClone(config),
     [runtimeConfig]: () =>
       ({

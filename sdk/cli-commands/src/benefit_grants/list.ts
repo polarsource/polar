@@ -105,6 +105,6 @@ export const command = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    'List benefit grants across all benefits accessible to the authenticated subject. (preview, API 2027-01)',
+    'List benefit grants across all benefits accessible to the authenticated subject.',
   ),
 )

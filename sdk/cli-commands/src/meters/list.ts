@@ -107,4 +107,4 @@ export const command = Command.make(
         invoke: (client) => client.meters.list(query),
       })
     }),
-).pipe(Command.withDescription('List meters. (preview, API 2027-01)'))
+).pipe(Command.withDescription('List meters.'))

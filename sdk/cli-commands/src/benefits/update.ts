@@ -109,4 +109,4 @@ export const command = Command.make(
         invoke: (client) => client.benefits.update(config.path.id, body),
       })
     }),
-).pipe(Command.withDescription('Update a benefit. (preview, API 2027-01)'))
+).pipe(Command.withDescription('Update a benefit.'))

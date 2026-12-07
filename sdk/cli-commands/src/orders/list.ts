@@ -169,4 +169,4 @@ export const command = Command.make(
         invoke: (client) => client.orders.list(query),
       })
     }),
-).pipe(Command.withDescription('List orders. (preview, API 2027-01)'))
+).pipe(Command.withDescription('List orders.'))

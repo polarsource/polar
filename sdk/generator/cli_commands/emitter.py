@@ -73,6 +73,7 @@ class CLICommandsEmitter(EmitterBase):
     def __init__(self, ir: APIIR, version: str) -> None:
         super().__init__(ir, version, pathlib.Path(__file__).parent / "template")
         self._operation_apis: dict[OperationKey, APIVersion] = {}
+        self._promoted: set[OperationKey] = set()
 
     def emit(self, root_directory: pathlib.Path | str) -> None:
         if len(self.ir.versions) not in (1, 2):
@@ -88,6 +89,7 @@ class CLICommandsEmitter(EmitterBase):
             promoted = self._promoted_methods(api, next_api)
             merged = self._replace_methods(merged, promoted)
             self._operation_apis.update({key: next_api for key in promoted})
+            self._promoted = set(promoted)
             next_services = self._next_only_services(
                 next_api.services, set(self._operation_apis)
             )
@@ -466,7 +468,7 @@ class CLICommandsEmitter(EmitterBase):
 
         description = (method.description or method.name).split("\n")[0]
         is_next = api is not self.ir.versions[0]
-        if is_next:
+        if is_next and _operation_key(method) not in self._promoted:
             description = f"{description} (preview, API {api.version})"
 
         has_organization = any(field.name == "organization_id" for field in fields)

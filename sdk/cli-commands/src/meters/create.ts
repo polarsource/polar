@@ -110,4 +110,4 @@ export const command = Command.make(
         invoke: (client) => client.meters.create(body),
       })
     }),
-).pipe(Command.withDescription('Create a meter. (preview, API 2027-01)'))
+).pipe(Command.withDescription('Create a meter.'))

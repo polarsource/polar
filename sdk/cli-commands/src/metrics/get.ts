@@ -713,7 +713,5 @@ export const command = Command.make(
       })
     }),
 ).pipe(
-  Command.withDescription(
-    'Get metrics about your orders and subscriptions. (preview, API 2027-01)',
-  ),
+  Command.withDescription('Get metrics about your orders and subscriptions.'),
 )

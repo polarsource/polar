@@ -108,6 +108,6 @@ export const command = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    'Create a benefit, for example license keys, file downloads or Discord access. (preview, API 2027-01)',
+    'Create a benefit, for example license keys, file downloads or Discord access.',
   ),
 )

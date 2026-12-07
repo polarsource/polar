@@ -122,4 +122,4 @@ export const command = Command.make(
         invoke: (client) => client.meters.update(config.path.id, body),
       })
     }),
-).pipe(Command.withDescription('Update a meter. (preview, API 2027-01)'))
+).pipe(Command.withDescription('Update a meter.'))

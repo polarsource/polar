@@ -130,4 +130,4 @@ export const command = Command.make(
         invoke: (client) => client.benefits.list(query),
       })
     }),
-).pipe(Command.withDescription('List benefits. (preview, API 2027-01)'))
+).pipe(Command.withDescription('List benefits.'))

@@ -121,6 +121,4 @@ export const command = Command.make(
         invoke: (client) => client.checkouts.list(query),
       })
     }),
-).pipe(
-  Command.withDescription('List checkout sessions. (preview, API 2027-01)'),
-)
+).pipe(Command.withDescription('List checkout sessions.'))

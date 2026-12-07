@@ -905,7 +905,7 @@ def test_marked_operation_runs_on_next_with_its_flags(
 
     update = (tmp_path / "src/widgets/update.ts").read_text()
     assert 'apiVersion: "2027-01",' in update
-    assert "(preview, API 2027-01)" in update
+    assert "preview, API" not in update
     assert '"is-archived"' in update
     assert 'Flag.String("name")' in update
 

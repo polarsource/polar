@@ -207,4 +207,4 @@ export const command = Command.make(
         invoke: (client) => client.subscriptions.update(config.path.id, body),
       })
     }),
-).pipe(Command.withDescription('Update a subscription. (preview, API 2027-01)'))
+).pipe(Command.withDescription('Update a subscription.'))

@@ -20,7 +20,7 @@ export const Hero = () => (
           Meet Polar
         </Text>
         <Text variant="heading-m" as="p" color="muted" wrap="balance">
-          Payments for the intelligence era
+          Billing for the intelligence era
         </Text>
       </Box>
       <Box alignItems="center" columnGap="2xl" rowGap="l" flexWrap="wrap">

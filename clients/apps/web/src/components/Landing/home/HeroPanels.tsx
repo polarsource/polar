@@ -7,8 +7,8 @@ import { useScrollShift } from './useScrollShift'
 const BASE = '/assets/landing/hero'
 
 /** How far each layer moves per pixel scrolled: the one behind lags, the one in front runs ahead. */
-const LIST_DRIFT = 0.04
-const DETAIL_DRIFT = -0.05
+const LIST_DRIFT = 0.07
+const DETAIL_DRIFT = -0.08
 
 const Panel = ({
   src,

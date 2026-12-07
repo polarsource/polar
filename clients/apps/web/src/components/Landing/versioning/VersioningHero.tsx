@@ -18,8 +18,8 @@ const VERSIONS = [
   { name: 'Version 1', summary: 'First catalog' },
 ]
 
-const LIST_DRIFT = 0.04
-const VERSION_DRIFT = -0.05
+const LIST_DRIFT = 0.07
+const VERSION_DRIFT = -0.08
 
 const REVEAL =
   'opacity-0 transition-opacity duration-300 ease-out group-data-[ready]:opacity-100 motion-reduce:transition-none'

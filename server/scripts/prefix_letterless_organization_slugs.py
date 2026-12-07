@@ -48,7 +48,7 @@ async def prefix_letterless_organization_slugs(
                 )
             )
             for organization in organizations.all():
-                slug = f"org-{organization.slug}"
+                slug = f"org-{organization.slug[:60]}"
                 if await repository.get_by_slug(slug, include_deleted=True):
                     typer.echo(f"SKIP {organization.slug}: {slug} is taken")
                     continue

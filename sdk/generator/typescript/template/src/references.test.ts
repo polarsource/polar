@@ -57,6 +57,21 @@ describe("a client with a config", () => {
     }>().toExtend<Parameters<typeof polar.track>[0]>();
   });
 
+  it("ingests only declared events, with their metadata", () => {
+    type Ingested = Body<typeof polar.events.ingest>["events"][number];
+    expectTypeOf<{
+      name: "tool_call";
+      metadata: { tool: "search" };
+      external_customer_id: "alice";
+    }>().toExtend<Ingested>();
+    expectTypeOf<{ name: "signup"; external_customer_id: "alice" }>().not.toExtend<Ingested>();
+    expectTypeOf<{
+      name: "tool_call";
+      metadata: { tool: 1 };
+      external_customer_id: "alice";
+    }>().not.toExtend<Ingested>();
+  });
+
   it("reads only declared meters", () => {
     type ActorMeter = Parameters<ReturnType<typeof polar.actor>["meter"]>[0];
     type Meter = Parameters<typeof polar.meter>[0];
@@ -129,6 +144,11 @@ describe("a client without a config", () => {
   it("tracks any event", () => {
     type Tracked = Parameters<ReturnType<typeof polar.actor>["track"]>[0];
     expectTypeOf<{ name: "signup" }>().toExtend<Tracked>();
+  });
+
+  it("ingests any event", () => {
+    type Ingested = Body<typeof polar.events.ingest>["events"][number];
+    expectTypeOf<{ name: "signup"; external_customer_id: "alice" }>().toExtend<Ingested>();
   });
 
   it("reads any meter", () => {

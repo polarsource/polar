@@ -1,8 +1,13 @@
-import type { CatalogReferences, NoConfig, References } from "../references";
+import type { CatalogReferences, EventSchema, NoConfig, References } from "../references";
 import type { Ingest } from "./queue/index";
 
 import { PolarClientError, PolarNetworkError, PolarServerError, type ClientBase } from "../base";
-import { IngestRejectedError, IngestRetryableError, retryAfterMs } from "./errors";
+import {
+  IngestRejectedError,
+  IngestRetryableError,
+  InvalidEventError,
+  retryAfterMs,
+} from "./errors";
 
 export interface CostMetadataInput {
   amount: number | string;
@@ -73,6 +78,24 @@ type CustomerIdentity =
 
 /** An event tracked for a customer, typed by the config like `TrackedEvent`. */
 export type TrackedEventInput<R extends References = NoConfig> = TrackedEvent<R> & CustomerIdentity;
+
+/**
+ * The event with the metadata its schema in the config outputs. An event the config
+ * doesn't declare is returned as is.
+ *
+ * @throws InvalidEventError if the metadata doesn't match the event's schema.
+ */
+export const parseEventMetadata = async <
+  Event extends Pick<ContextualEventInput, "name" | "metadata">,
+>(
+  schemas: Readonly<Record<string, EventSchema>>,
+  event: Event,
+): Promise<Event> => {
+  if (!Object.hasOwn(schemas, event.name)) return event;
+  const result = await schemas[event.name]["~standard"].validate(event.metadata ?? {});
+  if (result.issues !== undefined) throw new InvalidEventError(event.name, result.issues);
+  return { ...event, metadata: result.value as EventMetadataInput };
+};
 
 // The indexes of the events Polar's validation refuses, when each of its errors names one.
 const refusedIndexes = (error: PolarClientError, batchSize: number): Set<number> | undefined => {

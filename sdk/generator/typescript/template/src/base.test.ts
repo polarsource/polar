@@ -435,17 +435,18 @@ test.each([
   }
 });
 
-test("tracks a declared event with the metadata its schema outputs", async () => {
-  const request = {
-    "~standard": {
-      validate: async (value: unknown) => {
-        const { duration } = value as { duration?: unknown };
-        return typeof duration === "string"
-          ? { value: { duration_ms: Number(duration) } }
-          : { issues: [{ message: "Expected a string", path: ["duration"] }] };
-      },
+const request = {
+  "~standard": {
+    validate: async (value: unknown) => {
+      const { duration } = value as { duration?: unknown };
+      return typeof duration === "string"
+        ? { value: { duration_ms: Number(duration) } }
+        : { issues: [{ message: "Expected a string", path: ["duration"] }] };
     },
-  };
+  },
+};
+
+test("tracks a declared event with the metadata its schema outputs", async () => {
   const queue = {
     start: vi.fn().mockResolvedValue(undefined),
     enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
@@ -476,6 +477,34 @@ test("tracks a declared event with the metadata its schema outputs", async () =>
   } finally {
     await polar.close();
   }
+});
+
+test("ingests declared events with the metadata their schemas output", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response('{"inserted":2,"duplicates":0}'));
+  const polar = createPolar({ accessToken: "token", config: { "~eventSchemas": { request } } });
+
+  await polar.events.ingest({
+    events: [
+      { ...event, name: "request", metadata: { duration: "420" } },
+      { ...event, metadata: { duration: "420" } },
+    ],
+  });
+  const body = JSON.parse(fetch.mock.calls[0][1]!.body as string);
+  expect(body.events.map(({ metadata }: EventInput) => metadata)).toEqual([
+    { duration_ms: 420 },
+    { duration: "420" },
+  ]);
+
+  const invalid = polar.events.ingest({
+    events: [
+      { ...event, name: "request", metadata: { duration: "7" } },
+      { ...event, name: "request", metadata: { duration: 7 } },
+    ],
+  });
+  await expect(invalid).rejects.toBeInstanceOf(InvalidEventError);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 test.each([

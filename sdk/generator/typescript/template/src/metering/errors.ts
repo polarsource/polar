@@ -15,7 +15,7 @@ export const retryAfterMs = (error: unknown): number | null =>
     : null;
 export class UnknownMeterError extends MeteringError {}
 
-/** Raised by `track()` when an event's metadata doesn't match its schema in the config. */
+/** Raised by `track()` and `events.ingest()` when an event's metadata doesn't match its schema in the config. */
 export class InvalidEventError extends MeteringError {
   readonly issues: ReadonlyArray<EventSchemaIssue>;
 

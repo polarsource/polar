@@ -2,14 +2,13 @@ import { PolarError, type ClientBase } from "../base";
 import { isRedisConnectionError } from "../outpost/errors";
 import { validateActor, type Actor, type ActorInput } from "./actor";
 import {
-  InvalidEventError,
   MeteringTimeoutError,
   deliveryTimeout,
   waitForDelivery,
   type DeliveryOptions,
   type DropReason,
 } from "./errors";
-import { createIngest, type EventInput, type EventMetadataInput } from "./event";
+import { createIngest, parseEventMetadata, type EventInput } from "./event";
 import type { CustomerMeter, MeterInput } from "./meter";
 import type { EventQueue, EventQueueHooks, EventQueueStartOptions } from "./queue/index";
 import { MemoryEventQueue } from "./queue/memory";
@@ -81,7 +80,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
     this.begin();
     try {
       const queued = {
-        ...(await this.parseMetadata(event)),
+        ...(await parseEventMetadata(this.eventSchemas, event)),
         timestamp: event.timestamp ?? new Date().toISOString(),
         external_id: event.external_id || crypto.randomUUID(),
       };
@@ -187,13 +186,6 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
       this.closing = this.drain(this.shutdownDeadline);
     }
     await this.closing;
-  }
-
-  private async parseMetadata(event: EventInput): Promise<EventInput> {
-    if (!Object.hasOwn(this.eventSchemas, event.name)) return event;
-    const result = await this.eventSchemas[event.name]["~standard"].validate(event.metadata ?? {});
-    if (result.issues !== undefined) throw new InvalidEventError(event.name, result.issues);
-    return { ...event, metadata: result.value as EventMetadataInput };
   }
 
   private async warmup(customer: MeterInput): Promise<void> {

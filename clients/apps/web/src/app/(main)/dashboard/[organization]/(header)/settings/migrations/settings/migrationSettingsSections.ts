@@ -14,7 +14,7 @@ export const MIGRATION_SETTINGS_SECTIONS: MigrationSettingsSection[] = [
     key: 'import-scope',
     title: 'What to import',
     description:
-      'By default Polar imports only what your subscriptions need. Bring over your whole catalog to sell one-time products on Polar too.',
+      'Import only what your subscriptions need, or your whole catalog to sell one-time products on Polar too.',
     Component: ImportScopeSection,
   },
   {

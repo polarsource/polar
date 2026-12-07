@@ -40,6 +40,7 @@ from polar.models import (
 from polar.models.merchant_migration import (
     COPIED_CARD_SOURCES,
     MERCHANT_MIGRATION_FINISHED_STEPS,
+    MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
@@ -599,6 +600,11 @@ def _new_migration(
         organization=organization,
         source_platform=source_platform,
         step=MerchantMigrationStep.source_setup,
+        import_scope=(
+            MerchantMigrationImportScope.everything
+            if source_platform == MerchantMigrationSourcePlatform.lemon_squeezy
+            else MerchantMigrationImportScope.subscriptions
+        ),
     )
 
 

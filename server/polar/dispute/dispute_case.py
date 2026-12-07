@@ -271,7 +271,7 @@ class DisputeCaseService:
 
     async def _merge_evidence(
         self,
-        session: AsyncSession,
+        session: AsyncReadSession,
         case: DisputeSupportCase,
         items: Sequence[DisputeEvidenceItem],
         files: Sequence[File],

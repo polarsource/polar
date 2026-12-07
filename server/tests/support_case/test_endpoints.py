@@ -524,7 +524,7 @@ class TestReplyToDisputeCaseWithEvidence:
         assert await get_case_evidence(session, case) is None
 
     @pytest.mark.auth
-    async def test_polar_provided_evidence_rejected(
+    async def test_platform_provided_evidence_rejected(
         self,
         client: AsyncClient,
         save_fixture: SaveFixture,

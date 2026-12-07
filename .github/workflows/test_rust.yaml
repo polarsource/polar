@@ -1,11 +1,11 @@
 name: Rust
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'rust/**'
-      - '.github/workflows/test_rust.yaml'
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'rust/**'
@@ -77,12 +77,12 @@ jobs:
           image=ghcr.io/polarsource/polar-tasks-outbox
           docker build -f rust/services/tasks-outbox/Dockerfile -t "$image:$GITHUB_SHA" -t "$image:latest" rust
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
-        if: github.event_name == 'push'
+        if: inputs.publish
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - if: github.event_name == 'push'
+      - if: inputs.publish
         run: |
           image=ghcr.io/polarsource/polar-tasks-outbox
           docker push "$image:$GITHUB_SHA"

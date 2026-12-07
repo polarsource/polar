@@ -4,6 +4,8 @@ on:
   push:
     branches: ["main"]
     paths:
+      - "rust/**"
+      - ".github/workflows/test_rust.yaml"
       - "server/**"
       - "security.txt"
       - "clients/**"
@@ -51,6 +53,7 @@ jobs:
       # successful backend deploy would be permanently dropped from future
       # diffs (its pending frontend changes sit "before" the backend tag).
       # This is why each component has its own paths-filter invocation.
+      tasks-outbox: ${{ steps.filter-tasks-outbox.outputs.outbox }}
       backend-sandbox: ${{ steps.filter-backend-sandbox.outputs.backend }}
       migrations-sandbox: ${{ steps.filter-backend-sandbox.outputs.migrations }}
       frontend-sandbox: ${{ steps.filter-frontend-sandbox.outputs.frontend }}
@@ -139,6 +142,16 @@ jobs:
             | head -1 || true)"
           echo "enabled=${enabled:-false}" >> "$GITHUB_OUTPUT"
           echo "test_enabled=${enabled:-false}"
+
+      - name: Detect tasks-outbox build changes
+        id: filter-tasks-outbox
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          base: main
+          filters: |
+            outbox:
+              - 'rust/**'
+              - '.github/workflows/test_rust.yaml'
 
       # Four paths-filter invocations: one per component per env. We can't
       # combine them because dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -534,45 +547,41 @@ jobs:
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
 
+  build-tasks-outbox:
+    needs: changes
+    if: github.ref == 'refs/heads/main' && (needs.changes.outputs.tasks-outbox == 'true' || github.event_name == 'workflow_dispatch')
+    uses: ./.github/workflows/test_rust.yaml
+    with:
+      publish: true
+    permissions:
+      contents: read
+      packages: write
+
+  deploy-tasks-outbox-test:
+    needs: [changes, build-tasks-outbox, deploy-test]
+    if: always() && !failure() && !cancelled() && needs.build-tasks-outbox.result == 'success' && needs.changes.outputs.test-enabled == 'true'
+    uses: ./.github/workflows/roll-ecs-test.yml
+    with:
+      service: polar-test-tasks-outbox
+    permissions:
+      contents: read
+      id-token: write
+    secrets:
+      TEST_AWS_ROLE_ARN: ${{ secrets.TEST_AWS_ROLE_ARN }}
+
   deploy-ecs-test:
     name: "Deploy ECS Services to Test 🧰"
     needs: [changes, build, deploy-test]
     # Main only: `build` pushes :latest and the CI role trusts only main.
     if: always() && !failure() && !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.deploy-test.result == 'success' && (needs.changes.outputs.backend-sandbox == 'true' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    uses: ./.github/workflows/roll-ecs-test.yml
+    with:
+      service: polar-test-api-events-test
     permissions:
       contents: read
       id-token: write
-    env:
-      CLUSTER: polar-test
-      SERVICE: polar-test-api-events-test
-    steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-        with:
-          egress-policy: audit
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        with:
-          role-to-assume: ${{ secrets.TEST_AWS_ROLE_ARN }}
-          aws-region: us-east-2
-
-      # The task definition tracks :latest, which `build` just pushed.
-      # Poll rolloutState rather than `wait services-stable`: the service turns stable
-      # before ECS flips rolloutState to COMPLETED. A circuit-breaker rollback drops our
-      # deployment, so an empty state means it was rolled back.
-      - name: Roll api-events-test onto the new image
-        run: |
-          deployment=$(aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --force-new-deployment \
-            --query 'service.deployments[?status==`PRIMARY`].id' --output text)
-          while state=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
-            --query "services[0].deployments[?id=='$deployment'].rolloutState" --output text); [ "$state" = IN_PROGRESS ]; do
-            sleep 15
-          done
-          echo "$deployment: ${state:-rolled back}"
-          [ "$state" = COMPLETED ]
+    secrets:
+      TEST_AWS_ROLE_ARN: ${{ secrets.TEST_AWS_ROLE_ARN }}
 
   deploy-production:
     name: "Deploy to Production 🚀"

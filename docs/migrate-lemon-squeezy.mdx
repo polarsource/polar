@@ -27,7 +27,7 @@ Start with the migration plan. Do not change code, create resources, cancel subs
 Steps 4 and 5 happen in your app. The others happen in Polar under **Settings → Migrations**, where step 6 guides you through requesting the card copy in Lemon Squeezy.
 
 1. **Connect your Lemon Squeezy store** with an API key.
-2. **Assess and import your catalog.** Polar checks what can move, then imports your products, discounts and customers. Billing stays on Lemon Squeezy.
+2. **Assess and import your catalog.** Polar checks what can move, then imports your products, discounts and customers. Billing stays on Lemon Squeezy. See [Choose what to import](#choose-what-to-import).
 3. **Set up benefits.** Polar brings over your license keys, files and links. See [Benefits and license keys](#benefits-and-license-keys).
 4. **Update your app.** If your app checks license keys, ship the update in [Update your app before you switch](#update-your-app-before-you-switch).
 5. **Move new sales to Polar.** Sell the imported products on Polar, so new customers get the same products and benefits as your existing subscribers. Existing subscriptions keep renewing on Lemon Squeezy until you switch them.
@@ -55,6 +55,15 @@ Some saved payment methods can't be carried over from Lemon Squeezy:
 - **Cash App Pay and Link**
 
 These subscriptions still switch. If Polar has another copied card for the customer, it uses that one. Otherwise their first renewal on Polar fails, and Polar asks the customer to enter their payment details again. Once they do, the subscription keeps renewing on Polar as usual. To avoid the failed payment, ask these customers to update their payment method in the customer portal after the switch.
+
+## Choose what to import
+
+By default, Polar imports your whole catalog. You pick what to import under **Advanced settings → What to import**:
+
+- **Everything** (default): your subscription catalog, plus one-time and lifetime products, customers who never subscribed, and discounts for one-time products.
+- **Subscriptions only**: the products and customers your active subscriptions use, and the discounts for subscription products.
+
+You can change it until you leave the catalog step. Past buyers of one-time products only get their license keys and files on Polar if you import their products.
 
 ## Benefits and license keys
 

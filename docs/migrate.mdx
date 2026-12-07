@@ -106,8 +106,17 @@ Nothing has moved yet. Stripe still owns every existing subscription.
 
 ## 3. Assess and import your catalog
 
-Polar assesses your recurring products, prices, customers, and subscriptions.
+Polar assesses your products, prices, customers, and subscriptions.
 You review what is ready and what needs attention, then import your selection.
+
+By default, Polar imports only what your active subscriptions use: their
+products and customers, and the discounts for subscription products. To also
+import one-time products, customers who never subscribed, and discounts for
+one-time products, choose **Everything** under **Advanced settings → What to
+import**. You can change it until you leave this step.
+
+A one-time price is imported only when the price and its product are active.
+Prices created on the fly by Checkout Sessions or invoices stay in Stripe.
 
 | After import                     | In Polar          | Still renews in |
 | -------------------------------- | ----------------- | --------------- |

@@ -10,6 +10,18 @@ resource "aws_secretsmanager_secret_version" "tasks_outbox_password" {
   secret_string = local.planetscale_postgres_config.password
 }
 
+resource "aws_secretsmanager_secret" "tasks_outbox_logfire_token" {
+  count                   = local.test_enabled ? 1 : 0
+  name                    = "polar-test-tasks-outbox-logfire-token"
+  recovery_window_in_days = 7
+}
+
+resource "aws_secretsmanager_secret_version" "tasks_outbox_logfire_token" {
+  count         = local.test_enabled ? 1 : 0
+  secret_id     = aws_secretsmanager_secret.tasks_outbox_logfire_token[0].id
+  secret_string = var.logfire_token
+}
+
 resource "aws_security_group" "tasks_outbox" {
   count  = local.test_enabled ? 1 : 0
   name   = "polar-test-tasks-outbox"
@@ -49,6 +61,7 @@ module "tasks_outbox" {
   }
 
   secrets = {
+    LOGFIRE_TOKEN      = "${aws_secretsmanager_secret.tasks_outbox_logfire_token[0].arn}:::${aws_secretsmanager_secret_version.tasks_outbox_logfire_token[0].version_id}"
     POLAR_POSTGRES_PWD = aws_secretsmanager_secret.tasks_outbox_password[0].arn
   }
 

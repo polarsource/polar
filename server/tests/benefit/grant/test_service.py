@@ -1647,7 +1647,7 @@ class TestEnqueueBenefitsGrants:
         )
 
         assert grant.benefit_id == current.id
-        assert grant.properties == channel
+        assert dict(grant.properties) == channel
         enqueue_job.assert_called_once_with("benefit.update", benefit_grant_id=grant.id)
 
     async def test_subscription_upgrade_revokes_before_grants(

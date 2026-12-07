@@ -1364,6 +1364,9 @@ class TestClientGet:
         client: AsyncClient,
         checkout_multiple_products: Checkout,
     ) -> None:
+        client_secret = checkout_multiple_products.client_secret
+        session.expunge_all()
+
         statements = 0
 
         def count_statement(*args: typing.Any) -> None:
@@ -1374,9 +1377,7 @@ class TestClientGet:
         assert bind is not None
         sqlalchemy_event.listen(bind, "before_cursor_execute", count_statement)
         try:
-            response = await client.get(
-                f"{api_prefix}/client/{checkout_multiple_products.client_secret}"
-            )
+            response = await client.get(f"{api_prefix}/client/{client_secret}")
         finally:
             sqlalchemy_event.remove(bind, "before_cursor_execute", count_statement)
 

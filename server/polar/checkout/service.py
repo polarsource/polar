@@ -1852,7 +1852,7 @@ class CheckoutService:
         return self._check_client_access(checkout)
 
     async def get_public_by_client_secret(
-        self, session: AsyncSession, client_secret: str
+        self, session: AsyncReadSession, client_secret: str
     ) -> Checkout:
         repository = CheckoutRepository.from_session(session)
         checkout = await repository.get_by_client_secret(

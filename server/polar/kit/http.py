@@ -4,6 +4,8 @@ import ssl
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Annotated, Any
 from urllib.parse import parse_qs, quote, urlencode, urlparse, urlunparse
 
@@ -21,6 +23,23 @@ from polar.config import settings
 
 TLS13_CONTEXT = httpx2.create_ssl_context()
 TLS13_CONTEXT.minimum_version = ssl.TLSVersion.TLSv1_3
+
+
+def retry_after_seconds(response: httpx2.Response) -> float | None:
+    value = response.headers.get("Retry-After")
+    if not value:
+        return None
+    try:
+        return max(float(value), 0.0)
+    except ValueError:
+        pass
+    try:
+        retry_at = parsedate_to_datetime(value)
+    except TypeError, ValueError:
+        return None
+    if retry_at.tzinfo is None:
+        retry_at = retry_at.replace(tzinfo=UTC)
+    return max((retry_at - datetime.now(UTC)).total_seconds(), 0.0)
 
 
 def require_tls13(adapter_class: type[HTTPAdapter]) -> None:

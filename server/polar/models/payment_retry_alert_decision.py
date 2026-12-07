@@ -21,6 +21,7 @@ class PaymentRetryAlertSkipReason(StrEnum):
     non_recoverable_decline = "non_recoverable_decline"
     payment_method_changed = "payment_method_changed"
     not_charged = "not_charged"
+    unmatched = "unmatched"
 
 
 class PaymentRetryAlertDecision(RecordModel):
@@ -37,12 +38,12 @@ class PaymentRetryAlertDecision(RecordModel):
         StringEnum(PaymentRetryAlertSkipReason), nullable=True
     )
 
-    declined_payment_id: Mapped[UUID] = mapped_column(
-        Uuid, ForeignKey("payments.id", ondelete="restrict"), nullable=False, index=True
+    declined_payment_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("payments.id", ondelete="restrict"), nullable=True, index=True
     )
 
     @declared_attr
-    def declined_payment(cls) -> Mapped["Payment"]:
+    def declined_payment(cls) -> Mapped["Payment | None"]:
         return relationship("Payment", lazy="raise")
 
     order_id: Mapped[UUID | None] = mapped_column(

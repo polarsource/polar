@@ -161,6 +161,22 @@ class PaymentRepository(
         )
         return await self.get_all(statement)
 
+    async def get_failed_payments_by_amount_and_time(
+        self, amount: int, currency: str, *, start: datetime, end: datetime
+    ) -> Sequence[Payment]:
+        statement = (
+            self.get_base_statement()
+            .where(
+                Payment.status == PaymentStatus.failed,
+                Payment.amount == amount,
+                Payment.currency == currency,
+                Payment.created_at >= start,
+                Payment.created_at <= end,
+            )
+            .order_by(Payment.created_at.desc())
+        )
+        return await self.get_all(statement)
+
     async def has_pending_sepa_debit_for_order(self, order_id: UUID) -> bool:
         statement = select(
             self.get_base_statement()

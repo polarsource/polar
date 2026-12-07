@@ -133,7 +133,15 @@ export function streamFile(userId: string, file: ReadableStream<Uint8Array>) {
 
 Each stream sends one event when it ends. If the stream is cut short, because the client disconnected or the source failed, the event has the bytes that passed through until then. That can be a little more than the client received, because some bytes are still in buffers on the way out. A stream that carried no bytes sends nothing. Each meter is for one stream, so call `client()` again for the next one.
 
-`meter.done` resolves once the stream has ended and its event has been sent. On serverless platforms, wait for it before the function stops. On Cloudflare Workers that is `ctx.waitUntil(meter.done)`.
+`meter.done` resolves once the stream has ended and its event has been sent. The stream ends after your handler has returned the response, so on serverless platforms hand `meter.done` to the platform before you return. Otherwise the function can stop before the event is sent.
+
+```typescript
+// Cloudflare Workers
+ctx.waitUntil(meter.done);
+
+// Next.js
+after(meter.done);
+```
 
 <Warning>
   On Cloudflare Workers, set a compatibility date of `2025-01-01` or later. With an older date a Worker keeps reading the stream after the client disconnects, so the whole stream is counted.

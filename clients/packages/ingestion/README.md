@@ -383,12 +383,19 @@ const streamIngestion = Ingestion(polar)
 
 export async function GET() {
   const video = await fetch('https://storage.example.com/video.mp4')
+
+  if (!video.ok || !video.body) {
+    return new Response(null, { status: 502 })
+  }
+
   const meter = streamIngestion.client({ external_customer_id: 'user_123' })
 
   // The event is ingested when the stream ends, which is after this function returns
   after(() => meter.done.then(() => polar.flush()))
 
-  return new Response(video.body!.pipeThrough(meter))
+  return new Response(video.body.pipeThrough(meter), {
+    headers: { 'Content-Type': 'video/mp4' },
+  })
 }
 ```
 

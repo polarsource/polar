@@ -121,6 +121,7 @@ RECORD_TYPE_LABELS: dict[MerchantMigrationRecordType, str] = {
     MerchantMigrationRecordType.subscription: "Subscriptions",
     MerchantMigrationRecordType.order: "Orders",
     MerchantMigrationRecordType.discount: "Discounts",
+    MerchantMigrationRecordType.benefit: "Benefits",
 }
 
 
@@ -182,6 +183,8 @@ def progress(counts: RecordCounts, migration_id: UUID) -> RecordProgress:
         return sum(
             counts.get((migration_id, type, status), 0)
             for type in MerchantMigrationRecordType
+            # Benefits are set up in their own step, not imported.
+            if type != MerchantMigrationRecordType.benefit
         )
 
     imported = total(MerchantMigrationRecordStatus.imported)

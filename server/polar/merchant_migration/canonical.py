@@ -369,12 +369,11 @@ class CanonicalLicenseKeySettings:
 class CanonicalBenefit:
     """Access a source product gives, offered to become a Polar benefit.
 
-    Not staged on the ledger: it's read from the source when the merchant sets
-    benefits up. ``source_id`` is stable across reads, so a retry finds the
-    benefit it already created."""
+    Staged on the ledger as a ``benefit`` record. ``source_id`` is stable
+    across reads, so a retry finds the benefit it already created."""
 
     source_id: str
-    type: CanonicalBenefitType
+    kind: CanonicalBenefitType
     description: str
     product_source_ids: list[str]
     license_keys: CanonicalLicenseKeySettings | None = None
@@ -382,6 +381,8 @@ class CanonicalBenefit:
     links: list[CanonicalBenefitLink] = field(default_factory=list)
     # Buyers of a one-time product have it on the source.
     for_one_time: bool = False
+
+    type = MerchantMigrationRecordType.benefit
 
 
 @dataclass
@@ -424,7 +425,11 @@ class CanonicalAccount:
 
 
 CanonicalRecord = (
-    CanonicalProduct | CanonicalCustomer | CanonicalSubscription | CanonicalDiscount
+    CanonicalProduct
+    | CanonicalCustomer
+    | CanonicalSubscription
+    | CanonicalDiscount
+    | CanonicalBenefit
 )
 PriceKey = tuple[str, str]
 
@@ -760,6 +765,20 @@ def deserialize(
                 ends_at=parse_datetime(data["ends_at"]),
                 max_redemptions=data["max_redemptions"],
                 product_source_ids=list(data["product_source_ids"]),
+            )
+        case MerchantMigrationRecordType.benefit:
+            license_keys = data.get("license_keys")
+            return CanonicalBenefit(
+                source_id=data["source_id"],
+                kind=data["kind"],
+                description=data["description"],
+                product_source_ids=list(data["product_source_ids"]),
+                license_keys=CanonicalLicenseKeySettings(**license_keys)
+                if license_keys is not None
+                else None,
+                files=[CanonicalBenefitFile(**file) for file in data["files"]],
+                links=[CanonicalBenefitLink(**link) for link in data["links"]],
+                for_one_time=data["for_one_time"],
             )
         case _:
             raise ValueError(f"Cannot deserialize record of type {type}")

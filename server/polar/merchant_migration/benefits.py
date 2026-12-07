@@ -107,11 +107,12 @@ def benefit_external_id(benefit: CanonicalBenefit) -> str:
 
 
 def _sources_key(migration_id: UUID) -> str:
-    return f"merchant_migration:{migration_id}:benefit_sources"
+    # v2: CanonicalBenefit.type became kind, so older entries don't parse.
+    return f"merchant_migration:{migration_id}:benefit_sources:v2"
 
 
 def _sources_loading_key(migration_id: UUID) -> str:
-    return f"merchant_migration:{migration_id}:benefit_sources:loading"
+    return f"merchant_migration:{migration_id}:benefit_sources:v2:loading"
 
 
 async def get_cached_sources(
@@ -303,7 +304,7 @@ class MigrationBenefits:
         create: (
             BenefitLicenseKeysCreate | BenefitDownloadablesCreate | BenefitCustomCreate
         )
-        if source.type == BenefitType.custom:
+        if source.kind == BenefitType.custom:
             create = BenefitCustomCreate(
                 type=BenefitType.custom,
                 description=source.description,
@@ -314,7 +315,7 @@ class MigrationBenefits:
                     )
                 ),
             )
-        elif source.type == BenefitType.license_keys:
+        elif source.kind == BenefitType.license_keys:
             assert source.license_keys is not None
             settings = source.license_keys
             create = BenefitLicenseKeysCreate(

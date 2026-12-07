@@ -48,18 +48,13 @@ Requires Node.js 24 or later. More strategies, for S3, streams and timings, are 
   "name": "ai_usage",
   "external_customer_id": "user_123",
   "metadata": {
-    "vendor": "openai.responses",
-    "model": "gpt-4.1-nano",
-    "inputTokens": 58,
-    "cachedInputTokens": 0,
-    "outputTokens": 19,
-    "totalTokens": 77,
     "strategy": "LLM",
     "_llm": {
       "vendor": "openai.responses",
       "model": "gpt-4.1-nano",
       "input_tokens": 58,
-      "cached_input_tokens": 0,
+      "uncached_input_tokens": 58,
+      "cache_read_input_tokens": 0,
       "output_tokens": 19,
       "total_tokens": 77
     }
@@ -71,7 +66,7 @@ Requires Node.js 24 or later. More strategies, for S3, streams and timings, are 
 
 ### Record the cost
 
-Add `.cost()` to attach what each call cost you, in cents. It receives the token counts:
+Add `.cost()` to attach what each call cost you, in cents. It receives the token counts in `ctx._llm`:
 
 ```typescript
 const INPUT_CENTS_PER_TOKEN = 0.00001;
@@ -80,7 +75,7 @@ const OUTPUT_CENTS_PER_TOKEN = 0.00004;
 const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
   .strategy(new LLMStrategy(openai("gpt-4.1-nano")))
   .cost((ctx) => ({
-    amount: ctx.inputTokens * INPUT_CENTS_PER_TOKEN + ctx.outputTokens * OUTPUT_CENTS_PER_TOKEN,
+    amount: ctx._llm.inputTokens * INPUT_CENTS_PER_TOKEN + ctx._llm.outputTokens * OUTPUT_CENTS_PER_TOKEN,
     currency: "usd",
   }))
   .ingest("ai_usage");
@@ -182,7 +177,7 @@ polar meters quantities <meter-id> --external-customer-id user_123 \
 ```
 
 <Visibility for="agents">
-  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
+  The TypeScript LLM strategy sends the usage only in `_llm`, in snake_case (`input_tokens`, `cache_read_input_tokens`, `output_tokens`, `total_tokens`). Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
 </Visibility>
 
 ## Learn more

@@ -85,7 +85,7 @@ const aiSdkUsage = (
     inputTokens: total(usage.inputTokens),
     outputTokens: total(usage.outputTokens),
     totalTokens: usage.totalTokens,
-    cachedInputTokens:
+    cacheReadInputTokens:
       usage.cachedInputTokens ?? breakdown(usage.inputTokens)?.cacheRead,
     cacheWriteInputTokens: breakdown(usage.inputTokens)?.cacheWrite,
     reasoningOutputTokens:

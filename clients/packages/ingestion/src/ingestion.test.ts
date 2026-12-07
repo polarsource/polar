@@ -44,7 +44,7 @@ describe('Ingestion(polar)', () => {
           vendor: 'v',
           model: 'm',
           inputTokens: 10,
-          cachedInputTokens: 0,
+          cacheReadInputTokens: 0,
           outputTokens: 20,
           totalTokens: 30,
         },
@@ -56,7 +56,7 @@ describe('Ingestion(polar)', () => {
       vendor: 'v',
       model: 'm',
       input_tokens: 10,
-      cached_input_tokens: 0,
+      cache_read_input_tokens: 0,
       output_tokens: 20,
       total_tokens: 30,
     })

@@ -124,14 +124,12 @@ const event = (cacheWrite1hInputTokens?: number) => {
     vendor: 'mock-provider',
     model: 'mock-model-id',
     inputTokens: 10,
-    cachedInputTokens: 4,
     outputTokens: 5,
     totalTokens: 15,
   }
 
   return [
     {
-      ...llm,
       strategy: 'LLM',
       _llm: {
         ...llm,

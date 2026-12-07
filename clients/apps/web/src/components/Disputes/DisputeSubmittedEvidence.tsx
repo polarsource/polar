@@ -21,7 +21,7 @@ const EvidenceItem = ({
   attachments: ChatAttachment[]
 }) => (
   <Box flexDirection="column" rowGap="xs" minWidth="0">
-    <Text weight="medium">{title}</Text>
+    <Text color="muted">{title}</Text>
     {text && <DisputeEvidenceText title={title} text={text} />}
     <MessageAttachments attachments={attachments} inverse={false} />
   </Box>

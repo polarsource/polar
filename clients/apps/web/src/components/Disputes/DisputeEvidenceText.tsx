@@ -30,7 +30,7 @@ export const DisputeEvidenceText = ({
     <>
       <div
         ref={textRef}
-        className="dark:text-polar-500 line-clamp-4 text-sm wrap-break-word whitespace-pre-wrap text-gray-500"
+        className="line-clamp-4 text-sm wrap-break-word whitespace-pre-wrap"
       >
         {text}
       </div>

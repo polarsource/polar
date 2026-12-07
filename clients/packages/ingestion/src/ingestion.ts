@@ -68,18 +68,13 @@ export const createTokenClient = (config?: IngestionTokenConfig): Polar =>
     baseUrl: config?.serverURL,
   })
 
-export const LLMTotals = Schema.Struct({
+// inputTokens = uncached + cache read + cache write
+export const LLMUsage = Schema.Struct({
+  vendor: Schema.String,
+  model: Schema.String,
   inputTokens: Schema.Finite,
   outputTokens: Schema.Finite,
   totalTokens: Schema.Finite,
-  cachedInputTokens: Schema.Finite,
-  vendor: Schema.String,
-  model: Schema.String,
-})
-
-// The token breakdown goes in _llm only, inputTokens = uncached + cache read + cache write
-export const LLMUsage = Schema.Struct({
-  ...LLMTotals.fields,
   uncachedInputTokens: Schema.optionalKey(Schema.Finite),
   cacheReadInputTokens: Schema.optionalKey(Schema.Finite),
   cacheWriteInputTokens: Schema.optionalKey(Schema.Finite),
@@ -94,7 +89,6 @@ const encodeLLMUsage = Schema.encodeUnknownOption(
       inputTokens: 'input_tokens',
       outputTokens: 'output_tokens',
       totalTokens: 'total_tokens',
-      cachedInputTokens: 'cached_input_tokens',
       uncachedInputTokens: 'uncached_input_tokens',
       cacheReadInputTokens: 'cache_read_input_tokens',
       cacheWriteInputTokens: 'cache_write_input_tokens',

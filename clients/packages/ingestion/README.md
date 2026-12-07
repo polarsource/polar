@@ -87,7 +87,7 @@ import { polar } from './polar'
 const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(openai('gpt-4o')))
   // Optional: what the call cost you, in cents
-  .cost((ctx) => ({ amount: ctx.totalTokens * 0.0005, currency: 'usd' }))
+  .cost((ctx) => ({ amount: ctx._llm.totalTokens * 0.0005, currency: 'usd' }))
   .ingest('ai_usage')
 
 export async function POST(req: Request) {
@@ -182,16 +182,17 @@ const prices: Record<
 
 const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(new OpenAI()))
-  // The model is picked per call, and ctx.model is the dated name the API reports.
-  // ctx.inputTokens includes the cached tokens, which OpenAI bills at a lower rate
-  .cost((ctx) => {
-    const price = prices[ctx.model]
+  // The model is picked per call, and model is the dated name the API reports.
+  // inputTokens includes the cached tokens, which OpenAI bills at a lower rate
+  .cost(({ _llm }) => {
+    const price = prices[_llm.model]
+    const cached = _llm.cacheReadInputTokens ?? 0
 
     return {
       amount: price
-        ? ((ctx.inputTokens - ctx.cachedInputTokens) * price.input +
-            ctx.cachedInputTokens * price.cachedInput +
-            ctx.outputTokens * price.output) /
+        ? ((_llm.inputTokens - cached) * price.input +
+            cached * price.cachedInput +
+            _llm.outputTokens * price.output) /
           1_000_000
         : 0,
       currency: 'usd',
@@ -217,7 +218,7 @@ export async function POST(req: Request) {
 
 #### Anthropic SDK
 
-Pass an `@anthropic-ai/sdk` client. `client()` returns a copy of it, and every Messages call made with that copy is ingested, streamed or not, including `messages.stream()`, `messages.parse()`, the tool runner and `beta.messages`. Anthropic reports cache reads and writes apart from the input tokens, so both are added to `inputTokens`, and cache reads are also reported as `cachedInputTokens`. Cache writes aren't reported on their own. Anthropic bills them above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache), so the cost example below, which prices them as plain input tokens, comes out a little low when you use prompt caching. A streamed message is ingested when it finishes, so a stream you abort isn't. Token counting and message batches aren't ingested. The Bedrock and Vertex clients are untested.
+Pass an `@anthropic-ai/sdk` client. `client()` returns a copy of it, and every Messages call made with that copy is ingested, streamed or not, including `messages.stream()`, `messages.parse()`, the tool runner and `beta.messages`. Anthropic reports cache reads and writes apart from the input tokens, so both are added to `inputTokens`, and also reported as `cacheReadInputTokens` and `cacheWriteInputTokens`. Anthropic bills cache writes above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache), so the cost example below, which prices them as plain input tokens, comes out a little low when you use prompt caching. A streamed message is ingested when it finishes, so a stream you abort isn't. Token counting and message batches aren't ingested. The Bedrock and Vertex clients are untested.
 
 ```
 pnpm add @polar-sh/ingestion @polar-sh/sdk @anthropic-ai/sdk
@@ -241,16 +242,17 @@ const prices: Record<
 
 const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(new Anthropic()))
-  // The model is picked per call, and ctx.model is the name the API reports.
-  // ctx.inputTokens includes the cached tokens, which Anthropic bills at a lower rate
-  .cost((ctx) => {
-    const price = prices[ctx.model]
+  // The model is picked per call, and model is the name the API reports.
+  // inputTokens includes the cached tokens, which Anthropic bills at a lower rate
+  .cost(({ _llm }) => {
+    const price = prices[_llm.model]
+    const cached = _llm.cacheReadInputTokens ?? 0
 
     return {
       amount: price
-        ? ((ctx.inputTokens - ctx.cachedInputTokens) * price.input +
-            ctx.cachedInputTokens * price.cachedInput +
-            ctx.outputTokens * price.output) /
+        ? ((_llm.inputTokens - cached) * price.input +
+            cached * price.cachedInput +
+            _llm.outputTokens * price.output) /
           1_000_000
         : 0,
       currency: 'usd',
@@ -284,12 +286,6 @@ export async function POST(req: Request) {
   "name": "ai_usage",
   "external_customer_id": "user_123",
   "metadata": {
-    "inputTokens": 100,
-    "cachedInputTokens": 10,
-    "outputTokens": 200,
-    "totalTokens": 300,
-    "vendor": "openai",
-    "model": "gpt-4o-2024-08-06",
     "strategy": "LLM",
     "_cost": {
       "amount": 0.15,
@@ -297,7 +293,8 @@ export async function POST(req: Request) {
     },
     "_llm": {
       "input_tokens": 100,
-      "cached_input_tokens": 10,
+      "uncached_input_tokens": 90,
+      "cache_read_input_tokens": 10,
       "output_tokens": 200,
       "total_tokens": 300,
       "vendor": "openai",

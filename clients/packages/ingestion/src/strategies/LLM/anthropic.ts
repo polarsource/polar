@@ -72,7 +72,7 @@ export const anthropicClient = (client: LLMStrategyAnthropic, ingest: Ingest) =>
               (usage.cache_read_input_tokens ?? 0) +
               (usage.cache_creation_input_tokens ?? 0),
             outputTokens: usage.output_tokens,
-            cachedInputTokens: usage.cache_read_input_tokens ?? undefined,
+            cacheReadInputTokens: usage.cache_read_input_tokens ?? undefined,
             cacheWriteInputTokens:
               usage.cache_creation_input_tokens ?? undefined,
             cacheWrite1hInputTokens:

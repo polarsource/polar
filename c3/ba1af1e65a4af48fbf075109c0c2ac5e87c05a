@@ -1,0 +1,49 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c3ba1af1e65a4af48fbf075109c0c2ac5e87c05a",
+  "prompts": {},
+  "sessions": {
+    "s_323dbd0191df95": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245a4-b3c9-75b1-b4fe-d9befff2591b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_806179f702fbf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245c6-1e13-7800-8526-b222a3f19ac9",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_967b535e97bf41": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245e5-1df6-76b2-8f2c-ef789360ad27",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_caba7385af5e9a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245f1-4dc1-7073-8b81-17d6be18d343",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_ef655b214d98a8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24710-3ad7-7642-8518-7bd0842ca709",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

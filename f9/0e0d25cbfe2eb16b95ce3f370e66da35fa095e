@@ -1,0 +1,43 @@
+rust/services/tasks-outbox/src/tests/mod.rs
+  s_287b977a8aa3e1::t_c13d987cc7c674 4-15,20-22,26-38
+  s_287b977a8aa3e1::t_7641553d5bdcea 16-19,23-25,48
+  s_287b977a8aa3e1::t_1418dbd76d2631 1-3,39-47,49-54
+rust/crates/polar-postgres/src/testing.rs
+  s_7a91550875734f::t_b04b99124b0129 1-48
+rust/services/tasks-outbox/src/tests/tasks.sql
+  s_7a91550875734f::t_e35180f9b69d18 1-14
+rust/crates/polar-postgres/Cargo.toml
+  s_eec178b8b3fe46::t_94da7278cd1859 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f90e0d25cbfe2eb16b95ce3f370e66da35fa095e",
+  "prompts": {},
+  "sessions": {
+    "s_287b977a8aa3e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24575-659a-74e3-b0fd-f76532acfa62",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_7a91550875734f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24531-022e-7d32-8332-bfe71aabd38f",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_eec178b8b3fe46": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24121-2020-7c30-9aca-20c194568d84",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

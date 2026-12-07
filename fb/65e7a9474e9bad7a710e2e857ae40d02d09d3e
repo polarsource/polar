@@ -1,0 +1,32 @@
+server/polar/models/task.py
+  h_868de2c7aaf22e 1-13,1,2-3,4,5,6-7,8-10,11-13,15-18,15-16,17-18,22-31,22,23-25,26-30,33-35,35
+  s_81b3ec81f1d768::t_8c08861108526a 19-21
+  h_868de2c7aaf22e 14,32
+server/polar/kit/db/models/base.py
+  h_868de2c7aaf22e 2,45-52,56
+server/polar/models/__init__.py
+  h_868de2c7aaf22e 141,292
+server/migrations/versions/2026-12-06-1332_add_task.py
+  h_868de2c7aaf22e 1-63,1-2,6-15,18-31,34-37,38-45,47-54,56-61,62-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fb65e7a9474e9bad7a710e2e857ae40d02d09d3e",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  },
+  "sessions": {
+    "s_81b3ec81f1d768": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24035-f06f-7601-a66f-9bd007df2163",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

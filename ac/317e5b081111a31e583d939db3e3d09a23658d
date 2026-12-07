@@ -1,0 +1,47 @@
+server/tests/merchant_migration/test_service.py
+  s_55eafcaf61a561::t_60b1dc0aa66db0 979-1003,1005-1009,6347-6349,6735-6739,6741-6744
+  s_55eafcaf61a561::t_adc4c6fa5871a9 978
+  s_55eafcaf61a561::t_21b69a78f6791e 3-4,1004,6319,6343,6474,6487,6489-6490,6492,6495,6504,6507-6512,6514-6523,6525,6527,6529,6532,6544-6545,6547,6549,6552,6560,6562-6563,6634,6668,6679,6704,6717,6740,6796,6805,6810,6842
+server/scripts/stage_merchant_migration_benefits.py
+  s_55eafcaf61a561::t_942119c9f977ff 4,6,8,16,32-33,59-62,70-76,81-104
+  s_55eafcaf61a561::t_8550e638ee0dd7 1-3,5,7,9-15,17-31,34-48,50-58,63,65-67,69,105-107,112-114
+  s_55eafcaf61a561::t_57fe8fb2cd5bf2 77-80
+server/polar/merchant_migration/benefits.py
+  s_55eafcaf61a561::t_60b1dc0aa66db0 68-71,208,288,289-294
+  s_55eafcaf61a561::t_35c9ac4c75eb36 304
+  s_55eafcaf61a561::t_36db25dc00ee01 295-303
+  s_55eafcaf61a561::t_21b69a78f6791e 4-7,14,16-17,63,82,100-113,170,176,190-192
+server/polar/merchant_migration/adapters/lemon_squeezy.py
+  s_55eafcaf61a561::t_60b1dc0aa66db0 115,281
+server/polar/merchant_migration/canonical.py
+  s_55eafcaf61a561::t_60b1dc0aa66db0 372-374
+server/tests/merchant_migration/test_lemon_squeezy_adapter.py
+  s_55eafcaf61a561::t_60b1dc0aa66db0 18,202,324-333
+  s_55eafcaf61a561::t_e067fc4c47febb 334
+server/polar/merchant_migration/endpoints.py
+  s_55eafcaf61a561::t_21b69a78f6791e 339
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/benefits/BenefitsStep.tsx
+  s_55eafcaf61a561::t_21b69a78f6791e 72,75
+server/polar/merchant_migration/tasks.py
+  s_55eafcaf61a561::t_21b69a78f6791e 25
+server/polar/merchant_migration/service.py
+  s_55eafcaf61a561::t_21b69a78f6791e 67,1095-1101,1242
+server/polar/merchant_migration/repository.py
+  s_55eafcaf61a561::t_21b69a78f6791e 316-333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ac317e5b081111a31e583d939db3e3d09a23658d",
+  "prompts": {},
+  "sessions": {
+    "s_55eafcaf61a561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b16ba13a-c212-4ab0-a6a8-de9b9efe663e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

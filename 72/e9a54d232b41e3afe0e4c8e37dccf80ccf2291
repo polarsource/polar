@@ -1,0 +1,33 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72e9a54d232b41e3afe0e4c8e37dccf80ccf2291",
+  "prompts": {},
+  "sessions": {
+    "s_287b977a8aa3e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24575-659a-74e3-b0fd-f76532acfa62",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_7a91550875734f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24531-022e-7d32-8332-bfe71aabd38f",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_eec178b8b3fe46": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24121-2020-7c30-9aca-20c194568d84",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

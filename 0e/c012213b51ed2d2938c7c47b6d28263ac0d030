@@ -1,0 +1,16 @@
+rust/Cargo.lock
+  h_868de2c7aaf22e 1181,1189
+rust/crates/polar-redis/Cargo.toml
+  h_868de2c7aaf22e 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ec012213b51ed2d2938c7c47b6d28263ac0d030",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

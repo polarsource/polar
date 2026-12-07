@@ -1,0 +1,96 @@
+server/scripts/reingest_missing_events.py
+  s_44cb160657539f::t_dcb623a449a9f2 237,246-249,252-255
+server/scripts/payment_transaction_recovery.py
+  s_44cb160657539f::t_3009d41ddb50f5 10
+  s_44cb160657539f::t_47326f80822a04 55,58,66
+server/tests/scripts/test_reset_organizations_for_review.py
+  s_44cb160657539f::t_9950087d680bf7 60,63,73-82,106,113
+server/scripts/backfill_generated_sepa.py
+  s_44cb160657539f::t_47326f80822a04 258,261-262,271
+server/scripts/webhook_trigger.py
+  s_44cb160657539f::t_47326f80822a04 56,59,88-89
+server/scripts/write_balance_credit_order_event.py
+  s_44cb160657539f::t_47326f80822a04 45,53,101
+server/scripts/compensate_meter_credit_clawbacks.py
+  s_44cb160657539f::t_dcb623a449a9f2 142-144,153
+  s_44cb160657539f::t_5528a433282fa8 158
+server/scripts/enable_payments.py
+  s_44cb160657539f::t_47326f80822a04 28-32,91
+server/scripts/void_eligible_orders.py
+  s_44cb160657539f::t_47326f80822a04 202-206,242,244
+  s_44cb160657539f::t_3009d41ddb50f5 26
+server/polar/worker/_enqueue.py
+  s_44cb160657539f::t_fe1ef9e4e17915 24
+  s_44cb160657539f::t_a832439b529590 19,21-22,27,106-108,110,115-141,149-157,257-263,348-350,354
+  s_44cb160657539f::t_ea292d61ac22e7 142-144
+  s_44cb160657539f::t_4adeabf4fac529 14,145
+  s_44cb160657539f::t_93518654915052 146-148
+server/scripts/backfill_resend_id.py
+  s_44cb160657539f::t_dcb623a449a9f2 78,81-82,84-88,90-94,96-97,101-105,107-112
+server/scripts/backfill_payment_method_domains.py
+  s_44cb160657539f::t_47326f80822a04 30,47-48,63-65
+server/scripts/loadtest_setup.py
+  s_44cb160657539f::t_3009d41ddb50f5 149,211,214
+  s_44cb160657539f::t_dcb623a449a9f2 207-210,212-213,215
+server/scripts/refunds_recovery.py
+  s_44cb160657539f::t_3009d41ddb50f5 11
+  s_44cb160657539f::t_47326f80822a04 62,65,101
+server/scripts/shell.py
+  s_44cb160657539f::t_47326f80822a04 105-106
+server/tests/tasks_outbox/test_repository.py
+  s_44cb160657539f::t_4590862228627d 1-71
+server/scripts/order_balance_recovery.py
+  s_44cb160657539f::t_47326f80822a04 72,75,129,131
+server/scripts/review_grandfathered_orgs.py
+  s_44cb160657539f::t_47326f80822a04 32-34,263,298
+server/services/event-mover/src/event_mover/__init__.py
+  s_4ddb7a1c585641::t_444903c8fff642 96-97,105,107
+server/scripts/batch_orders_refund.py
+  s_44cb160657539f::t_47326f80822a04 62,65-66,110,112,118,120
+server/scripts/batch_subscriptions_cancel.py
+  s_44cb160657539f::t_47326f80822a04 61,64-65,117,119
+server/scripts/reset_organizations_for_review.py
+  s_44cb160657539f::t_47326f80822a04 117,133,142
+server/scripts/revoke_benefits_regranted_after_refund.py
+  s_44cb160657539f::t_dcb623a449a9f2 128-132,143-144
+server/scripts/create_subscription.py
+  s_44cb160657539f::t_47326f80822a04 94,97-98,278-280
+server/polar/tasks_outbox/repository.py
+  s_44cb160657539f::t_1d469ea0f9f352 1-41
+server/scripts/seeds_load.py
+  s_44cb160657539f::t_0b702075c6ee80 3030
+  s_44cb160657539f::t_dcb623a449a9f2 2382-2386,2720-2722,2738-2745,2748-2757,2808,3062-3064,3066-3068,3070-3087,3090
+server/scripts/backfill_credit_reducer_buckets.py
+  s_44cb160657539f::t_dcb623a449a9f2 84-86,93-98
+server/tests/scripts/test_seeds_load.py
+  s_44cb160657539f::t_3009d41ddb50f5 42,98-103
+  s_44cb160657539f::t_dcb623a449a9f2 356,395,435,448,451
+server/scripts/emit_meter_reset_events.py
+  s_44cb160657539f::t_47326f80822a04 84,89,158,160
+server/scripts/e2e_setup.py
+  s_44cb160657539f::t_47326f80822a04 161-165,174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "edcbdb9ecf073423da7700687e05ca05d40af8d7",
+  "prompts": {},
+  "sessions": {
+    "s_44cb160657539f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2409a-2d73-7303-af39-eb1fed12568c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_4ddb7a1c585641": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24097-db9b-7ce2-90ec-171ecdbb1b93",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

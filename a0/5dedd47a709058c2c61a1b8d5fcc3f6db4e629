@@ -19,7 +19,36 @@ rust/services/healthcheck/Cargo.toml
   "git_ai_version": "1.7.5",
   "base_commit_sha": "a05dedd47a709058c2c61a1b8d5fcc3f6db4e629",
   "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  },
   "sessions": {
+    "s_44cb160657539f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2409a-2d73-7303-af39-eb1fed12568c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_4ddb7a1c585641": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24097-db9b-7ce2-90ec-171ecdbb1b93",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_81b3ec81f1d768": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24035-f06f-7601-a66f-9bd007df2163",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
     "s_d64ab2b514e552": {
       "agent_id": {
         "tool": "codex",

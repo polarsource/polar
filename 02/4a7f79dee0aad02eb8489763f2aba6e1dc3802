@@ -1,0 +1,17 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "024a7f79dee0aad02eb8489763f2aba6e1dc3802",
+  "prompts": {},
+  "sessions": {
+    "s_d98cc639d5402e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23109-f1d3-73d1-9d86-10913cc2816a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

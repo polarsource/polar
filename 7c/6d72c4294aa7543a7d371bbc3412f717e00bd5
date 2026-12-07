@@ -1,0 +1,327 @@
+rust/crates/polar-postgres/Cargo.toml
+  s_d98cc639d5402e::t_8dea3513bc3464 1-5
+  s_eec178b8b3fe46::t_94da7278cd1859 8
+  s_323dbd0191df95::t_d81dc3286924fc 13
+rust/crates/polar-postgres/src/lib.rs
+  s_d98cc639d5402e::t_8dea3513bc3464 2
+.github/workflows/test_rust.yaml
+  s_d98cc639d5402e::t_33cb5b9bb982d0 48,52-53
+  s_d98cc639d5402e::t_90c04f1611b4c9 49,54-63
+  s_d98cc639d5402e::t_4cbe5109fe1ffe 1-20,44-47,50-51
+  s_b13ca0ed847fc1::t_5f98ec469fbb31 21-43
+rust/Cargo.toml
+  s_d98cc639d5402e::t_8dea3513bc3464 1,3
+  s_d98cc639d5402e::t_b61cd3b5d29272 2
+rust/Cargo.lock
+  s_d98cc639d5402e::t_a9e9e7a811664c 1-4,886-888
+  s_d98cc639d5402e::t_e0ec8968e426af 297-311,876-885,1128
+  h_868de2c7aaf22e 1018,1026
+rust/crates/polar-postgres/tests/connect.rs
+  s_538e1dbeb9d4cb::t_787f4927cc3f56 3-21,24
+  s_538e1dbeb9d4cb::t_f01273466957a2 22-23
+rust/crates/polar-config/src/lib.rs
+  s_d98cc639d5402e::t_2ea93f92154d82 1-17,20-25,38,50,60
+  s_d64ab2b514e552::t_b5cb7de607a4c3 28-36,56
+  s_d98cc639d5402e::t_9bbaee4f2f8d34 18-19
+  s_d98cc639d5402e::t_19df0a8c0b188b 39-41,61
+  s_d98cc639d5402e::t_45434771ff73d6 26-27,37
+  s_d98cc639d5402e::t_c65c6f5d4f0ac0 42-44,46-48
+  s_d64ab2b514e552::t_409f2728525ea9 45,51-55,57-58
+rust/crates/polar-config/Cargo.toml
+  s_d98cc639d5402e::t_2ea93f92154d82 1-14
+rust/services/tasks-outbox/Cargo.toml
+  s_d98cc639d5402e::t_b61cd3b5d29272 1,3-7
+  s_d98cc639d5402e::t_ac2038b1a233d3 9-10,12
+  s_806179f702fbf7::t_7ef96b7edef20e 19
+  s_323dbd0191df95::t_d81dc3286924fc 13
+  s_323dbd0191df95::t_6c960165469380 14
+server/polar/models/task.py
+  h_868de2c7aaf22e 1,1,3-13,3,4,5,6-7,8-10,11-13,15-16,15-16,27-28,27-28,32-39,32,33-35,36-39,41,43-45,45
+  s_81b3ec81f1d768::t_8c08861108526a 29-31
+  h_868de2c7aaf22e 14,42
+  s_b13ca0ed847fc1::t_24006c4d3410df 46-48
+  s_b13ca0ed847fc1::t_ed049b7f286a5f 24
+server/polar/kit/db/models/base.py
+  h_868de2c7aaf22e 2,45-52,56
+server/polar/models/__init__.py
+  h_868de2c7aaf22e 141,292
+server/migrations/versions/2026-12-06-1332_add_task.py
+  h_868de2c7aaf22e 1-34,1-2,6-15,18-31,34,36-64,36-38,39-46,48-55,57-62,63-64
+  s_b13ca0ed847fc1::t_24006c4d3410df 35
+server/scripts/reingest_missing_events.py
+  s_44cb160657539f::t_dcb623a449a9f2 237,246-249,252-255
+server/scripts/payment_transaction_recovery.py
+  s_44cb160657539f::t_3009d41ddb50f5 10
+  s_44cb160657539f::t_47326f80822a04 55,58,66
+server/tests/scripts/test_reset_organizations_for_review.py
+  s_44cb160657539f::t_9950087d680bf7 60,63,73,75-79,81-82,106,113
+server/scripts/backfill_generated_sepa.py
+  s_44cb160657539f::t_47326f80822a04 258,261-262,271
+server/scripts/webhook_trigger.py
+  s_44cb160657539f::t_47326f80822a04 56,59,88-89
+server/scripts/write_balance_credit_order_event.py
+  s_44cb160657539f::t_47326f80822a04 45,53,101
+server/scripts/compensate_meter_credit_clawbacks.py
+  s_44cb160657539f::t_dcb623a449a9f2 142-144,153
+  s_44cb160657539f::t_5528a433282fa8 158
+server/scripts/enable_payments.py
+  s_44cb160657539f::t_47326f80822a04 28-32,91
+server/scripts/void_eligible_orders.py
+  s_44cb160657539f::t_47326f80822a04 202-206,242,244
+  s_44cb160657539f::t_3009d41ddb50f5 26
+server/polar/worker/_enqueue.py
+  s_44cb160657539f::t_fe1ef9e4e17915 24
+  s_44cb160657539f::t_a832439b529590 19,21-22,27,106,108,110,115-126,130-143,161,171-176,178-179,279-285,370,372,376
+  s_44cb160657539f::t_ea292d61ac22e7 162,164
+  s_44cb160657539f::t_4adeabf4fac529 14,165
+  s_44cb160657539f::t_93518654915052 168,170
+  s_44cb160657539f::t_4302344dae5685 127-129
+  s_b13ca0ed847fc1::t_ed049b7f286a5f 146-160,163,169
+server/scripts/backfill_resend_id.py
+  s_44cb160657539f::t_dcb623a449a9f2 78,81-82,84-88,90-94,96-97,101-105,107-112
+server/scripts/backfill_payment_method_domains.py
+  s_44cb160657539f::t_47326f80822a04 30,47-48,63-65
+server/scripts/loadtest_setup.py
+  s_44cb160657539f::t_3009d41ddb50f5 149,211,214
+  s_44cb160657539f::t_dcb623a449a9f2 207-210,212-213,215
+server/scripts/refunds_recovery.py
+  s_44cb160657539f::t_3009d41ddb50f5 11
+  s_44cb160657539f::t_47326f80822a04 62,65,101
+server/scripts/shell.py
+  s_44cb160657539f::t_47326f80822a04 105-106
+server/tests/tasks_outbox/test_repository.py
+  s_44cb160657539f::t_4590862228627d 1-13,15-16,18,21,23-44,58-63,66-67,69,71-72,80-81,84,86-92,95
+  s_b13ca0ed847fc1::t_af7107f960c9e7 22,45,51-57,64-65,68,70,73,79,82-83,85,93-94,96
+  s_b13ca0ed847fc1::t_bd4a02431d56e9 46-50,74-78
+server/scripts/order_balance_recovery.py
+  s_44cb160657539f::t_47326f80822a04 72,75,129,131
+server/scripts/review_grandfathered_orgs.py
+  s_44cb160657539f::t_47326f80822a04 32-34,263,298
+server/services/event-mover/src/event_mover/__init__.py
+  s_4ddb7a1c585641::t_444903c8fff642 96-97,105,107
+server/scripts/batch_orders_refund.py
+  s_44cb160657539f::t_47326f80822a04 62,65-66,110,112,118,120
+server/scripts/batch_subscriptions_cancel.py
+  s_44cb160657539f::t_47326f80822a04 61,64-65,117,119
+server/scripts/reset_organizations_for_review.py
+  s_44cb160657539f::t_47326f80822a04 117,133,142
+server/scripts/revoke_benefits_regranted_after_refund.py
+  s_44cb160657539f::t_dcb623a449a9f2 128-132,143-144
+server/scripts/create_subscription.py
+  s_44cb160657539f::t_47326f80822a04 94,97-98,278-280
+server/polar/tasks_outbox/repository.py
+  s_44cb160657539f::t_1d469ea0f9f352 1-3,5-26,33,35-36,39-41,46-49
+  s_b13ca0ed847fc1::t_3f504ecb880095 27-28,34
+  s_b13ca0ed847fc1::t_ed049b7f286a5f 4,29-32
+server/scripts/seeds_load.py
+  s_44cb160657539f::t_0b702075c6ee80 3030
+  s_44cb160657539f::t_dcb623a449a9f2 2382-2386,2720-2722,2738-2745,2748-2757,2808,3062-3064,3066-3068,3070-3087,3090
+server/scripts/backfill_credit_reducer_buckets.py
+  s_44cb160657539f::t_dcb623a449a9f2 84-86,93-98
+server/tests/scripts/test_seeds_load.py
+  s_44cb160657539f::t_3009d41ddb50f5 43,102-105
+  s_44cb160657539f::t_dcb623a449a9f2 366,405,445,458,461
+  s_44cb160657539f::t_d3b70f5e90bfcc 109-111
+  s_44cb160657539f::t_4302344dae5685 15,76,82,84,106-108,112-113
+server/scripts/emit_meter_reset_events.py
+  s_44cb160657539f::t_47326f80822a04 84,89,158,160
+server/scripts/e2e_setup.py
+  s_44cb160657539f::t_47326f80822a04 161-165,174
+server/polar/config.py
+  s_44cb160657539f::t_4302344dae5685 160
+terraform/modules/backend_environment/variables.tf
+  s_44cb160657539f::t_4302344dae5685 61
+terraform/modules/backend_environment/main.tf
+  s_44cb160657539f::t_d3b70f5e90bfcc 42
+terraform/modules/render_service/variables.tf
+  s_44cb160657539f::t_d3b70f5e90bfcc 139
+terraform/test/environment.tf
+  s_44cb160657539f::t_4302344dae5685 29
+server/tests/worker/test_enqueue.py
+  s_b13ca0ed847fc1::t_3f504ecb880095 8,11,13-14,21-28,30-41
+  s_b13ca0ed847fc1::t_f5a7d5418d5fd2 29
+rust/crates/polar-postgres/src/testing.rs
+  s_7a91550875734f::t_b04b99124b0129 1-48
+rust/services/tasks-outbox/src/tests/tasks.sql
+  s_7a91550875734f::t_e35180f9b69d18 1,3-5,8,10-11,13-14
+  s_b13ca0ed847fc1::t_bda928641a77f1 6-9,12
+rust/crates/polar-redis/Cargo.toml
+  s_dc1e4a96c8a5b5::t_efef1ac4151764 1-5
+  s_10e45645e75067::t_db73356b3aceb4 6-7
+  s_10e45645e75067::t_f5dd137dd3f869 9-10
+  h_868de2c7aaf22e 8
+rust/services/tasks-outbox/src/tests/batch.rs
+  s_ef655b214d98a8::t_30ed2820d1e170 1-3,5-40,43,45-47,52,54-55,66,68
+  s_b13ca0ed847fc1::t_5dca62afdc288d 41-42,44,48-51,53,56-62
+  s_b13ca0ed847fc1::t_160eb047d2dfd1 63-65,67
+  s_d6baea77be1b9f::t_a4f723574bc073 4
+rust/services/tasks-outbox/src/tests/mod.rs
+  s_ef655b214d98a8::t_30ed2820d1e170 1
+  s_ef655b214d98a8::t_0209fc2fab7cd3 2
+rust/crates/polar-redis/src/lib.rs
+  s_967b535e97bf41::t_3b29cb5558650e 17
+  s_caba7385af5e9a::t_00a0266715576d 20
+  s_967b535e97bf41::t_0ff1b2eef0df83 16
+  s_caba7385af5e9a::t_bfa2c51d501f65 18-19
+rust/services/tasks-outbox/src/main.rs
+  s_b13ca0ed847fc1::t_bda928641a77f1 43,53
+rust/services/tasks-outbox/src/redis.rs
+  s_b13ca0ed847fc1::t_bda928641a77f1 44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c6d72c4294aa7543a7d371bbc3412f717e00bd5",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  },
+  "sessions": {
+    "s_10e45645e75067": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24582-bbfb-7942-a2da-10114e7ec8a8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_287b977a8aa3e1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24575-659a-74e3-b0fd-f76532acfa62",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_323dbd0191df95": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245a4-b3c9-75b1-b4fe-d9befff2591b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_44cb160657539f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2409a-2d73-7303-af39-eb1fed12568c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_4ddb7a1c585641": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24097-db9b-7ce2-90ec-171ecdbb1b93",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_538e1dbeb9d4cb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23120-c85d-79b1-acce-9e74db807e98",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_7a91550875734f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24531-022e-7d32-8332-bfe71aabd38f",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_806179f702fbf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245c6-1e13-7800-8526-b222a3f19ac9",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_81b3ec81f1d768": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24035-f06f-7601-a66f-9bd007df2163",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_967b535e97bf41": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245e5-1df6-76b2-8f2c-ef789360ad27",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_caba7385af5e9a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245f1-4dc1-7073-8b81-17d6be18d343",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_d64ab2b514e552": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231f1-39ed-7291-8c2e-b19aeb997b9d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    },
+    "s_d6baea77be1b9f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21c11-f5f8-7870-822a-7c526fef5f39",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_d98cc639d5402e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23109-f1d3-73d1-9d86-10913cc2816a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_dc1e4a96c8a5b5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24580-45d8-7610-ad8c-50e7841ba621",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_eec178b8b3fe46": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24121-2020-7c30-9aca-20c194568d84",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_ef655b214d98a8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24710-3ad7-7642-8518-7bd0842ca709",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

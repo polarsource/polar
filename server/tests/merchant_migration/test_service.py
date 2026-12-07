@@ -6897,6 +6897,46 @@ class TestExecuteBenefits:
         assert record.target_id == benefit.id
 
     @pytest.mark.auth
+    async def test_links_a_benefit_created_before_its_row_was_staged(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        _benefits_adapter(mocker)
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        create = MerchantMigrationBenefitsCreate(ids=["license_keys:3:1:year"])
+        await service.set_up_benefits(session, auth_subject, migration.id, create)
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+        record = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_by_source(
+            organization_id=organization.id,
+            type=MerchantMigrationRecordType.benefit,
+            source_id="license_keys:3:1:year",
+        )
+        assert record is not None
+        record.status = MerchantMigrationRecordStatus.pending
+        record.target_id = None
+        await save_fixture(record)
+
+        await service.set_up_benefits(session, auth_subject, migration.id, create)
+        await service.execute_benefits(session, redis, migration.id, _run(migration))
+
+        assert record.status == MerchantMigrationRecordStatus.imported
+        assert record.target_id is not None
+
+    @pytest.mark.auth
     async def test_grants_past_buyers_their_key(
         self,
         mocker: MockerFixture,

@@ -58,7 +58,10 @@ async def stage_merchant_migration_benefits(
                 )
                 try:
                     adapter = await service._benefits_adapter(migration)
-                    sources = await adapter.list_benefits()
+                    try:
+                        sources = await adapter.list_benefits()
+                    finally:
+                        await adapter.aclose()
                 except SourceNotConnected:
                     typer.echo(f"{migration_id}: no key, skipped")
                     unstaged.append(str(migration_id))

@@ -338,6 +338,31 @@ class TestExtract:
         with pytest.raises(LemonSqueezyBenefitsUnreadable):
             await adapter.extract_page({"phase": "benefits"})
 
+    async def test_files_failing_together_fail_the_precheck(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/variants": _page(
+                    [_variant("10", 5), _variant("11", 5)],
+                    included=[
+                        {
+                            "type": "products",
+                            "id": "5",
+                            "attributes": {"store_id": 1, "name": "App"},
+                        }
+                    ],
+                ),
+                "/v1/files": [
+                    httpx2.Response(200, json=_page([], last_page=3)),
+                    httpx2.Response(403, json={"errors": []}),
+                    httpx2.Response(403, json={"errors": []}),
+                ],
+            },
+            store_id="1",
+        )
+
+        with pytest.raises(LemonSqueezyBenefitsUnreadable):
+            await adapter.extract_page({"phase": "benefits"})
+
     async def test_reads_tax_from_the_included_order_only(self) -> None:
         adapter, requests = _adapter()
 

@@ -704,12 +704,16 @@ class LemonSqueezyAdapter:
                 return activations
             page += 1
 
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
     async def _extract_benefits(self) -> list[CanonicalBenefit]:
         try:
             async with asyncio.timeout(BENEFITS_READ_TIMEOUT):
                 return await self.list_benefits()
-        except (httpx2.HTTPError, TimeoutError) as e:
-            raise LemonSqueezyBenefitsUnreadable() from e
+        # Concurrent file reads that fail together arrive as a group.
+        except* (httpx2.HTTPError, TimeoutError) as group:
+            raise LemonSqueezyBenefitsUnreadable() from group
 
     async def list_benefits(self) -> list[CanonicalBenefit]:
         """License key settings, files and links per variant, grouped so

@@ -255,6 +255,7 @@ export default {
       paymentNotCompleted: 'De betaling is niet voltooid. Probeer het opnieuw.',
       paymentFormNotLoaded:
         'Het betaalformulier kon niet worden geladen. Vernieuw de pagina en probeer het opnieuw.',
+      confirmFailed: 'Er is iets misgegaan. Probeer het opnieuw.',
     },
     cta: {
       startTrial: 'Proefperiode starten',

@@ -259,6 +259,8 @@ export default {
         'Die Zahlung wurde nicht abgeschlossen. Bitte versuchen Sie es erneut.',
       paymentFormNotLoaded:
         'Das Zahlungsformular konnte nicht geladen werden. Bitte laden Sie die Seite neu und versuchen Sie es erneut.',
+      confirmFailed:
+        'Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut.',
     },
     cta: {
       startTrial: 'Testphase starten',

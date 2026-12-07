@@ -256,8 +256,10 @@ class CustomerMeterRepository(
         customer_ids: Sequence[UUID] | None = None,
         after_id: UUID | None = None,
     ) -> Sequence[UUID]:
-        """Ids of the customers without a subscription who have a meter on an
-        archived version whose `external_id` has a live version, in id order."""
+        """Ids of the customers with a meter on an archived version whose
+        `external_id` has a live version and that none of their subscriptions
+        uses, in id order. Customers with a subscription the migration switches
+        are left to its renewal."""
         statement = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
         ).order_by(CustomerMeter.customer_id)
@@ -314,9 +316,10 @@ class CustomerMeterRepository(
                 Customer.deleted_at.is_(None),
                 CustomerMeter.deleted_at.is_(None),
                 self._retired_meter_clause(),
+                ~self._meter_used_by_customer_clause(),
                 ~SubscriptionRepository.from_session(
                     self.session
-                ).get_customer_has_subscription_clause(CustomerMeter.customer_id),
+                ).get_customer_switching_subscription_clause(CustomerMeter.customer_id),
             )
             .distinct()
         )

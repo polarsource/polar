@@ -325,18 +325,25 @@ class SubscriptionRepository(
             .exists()
         )
 
-    def get_customer_has_subscription_clause(
+    def get_customer_switching_subscription_clause(
         self, customer_id: UUID | ColumnExpressionArgument[UUID]
     ) -> ColumnElement[bool]:
-        """Whether the customer pays for a subscription that hasn't ended, paused
-        ones included. Its next product change moves the customer's other
-        credits, so a catalog migration leaves them in place."""
+        """Whether the customer pays for a subscription, paused ones included,
+        that a catalog migration switches to the live version: on an archived
+        product version whose `external_id` has a live version, and not
+        canceling. Its renewal moves the customer's other credits, so a catalog
+        migration leaves them in place."""
+        live_product = aliased(Product)
         return (
             self.get_base_statement()
+            .join(Product, Product.id == Subscription.product_id)
             .where(
                 Subscription.customer_id == customer_id,
                 Subscription.status.in_(SubscriptionStatus.cancelable_statuses()),
                 Subscription.ended_at.is_(None),
+                ~Subscription.cancel_at_period_end,
+                ~Product.is_current,
+                sa.exists().where(*self._get_live_version_clauses(live_product)),
             )
             .exists()
         )

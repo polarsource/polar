@@ -443,3 +443,40 @@ class TestCatalogMigration:
                 "subscription_id": scenario.subscription_id,
             }
         ]
+
+    @auth_subject_fixture
+    async def test_credits_of_a_customer_whose_plan_did_not_change_move_right_away(
+        self, scenario: Scenario
+    ) -> None:
+        await scenario.given_an_organization_on_reducer_billing()
+        tokens = await scenario.given_a_meter("Tokens")
+        images_v1 = await scenario.given_a_meter("Images v1", external_id="images")
+        max_v1 = await scenario.given_a_monthly_plan(
+            "Max", meter=tokens, base=10000, credits=1000, metered=False
+        )
+
+        await scenario.when_the_customer_subscribes(max_v1, at=JAN_1)
+        await scenario.when_a_pack_is_credited(500, meter=images_v1, at=JAN_1)
+
+        await scenario.given_a_new_catalog_version(images_v1)
+        images_v2 = await scenario.given_a_meter("Images v2", external_id="images")
+
+        await scenario.when_the_catalog_migration_runs(at=JAN_16)
+
+        assert await scenario.then_the_balance_on(images_v1, at=JAN_16) == 0
+        assert await scenario.then_the_balance_on(images_v2, at=JAN_16) == 500
+        reset, credits = await scenario.then_the_moved_credits()
+        assert reset == {
+            "meter_id": str(images_v1.id),
+            "to_meter_id": str(images_v2.id),
+        }
+        assert credits == [
+            {
+                "meter_id": str(images_v2.id),
+                "units": 500,
+                "rollover": True,
+                "reason": "meter_version_change",
+                "from_meter_id": str(images_v1.id),
+                "catalog_migration_id": scenario.catalog_migration_id,
+            }
+        ]

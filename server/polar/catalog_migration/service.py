@@ -256,8 +256,8 @@ class CatalogMigrationService:
     ) -> bool:
         """Handle one batch, and return whether more may remain.
 
-        Subscriptions go first, then the customers without a subscription whose
-        credits sit on an archived meter version. Rows are taken in id order
+        Subscriptions go first, then the customers whose credits sit on an
+        archived meter version and who have no subscription to switch. Rows are taken in id order
         after the last one handled, so one rejected by a business rule is skipped
         once instead of retried forever. The migration row is locked, so
         overlapping runs don't process a batch twice.
@@ -336,11 +336,12 @@ class CatalogMigrationService:
     async def _migrate_customers(
         self, session: AsyncSession, migration: CatalogMigration, batch_size: int
     ) -> bool:
-        """Move the credits of customers without a subscription, such as
-        one-time packs, to the live meter versions.
+        """Move customers' credits on archived meter versions, such as one-time
+        packs, to the live versions.
 
-        A customer with a subscription keeps them until that subscription's
-        renewal applies its product change, which moves everything together.
+        A customer whose subscription the migration switches keeps them until
+        that subscription's renewal applies its product change, which moves
+        everything together.
         """
         repository = CatalogMigrationRepository.from_session(session)
         customer_ids = await CustomerMeterRepository.from_session(

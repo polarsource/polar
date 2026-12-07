@@ -1,7 +1,7 @@
 import contextlib
 import json
 import uuid
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Collection, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import TracebackType
@@ -36,6 +36,7 @@ from polar.checkout.guard import has_product_checkout
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
+from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.customer_seat.service import seat_service
 from polar.discount.repository import DiscountRedemptionRepository, DiscountRepository
@@ -1405,6 +1406,7 @@ class SubscriptionService:
         previous_status = subscription.status
         previous_canceled = subscription.canceled
         replaced_meters: dict[uuid.UUID, tuple[Meter, Meter]] = {}
+        product_changed = False
 
         # Subscription is due to cancel, revoke it
         if revoke:
@@ -1464,6 +1466,7 @@ class SubscriptionService:
                 else:
                     await subscription_update_repository.update(pending_update)
                     if pending_update.product_id is not None:
+                        product_changed = True
                         await session.flush()
                         replaced_meters = await self._get_replaced_meters(
                             session, subscription, previous_meters
@@ -1542,6 +1545,18 @@ class SubscriptionService:
                 meter,
                 reset_at=reset_at,
                 to_meter=successor,
+                subscription=subscription,
+            )
+        # The customer's other credits, such as one-time packs, move with the
+        # subscription: a catalog migration leaves them in place until now.
+        if product_changed:
+            await self.move_retired_meter_credits(
+                session,
+                subscription.organization,
+                subscription.customer,
+                reset_at=reset_at,
+                reset_meter_ids=reset_meter_ids,
+                exclude_meter_ids=set(replaced_meters),
                 subscription=subscription,
             )
 
@@ -1840,6 +1855,77 @@ class SubscriptionService:
             )
             reset_meter_ids.add(meter.id)
         return reset_meter_ids
+
+    async def move_retired_meter_credits(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        *,
+        reset_at: datetime,
+        reset_meter_ids: set[uuid.UUID],
+        exclude_meter_ids: Collection[uuid.UUID] = (),
+        subscription: Subscription | None = None,
+        catalog_migration: CatalogMigration | None = None,
+    ) -> bool:
+        """
+        Move the customer's credits on archived meter versions no subscription
+        of theirs uses, such as one-time packs, to the live versions. Nothing
+        resets those meters, so unused non-rollover credits move too.
+
+        `reset_meter_ids` holds the live meters already reset at `reset_at`, and
+        gains the ones reset here. Return whether any credit moved.
+        """
+        customer_meter_repository = CustomerMeterRepository.from_session(session)
+        subscription_repository = SubscriptionRepository.from_session(session)
+        moved = False
+        for (
+            meter,
+            live_meter,
+        ) in await customer_meter_repository.get_retired_meters_with_live_versions(
+            customer.id
+        ):
+            if meter.id in exclude_meter_ids:
+                continue
+            (
+                rollover_units,
+                non_rollover_units,
+            ) = await customer_meter_service.get_unused_units(
+                session, customer, meter, cutoff=reset_at
+            )
+            if rollover_units + non_rollover_units <= 0:
+                continue
+            # The live meter matches the same events, so it counted usage from
+            # before the move. Start its window now, keeping its own unused
+            # credits, unless a subscription already resets it.
+            if (
+                live_meter.id not in reset_meter_ids
+                and not await subscription_repository.is_meter_used_by_customer(
+                    customer.id, live_meter.id
+                )
+            ):
+                reset_meter_ids.add(live_meter.id)
+                await self.reset_customer_meter(
+                    session,
+                    organization,
+                    customer,
+                    live_meter,
+                    reset_at=reset_at,
+                    include_non_rollover=True,
+                )
+            await self.reset_customer_meter(
+                session,
+                organization,
+                customer,
+                meter,
+                reset_at=reset_at,
+                to_meter=live_meter,
+                include_non_rollover=True,
+                subscription=subscription,
+                catalog_migration=catalog_migration,
+            )
+            moved = True
+        return moved
 
     async def reset_customer_meter(
         self,

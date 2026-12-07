@@ -14970,7 +14970,7 @@ export interface components {
       changing_subscriptions_count: number
       /**
        * Customers Count
-       * @description Customers whose unused credits would move right away: credits on a meter version that has a live version, and that none of their subscriptions uses. Counted from each meter's balance, which can trail the latest events by a few seconds.
+       * @description Customers without a subscription whose unused credits would move right away: credits on a meter version that has a live version. A customer with a subscription keeps them until its renewal switches it to the live version. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
       customers_count: number
       /**
@@ -15052,7 +15052,7 @@ export interface components {
       changing_subscriptions_count: number
       /**
        * Customers Count
-       * @description Customers whose unused credits would move right away: credits on a meter version that has a live version, and that none of their subscriptions uses. Counted from each meter's balance, which can trail the latest events by a few seconds.
+       * @description Customers without a subscription whose unused credits would move right away: credits on a meter version that has a live version. A customer with a subscription keeps them until its renewal switches it to the live version. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
       customers_count: number
       /**
@@ -36184,7 +36184,7 @@ export interface components {
       changing_subscriptions_count: number
       /**
        * Customers Count
-       * @description Customers whose unused credits would move right away: credits on a meter version that has a live version, and that none of their subscriptions uses. Counted from each meter's balance, which can trail the latest events by a few seconds.
+       * @description Customers without a subscription whose unused credits would move right away: credits on a meter version that has a live version. A customer with a subscription keeps them until its renewal switches it to the live version. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
       customers_count: number
       resource: components['schemas']['OutdatedCatalogItemResource']

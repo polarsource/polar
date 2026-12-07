@@ -325,6 +325,22 @@ class SubscriptionRepository(
             .exists()
         )
 
+    def get_customer_has_subscription_clause(
+        self, customer_id: UUID | ColumnExpressionArgument[UUID]
+    ) -> ColumnElement[bool]:
+        """Whether the customer pays for a subscription that hasn't ended, paused
+        ones included. Its next product change moves the customer's other
+        credits, so a catalog migration leaves them in place."""
+        return (
+            self.get_base_statement()
+            .where(
+                Subscription.customer_id == customer_id,
+                Subscription.status.in_(SubscriptionStatus.cancelable_statuses()),
+                Subscription.ended_at.is_(None),
+            )
+            .exists()
+        )
+
     def _meter_use_clauses(
         self,
         customer_id: UUID | ColumnExpressionArgument[UUID],

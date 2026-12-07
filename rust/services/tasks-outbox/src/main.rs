@@ -124,30 +124,38 @@ where
     T::Error: std::fmt::Debug,
 {
     while !SHUTDOWN.load(Ordering::Relaxed) {
-        let delay = match batch(pool, settings.batch_size, transport).await {
-            Ok(0) => settings.idle_delay,
-            Ok(deleted_count) => {
-                tracing::info!(deleted_count, "Deleted tasks");
-                0
-            }
-            Err(error) => {
-                tracing::error!(error=?error, "Failed to proces batch");
-                settings.error_delay
-            }
-        };
-        if delay > 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(delay)).await
-        }
+        logfire::span!("tasks_outbox.iteration")
+            .in_scope(async || {
+                let delay = match batch(pool, settings.batch_size, transport).await {
+                    Ok(0) => settings.idle_delay,
+                    Ok(deleted_count) => {
+                        tracing::info!(deleted_count, "Deleted tasks");
+                        0
+                    }
+                    Err(error) => {
+                        tracing::error!(error=?error, "Failed to proces batch");
+                        settings.error_delay
+                    }
+                };
+                if delay > 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(delay)).await
+                }
+            })
+            .await;
     }
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .init();
+    let logfire = logfire::configure()
+        .send_to_logfire(logfire::config::SendToLogfire::IfTokenPresent)
+        .with_service_name("tasks-outbox")
+        .with_console(Some(
+            logfire::config::ConsoleOptions::default().with_target(logfire::config::Target::Stdout),
+        ))
+        .finish()?;
+
+    let _guard = logfire.shutdown_guard();
 
     let settings = polar_config::load_settings::<AppSettings>()?;
     let pool = polar_postgres::connect(

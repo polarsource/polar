@@ -18,18 +18,27 @@ export type DisputeEvidenceValues = Partial<
   Record<DisputeEvidenceField, DisputeEvidenceValue>
 >
 
+type DisputeEvidenceItem =
+  | schemas['DisputeEvidenceText']
+  | schemas['DisputeEvidenceFile']
+
 export const toDisputeEvidenceItems = (
   values: DisputeEvidenceValues,
-): schemas['DisputeEvidenceItem'][] =>
-  Object.entries(values).flatMap(
-    ([field, value]): schemas['DisputeEvidenceItem'][] => {
-      const text = value.text?.trim()
-      if (value.fileId) {
-        return [{ field: field as DisputeEvidenceField, file_id: value.fileId }]
-      }
-      return text ? [{ field: field as DisputeEvidenceField, text }] : []
-    },
-  )
+): DisputeEvidenceItem[] =>
+  Object.entries(values).flatMap(([field, value]): DisputeEvidenceItem[] => {
+    const text = value.text?.trim()
+    if (value.fileId) {
+      return [
+        {
+          field: field as schemas['DisputeEvidenceFile']['field'],
+          file_id: value.fileId,
+        },
+      ]
+    }
+    return text
+      ? [{ field: field as schemas['DisputeEvidenceText']['field'], text }]
+      : []
+  })
 
 export const getPolarEvidenceNote = (
   requirements: schemas['DisputeEvidenceRequirement'][],

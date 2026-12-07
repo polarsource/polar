@@ -25,11 +25,11 @@ export const ScheduledUpdateSection = ({
   const { data: newProduct } = useProduct(pendingUpdate.product_id ?? undefined)
   const clearPendingUpdate = useClearPendingSubscriptionUpdate(subscription.id)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
-  const { data: currentProduct } = useProduct(subscription.product.id)
+  const currentProduct = subscription.product
   const isVersionChange =
     !!newProduct?.external_id &&
-    newProduct.id !== currentProduct?.id &&
-    newProduct.external_id === currentProduct?.external_id
+    newProduct.id !== currentProduct.id &&
+    newProduct.external_id === currentProduct.external_id
   const { data: currentVersion } = useCatalog(
     isVersionChange ? currentProduct.catalog_id : null,
   )

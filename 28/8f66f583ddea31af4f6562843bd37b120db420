@@ -1,0 +1,30 @@
+server/tests/merchant_migration/test_lemon_squeezy_adapter.py
+  s_55eafcaf61a561::t_c708d7645eabad 341-364
+  s_55eafcaf61a561::t_9f936d913ed319 340
+server/polar/merchant_migration/benefits.py
+  s_55eafcaf61a561::t_2de2bf0971c885 278,360-361
+  s_55eafcaf61a561::t_bb4296d4fbcb49 368-371
+server/tests/merchant_migration/test_service.py
+  s_55eafcaf61a561::t_bb4296d4fbcb49 6900-6938
+  s_55eafcaf61a561::t_6d6b52e0cb7e1d 6899
+server/polar/merchant_migration/adapters/lemon_squeezy.py
+  s_55eafcaf61a561::t_2de2bf0971c885 707-709,714-716
+server/scripts/stage_merchant_migration_benefits.py
+  s_55eafcaf61a561::t_c708d7645eabad 61-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "288f66f583ddea31af4f6562843bd37b120db420",
+  "prompts": {},
+  "sessions": {
+    "s_55eafcaf61a561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b16ba13a-c212-4ab0-a6a8-de9b9efe663e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

@@ -792,6 +792,65 @@ class TestChanges:
 
         assert response.status_code == 422
 
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_benefit_grant_changes(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        redis: Redis,
+        organization: Organization,
+        customer_external_id: Customer,
+    ) -> None:
+        customer = customer_external_id
+        benefit = await create_benefit(
+            save_fixture, organization=organization, external_id="pro"
+        )
+        await create_benefit_grant(save_fixture, customer, benefit, granted=True)
+        cursor = (await _get_changes(client))["cursor"]
+        for customer_id, external_customer_id in [
+            (None, customer.external_id),
+            (None, customer.external_id),
+            (None, "unknown"),
+        ]:
+            await _append_change(
+                redis,
+                organization,
+                {
+                    "type": "benefit_grants",
+                    "customer_id": customer_id,
+                    "external_customer_id": external_customer_id,
+                },
+            )
+
+        changes = await _get_changes(client, cursor)
+
+        assert changes["changes"] == []
+        assert all(
+            isinstance(grants.pop("version"), int) for grants in changes["grants"]
+        )
+        assert changes["grants"] == [
+            {
+                "customer_id": None,
+                "external_customer_id": customer.external_id,
+                "customer_exists": True,
+                "benefits": [
+                    {
+                        "id": str(benefit.id),
+                        "external_id": "pro",
+                        "member_id": None,
+                        "external_member_id": None,
+                    }
+                ],
+            },
+            {
+                "customer_id": None,
+                "external_customer_id": "unknown",
+                "customer_exists": False,
+                "benefits": [],
+            },
+        ]
+        assert (await _get_changes(client, changes["cursor"]))["grants"] == []
+
 
 @pytest.fixture
 async def reducer_billing(

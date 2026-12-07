@@ -365,7 +365,7 @@ export async function POST(req: Request) {
 
 ### Stream Strategy
 
-Pipe a stream through the strategy to ingest the bytes that pass through it. `client()` returns a web [`TransformStream`](https://developer.mozilla.org/en-US/docs/Web/API/TransformStream), so it works with `fetch` and `Response` bodies on Node, Bun, Deno and Cloudflare Workers.
+Pipe a stream through the strategy to ingest the bytes that pass through it. `client()` returns a meter built on web streams, so it works with `fetch` and `Response` bodies on Node, Bun, Deno and Cloudflare Workers.
 
 ```
 pnpm add @polar-sh/ingestion @polar-sh/sdk
@@ -392,7 +392,7 @@ export async function GET() {
 }
 ```
 
-Each stream sends one event when it ends. If the stream is cut short, because the client disconnected or the source failed, the event carries the bytes that passed through until then. That can be a little more than the client received, since some bytes are still in buffers on the way out. A stream that carried no bytes sends nothing.
+Each stream sends one event when it ends. If the stream is cut short, because the client disconnected or the source failed, the event carries the bytes that passed through until then. That can be a little more than the client received, since some bytes are still in buffers on the way out. A stream that carried no bytes sends nothing. Each meter is for one stream, so call `client()` again for the next one.
 
 `meter.done` resolves once the stream has ended and its event has been handed to Polar. On Cloudflare Workers, pass it to `ctx.waitUntil()`, and set a compatibility date of `2025-01-01` or later. With an older date a Worker keeps reading the stream after the client disconnects, so the whole stream is counted.
 
@@ -400,17 +400,16 @@ The meter has a writable side too. To count what you write instead of what you r
 
 #### Node streams
 
-Wrap the meter with `Duplex.fromWeb()` and put it in a `pipeline()`. Don't chain `.pipe()` calls: they don't notice when the client disconnects, so nothing is ingested for a download that was cut short.
+Pass the same meter to a `pipeline()` as a step. Don't chain `.pipe()` calls: they don't notice when the client disconnects, so nothing is ingested for a download that was cut short.
 
 ```typescript
 import { createReadStream } from 'node:fs'
-import { Duplex } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 app.get('/video', async (req, res) => {
   const meter = streamIngestion.client({ external_customer_id: 'user_123' })
 
-  await pipeline(createReadStream('./video.mp4'), Duplex.fromWeb(meter), res)
+  await pipeline(createReadStream('./video.mp4'), meter, res)
 })
 ```
 

@@ -2,7 +2,7 @@
 '@polar-sh/ingestion': minor
 ---
 
-The Stream strategy is now a web `TransformStream` that you pipe a stream through, so it works with `fetch` and `Response` bodies on Node, Bun, Deno and Cloudflare Workers. Set it up once and call `client()` for each stream.
+The Stream strategy now gives you a meter that you pipe a stream through. It is built on web streams, so it works with `fetch` and `Response` bodies on Node, Bun, Deno and Cloudflare Workers. Set it up once and call `client()` for each stream.
 
 ```typescript
 const streamIngestion = Ingestion(polar)
@@ -19,7 +19,7 @@ export async function GET() {
 }
 ```
 
-This is a breaking change: `new StreamStrategy(stream)` now throws. Pipe the stream through `client()` instead. For a Node stream, use `pipeline(source, Duplex.fromWeb(meter), destination)`.
+This is a breaking change: `new StreamStrategy(stream)` now throws. Pipe the stream through `client()` instead. For a Node stream, use `pipeline(source, meter, destination)`.
 
 What gets ingested also changed:
 

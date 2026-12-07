@@ -1,12 +1,8 @@
-import { Duplex, Readable, Writable } from 'node:stream'
+import { Readable, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { describe, expect, it, vi } from 'vitest'
 
-import {
-  StreamStrategy,
-  StreamStrategyContext,
-  type StreamStrategyMeter,
-} from '.'
+import { StreamStrategy, StreamStrategyContext } from '.'
 import { Ingestion } from '../../ingestion'
 
 const trackStreams = <TChunk = Uint8Array>() => {
@@ -41,10 +37,6 @@ const streamOf = <TChunk>(chunks: TChunk[], error?: Error) => {
 
 const chunksOf = (...sizes: number[]) =>
   streamOf(sizes.map((size) => new Uint8Array(size)))
-
-// This package type-checks with the DOM lib, whose stream types differ from Node's
-const nodeDuplex = (meter: StreamStrategyMeter) =>
-  Duplex.fromWeb(meter as Parameters<typeof Duplex.fromWeb>[0])
 
 describe('StreamStrategy', () => {
   it('should send metadata that StreamStrategyContext accepts', async () => {
@@ -182,7 +174,7 @@ describe('StreamStrategy', () => {
 
     await pipeline(
       Readable.from([Buffer.alloc(150), Buffer.alloc(50)]),
-      nodeDuplex(meter),
+      meter,
       new Writable({
         write(chunk, _encoding, callback) {
           received.push(chunk)
@@ -207,7 +199,7 @@ describe('StreamStrategy', () => {
     })
 
     await expect(
-      pipeline(Readable.from(chunks), nodeDuplex(meter), destination),
+      pipeline(Readable.from(chunks), meter, destination),
     ).rejects.toThrow('client went away')
     await meter.done
 

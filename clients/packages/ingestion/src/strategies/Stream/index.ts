@@ -16,10 +16,14 @@ export const StreamStrategyContext = Schema.toStandardSchemaV1(
 export type StreamStrategyContext = IngestionStrategyContext &
   typeof StreamStrategyContext.Type
 
-export type StreamStrategyMeter<TChunk = Uint8Array> = TransformStream<
-  TChunk,
-  TChunk
-> & {
+/**
+ * Pass it to `pipeThrough()` for a web stream, or to `pipeline()` as a step for a Node stream.
+ */
+export type StreamStrategyMeter<TChunk = Uint8Array> = ((
+  source: AsyncIterable<TChunk>,
+) => AsyncGenerator<TChunk>) & {
+  readable: ReadableStream<TChunk>
+  writable: WritableStream<TChunk>
   /** Resolves once the stream has ended and its event has been handed to Polar. */
   done: Promise<void>
 }
@@ -80,8 +84,22 @@ export class StreamStrategy<TChunk = Uint8Array> extends IngestionStrategy<
       flush: end,
       cancel: end,
     }
-    const stream = new TransformStream<TChunk, TChunk>(transformer)
+    const { readable, writable } = new TransformStream<TChunk, TChunk>(
+      transformer,
+    )
 
-    return Object.assign(stream, { done })
+    // Node's pipeline() takes an async generator as a step, pipeThrough() takes the pair
+    async function* meter(source: AsyncIterable<TChunk>) {
+      try {
+        for await (const chunk of source) {
+          bytes += byteLength(chunk)
+          yield chunk
+        }
+      } finally {
+        end()
+      }
+    }
+
+    return Object.assign(meter, { readable, writable, done })
   }
 }

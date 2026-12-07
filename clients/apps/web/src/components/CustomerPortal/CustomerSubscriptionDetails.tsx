@@ -82,8 +82,12 @@ const CustomerSubscriptionDetails = ({
 
   const organization = subscription.product.organization
 
+  const hasOtherPlans = products.some(
+    (product) => product.is_recurring && product.id !== subscription.product_id,
+  )
   const showSubscriptionUpdates =
-    organization.customer_portal_settings.subscription.update_plan === true
+    organization.customer_portal_settings.subscription.update_plan &&
+    hasOtherPlans
 
   const clearPendingUpdate = useCustomerClearPendingSubscriptionUpdate(api)
   const router = useRouter()
@@ -99,6 +103,15 @@ const CustomerSubscriptionDetails = ({
   if (!organization) {
     return null
   }
+
+  const trialManageSubscriptionButton = (
+    <ManageSubscriptionButton
+      organizationSlug={organization.slug}
+      subscriptionId={subscription.id}
+      variant="secondary"
+      onClick={showBenefitGrantsModal}
+    />
+  )
 
   return (
     <PortalCard rowGap="xl">
@@ -191,22 +204,17 @@ const CustomerSubscriptionDetails = ({
             />
           )
         ) : isTrialing && !isCanceled ? (
-          <>
-            {canManageBilling && (
-              <TrialSubscriptionActions
-                api={api}
-                subscription={subscription}
-                canChangePlan={showSubscriptionUpdates}
-                onChangePlan={() => setShowChangePlanModal(true)}
-              />
-            )}
-            <ManageSubscriptionButton
-              organizationSlug={organization.slug}
-              subscriptionId={subscription.id}
-              variant="secondary"
-              onClick={showBenefitGrantsModal}
-            />
-          </>
+          canManageBilling ? (
+            <TrialSubscriptionActions
+              subscription={subscription}
+              canChangePlan={showSubscriptionUpdates}
+              onChangePlan={() => setShowChangePlanModal(true)}
+            >
+              {trialManageSubscriptionButton}
+            </TrialSubscriptionActions>
+          ) : (
+            trialManageSubscriptionButton
+          )
         ) : (
           <>
             {canManageBilling &&

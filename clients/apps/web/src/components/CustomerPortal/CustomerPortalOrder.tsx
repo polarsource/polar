@@ -53,7 +53,7 @@ const CustomerPortalOrder = ({
 
   // Check customer portal settings for seat management visibility
   const portalSettings = order.product?.organization.customer_portal_settings
-  const showSeatManagement = portalSettings?.subscription.update_seats === true
+  const showSeatManagement = portalSettings?.subscription.update_seats ?? false
 
   const format = (amount: number) =>
     formatCurrency('accounting')(amount, order.currency)

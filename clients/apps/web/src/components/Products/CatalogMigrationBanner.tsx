@@ -223,10 +223,10 @@ const CatalogMigrationPreview = ({
         ))}
       </Grid>
       {preview.subscriptions_count > 0 ? (
-        <Text color="muted">
-          Customers aren&apos;t emailed, so let them know first if their price
-          changes.
-        </Text>
+        <Alert
+          title="Customers aren't emailed"
+          description="Let them know first if their price changes."
+        />
       ) : null}
     </Box>
   )

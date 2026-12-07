@@ -1,5 +1,6 @@
 import '../../styles/globals.css'
 
+import SandboxBanner from '@/components/Sandbox/SandboxBanner'
 import { CONFIG } from '@/utils/config'
 import { Metadata, Viewport } from 'next/types'
 import { PolarPostHogProvider, PolarQueryClientProvider } from '../providers'
@@ -49,7 +50,10 @@ export default function CheckoutRootLayout({
       </head>
       <body style={{ textRendering: 'optimizeLegibility' }}>
         <PolarPostHogProvider>
-          <PolarQueryClientProvider>{children}</PolarQueryClientProvider>
+          <PolarQueryClientProvider>
+            {CONFIG.IS_SANDBOX && <SandboxBanner />}
+            {children}
+          </PolarQueryClientProvider>
         </PolarPostHogProvider>
       </body>
     </html>

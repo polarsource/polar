@@ -1,5 +1,6 @@
 import '../../styles/globals.css'
 
+import SandboxBanner from '@/components/Sandbox/SandboxBanner'
 import { CONFIG } from '@/utils/config'
 import { Metadata, Viewport } from 'next/types'
 import { PolarPostHogProvider } from '../providers'
@@ -48,7 +49,10 @@ export default function EmbedRootLayout({
         />
       </head>
       <body style={{ textRendering: 'optimizeLegibility' }}>
-        <PolarPostHogProvider>{children}</PolarPostHogProvider>
+        <PolarPostHogProvider>
+          {CONFIG.IS_SANDBOX && <SandboxBanner />}
+          {children}
+        </PolarPostHogProvider>
       </body>
     </html>
   )

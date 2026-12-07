@@ -255,6 +255,7 @@ export default {
       paymentNotCompleted: 'Ödeme tamamlanmadı. Lütfen tekrar deneyin.',
       paymentFormNotLoaded:
         'Ödeme formu yüklenemedi. Lütfen sayfayı yenileyip tekrar deneyin.',
+      confirmFailed: 'Bir hata oluştu, lütfen tekrar deneyin.',
     },
     cta: {
       startTrial: 'Denemeyi başlat',
@@ -303,14 +304,6 @@ export default {
     meter_credit: 'Ölçüm kredileri',
     feature_flag: 'Özellik bayrağı',
     slack_shared_channel: 'Paylaşılan Slack kanalı',
-  },
-  ordinal: {
-    zero: '.',
-    one: '.',
-    two: '.',
-    few: '.',
-    many: '.',
-    other: '.',
   },
   embedPaymentMethod: {
     title: 'Ödeme yöntemi ekle',

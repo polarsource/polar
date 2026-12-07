@@ -10,6 +10,10 @@ from polar.benefit.strategies.feature_flag.schemas import (
     BenefitFeatureFlagCreateProperties,
     BenefitFeatureFlagUpdate,
 )
+from polar.benefit.strategies.license_keys.schemas import (
+    BenefitLicenseKeysCreate,
+    BenefitLicenseKeysUpdate,
+)
 from polar.benefit.strategies.meter_credit.schemas import (
     BenefitMeterCreditCreate,
     BenefitMeterCreditCreateProperties,
@@ -23,6 +27,7 @@ from polar.benefit.strategies.slack_shared_channel.schemas import (
 from .schemas import (
     ConfigBenefit,
     ConfigBenefitCustom,
+    ConfigBenefitLicenseKeys,
     ConfigBenefitMeterCredit,
     ConfigBenefitSlackSharedChannel,
 )
@@ -48,7 +53,17 @@ def benefit_create(
     | BenefitMeterCreditCreate
     | BenefitSlackSharedChannelCreate
     | BenefitCustomCreate
+    | BenefitLicenseKeysCreate
 ):
+    if isinstance(benefit_config, ConfigBenefitLicenseKeys):
+        return BenefitLicenseKeysCreate(
+            type=benefit_config.type,
+            description=benefit_config.description,
+            metadata=benefit_config.metadata,
+            visibility=benefit_config.visibility,
+            organization_id=organization_id,
+            properties=benefit_config.properties,
+        )
     if isinstance(benefit_config, ConfigBenefitCustom):
         return BenefitCustomCreate(
             type=benefit_config.type,
@@ -93,10 +108,15 @@ def benefit_update(
     | BenefitMeterCreditUpdate
     | BenefitSlackSharedChannelUpdate
     | BenefitCustomUpdate
+    | BenefitLicenseKeysUpdate
 ):
     fields = benefit_config.model_dump(
         include={"description", "visibility", "metadata"}
     )
+    if isinstance(benefit_config, ConfigBenefitLicenseKeys):
+        return BenefitLicenseKeysUpdate(
+            type=benefit_config.type, **fields, properties=benefit_config.properties
+        )
     if isinstance(benefit_config, ConfigBenefitCustom):
         return BenefitCustomUpdate(
             type=benefit_config.type,

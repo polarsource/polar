@@ -255,6 +255,7 @@ export default {
       paymentNotCompleted: 'Il pagamento non è stato completato. Riprova.',
       paymentFormNotLoaded:
         'Impossibile caricare il modulo di pagamento. Aggiorna la pagina e riprova.',
+      confirmFailed: 'Si è verificato un errore, riprova.',
     },
     cta: {
       startTrial: 'Inizia la prova',
@@ -306,14 +307,6 @@ export default {
     meter_credit: 'Crediti a consumo',
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Canale Slack condiviso',
-  },
-  ordinal: {
-    zero: '°',
-    one: '°',
-    two: '°',
-    few: '°',
-    many: '°',
-    other: '°',
   },
   embedPaymentMethod: {
     title: 'Aggiungi metodo di pagamento',

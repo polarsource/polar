@@ -60,7 +60,7 @@ def _unwrap_to_coroutine(fn: Any, actor_name: str) -> Any:
     """Unwrap decorator layers until reaching the async function.
 
     Stops at our ``actor`` wrapper (``_wrapped_fn``), which is itself a
-    coroutine and opens its own JobQueueManager for sub-task flushing.
+    coroutine that manages the database session and flushes queued jobs.
     """
     for _ in range(_MAX_UNWRAP_DEPTH):
         if inspect.iscoroutinefunction(fn):

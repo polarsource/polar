@@ -1,5 +1,6 @@
 from datetime import timedelta
 from typing import Any
+from uuid import UUID
 
 from fastapi import (
     Depends,
@@ -16,12 +17,15 @@ from polar.auth.scope import READ_ONLY_SCOPES
 from polar.auth.service import auth as auth_service
 from polar.backoffice.routing import BackofficeRouter
 from polar.config import settings
+from polar.exceptions import BadRequest
 from polar.kit.http import is_localhost
 from polar.models import (
     User,
 )
-from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession, get_db_session
+from polar.user_organization.service import (
+    user_organization as user_organization_service,
+)
 
 from ..responses import HXRedirectResponse
 
@@ -35,7 +39,7 @@ router = BackofficeRouter()
 async def start_impersonation(
     request: Request,
     user_id: str = Form(),
-    organization_id: str | None = Form(default=None),
+    organization_id: UUID = Form(),
     session: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Start a read-only dashboard session scoped to the target organization."""
@@ -48,16 +52,19 @@ async def start_impersonation(
             status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
         )
 
-    org_repository = OrganizationRepository.from_session(session)
-    user_orgs = await org_repository.get_all_by_user(target_user.id)
-    target_org = next(
-        (org for org in user_orgs if str(org.id) == organization_id),
-        user_orgs[0] if user_orgs else None,
+    membership = await user_organization_service.get_by_user_and_org(
+        session, target_user.id, organization_id
     )
-    if target_org is None:
+    if membership is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="User has no organizations to impersonate into",
+            detail="User is not a member of this organization",
+        )
+    target_org = membership.organization
+    if not target_org.can_authenticate:
+        raise BadRequest(
+            f"{target_org.name} is {target_org.status.get_display_name().lower()} "
+            "and has no API access, so its dashboard can't be impersonated."
         )
 
     # Scope the session to the organization so it can reach the org even when SSO

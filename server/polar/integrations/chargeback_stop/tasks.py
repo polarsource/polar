@@ -8,7 +8,7 @@ from polar.dispute.service import dispute as dispute_service
 from polar.external_event.service import external_event as external_event_service
 from polar.models.external_event import ExternalEventSource
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, TaskPriority, actor
+from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
 
 
 @actor(
@@ -16,16 +16,16 @@ from polar.worker import AsyncSessionMaker, TaskPriority, actor
     priority=TaskPriority.HIGH,
 )
 async def alert_created(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle(
-            session, ExternalEventSource.chargeback_stop, event_id
-        ) as event:
-            try:
-                await dispute_service.upsert_from_chargeback_stop(
-                    session, event.data["data"]["object"]
-                )
-            except DisputeAlertTransactionNotLinkedError as e:
-                sentry_sdk.capture_exception(e)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle(
+        session, ExternalEventSource.chargeback_stop, event_id
+    ) as event:
+        try:
+            await dispute_service.upsert_from_chargeback_stop(
+                session, event.data["data"]["object"]
+            )
+        except DisputeAlertTransactionNotLinkedError as e:
+            sentry_sdk.capture_exception(e)
 
 
 @actor(
@@ -33,13 +33,13 @@ async def alert_created(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
     priority=TaskPriority.HIGH,
 )
 async def alert_updated(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        async with external_event_service.handle(
-            session, ExternalEventSource.chargeback_stop, event_id
-        ) as event:
-            try:
-                await dispute_service.upsert_from_chargeback_stop(
-                    session, event.data["data"]["object"]
-                )
-            except DisputeAlertTransactionNotLinkedError as e:
-                sentry_sdk.capture_exception(e)
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle(
+        session, ExternalEventSource.chargeback_stop, event_id
+    ) as event:
+        try:
+            await dispute_service.upsert_from_chargeback_stop(
+                session, event.data["data"]["object"]
+            )
+        except DisputeAlertTransactionNotLinkedError as e:
+            sentry_sdk.capture_exception(e)

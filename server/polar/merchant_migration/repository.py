@@ -16,6 +16,7 @@ from sqlalchemy import (
     literal,
     or_,
     select,
+    type_coerce,
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -62,6 +63,7 @@ from .canonical import (
     serialize,
     tighter_cap,
 )
+from .pan_transfer import STEP_STRIPE_COPY, PanStepStatus
 
 type RecordCounts = dict[
     tuple[UUID, MerchantMigrationRecordType, MerchantMigrationRecordStatus], int
@@ -78,6 +80,16 @@ _ACCOUNT_ID_KEYS = {
     MerchantMigrationSourcePlatform.stripe: "stripe_user_id",
     MerchantMigrationSourcePlatform.lemon_squeezy: "store_id",
 }
+
+
+def _is_source_account(
+    source_platform: MerchantMigrationSourcePlatform, account_id: str | None
+) -> ColumnElement[bool]:
+    return and_(
+        MerchantMigration.source_platform == source_platform,
+        MerchantMigration.source_credentials[_ACCOUNT_ID_KEYS[source_platform]].astext
+        == account_id,
+    )
 
 
 class MerchantMigrationRepository(
@@ -107,12 +119,28 @@ class MerchantMigrationRepository(
         statement = select(
             self.get_base_statement()
             .where(
-                MerchantMigration.source_platform == source_platform,
-                MerchantMigration.source_credentials[
-                    _ACCOUNT_ID_KEYS[source_platform]
-                ].astext
-                == account_id,
+                _is_source_account(source_platform, account_id),
                 MerchantMigration.organization_id != exclude_organization_id,
+            )
+            .exists()
+        )
+        return bool(await self.session.scalar(statement))
+
+    async def stripe_copy_completed_earlier(self, migration: MerchantMigration) -> bool:
+        """Another migration of the same source account in the organization already
+        finished its Stripe copy."""
+        account_id = migration.source_credentials.get(
+            _ACCOUNT_ID_KEYS[migration.source_platform]
+        )
+        statement = select(
+            self.get_base_statement()
+            .where(
+                MerchantMigration.organization_id == migration.organization_id,
+                MerchantMigration.id != migration.id,
+                _is_source_account(migration.source_platform, account_id),
+                type_coerce(MerchantMigration.pan_transfer_steps, JSONB).contains(
+                    [{"key": STEP_STRIPE_COPY, "status": PanStepStatus.completed}]
+                ),
             )
             .exists()
         )
@@ -310,6 +338,24 @@ class MerchantMigrationRecordRepository(
                 MerchantMigrationRecord.created_at,
                 MerchantMigrationRecord.id,
             )
+        )
+        return await self.get_all(statement)
+
+    async def list_benefits(
+        self, organization_id: UUID, store_id: str
+    ) -> Sequence[MerchantMigrationRecord]:
+        """The store's benefits, those an earlier migration created included.
+        Their source ids start with the store id."""
+        statement = (
+            self.get_base_statement()
+            .where(
+                MerchantMigrationRecord.organization_id == organization_id,
+                MerchantMigrationRecord.type == MerchantMigrationRecordType.benefit,
+                MerchantMigrationRecord.source_id.startswith(
+                    f"{store_id}:", autoescape=True
+                ),
+            )
+            .order_by(MerchantMigrationRecord.created_at, MerchantMigrationRecord.id)
         )
         return await self.get_all(statement)
 

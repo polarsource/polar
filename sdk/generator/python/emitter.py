@@ -30,6 +30,7 @@ from typescript.types import collect_enum_names
 
 EMITTER_DIRECTORY = pathlib.Path(__file__).parent
 BENCHMARK_DATA_DIRECTORY = EMITTER_DIRECTORY.parent / "benchmarks"
+FIXTURES_DIRECTORY = EMITTER_DIRECTORY.parent / "fixtures"
 
 
 def _collect_type_ref_names(
@@ -196,6 +197,7 @@ class PythonEmitter(EmitterBase):
             ("tests", "benchmarks", "test_seal.py"),
             ("tests", "benchmarks", "test_confirm.py"),
             ("tests", "benchmarks", "test_seal_confirmed.py"),
+            ("tests", "benchmarks", "test_unique.py"),
             (".python-version",),
             ("justfile",),
             ("LICENSE",),
@@ -221,6 +223,10 @@ class PythonEmitter(EmitterBase):
             self.copy_file(
                 BENCHMARK_DATA_DIRECTORY / "outpost.json",
                 root_directory / "tests" / "benchmarks" / "benchmark.json",
+            )
+            self.copy_file(
+                FIXTURES_DIRECTORY / "unique_hashes.json",
+                root_directory / "tests" / "outpost" / "unique_hashes.json",
             )
             benchmarks_dir = root_directory / "tests" / "benchmarks"
             self.copy_file(
@@ -437,19 +443,19 @@ class PythonEmitter(EmitterBase):
             if enum.type == "string" and enum.name not in discriminator_enums
         }
 
-    def _get_input_enum_imports(self, api: APIVersion) -> set[str]:
+    def _get_input_enum_imports(self, api: APIVersion) -> list[str]:
         enum_imports: set[str] = set()
         for model in api.input_models:
             for field in model.fields:
                 collect_enum_imports(field.type, enum_imports, api)
-        return enum_imports
+        return sorted(enum_imports)
 
-    def _get_output_enum_imports(self, api: APIVersion) -> set[str]:
+    def _get_output_enum_imports(self, api: APIVersion) -> list[str]:
         enum_imports: set[str] = set()
         for model in api.output_models:
             for field in model.fields:
                 collect_enum_imports(field.type, enum_imports, api)
-        return enum_imports
+        return sorted(enum_imports)
 
     def _get_webhook_imports(self, api: APIVersion) -> list[str]:
         imports: set[str] = set()

@@ -21,6 +21,17 @@ from polar.kit.db.postgres import AsyncSession
 from polar.models.external_event import ExternalEventSource
 from tests.fixtures.stripe import build_stripe_charge
 
+CARD = {
+    "type": "card",
+    "card": {
+        "brand": "visa",
+        "last4": "4242",
+        "exp_month": 12,
+        "exp_year": 2030,
+        "country": "US",
+    },
+}
+
 
 def _e2e_id(prefix: str) -> str:
     return f"{prefix}_e2e_{uuid.uuid4().hex[:8]}"
@@ -129,6 +140,68 @@ class StripeSimulator:
 
         return self
 
+    def expect_off_session_payment(
+        self, *, amount: int, currency: str = "usd", declined: bool = False
+    ) -> "StripeSimulator":
+        """
+        Configure the mock for the off-session charge of a draft order.
+
+        Call this BEFORE the order finalize API call.
+        """
+        if declined:
+            self.mock.create_payment_intent.side_effect = stripe_lib.CardError(
+                message="Your card was declined.", param="card", code="card_declined"
+            )
+            return self
+
+        charge = self._build_order_charge(amount=amount, currency=currency)
+        self.mock.create_payment_intent.side_effect = None
+        self.mock.create_payment_intent.return_value = SimpleNamespace(
+            id=charge.payment_intent, status="succeeded", latest_charge=charge
+        )
+        return self
+
+    def _build_order_charge(
+        self, *, amount: int, currency: str, metadata: dict[str, str] | None = None
+    ) -> stripe_lib.Charge:
+        charge = build_stripe_charge(
+            id=_e2e_id("ch"),
+            amount=amount,
+            currency=currency,
+            customer=self.customer_id,
+            payment_intent=_e2e_id("pi"),
+            metadata={"type": "product", **(metadata or {})},
+            billing_details={
+                "name": self.customer_name,
+                "email": self.customer_email,
+                "address": self.billing_address,
+            },
+            payment_method_details=CARD,
+        )
+        charge["object"] = "charge"
+        charge["payment_method"] = "pm_e2e_test"
+        return charge
+
+    async def send_order_charge_webhook(
+        self,
+        session: AsyncSession,
+        *,
+        organization_id: uuid.UUID,
+        order_id: str,
+        amount: int,
+        currency: str = "usd",
+    ) -> None:
+        """
+        Simulate the ``charge.succeeded`` webhook of an order charged off-session,
+        as a renewal is.
+        """
+        charge = self._build_order_charge(
+            amount=amount,
+            currency=currency,
+            metadata={"organization_id": str(organization_id), "order_id": order_id},
+        )
+        await simulate_webhook(session, "charge.succeeded", charge)
+
     def build_charge(
         self,
         *,
@@ -160,16 +233,7 @@ class StripeSimulator:
                 "email": self.customer_email,
                 "address": self.billing_address,
             },
-            payment_method_details={
-                "type": "card",
-                "card": {
-                    "brand": "visa",
-                    "last4": "4242",
-                    "exp_month": 12,
-                    "exp_year": 2030,
-                    "country": "US",
-                },
-            },
+            payment_method_details=CARD,
         )
         # Fields required by payment.handle_success
         charge["object"] = "charge"

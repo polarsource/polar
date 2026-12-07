@@ -8,7 +8,7 @@ npm install @polar-sh/config zod
 
 Events are described with any [Standard Schema](https://standardschema.dev) validator. The example below uses Zod, but Valibot, ArkType and Effect Schema work too.
 
-`.withTokens()` adds LLM usage to an event as `_llm` (`vendor`, `model`, `input_tokens`, `output_tokens`, `total_tokens` and optionally `cached_input_tokens`), and `.withCosts()` adds what it cost you as `_cost` (`amount` in cents, `currency`). Meters on those events can then aggregate paths like `_llm.total_tokens` or `_cost.amount`.
+`.withTokens()` adds LLM usage to an event as `_llm` (`vendor`, `model`, `input_tokens`, `output_tokens`, `total_tokens`, and optional breakdowns like `cache_read_input_tokens` and `reasoning_output_tokens`), and `.withCosts()` adds what it cost you as `_cost` (`amount` in cents, `currency`). Meters on those events can then aggregate paths like `_llm.total_tokens` or `_cost.amount`.
 
 ```ts
 // polar.config.ts
@@ -98,12 +98,12 @@ events: ({ event }) => ({
 }),
 ```
 
-| Syntax          | Meaning                                                                                                                                                                          |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `event()`       | An event with no metadata.                                                                                                                                                       |
-| `event(schema)` | An event whose metadata is described by a [Standard Schema](https://standardschema.dev) object schema (Zod, Valibot, ArkType, Effect Schema via `Schema.toStandardSchemaV1`, …). |
-| `.withTokens()` | Adds LLM usage as `_llm`: `vendor`, `model`, `input_tokens`, `output_tokens`, `total_tokens`, and optionally `cached_input_tokens`, `prompt`, `response`.                        |
-| `.withCosts()`  | Adds what the event cost you as `_cost`: `amount` in cents (up to 12 decimal places) and `currency: 'usd'`.                                                                      |
+| Syntax          | Meaning                                                                                                                                                                                                                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event()`       | An event with no metadata.                                                                                                                                                                                                                                                                                       |
+| `event(schema)` | An event whose metadata is described by a [Standard Schema](https://standardschema.dev) object schema (Zod, Valibot, ArkType, Effect Schema via `Schema.toStandardSchemaV1`, …).                                                                                                                                 |
+| `.withTokens()` | Adds LLM usage as `_llm`: `vendor`, `model`, `input_tokens`, `output_tokens`, `total_tokens`, and optionally `uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens`, `reasoning_output_tokens`, `cached_input_tokens` (deprecated), `prompt`, `response`. |
+| `.withCosts()`  | Adds what the event cost you as `_cost`: `amount` in cents (up to 12 decimal places) and `currency: 'usd'`.                                                                                                                                                                                                      |
 
 Metadata values must be strings, numbers or booleans. `name`, `source`, `timestamp`, `_llm` and `_cost` are reserved property names.
 

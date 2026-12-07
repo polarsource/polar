@@ -28,6 +28,10 @@ class ReducerState:
     pending: dict[int, BucketStatistics]
     # The pull's reset count when Polar last answered for it.
     confirmed_after_resets: int | None = None
+    # The customer is billed on this reducer's meter version.
+    is_billed: bool = False
+    # A unique reducer's distinct values, as Redis counts them on a read.
+    unique: int = 0
 
 
 def decode_state(values: collections.abc.Sequence[str | bytes]) -> ReducerState:
@@ -36,6 +40,8 @@ def decode_state(values: collections.abc.Sequence[str | bytes]) -> ReducerState:
     buckets: dict[int, BucketStatistics] = {}
     pending: dict[int, BucketStatistics] = {}
     confirmed_after_resets: int | None = None
+    billed = False
+    unique = 0
     # The statistics each `<group>:<statistic>` field writes to, by group: `cold` and every
     # `bucket:<start>` or `pending:<start>` seen so far.
     groups: dict[str, BucketStatistics] = {"cold": cold}
@@ -54,6 +60,10 @@ def decode_state(values: collections.abc.Sequence[str | bytes]) -> ReducerState:
                     cold_until = int(value)
                 elif field == "reset":
                     confirmed_after_resets = int(value)
+                elif field == "is_billed":
+                    billed = value == "1"
+                elif field == "unique":
+                    unique = int(value)
                 continue
             kind, _, timestamp = group.partition(":")
             if kind == "invalid":
@@ -73,12 +83,16 @@ def decode_state(values: collections.abc.Sequence[str | bytes]) -> ReducerState:
         buckets=buckets,
         pending=pending,
         confirmed_after_resets=confirmed_after_resets,
+        is_billed=billed,
+        unique=unique,
     )
 
 
 # Polar's totals cover the cold buckets: the local read adds what Polar has not confirmed in
 # them, and every local event in the buckets Polar has not sealed yet.
 def consumed_units(state: ReducerState, func: str) -> int | float:
+    if func == "unique":
+        return state.unique
     cold_until = state.cold_until
     assert cold_until is not None
     cold = state.cold
@@ -100,7 +114,7 @@ def consumed_units(state: ReducerState, func: str) -> int | float:
 # The statistics a reducer's quantity adds up: all a read needs of its state.
 def _statistics_of(reducer: Reducer) -> str:
     func = reducer["aggregation"]["func"]
-    return "sum,count" if func == "avg" else func
+    return "sum,count" if func == "avg" else "u" if func == "unique" else func
 
 
 # A customer's state for one reducer is None while Polar does not know the customer.

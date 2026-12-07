@@ -5,6 +5,8 @@ import pytest
 
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.db.postgres import AsyncSession
+from polar.kit.utils import utc_now
+from polar.meter.aggregation import UniqueAggregation
 from polar.models import User
 from scripts.enable_reducer_billing_flag import count_candidates, enable_statement
 from scripts.helper import run_batched_update
@@ -178,4 +180,54 @@ async def test_enables_flag_only_for_given_organizations(
         "listed_metered": True,
         "listed_already_enabled": True,
         "unlisted": None,
+    }
+
+
+@pytest.mark.anyio
+async def test_skips_organizations_with_unique_meters_unless_enabled(
+    session: AsyncSession, save_fixture: SaveFixture, user: User
+) -> None:
+    organizations = {
+        name: await create_organization(
+            save_fixture,
+            await create_account(save_fixture, user),
+            feature_settings=feature_settings,
+        )
+        for name, feature_settings in {
+            "unique_meter_without_flag": {},
+            "unique_meter_with_flag": {"reducer_unique_meters_enabled": True},
+            "deleted_unique_meter": {},
+        }.items()
+    }
+    for name, deleted_at in (
+        ("unique_meter_without_flag", None),
+        ("unique_meter_with_flag", None),
+        ("deleted_unique_meter", utc_now()),
+    ):
+        meter = await create_meter(
+            save_fixture,
+            organization=organizations[name],
+            id=uuid.uuid4(),
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        if deleted_at is not None:
+            meter.deleted_at = deleted_at
+            await save_fixture(meter)
+
+    assert await count_candidates(session) == 2
+
+    updated = await run_batched_update(
+        enable_statement(), batch_size=1, sleep_seconds=0, session=session
+    )
+
+    assert updated == 2
+    for organization in organizations.values():
+        await session.refresh(organization)
+    assert {
+        name: organization.feature_settings.get("reducer_billing_enabled")
+        for name, organization in organizations.items()
+    } == {
+        "unique_meter_without_flag": None,
+        "unique_meter_with_flag": True,
+        "deleted_unique_meter": True,
     }

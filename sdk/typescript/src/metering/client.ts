@@ -1,3 +1,4 @@
+import type { EventSchema } from "../references";
 import type { CustomerMeter, MeterInput } from "./meter";
 import type { EventQueue, EventQueueHooks, EventQueueStartOptions } from "./queue/index";
 import type { RedisEventQueue } from "./queue/redis";
@@ -12,7 +13,7 @@ import {
   type DeliveryOptions,
   type DropReason,
 } from "./errors";
-import { createIngest, type EventInput } from "./event";
+import { createIngest, parseEventMetadata, type EventInput } from "./event";
 import { MemoryEventQueue } from "./queue/memory";
 
 interface OutpostBackend {
@@ -58,6 +59,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
   constructor(
     private readonly client: ClientBase,
     private readonly options: PolarEventOptions,
+    private readonly eventSchemas: Readonly<Record<string, EventSchema>> = {},
   ) {
     this.queue = options.eventQueue === undefined ? new MemoryEventQueue() : options.eventQueue;
   }
@@ -65,21 +67,24 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
   /**
    * Enqueue an event and apply it to Outpost when enabled.
    *
+   * An event the config declares is sent with the metadata its schema outputs.
+   *
    * @param event Event fields with exactly one customer_id or external_customer_id.
    * Member IDs must match the identifier kind. An event without a timestamp is dated now,
    * once, before the queue sees it. A missing external ID is also assigned here.
    * @throws TypeError if customer or member identifiers are inconsistent.
+   * @throws InvalidEventError if the metadata doesn't match the event's schema.
    */
   async track(event: EventInput): Promise<void> {
     validateActor(event);
-    const queued = {
-      ...event,
-      timestamp: event.timestamp ?? new Date().toISOString(),
-      external_id: event.external_id || crypto.randomUUID(),
-    };
     const queue = this.requireQueue();
     this.begin();
     try {
+      const queued = await parseEventMetadata(this.eventSchemas, {
+        ...event,
+        timestamp: event.timestamp ?? new Date().toISOString(),
+        external_id: event.external_id || crypto.randomUUID(),
+      });
       await this.startQueue(queue);
       await queue.enqueue(queued);
       try {
@@ -132,6 +137,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
    * @returns Consumption, credits, and balance, or null if no meter is found.
    */
   async meter(input: Record<string, string | undefined>): Promise<CustomerMeter | null> {
+    validateActor(input);
     this.begin();
     try {
       try {

@@ -122,9 +122,9 @@ const CustomerPortalSubscription = ({
   // Check customer portal settings for seat management visibility
   const portalSettings =
     subscription.product.organization.customer_portal_settings
-  const showSeatManagement = portalSettings.subscription.update_seats === true
-  const showUnitManagement = portalSettings.subscription.update_units === true
-  const showPauseResume = portalSettings.subscription.pause === true
+  const showSeatManagement = portalSettings.subscription.update_seats
+  const showUnitManagement = portalSettings.subscription.update_units ?? false
+  const showPauseResume = portalSettings.subscription.pause ?? false
 
   const pauseAction = getPauseAction(subscription)
 
@@ -200,7 +200,9 @@ const CustomerPortalSubscription = ({
             )}
             {showCancelAction && (
               <Button variant="secondary" onClick={showCancelModal}>
-                Cancel subscription
+                {subscription.status === 'trialing'
+                  ? 'Cancel trial'
+                  : 'Cancel subscription'}
               </Button>
             )}
             {showPauseAction &&

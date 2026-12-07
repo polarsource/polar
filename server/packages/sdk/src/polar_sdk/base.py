@@ -190,7 +190,7 @@ def _default_headers(
     headers = {
         "Polar-Version": version,
         "Authorization": f"Bearer {access_token}",
-        "User-Agent": "polar-sdk-python/1.4.0",
+        "User-Agent": "polar-sdk-python/1.6.0",
     }
     if organization_id is not None:
         headers["Polar-Organization"] = organization_id
@@ -461,6 +461,12 @@ class PolarAsyncBase:
                 )
 
     async def _meter(self, **selectors: str) -> CustomerMeter | None:
+        validate_actor(
+            selectors.get("customer_id"),
+            None,
+            selectors.get("external_customer_id"),
+            None,
+        )
         if self.outpost is not None:
             from polar_sdk.outpost.errors import PolarOutpostError
 

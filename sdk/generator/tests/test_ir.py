@@ -1,11 +1,16 @@
 """Tests for the IR generation from OpenAPI specs."""
 
+import json
+import os
+import pathlib
+import subprocess
+import sys
 import typing
 
 import openapi_pydantic as op
 import pytest
 
-from generator.ir import generate_ir
+from generator.ir import CatalogReference, MapType, PrimitiveType, generate_ir
 
 _STRING = {"kind": "primitive", "type": "string"}
 
@@ -2888,6 +2893,67 @@ def test_field_keeps_a_description_declared_beside_a_reference() -> None:
     assert api.input_models[0].fields[0].description == "The visibility of the widget."
 
 
+def test_strings_and_map_keys_keep_their_catalog_reference() -> None:
+    reference = {"resource": "products"}
+    spec = op.OpenAPI.model_validate(
+        {
+            "openapi": "3.1.0",
+            "info": {"title": "Test API", "version": "2026-10"},
+            "paths": {
+                "/orders": {
+                    "post": {
+                        "operationId": "orders:create",
+                        "requestBody": {
+                            "required": True,
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "$ref": "#/components/schemas/OrderCreate"
+                                    }
+                                }
+                            },
+                        },
+                        "responses": {"204": {"description": "Success"}},
+                    }
+                }
+            },
+            "components": {
+                "schemas": {
+                    "OrderCreate": {
+                        "type": "object",
+                        "properties": {
+                            "external_product_id": {
+                                "type": "string",
+                                "x-polar-catalog-reference": reference,
+                            },
+                            "prices": {
+                                "type": "object",
+                                "additionalProperties": {"type": "integer"},
+                                "propertyNames": {
+                                    "x-polar-catalog-reference": reference
+                                },
+                            },
+                            "external_customer_id": {"type": "string"},
+                        },
+                    },
+                }
+            },
+        }
+    )
+
+    product, prices, customer = generate_ir(spec).versions[0].input_models[0].fields
+
+    expected = CatalogReference(resource="products")
+    assert isinstance(product.type, PrimitiveType)
+    assert product.type.catalog_reference == expected
+    assert isinstance(prices.type, MapType)
+    assert prices.type.key_type == PrimitiveType(
+        kind="primitive", type="string", catalog_reference=expected
+    )
+    assert isinstance(customer.type, PrimitiveType)
+    assert customer.type.catalog_reference is None
+
+
 def test_inline_enums_sharing_a_title_keep_their_own_values() -> None:
     def model(values: list[str]) -> dict[str, typing.Any]:
         return {
@@ -2952,3 +3018,74 @@ def test_inline_enums_sharing_a_title_keep_their_own_values() -> None:
             assert enums[reason["name"]] == values
         else:
             assert [variant["value"] for variant in reason["variants"]] == values
+
+
+def test_inline_enum_shared_by_models_is_independent_of_hash_seed() -> None:
+    def model(description: str) -> dict[str, typing.Any]:
+        return {
+            "type": "object",
+            "properties": {
+                "permission": {
+                    "type": "string",
+                    "enum": ["pull", "push"],
+                    "title": "Permission",
+                    "description": description,
+                }
+            },
+        }
+
+    names = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"]
+    spec = {
+        "openapi": "3.1.0",
+        "info": {"title": "Test API", "version": "2026-10"},
+        "paths": {
+            "/widgets": {
+                "post": {
+                    "operationId": "widgets:create",
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/WidgetCreate"}
+                            }
+                        },
+                    },
+                    "responses": {"204": {"description": "Success"}},
+                }
+            }
+        },
+        "components": {
+            "schemas": {
+                **{name: model(f"{name} permission.") for name in names},
+                "WidgetCreate": {
+                    "type": "object",
+                    "properties": {
+                        name.lower(): {"$ref": f"#/components/schemas/{name}"}
+                        for name in names
+                    },
+                },
+            }
+        },
+    }
+    script = (
+        "import json, sys\n"
+        "import openapi_pydantic as op\n"
+        "from generator.ir import generate_ir\n"
+        "spec = op.OpenAPI.model_validate(json.load(sys.stdin))\n"
+        "print(generate_ir(spec).model_dump_json())\n"
+    )
+
+    outputs = {
+        subprocess.run(
+            [sys.executable, "-c", script],
+            input=json.dumps(spec),
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=pathlib.Path(__file__).parent.parent,
+            env={**os.environ, "PYTHONHASHSEED": str(seed)},
+        ).stdout
+        for seed in range(8)
+    }
+
+    assert len(outputs) == 1

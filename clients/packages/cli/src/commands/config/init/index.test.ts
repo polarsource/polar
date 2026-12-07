@@ -31,12 +31,6 @@ const beta: ActiveOrganization = {
   slug: 'beta',
   environment: 'sandbox',
 }
-const live: ActiveOrganization = {
-  id: 'org-3',
-  name: 'Acme',
-  slug: 'acme-live',
-  environment: 'production',
-}
 
 const INSTALL = ['pnpm', 'add', '@polar-sh/config']
 
@@ -427,72 +421,15 @@ describe('polar config init', () => {
     expect(installed).toHaveLength(1)
   })
 
-  test('uses the only organization in the environment flag', async () => {
-    const { calls } = await run(
-      ['--production'],
-      {},
-      {
-        organizations: [acme, live],
-      },
-    )
-
-    expect(calls[0]!.organization).toEqual(live)
-  })
-
-  test('asks which organization when the environment has several', async () => {
-    const { calls, terminal } = await run(
-      ['--sandbox', '--format', 'ts'],
-      { interactive: true, input: [keys.down, keys.enter] },
-      { organizations: [acme, beta], selected: false },
-    )
-
-    expect(terminal).toContain(
-      'Which sandbox organization do you want to set up?',
-    )
-    expect(calls[0]!.organization).toEqual(beta)
-  })
-
-  test('names the organizations to pick from outside a terminal', async () => {
-    const { calls, exit } = await run(
-      ['--sandbox'],
-      {},
-      {
-        organizations: [acme, beta],
-        selected: false,
-      },
-    )
-
-    expect(calls).toEqual([])
-    expect(message(exit)).toBe('Pass --org <slug> to choose one of acme, beta.')
-  })
-
-  test('looks up --org only in the environment flag', async () => {
-    const { exit } = await run(['--org', 'org-1', '--production'])
-
-    expect(message(exit)).toBe('No organization org-1 in production.')
-  })
-
-  test('asks to log in to the environment flag without a session for it', async () => {
+  test('asks to log in first instead of logging in, even in a terminal', async () => {
     const { exit, calls } = await run(
-      ['--production'],
-      {},
-      {
-        sessions: ['sandbox'],
-      },
+      [],
+      { interactive: true },
+      { sessions: [], selected: false },
     )
 
     expect(calls).toEqual([])
-    expect(message(exit)).toBe(
-      'Not logged in to production. Run polar auth login --production first.',
-    )
-  })
-
-  test('explains how to log in when there is no session', async () => {
-    const { exit } = await run([], {}, { sessions: [], selected: false })
-
-    expect(message(exit)).toBe(
-      'Not logged in. Run polar auth login --sandbox or polar auth login --production first.',
-    )
+    expect(message(exit)).toBe('Not logged in. Run polar auth login first.')
   })
 
   test('passes the config path to plan and apply outside the current directory', async () => {

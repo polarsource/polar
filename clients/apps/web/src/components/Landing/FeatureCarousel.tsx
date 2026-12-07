@@ -18,6 +18,7 @@ import {
   SubscriptionsMark,
   TrialsMark,
   UsageMark,
+  VersioningMark,
 } from './graphics/FeatureMarks'
 
 /** Every feature page, in the order the nav lists them. */
@@ -81,6 +82,12 @@ const FEATURES: GraphicCardProps[] = [
     desc: 'Your balance, a ledger of every transaction, transparent fees and payouts to your bank.',
     href: '/features/finance',
     Graphic: FinanceMark,
+  },
+  {
+    title: 'Versioning',
+    desc: 'Every pricing change is a version, and customers stay on the one they bought.',
+    href: '/features/versioning',
+    Graphic: VersioningMark,
   },
 ]
 

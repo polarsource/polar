@@ -3,13 +3,14 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import UUID4, ConfigDict, Discriminator, Field, model_validator
+from pydantic import MISSING, UUID4, ConfigDict, Discriminator, Field, model_validator
 
 from polar.enums import TaxBehavior
 from polar.kit.address import Address, AddressInput
 from polar.kit.schemas import IDSchema, Schema, SetSchemaReference, TimestampedSchema
-from polar.kit.versioning import QuerySchema
+from polar.kit.versioning import Omissible, QuerySchema
 from polar.models.merchant_migration import (
+    MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
@@ -380,6 +381,16 @@ class MerchantMigrationPaymentMethodCount(Schema):
     count: int = Field(description="How many moving subscriptions it applies to.")
 
 
+class MerchantMigrationImportScopeCount(Schema):
+    entity: Literal[
+        PrecheckEntity.products, PrecheckEntity.customers, PrecheckEntity.discounts
+    ] = Field(description="The source entity type.")
+    subscriptions: int = Field(
+        description="How many import when only what subscriptions need comes over."
+    )
+    everything: int = Field(description="How many import with the whole catalog.")
+
+
 class MerchantMigrationRecordSummary(Schema):
     """Every count the review UI needs, from one classification pass."""
 
@@ -397,6 +408,12 @@ class MerchantMigrationRecordSummary(Schema):
         description=(
             "How the subscriptions that will move split by payment method "
             "assessment. Assessments with no subscriptions are left out."
+        )
+    )
+    import_scopes: list[MerchantMigrationImportScopeCount] = Field(
+        description=(
+            "Per catalog entity (products, customers, discounts), how many import "
+            "under each import scope, so the merchant can compare before choosing."
         )
     )
 
@@ -558,19 +575,7 @@ class MerchantMigrationBenefit(Schema):
     )
 
 
-class MerchantMigrationBenefitsStatus(StrEnum):
-    loading = "loading"
-    ready = "ready"
-    failed = "failed"
-
-
 class MerchantMigrationBenefits(Schema):
-    status: MerchantMigrationBenefitsStatus = Field(
-        description=(
-            "loading while Polar reads the source, ready once `items` holds what "
-            "it found, failed when the read failed. Ask again to retry."
-        )
-    )
     items: Sequence[MerchantMigrationBenefit] = Field(
         description="What the source gives buyers, as Polar benefits."
     )
@@ -638,6 +643,25 @@ class MerchantMigration(IDSchema, TimestampedSchema):
     operation: MerchantMigrationOperation | None = Field(
         description=(
             "Background work for the current step, if any. None until a run starts."
+        ),
+    )
+    import_scope: MerchantMigrationImportScope = Field(
+        description=(
+            "What the import brings over: `subscriptions` (the products, customers "
+            "and discounts the moving subscriptions need) or `everything` (also "
+            "one-time products, customers who never subscribed and every discount)."
+        ),
+    )
+
+
+class MerchantMigrationUpdate(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    import_scope: Omissible[MerchantMigrationImportScope] = Field(
+        MISSING,
+        description=(
+            "What the import brings over. It can change until the catalog import "
+            "is done."
         ),
     )
 

@@ -21,6 +21,7 @@ class BenefitLicenseKeysService(
     ]
 ):
     should_revoke_individually = True
+    grant_follows_versions = True
 
     async def grant(
         self,

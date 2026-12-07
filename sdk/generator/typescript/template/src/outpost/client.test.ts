@@ -17,9 +17,14 @@ import { NotReadyError } from "./index";
 import { createPolar } from "../{{ (ir.versions[-2] | default(ir.versions[0])).version }}/client";
 import { Outpost, outpost, type OutpostOptions, isSampled, TELEMETRY_ENV } from "./client";
 import { PolarOutpostError, UnavailableRedisError } from "./errors";
-import { decodeState } from "./state";
-import { BUCKET_SIZE, getBucketStart, type Reducer } from "./reducer";
-import { APPLY_SNAPSHOT_SCRIPT, CONFIRM_SCRIPT } from "./scripts";
+import { consumedUnits, decodeState } from "./state";
+import { BUCKET_SIZE, getBucketStart, hashUniqueValue, type Reducer } from "./reducer";
+import {
+  APPLY_SNAPSHOT_SCRIPT,
+  CONFIRM_SCRIPT,
+  READ_STATES_SCRIPT,
+  WRITE_BUCKET_SCRIPT,
+} from "./scripts";
 import { SAMPLE_RATE_ATTRIBUTE } from "./telemetry";
 import { startRedisServer, type RedisServer } from "./testing";
 
@@ -135,10 +140,15 @@ let ingestDelay = 0;
 const outposts: Outpost[] = [];
 const redisQueues: RedisEventQueue[] = [];
 
+const meterVersion = (id: string, external_id: string | null = null, is_current = true) => ({
+  id,
+  external_id,
+  is_current,
+});
 const creditReducer = (id: string, meterId: string): Reducer => ({
   id,
   kind: "credit",
-  meter_ids: [meterId],
+  meters: [meterVersion(meterId)],
   filter: {
     conjunction: "and",
     clauses: [
@@ -334,7 +344,7 @@ beforeEach(async () => {
     {
       id: "tokens",
       kind: "usage",
-      meter_ids: ["meter"],
+      meters: [meterVersion("meter")],
       filter: { conjunction: "and", clauses: [] },
       aggregation: { func: "sum", property: "tokens" },
     },
@@ -525,7 +535,7 @@ it.each([
   reducers = Array.from({ length: bucketCount }, (_, i) => ({
     ...reducer,
     id: `tokens-${i}`,
-    meter_ids: [`meter-${i}`],
+    meters: [meterVersion(`meter-${i}`)],
   }));
   for (let i = 0; i < bucketCount; i++)
     await redis.hset(`outpost:v1:${organization}:state:external:alice:tokens-${i}`, "cold_until", bucket);
@@ -571,27 +581,32 @@ it("reports a missing customer snapshot and an unknown meter", async () => {
   );
 });
 
-it("reduces no meter Polar aggregates by unique values", async () => {
+it("reduces a meter Polar aggregates by unique values", async () => {
   reducers = [
     ...reducers,
     {
       ...reducers[0],
       id: "visitors",
-      meter_ids: ["visitors"],
+      meters: [meterVersion("visitors")],
       aggregation: { func: "unique", property: "visitor" },
-    } as unknown as Reducer,
+    },
   ];
+  // Polar already counted alice and bob.
+  const hashes = ["alice", "bob"].map((visitor) => hashUniqueValue(visitor)!);
+  snapshot = aliceSnapshot;
+  reducerSnapshots = {
+    visitors: { count: 2, sum: 0, min: null, max: null, unique_hashes: Buffer.concat(hashes).toString("base64") },
+  };
   const outpost = await start();
-  await outpost.track({
-    ...customer,
-    name: "visit",
-    external_id: eventId(),
-    timestamp,
-    metadata: { visitor: "bob", tokens: 1 },
-  });
-  await expect(outpost.meter({ ...customer, meter_id: "visitors" })).rejects.toThrow(
-    UnknownMeterError,
-  );
+  for (const visitor of ["bob", "carol", "carol"])
+    await outpost.track({
+      ...customer,
+      name: "visit",
+      external_id: eventId(),
+      timestamp,
+      metadata: { visitor, tokens: 1 },
+    });
+  expect((await outpost.meter({ ...customer, meter_id: "visitors" }))?.consumed_units).toBe(3);
 });
 
 it("propagates snapshots, rejects older cutoffs, and counts a late write until Polar confirms it", async () => {
@@ -759,7 +774,7 @@ it("asks Polar again on the next read for a state it could not revalidate", asyn
 
 it("fetches the configuration again when Polar changed it", async () => {
   const outpost = await start();
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await outpost["pull"]();
   snapshot = aliceSnapshot;
@@ -776,7 +791,7 @@ it("reloads the configuration another instance pulled", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const puller = await start();
   const other = await start();
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await puller["pull"]();
   vi.advanceTimersByTime(30_000);
@@ -794,7 +809,7 @@ it("reloads a configuration another instance pulled while this one started", asy
     const configured = await configure(...args);
     if (args.length) return configured;
     // Another instance pulls a new configuration before this one reads the pull hash.
-    reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+    reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
     const pulled = JSON.stringify({ organization_id: organization, reducers });
     const [stored] = await redis.keys("outpost:v1:configuration:*");
     await redis.set(stored, pulled);
@@ -829,7 +844,7 @@ it("keeps the organization's configuration a pull wrote while another instance s
   });
   await vi.waitFor(() => expect(configurationRequests).toBe(2));
   configurationDelay = 0;
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await puller["pull"]();
   await starting;
@@ -842,7 +857,7 @@ it("reloads a configuration another token of the organization pulled", async () 
   const other = await start({
     client: new ClientBase({ ...core["options"], accessToken: "other-token" }),
   });
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await puller["pull"]();
   snapshot = aliceSnapshot;
@@ -1150,11 +1165,11 @@ it("ships the Outpost entrypoint for both ESM and CommonJS", async () => {
 });
 
 it("keeps reducer cutoffs and meter credits independent under concurrent writes", async () => {
-  reducers[0].meter_ids!.push("shared");
+  reducers[0].meters!.push(meterVersion("shared"));
   reducers.push(creditReducer("shared-credits", "shared"), {
     id: "average",
     kind: "usage",
-    meter_ids: ["average-meter"],
+    meters: [meterVersion("average-meter")],
     filter: { conjunction: "and", clauses: [] },
     aggregation: { func: "avg", property: "tokens" },
   });
@@ -2436,6 +2451,62 @@ it("reads no credits for a meter without a credit reducer", async () => {
   expect(await readOutcomes(outpost)).toEqual([["meter", "ready"]]);
 });
 
+describe("a meter read by its external ID", () => {
+  const byExternalId = { ...customer, external_meter_id: "tokens" };
+  const secondVersion = { sum: 7, min: 7, max: 7 };
+
+  beforeEach(() => {
+    reducers = [
+      { ...reducers[0], meters: [meterVersion("meter", "tokens", false)] },
+      creditReducer("credits", "meter"),
+      { ...reducers[0], id: "tokens-2", meters: [meterVersion("meter-2", "tokens")] },
+      creditReducer("credits-2", "meter-2"),
+    ];
+    snapshot = aliceSnapshot;
+    reducerSnapshots = { "tokens-2": secondVersion };
+  });
+
+  it("reads the version the customer is billed on", async () => {
+    reducerSnapshots.tokens = { is_billed: true };
+    const outpost = await start();
+    expect(await outpost.meter(byExternalId)).toEqual({
+      ...customer,
+      meter_id: "meter",
+      consumed_units: 3,
+      credited_units: 100,
+      balance: 97,
+    });
+  });
+
+  it("reads the current version when the customer is billed on none", async () => {
+    const outpost = await start();
+    expect(await outpost.meter(byExternalId)).toMatchObject({
+      meter_id: "meter-2",
+      consumed_units: 7,
+    });
+  });
+
+  it("follows the customer to another version whose usage did not change", async () => {
+    reducerSnapshots.tokens = { is_billed: true };
+    const outpost = await start();
+    expect(await outpost.meter(byExternalId)).toMatchObject({ meter_id: "meter" });
+    const version = aliceSnapshot.version + 1;
+    await deliver(
+      outpost,
+      { ...aliceSnapshot, version, is_billed: false },
+      { ...aliceSnapshot, ...secondVersion, reducer_id: "tokens-2", version, is_billed: true },
+    );
+    expect(await outpost.meter(byExternalId)).toMatchObject({ meter_id: "meter-2" });
+  });
+
+  it("refuses an external ID no meter Outpost reduces carries", async () => {
+    const outpost = await start();
+    await expect(
+      outpost.meter({ ...customer, external_meter_id: "other" }),
+    ).rejects.toThrow(UnknownMeterError);
+  });
+});
+
 it("never counts a local event in a credit reducer", async () => {
   await seed();
   const outpost = await start();
@@ -2664,7 +2735,7 @@ describe("Redis cost", () => {
         (_, index): Reducer => ({
           ...reducers[0],
           id: `tokens-${index}`,
-          meter_ids: [`meter-${index}`],
+          meters: [meterVersion(`meter-${index}`)],
         }),
       ),
       reducers[1],
@@ -2775,5 +2846,135 @@ describe("Redis cost", () => {
     // One poller per instance: the first waits on its own fetch, the second on the first's.
     expect(polls.reduce((sum, calls) => sum + calls)).toBeLessThanOrEqual(2 * (500 / 25 + 2));
     await fetching;
+  });
+});
+
+describe("a unique reducer's state", () => {
+  const identity = "external:alice:visitors";
+  const key = `outpost:v1:org-1:state:${identity}`;
+  const pending = `outpost:v1:org-1:pending:${identity}:${bucket}`;
+  const rejected = `outpost:v1:org-1:rejected:${identity}:${bucket}`;
+  // What WRITE_BUCKET receives for a visitor: their unique value's hash.
+  const visitor = (name: string) => `u:${hashUniqueValue(name)!.toString("hex")}`;
+  const [alice, bob] = [visitor("alice"), visitor("bob")];
+  const write = (value: string, externalId: string) =>
+    redis.eval(WRITE_BUCKET_SCRIPT, 3, key, pending, rejected, bucket, value, externalId);
+  const confirm = (mode: "" | "reject", ...ids: string[]) =>
+    mode === "reject"
+      ? redis.eval(CONFIRM_SCRIPT, 3, key, pending, rejected, mode, bucket, ids.length, ...ids)
+      : redis.eval(CONFIRM_SCRIPT, 2, key, pending, mode, bucket, ids.length, ...ids);
+
+  it("counts each event under its unique value in its bucket", async () => {
+    await write(alice, "first");
+    await write(alice, "second");
+    await write(bob, "third");
+    await write(bob, "third");
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "3",
+      [`bucket:${bucket}:${alice}`]: "2",
+      [`bucket:${bucket}:${bob}`]: "1",
+      [`pending:${bucket}:count`]: "3",
+      [`pending:${bucket}:${alice}`]: "2",
+      [`pending:${bucket}:${bob}`]: "1",
+    });
+  });
+
+  it("takes a confirmed event off its unique value", async () => {
+    await write(alice, "first");
+    await write(alice, "second");
+    await write(bob, "third");
+    await confirm("", "first", "third");
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "3",
+      [`bucket:${bucket}:${alice}`]: "2",
+      [`bucket:${bucket}:${bob}`]: "1",
+      [`pending:${bucket}:count`]: "1",
+      [`pending:${bucket}:${alice}`]: "1",
+    });
+  });
+
+  it("takes a rejected event off its unique value in its bucket", async () => {
+    await write(alice, "first");
+    await write(alice, "second");
+    await write(bob, "third");
+    await confirm("reject", "first", "third");
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "1",
+      [`bucket:${bucket}:${alice}`]: "1",
+      [`pending:${bucket}:count`]: "1",
+      [`pending:${bucket}:${alice}`]: "1",
+    });
+  });
+
+  it("forgets a cold bucket's unique values once Polar confirms its events", async () => {
+    await write(alice, "first");
+    await write(bob, "second");
+    await redis.hset(key, "cold_until", bucket + BUCKET_SIZE);
+    await confirm("", "first", "second");
+    expect(await redis.hgetall(key)).toEqual({ cold_until: String(bucket + BUCKET_SIZE) });
+  });
+
+  // A snapshot of the unique reducer: 'u' and Polar's values come after its 8 other arguments.
+  const applySnapshot = (version: number, ...values: string[]) =>
+    redis.eval(APPLY_SNAPSHOT_SCRIPT, 1, key, bucket, version, 2, 0, "", "", "", "", "u", ...values);
+
+  it("keeps the unique values of Polar's snapshot", async () => {
+    await write(alice, "first");
+    await applySnapshot(1, alice, bob);
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "1",
+      [`bucket:${bucket}:${alice}`]: "1",
+      [`pending:${bucket}:count`]: "1",
+      [`pending:${bucket}:${alice}`]: "1",
+      cold_until: String(bucket),
+      snapshot_version: "1",
+      "cold:count": "2",
+      "cold:sum": "0",
+      [`cold:${alice}`]: "1",
+      [`cold:${bob}`]: "1",
+    });
+  });
+
+  it("replaces the unique values of an older snapshot, without returning them", async () => {
+    await applySnapshot(1, alice, bob);
+    const replaced = (await applySnapshot(2, bob)) as string[];
+    const fields = replaced.filter((_, index) => index % 2 === 0);
+    expect(fields.sort()).toEqual(["cold:count", "cold:sum", "cold_until"]);
+    expect(await redis.hgetall(key)).toEqual({
+      cold_until: String(bucket),
+      snapshot_version: "2",
+      "cold:count": "2",
+      "cold:sum": "0",
+      [`cold:${bob}`]: "1",
+    });
+  });
+
+  it("reads a unique meter as its number of distinct values", async () => {
+    const [carol, dave, erin] = [visitor("carol"), visitor("dave"), visitor("erin")];
+    const cold = bucket - BUCKET_SIZE;
+    await redis.hset(key, {
+      cold_until: bucket,
+      [`cold:${alice}`]: "1",
+      [`cold:${bob}`]: "1",
+      // Polar counts a cold bucket: only its pending events add to the snapshot.
+      [`bucket:${cold}:${erin}`]: "1",
+      [`pending:${cold}:${dave}`]: "1",
+      [`bucket:${bucket}:${alice}`]: "1",
+      [`bucket:${bucket}:${carol}`]: "2",
+      [`pending:${bucket}:${carol}`]: "1",
+    });
+    const [[, kept]] = (await redis.eval(
+      READ_STATES_SCRIPT,
+      3,
+      key,
+      `outpost:v1:org-1:missing:${identity}`,
+      "outpost:v1:org-1:pull",
+      "u",
+    )) as [[string | null, string[]]];
+    const fields = Object.fromEntries(
+      kept.flatMap((field, index) => (index % 2 ? [] : [[field, kept[index + 1]]])),
+    );
+    expect(fields).toEqual({ cold_until: String(bucket), unique: "4" });
+    expect(consumedUnits(decodeState(kept), "unique")).toBe(4);
   });
 });

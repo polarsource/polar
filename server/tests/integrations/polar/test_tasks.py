@@ -554,7 +554,7 @@ def webhook_order_created_context(mocker: MockerFixture) -> None:
     session_ctx = AsyncMock()
     session_ctx.__aenter__.return_value = MagicMock()
     mocker.patch(
-        "polar.integrations.polar.tasks.AsyncSessionMaker",
+        "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
         return_value=session_ctx,
     )
 

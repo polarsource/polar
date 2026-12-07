@@ -603,10 +603,26 @@ class TestRollup:
         )
 
         outpost_mock = mocker.patch("polar.reducer.service.enqueue_outpost_event")
+        mocker.patch("polar.reducer.redis_store.UNIQUE_BUCKET_MAX_HOT_HASHES", 2)
+        log_warning = mocker.patch("polar.reducer.service.log.warning")
         await reducer_service.sync_bucket(
             session, reducer.id, BUCKET_START, customer.id, None
         )
-        outpost_mock.assert_not_called()
+        log_warning.assert_called_once_with(
+            "High-cardinality unique reducer bucket",
+            organization_id=str(organization.id),
+            reducer_id=str(reducer.id),
+            unique_hash_count=2,
+        )
+        outpost_mock.assert_called_once_with(
+            organization.id,
+            {
+                "type": "reducer_bucket",
+                "reducer_id": reducer.id,
+                "customer_id": customer.id,
+                "external_customer_id": None,
+            },
+        )
 
         repository = ReducerBucketRepository.from_session(session)
         [bucket] = await repository.get_all_starting_within(
@@ -3496,7 +3512,7 @@ class TestSyncMeter:
         meter: Meter,
     ) -> None:
         await reducer_service.sync_meter(session, meter)
-        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis)
+        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis, None)
 
         [(_, fields)] = (
             await redis.xrange(f"outpost:changes:{meter.organization_id}") or []
@@ -3581,7 +3597,7 @@ class TestSyncCredits:
             ).get_unsealed_totals_by_identity(
                 organization.id, {(credit.id, (customer.id, None)): None}
             )
-            count, total, _, _ = totals[(credit.id, (customer.id, None))]
+            count, total, *_ = totals[(credit.id, (customer.id, None))]
             assert (count, total) == (2, 10)
 
 
@@ -3635,3 +3651,72 @@ class TestFinalizeQuantity:
     )
     def test_no_usage_is_zero(self, function: AggregationFunction) -> None:
         assert finalize_quantity(merge_summaries([]), function) == Decimal(0)
+
+
+@pytest.mark.anyio
+class TestResendBilledVersions:
+    @pytest.mark.parametrize("reducer_billing", [True, False])
+    async def test_resends_the_snapshots_of_versioned_meters(
+        self,
+        reducer_billing: bool,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer_external_id: Customer,
+    ) -> None:
+        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
+        await save_fixture(organization)
+        versions = [
+            await create_meter(
+                save_fixture,
+                organization=organization,
+                id=uuid.uuid4(),
+                external_id="api_calls",
+                is_current=is_current,
+            )
+            for is_current in (False, True)
+        ]
+        single = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            external_id="storage",
+        )
+        reducers = [
+            await create_reducer(
+                save_fixture, organization=organization, meters=[meter], kind=kind
+            )
+            for meter in (*versions, single)
+            for kind in ReducerKind
+        ]
+        enqueue_outpost_event = mocker.patch(
+            "polar.reducer.service.enqueue_outpost_event"
+        )
+
+        await reducer_service.resend_billed_versions(
+            session, customer_external_id, organization
+        )
+
+        sent = {
+            (
+                call.args[1]["reducer_id"],
+                call.args[1]["customer_id"],
+                call.args[1]["external_customer_id"],
+            )
+            for call in enqueue_outpost_event.call_args_list
+        }
+        assert enqueue_outpost_event.call_count == len(sent)
+        assert sent == (
+            {
+                (reducer.id, customer_id, external_customer_id)
+                for reducer in reducers[:4]
+                for customer_id, external_customer_id in (
+                    (customer_external_id.id, None),
+                    (None, customer_external_id.external_id),
+                    (customer_external_id.id, customer_external_id.external_id),
+                )
+            }
+            if reducer_billing
+            else set()
+        )

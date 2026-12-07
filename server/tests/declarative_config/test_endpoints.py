@@ -43,6 +43,7 @@ COMPANY_FIELD = {"type": "text", "slug": "company", "name": "Company", "properti
 @pytest.mark.anyio
 class TestInit:
     @pytest.mark.auth
+    @pytest.mark.usefixtures("reducer_billing_enabled")
     async def test_valid(
         self,
         session: AsyncSession,
@@ -60,6 +61,27 @@ class TestInit:
         ).get_by_id(organization.id)
         assert updated_organization is not None
         assert updated_organization.is_config_as_code_enabled
+
+    @pytest.mark.auth
+    async def test_reducer_billing_disabled(
+        self,
+        session: AsyncSession,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.post(
+            "/v1/config/init", json={"organization_id": str(organization.id)}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogReducerBillingRequired"
+        updated_organization = await OrganizationRepository.from_session(
+            session
+        ).get_by_id(organization.id)
+        assert updated_organization is not None
+        assert not updated_organization.is_config_as_code_enabled
+        assert not updated_organization.is_reducer_billing_enabled
 
 
 @pytest.mark.anyio
@@ -600,8 +622,8 @@ class TestExport:
         await create_benefit(
             save_fixture,
             organization=organization,
-            type=BenefitType.license_keys,
-            description="License key",
+            type=BenefitType.downloadables,
+            description="Ebook",
             properties={},
         )
 

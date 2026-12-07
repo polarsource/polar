@@ -318,6 +318,10 @@ class ResourceUpdate(Schema):
   `model_dump()` skips `MISSING` and preserves explicit `None`. A legacy null normalized
   to `MISSING` can still appear in `model_fields_set`.
 - Type fields with their enum (`status: ResourceStatus`), not `str`.
+- Annotate request fields and filters that take the key of a catalog resource with
+  `CatalogReference` (`polar/kit/catalog_reference.py`), e.g.
+  `Annotated[str, CatalogReference("meters")]`. The TypeScript SDK types them with the keys
+  of the user's config.
 
 ## Background Tasks
 
@@ -326,7 +330,7 @@ class ResourceUpdate(Schema):
 from typing import Annotated
 
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, TaskPriority, actor, enqueue_job
+from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor, enqueue_job
 
 
 class ResourceTaskError(PolarTaskError): ...
@@ -334,13 +338,13 @@ class ResourceTaskError(PolarTaskError): ...
 
 @actor(actor_name="resource.created", priority=TaskPriority.LOW)
 async def resource_created(resource_id: Annotated[UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = ResourceRepository.from_session(session)
-        resource = await repository.get_by_id(resource_id)
-        if resource is None:
-            raise ResourceDoesNotExist(resource_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = ResourceRepository.from_session(session)
+    resource = await repository.get_by_id(resource_id)
+    if resource is None:
+        raise ResourceDoesNotExist(resource_id)
 
-        await resource_service.process(session, resource)
+    await resource_service.process(session, resource)
 ```
 
 Task arguments are excluded from telemetry unless marked with

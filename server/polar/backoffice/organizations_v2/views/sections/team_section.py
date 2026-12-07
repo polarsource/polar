@@ -103,6 +103,7 @@ class TeamSection:
                                             )
                                         ),
                                         hx_vals=f'{{"user_id": "{member.user_id}", "organization_id": "{self.org.id}"}}',
+                                        hx_swap="none",
                                         hx_confirm="Are you sure you want to impersonate this user?",
                                     ):
                                         text("Impersonate")

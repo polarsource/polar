@@ -252,6 +252,7 @@ export default {
       paymentNotCompleted: 'A fizetés nem sikerült. Kérjük, próbálja újra.',
       paymentFormNotLoaded:
         'Nem sikerült betölteni a fizetési űrlapot. Frissítse az oldalt, és próbálja újra.',
+      confirmFailed: 'Valami hiba történt, kérjük, próbálja újra.',
     },
     cta: {
       startTrial: 'Próbaidőszak indítása',
@@ -303,14 +304,6 @@ export default {
     meter_credit: 'Használat alapú kreditek',
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Megosztott Slack-csatorna',
-  },
-  ordinal: {
-    zero: '.',
-    one: '.',
-    two: '.',
-    few: '.',
-    many: '.',
-    other: '.',
   },
   embedPaymentMethod: {
     title: 'Fizetési mód hozzáadása',

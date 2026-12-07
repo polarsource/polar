@@ -84,6 +84,7 @@ class BenefitServiceProtocol[BP: BenefitProperties, BGP: BenefitGrantProperties]
     redis: Redis
 
     should_revoke_individually: bool = False
+    grant_follows_versions: bool = False
 
     def __init__(self, session: AsyncSession, redis: Redis) -> None:
         self.session = session

@@ -1,9 +1,18 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
-from typing import cast
+from typing import NamedTuple, cast
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, exists, func, select, update
+from sqlalchemy import (
+    ColumnElement,
+    ColumnExpressionArgument,
+    Select,
+    and_,
+    exists,
+    func,
+    select,
+    update,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased, contains_eager
 
@@ -19,8 +28,16 @@ from polar.kit.repository.base import Options
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
 from polar.models import Customer, CustomerMeter, Meter
+from polar.subscription.repository import SubscriptionRepository
 
 from .sorting import CustomerMeterSortProperty
+
+
+class RetiredMeterCustomerCount(NamedTuple):
+    live_meter_id: UUID
+    external_id: str
+    name: str
+    customers: int
 
 
 class CustomerMeterRepository(
@@ -240,7 +257,8 @@ class CustomerMeterRepository(
         after_id: UUID | None = None,
     ) -> Sequence[UUID]:
         """Ids of the customers with a meter on an archived version whose
-        `external_id` has a live version, in id order."""
+        `external_id` has a live version and that none of their subscriptions
+        uses, in id order."""
         statement = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
         ).order_by(CustomerMeter.customer_id)
@@ -252,13 +270,38 @@ class CustomerMeterRepository(
     async def count_retired_meter_customers(
         self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None = None
     ) -> int:
+        """Like `get_retired_meter_customer_ids`, counting only the meters with
+        a positive balance."""
         statement = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
-        )
+        ).where(CustomerMeter.balance > 0)
         count = await self.session.scalar(
             select(func.count()).select_from(statement.subquery())
         )
         return count or 0
+
+    async def count_retired_meter_customers_by_meter(
+        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None = None
+    ) -> Sequence[RetiredMeterCustomerCount]:
+        """Like `count_retired_meter_customers`, per live meter, by meter name."""
+        live_meter = aliased(Meter)
+        statement = (
+            self._get_retired_meter_customers_statement(
+                organization_id, customer_ids=customer_ids
+            )
+            .where(CustomerMeter.balance > 0)
+            .join(live_meter, and_(*self._live_meter_clauses(live_meter)))
+            .with_only_columns(
+                live_meter.id,
+                live_meter.external_id,
+                live_meter.name,
+                func.count(CustomerMeter.customer_id.distinct()),
+            )
+            .group_by(live_meter.id)
+            .order_by(live_meter.name, live_meter.id)
+        )
+        result = await self.session.execute(statement)
+        return [RetiredMeterCustomerCount._make(row) for row in result.all()]
 
     def _get_retired_meter_customers_statement(
         self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None
@@ -272,6 +315,7 @@ class CustomerMeterRepository(
                 Customer.deleted_at.is_(None),
                 CustomerMeter.deleted_at.is_(None),
                 self._retired_meter_clause(),
+                ~self._meter_used_by_customer_clause(),
             )
             .distinct()
         )
@@ -286,42 +330,45 @@ class CustomerMeterRepository(
         statement = (
             select(Meter, live_meter)
             .join(CustomerMeter, CustomerMeter.meter_id == Meter.id)
-            .join(
-                live_meter,
-                (live_meter.organization_id == Meter.organization_id)
-                & (live_meter.external_id == Meter.external_id)
-                & live_meter.is_current
-                & live_meter.deleted_at.is_(None)
-                & live_meter.archived_at.is_(None),
-            )
+            .join(live_meter, and_(*self._live_meter_clauses(live_meter)))
             .where(
                 CustomerMeter.customer_id == customer_id,
                 CustomerMeter.deleted_at.is_(None),
                 ~Meter.is_current,
                 Meter.deleted_at.is_(None),
+                ~self._meter_used_by_customer_clause(),
             )
             .order_by(Meter.id)
         )
         result = await self.session.execute(statement)
         return [(meter, live) for meter, live in result.tuples()]
 
+    def _meter_used_by_customer_clause(self) -> ColumnElement[bool]:
+        return SubscriptionRepository.from_session(
+            self.session
+        ).get_meter_used_by_customer_clause(
+            CustomerMeter.customer_id, CustomerMeter.meter_id
+        )
+
     @staticmethod
     def _retired_meter_clause() -> ColumnElement[bool]:
         live_meter = aliased(Meter)
-        has_live_version = (
-            select(live_meter.id)
-            .where(
-                live_meter.organization_id == Meter.organization_id,
-                live_meter.external_id == Meter.external_id,
-                live_meter.is_current,
-                live_meter.deleted_at.is_(None),
-                live_meter.archived_at.is_(None),
-            )
-            .exists()
-        )
         return and_(
             ~Meter.is_current,
             Meter.deleted_at.is_(None),
             Meter.external_id.is_not(None),
-            has_live_version,
+            exists().where(*CustomerMeterRepository._live_meter_clauses(live_meter)),
+        )
+
+    @staticmethod
+    def _live_meter_clauses(
+        live_meter: type[Meter],
+    ) -> tuple[ColumnExpressionArgument[bool], ...]:
+        """`live_meter` is the live version of the joined `Meter`."""
+        return (
+            live_meter.organization_id == Meter.organization_id,
+            live_meter.external_id == Meter.external_id,
+            live_meter.is_current,
+            live_meter.deleted_at.is_(None),
+            live_meter.archived_at.is_(None),
         )

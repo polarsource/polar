@@ -33,6 +33,7 @@ export const VersioningPage = () => (
       paddingBottom={{ base: '3xl', md: '5xl' }}
     >
       <Grid
+        width="100%"
         templateColumns={{ base: '1fr', lg: 'repeat(2, 1fr)' }}
         gap={{ base: '3xl', lg: 'l' }}
       >
@@ -44,10 +45,10 @@ export const VersioningPage = () => (
         >
           <Box flexDirection="column">
             <Text variant="heading-m" as="h1" wrap="balance">
-              Pricing, versioned
+              Versioned pricing as code
             </Text>
             <Text variant="heading-m" as="p" color="muted" wrap="balance">
-              Every change is a version. Customers stay on the one they bought.
+              Edit a file. Publish a version.
             </Text>
           </Box>
           <Box alignItems="center" columnGap="m">
@@ -139,7 +140,7 @@ export const VersioningPage = () => (
 
     <FeatureCTA
       title="Make your next pricing change a version"
-      description="Config files are in early beta. Start in sandbox."
+      description="Config files are in early beta."
     />
   </FeaturePageLayout>
 )

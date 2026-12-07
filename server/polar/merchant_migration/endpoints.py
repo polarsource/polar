@@ -15,7 +15,6 @@ from polar.models.merchant_migration_record import (
 )
 from polar.openapi import APITag
 from polar.postgres import AsyncReadSession, get_db_read_session, get_db_session
-from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
 
 from .adapters.lemon_squeezy import (
@@ -47,6 +46,7 @@ from .schemas import (
     MerchantMigrationRecordTaxUpdate,
     MerchantMigrationRecordUpdate,
     MerchantMigrationTaxBehaviorUpdateResult,
+    MerchantMigrationUpdate,
     PanTransferChecklist,
     PanTransferStepComplete,
     PrecheckEntity,
@@ -59,6 +59,7 @@ from .service import (
     CatalogImportBlocked,
     CatalogImportNotReady,
     CutoverNotStarted,
+    ImportScopeLocked,
     InvalidSourceCredentials,
     MerchantMigrationNotEnabled,
     MerchantMigrationNotFound,
@@ -167,6 +168,37 @@ async def get(
     if migration is None:
         raise ResourceNotFound()
     return migration
+
+
+@router.patch(
+    "/{id}",
+    response_model=MerchantMigrationSchema,
+    summary="Update Merchant Migration",
+    responses={
+        403: {
+            "description": "Not allowed to manage this organization.",
+            "model": NotPermitted.schema(),
+        },
+        404: {
+            "description": "Merchant migration not found.",
+            "model": MerchantMigrationNotFound.schema(),
+        },
+        409: {
+            "description": "A job is running, or the catalog import is behind "
+            "the migration.",
+            "model": MigrationOperationInProgress.schema() | ImportScopeLocked.schema(),
+        },
+    },
+)
+async def update(
+    id: UUID4,
+    migration_update: MerchantMigrationUpdate,
+    auth_subject: MerchantMigrationWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> MerchantMigration:
+    return await merchant_migration_service.update(
+        session, auth_subject, id, migration_update
+    )
 
 
 @router.post(
@@ -285,10 +317,6 @@ async def export_customer_ids(
     response_model=MerchantMigrationBenefits,
     summary="List Merchant Migration Benefits",
     responses={
-        400: {
-            "description": "The source isn't connected.",
-            "model": SourceNotConnected.schema(),
-        },
         403: {
             "description": "Not allowed to manage this organization.",
             "model": NotPermitted.schema(),
@@ -307,11 +335,8 @@ async def benefits(
     id: UUID4,
     auth_subject: MerchantMigrationRead,
     session: AsyncReadSession = Depends(get_db_read_session),
-    redis: Redis = Depends(get_redis),
 ) -> MerchantMigrationBenefits:
-    return await merchant_migration_service.get_benefits(
-        session, redis, auth_subject, id
-    )
+    return await merchant_migration_service.get_benefits(session, auth_subject, id)
 
 
 @router.post(

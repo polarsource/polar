@@ -1,6 +1,7 @@
 import datetime
 import functools
 from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
 from typing import Any, ParamSpec
 
 import dramatiq
@@ -26,7 +27,7 @@ from ._enqueue import (
 from ._httpx import HTTPXMiddleware
 from ._queues import TaskPriority, TaskQueue
 from ._redis import RedisMiddleware
-from ._sqlalchemy import AsyncReadSessionMaker, AsyncSessionMaker
+from ._sqlalchemy import AsyncReadSessionMaker, SQLAlchemyMiddleware
 from ._sqs import MAX_JOB_PAYLOAD_BYTES
 
 _ = _prometheus_metrics  # for mypy and ruff: ensure import is used
@@ -92,12 +93,25 @@ def actor[**P, R](
     def decorator(
         fn: Callable[P, Awaitable[R]],
     ) -> Callable[P, Awaitable[R]]:
+        actor_broker = broker if broker is not None else dramatiq.get_broker()
+        uses_database = any(
+            isinstance(m, SQLAlchemyMiddleware) for m in actor_broker.middleware
+        )
+
         @functools.wraps(fn)
         async def _wrapped_fn(*args: P.args, **kwargs: P.kwargs) -> R:
-            async with JobQueueManager.open(
-                dramatiq.get_broker(), RedisMiddleware.get()
+            async with (
+                JobQueueManager.open(
+                    actor_broker, RedisMiddleware.get(), None
+                ) as manager,
+                SQLAlchemyMiddleware.open() if uses_database else nullcontext(),
             ):
-                return await fn(*args, **kwargs)
+                result = await fn(*args, **kwargs)
+                if uses_database:
+                    await manager.flush_to_database(
+                        actor_broker, SQLAlchemyMiddleware.get()
+                    )
+                return result
 
         declared_actor = _actor(
             _wrapped_fn,  # type: ignore
@@ -105,7 +119,7 @@ def actor[**P, R](
             actor_name=actor_name,
             queue_name=queue_name,
             priority=priority,
-            broker=broker,
+            broker=actor_broker,
             **options,
         )
         register_task_logging(declared_actor)
@@ -118,12 +132,12 @@ def actor[**P, R](
 __all__ = [
     "MAX_JOB_PAYLOAD_BYTES",
     "AsyncReadSessionMaker",
-    "AsyncSessionMaker",
     "BulkJobDelayCalculator",
     "CronTrigger",
     "HTTPXMiddleware",
     "JobQueueManager",
     "RedisMiddleware",
+    "SQLAlchemyMiddleware",
     "TaskPriority",
     "TaskQueue",
     "actor",

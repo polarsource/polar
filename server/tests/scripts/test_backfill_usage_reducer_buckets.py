@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
 import pytest
@@ -9,7 +9,12 @@ from sqlalchemy import select
 from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import AggregationFunction, PropertyAggregation
+from polar.meter.aggregation import (
+    AggregationFunction,
+    PropertyAggregation,
+    UniqueAggregation,
+    hash_unique_value,
+)
 from polar.models import (
     BillingInterval,
     Customer,
@@ -430,6 +435,88 @@ class TestBackfillBuckets:
         await backfill_organization(session, organization.id, START, END)
 
         assert await session.get(ReducerBucket, credit.id) is not None
+
+    async def test_backfills_unique_reducer_buckets_and_unique_only(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        unique_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid4(),
+            name="Unique",
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        unique_reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[unique_meter]
+        )
+        sum_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid4(),
+            name="Sum",
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        sum_reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[sum_meter]
+        )
+
+        h_alice = hash_unique_value("alice")
+        h_bob = hash_unique_value("bob")
+        assert h_alice is not None
+        assert h_bob is not None
+
+        events_spec: list[tuple[timedelta, dict[str, Any]]] = [
+            (timedelta(seconds=10), {"user_id": "alice", "tokens": 5}),
+            (timedelta(seconds=20), {"user_id": "bob", "tokens": 3}),
+            (timedelta(seconds=30), {"user_id": "alice", "tokens": 2}),
+            (timedelta(seconds=40), {"user_id": None, "tokens": 1}),
+            (timedelta(seconds=50), {"user_id": {"nested": 1}, "tokens": 1}),
+        ]
+        for offset, metadata in events_spec:
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=START + offset,
+                ingested_at=START + offset,
+                metadata=metadata,
+            )
+
+        written = await backfill_organization(session, organization.id, START, END)
+        assert written == 2
+
+        buckets = (
+            await session.scalars(
+                select(ReducerBucket)
+                .where(ReducerBucket.organization_id == organization.id)
+                .order_by(ReducerBucket.reducer_id)
+            )
+        ).all()
+        by_reducer = {b.reducer_id: b for b in buckets}
+
+        assert by_reducer[unique_reducer.id].count == 3
+        assert by_reducer[unique_reducer.id].hashes == sorted([h_alice, h_bob])
+        assert by_reducer[sum_reducer.id].sum == Decimal(12)
+        assert by_reducer[sum_reducer.id].hashes is None
+
+        # unique_only rebuilds only unique reducers and preserves existing numeric buckets
+        sum_bucket_id = by_reducer[sum_reducer.id].id
+        written_unique = await backfill_organization(
+            session, organization.id, START, END, unique_only=True
+        )
+        assert written_unique == 1
+        assert await session.get(ReducerBucket, sum_bucket_id) is not None
+
+        unique_orgs = set(
+            await _get_organization_ids(session, None, None, unique_only=True)
+        )
+        assert organization.id in unique_orgs
 
 
 @pytest.mark.anyio

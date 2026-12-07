@@ -468,7 +468,7 @@ class TestOrganization:
 def test_user_agent(client: SyncClientBase | AsyncClientBase) -> None:
     request = client.build_request(method="GET", url="/v1/items/")
 
-    assert request.headers["User-Agent"] == "polar-sdk-python/1.4.0"
+    assert request.headers["User-Agent"] == "polar-sdk-python/1.6.0"
 
 
 def test_parse_response_json_empty_body() -> None:
@@ -707,6 +707,21 @@ async def test_meter_api_error_propagates(monkeypatch: pytest.MonkeyPatch) -> No
         )
         with pytest.raises(PolarClientError):
             await polar.meter(meter_id="meter", external_customer_id="customer")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "customer", [{}, {"customer_id": "customer", "external_customer_id": "alice"}]
+)
+async def test_meter_without_exactly_one_customer(
+    monkeypatch: pytest.MonkeyPatch, customer: dict[str, typing.Any]
+) -> None:
+    send = AsyncMock()
+    async with PolarAsync("token") as polar:
+        monkeypatch.setattr(polar._client, "send_request", send)
+        with pytest.raises(ValueError):
+            await polar.meter(meter_id="meter", **customer)
+    send.assert_not_awaited()
 
 
 @pytest.mark.anyio

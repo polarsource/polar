@@ -8,11 +8,13 @@ from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import get_accessible_org_ids
 from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import assert_reducer_billing
 from polar.customer.repository import CustomerRepository
 from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionProrationBehavior
 from polar.exceptions import NotPermitted, PolarError
+from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import CatalogMigration, Organization, Subscription
@@ -25,7 +27,14 @@ from polar.subscription.service import subscription as subscription_service
 from polar.worker import JobQueueManager, enqueue_job
 
 from .repository import CatalogMigrationRepository
-from .schemas import CatalogMigrationCreate, CatalogMigrationPreview
+from .schemas import (
+    CatalogMigrationCreate,
+    CatalogMigrationPreview,
+    CatalogOutdatedParams,
+    CatalogOutdatedSummary,
+    OutdatedCatalogItem,
+    OutdatedCatalogItemResource,
+)
 
 log: Logger = structlog.get_logger()
 
@@ -61,6 +70,7 @@ class CatalogMigrationService:
             raise NotPermitted("You can't move this organization's subscriptions.")
         if not organization.is_config_as_code_enabled:
             raise NotPermitted("Config as code isn't enabled for this organization.")
+        assert_reducer_billing(organization)
         if migration_create.dry_run:
             return await self.preview(
                 session, organization, customer_ids=migration_create.customer_ids
@@ -69,9 +79,24 @@ class CatalogMigrationService:
             session, organization, customer_ids=migration_create.customer_ids
         )
 
+    async def get_outdated(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User | Organization | Agent],
+        params: CatalogOutdatedParams,
+    ) -> CatalogOutdatedSummary:
+        organization = await get_payload_organization(session, auth_subject, params)
+        if organization.id not in await get_accessible_org_ids(
+            session, auth_subject, permission=OrganizationPermission.sales_read
+        ):
+            raise NotPermitted("You can't read this organization's subscriptions.")
+        if not organization.is_config_as_code_enabled:
+            raise NotPermitted("Config as code isn't enabled for this organization.")
+        return await self._count_outdated(session, organization)
+
     async def preview(
         self,
-        session: AsyncSession,
+        session: AsyncReadSession,
         organization: Organization,
         *,
         customer_ids: Sequence[uuid.UUID] | None = None,
@@ -81,22 +106,95 @@ class CatalogMigrationService:
             organization.id
         ):
             raise CatalogMigrationRunning()
+        summary = await self._count_outdated(
+            session, organization, customer_ids=customer_ids
+        )
+        return CatalogMigrationPreview(**summary.model_dump(exclude={"items"}))
+
+    async def _count_outdated(
+        self,
+        session: AsyncReadSession,
+        organization: Organization,
+        *,
+        customer_ids: Sequence[uuid.UUID] | None = None,
+    ) -> CatalogOutdatedSummary:
         if (
             await CatalogRepository.from_session(session).get_live(organization.id)
             is None
         ):
             raise NoLiveCatalog()
-        subscription_repository = SubscriptionRepository.from_session(session)
-        subscriptions_count = await subscription_repository.count(
-            subscription_repository.get_catalog_migration_statement(
-                organization.id, customer_ids=customer_ids
+        products = await SubscriptionRepository.from_session(
+            session
+        ).count_catalog_migration_by_product(organization.id, customer_ids=customer_ids)
+        customer_meter_repository = CustomerMeterRepository.from_session(session)
+        meters = await customer_meter_repository.count_retired_meter_customers_by_meter(
+            organization.id, customer_ids=customer_ids
+        )
+        customers_count = await customer_meter_repository.count_retired_meter_customers(
+            organization.id, customer_ids=customer_ids
+        )
+        return CatalogOutdatedSummary(
+            subscriptions_count=sum(product.movable for product in products),
+            scheduled_subscriptions_count=sum(
+                product.switching for product in products
+            ),
+            canceling_subscriptions_count=sum(
+                product.canceling for product in products
+            ),
+            changing_subscriptions_count=sum(product.changing for product in products),
+            customers_count=customers_count,
+            items=[
+                *(
+                    OutdatedCatalogItem(
+                        resource=OutdatedCatalogItemResource.product,
+                        external_id=product.external_id,
+                        name=product.name,
+                        live_item_id=product.live_product_id,
+                        subscriptions_count=product.movable,
+                        scheduled_subscriptions_count=product.switching,
+                        canceling_subscriptions_count=product.canceling,
+                        changing_subscriptions_count=product.changing,
+                        customers_count=0,
+                    )
+                    for product in products
+                ),
+                *(
+                    OutdatedCatalogItem(
+                        resource=OutdatedCatalogItemResource.meter,
+                        external_id=meter.external_id,
+                        name=meter.name,
+                        live_item_id=meter.live_meter_id,
+                        subscriptions_count=0,
+                        scheduled_subscriptions_count=0,
+                        canceling_subscriptions_count=0,
+                        changing_subscriptions_count=0,
+                        customers_count=meter.customers,
+                    )
+                    for meter in meters
+                ),
+            ],
+        )
+
+    async def list(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User | Organization | Agent],
+        *,
+        organization_id: Sequence[uuid.UUID] | None = None,
+        pagination: PaginationParams,
+    ) -> tuple[Sequence[CatalogMigration], int]:
+        org_ids: set[uuid.UUID] = set(
+            await get_accessible_org_ids(
+                session, auth_subject, permission=OrganizationPermission.sales_read
             )
         )
-        customers_count = await CustomerMeterRepository.from_session(
-            session
-        ).count_retired_meter_customers(organization.id, customer_ids=customer_ids)
-        return CatalogMigrationPreview(
-            subscriptions_count=subscriptions_count, customers_count=customers_count
+        if organization_id is not None:
+            org_ids &= set(organization_id)
+        repository = CatalogMigrationRepository.from_session(session)
+        return await repository.paginate(
+            repository.get_statement_by_org_ids(org_ids),
+            limit=pagination.limit,
+            page=pagination.page,
         )
 
     async def get(
@@ -274,10 +372,6 @@ class CatalogMigrationService:
             ) in await customer_meter_repository.get_retired_meters_with_live_versions(
                 customer_id
             ):
-                if await subscription_repository.is_meter_used_by_customer(
-                    customer_id, meter.id
-                ):
-                    continue
                 (
                     rollover_units,
                     non_rollover_units,

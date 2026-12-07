@@ -1,6 +1,8 @@
+import builtins
 from collections import Counter
-from collections.abc import AsyncGenerator, AsyncIterator, Sequence
-from dataclasses import replace
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple, TypedDict
 from uuid import UUID, uuid4
@@ -8,14 +10,20 @@ from uuid import UUID, uuid4
 import httpx2
 import stripe as stripe_lib
 import structlog
+from pydantic import MISSING
 
 from polar.auth.models import AuthSubject, Organization, User
-from polar.auth.permission import OrganizationPermission
+from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
 from polar.auth.scope import Scope
 from polar.authz.service import assert_organization_permission
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.config import settings
 from polar.customer.repository import CustomerRepository, CustomerStripeIdentity
+from polar.email.schemas import (
+    MerchantMigrationSwitchReadyEmail,
+    MerchantMigrationSwitchReadyProps,
+)
+from polar.email.sender import enqueue_email_template
 from polar.exceptions import NotPermitted, PolarError
 from polar.kit.address import Address
 from polar.kit.db.postgres import AsyncSession
@@ -32,6 +40,7 @@ from polar.models import (
 from polar.models.merchant_migration import (
     COPIED_CARD_SOURCES,
     MERCHANT_MIGRATION_FINISHED_STEPS,
+    MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
@@ -50,19 +59,15 @@ from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession
 from polar.product.repository import ProductRepository
 from polar.redis import Redis
+from polar.user_organization.service import (
+    user_organization as user_organization_service,
+)
 from polar.worker import can_retry, enqueue_job
 
 from . import pan_transfer
 from .adapters import LemonSqueezyAdapter, PaginatedSourceAdapter, StripeAdapter
-from .benefits import (
-    MigrationBenefits,
-    claim_sources_load,
-    get_cached_sources,
-    list_proposals,
-    load_sources,
-)
+from .benefits import MigrationBenefits, list_proposals, staged_sources
 from .canonical import (
-    CanonicalBenefit,
     CanonicalCustomer,
     CanonicalPaymentMethod,
     CanonicalProduct,
@@ -114,11 +119,11 @@ from .schemas import (
     MerchantMigrationBenefitProduct,
     MerchantMigrationBenefits,
     MerchantMigrationBenefitsCreate,
-    MerchantMigrationBenefitsStatus,
     MerchantMigrationCardStatusCount,
     MerchantMigrationCreate,
     MerchantMigrationCutoverReport,
     MerchantMigrationImportReport,
+    MerchantMigrationImportScopeCount,
     MerchantMigrationLemonSqueezyCreate,
     MerchantMigrationPaymentMethodCount,
     MerchantMigrationRecordItem,
@@ -128,6 +133,7 @@ from .schemas import (
     MerchantMigrationRecordUpdate,
     MerchantMigrationStripeCreate,
     MerchantMigrationTaxBehaviorUpdateResult,
+    MerchantMigrationUpdate,
     PanTransferChecklist,
     PrecheckEntity,
     PrecheckIssue,
@@ -136,16 +142,19 @@ from .schemas import (
     PrecheckReport,
 )
 
+# Opens a short transaction of its own, apart from the job's.
+type SnapshotSession = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
 log: Logger = structlog.get_logger()
 
 IMPORTABLE_STEPS = {
     MerchantMigrationStep.pre_check,
     MerchantMigrationStep.create_catalog,
 }
+IMPORT_SCOPE_STEPS = {MerchantMigrationStep.source_setup, *IMPORTABLE_STEPS}
 
 _IMPORT_TASK = "merchant_migration.import_catalog"
 _BENEFITS_TASK = "merchant_migration.set_up_benefits"
-_LOAD_BENEFITS_TASK = "merchant_migration.load_benefit_sources"
 # The set-up actor's time limit: a run copies all of one benefit's files.
 BENEFITS_RUN_LIMIT = timedelta(hours=1)
 _BENEFITS_FAILURE = (
@@ -164,6 +173,11 @@ _STALLED_OPERATION_ERROR = (
     "The last migration job stalled. Start it again, then try once it finishes."
 )
 _CARDS_ALREADY_ON_POLAR = "Every card was already on Polar, so nothing had to move."
+_PROVIDER_ALREADY_COPIED = (
+    "Lemon Squeezy already copied this store's cards to Polar for an earlier "
+    "migration, so they're reused. Customers who joined after that copy will "
+    "need to enter their card again."
+)
 
 
 def _import_failure_log_fields(error: BaseException) -> dict[str, object]:
@@ -343,6 +357,15 @@ class CatalogImportNotReady(MerchantMigrationError):
         )
 
 
+class ImportScopeLocked(MerchantMigrationError):
+    def __init__(self) -> None:
+        super().__init__(
+            "What the import brings over can't change once the catalog is "
+            "imported and the migration has moved on.",
+            409,
+        )
+
+
 class MigrationOperationInProgress(MerchantMigrationError):
     def __init__(
         self,
@@ -418,6 +441,27 @@ class SourceKeyModeMismatch(MerchantMigrationError):
             f"API key{example}, so the migration runs against {mode} data.",
             400,
         )
+
+
+def _ensure_no_active_operation(migration: MerchantMigration) -> None:
+    operation = migration.operation
+    if operation is not None and operation.is_active:
+        raise (
+            MigrationOperationInProgress(_STALLED_OPERATION_ERROR)
+            if operation.is_stalled()
+            else MigrationOperationInProgress()
+        )
+
+
+@dataclass(frozen=True)
+class _StagedCatalog:
+    default_currency: str
+    staged: Sequence[MerchantMigrationRecord]
+    extra_dependencies: Sequence[MerchantMigrationRecord]
+    records: list[CanonicalRecord]
+    extra_canonicals: list[CanonicalRecord]
+    existing_product_names: set[str]
+    existing_customers: dict[str, CustomerStripeIdentity]
 
 
 class _CardLookup(NamedTuple):
@@ -556,6 +600,11 @@ def _new_migration(
         organization=organization,
         source_platform=source_platform,
         step=MerchantMigrationStep.source_setup,
+        import_scope=(
+            MerchantMigrationImportScope.everything
+            if source_platform == MerchantMigrationSourcePlatform.lemon_squeezy
+            else MerchantMigrationImportScope.subscriptions
+        ),
     )
 
 
@@ -781,8 +830,13 @@ class MerchantMigrationService:
         enqueue_job("merchant_migration.precheck", merchant_migration_id=migration.id)
         return migration
 
-    async def execute_precheck(self, session: AsyncSession, migration_id: UUID) -> None:
-        migration = await self._load(session, migration_id)
+    async def execute_precheck(
+        self,
+        session: AsyncSession,
+        migration_id: UUID,
+        snapshot: SnapshotSession | None = None,
+    ) -> None:
+        migration = await self._load(session, migration_id, snapshot)
         if migration is None:
             return
         operation = migration.operation
@@ -902,6 +956,7 @@ class MerchantMigrationService:
             organization,
             source_account,
             existing_product_names,
+            include_one_time=migration.imports_everything,
         )
 
         # Re-running the precheck to refresh the ledger must not regress a
@@ -1053,33 +1108,17 @@ class MerchantMigrationService:
     async def get_benefits(
         self,
         session: AsyncReadSession,
-        redis: Redis,
         auth_subject: AuthSubject[User | Organization],
         migration_id: UUID,
     ) -> MerchantMigrationBenefits:
-        """What the source gives buyers. Reading the source can take minutes,
-        so the first call starts the read in a job and says it's loading."""
         migration = await self._get_manageable(session, auth_subject, migration_id)
-        sources = await get_cached_sources(redis, migration.id)
-        if sources == "failed":
-            return MerchantMigrationBenefits(
-                status=MerchantMigrationBenefitsStatus.failed,
-                items=[],
-                past_buyers_granted=None,
-            )
-        if sources is None:
-            self._assert_benefits_source(migration)
-            claim = await claim_sources_load(redis, migration.id)
-            if claim is not None:
-                enqueue_job(
-                    _LOAD_BENEFITS_TASK, merchant_migration_id=migration.id, claim=claim
-                )
-            return MerchantMigrationBenefits(
-                status=MerchantMigrationBenefitsStatus.loading,
-                items=[],
-                past_buyers_granted=None,
-            )
-        proposals = await list_proposals(session, migration.organization_id, sources)
+        if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
+            raise BenefitsUnavailable()
+        proposals = await list_proposals(
+            session,
+            migration.organization_id,
+            await staged_sources(session, migration),
+        )
         product_ids = {
             product_id for proposal in proposals for product_id in proposal.product_ids
         }
@@ -1101,12 +1140,11 @@ class MerchantMigrationService:
                 granted_before=operation.last_progress_at or utc_now(),
             )
         return MerchantMigrationBenefits(
-            status=MerchantMigrationBenefitsStatus.ready,
             past_buyers_granted=past_buyers_granted,
             items=[
                 MerchantMigrationBenefit(
                     id=proposal.source.source_id,
-                    type=proposal.source.type,
+                    type=proposal.source.kind,
                     description=proposal.source.description,
                     activation_limit=settings.activation_limit if settings else None,
                     expires_ttl=settings.expires_ttl if settings else None,
@@ -1130,21 +1168,6 @@ class MerchantMigrationService:
                 for settings in [proposal.source.license_keys]
             ],
         )
-
-    async def load_benefit_sources(
-        self, session: AsyncReadSession, redis: Redis, migration_id: UUID, claim: str
-    ) -> None:
-        migration = await MerchantMigrationRepository.from_session(session).get_by_id(
-            migration_id
-        )
-        if migration is None:
-            return
-
-        async def read() -> list[CanonicalBenefit]:
-            adapter = await self._benefits_adapter(migration)
-            return await adapter.list_benefits()
-
-        await load_sources(redis, migration.id, claim, read)
 
     async def set_up_benefits(
         self,
@@ -1212,7 +1235,12 @@ class MerchantMigrationService:
         return migration
 
     async def execute_benefits(
-        self, session: AsyncSession, redis: Redis, migration_id: UUID, run: str
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        migration_id: UUID,
+        run: str,
+        snapshot: SnapshotSession | None = None,
     ) -> None:
         """Create one benefit per run, then grant past purchases in a last run.
         Re-enqueues until both are done.
@@ -1221,7 +1249,7 @@ class MerchantMigrationService:
         can take long, and the dashboard reads and writes the row meanwhile.
         ``run`` is the run this job belongs to: a job of a replaced run, or its
         retry, stops."""
-        migration = await self._load(session, migration_id)
+        migration = await self._load(session, migration_id, snapshot)
         if migration is None or not self._is_benefits_run(migration, run):
             return
         repository = MerchantMigrationRepository.from_session(session)
@@ -1236,6 +1264,7 @@ class MerchantMigrationService:
                 benefits = MigrationBenefits(
                     session,
                     redis,
+                    migration,
                     organization,
                     await self._benefits_adapter(migration),
                 )
@@ -1316,7 +1345,7 @@ class MerchantMigrationService:
         )
 
     def _assert_benefits_source(self, migration: MerchantMigration) -> None:
-        """Without decrypting the key, which the page asks for on every poll."""
+        """Without decrypting the key."""
         if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
             raise BenefitsUnavailable()
         if not migration.source_credentials.get("api_key_encrypted"):
@@ -1398,6 +1427,7 @@ class MerchantMigrationService:
             provider_starts_copy=migration.provider_starts_copy,
         )
         step = MerchantMigrationStep.copy_cards
+        repository = MerchantMigrationRepository.from_session(session)
         if await self._cards_already_on_polar(session, migration):
             steps = pan_transfer.skip_to(
                 migration.pan_transfer_method,
@@ -1406,7 +1436,22 @@ class MerchantMigrationService:
                 note=_CARDS_ALREADY_ON_POLAR,
             )
             step = MerchantMigrationStep.activate_subscriptions
-        repository = MerchantMigrationRepository.from_session(session)
+        elif (
+            migration.provider_starts_copy
+            and await repository.stripe_copy_completed_earlier(migration)
+        ):
+            # Lemon Squeezy copies every customer of a store, and only once: a
+            # later migration's cards are already on Polar, and asking for
+            # another copy would leave the merchant stuck.
+            steps = pan_transfer.skip_to(
+                migration.pan_transfer_method,
+                steps,
+                STEP_VERIFY_CARDS,
+                note=_PROVIDER_ALREADY_COPIED,
+            )
+            enqueue_job(
+                _STEP_TASKS[STEP_VERIFY_CARDS], merchant_migration_id=migration.id
+            )
         await repository.update(
             migration,
             update_dict={"step": step, "pan_transfer_steps": steps},
@@ -1560,6 +1605,8 @@ class MerchantMigrationService:
         task = _STEP_TASKS.get(current.key) if current else None
         if task is not None:
             enqueue_job(task, merchant_migration_id=migration.id)
+        if current is not None and current.key == STEP_CUTOVER:
+            await self._send_switch_ready_email(session, migration)
         self._enqueue_waiting_for_ops(migration, steps)
 
     def _enqueue_waiting_for_ops(
@@ -1571,6 +1618,37 @@ class MerchantMigrationService:
                 "merchant_migration.notify_waiting_for_ops",
                 merchant_migration_id=migration.id,
                 step_key=step.key,
+            )
+
+    async def _send_switch_ready_email(
+        self, session: AsyncReadSession, migration: MerchantMigration
+    ) -> None:
+        organization = await OrganizationRepository.from_session(session).get_by_id(
+            migration.organization_id
+        )
+        if organization is None:
+            return
+        migration_url = settings.generate_frontend_url(
+            f"/dashboard/{organization.slug}/settings/migrations/{migration.id}"
+        )
+        members = await user_organization_service.list_by_org(session, organization.id)
+        for member in members:
+            if (
+                OrganizationPermission.organization_manage
+                not in ROLE_PERMISSIONS[member.role]
+            ):
+                continue
+            enqueue_email_template(
+                MerchantMigrationSwitchReadyEmail(
+                    props=MerchantMigrationSwitchReadyProps(
+                        email=member.user.email,
+                        organization_name=organization.name,
+                        source_platform=migration.source_platform.label,
+                        migration_url=migration_url,
+                    )
+                ),
+                to_email_addr=member.user.email,
+                subject=f"Ready to switch billing to Polar for {organization.name}",
             )
 
     async def annotate_pan_step(
@@ -2211,13 +2289,28 @@ class MerchantMigrationService:
         )
 
     async def _load(
-        self, session: AsyncReadSession, migration_id: UUID
+        self,
+        session: AsyncReadSession,
+        migration_id: UUID,
+        snapshot: SnapshotSession | None = None,
     ) -> MerchantMigration | None:
         """Load a migration outside a request, for the background work. A
-        migration deleted mid-run just stops the run."""
-        migration = await MerchantMigrationRepository.from_session(session).get_by_id(
-            migration_id
-        )
+        migration deleted mid-run just stops the run.
+
+        With ``snapshot``, the row is read in its own short transaction, then
+        attached to ``session``. A read in ``session`` would hold a lock on the
+        table until the job ends, and block a schema change for that long."""
+        if snapshot is None:
+            migration = await MerchantMigrationRepository.from_session(
+                session
+            ).get_by_id(migration_id)
+        else:
+            async with snapshot() as snapshot_session:
+                migration = await MerchantMigrationRepository.from_session(
+                    snapshot_session
+                ).get_by_id(migration_id)
+            if migration is not None:
+                migration = await session.merge(migration, load=False)
         if migration is None:
             log.warning(
                 "merchant_migration.missing", merchant_migration_id=migration_id
@@ -2295,13 +2388,7 @@ class MerchantMigrationService:
         # Stalled counts too: a slow switch worker still holds record locks this
         # UPDATE would wait on, and a pre-check re-stages records from tax values
         # it saved before this write.
-        operation = migration.operation
-        if operation is not None and operation.is_active:
-            raise (
-                MigrationOperationInProgress(_STALLED_OPERATION_ERROR)
-                if operation.is_stalled()
-                else MigrationOperationInProgress()
-            )
+        _ensure_no_active_operation(migration)
         # Record edits are activity too, so the idle close leaves the migration be.
         migration.set_modified_at()
         updated = await MerchantMigrationRecordRepository.from_session(
@@ -2462,11 +2549,21 @@ class MerchantMigrationService:
         entities: Sequence[PrecheckEntity],
         # `Sequence`, not `list`: this class's own `list` method shadows it.
     ) -> Sequence[MerchantMigrationRecordItem]:
-        """Load the staged catalog once and classify the requested entities.
+        """Load the staged catalog once and classify the requested entities
+        under the migration's import scope.
 
         The expensive half of both listing and summarising, shared rather than
         repeated per caller.
         """
+        catalog = await self._load_staged(session, migration, entities)
+        return self._classify_loaded(catalog, entities, migration.imports_everything)
+
+    async def _load_staged(
+        self,
+        session: AsyncReadSession,
+        migration: MerchantMigration,
+        entities: Sequence[PrecheckEntity],
+    ) -> _StagedCatalog:
         organization = await self._get_organization(session, migration)
 
         record_repository = MerchantMigrationRecordRepository.from_session(session)
@@ -2511,6 +2608,26 @@ class MerchantMigrationService:
                 session, migration
             )
 
+        return _StagedCatalog(
+            default_currency=organization.default_presentment_currency,
+            staged=staged,
+            extra_dependencies=extra_dependencies,
+            records=records,
+            extra_canonicals=extra_canonicals,
+            existing_product_names=existing_product_names,
+            existing_customers=existing_customers,
+        )
+
+    def _classify_loaded(
+        self,
+        catalog: _StagedCatalog,
+        entities: Sequence[PrecheckEntity],
+        include_one_time: bool,
+    ) -> Sequence[MerchantMigrationRecordItem]:
+        staged = catalog.staged
+        extra_dependencies = catalog.extra_dependencies
+        records = catalog.records
+        extra_canonicals = catalog.extra_canonicals
         items: list[MerchantMigrationRecordItem] = []
         for entity_type in entities:
             classified_from = records
@@ -2523,9 +2640,10 @@ class MerchantMigrationService:
             entity_items = classify_records(
                 classified_from,
                 entity_type,
-                organization.default_presentment_currency,
-                existing_product_names,
-                existing_customers,
+                catalog.default_currency,
+                catalog.existing_product_names,
+                catalog.existing_customers,
+                include_one_time=include_one_time,
             )
             if entity_type == PrecheckEntity.customers:
                 staged_customer_source_ids = {
@@ -2573,7 +2691,15 @@ class MerchantMigrationService:
         """Every count the review UI needs, from a single classification pass."""
         migration = await self._get_manageable(session, auth_subject, migration_id)
         entities = list(_ENTITY_RECORD_TYPE)
-        items = await self._classify_staged(session, migration, entities)
+        catalog = await self._load_staged(session, migration, entities)
+        items = self._classify_loaded(catalog, entities, migration.imports_everything)
+        # Only products and discounts classify differently under the scope the
+        # migration isn't on, so only they run again.
+        other_scope = self._classify_loaded(
+            catalog,
+            [PrecheckEntity.products, PrecheckEntity.discounts],
+            not migration.imports_everything,
+        )
 
         return MerchantMigrationRecordSummary(
             entities=_summarize_entities(items, entities),
@@ -2583,7 +2709,112 @@ class MerchantMigrationService:
                 if item.reason_level == PrecheckReasonLevel.action_required
             ),
             payment_methods=_count_payment_methods(items),
+            import_scopes=self._count_import_scopes(
+                migration, catalog, items, other_scope
+            ),
         )
+
+    def _count_import_scopes(
+        self,
+        migration: MerchantMigration,
+        catalog: _StagedCatalog,
+        items: Sequence[MerchantMigrationRecordItem],
+        other: Sequence[MerchantMigrationRecordItem],
+    ) -> builtins.list[MerchantMigrationImportScopeCount]:
+        """What each import scope would bring, for the merchant to compare."""
+        subscriptions_scope, everything_scope = (
+            (items, other) if not migration.imports_everything else (other, items)
+        )
+        subscriptions = [
+            item
+            for item in items
+            if item.entity == PrecheckEntity.subscriptions
+            and item.status == PrecheckRecordStatus.importable
+        ]
+        subscribed_customers = {item.customer_source_id for item in subscriptions}
+        staged_by_id = {record.id: record for record in catalog.staged}
+        product_record_by_price: dict[str, UUID] = {}
+        for record in catalog.staged:
+            if record.type != MerchantMigrationRecordType.product:
+                continue
+            product = deserialize(record.type, record.canonical)
+            if isinstance(product, CanonicalProduct):
+                for price in product.prices:
+                    product_record_by_price.setdefault(price.source_id, record.id)
+        subscribed_product_records: set[UUID] = set()
+        for item in subscriptions:
+            subscription_record = (
+                staged_by_id.get(item.record_id) if item.record_id else None
+            )
+            subscription = (
+                _staged_subscription(subscription_record)
+                if subscription_record
+                else None
+            )
+            if subscription is None:
+                continue
+            product_record_id = product_record_by_price.get(
+                subscription.price_source_id
+            )
+            if product_record_id is not None:
+                subscribed_product_records.add(product_record_id)
+
+        def importable(
+            scoped: Sequence[MerchantMigrationRecordItem],
+            entity: PrecheckEntity,
+            within: Callable[[MerchantMigrationRecordItem], bool] = lambda _: True,
+        ) -> int:
+            return sum(
+                1
+                for item in scoped
+                if item.entity == entity
+                and item.status == PrecheckRecordStatus.importable
+                and within(item)
+            )
+
+        return [
+            MerchantMigrationImportScopeCount(
+                entity=PrecheckEntity.products,
+                subscriptions=importable(
+                    subscriptions_scope,
+                    PrecheckEntity.products,
+                    lambda item: item.record_id in subscribed_product_records,
+                ),
+                everything=importable(everything_scope, PrecheckEntity.products),
+            ),
+            MerchantMigrationImportScopeCount(
+                entity=PrecheckEntity.customers,
+                subscriptions=importable(
+                    items,
+                    PrecheckEntity.customers,
+                    lambda item: item.source_id in subscribed_customers,
+                ),
+                everything=importable(items, PrecheckEntity.customers),
+            ),
+            MerchantMigrationImportScopeCount(
+                entity=PrecheckEntity.discounts,
+                subscriptions=importable(subscriptions_scope, PrecheckEntity.discounts),
+                everything=importable(everything_scope, PrecheckEntity.discounts),
+            ),
+        ]
+
+    async def update(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User | Organization],
+        migration_id: UUID,
+        update: MerchantMigrationUpdate,
+    ) -> MerchantMigration:
+        migration = await self._get_manageable(
+            session, auth_subject, migration_id, for_update=True
+        )
+        if update.import_scope is not MISSING:
+            # An import running now has already read the scope it imports with.
+            _ensure_no_active_operation(migration)
+            if migration.step not in IMPORT_SCOPE_STEPS:
+                raise ImportScopeLocked()
+        repository = MerchantMigrationRepository.from_session(session)
+        return await repository.update(migration, update_dict=update.model_dump())
 
     def _attach_record_ids(
         self,

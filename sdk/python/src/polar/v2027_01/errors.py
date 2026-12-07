@@ -80,6 +80,9 @@ from polar.v2027_01.outputs import (
     OrganizationDomainAlreadyExists as OrganizationDomainAlreadyExistsModel,
 )
 from polar.v2027_01.outputs import (
+    OrganizationDomainRequiredBySSO as OrganizationDomainRequiredBySSOModel,
+)
+from polar.v2027_01.outputs import (
     OrganizationDomainVerificationFailed as OrganizationDomainVerificationFailedModel,
 )
 from polar.v2027_01.outputs import (
@@ -1111,6 +1114,17 @@ class OrganizationDomainAlreadyExists(PolarClientError):
 
     def __init__(
         self, status_code: int, error: OrganizationDomainAlreadyExistsModel
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class OrganizationDomainRequiredBySSO(PolarClientError):
+    error_type = OrganizationDomainRequiredBySSOModel
+    error: OrganizationDomainRequiredBySSOModel
+
+    def __init__(
+        self, status_code: int, error: OrganizationDomainRequiredBySSOModel
     ) -> None:
         self.error = error
         super().__init__(status_code, error)

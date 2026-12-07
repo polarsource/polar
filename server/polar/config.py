@@ -157,6 +157,7 @@ class Settings(BaseSettings):
 
     WORKER_DEFAULT_DEBOUNCE_MIN_THRESHOLD: timedelta = timedelta(seconds=15)
     WORKER_DEFAULT_DEBOUNCE_MAX_THRESHOLD: timedelta = timedelta(minutes=15)
+    TASKS_OUTBOX_ENABLED: bool = False
 
     CUSTOMER_METER_UPDATE_DEBOUNCE_MIN_THRESHOLD: timedelta = timedelta(seconds=15)
     CUSTOMER_METER_UPDATE_DEBOUNCE_MAX_THRESHOLD: timedelta = timedelta(minutes=180)
@@ -706,6 +707,37 @@ class Settings(BaseSettings):
         "backoffice",
         "maintainer",
         "finance",
+        # Email senders
+        "noreply",
+        "no-reply",
+        "postmaster",
+        "abuse",
+        "mailer-daemon",
+        "hostmaster",
+        "webmaster",
+        # Official-looking
+        "support",
+        "billing",
+        "security",
+        "admin",
+        "administrator",
+        "root",
+        "notifications",
+        "verify",
+        "payments",
+        "payouts",
+        "invoice",
+        "receipt",
+        "receipts",
+        "trust",
+        "safety",
+        "compliance",
+        "official",
+        # Polar
+        "polar",
+        "polarsh",
+        "polar-sh",
+        "polarsource",
         # Misc
         ".well-known",
     ]

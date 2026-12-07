@@ -1,4 +1,5 @@
 import { ComponentType } from 'react'
+import { ImportScopeSection } from './importScope/ImportScopeSection'
 import { TaxAfterSwitchSection } from './TaxAfterSwitchSection'
 
 export interface MigrationSettingsSection {
@@ -9,6 +10,13 @@ export interface MigrationSettingsSection {
 }
 
 export const MIGRATION_SETTINGS_SECTIONS: MigrationSettingsSection[] = [
+  {
+    key: 'import-scope',
+    title: 'What to import',
+    description:
+      'Import only what your subscriptions need, or your whole catalog to sell one-time products on Polar too.',
+    Component: ImportScopeSection,
+  },
   {
     key: 'tax',
     title: 'Tax after switch',

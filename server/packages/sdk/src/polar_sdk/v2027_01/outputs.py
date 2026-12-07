@@ -16,6 +16,9 @@ from polar_sdk.v2027_01.literals import (
     CustomerType,
     DiscountDuration,
     DiscountType,
+    DisputeEvidenceField,
+    DisputeEvidenceKind,
+    DisputeEvidenceSource,
     DisputeStatus,
     Environment,
     EventSource,
@@ -2896,6 +2899,9 @@ class CardPaymentMetadata:
 
     last4: str
     """The last 4 digits of the card number."""
+
+    wallet: str | None
+    """The digital wallet the card was paid through, if any, e.g. Apple Pay or Google Pay."""
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
@@ -6534,6 +6540,9 @@ class Dispute:
     case_id: str | None
     """The ID of the support case for this dispute, if one was opened."""
 
+    evidence_requirements: list[DisputeEvidenceRequirement]
+    """The evidence to provide when countering the dispute, based on its `reason`."""
+
 
 @dataclasses.dataclass(kw_only=True, slots=True)
 class DisputeAutoAcceptNotEnabled:
@@ -6592,6 +6601,20 @@ class DisputeCustomer:
     """Timestamp of the first event ingested for this customer. Can predate `created_at`, and is null if no event was ever ingested."""
 
     avatar_url: str | None
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class DisputeEvidenceRequirement:
+    """A piece of evidence that supports countering a dispute."""
+
+    field: DisputeEvidenceField
+    """The evidence the card network expects."""
+
+    kind: DisputeEvidenceKind
+    """Whether the evidence is text or an uploaded file."""
+
+    source: DisputeEvidenceSource
+    """Who provides the evidence. `platform` evidence is filled in by Polar from the order."""
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
@@ -7069,11 +7092,26 @@ class LLMMetadata:
     input_tokens: int
     """The number of LLM input tokens used for the event."""
 
+    uncached_input_tokens: int | None = None
+    """The number of LLM input tokens neither read from nor written to the cache. `input_tokens` is the sum of `uncached_input_tokens`, `cache_read_input_tokens` and `cache_write_input_tokens`."""
+
+    cache_read_input_tokens: int | None = None
+    """The number of LLM input tokens read from the cache. Part of `input_tokens`. Replaces the deprecated `cached_input_tokens`."""
+
+    cache_write_input_tokens: int | None = None
+    """The number of LLM input tokens written to the cache, with any retention. Part of `input_tokens`."""
+
+    cache_write_1h_input_tokens: int | None = None
+    """The part of `cache_write_input_tokens` written to the cache with a 1-hour retention."""
+
     cached_input_tokens: int | None = None
     """The number of LLM cached tokens that were used for the event."""
 
     output_tokens: int
     """The number of LLM output tokens used for the event."""
+
+    reasoning_output_tokens: int | None = None
+    """The number of LLM reasoning (thinking) tokens used for the event. Part of `output_tokens`."""
 
     total_tokens: int
     """The total number of LLM tokens used for the event."""
@@ -7717,7 +7755,13 @@ class MeterCreditedMetadata:
 
     rollover: bool
 
-    reason: typing.Literal["benefit", "manual"] = "benefit"
+    reason: typing.Literal["benefit", "manual", "meter_version_change"] = "benefit"
+
+    from_meter_id: str | None = None
+
+    subscription_id: str | None = None
+
+    catalog_migration_id: str | None = None
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
@@ -7786,6 +7830,8 @@ class MeterResetEvent:
 @dataclasses.dataclass(kw_only=True, slots=True)
 class MeterResetMetadata:
     meter_id: str
+
+    to_meter_id: str | None = None
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
@@ -9110,6 +9156,13 @@ class OrganizationDomainAlreadyExists:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class OrganizationDomainRequiredBySSO:
+    error: typing.Literal["OrganizationDomainRequiredBySSO"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class OrganizationDomainVerificationFailed:
     error: typing.Literal["OrganizationDomainVerificationFailed"]
 
@@ -9172,6 +9225,9 @@ class OrganizationFeatureSettings:
 
     reducer_billing_enabled: bool = False
     """If this organization's metered usage is billed from the reducer instead of the legacy billing entries."""
+
+    reducer_unique_meters_enabled: bool = False
+    """If this organization can use unique aggregation meters with reducer billing."""
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)

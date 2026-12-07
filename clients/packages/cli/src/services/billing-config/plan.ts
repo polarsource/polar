@@ -14,7 +14,6 @@ import {
   currentIds,
   entries,
   post,
-  requiredScopes,
   transportErrors,
   unexpected,
   withDefaultCurrency,
@@ -91,9 +90,5 @@ export const plan =
           ),
         } satisfies PlanResult
       }
-      return yield* unexpected(
-        response,
-        organization,
-        requiredScopes(config, 'read'),
-      )
+      return yield* unexpected(response, organization)
     }).pipe(Effect.scoped, Effect.catchTags(transportErrors))

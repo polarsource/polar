@@ -255,6 +255,7 @@ export default {
       paymentNotCompleted: 'De betaling is niet voltooid. Probeer het opnieuw.',
       paymentFormNotLoaded:
         'Het betaalformulier kon niet worden geladen. Vernieuw de pagina en probeer het opnieuw.',
+      confirmFailed: 'Er is iets misgegaan. Probeer het opnieuw.',
     },
     cta: {
       startTrial: 'Proefperiode starten',
@@ -306,14 +307,6 @@ export default {
     meter_credit: 'Verbruikstegoed',
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Gedeeld Slack-kanaal',
-  },
-  ordinal: {
-    zero: 'de',
-    one: 'e',
-    two: 'e',
-    few: 'e',
-    many: 'e',
-    other: 'e',
   },
   embedPaymentMethod: {
     title: 'Betaalmethode toevoegen',

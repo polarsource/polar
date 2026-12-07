@@ -7,11 +7,15 @@ import logfire
 from fastapi import FastAPI, Request, WebSocket
 from logfire._internal.http_transport import LogfireHTTPAdapter
 from logfire.sampling import SpanLevel
+from opentelemetry import baggage
+from opentelemetry.baggage.propagation import W3CBaggagePropagator
 from opentelemetry.instrumentation.httpx import (
     HTTPX2ClientInstrumentor,
     HTTPXClientInstrumentor,
 )
 from opentelemetry.instrumentation.redis import RedisInstrumentor
+from opentelemetry.propagate import set_global_textmap
+from opentelemetry.propagators.composite import CompositePropagator
 from opentelemetry.sdk.trace import ReadableSpan, Span, SpanProcessor
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import (
@@ -21,6 +25,7 @@ from opentelemetry.sdk.trace.sampling import (
     Sampler,
     SamplingResult,
 )
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from starlette.routing import Host
 
 from polar.observability.http_telemetry import HttpURLSpanProcessor, server_request_hook
@@ -143,6 +148,15 @@ def _scrubbing_callback(match: logfire.ScrubMatch) -> Any | None:
     return None
 
 
+class _BaggagePropagator(W3CBaggagePropagator):
+    # Logfire records incoming baggage on spans, and the browser Sentry SDK
+    # puts the page path (e.g. a checkout client secret) in this entry.
+    def extract(self, *args: Any, **kwargs: Any) -> "Context":
+        return baggage.remove_baggage(
+            "sentry-transaction", super().extract(*args, **kwargs)
+        )
+
+
 class PidSpanProcessor(SpanProcessor):
     def on_start(self, span: Span, parent_context: "Context | None" = None) -> None:
         span.set_attribute("process.pid", os.getpid())
@@ -213,6 +227,9 @@ def configure_logfire(service_name: Literal["server", "worker"]) -> None:
             )
         )
 
+    set_global_textmap(
+        CompositePropagator([TraceContextTextMapPropagator(), _BaggagePropagator()])
+    )
     logfire.configure(
         send_to_logfire="if-token-present",
         token=settings.LOGFIRE_TOKEN,

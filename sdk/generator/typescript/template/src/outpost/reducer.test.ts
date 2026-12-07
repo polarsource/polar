@@ -5,13 +5,16 @@ import {
   BUCKET_SIZE,
   getBucketStart,
   getMatcher,
+  hashUniqueValue,
   matchEvent,
   withMatchers,
   type Reducer,
+  uniqueValues,
   quantity,
   emptyStatistics,
   addStatistics,
 } from "./reducer";
+import uniqueHashes from "./unique_hashes.json";
 
 const event = {
   ...parseEvent({
@@ -172,5 +175,39 @@ describe("reduction", () => {
 
   it("matches no local event against a credit reducer", () => {
     expect(matchEvent(withMatchers([{ ...reducer("sum"), kind: "credit" }]), event)).toEqual([]);
+  });
+
+  it("matches an event to a unique reducer with its value's hash", () => {
+    const matchers = withMatchers([
+      { ...reducer("sum"), aggregation: { func: "unique", property: "user" } },
+    ]);
+    expect(matchEvent(matchers, { ...event, metadata: { user: "alice" } })).toEqual([
+      { reducer: "tokens", value: `u:${hashUniqueValue("alice")!.toString("hex")}` },
+    ]);
+    for (const user of [undefined, { id: "alice" }, NaN])
+      expect(matchEvent(matchers, { ...event, metadata: { user } })).toEqual([]);
+  });
+});
+
+describe("hashUniqueValue", () => {
+  it.each(uniqueHashes)("hashes $value as Polar does", ({ value, hash }) => {
+    expect(hashUniqueValue(value)?.toString("hex") ?? null).toBe(hash);
+  });
+
+  it.each([NaN, Infinity, -Infinity, undefined])("gives %s no hash", (value) => {
+    expect(hashUniqueValue(value)).toBeNull();
+  });
+});
+
+describe("uniqueValues", () => {
+  it("reads the unique values of Polar's snapshot as Outpost stores them", () => {
+    const hashes = [hashUniqueValue("alice")!, hashUniqueValue("bob")!];
+    expect(uniqueValues(Buffer.concat(hashes).toString("base64"))).toEqual(
+      hashes.map((hash) => `u:${hash.toString("hex")}`),
+    );
+  });
+
+  it.each(["", null, undefined])("reads %j as no unique value", (hashes) => {
+    expect(uniqueValues(hashes)).toEqual([]);
   });
 });

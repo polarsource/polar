@@ -57,6 +57,7 @@ from .member import Member, MemberRole
 from .member_session import MemberSession
 from .merchant_migration import (
     MerchantMigration,
+    MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
@@ -137,6 +138,7 @@ from .support_case import (
     SupportCaseParticipant,
     SupportCaseType,
 )
+from .task import Task
 from .totp_enrollment import TOTPEnrollment
 from .transaction import Transaction
 from .trial_redemption import TrialRedemption
@@ -212,6 +214,7 @@ __all__ = [
     "MemberSession",
     "MerchantMigration",
     "MerchantMigrationCutoverStatus",
+    "MerchantMigrationImportScope",
     "MerchantMigrationOperation",
     "MerchantMigrationOperationSelection",
     "MerchantMigrationOperationStatus",
@@ -286,6 +289,7 @@ __all__ = [
     "SupportCaseParticipant",
     "SupportCaseType",
     "TOTPEnrollment",
+    "Task",
     "TimestampedModel",
     "Transaction",
     "TrialRedemption",

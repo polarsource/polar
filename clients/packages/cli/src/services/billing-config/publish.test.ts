@@ -175,12 +175,12 @@ describe('publish', () => {
     const error = await failure(run((clients) => publish(clients)(acme, draft)))
 
     expect(error.message).toBe(
-      "You don't have permission to publish the catalog of Acme",
+      "You don't have permission to publish the catalog",
     )
     expect(error.hint).toContain('owner or admin role')
   })
 
-  test('asks for the publishing scopes on a 403 that names none', async () => {
+  test('falls back to a generic message on a 403 that explains nothing', async () => {
     api.routes[`POST ${publishUrl}`] = Response.json(
       { error: 'Forbidden' },
       { status: 403 },
@@ -188,9 +188,8 @@ describe('publish', () => {
 
     const error = await failure(run((clients) => publish(clients)(acme, draft)))
 
-    expect(error.hint).toBe(
-      'The token needs the products:write, catalogs:write scopes.',
-    )
+    expect(error.message).toBe('You do not have access to Acme')
+    expect(error.hint).toBeUndefined()
   })
 
   test('asks for the scope the API says is missing', async () => {

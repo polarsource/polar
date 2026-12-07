@@ -14804,6 +14804,24 @@ export interface components {
        */
       benefit_id: string
     }
+    /** CatalogChangeCounts */
+    CatalogChangeCounts: {
+      /**
+       * Added Count
+       * @description Keys the parent doesn't list.
+       */
+      added_count: number
+      /**
+       * Changed Count
+       * @description Keys listed with a new version.
+       */
+      changed_count: number
+      /**
+       * Removed Count
+       * @description Keys the parent lists but this catalog doesn't.
+       */
+      removed_count: number
+    }
     /**
      * CatalogChanges
      * @description How a catalog differs from its parent, in products, benefits and meters.
@@ -14824,6 +14842,12 @@ export interface components {
        * @description Keys the parent lists but this catalog doesn't.
        */
       removed_count: number
+      /** @description Changes to products. */
+      products: components['schemas']['CatalogChangeCounts']
+      /** @description Changes to benefits. */
+      benefits: components['schemas']['CatalogChangeCounts']
+      /** @description Changes to meters. */
+      meters: components['schemas']['CatalogChangeCounts']
     }
     /** CatalogImportBlocked */
     CatalogImportBlocked: {

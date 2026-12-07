@@ -22,7 +22,7 @@ const LIST_DRIFT = 0.04
 const VERSION_DRIFT = -0.05
 
 const REVEAL =
-  'opacity-0 transition-opacity duration-[2000ms] ease-out group-data-[ready]:opacity-100 motion-reduce:transition-none'
+  'opacity-0 transition-opacity duration-300 ease-out group-data-[ready]:opacity-100 motion-reduce:transition-none'
 
 const Rim = ({
   glint = false,
@@ -182,7 +182,7 @@ export const VersioningHero = () => {
       >
         {compact ? null : (
           <div
-            className={`absolute top-[120px] left-[40px] w-[260px] brightness-75 will-change-transform ${REVEAL} delay-300`}
+            className={`absolute top-[120px] left-[40px] w-[260px] brightness-75 will-change-transform ${REVEAL}`}
             style={{ translate: `0 calc(var(--shift, 0px) * ${LIST_DRIFT})` }}
           >
             <Rim>
@@ -191,14 +191,14 @@ export const VersioningHero = () => {
           </div>
         )}
         <div
-          className={`absolute shadow-2xl shadow-black/60 ${REVEAL} delay-700 ${compact ? 'top-0 left-0 w-[580px]' : 'top-[30px] left-[240px] w-[660px]'}`}
+          className={`absolute shadow-2xl shadow-black/60 ${REVEAL} ${compact ? 'top-0 left-0 w-[580px]' : 'top-[30px] left-[240px] w-[660px]'}`}
         >
           <Rim glint>
             <ConfigDiff />
           </Rim>
         </div>
         <div
-          className={`absolute shadow-2xl shadow-black/60 will-change-transform ${REVEAL} delay-1000 ${compact ? 'top-[300px] left-[300px] w-[400px]' : 'top-[130px] left-[820px] w-[420px]'}`}
+          className={`absolute shadow-2xl shadow-black/60 will-change-transform ${REVEAL} ${compact ? 'top-[300px] left-[300px] w-[400px]' : 'top-[130px] left-[820px] w-[420px]'}`}
           style={{ translate: `0 calc(var(--shift, 0px) * ${VERSION_DRIFT})` }}
         >
           <Rim>

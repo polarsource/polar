@@ -9,8 +9,8 @@ const PILLARS = [
     desc: 'Every token, agent run and GPU second streams into live meters, priced and ready to bill the moment it happens.',
     docs: '/docs/concepts/usage',
     image: {
-      src: '/assets/landing/platform/metering-plate.webp',
-      alt: 'A dark triangular scale ruler lit from the side, its engraved markings catching the light',
+      src: '/assets/landing/platform/feature-cards.webp',
+      alt: 'Dark rounded cards with bright edges tumbling through the frame, the one in focus labelled Usage Billing',
     },
   },
   {
@@ -27,7 +27,7 @@ const PILLARS = [
     desc: 'Withdraw your balance to your bank account whenever you want. Sales tax already collected, remitted and off your plate.',
     docs: '/docs/features/finance/payouts',
     image: {
-      src: '/assets/landing/platform/payouts-plate.webp',
+      src: '/assets/landing/platform/payouts-plate-3.webp',
       alt: 'A fan of dark sheets, each printed with a payout amount and the date it was paid',
     },
   },
@@ -45,7 +45,7 @@ export const Platform = () => (
         large
         title="Usage in, revenue out"
         subtitle="Polar runs everything in between"
-        description="Polar meters what your customers use, collects payment worldwide as merchant of record, and pays out to your bank account when you ask."
+        description="Meter usage, collect payment worldwide and get paid out on demand."
       />
     </Box>
     <Grid

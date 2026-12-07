@@ -40,6 +40,8 @@ const Panel = ({
         priority={priority}
         unoptimized
       />
+      {/* A faint glare across the top left corner, as if the panel were glass. */}
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(125deg,rgba(255,255,255,0.03)_0%,rgba(255,255,255,0.01)_30%,transparent_30.15%)]" />
     </div>
   </div>
 )

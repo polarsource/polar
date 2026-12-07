@@ -136,6 +136,7 @@ variable "environment_groups" {
       POLAR_CHECKOUT_BASE_URL                    = string
       POLAR_LOG_LEVEL                            = string
       POLAR_TESTING                              = string
+      POLAR_TASKS_OUTBOX_ENABLED                 = string
       POLAR_INVOICES_ADDITIONAL_INFO             = string
       POLAR_INVOICES_VAT_NUMBERS                 = string
       POLAR_STRIPE_PUBLISHABLE_KEY               = string

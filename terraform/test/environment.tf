@@ -26,6 +26,7 @@ locals {
     protected_oauth2_client_ids          = var.protected_oauth2_client_ids
     plain_default_tier_external_id       = var.plain_default_tier_external_id
     customer_meter_units_from_reducer    = true
+    tasks_outbox_enabled                 = true
   }
 
   backend_secrets = {

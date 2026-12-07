@@ -25,10 +25,11 @@ cli = typer.Typer()
 def enable_payments(slug: str) -> None:
     async def run() -> None:
         redis = create_redis("app")
-        async with JobQueueManager.open(dramatiq.get_broker(), redis):
-            engine = create_async_engine("script")
-            sessionmaker = create_async_sessionmaker(engine)
-            async with sessionmaker() as session:
+        engine = create_async_engine("script")
+        sessionmaker = create_async_sessionmaker(engine)
+        broker = dramatiq.get_broker()
+        async with sessionmaker() as session:
+            async with JobQueueManager.open(broker, redis, session) as manager:
                 org_result = await session.execute(
                     select(Organization).where(Organization.slug == slug)
                 )
@@ -87,6 +88,7 @@ def enable_payments(slug: str) -> None:
                 )
                 session.add(organization_review)
 
+                await manager.flush_to_database(broker, session)
                 await session.commit()
                 typer.echo(f"Payments enabled for '{organization.name}' ({slug}).")
 

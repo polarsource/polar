@@ -5,7 +5,7 @@ description: "Send token usage and cost for every LLM call, from the Vercel AI S
 
 To track LLM usage, send one event per model call with its token counts, and create a meter that sums them. Bill for the meter, or use it only to see what each customer consumes and costs you. This page shows both, plus how to record what each call cost you.
 
-The examples use the sandbox and API version `2026-10`, with the sample customer `user_123` and the event name `ai_usage`. See [Usage](/concepts/usage) for how events and meters work.
+The examples use the sandbox and API version `2027-01`, with the sample customer `user_123` and the event name `ai_usage`. See [Usage](/concepts/usage) for how events and meters work.
 
 ## TypeScript: AI SDK
 
@@ -94,7 +94,7 @@ pip install polar-sdk pydantic-ai
 ```python
 import os
 
-from polar.v2026_10 import Polar
+from polar.v2027_01 import Polar
 from pydantic_ai import Agent
 
 polar = Polar(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox")
@@ -115,7 +115,7 @@ def answer(user_id: str, prompt: str) -> str:
                         "vendor": "openai",
                         "model": "gpt-4.1-nano",
                         "input_tokens": usage.input_tokens,
-                        "cached_input_tokens": usage.cache_read_tokens,
+                        "cache_read_input_tokens": usage.cache_read_tokens,
                         "output_tokens": usage.output_tokens,
                         "total_tokens": usage.total_tokens,
                     },

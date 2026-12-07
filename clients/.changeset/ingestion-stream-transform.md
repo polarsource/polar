@@ -13,6 +13,7 @@ export async function GET() {
   const video = await fetch('https://storage.example.com/video.mp4')
 
   if (!video.ok || !video.body) {
+    await video.body?.cancel()
     return new Response(null, { status: 502 })
   }
 
@@ -35,3 +36,5 @@ What gets ingested also changed:
 - A stream that carried no bytes sends no event. It used to send `bytes: 0`.
 
 `meter.done` resolves once the stream has ended and its event has been handed to Polar. Use it with `after()` or `ctx.waitUntil()`.
+
+On Cloudflare Workers, use a compatibility date of `2025-01-01` or later. With an older date the whole stream is counted when the client disconnects.

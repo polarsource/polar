@@ -385,6 +385,7 @@ export async function GET() {
   const video = await fetch('https://storage.example.com/video.mp4')
 
   if (!video.ok || !video.body) {
+    await video.body?.cancel()
     return new Response(null, { status: 502 })
   }
 

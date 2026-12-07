@@ -229,16 +229,16 @@ class BenefitGrantRepository(
         )
         return (await self.session.execute(statement)).scalar_one()
 
-    async def list_granted_by_customer(
+    async def list_granted_by_customers(
         self,
-        customer_id: UUID,
+        customer_ids: Sequence[UUID],
         *,
         options: Options = (),
     ) -> Sequence[BenefitGrant]:
         statement = (
             self.get_base_statement()
             .where(
-                BenefitGrant.customer_id == customer_id,
+                BenefitGrant.customer_id.in_(customer_ids),
                 BenefitGrant.is_granted,
                 ~BenefitGrant.is_deleted,
             )

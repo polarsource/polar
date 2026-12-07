@@ -44,8 +44,10 @@ from polar.metering.errors import UnknownMeterError
 from polar.metering.queue.redis import RedisEventQueue
 from polar.outpost import NotReadyError
 from polar.outpost.client import (
+    APPLY_GRANTS_SCRIPT,
     APPLY_SNAPSHOT_SCRIPT,
     CONFIRM_SCRIPT,
+    READ_GRANTS_SCRIPT,
     READ_STATES_SCRIPT,
     WRITE_BUCKET_SCRIPT,
     Outpost,
@@ -4430,3 +4432,93 @@ async def test_waits_on_a_cold_customers_fetch_at_the_same_cost_however_many_rea
     # One poller per instance: the first waits on its own fetch, the second on the first's.
     polls = sum(cost.get(command, 0) for command in ("exists", "get", "hget"))
     assert polls <= 2 * (0.5 / 0.025 + 2)
+
+
+GRANTS_KEY = "outpost:v1:org-1:grants:external:alice"
+GRANTS_MISSING_KEY = "outpost:v1:org-1:missing:external:alice:grants"
+
+
+async def _apply_grants(
+    redis: Redis, pulled: bool, version: int, reset: str, *fields: str
+) -> typing.Any:
+    return await redis.eval(
+        APPLY_GRANTS_SCRIPT,
+        2,
+        GRANTS_KEY,
+        GRANTS_MISSING_KEY,
+        "1" if pulled else "",
+        version,
+        reset,
+        *fields,
+    )
+
+
+async def _read_grants(redis: Redis, *fields: str) -> typing.Any:
+    return await redis.eval(
+        READ_GRANTS_SCRIPT,
+        3,
+        GRANTS_KEY,
+        GRANTS_MISSING_KEY,
+        "outpost:v1:org-1:pull",
+        *fields,
+    )
+
+
+@pytest.mark.anyio
+async def test_grants_hold_polars_snapshot_and_know_the_customer_again(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    await redis.hset(GRANTS_MISSING_KEY, "retry_at", "123")
+    assert await _apply_grants(redis, False, 1, "2", "id:pro", "id:pro:") == 1
+    assert await redis.hgetall(GRANTS_KEY) == {
+        b"version": b"1",
+        b"reset": b"2",
+        b"id:pro": b"1",
+        b"id:pro:": b"1",
+    }
+    assert not await redis.exists(GRANTS_MISSING_KEY)
+
+
+@pytest.mark.anyio
+async def test_grants_keep_the_newest_snapshot(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    await _apply_grants(redis, False, 1, "2", "id:pro", "id:beta")
+    await _apply_grants(redis, False, 2, "", "id:beta")
+    assert await _apply_grants(redis, False, 1, "", "id:pro") == 0
+    assert await redis.hgetall(GRANTS_KEY) == {b"version": b"2", b"id:beta": b"1"}
+
+
+@pytest.mark.anyio
+async def test_grants_skip_a_pulled_snapshot_of_a_customer_nobody_reads(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    assert await _apply_grants(redis, True, 1, "", "id:pro") == 0
+    assert not await redis.exists(GRANTS_KEY)
+
+
+@pytest.mark.anyio
+async def test_grants_read_whether_any_asked_field_is_held(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    await _apply_grants(redis, False, 1, "2", "id:pro:", "id:pro:x:bob")
+    await redis.expire(GRANTS_KEY, 10)
+    await redis.hset("outpost:v1:org-1:pull", mapping={"reset": "2", "fetched": "5"})
+    assert await _read_grants(redis, "id:pro:x:alice", "id:pro:") == [
+        None, b"1", b"2", 1, b"2", b"5"
+    ]
+    assert await _read_grants(redis, "id:beta") == [None, b"1", b"2", 0, b"2", b"5"]
+    assert await redis.ttl(GRANTS_KEY) > 10
+
+
+@pytest.mark.anyio
+async def test_grants_of_a_customer_polar_has_no_snapshot_of_are_not_ready(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    await redis.hset(GRANTS_MISSING_KEY, "retry_at", "123")
+    assert await _read_grants(redis, "id:pro") == [b"123", None, None, 0, None, None]

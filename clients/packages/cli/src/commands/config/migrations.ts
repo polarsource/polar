@@ -11,8 +11,9 @@ import { org } from '@/utils/flags'
 import { heading } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
+// sv-SE formats local time as YYYY-MM-DD HH:MM:SS
 const started = (migration: Migration) =>
-  `${migration.created_at.slice(0, 10)} ${migration.created_at.slice(11, 16)} UTC`
+  new Date(migration.created_at).toLocaleString('sv-SE').slice(0, 16)
 
 const counted = ({ subscriptions_count, customers_count }: Migration) => {
   const subscriptions = plural(subscriptions_count, 'subscription')

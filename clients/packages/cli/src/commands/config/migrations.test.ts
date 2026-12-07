@@ -73,6 +73,8 @@ const run = async (
   return { output: stripAnsi(cli.output()) }
 }
 
+process.env['TZ'] = 'Europe/Stockholm'
+
 describe('polar config migrations', () => {
   test('lists the latest migrations', async () => {
     const { output } = await run(
@@ -82,12 +84,12 @@ describe('polar config migrations', () => {
         completed,
       ],
     )
-    expect(output).toMatch(/ {2}Migrations\n {2}2026-12-04 11:03 UTC/)
+    expect(output).toMatch(/ {2}Migrations\n {2}2026-12-04 12:03 /)
     expect(output).toMatch(
-      /2026-12-04 11:03 UTC {2}running {2}4830 subscriptions, credits of 14 customers so far/,
+      /2026-12-04 12:03 {2}running {2}4830 subscriptions, credits of 14 customers so far/,
     )
     expect(output).toMatch(
-      /2026-12-03 09:12 UTC {2}done {5}12 subscriptions \(1 customer only\)/,
+      /2026-12-03 10:12 {2}done {5}12 subscriptions \(1 customer only\)/,
     )
   })
 
@@ -97,7 +99,7 @@ describe('polar config migrations', () => {
       [{ ...started, subscriptions_count: 0, customers_count: 14 }],
     )
     expect(output).toMatch(
-      /2026-12-04 11:03 UTC {2}running {2}credits of 14 customers so far/,
+      /2026-12-04 12:03 {2}running {2}credits of 14 customers so far/,
     )
   })
 

@@ -15,9 +15,14 @@ import {
   type Removal,
   type SettingsResult,
 } from '@/schemas/BillingConfig'
-import { apiUrl, describeApiFailure, withOrganization } from '@/services/api'
+import {
+  apiUrl,
+  CONFIG_SCHEMA_URL,
+  describeApiFailure,
+  withOrganization,
+} from '@/services/api'
 import type { ApiClient } from '@/services/client'
-import { isSet, record } from '@/utils/billing-config/describe'
+import { isSet, name as label, record } from '@/utils/billing-config/describe'
 import { versionKey } from '@/utils/billing-config/versions'
 
 export type Clients = Record<PolarEnvironment, ApiClient>
@@ -27,13 +32,30 @@ export interface CatalogOptions {
   readonly catalogId?: string | undefined
 }
 
-const FILE_ONLY_KEYS = new Set(['$schema'])
+const unsupportedApiVersion = (config: LoadedConfig, version: string) =>
+  new BillingConfigError({
+    message: `${config.file} asks for API version ${label(version)}, which Polar does not support`,
+    hint: `Set "$schema" to "${CONFIG_SCHEMA_URL}".`,
+  })
+
+export const pinnedApiVersion = (config: LoadedConfig) =>
+  Effect.gen(function* () {
+    const schema = record(config.input)?.['$schema']
+    if (typeof schema !== 'string' || !URL.canParse(schema)) return undefined
+    const url = new URL(schema)
+    const version = url.searchParams.get('version')
+    if (!url.pathname.endsWith('/config/schema') || !version) return undefined
+    if (!/^\d{4}-\d{2}$/.test(version)) {
+      return yield* unsupportedApiVersion(config, version)
+    }
+    return version
+  })
 
 const requestBody = (input: unknown, { name }: CatalogOptions) =>
   typeof input === 'object' && input !== null && !Array.isArray(input)
     ? {
         ...Object.fromEntries(
-          Object.entries(input).filter(([key]) => !FILE_ONLY_KEYS.has(key)),
+          Object.entries(input).filter(([key]) => key !== '$schema'),
         ),
         ...(name !== undefined && { catalog_name: name }),
       }
@@ -47,13 +69,22 @@ export const post = (
   options: CatalogOptions = {},
 ) =>
   Effect.gen(function* () {
+    const version = yield* pinnedApiVersion(config)
     const request = yield* HttpClientRequest.post(
       yield* apiUrl(organization.environment, path),
     ).pipe(
       withOrganization(organization.id),
+      HttpClientRequest.setHeaders(
+        version === undefined ? {} : { 'Polar-Version': version },
+      ),
       HttpClientRequest.bodyJson(requestBody(config.input, options)),
     )
-    return yield* clients[organization.environment].execute(request)
+    const response = yield* clients[organization.environment].execute(request)
+    const rejectedByVersion = response.headers['polar-version'] === undefined
+    if (response.status === 404 && version !== undefined && rejectedByVersion) {
+      return yield* unsupportedApiVersion(config, version)
+    }
+    return response
   })
 
 export const errorName = (response: HttpClientResponse.HttpClientResponse) =>
@@ -323,33 +354,63 @@ export const withDefaultCurrency = (
     )
   })
 
-// Settings, custom fields, benefits and products sections need their own scope on top of the meters one
-export const requiredScopes = (
-  config: LoadedConfig,
-  access: 'read' | 'write',
-) => {
-  const input =
-    typeof config.input === 'object' && config.input !== null
-      ? config.input
-      : {}
-  return ['meters', 'custom_fields', 'benefits', 'products', 'settings']
-    .filter((section) => section === 'meters' || section in input)
-    .map(
-      (section) =>
-        `${section === 'settings' ? 'organizations' : section}:${access}`,
-    )
-}
-
 export const importCatalogHint = (organization: ActiveOrganization) =>
   `Move your config file aside and run polar config init --org ${organization.id} to import ${organization.name}'s catalog into a new file, then bring your changes over.`
+
+// Polar errors carry a `detail`, OAuth2 scope errors an `error_description`
+const Refusal = Schema.Struct({
+  error: Schema.optional(Schema.String),
+  detail: Schema.optional(Schema.Unknown),
+  error_description: Schema.optional(Schema.String),
+})
+
+const refusal = (response: HttpClientResponse.HttpClientResponse) =>
+  HttpClientResponse.schemaBodyJson(Refusal)(response).pipe(
+    Effect.orElseSucceed((): typeof Refusal.Type => ({})),
+  )
+
+// The API names the scopes that grant access in WWW-Authenticate, any one of them is enough
+const grantingScopes = (response: HttpClientResponse.HttpClientResponse) =>
+  response.headers['www-authenticate']
+    ?.match(/scope="([^"]*)"/)?.[1]
+    ?.split(' ')
+    .filter((scope) => scope !== '') ?? []
+
+const scopeHint = (scopes: ReadonlyArray<string>) => {
+  if (scopes.length === 0) return undefined
+  return scopes.length === 1
+    ? `The token needs the ${scopes[0]} scope.`
+    : `The token needs one of the ${scopes.join(', ')} scopes.`
+}
+
+const forbidden = (
+  response: HttpClientResponse.HttpClientResponse,
+  { error, detail, error_description }: typeof Refusal.Type,
+  organization: ActiveOrganization,
+) => {
+  const scopes = grantingScopes(response)
+  if (error === 'insufficient_scope' || scopes.length > 0) {
+    return new BillingConfigError({
+      message:
+        error_description ??
+        `The token is missing a scope needed for ${organization.name}`,
+      hint: scopeHint(scopes),
+    })
+  }
+  const message =
+    typeof detail === 'string' && detail !== '' ? detail : error_description
+  return new BillingConfigError({
+    message: message ?? `You do not have access to ${organization.name}`,
+  })
+}
 
 export const unexpected = (
   response: HttpClientResponse.HttpClientResponse,
   organization: ActiveOrganization,
-  scopes: ReadonlyArray<string>,
 ) =>
   Effect.gen(function* () {
-    const error = yield* errorName(response)
+    const body = yield* refusal(response)
+    const { error } = body
     if (response.status === 409) {
       return yield* new BillingConfigError({
         message: 'Another request changed this config at the same time',
@@ -363,10 +424,7 @@ export const unexpected = (
       })
     }
     if (response.status === 403) {
-      return yield* new BillingConfigError({
-        message: `You do not have access to ${organization.name}`,
-        hint: `The token needs the ${scopes.join(', ')} ${scopes.length > 1 ? 'scopes' : 'scope'}.`,
-      })
+      return yield* forbidden(response, body, organization)
     }
     if (response.status === 404) {
       return yield* new BillingConfigError({

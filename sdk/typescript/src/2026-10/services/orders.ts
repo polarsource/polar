@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { NoConfig, References } from "../../references";
 import type {
   ListResourceOrder,
   MetadataQuery,
@@ -134,7 +135,7 @@ export const iterListOrders = (client: ClientBase) => {
     }
   };
 };
-export const createOrders = (client: ClientBase) => {
+export const createOrders = <R extends References = NoConfig>(client: ClientBase) => {
   /**
    * Create a draft order for an off-session charge against a saved payment
    * method. The order is created with `status=draft` and no invoice number;
@@ -152,7 +153,7 @@ export const createOrders = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {HTTPValidationError} Validation Error
    */
-  return async (body: OrderCreate, requestOptions?: RequestOptions): Promise<Order> => {
+  return async (body: OrderCreate<R>, requestOptions?: RequestOptions): Promise<Order> => {
     const pathParams = {};
     const queryParams = {};
     const request = client.buildRequest("POST", "/v1/orders/", pathParams, queryParams, body);
@@ -435,10 +436,10 @@ export const receiptOrders = (client: ClientBase) => {
   };
 };
 
-export function createOrdersService(client: ClientBase) {
+export function createOrdersService<R extends References = NoConfig>(client: ClientBase) {
   return {
     list: listOrders(client),
-    create: createOrders(client),
+    create: createOrders<R>(client),
     export: exportOrders(client),
     get: getOrders(client),
     update: updateOrders(client),
@@ -450,4 +451,4 @@ export function createOrdersService(client: ClientBase) {
   };
 }
 
-export type Orders = ReturnType<typeof createOrdersService>;
+export type Orders<R extends References = NoConfig> = ReturnType<typeof createOrdersService<R>>;

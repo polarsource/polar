@@ -107,3 +107,11 @@ test('events without usage only run their own schema', async () => {
     value: {},
   })
 })
+
+test('events take object metadata, before and after the schema transforms it', () => {
+  // @ts-expect-error the input is a string, and Polar stores metadata as an object
+  event(z.string().transform((tool) => ({ tool })))
+  // @ts-expect-error the output is a string
+  event(z.object({ tool: z.string() }).transform(({ tool }) => tool))
+  expectTypeOf(event(z.object({ tool: z.string() }))).not.toBeString()
+})

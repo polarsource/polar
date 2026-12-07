@@ -335,7 +335,6 @@ async def introspect(
     response_model=UserInfoSchema,
     response_model_exclude_unset=True,
     tags=[APITag.public],
-    openapi_extra={"x-speakeasy-name-override": "userinfo"},
 )
 async def userinfo_get(token: OAuth2Token = Depends(get_token)) -> UserInfo:
     """Get information about the authenticated user."""

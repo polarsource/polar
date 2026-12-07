@@ -17,6 +17,7 @@ from .catalog import Catalog
 from .catalog_benefit import CatalogBenefit
 from .catalog_custom_field import CatalogCustomField
 from .catalog_meter import CatalogMeter
+from .catalog_migration import CatalogMigration
 from .catalog_product import CatalogProduct
 from .checkout import Checkout
 from .checkout_link import CheckoutLink
@@ -56,6 +57,7 @@ from .member import Member, MemberRole
 from .member_session import MemberSession
 from .merchant_migration import (
     MerchantMigration,
+    MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
@@ -124,7 +126,6 @@ from .scheduled_cron import ScheduledCron
 from .slack_app import SlackApp
 from .staged_event import StagedEvent
 from .subscription import Subscription
-from .subscription_bulk_update import SubscriptionBulkUpdate
 from .subscription_meter import SubscriptionMeter
 from .subscription_product_price import SubscriptionProductPrice
 from .subscription_update import SubscriptionUpdate
@@ -137,6 +138,7 @@ from .support_case import (
     SupportCaseParticipant,
     SupportCaseType,
 )
+from .task import Task
 from .totp_enrollment import TOTPEnrollment
 from .transaction import Transaction
 from .trial_redemption import TrialRedemption
@@ -169,6 +171,7 @@ __all__ = [
     "CatalogBenefit",
     "CatalogCustomField",
     "CatalogMeter",
+    "CatalogMigration",
     "CatalogProduct",
     "Checkout",
     "CheckoutLink",
@@ -211,6 +214,7 @@ __all__ = [
     "MemberSession",
     "MerchantMigration",
     "MerchantMigrationCutoverStatus",
+    "MerchantMigrationImportScope",
     "MerchantMigrationOperation",
     "MerchantMigrationOperationSelection",
     "MerchantMigrationOperationStatus",
@@ -276,7 +280,6 @@ __all__ = [
     "SlackApp",
     "StagedEvent",
     "Subscription",
-    "SubscriptionBulkUpdate",
     "SubscriptionMeter",
     "SubscriptionProductPrice",
     "SubscriptionUpdate",
@@ -286,6 +289,7 @@ __all__ = [
     "SupportCaseParticipant",
     "SupportCaseType",
     "TOTPEnrollment",
+    "Task",
     "TimestampedModel",
     "Transaction",
     "TrialRedemption",

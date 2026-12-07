@@ -64,7 +64,7 @@ const render = (organization: ActiveOrganization) => [
 
 export const disable = Command.make('disable', { org, confirmed }).pipe(
   Command.withDescription(
-    'Stop managing your catalog with config, so it can be edited in the dashboard again. Only possible until a second catalog is published',
+    'Stop managing your catalog with config, so it can be edited in the dashboard again. Only possible until a publish replaces your live catalog',
   ),
   Command.withExamples([
     {

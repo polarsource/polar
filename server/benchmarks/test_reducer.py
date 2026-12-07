@@ -225,7 +225,7 @@ def test_cold_usage(
             )
         )[(reducer.id, (None, "customer-0"))]
 
-    cold_until, (count, _, _, _) = read()
+    cold_until, (count, _, _, _, _) = read()
     assert cold_until == newest_start + REDUCER_BUCKET_SIZE
     assert count == 10 * buckets
     analyze(run, session)
@@ -282,7 +282,7 @@ def _seal_288_buckets(
         return customer, reducer
 
     customer, reducer = run(seed())
-    meter_id = reducer.meter_ids[0]
+    meter_id = reducer.meters[0].id
     savepoint: typing.Any = None
 
     def begin() -> None:

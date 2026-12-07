@@ -304,14 +304,6 @@ export default {
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Megosztott Slack-csatorna',
   },
-  ordinal: {
-    zero: '.',
-    one: '.',
-    two: '.',
-    few: '.',
-    many: '.',
-    other: '.',
-  },
   embedPaymentMethod: {
     title: 'Fizetési mód hozzáadása',
     close: 'Bezárás',

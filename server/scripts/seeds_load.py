@@ -1848,7 +1848,7 @@ async def _create_simple_fixture_graph(session: AsyncSession) -> None:
         # Create organization
         organization = await organization_service.create(
             session=session,
-            create_schema=OrganizationCreate(
+            create_schema=OrganizationCreate.model_construct(
                 name=org_data["name"],
                 slug=org_data["slug"],
             ),

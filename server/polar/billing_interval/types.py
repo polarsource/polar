@@ -18,14 +18,21 @@ class SubscriptionMeterBillingState:
 
 
 @dataclass(frozen=True)
+class MeterChargeLine:
+    """A meter's usage to charge at a price, for a share of the billed period."""
+
+    product_price_id: UUID
+    units: Decimal
+    period_share: Decimal
+
+
+@dataclass(frozen=True)
 class MeterCharge:
-    """A meter's usage to charge, in total and by price, oldest price first,
-    and its credits. `period_shares` is the share of the billed period each price
-    is charged for."""
+    """A meter's usage to charge, in total and by line, oldest first, and its
+    credits."""
 
     units: Decimal
-    units_by_price: dict[UUID, Decimal]
-    period_shares: dict[UUID, Decimal]
+    lines: tuple[MeterChargeLine, ...]
     credited_units: Decimal
 
 

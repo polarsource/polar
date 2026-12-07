@@ -1,3 +1,5 @@
+import { hasFixedStateOptions, isValidFixedState } from './states'
+
 export type TaxAddressField = 'country' | 'state' | 'postal_code' | 'city'
 
 // Mirrors server/polar/kit/address.py: these fields feed tax calculation, so
@@ -24,3 +26,28 @@ export const getTaxAddressFields = (
   }
   return fields
 }
+
+const isValidTaxField = (
+  address: Partial<Record<TaxAddressField, string | null>>,
+  field: TaxAddressField,
+) => {
+  const value = address[field]
+  if (!value) {
+    return false
+  }
+  if (field === 'state' && hasFixedStateOptions(address.country)) {
+    return isValidFixedState(address.country, value)
+  }
+  return true
+}
+
+// Mirrors Address.get_locked_tax_fields: a missing or invalid stored value
+// can still be corrected.
+export const getLockedTaxAddressFields = (
+  address: Partial<Record<TaxAddressField, string | null>> & {
+    country: string
+  },
+): TaxAddressField[] =>
+  getTaxAddressFields(address.country).filter((field) =>
+    isValidTaxField(address, field),
+  )

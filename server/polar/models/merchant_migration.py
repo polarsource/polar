@@ -41,6 +41,11 @@ class MerchantMigrationSourcePlatform(StrEnum):
                 return "Paddle"
 
 
+class MerchantMigrationImportScope(StrEnum):
+    subscriptions = "subscriptions"
+    everything = "everything"
+
+
 class MerchantMigrationStep(StrEnum):
     source_setup = "source_setup"
     pre_check = "pre_check"
@@ -102,6 +107,14 @@ class MerchantMigration(RecordModel):
     pan_transfer_steps: Mapped[list[PanTransferStep]] = mapped_column(
         PanTransferStepsType, nullable=False, default=list
     )
+    # Nullable until a follow-up enforces NOT NULL (ADR-0006); the server
+    # default fills every row, existing ones included.
+    import_scope: Mapped[MerchantMigrationImportScope | None] = mapped_column(
+        StringEnum(MerchantMigrationImportScope, length=32),
+        nullable=True,
+        default=MerchantMigrationImportScope.subscriptions,
+        server_default=MerchantMigrationImportScope.subscriptions.value,
+    )
     # Background precheck/import state. Null until a run starts.
     operation: Mapped[MerchantMigrationOperation | None] = mapped_column(
         MerchantMigrationOperationType, nullable=True, default=None
@@ -110,6 +123,10 @@ class MerchantMigration(RecordModel):
     @declared_attr
     def organization(cls) -> Mapped["Organization"]:
         return relationship("Organization", lazy="raise")
+
+    @property
+    def imports_everything(self) -> bool:
+        return self.import_scope == MerchantMigrationImportScope.everything
 
     @property
     def pan_transfer_method(self) -> PanTransferMethod:

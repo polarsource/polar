@@ -1,3 +1,4 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec'
 import { Schema } from 'effect'
 import { runtimeConfig } from './runtime'
 import { BenefitConfig, flag, credits, slackChannel, custom } from './benefit'
@@ -19,14 +20,15 @@ import type { CustomFieldDefinition, CustomFieldHelpers } from './customField'
 import { deprecatedKey } from './deprecation'
 import type { Deprecated } from './deprecation'
 import {
-  createEventReferences,
+  createEventHandles,
   event,
   type EventDefinitions,
   type EventHelpers,
-  type EventReferences,
+  type EventHandles,
   type EventSchemas,
 } from './event'
 import { meter, MeterConfig } from './meter'
+import type { CatalogReferences } from './references'
 import { Currency } from './money'
 import type { MeterDefinition } from './meter'
 import { fixed, free, metered, seats, TaxBehavior, tier, units } from './price'
@@ -414,11 +416,42 @@ type ConnectedConfig<
   ? { readonly events: Extract<Events, EventSchemas> }
   : unknown)
 
+type MetadataInput<Event> =
+  Event extends StandardSchemaV1<infer Input extends object> ? Input : never
+
+type RefsFor<
+  Events extends EventDefinitions | undefined,
+  Meters extends MeterEntries,
+  Benefits extends BenefitEntries,
+  CustomFields extends CustomFieldEntries,
+  Products extends ProductEntries,
+> = {
+  readonly events: {
+    readonly [Name in keyof DeclaredEvents<Events> & string]: {
+      readonly metadata: MetadataInput<DeclaredEvents<Events>[Name]>
+    }
+  }
+  readonly products: { readonly [Key in ProductKey<Products>]: true }
+  readonly benefits: { readonly [Key in BenefitKey<Benefits>]: true }
+  readonly meters: { readonly [Key in MeterKey<Meters>]: true }
+  readonly customFields: {
+    readonly [Key in CustomFieldKey<CustomFields>]: {
+      readonly type: NonNullable<EntryAt<CustomFields, Key>>['type']
+    }
+  }
+}
+
 export interface Config<
   Meters extends MeterEntries = MeterEntries,
   Benefits extends BenefitEntries = BenefitEntries,
   Events extends EventDefinitions | undefined = undefined,
+  References extends CatalogReferences = CatalogReferences,
 > {
+  /**
+   * Type-only, never set at runtime. A string key rather than a symbol, so a
+   * client can match it without depending on this package.
+   */
+  readonly '~catalogReferences'?: References
   readonly toJSON: () => PolarConfig
   readonly [runtimeConfig]: () => ConnectedConfig<Meters, Benefits, Events>
 }
@@ -465,7 +498,7 @@ type MetersInput<
   /** Filters and aggregates your events into usage. The name defaults to its key in `meters`. */
   readonly meter: typeof meter<DeclaredEvents<Events>>
   /** Your events and their properties, like `events.call.duration_ms`, for `.on()` and filters. */
-  readonly events: EventReferences<DeclaredEvents<Events>>
+  readonly events: EventHandles<DeclaredEvents<Events>>
 }) => Meters
 
 // TypeScript only points an error at the offending entry, rather than at the
@@ -515,12 +548,17 @@ export const defineConfig = <
         >
       }
     >,
-): Config<Meters, Benefits, Events> => {
+): Config<
+  Meters,
+  Benefits,
+  Events,
+  RefsFor<Events, Meters, Benefits, CustomFields, Products>
+> => {
   const events = input.events?.({ event }) as Events
   const entries = Object.entries<MeterDefinition>(
     input.meters?.({
       meter: meter<DeclaredEvents<Events>>,
-      events: createEventReferences((events ?? {}) as DeclaredEvents<Events>),
+      events: createEventHandles((events ?? {}) as DeclaredEvents<Events>),
     }) ?? {},
   )
   const meterIds = new Set(entries.map(([external_id]) => external_id))

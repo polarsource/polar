@@ -15,7 +15,7 @@ from polar.integrations.polar.client import get_client
 from polar.models import Organization
 
 if TYPE_CHECKING:
-    from polar.v2026_04.outputs import Discount
+    from polar_sdk.v2026_04.outputs import Discount
 
 log = structlog.get_logger()
 

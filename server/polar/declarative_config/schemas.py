@@ -22,6 +22,10 @@ from polar.benefit.strategies.base.schemas import (
     BENEFIT_DESCRIPTION_MIN_LENGTH,
 )
 from polar.benefit.strategies.custom.schemas import BenefitCustomCreateProperties
+from polar.benefit.strategies.license_keys.schemas import (
+    BenefitLicenseKeysCreateProperties,
+    BenefitLicenseKeysProperties,
+)
 from polar.benefit.strategies.slack_shared_channel.schemas import (
     BenefitSlackSharedChannelCreateProperties,
 )
@@ -45,7 +49,7 @@ from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputType
 from polar.kit.schemas import IDSchema, Int32, Schema, SetSchemaReference
 from polar.kit.trial import TrialConfigurationInputMixin, TrialInterval
-from polar.kit.versioning import QuerySchema
+from polar.kit.versioning import APIVersion, QuerySchema, api_version_context
 from polar.kit.visibility import Visibility
 from polar.meter.aggregation import Aggregation
 from polar.meter.filter import Filter
@@ -193,6 +197,17 @@ class ConfigBenefitCustom(ConfigBenefitBase):
     )
 
 
+class ConfigBenefitLicenseKeysProperties(BenefitLicenseKeysCreateProperties):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConfigBenefitLicenseKeys(ConfigBenefitBase):
+    type: Literal[BenefitType.license_keys]
+    properties: ConfigBenefitLicenseKeysProperties = Field(
+        default_factory=ConfigBenefitLicenseKeysProperties
+    )
+
+
 class ConfigBenefitSlackSharedChannelProperties(
     BenefitSlackSharedChannelCreateProperties
 ):
@@ -214,7 +229,8 @@ ConfigBenefit = Annotated[
     ConfigBenefitFeatureFlag
     | ConfigBenefitMeterCredit
     | ConfigBenefitSlackSharedChannel
-    | ConfigBenefitCustom,
+    | ConfigBenefitCustom
+    | ConfigBenefitLicenseKeys,
     Discriminator("type"),
     SetSchemaReference("ConfigBenefit"),
 ]
@@ -224,6 +240,7 @@ CONFIG_BENEFIT_TYPES = (
     BenefitType.meter_credit,
     BenefitType.slack_shared_channel,
     BenefitType.custom,
+    BenefitType.license_keys,
 )
 
 
@@ -817,8 +834,9 @@ class _WithoutModeOverride(GenerateJsonSchema):
 
 
 @cache
-def config_file_json_schema() -> dict[str, Any]:
-    schema = Config.model_json_schema(schema_generator=_WithoutModeOverride)
+def config_file_json_schema(version: APIVersion) -> dict[str, Any]:
+    with api_version_context(version):
+        schema = Config.model_json_schema(schema_generator=_WithoutModeOverride)
     properties = {
         name: value
         for name, value in schema["properties"].items()
@@ -833,7 +851,8 @@ def config_file_json_schema() -> dict[str, Any]:
                 "type": "string",
                 "description": (
                     "URL of this JSON Schema. Editors use it to autocomplete "
-                    "and check the file."
+                    "and check the file. The CLI sends its `version` as the "
+                    "`Polar-Version` header."
                 ),
             },
             **properties,
@@ -1099,11 +1118,21 @@ class ConfigBenefitCustomRead(_ConfigRead):
     properties: ConfigBenefitCustomPropertiesRead
 
 
+class ConfigBenefitLicenseKeysRead(_ConfigRead):
+    type: Literal[BenefitType.license_keys]
+    external_id: str
+    description: str
+    visibility: BenefitVisibility
+    metadata: MetadataOutputType
+    properties: BenefitLicenseKeysProperties
+
+
 ConfigBenefitRead = Annotated[
     ConfigBenefitFeatureFlagRead
     | ConfigBenefitMeterCreditRead
     | ConfigBenefitSlackSharedChannelRead
-    | ConfigBenefitCustomRead,
+    | ConfigBenefitCustomRead
+    | ConfigBenefitLicenseKeysRead,
     Discriminator("type"),
     SetSchemaReference("ConfigBenefitRead"),
 ]

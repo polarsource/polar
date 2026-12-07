@@ -7,7 +7,17 @@ from typing import Any
 
 import logfire
 from redis import RedisError
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select, union_all
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    distinct,
+    func,
+    literal_column,
+    or_,
+    select,
+    union_all,
+)
 from sqlalchemy.exc import DBAPIError, IntegrityError, MultipleResultsFound
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -607,12 +617,29 @@ class CustomerMeterService:
         *,
         cutoff: datetime | None = None,
     ) -> int:
+        rollover_units, _ = await self.get_unused_units(
+            session, customer, meter, cutoff=cutoff
+        )
+        return rollover_units
+
+    async def get_unused_units(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        *,
+        cutoff: datetime | None = None,
+    ) -> tuple[int, int]:
+        """Credits left in the current meter window, as `(rollover, non_rollover)`.
+
+        Usage draws from non-rollover credits first.
+        """
         last_event = await self._get_latest_current_window_event(
             session, customer, meter, cutoff=cutoff
         )
 
         if last_event is None:
-            return 0
+            return 0, 0
 
         event_repository = EventRepository.from_session(session)
         reducer_billing = await self._is_reducer_billing_enabled(session, customer)
@@ -634,9 +661,9 @@ class CustomerMeterService:
             for event in credit_events
             if event.user_metadata["rollover"]
         )
-        balance = non_rollover_units + rollover_units - usage_units
-
-        return max(0, min(int(balance), rollover_units))
+        balance = int(non_rollover_units + rollover_units - usage_units)
+        unused_rollover = max(0, min(balance, rollover_units))
+        return unused_rollover, max(0, balance - unused_rollover)
 
     async def _get_latest_current_window_event(
         self,
@@ -949,6 +976,47 @@ class CustomerMeterService:
         clause: ColumnElement[bool],
     ) -> UsageSummary:
         event_repository = EventRepository.from_session(session)
+        if isinstance(meter.aggregation, UniqueAggregation):
+            hash_column = meter.aggregation.get_sql_hash(Event)
+            hash_values = union_all(
+                *(
+                    self._build_events_statement(
+                        event_repository,
+                        customer,
+                        meter,
+                        meter_reset_event,
+                        by_external_id=by_external_id,
+                        include_system_events=False,
+                    )
+                    .where(
+                        Event.source == EventSource.user,
+                        clause,
+                        meter.aggregation.get_unique_sql_clause(Event),
+                    )
+                    .with_only_columns(hash_column.label("hash"))
+                    for by_external_id in (False, True)
+                    if not by_external_id or customer.external_id is not None
+                )
+            ).subquery()
+            unique_event_count, hashes = (
+                await session.execute(
+                    select(
+                        func.count(),
+                        func.coalesce(
+                            func.array_agg(distinct(hash_values.c.hash)),
+                            literal_column("'{}'::uuid[]"),
+                        ),
+                    ).select_from(hash_values)
+                )
+            ).one()
+            return UsageSummary(
+                count=unique_event_count,
+                total=Decimal(0),
+                minimum=None,
+                maximum=None,
+                unique_hashes=frozenset(hashes),
+            )
+
         value_column = self._get_raw_aggregation_column(meter)
         values = union_all(
             *(

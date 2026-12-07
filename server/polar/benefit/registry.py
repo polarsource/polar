@@ -43,6 +43,10 @@ def get_benefit_strategy(
     return _STRATEGY_CLASS_MAP[type](session, redis)
 
 
+def grant_follows_versions(type: BenefitType) -> bool:
+    return _STRATEGY_CLASS_MAP[type].grant_follows_versions
+
+
 __all__ = [
     "BenefitActionRequiredError",
     "BenefitPropertiesValidationError",
@@ -50,4 +54,5 @@ __all__ = [
     "BenefitServiceError",
     "BenefitServiceProtocol",
     "get_benefit_strategy",
+    "grant_follows_versions",
 ]

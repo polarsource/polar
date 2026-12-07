@@ -1,5 +1,6 @@
 import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
+import { reportedCost } from './cost'
 import { type FetchClient, meteredClient, postedPath } from './fetch'
 import type { Ingest, Usage } from './usage'
 
@@ -11,13 +12,24 @@ export type LLMStrategyOpenAI = FetchClient & {
 export const isOpenAI = (model: object): model is LLMStrategyOpenAI =>
   'responses' in model && 'withOptions' in model
 
-const CachedTokens = Schema.optional(
+const Tokens = Schema.optional(Schema.NullOr(Schema.Number))
+
+const InputTokensDetails = Schema.optional(
   Schema.NullOr(
-    Schema.Struct({
-      cached_tokens: Schema.optional(Schema.NullOr(Schema.Number)),
-    }),
+    Schema.Struct({ cached_tokens: Tokens, cache_write_tokens: Tokens }),
   ),
 )
+
+const OutputTokensDetails = Schema.optional(
+  Schema.NullOr(Schema.Struct({ reasoning_tokens: Tokens })),
+)
+
+// Decoded on its own, so a cost in an unexpected shape keeps the token counts
+const Cost = {
+  cost: Schema.optional(Schema.Unknown),
+  is_byok: Schema.optional(Schema.Unknown),
+  cost_details: Schema.optional(Schema.Unknown),
+}
 
 const OpenAIPayload = Schema.Struct({
   model: Schema.optional(Schema.String),
@@ -26,13 +38,17 @@ const OpenAIPayload = Schema.Struct({
       prompt_tokens: Schema.Number,
       completion_tokens: Schema.Number,
       total_tokens: Schema.optional(Schema.Number),
-      prompt_tokens_details: CachedTokens,
+      prompt_tokens_details: InputTokensDetails,
+      completion_tokens_details: OutputTokensDetails,
+      ...Cost,
     }),
     Schema.Struct({
       input_tokens: Schema.Number,
       output_tokens: Schema.Number,
       total_tokens: Schema.optional(Schema.Number),
-      input_tokens_details: CachedTokens,
+      input_tokens_details: InputTokensDetails,
+      output_tokens_details: OutputTokensDetails,
+      ...Cost,
     }),
   ]),
 })
@@ -47,19 +63,37 @@ const decodeModel = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ model: Schema.String })),
 )
 
+// OpenAI counts cache reads and writes inside prompt_tokens and input_tokens
+const tokenDetails = (
+  input: typeof InputTokensDetails.Type,
+  output: typeof OutputTokensDetails.Type,
+) => ({
+  cachedInputTokens: input?.cached_tokens ?? undefined,
+  cacheWriteInputTokens: input?.cache_write_tokens ?? undefined,
+  reasoningOutputTokens: output?.reasoning_tokens ?? undefined,
+})
+
 const openAIUsage = ({ usage }: typeof OpenAIPayload.Type): Usage =>
   'prompt_tokens' in usage
     ? {
         inputTokens: usage.prompt_tokens,
         outputTokens: usage.completion_tokens,
         totalTokens: usage.total_tokens,
-        cachedInputTokens: usage.prompt_tokens_details?.cached_tokens ?? 0,
+        ...tokenDetails(
+          usage.prompt_tokens_details,
+          usage.completion_tokens_details,
+        ),
+        cost: reportedCost(usage),
       }
     : {
         inputTokens: usage.input_tokens,
         outputTokens: usage.output_tokens,
         totalTokens: usage.total_tokens,
-        cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? 0,
+        ...tokenDetails(
+          usage.input_tokens_details,
+          usage.output_tokens_details,
+        ),
+        cost: reportedCost(usage),
       }
 
 const generation = (input: string | URL | Request, init?: RequestInit) =>

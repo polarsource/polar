@@ -168,6 +168,7 @@ def _benefit_entry(
         BenefitType.meter_credit,
         BenefitType.slack_shared_channel,
         BenefitType.custom,
+        BenefitType.license_keys,
     ):
         data["properties"] = benefit_properties(benefit, meter_external_ids)
     config = _config_benefit.validate_python(data)

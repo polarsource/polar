@@ -14,8 +14,8 @@ from polar.models.benefit_grant import BenefitGrantScopeArgs, BenefitGrantSelect
 from polar.observability.task_logging import LoggableField
 from polar.product.repository import ProductRepository
 from polar.worker import (
-    AsyncSessionMaker,
     RedisMiddleware,
+    SQLAlchemyMiddleware,
     TaskPriority,
     actor,
     enqueue_job,
@@ -79,28 +79,26 @@ async def enqueue_benefits_grants(
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantScopeArgs],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        customer_repository = CustomerRepository.from_session(session)
-        customer = await customer_repository.get_by_id(
-            customer_id, include_deleted=True
-        )
-        if customer is None:
-            raise CustomerDoesNotExist(customer_id)
+    session = SQLAlchemyMiddleware.get()
+    customer_repository = CustomerRepository.from_session(session)
+    customer = await customer_repository.get_by_id(customer_id, include_deleted=True)
+    if customer is None:
+        raise CustomerDoesNotExist(customer_id)
 
-        # Allow deleted customers to be processed for revocation tasks
-        if customer.is_deleted and task == "grant":
-            raise CustomerDoesNotExist(customer_id)
+    # Allow deleted customers to be processed for revocation tasks
+    if customer.is_deleted and task == "grant":
+        raise CustomerDoesNotExist(customer_id)
 
-        product_repository = ProductRepository.from_session(session)
-        product = await product_repository.get_by_id(product_id)
-        if product is None:
-            raise ProductDoesNotExist(product_id)
+    product_repository = ProductRepository.from_session(session)
+    product = await product_repository.get_by_id(product_id)
+    if product is None:
+        raise ProductDoesNotExist(product_id)
 
-        resolved_scope = await resolve_scope(session, scope)
+    resolved_scope = await resolve_scope(session, scope)
 
-        await benefit_grant_service.enqueue_benefits_grants(
-            session, task, customer, product, member_id=member_id, **resolved_scope
-        )
+    await benefit_grant_service.enqueue_benefits_grants(
+        session, task, customer, product, member_id=member_id, **resolved_scope
+    )
 
 
 @actor(
@@ -133,59 +131,59 @@ async def benefit_grant(
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantSelectorArgs],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        customer_repository = CustomerRepository.from_session(session)
-        customer = await customer_repository.get_by_id(customer_id)
-        if customer is None:
-            raise CustomerDoesNotExist(customer_id)
+    session = SQLAlchemyMiddleware.get()
+    customer_repository = CustomerRepository.from_session(session)
+    customer = await customer_repository.get_by_id(customer_id)
+    if customer is None:
+        raise CustomerDoesNotExist(customer_id)
 
-        benefit_repository = BenefitRepository.from_session(session)
-        benefit = await benefit_repository.get_by_id(
-            benefit_id, options=benefit_repository.get_eager_options()
-        )
-        if benefit is None:
-            raise BenefitDoesNotExist(benefit_id)
+    benefit_repository = BenefitRepository.from_session(session)
+    benefit = await benefit_repository.get_by_id(
+        benefit_id, options=benefit_repository.get_eager_options()
+    )
+    if benefit is None:
+        raise BenefitDoesNotExist(benefit_id)
 
-        selector = await resolve_selector(
-            session, scope, customer_id=customer_id, benefit_id=benefit_id
-        )
-        member = await resolve_member(
+    selector = await resolve_selector(
+        session, scope, customer_id=customer_id, benefit_id=benefit_id
+    )
+    member = await resolve_member(
+        session,
+        customer_id=customer_id,
+        organization=benefit.organization,
+        member_id=member_id,
+        selector=selector,
+    )
+    grant = selector.get("grant")
+    scope_args = grant.scope if grant is not None else scope_to_args(selector)
+    repository = BenefitGrantRepository.from_session(session)
+    if scope_args and not await repository.is_scope_active(
+        customer_id=customer.id,
+        benefit_id=benefit.id,
+        member_id=member.id if member else None,
+        **scope_args,
+    ):
+        return
+
+    try:
+        await benefit_grant_service.grant_benefit(
             session,
-            customer_id=customer_id,
-            organization=benefit.organization,
-            member_id=member_id,
-            selector=selector,
+            RedisMiddleware.get(),
+            customer,
+            benefit,
+            member=member,
+            attempt=get_retries(),
+            **selector,
         )
-        grant = selector.get("grant")
-        scope_args = grant.scope if grant is not None else scope_to_args(selector)
-        repository = BenefitGrantRepository.from_session(session)
-        if scope_args and not await repository.is_scope_active(
-            customer_id=customer.id,
-            benefit_id=benefit.id,
-            member_id=member.id if member else None,
-            **scope_args,
-        ):
-            return
-
-        try:
-            await benefit_grant_service.grant_benefit(
-                session,
-                RedisMiddleware.get(),
-                customer,
-                benefit,
-                member=member,
-                attempt=get_retries(),
-                **selector,
-            )
-        except BenefitRetriableError as e:
-            log.warning(
-                "Retriable error encountered while granting benefit",
-                error=str(e),
-                defer_seconds=e.defer_seconds,
-                benefit_id=str(benefit_id),
-                customer_id=str(customer_id),
-            )
-            raise Retry(delay=e.defer_milliseconds) from e
+    except BenefitRetriableError as e:
+        log.warning(
+            "Retriable error encountered while granting benefit",
+            error=str(e),
+            defer_seconds=e.defer_seconds,
+            benefit_id=str(benefit_id),
+            customer_id=str(customer_id),
+        )
+        raise Retry(delay=e.defer_milliseconds) from e
 
 
 @actor(
@@ -198,71 +196,71 @@ async def benefit_revoke(
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantSelectorArgs],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        customer_repository = CustomerRepository.from_session(session)
-        customer = await customer_repository.get_by_id(
-            customer_id,
-            # Allow deleted customers to be processed for revocation tasks
-            include_deleted=True,
-        )
-        if customer is None:
-            raise CustomerDoesNotExist(customer_id)
+    session = SQLAlchemyMiddleware.get()
+    customer_repository = CustomerRepository.from_session(session)
+    customer = await customer_repository.get_by_id(
+        customer_id,
+        # Allow deleted customers to be processed for revocation tasks
+        include_deleted=True,
+    )
+    if customer is None:
+        raise CustomerDoesNotExist(customer_id)
 
-        benefit_repository = BenefitRepository.from_session(session)
-        benefit = await benefit_repository.get_by_id(
-            benefit_id,
-            # It's common for a benefit to be removed from a product and deleted quickly
-            # in a row, so we allow deleted benefits to be processed for revocation tasks
-            include_deleted=True,
-            options=benefit_repository.get_eager_options(),
-        )
-        if benefit is None:
-            if get_message_timestamp() < datetime.datetime(
-                2025, 2, 23, 11, 0, 0, tzinfo=datetime.UTC
-            ):
-                log.info(
-                    "Old task message encountered for non-existent benefit; skipping. Should not happen after 2025-02-23",
-                    benefit_id=str(benefit_id),
-                )
-                return
-            raise BenefitDoesNotExist(benefit_id)
-
-        selector = await resolve_selector(
-            session, scope, customer_id=customer_id, benefit_id=benefit_id
-        )
-        # A queued manual revoke can run after the revocation has been undone.
-        if (
-            grant := selector.get("grant")
-        ) is not None and grant.manually_revoked_at is None:
-            return
-        member = await resolve_member(
-            session,
-            customer_id=customer_id,
-            organization=benefit.organization,
-            member_id=member_id,
-            selector=selector,
-            include_deleted=True,
-        )
-
-        try:
-            await benefit_grant_service.revoke_benefit(
-                session,
-                RedisMiddleware.get(),
-                customer,
-                benefit,
-                member=member,
-                attempt=get_retries(),
-                **selector,
-            )
-        except BenefitRetriableError as e:
-            log.warning(
-                "Retriable error encountered while revoking benefit",
-                error=str(e),
-                defer_seconds=e.defer_seconds,
+    benefit_repository = BenefitRepository.from_session(session)
+    benefit = await benefit_repository.get_by_id(
+        benefit_id,
+        # It's common for a benefit to be removed from a product and deleted quickly
+        # in a row, so we allow deleted benefits to be processed for revocation tasks
+        include_deleted=True,
+        options=benefit_repository.get_eager_options(),
+    )
+    if benefit is None:
+        if get_message_timestamp() < datetime.datetime(
+            2025, 2, 23, 11, 0, 0, tzinfo=datetime.UTC
+        ):
+            log.info(
+                "Old task message encountered for non-existent benefit; skipping. Should not happen after 2025-02-23",
                 benefit_id=str(benefit_id),
-                customer_id=str(customer_id),
             )
-            raise Retry(delay=e.defer_milliseconds) from e
+            return
+        raise BenefitDoesNotExist(benefit_id)
+
+    selector = await resolve_selector(
+        session, scope, customer_id=customer_id, benefit_id=benefit_id
+    )
+    # A queued manual revoke can run after the revocation has been undone.
+    if (
+        grant := selector.get("grant")
+    ) is not None and grant.manually_revoked_at is None:
+        return
+    member = await resolve_member(
+        session,
+        customer_id=customer_id,
+        organization=benefit.organization,
+        member_id=member_id,
+        selector=selector,
+        include_deleted=True,
+    )
+
+    try:
+        await benefit_grant_service.revoke_benefit(
+            session,
+            RedisMiddleware.get(),
+            customer,
+            benefit,
+            member=member,
+            attempt=get_retries(),
+            **selector,
+        )
+    except BenefitRetriableError as e:
+        log.warning(
+            "Retriable error encountered while revoking benefit",
+            error=str(e),
+            defer_seconds=e.defer_seconds,
+            benefit_id=str(benefit_id),
+            customer_id=str(customer_id),
+        )
+        raise Retry(delay=e.defer_milliseconds) from e
 
 
 @actor(
@@ -270,28 +268,28 @@ async def benefit_revoke(
     priority=TaskPriority.MEDIUM,
 )
 async def benefit_update(benefit_grant_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        benefit_grant_repository = BenefitGrantRepository.from_session(session)
-        benefit_grant = await benefit_grant_repository.get_by_id(
-            benefit_grant_id,
-            options=benefit_grant_repository.get_eager_options(),
-            for_update=True,
-        )
-        if benefit_grant is None:
-            raise BenefitGrantDoesNotExist(benefit_grant_id)
+    session = SQLAlchemyMiddleware.get()
+    benefit_grant_repository = BenefitGrantRepository.from_session(session)
+    benefit_grant = await benefit_grant_repository.get_by_id(
+        benefit_grant_id,
+        options=benefit_grant_repository.get_eager_options(),
+        for_update=True,
+    )
+    if benefit_grant is None:
+        raise BenefitGrantDoesNotExist(benefit_grant_id)
 
-        try:
-            await benefit_grant_service.update_benefit_grant(
-                session, RedisMiddleware.get(), benefit_grant, attempt=get_retries()
-            )
-        except BenefitRetriableError as e:
-            log.warning(
-                "Retriable error encountered while updating benefit",
-                error=str(e),
-                defer_seconds=e.defer_seconds,
-                benefit_grant_id=str(benefit_grant_id),
-            )
-            raise Retry(delay=e.defer_milliseconds) from e
+    try:
+        await benefit_grant_service.update_benefit_grant(
+            session, RedisMiddleware.get(), benefit_grant, attempt=get_retries()
+        )
+    except BenefitRetriableError as e:
+        log.warning(
+            "Retriable error encountered while updating benefit",
+            error=str(e),
+            defer_seconds=e.defer_seconds,
+            benefit_grant_id=str(benefit_grant_id),
+        )
+        raise Retry(delay=e.defer_milliseconds) from e
 
 
 @actor(
@@ -299,11 +297,11 @@ async def benefit_update(benefit_grant_id: Annotated[uuid.UUID, LoggableField]) 
     priority=TaskPriority.MEDIUM,
 )
 async def enqueue_benefit_grant_cycles(**scope: Unpack[BenefitGrantScopeArgs]) -> None:
-    async with AsyncSessionMaker() as session:
-        resolved_scope = await resolve_scope(session, scope)
-        await benefit_grant_service.enqueue_benefit_grant_cycles(
-            session, RedisMiddleware.get(), **resolved_scope
-        )
+    session = SQLAlchemyMiddleware.get()
+    resolved_scope = await resolve_scope(session, scope)
+    await benefit_grant_service.enqueue_benefit_grant_cycles(
+        session, RedisMiddleware.get(), **resolved_scope
+    )
 
 
 @actor(
@@ -311,28 +309,28 @@ async def enqueue_benefit_grant_cycles(**scope: Unpack[BenefitGrantScopeArgs]) -
     priority=TaskPriority.MEDIUM,
 )
 async def benefit_cycle(benefit_grant_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        benefit_grant_repository = BenefitGrantRepository.from_session(session)
-        benefit_grant = await benefit_grant_repository.get_by_id(
-            benefit_grant_id,
-            options=benefit_grant_repository.get_eager_options(),
-            for_update=True,
-        )
-        if benefit_grant is None:
-            raise BenefitGrantDoesNotExist(benefit_grant_id)
+    session = SQLAlchemyMiddleware.get()
+    benefit_grant_repository = BenefitGrantRepository.from_session(session)
+    benefit_grant = await benefit_grant_repository.get_by_id(
+        benefit_grant_id,
+        options=benefit_grant_repository.get_eager_options(),
+        for_update=True,
+    )
+    if benefit_grant is None:
+        raise BenefitGrantDoesNotExist(benefit_grant_id)
 
-        try:
-            await benefit_grant_service.cycle_benefit_grant(
-                session, RedisMiddleware.get(), benefit_grant, attempt=get_retries()
-            )
-        except BenefitRetriableError as e:
-            log.warning(
-                "Retriable error encountered while cycling benefit",
-                error=str(e),
-                defer_seconds=e.defer_seconds,
-                benefit_grant_id=str(benefit_grant_id),
-            )
-            raise Retry(delay=e.defer_milliseconds) from e
+    try:
+        await benefit_grant_service.cycle_benefit_grant(
+            session, RedisMiddleware.get(), benefit_grant, attempt=get_retries()
+        )
+    except BenefitRetriableError as e:
+        log.warning(
+            "Retriable error encountered while cycling benefit",
+            error=str(e),
+            defer_seconds=e.defer_seconds,
+            benefit_grant_id=str(benefit_grant_id),
+        )
+        raise Retry(delay=e.defer_milliseconds) from e
 
 
 @actor(
@@ -340,17 +338,17 @@ async def benefit_cycle(benefit_grant_id: Annotated[uuid.UUID, LoggableField]) -
     priority=TaskPriority.MEDIUM,
 )
 async def benefit_delete(benefit_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        benefit_repository = BenefitRepository.from_session(session)
-        benefit = await benefit_repository.get_by_id(
-            benefit_id,
-            options=benefit_repository.get_eager_options(),
-            include_deleted=True,
-        )
-        if benefit is None:
-            raise BenefitDoesNotExist(benefit_id)
+    session = SQLAlchemyMiddleware.get()
+    benefit_repository = BenefitRepository.from_session(session)
+    benefit = await benefit_repository.get_by_id(
+        benefit_id,
+        options=benefit_repository.get_eager_options(),
+        include_deleted=True,
+    )
+    if benefit is None:
+        raise BenefitDoesNotExist(benefit_id)
 
-        await benefit_grant_service.enqueue_benefit_grant_deletions(session, benefit)
+    await benefit_grant_service.enqueue_benefit_grant_deletions(session, benefit)
 
 
 @actor(
@@ -360,15 +358,13 @@ async def benefit_delete(benefit_id: Annotated[uuid.UUID, LoggableField]) -> Non
 async def benefit_revoke_customer(
     customer_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        customer_repository = CustomerRepository.from_session(session)
-        customer = await customer_repository.get_by_id(
-            customer_id, include_deleted=True
-        )
-        if customer is None:
-            raise CustomerDoesNotExist(customer_id)
+    session = SQLAlchemyMiddleware.get()
+    customer_repository = CustomerRepository.from_session(session)
+    customer = await customer_repository.get_by_id(customer_id, include_deleted=True)
+    if customer is None:
+        raise CustomerDoesNotExist(customer_id)
 
-        await benefit_grant_service.enqueue_customer_grant_deletions(session, customer)
+    await benefit_grant_service.enqueue_customer_grant_deletions(session, customer)
 
 
 @actor(
@@ -378,25 +374,25 @@ async def benefit_revoke_customer(
 async def benefit_delete_grant(
     benefit_grant_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        benefit_grant_repository = BenefitGrantRepository.from_session(session)
-        benefit_grant = await benefit_grant_repository.get_by_id(
-            benefit_grant_id,
-            options=benefit_grant_repository.get_eager_options(),
-            for_update=True,
-        )
-        if benefit_grant is None:
-            raise BenefitGrantDoesNotExist(benefit_grant_id)
+    session = SQLAlchemyMiddleware.get()
+    benefit_grant_repository = BenefitGrantRepository.from_session(session)
+    benefit_grant = await benefit_grant_repository.get_by_id(
+        benefit_grant_id,
+        options=benefit_grant_repository.get_eager_options(),
+        for_update=True,
+    )
+    if benefit_grant is None:
+        raise BenefitGrantDoesNotExist(benefit_grant_id)
 
-        try:
-            await benefit_grant_service.delete_benefit_grant(
-                session, RedisMiddleware.get(), benefit_grant, attempt=get_retries()
-            )
-        except BenefitRetriableError as e:
-            log.warning(
-                "Retriable error encountered while deleting benefit grant",
-                error=str(e),
-                defer_seconds=e.defer_seconds,
-                benefit_grant_id=str(benefit_grant_id),
-            )
-            raise Retry(delay=e.defer_milliseconds) from e
+    try:
+        await benefit_grant_service.delete_benefit_grant(
+            session, RedisMiddleware.get(), benefit_grant, attempt=get_retries()
+        )
+    except BenefitRetriableError as e:
+        log.warning(
+            "Retriable error encountered while deleting benefit grant",
+            error=str(e),
+            defer_seconds=e.defer_seconds,
+            benefit_grant_id=str(benefit_grant_id),
+        )
+        raise Retry(delay=e.defer_milliseconds) from e

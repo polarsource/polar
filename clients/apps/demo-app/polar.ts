@@ -1,4 +1,4 @@
-import { errors, RuntimeSDK } from '@polar-sh/polar'
+import { createPolar, errors } from '@polar-sh/sdk/2027-01'
 import { log } from './log'
 import config from './polar.config'
 
@@ -8,16 +8,62 @@ if (!accessToken) {
   throw new Error('POLAR_ACCESS_TOKEN is required in .env.local')
 }
 
-export const polar = RuntimeSDK(config, {
+// Requests accept only this config's keys where they take an external ID
+export const polar = createPolar({
   accessToken,
   environment: 'sandbox',
   // baseUrl: 'http://127.0.0.1:8000',
+  config,
 })
+
+// Latest tool_call ingested per customer. The server meters events
+// asynchronously, so a customer meter modified before it isn't up to date yet.
+const latestIngestedAt = new Map<string, Date>()
+
+const markIngested = (externalId: string, timestamp: Date) => {
+  const current = latestIngestedAt.get(externalId)
+  if (current === undefined || timestamp > current) {
+    latestIngestedAt.set(externalId, timestamp)
+  }
+}
+
+export const getBalance = async (externalId: string) => {
+  const { items } = await polar.customerMeters.list({
+    external_customer_id: externalId,
+    external_meter_id: 'tool_call',
+    limit: 1,
+  })
+  const customerMeter = items[0]
+
+  const ingestedAt = latestIngestedAt.get(externalId)
+  const updatedAt = customerMeter
+    ? new Date(customerMeter.modified_at ?? customerMeter.created_at)
+    : undefined
+  const pristine =
+    ingestedAt === undefined ||
+    (updatedAt !== undefined && updatedAt >= ingestedAt)
+  if (pristine) latestIngestedAt.delete(externalId)
+
+  return { balance: customerMeter?.balance ?? 0, pristine }
+}
+
+const hasBenefit = async (
+  externalId: string,
+  externalBenefitId: 'custom_servers',
+) => {
+  const { items } = await polar.benefitGrants.list({
+    external_customer_id: externalId,
+    external_benefit_id: externalBenefitId,
+    is_granted: true,
+    limit: 1,
+  })
+  return items.length > 0
+}
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const findProducts = async (recurring: boolean) => {
-  const { items } = await polar.sdk.products.list({
+  const { items } = await polar.products.list({
     is_recurring: recurring,
     limit: 100,
   })
@@ -87,7 +133,7 @@ const findActiveSubscription = async (
   externalCustomerId: string,
   externalProductId?: 'free' | 'pro',
 ) => {
-  const { items } = await polar.sdk.subscriptions.list({
+  const { items } = await polar.subscriptions.list({
     external_customer_id: externalCustomerId,
     external_product_id: externalProductId,
     status: ['active', 'trialing'],
@@ -99,7 +145,7 @@ const findActiveSubscription = async (
 export const createProCheckout = async (externalId: string, origin: string) => {
   const subscription = await findActiveSubscription(externalId)
 
-  const checkout = await polar.sdk.checkouts.create({
+  const checkout = await polar.checkouts.create({
     external_products: ['pro'],
     external_customer_id: externalId,
     // Upgrades the free subscription instead of creating a second one
@@ -114,36 +160,30 @@ export const isPro = async (externalId: string) => {
   if (!(await findActiveSubscription(externalId, 'pro'))) return false
 
   // Benefits are granted asynchronously after the subscription becomes active
-  const { granted } = await polar
-    .actor({ externalCustomerId: externalId })
-    .access('custom_servers')
-  return granted
+  return hasBenefit(externalId, 'custom_servers')
 }
 
 export const ensureFreePlan = async (email: string, externalId: string) => {
   try {
-    await polar.sdk.customers.getExternal(externalId)
+    await polar.customers.getExternal(externalId)
   } catch (error) {
     if (!(error instanceof errors.ResourceNotFound)) throw error
     log('Creating customer', externalId)
-    await polar.sdk.customers.create({ email, external_id: externalId })
+    await polar.customers.create({ email, external_id: externalId })
   }
 
   if (await findActiveSubscription(externalId)) return
 
-  const freePlan = await findPlan('free')
-
   log('Subscribing customer to the free plan', externalId)
-  await polar.sdk.subscriptions.create({
-    product_id: freePlan.id,
+  await polar.subscriptions.create({
+    external_product_id: 'free',
     external_customer_id: externalId,
   })
 
   // Credits are granted asynchronously after the subscription is created
-  const customer = polar.actor({ externalCustomerId: externalId })
   const span = log.start('Waiting for free credits')
   const start = performance.now()
-  while ((await customer.balance('tool_call')).balance === 0) {
+  while ((await getBalance(externalId)).balance === 0) {
     if (performance.now() - start > 10000) break
     await wait(500)
   }
@@ -164,20 +204,18 @@ export const purchaseTopUp = async (externalId: string, topUp: TopUp) => {
     throw new Error(`The ${topUp} product is not deployed in this environment.`)
   }
 
-  const actor = polar.actor({ externalCustomerId: externalId })
-  const { balance } = await actor.balance('tool_call')
-  const customer = await polar.sdk.customers.getExternal(externalId)
+  const { balance } = await getBalance(externalId)
 
   log('Charging top-up off-session', topUp)
-  const order = await polar.sdk.orders.create({
-    customer_id: customer.id,
-    product_id: topUpProduct.id,
+  const order = await polar.orders.create({
+    external_customer_id: externalId,
+    external_product_id: topUp,
     currency: 'usd',
   })
 
   try {
     // Charges the payment method saved during the Pro checkout
-    await polar.sdk.orders.finalize(order.id, {})
+    await polar.orders.finalize(order.id, {})
   } catch (error) {
     if (
       error instanceof errors.OrdersFinalize402Error ||
@@ -193,7 +231,7 @@ export const purchaseTopUp = async (externalId: string, topUp: TopUp) => {
   const span = log.start('Waiting for top-up credits')
   const start = performance.now()
   const target = balance + creditedUnits(topUpProduct)
-  while ((await actor.balance('tool_call')).balance < target) {
+  while ((await getBalance(externalId)).balance < target) {
     if (performance.now() - start > 10000) break
     await wait(500)
   }
@@ -210,9 +248,13 @@ export const grantSurveyCredits = async (
 ) => {
   log(`Survey answer: ${answer}`)
 
-  await polar
-    .actor({ externalCustomerId: externalId })
-    .grant('tool_call', SURVEY_CREDITS)
+  const event = await polar.customerMeters.credits({
+    external_customer_id: externalId,
+    external_meter_id: 'tool_call',
+    units: SURVEY_CREDITS,
+    rollover: false,
+  })
+  markIngested(externalId, new Date(event.timestamp))
 }
 
 export const callTool = async (
@@ -220,12 +262,11 @@ export const callTool = async (
   server: 'builtin' | 'custom',
   count: number,
 ) => {
-  const customer = polar.actor({ externalCustomerId: externalId })
   let granted: boolean | undefined
 
   if (server === 'custom') {
     const benefitsSpan = log.start('Checking benefits')
-    ;({ granted } = await customer.access('custom_servers'))
+    granted = await hasBenefit(externalId, 'custom_servers')
     benefitsSpan.end()
 
     if (!granted) {
@@ -235,18 +276,20 @@ export const callTool = async (
   }
 
   // Doesn't wait for a pristine balance, so it may not reflect the latest calls yet
-  const { balance } = await customer.balance('tool_call')
+  const { balance } = await getBalance(externalId)
 
   if (server === 'builtin' && balance < count) {
     log('Not enough balance, cannot do the thing')
     return { paywall: true, balance, granted }
   }
 
-  // One event per call, so tracking keeps the balance's pristine state accurate
   const ingestSpan = log.start(`Ingesting ${count} tool_call`)
-  await customer.track(
-    Array.from({ length: count }, () => ({
-      name: 'tool_call' as const,
+  const timestamp = new Date()
+  const { inserted } = await polar.events.ingest({
+    events: Array.from({ length: count }, () => ({
+      external_customer_id: externalId,
+      name: 'tool_call',
+      timestamp: timestamp.toISOString(),
       metadata: {
         tool: 'search',
         server,
@@ -254,7 +297,8 @@ export const callTool = async (
         duration_ms: 420,
       },
     })),
-  )
+  })
+  if (inserted > 0) markIngested(externalId, timestamp)
   ingestSpan.end()
 
   return { paywall: false, balance, granted }

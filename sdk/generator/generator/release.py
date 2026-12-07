@@ -9,8 +9,12 @@ from generator.docs_openapi import generate_docs_openapi
 from generator.emitter import Prerelease
 from generator.openapi import GENERATOR_DIR, ROOT, generate_openapi
 
-LANGUAGES = ["python", "typescript"]
-GENERATED_PATHS = ["docs/openapi", "sdk/python", "sdk/typescript"]
+TARGETS = {
+    "python": "sdk/python",
+    "typescript": "sdk/typescript",
+    "python-internal": "server/packages/sdk",
+}
+GENERATED_PATHS = ["docs/openapi", *TARGETS.values(), "server/uv.lock"]
 OPENAPI_DIRECTORY = GENERATOR_DIR / "openapi"
 CHANGELOG_PATH = ROOT / "sdk" / "CHANGELOG.md"
 
@@ -34,7 +38,7 @@ def generate_sdk(
         "cli",
         "generate",
         *openapi_files,
-        str(GENERATOR_DIR.parent / language),
+        str(ROOT / TARGETS[language]),
         "--language",
         language,
         "--version",
@@ -50,7 +54,7 @@ def generate_all_sdks(version: str, prerelease: Prerelease | None = None) -> Non
     with concurrent.futures.ThreadPoolExecutor() as executor:
         futures = {
             executor.submit(generate_sdk, language, version, prerelease): language
-            for language in LANGUAGES
+            for language in TARGETS
         }
         for future in concurrent.futures.as_completed(futures):
             language = futures[future]
@@ -105,7 +109,7 @@ def release_sdk(
         print("[DRY RUN] Would perform:")
         if not skip_openapi:
             print("  - Regenerate OpenAPI specs")
-        print("  - Regenerate Python SDK")
+        print("  - Regenerate public and internal Python SDKs")
         print("  - Regenerate TypeScript SDK")
         print("  - Regenerate docs OpenAPI schema with SDK code samples")
         if prerelease is None:

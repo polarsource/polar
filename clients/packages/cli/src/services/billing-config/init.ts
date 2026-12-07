@@ -15,6 +15,7 @@ import { apiUrl, withOrganization } from '@/services/api'
 import {
   type Clients,
   importCatalogHint,
+  pinnedApiVersion,
   transportErrors,
   unexpected,
 } from '@/services/billing-config/api'
@@ -60,13 +61,6 @@ export type Prepared =
       readonly status: 'kept'
       readonly drafted: ReadonlyArray<AppliedEntry>
     })
-
-const EXPORT_SCOPES = [
-  'organizations:read',
-  'meters:read',
-  'benefits:read',
-  'products:read',
-]
 
 const UnsupportedResources = Schema.Struct({
   error: Schema.Literals([
@@ -130,7 +124,7 @@ export const exportConfig = (
       if (unsupported._tag === 'Some') return yield* unsupported.value
     }
     if (response.status !== 200) {
-      return yield* unexpected(response, organization, EXPORT_SCOPES)
+      return yield* unexpected(response, organization)
     }
     return withoutDefaultSettings(
       yield* HttpClientResponse.schemaBodyJson(ConfigExport)(response),
@@ -142,12 +136,6 @@ export const exportConfig = (
       SchemaError: transportErrors.SchemaError,
     }),
   )
-
-const SECTION_SCOPES = {
-  meter: 'meters:write',
-  benefit: 'benefits:write',
-  product: 'products:write',
-} as const
 
 const rejected = (
   response: HttpClientResponse.HttpClientResponse,
@@ -202,10 +190,7 @@ const enableConfig = (
       if (unsupported._tag === 'Some') return yield* unsupported.value
     }
     if (response.status !== 204) {
-      return yield* unexpected(response, organization, [
-        'organizations:write',
-        ...new Set(assignments.map(({ resource }) => SECTION_SCOPES[resource])),
-      ])
+      return yield* unexpected(response, organization)
     }
   }).pipe(
     Effect.scoped,
@@ -346,6 +331,7 @@ const keep = (
       })
     }
     const config = yield* loader(fs)(path)
+    yield* pinnedApiVersion(config)
     yield* enableConfig(clients, organization)
     const drafted = yield* apply(clients)(config, organization)
     if (drafted.status !== 'applied') {

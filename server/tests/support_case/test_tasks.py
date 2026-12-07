@@ -1,8 +1,7 @@
 """Tests for support_case.tasks — merchant reply email fan-out and the
 attachment PDF merge."""
 
-import contextlib
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import Sequence
 from io import BytesIO
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -46,11 +45,6 @@ _notify = notify_organization_of_new_message.__wrapped__  # type: ignore[attr-de
 _merge = merge_case_attachments.__wrapped__  # type: ignore[attr-defined]
 
 
-@contextlib.asynccontextmanager
-async def _session_maker(session: AsyncSession) -> AsyncIterator[AsyncSession]:
-    yield session
-
-
 async def _message(
     save_fixture: SaveFixture,
     case: SupportCase,
@@ -89,8 +83,8 @@ class TestNotifyOrganization:
         )
         enqueue = mocker.patch("polar.support_case.tasks.enqueue_email_template")
         mocker.patch(
-            "polar.support_case.tasks.AsyncSessionMaker",
-            return_value=_session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         await _notify(message.id)
@@ -125,8 +119,8 @@ class TestNotifyOrganization:
         )
         enqueue = mocker.patch("polar.support_case.tasks.enqueue_email_template")
         mocker.patch(
-            "polar.support_case.tasks.AsyncSessionMaker",
-            return_value=_session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         await _notify(message.id)
@@ -155,8 +149,8 @@ class TestNotifyOrganization:
         )
         enqueue = mocker.patch("polar.support_case.tasks.enqueue_email_template")
         mocker.patch(
-            "polar.support_case.tasks.AsyncSessionMaker",
-            return_value=_session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         await _notify(message.id)
@@ -203,8 +197,8 @@ class TestMergeCaseAttachments:
             {FileServiceTypes.support_case_attachment: s3},
         )
         mocker.patch(
-            "polar.support_case.tasks.AsyncSessionMaker",
-            return_value=_session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         await _merge(case.id, [one.id, two.id])
@@ -237,8 +231,8 @@ class TestMergeCaseAttachments:
     ) -> None:
         case = await create_dispute_case(save_fixture, organization, customer, product)
         mocker.patch(
-            "polar.support_case.tasks.AsyncSessionMaker",
-            return_value=_session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         with pytest.raises(SupportCaseAttachmentsNotFound):
@@ -260,8 +254,8 @@ class TestMergeCaseAttachments:
             {FileServiceTypes.support_case_attachment: s3},
         )
         mocker.patch(
-            "polar.support_case.tasks.AsyncSessionMaker",
-            return_value=_session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         await _merge(case.id, [uuid4()])
@@ -297,8 +291,8 @@ class TestMergeCaseAttachments:
             {FileServiceTypes.support_case_attachment: s3},
         )
         mocker.patch(
-            "polar.support_case.tasks.AsyncSessionMaker",
-            return_value=_session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         await _merge(case.id, [attachment.id, uuid4()])

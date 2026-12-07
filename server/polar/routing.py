@@ -2,10 +2,6 @@ from polar.auth.routing import DocumentedAuthSubjectAPIRoute
 from polar.kit.routing import (
     IncludedInSchemaAPIRoute,
     PaginationAPIRoute,
-    SpeakeasyGroupAPIRoute,
-    SpeakeasyIgnoreAPIRoute,
-    SpeakeasyNameOverrideAPIRoute,
-    SpeakeasyPaginationAPIRoute,
     ToolAPIRoute,
     TransactionalAPIRoute,
     get_api_router_class,
@@ -20,10 +16,6 @@ class APIRoute(
     ToolAPIRoute,
     DocumentedAuthSubjectAPIRoute,
     PaginationAPIRoute,
-    SpeakeasyIgnoreAPIRoute,
-    SpeakeasyNameOverrideAPIRoute,
-    SpeakeasyGroupAPIRoute,
-    SpeakeasyPaginationAPIRoute,
 ):
     pass
 

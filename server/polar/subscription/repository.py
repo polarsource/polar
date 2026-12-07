@@ -1,12 +1,23 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 from uuid import UUID
 
 import sqlalchemy as sa
-from sqlalchemy import ColumnElement, Select, and_, case, func, or_, select
-from sqlalchemy.orm import contains_eager, undefer, with_polymorphic
+from sqlalchemy import (
+    ColumnElement,
+    ColumnExpressionArgument,
+    Select,
+    String,
+    and_,
+    case,
+    cast,
+    func,
+    or_,
+    select,
+)
+from sqlalchemy.orm import aliased, contains_eager, undefer, with_polymorphic
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.strategy_options import joinedload, raiseload, selectinload
 
@@ -49,7 +60,6 @@ from polar.models import (
     ProductPriceMeteredTiers,
     ProductPriceMeteredUnit,
     Subscription,
-    SubscriptionBulkUpdate,
     SubscriptionMeter,
     SubscriptionProductPrice,
     SubscriptionUpdate,
@@ -81,6 +91,16 @@ class CustomerSubscriptionProductPrice:
     subscription_product_price: SubscriptionProductPrice
 
 
+class CatalogMigrationProductCounts(NamedTuple):
+    live_product_id: UUID
+    external_id: str
+    name: str
+    movable: int
+    canceling: int
+    switching: int
+    changing: int
+
+
 class SubscriptionRepository(
     RepositorySortingMixin[Subscription, SubscriptionSortProperty],
     RepositorySoftDeletionIDMixin[Subscription, UUID],
@@ -89,35 +109,104 @@ class SubscriptionRepository(
 ):
     model = Subscription
 
-    def get_bulk_update_statement(
+    def _get_movable_clauses(self) -> tuple[ColumnExpressionArgument[bool], ...]:
+        """Active, not canceling, and without a pending change."""
+        return (
+            Subscription.active,
+            ~Subscription.cancel_at_period_end,
+            ~sa.exists().where(
+                SubscriptionUpdate.subscription_id == Subscription.id,
+                SubscriptionUpdate.applied_at.is_(None),
+                SubscriptionUpdate.deleted_at.is_(None),
+            ),
+        )
+
+    def get_catalog_migration_statement(
         self,
         organization_id: UUID,
-        product_external_id: str,
         *,
-        exclude_product_id: UUID,
+        customer_ids: Sequence[UUID] | None = None,
         after_id: UUID | None = None,
     ) -> Select[Subscription]:
-        """Active subscriptions of any version of a product that a bulk update can
-        move: not canceling, and without a pending change."""
+        """Active subscriptions on an archived product version whose `external_id`
+        has a live version: not canceling, and without a pending change."""
+        statement = self._get_catalog_migration_base_statement(
+            organization_id, customer_ids=customer_ids
+        ).where(*self._get_movable_clauses())
+        if after_id is not None:
+            statement = statement.where(Subscription.id > after_id)
+        return statement
+
+    async def count_catalog_migration_by_product(
+        self,
+        organization_id: UUID,
+        *,
+        customer_ids: Sequence[UUID] | None = None,
+    ) -> Sequence[CatalogMigrationProductCounts]:
+        """Per live product, count the subscriptions a catalog migration moves,
+        and split the ones it leaves alone into canceling, already switching to
+        the live version, and with another change pending. By product name."""
+        live_product = aliased(Product)
+        switching = sa.exists().where(
+            SubscriptionUpdate.subscription_id == Subscription.id,
+            SubscriptionUpdate.applied_at.is_(None),
+            SubscriptionUpdate.deleted_at.is_(None),
+            SubscriptionUpdate.product_id == live_product.id,
+        )
+        movable = sa.and_(*self._get_movable_clauses())
+        canceling = Subscription.cancel_at_period_end
+        statement = (
+            self._get_catalog_migration_base_statement(
+                organization_id, customer_ids=customer_ids
+            )
+            .join(live_product, sa.and_(*self._get_live_version_clauses(live_product)))
+            .with_only_columns(
+                live_product.id,
+                live_product.external_id,
+                live_product.name,
+                sa.func.count().filter(movable),
+                sa.func.count().filter(~movable, canceling),
+                sa.func.count().filter(~movable, ~canceling, switching),
+                sa.func.count().filter(~movable, ~canceling, ~switching),
+            )
+            .group_by(live_product.id)
+            .order_by(live_product.name, live_product.id)
+        )
+        result = await self.session.execute(statement)
+        return [CatalogMigrationProductCounts._make(row) for row in result.all()]
+
+    def _get_catalog_migration_base_statement(
+        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None
+    ) -> Select[Subscription]:
+        """Active subscriptions on an archived product version whose `external_id`
+        has a live version."""
+        live_product = aliased(Product)
         statement = (
             self.get_base_statement()
             .join(Product, Product.id == Subscription.product_id)
             .where(
                 Product.organization_id == organization_id,
-                Product.external_id == product_external_id,
-                Subscription.product_id != exclude_product_id,
+                Product.external_id.is_not(None),
+                ~Product.is_current,
+                sa.exists().where(*self._get_live_version_clauses(live_product)),
                 Subscription.active,
-                ~Subscription.cancel_at_period_end,
-                ~sa.exists().where(
-                    SubscriptionUpdate.subscription_id == Subscription.id,
-                    SubscriptionUpdate.applied_at.is_(None),
-                    SubscriptionUpdate.deleted_at.is_(None),
-                ),
             )
         )
-        if after_id is not None:
-            statement = statement.where(Subscription.id > after_id)
+        if customer_ids is not None:
+            statement = statement.where(Subscription.customer_id.in_(customer_ids))
         return statement
+
+    def _get_live_version_clauses(
+        self, live_product: type[Product]
+    ) -> tuple[ColumnExpressionArgument[bool], ...]:
+        """`live_product` is the live version of the joined `Product`."""
+        return (
+            live_product.organization_id == Product.organization_id,
+            live_product.external_id == Product.external_id,
+            live_product.is_current,
+            ~live_product.is_archived,
+            live_product.deleted_at.is_(None),
+        )
 
     async def release_scheduler_lock(self, subscription: Subscription) -> Subscription:
         statement = (
@@ -180,36 +269,8 @@ class SubscriptionRepository(
         """Whether another billable subscription owns the customer's meter: the
         earliest that bills it, or the earliest that credits it when none bills
         it. A paused subscription doesn't renew, so it can't reset the meter."""
-        price = with_polymorphic(
-            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
-        )
-        other_bills_meter = (
-            select(SubscriptionProductPrice.id)
-            .join(
-                price,
-                price.id == SubscriptionProductPrice.product_price_id,
-            )
-            .where(
-                SubscriptionProductPrice.subscription_id == Subscription.id,
-                ~SubscriptionProductPrice.is_deleted,
-                Subscription.customer_id == customer_id,
-                price.is_metered,
-                price.ProductPriceMeteredUnit.meter_id == meter_id,
-            )
-            .exists()
-        )
-        other_credits_meter = (
-            select(BenefitGrant.id)
-            .join(Benefit, Benefit.id == BenefitGrant.benefit_id)
-            .where(
-                BenefitGrant.subscription_id == Subscription.id,
-                BenefitGrant.customer_id == customer_id,
-                BenefitGrant.is_granted,
-                ~BenefitGrant.is_deleted,
-                Benefit.type == BenefitType.meter_credit,
-                Benefit.properties["meter_id"].as_string() == str(meter_id),
-            )
-            .exists()
+        other_bills_meter, other_credits_meter = self._meter_use_clauses(
+            customer_id, meter_id
         )
         started_earlier = or_(
             Subscription.started_at < subscription.started_at,
@@ -223,13 +284,122 @@ class SubscriptionRepository(
             if bills_meter
             else or_(other_bills_meter, and_(other_credits_meter, started_earlier))
         )
+        return await self._exists_other_billable(subscription, customer_id, owns_meter)
+
+    async def is_meter_used_by_other_subscription(
+        self, subscription: Subscription, customer_id: UUID, meter_id: UUID
+    ) -> bool:
+        """Whether another billable subscription of the customer bills or credits
+        the meter."""
+        bills_meter, credits_meter = self._meter_use_clauses(customer_id, meter_id)
+        return await self._exists_other_billable(
+            subscription, customer_id, or_(bills_meter, credits_meter)
+        )
+
+    async def is_meter_used_by_customer(
+        self, customer_id: UUID, meter_id: UUID
+    ) -> bool:
+        """Whether a billable subscription of the customer bills or credits the
+        meter."""
+        statement = select(
+            self.get_meter_used_by_customer_clause(customer_id, meter_id)
+        )
+        return bool(await self.session.scalar(statement))
+
+    def get_meter_used_by_customer_clause(
+        self,
+        customer_id: UUID | ColumnExpressionArgument[UUID],
+        meter_id: UUID | ColumnExpressionArgument[UUID],
+    ) -> ColumnElement[bool]:
+        """`is_meter_used_by_customer` as a clause, which can correlate to
+        columns such as `CustomerMeter.customer_id`."""
+        bills_meter, credits_meter = self._meter_use_clauses(customer_id, meter_id)
+        return (
+            self.get_base_statement()
+            .where(
+                self._customer_subscription_clause(customer_id),
+                Subscription.billable,
+                Subscription.ended_at.is_(None),
+                or_(bills_meter, credits_meter),
+            )
+            .exists()
+        )
+
+    def _meter_use_clauses(
+        self,
+        customer_id: UUID | ColumnExpressionArgument[UUID],
+        meter_id: UUID | ColumnExpressionArgument[UUID],
+    ) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+        """Correlated clauses: the subscription bills the customer's meter, and it
+        credits it through a granted meter-credit benefit."""
+        price = with_polymorphic(
+            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
+        )
+        bills_meter = (
+            select(SubscriptionProductPrice.id)
+            .join(
+                price,
+                price.id == SubscriptionProductPrice.product_price_id,
+            )
+            .where(
+                SubscriptionProductPrice.subscription_id == Subscription.id,
+                ~SubscriptionProductPrice.is_deleted,
+                Subscription.customer_id == customer_id,
+                price.is_metered,
+                price.ProductPriceMeteredUnit.meter_id == meter_id,
+            )
+            .correlate_except(SubscriptionProductPrice, price)
+            .exists()
+        )
+        credits_meter = (
+            select(BenefitGrant.id)
+            .join(Benefit, Benefit.id == BenefitGrant.benefit_id)
+            .where(
+                BenefitGrant.subscription_id == Subscription.id,
+                BenefitGrant.customer_id == customer_id,
+                BenefitGrant.is_granted,
+                ~BenefitGrant.is_deleted,
+                Benefit.type == BenefitType.meter_credit,
+                Benefit.properties["meter_id"].as_string()
+                == (
+                    str(meter_id)
+                    if isinstance(meter_id, UUID)
+                    else cast(meter_id, String)
+                ),
+            )
+            .correlate_except(BenefitGrant, Benefit)
+            .exists()
+        )
+        return bills_meter, credits_meter
+
+    def _customer_subscription_clause(
+        self, customer_id: UUID | ColumnExpressionArgument[UUID]
+    ) -> ColumnElement[bool]:
+        """Subscriptions the customer pays for or holds a grant on, such as a
+        seat. Narrows the scan before the correlated meter clauses."""
+        return or_(
+            Subscription.customer_id == customer_id,
+            Subscription.id.in_(
+                select(BenefitGrant.subscription_id)
+                .where(BenefitGrant.customer_id == customer_id)
+                .correlate_except(BenefitGrant)
+            ),
+        )
+
+    async def _exists_other_billable(
+        self,
+        subscription: Subscription,
+        customer_id: UUID,
+        clause: ColumnElement[bool],
+    ) -> bool:
         statement = select(
             self.get_base_statement()
             .where(
+                self._customer_subscription_clause(customer_id),
                 Subscription.id != subscription.id,
                 Subscription.billable,
                 Subscription.ended_at.is_(None),
-                owns_meter,
+                clause,
             )
             .exists()
         )
@@ -1087,29 +1257,3 @@ class SubscriptionUpdateRepository(
             .options(*options)
         )
         return await self.get_one_or_none(statement)
-
-
-class SubscriptionBulkUpdateRepository(
-    RepositorySoftDeletionIDMixin[SubscriptionBulkUpdate, UUID],
-    RepositorySoftDeletionMixin[SubscriptionBulkUpdate],
-    RepositoryBase[SubscriptionBulkUpdate],
-):
-    model = SubscriptionBulkUpdate
-
-    def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization]
-    ) -> Select[SubscriptionBulkUpdate]:
-        statement = self.get_base_statement()
-        if is_user(auth_subject):
-            statement = statement.where(
-                SubscriptionBulkUpdate.organization_id.in_(
-                    select_accessible_org_ids(
-                        auth_subject, permission=OrganizationPermission.sales_read
-                    )
-                )
-            )
-        elif is_organization(auth_subject):
-            statement = statement.where(
-                SubscriptionBulkUpdate.organization_id == auth_subject.subject.id
-            )
-        return statement

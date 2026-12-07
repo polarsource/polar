@@ -59,7 +59,6 @@ else:
                 "type": "string",
                 "title": "CountryAlpha2",
                 "enum": ALL_COUNTRIES,
-                "x-speakeasy-enums": ALL_COUNTRIES,
             }
         ),
     ]
@@ -73,7 +72,6 @@ else:
                 "type": "string",
                 "title": "CountryAlpha2Input",
                 "enum": SUPPORTED_COUNTRIES,
-                "x-speakeasy-enums": SUPPORTED_COUNTRIES,
             }
         ),
     ]
@@ -302,6 +300,18 @@ class Address(BaseModel):
         if self.country in CITY_REQUIRED_COUNTRIES:
             fields.append("city")
         return fields
+
+    def get_locked_tax_fields(self) -> list[TaxAddressField]:
+        return [field for field in self.get_tax_fields() if self._is_valid_field(field)]
+
+    def _is_valid_field(self, field: TaxAddressField) -> bool:
+        value = getattr(self, field)
+        if value is None:
+            return False
+        if field == "state":
+            subdivisions = SUBDIVISIONS.get(self.country)
+            return subdivisions is None or value in subdivisions
+        return True
 
     def has_tax_fields(self) -> bool:
         return all(getattr(self, field) is not None for field in self.get_tax_fields())

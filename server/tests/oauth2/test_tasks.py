@@ -25,7 +25,10 @@ def task_session(mocker: MockerFixture, session: AsyncSession) -> None:
     async def session_maker() -> AsyncIterator[AsyncSession]:
         yield session
 
-    mocker.patch("polar.oauth2.tasks.AsyncSessionMaker", side_effect=session_maker)
+    mocker.patch(
+        "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
+        side_effect=session_maker,
+    )
 
 
 @pytest.mark.anyio

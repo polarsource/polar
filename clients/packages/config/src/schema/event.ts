@@ -67,12 +67,14 @@ type InvalidProperty<Metadata> = {
 }[keyof Metadata] &
   string
 
-type ValidSchema<Schema extends StandardSchemaV1> =
-  EventOutput<Schema> extends object
-    ? [InvalidProperty<EventOutput<Schema>>] extends [never]
-      ? Schema
-      : `Event metadata property "${InvalidProperty<EventOutput<Schema>>}" is invalid: values must be strings, numbers or booleans, and name, source, timestamp, _llm and _cost are reserved.`
-    : 'Events must be described by an object schema.'
+type ValidSchema<Schema extends StandardSchemaV1> = [
+  EventInput<Schema>,
+  EventOutput<Schema>,
+] extends [object, object]
+  ? [InvalidProperty<EventOutput<Schema>>] extends [never]
+    ? Schema
+    : `Event metadata property "${InvalidProperty<EventOutput<Schema>>}" is invalid: values must be strings, numbers or booleans, and name, source, timestamp, _llm and _cost are reserved.`
+  : 'Events must be described by an object schema.'
 
 type Extension = '_llm' | '_cost'
 
@@ -192,7 +194,7 @@ export const event: {
 } = (schema?: StandardSchemaV1) => new EventDefinition(schema)
 
 export type EventDefinitions = Readonly<
-  Record<string, EventDefinition<unknown, object>>
+  Record<string, EventDefinition<object, object>>
 >
 
 type Shared<Metadata> = Pick<Metadata, keyof Metadata>
@@ -203,18 +205,18 @@ export type SharedEventOutput<
 > = Shared<EventOutput<Events[Name]>>
 
 export const eventKey: unique symbol = Symbol.for(
-  '~@polar-sh/config/EventReference',
+  '~@polar-sh/config/EventHandle',
 )
 export const propertyKey: unique symbol = Symbol.for(
-  '~@polar-sh/config/PropertyReference',
+  '~@polar-sh/config/PropertyHandle',
 )
 declare const valueType: unique symbol
 
-export interface EventReference<Name extends string> {
+export interface EventHandle<Name extends string> {
   readonly [eventKey]: Name
 }
 
-export interface PropertyReference<Name extends string, Value> {
+export interface PropertyHandle<Name extends string, Value> {
   readonly [eventKey]: Name
   readonly [propertyKey]: string
   readonly [valueType]?: Value
@@ -232,37 +234,36 @@ type EventProperties<Name extends string, Metadata> = {
   readonly [Key in keyof Metadata & string]-?: NonNullable<
     Metadata[Key]
   > extends Scalar
-    ? PropertyReference<Name, NonNullable<Metadata[Key]>>
+    ? PropertyHandle<Name, NonNullable<Metadata[Key]>>
     : EventProperties<Name, NonNullable<Metadata[Key]>>
 }
 
-export type EventReferences<Events extends EventDefinitions> = {
-  readonly [Name in keyof Events & string]: EventReference<Name> &
+export type EventHandles<Events extends EventDefinitions> = {
+  readonly [Name in keyof Events & string]: EventHandle<Name> &
     EventProperties<Name, EventOutput<Events[Name]>>
 }
 
-export const isEventReference = (
-  value: unknown,
-): value is EventReference<string> => Predicate.hasProperty(value, eventKey)
+export const isEventHandle = (value: unknown): value is EventHandle<string> =>
+  Predicate.hasProperty(value, eventKey)
 
-const reference = (target: object, path: (key: string) => string): object =>
+const handle = (target: object, path: (key: string) => string): object =>
   new Proxy(target, {
     get: (target, key) =>
       typeof key === 'symbol'
         ? Reflect.get(target, key)
-        : propertyReference(Reflect.get(target, eventKey), path(key)),
+        : propertyHandle(Reflect.get(target, eventKey), path(key)),
   })
 
-const propertyReference = (name: string, property: string): object =>
-  reference(
+const propertyHandle = (name: string, property: string): object =>
+  handle(
     { [eventKey]: name, [propertyKey]: property },
     (key) => `${property}.${key}`,
   )
 
-export const createEventReferences = <Events extends EventDefinitions>(
+export const createEventHandles = <Events extends EventDefinitions>(
   events: Events,
-): EventReferences<Events> =>
-  new Proxy({} as EventReferences<Events>, {
+): EventHandles<Events> =>
+  new Proxy({} as EventHandles<Events>, {
     get: (_, name) => {
       if (typeof name !== 'string') return undefined
       if (!Object.hasOwn(events, name)) {
@@ -270,6 +271,6 @@ export const createEventReferences = <Events extends EventDefinitions>(
           `Unknown event "${name}". Declare it in \`events\` before using it in a meter.`,
         )
       }
-      return reference({ [eventKey]: name }, (key) => key)
+      return handle({ [eventKey]: name }, (key) => key)
     },
   })

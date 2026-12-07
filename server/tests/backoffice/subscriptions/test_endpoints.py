@@ -9,7 +9,9 @@ from pytest_mock import MockerFixture
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
+from polar.enums import SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
+from polar.meter.aggregation import UniqueAggregation, hash_unique_value
 from polar.models import (
     BillingInterval,
     Customer,
@@ -27,7 +29,9 @@ from polar.postgres import AsyncSession, get_db_read_session, get_db_session
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_active_subscription,
+    create_meter,
     create_order,
+    create_product,
     create_reducer,
     create_subscription,
 )
@@ -168,6 +172,83 @@ class TestGet:
         assert "Unbilled" in response.text
         assert "$2.00" in response.text
         assert "Open" in response.text
+
+    async def test_renders_unique_meter_usage(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        unique_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        unique_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(unique_meter, Decimal(100), None, "usd")],
+        )
+        subscription = await create_active_subscription(
+            save_fixture, product=unique_product, customer=customer
+        )
+        await save_fixture(
+            BillingInterval(
+                organization_id=subscription.organization_id,
+                subscription=subscription,
+                customer_id=subscription.customer_id,
+                meter_id=unique_meter.id,
+                product_price_id=unique_product.prices[0].id,
+                period_start=datetime(2026, 1, 1, tzinfo=UTC),
+                period_end=None,
+                usage_policy=UsagePolicy.charge,
+            )
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[unique_meter]
+        )
+        h_alice = hash_unique_value("alice")
+        h_bob = hash_unique_value("bob")
+        h_carol = hash_unique_value("carol")
+        assert h_alice is not None
+        assert h_bob is not None
+        assert h_carol is not None
+        for bucket_start, bucket_end, hashes in (
+            (
+                datetime(2026, 1, 1, 0, 0, tzinfo=UTC),
+                datetime(2026, 1, 1, 0, 5, tzinfo=UTC),
+                sorted([h_alice, h_bob]),
+            ),
+            (
+                datetime(2026, 1, 1, 0, 5, tzinfo=UTC),
+                datetime(2026, 1, 1, 0, 10, tzinfo=UTC),
+                sorted([h_bob, h_carol]),
+            ),
+        ):
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=reducer,
+                    customer_id=customer.id,
+                    external_customer_id=None,
+                    bucket_start=bucket_start,
+                    bucket_end=bucket_end,
+                    generation=1,
+                    count=len(hashes),
+                    sum=Decimal(0),
+                    hashes=hashes,
+                    sealed_at=datetime(2026, 1, 2, tzinfo=UTC),
+                )
+            )
+
+        response = await backoffice_client.get(f"/subscriptions/{subscription.id}")
+
+        assert response.status_code == 200
+        assert unique_meter.name in response.text
+        assert "$3.00" in response.text
+        assert "Unbilled" in response.text
 
 
 @pytest.mark.anyio

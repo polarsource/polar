@@ -11,6 +11,9 @@ from polar_currency import PresentmentCurrency
 
 from polar.benefit.repository import BenefitRepository
 from polar.benefit.strategies.custom.schemas import BenefitCustomProperties
+from polar.benefit.strategies.license_keys.properties import (
+    BenefitLicenseKeysProperties,
+)
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
@@ -821,6 +824,14 @@ def benefit_properties(
         return BenefitCustomProperties.model_validate(benefit.properties).model_dump(
             mode="json"
         )
+    if benefit.type == BenefitType.license_keys:
+        license_keys = cast(BenefitLicenseKeysProperties, benefit.properties)
+        return {
+            "prefix": license_keys.get("prefix"),
+            "expires": license_keys.get("expires"),
+            "activations": license_keys.get("activations"),
+            "limit_usage": license_keys.get("limit_usage"),
+        }
     if benefit.type != BenefitType.meter_credit:
         return {}
     properties = cast(BenefitMeterCreditProperties, benefit.properties)
@@ -941,8 +952,9 @@ def benefit_type_changes(changes: Sequence[BenefitChange]) -> list[ConfigIssue]:
                     loc=_loc(ConfigResource.benefit, change.index, "type"),
                     msg=(
                         f"This is a {existing.type.get_display_name()} benefit. "
-                        "Only feature flag, meter credit, Slack shared channel "
-                        "and custom benefits can be managed in the config."
+                        "Only feature flag, meter credit, Slack shared channel, "
+                        "custom and license key benefits can be managed in the "
+                        "config."
                     ),
                     input=change.config.type,
                 )
@@ -975,6 +987,7 @@ def changed_slack_shared_channels(
         )
         for change in changes
         if change.existing is not None
+        and change.existing.is_current
         and change.existing.type
         == change.config.type
         == BenefitType.slack_shared_channel

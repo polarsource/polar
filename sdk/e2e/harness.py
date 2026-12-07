@@ -13,6 +13,7 @@ import urllib.parse
 import uuid
 
 import anyio
+import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
 from polar.outpost.client import EventInput, Snapshot
 from polar.outpost.reducer import Reducer
@@ -464,7 +465,9 @@ async def run(
                     expected is not None
                     and isinstance(result, dict)
                     and all(
-                        result.get(field) == value for field, value in expected.items()
+                        # Redis adds in long double: a fractional sum can differ in its last bit.
+                        result.get(field) == pytest.approx(value, abs=1e-9)
+                        for field, value in expected.items()
                     )
                 ):
                     return

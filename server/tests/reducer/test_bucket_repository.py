@@ -5,6 +5,7 @@ from decimal import Decimal
 import pytest
 
 from polar.event.system import SystemEvent
+from polar.meter.aggregation import UniqueAggregation, hash_unique_value
 from polar.models import Customer, Meter, Organization, ReducerBucket, StagedEvent
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
@@ -18,6 +19,7 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
     create_event,
+    create_meter,
 )
 
 BUCKET_START = datetime(2026, 10, 7, 12, 5, tzinfo=UTC)
@@ -50,11 +52,17 @@ class TestAggregateEvents:
                 metadata={"meter_id": str(meter_id), "units": units, "rollover": False},
             )
 
-        count, total, minimum, maximum = await ReducerBucketRepository.from_session(
-            session
-        ).aggregate_events(reducer, BUCKET_START, BUCKET_END, customer.id, None)
+        (
+            count,
+            total,
+            minimum,
+            maximum,
+            hashes,
+        ) = await ReducerBucketRepository.from_session(session).aggregate_events(
+            reducer, BUCKET_START, BUCKET_END, customer.id, None
+        )
 
-        assert (count, total, minimum, maximum) == (2, 7, -3, 10)
+        assert (count, total, minimum, maximum, hashes) == (2, 7, -3, 10, None)
 
     async def test_usage_reducer_bounds_ingestion_by_the_bucket_start(
         self,
@@ -86,6 +94,197 @@ class TestAggregateEvents:
         ).aggregate_events(reducer, BUCKET_START, BUCKET_END, customer.id, None)
 
         assert count == 1
+
+    async def test_unique_reducer_aggregates_events_and_staged_events(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        unique_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        reducer = await reducer_service.sync_meter(session, unique_meter)
+        in_range = BUCKET_START + timedelta(minutes=1)
+        for metadata in (
+            {"user_id": "alice"},
+            {"user_id": "alice"},
+            {"user_id": 1},
+            {"user_id": 1.0},
+            {},
+        ):
+            await create_event(
+                save_fixture,
+                organization=organization,
+                timestamp=in_range,
+                ingested_at=in_range,
+                customer=customer,
+                metadata=metadata,  # type: ignore[arg-type]
+            )
+        await save_fixture(
+            StagedEvent(
+                name=METER_TEST_EVENT,
+                source=EventSource.user,
+                timestamp=in_range,
+                ingested_at=in_range,
+                organization_id=organization.id,
+                customer_id=customer.id,
+                user_metadata={"user_id": "bob"},
+            )
+        )
+
+        (
+            count,
+            total,
+            minimum,
+            maximum,
+            hashes,
+        ) = await ReducerBucketRepository.from_session(session).aggregate_events(
+            reducer, BUCKET_START, BUCKET_END, customer.id, None
+        )
+
+        expected_hashes = sorted(
+            h
+            for h in (
+                hash_unique_value("alice"),
+                hash_unique_value(1),
+                hash_unique_value("bob"),
+            )
+            if h is not None
+        )
+        assert (count, total, minimum, maximum) == (5, Decimal(0), None, None)
+        assert hashes == expected_hashes
+
+
+@pytest.mark.anyio
+class TestAddUniqueContributions:
+    async def test_merges_and_deduplicates_hashes(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        unique_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        reducer = await reducer_service.sync_meter(session, unique_meter)
+        h1 = hash_unique_value("alice")
+        h2 = hash_unique_value("bob")
+        h3 = hash_unique_value("carol")
+        assert h1 is not None
+        assert h2 is not None
+        assert h3 is not None
+
+        bucket = ReducerBucket(
+            organization=organization,
+            reducer=reducer,
+            customer_id=customer.id,
+            bucket_start=BUCKET_START,
+            bucket_end=BUCKET_END,
+            count=2,
+            sum=Decimal(0),
+            hashes=sorted([h1, h2]),
+        )
+        await save_fixture(bucket)
+        repository = ReducerBucketRepository.from_session(session)
+
+        await repository.add_unique_contributions([(bucket.id, 2, sorted([h2, h3]))])
+        await session.refresh(bucket)
+        assert bucket.count == 4
+        assert bucket.hashes == sorted([h1, h2, h3])
+
+        await repository.add_unique_contributions([(bucket.id, 1, [h1])])
+        await session.refresh(bucket)
+        assert bucket.count == 5
+        assert bucket.hashes == sorted([h1, h2, h3])
+
+
+@pytest.mark.anyio
+class TestGetWindowTotals:
+    async def test_unique_reducer_deduplicates_hashes_per_group(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        unique_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        reducer = await reducer_service.sync_meter(session, unique_meter)
+        h1 = hash_unique_value("alice")
+        h2 = hash_unique_value("bob")
+        h3 = hash_unique_value("carol")
+        assert h1 is not None
+        assert h2 is not None
+        assert h3 is not None
+
+        for bucket_start, hashes in (
+            (BUCKET_START, sorted([h1, h2])),
+            (BUCKET_END, sorted([h2, h3])),
+        ):
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=reducer,
+                    customer_id=customer.id,
+                    bucket_start=bucket_start,
+                    bucket_end=bucket_start + timedelta(minutes=5),
+                    count=len(hashes),
+                    sum=Decimal(0),
+                    hashes=hashes,
+                )
+            )
+
+        totals = await ReducerBucketRepository.from_session(session).get_window_totals(
+            reducer,
+            [(customer.id, None)],
+            [(BUCKET_START, BUCKET_END + timedelta(minutes=5))],
+        )
+        [bucket_totals] = totals.values()
+        assert bucket_totals.summary.count == 4
+        assert bucket_totals.summary.unique_hashes == frozenset({h1, h2, h3})
+
+    async def test_unique_reducer_ignores_null_hashes(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        unique_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        reducer = await reducer_service.sync_meter(session, unique_meter)
+        h1 = hash_unique_value("alice")
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducer,
+                customer_id=customer.id,
+                bucket_start=BUCKET_START,
+                bucket_end=BUCKET_END,
+                count=2,
+                sum=Decimal(0),
+                hashes=[h1, None],
+            )
+        )
+
+        totals = await ReducerBucketRepository.from_session(session).get_window_totals(
+            reducer, [(customer.id, None)], [(BUCKET_START, BUCKET_END)]
+        )
+        [bucket_totals] = totals.values()
+        assert bucket_totals.summary.unique_hashes == frozenset({h1})
 
 
 @pytest.mark.anyio

@@ -190,7 +190,13 @@ def get_quantity(buckets: Sequence[ReducerBucket], reducer: Reducer | None) -> D
     return finalize_quantity(
         merge_summaries(
             [
-                UsageSummary(bucket.count, bucket.sum, bucket.min, bucket.max)
+                UsageSummary(
+                    bucket.count,
+                    bucket.sum,
+                    bucket.min,
+                    bucket.max,
+                    unique_hashes=frozenset(bucket.hashes or ()),
+                )
                 for bucket in buckets
             ]
         ),

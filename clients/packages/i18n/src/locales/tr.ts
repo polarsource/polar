@@ -304,14 +304,6 @@ export default {
     feature_flag: 'Özellik bayrağı',
     slack_shared_channel: 'Paylaşılan Slack kanalı',
   },
-  ordinal: {
-    zero: '.',
-    one: '.',
-    two: '.',
-    few: '.',
-    many: '.',
-    other: '.',
-  },
   embedPaymentMethod: {
     title: 'Ödeme yöntemi ekle',
     close: 'Kapat',

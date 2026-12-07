@@ -1,6 +1,7 @@
 import contextlib
 import sys
 from collections.abc import AsyncIterator
+from contextvars import ContextVar
 
 import dramatiq
 import structlog
@@ -37,6 +38,7 @@ _sqlalchemy_engine: AsyncEngine | None = None
 _sqlalchemy_read_engine: AsyncEngine | None = None
 _sqlalchemy_async_sessionmaker: AsyncSessionMakerType | None = None
 _sqlalchemy_async_read_sessionmaker: AsyncSessionMakerType | None = None
+_current_session: ContextVar[AsyncSession] = ContextVar("worker_sqlalchemy_session")
 
 
 async def dispose_sqlalchemy_engine() -> None:
@@ -98,8 +100,34 @@ def setup_sqlalchemy(
 
 class SQLAlchemyMiddleware(dramatiq.Middleware):
     """
-    Middleware managing the lifecycle of the database engine and sessionmaker.
+    Middleware managing the database engine and task sessions.
     """
+
+    @classmethod
+    def get(cls) -> AsyncSession:
+        return _current_session.get()
+
+    @classmethod
+    @contextlib.asynccontextmanager
+    async def open(cls) -> AsyncIterator[None]:
+        async with cls.transaction() as session:
+            token = _current_session.set(session)
+            try:
+                yield
+            finally:
+                _current_session.reset(token)
+
+    @classmethod
+    @contextlib.asynccontextmanager
+    async def transaction(cls) -> AsyncIterator[AsyncSession]:
+        """Open an independent transaction without replacing the task session."""
+        async with cls.get_async_session() as session:
+            try:
+                yield session
+                await session.commit()
+            except BaseException:
+                await session.rollback()
+                raise
 
     @classmethod
     def get_async_session(cls) -> contextlib.AbstractAsyncContextManager[AsyncSession]:
@@ -126,21 +154,6 @@ class SQLAlchemyMiddleware(dramatiq.Middleware):
         event_loop_thread = get_event_loop_thread()
         assert event_loop_thread is not None
         event_loop_thread.run_coroutine(dispose_sqlalchemy_engine())
-
-
-@contextlib.asynccontextmanager
-async def AsyncSessionMaker() -> AsyncIterator[AsyncSession]:
-    """
-    Context manager to handle a database session taken from the middleware context.
-    """
-    async with SQLAlchemyMiddleware.get_async_session() as session:
-        try:
-            yield session
-        except:
-            await session.rollback()
-            raise
-        else:
-            await session.commit()
 
 
 @contextlib.asynccontextmanager

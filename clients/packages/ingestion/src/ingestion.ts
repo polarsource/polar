@@ -68,13 +68,23 @@ export const createTokenClient = (config?: IngestionTokenConfig): Polar =>
     baseUrl: config?.serverURL,
   })
 
-export const LLMUsage = Schema.Struct({
+export const LLMTotals = Schema.Struct({
   inputTokens: Schema.Finite,
   outputTokens: Schema.Finite,
   totalTokens: Schema.Finite,
   cachedInputTokens: Schema.Finite,
   vendor: Schema.String,
   model: Schema.String,
+})
+
+// The token breakdown goes in _llm only, inputTokens = uncached + cache read + cache write
+export const LLMUsage = Schema.Struct({
+  ...LLMTotals.fields,
+  uncachedInputTokens: Schema.optionalKey(Schema.Finite),
+  cacheReadInputTokens: Schema.optionalKey(Schema.Finite),
+  cacheWriteInputTokens: Schema.optionalKey(Schema.Finite),
+  cacheWrite1hInputTokens: Schema.optionalKey(Schema.Finite),
+  reasoningOutputTokens: Schema.optionalKey(Schema.Finite),
 })
 
 // The API reads _llm in snake_case, the LLM strategy builds it in camelCase
@@ -85,6 +95,11 @@ const encodeLLMUsage = Schema.encodeUnknownOption(
       outputTokens: 'output_tokens',
       totalTokens: 'total_tokens',
       cachedInputTokens: 'cached_input_tokens',
+      uncachedInputTokens: 'uncached_input_tokens',
+      cacheReadInputTokens: 'cache_read_input_tokens',
+      cacheWriteInputTokens: 'cache_write_input_tokens',
+      cacheWrite1hInputTokens: 'cache_write_1h_input_tokens',
+      reasoningOutputTokens: 'reasoning_output_tokens',
     }),
   ),
 )

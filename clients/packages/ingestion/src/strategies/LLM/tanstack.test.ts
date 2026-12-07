@@ -10,12 +10,24 @@ const tanStackUsage = {
   promptTokens: 10,
   completionTokens: 5,
   totalTokens: 15,
-  promptTokensDetails: { cachedTokens: 4 },
+  promptTokensDetails: {
+    cachedTokens: 4,
+    cacheWriteTokens: 2,
+    cacheWrite1hTokens: 1,
+  },
+  completionTokensDetails: { reasoningTokens: 3 },
 }
 
 const specUsage = [
-  { inputTokens: 6, outputTokens: 3, totalTokens: 9, cachedInputTokens: 4 },
-  { inputTokens: 4, outputTokens: 2, totalTokens: 6 },
+  {
+    inputTokens: 6,
+    outputTokens: 3,
+    totalTokens: 9,
+    cachedInputTokens: 4,
+    cacheWriteInputTokens: 2,
+    reasoningTokens: 1,
+  },
+  { inputTokens: 4, outputTokens: 2, totalTokens: 6, reasoningTokens: 2 },
 ]
 
 type Turn = {
@@ -107,23 +119,36 @@ const track = (turns: Turn[], Adapter = MockAdapter) => {
   return { adapter: llm.client({ customerId }), execute }
 }
 
-const event = (usage: {
-  inputTokens: number
-  cachedInputTokens: number
-  outputTokens: number
-  totalTokens: number
-}) => {
-  const llm = { vendor: 'mock-provider', model: 'mock-model-id', ...usage }
+const event = (cacheWrite1hInputTokens?: number) => {
+  const llm = {
+    vendor: 'mock-provider',
+    model: 'mock-model-id',
+    inputTokens: 10,
+    cachedInputTokens: 4,
+    outputTokens: 5,
+    totalTokens: 15,
+  }
 
-  return [{ ...llm, strategy: 'LLM', _llm: llm }, { customerId }]
+  return [
+    {
+      ...llm,
+      strategy: 'LLM',
+      _llm: {
+        ...llm,
+        uncachedInputTokens: 4,
+        cacheReadInputTokens: 4,
+        cacheWriteInputTokens: 2,
+        ...(cacheWrite1hInputTokens !== undefined && {
+          cacheWrite1hInputTokens,
+        }),
+        reasoningOutputTokens: 3,
+      },
+    },
+    { customerId },
+  ]
 }
 
-const tenTokens = event({
-  inputTokens: 10,
-  cachedInputTokens: 4,
-  outputTokens: 5,
-  totalTokens: 15,
-})
+const tenTokens = event(1)
 
 describe('LLMStrategy with a TanStack AI adapter', () => {
   it('should ingest the usage of a streamed chat', async () => {
@@ -261,7 +286,7 @@ describe('LLMStrategy with a TanStack AI adapter', () => {
 
     await chat({ adapter, threadId, messages, stream: false })
 
-    expect(execute).toHaveBeenCalledExactlyOnceWith(...tenTokens)
+    expect(execute).toHaveBeenCalledExactlyOnceWith(...event())
   })
 
   it('should not ingest a run without usage', async () => {

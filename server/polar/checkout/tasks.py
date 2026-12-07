@@ -14,8 +14,8 @@ from polar.observability.task_logging import LoggableField
 from polar.payment.repository import PaymentRepository
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.worker import (
-    AsyncSessionMaker,
     CronTrigger,
+    SQLAlchemyMiddleware,
     TaskPriority,
     actor,
     can_retry,
@@ -59,40 +59,38 @@ async def checkout_success(
     payment_id: Annotated[uuid.UUID | None, LoggableField] = None,
     payment_method_id: Annotated[uuid.UUID | None, LoggableField] = None,
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = CheckoutRepository.from_session(session)
-        checkout = await repository.get_by_id(
-            checkout_id, options=repository.get_eager_options(), for_update=True
+    session = SQLAlchemyMiddleware.get()
+    repository = CheckoutRepository.from_session(session)
+    checkout = await repository.get_by_id(
+        checkout_id, options=repository.get_eager_options(), for_update=True
+    )
+    if checkout is None:
+        raise CheckoutDoesNotExist(checkout_id)
+    if checkout.status == CheckoutStatus.succeeded:
+        return
+
+    payment = None
+    if payment_id is not None:
+        payment = await PaymentRepository.from_session(session).get_by_id(payment_id)
+        if payment is None:
+            raise PaymentDoesNotExist(payment_id)
+
+    payment_method = None
+    if payment_method_id is not None:
+        payment_method = await PaymentMethodRepository.from_session(session).get_by_id(
+            payment_method_id
         )
-        if checkout is None:
-            raise CheckoutDoesNotExist(checkout_id)
-        if checkout.status == CheckoutStatus.succeeded:
-            return
+        if payment_method is None:
+            raise PaymentMethodDoesNotExist(payment_method_id)
 
-        payment = None
-        if payment_id is not None:
-            payment = await PaymentRepository.from_session(session).get_by_id(
-                payment_id
-            )
-            if payment is None:
-                raise PaymentDoesNotExist(payment_id)
-
-        payment_method = None
-        if payment_method_id is not None:
-            payment_method = await PaymentMethodRepository.from_session(
-                session
-            ).get_by_id(payment_method_id)
-            if payment_method is None:
-                raise PaymentMethodDoesNotExist(payment_method_id)
-
-        try:
-            await checkout_service.handle_success(
-                session, checkout, payment=payment, payment_method=payment_method
-            )
-        except NotConfirmedCheckout as e:
-            if can_retry():
-                raise Retry() from e
-            raise
+    try:
+        await checkout_service.handle_success(
+            session, checkout, payment=payment, payment_method=payment_method
+        )
+    except NotConfirmedCheckout as e:
+        if can_retry():
+            raise Retry() from e
+        raise
 
 
 @actor(
@@ -100,14 +98,14 @@ async def checkout_success(
     priority=TaskPriority.HIGH,
 )
 async def handle_free_success(checkout_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = CheckoutRepository.from_session(session)
-        checkout = await repository.get_by_id(
-            checkout_id, options=repository.get_eager_options()
-        )
-        if checkout is None:
-            raise CheckoutDoesNotExist(checkout_id)
-        await checkout_service.handle_success(session, checkout)
+    session = SQLAlchemyMiddleware.get()
+    repository = CheckoutRepository.from_session(session)
+    checkout = await repository.get_by_id(
+        checkout_id, options=repository.get_eager_options()
+    )
+    if checkout is None:
+        raise CheckoutDoesNotExist(checkout_id)
+    await checkout_service.handle_success(session, checkout)
 
 
 @actor(
@@ -116,10 +114,9 @@ async def handle_free_success(checkout_id: Annotated[uuid.UUID, LoggableField]) 
     priority=TaskPriority.LOW,
 )
 async def expire_open_checkouts() -> None:
-    expired_checkout_ids: list[uuid.UUID] = []
-    async with AsyncSessionMaker() as session:
-        repository = CheckoutRepository.from_session(session)
-        expired_checkout_ids = await repository.expire_open_checkouts()
+    session = SQLAlchemyMiddleware.get()
+    repository = CheckoutRepository.from_session(session)
+    expired_checkout_ids = await repository.expire_open_checkouts()
 
     for checkout_id in expired_checkout_ids:
         enqueue_job("checkout.expired", checkout_id=checkout_id)
@@ -130,19 +127,19 @@ async def expire_open_checkouts() -> None:
     priority=TaskPriority.HIGH,
 )
 async def checkout_expired(checkout_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = CheckoutRepository.from_session(session)
-        checkout = await repository.get_by_id(
-            checkout_id, options=repository.get_eager_options()
-        )
-        if checkout is None:
-            raise CheckoutDoesNotExist(checkout_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = CheckoutRepository.from_session(session)
+    checkout = await repository.get_by_id(
+        checkout_id, options=repository.get_eager_options()
+    )
+    if checkout is None:
+        raise CheckoutDoesNotExist(checkout_id)
 
-        # Double check status
-        if checkout.status != CheckoutStatus.expired:
-            return
+    # Double check status
+    if checkout.status != CheckoutStatus.expired:
+        return
 
-        await checkout_service.send_expiration_events(session, checkout)
+    await checkout_service.send_expiration_events(session, checkout)
 
 
 @actor(
@@ -156,7 +153,7 @@ async def anonymize_expired() -> None:
     older_than = utc_now() - settings.EXPIRED_CHECKOUT_RETENTION_PERIOD
     anonymized = 0
     while True:
-        async with AsyncSessionMaker() as session:
+        async with SQLAlchemyMiddleware.transaction() as session:
             repository = CheckoutRepository.from_session(session)
             batch = await repository.anonymize_expired(older_than, batch_size=1000)
         if batch == 0:

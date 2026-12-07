@@ -1,5 +1,7 @@
+import ast
 import pathlib
 
+import openapi_pydantic as op
 import pytest
 
 from generator.emitter import load_redis_scripts
@@ -17,6 +19,7 @@ from generator.ir import (
     PrimitiveType,
     UnionDiscriminator,
     UnionType,
+    generate_ir,
 )
 from python.emitter import PythonEmitter
 
@@ -58,9 +61,9 @@ def test_emit_input_model_with_fields_and_additional_properties(
     PythonEmitter(APIIR(versions=[api]), "2026-10").emit(tmp_path)
 
     for module in ("__init__", "events", "meter", "errors"):
-        assert (tmp_path / "polar" / "metering" / f"{module}.py").is_file()
-    assert (tmp_path / "polar" / "metering" / "queue" / "memory.py").is_file()
-    assert not (tmp_path / "polar" / "metering" / "alias.py").exists()
+        assert (tmp_path / "src" / "polar" / "metering" / f"{module}.py").is_file()
+    assert (tmp_path / "src" / "polar" / "metering" / "queue" / "memory.py").is_file()
+    assert not (tmp_path / "src" / "polar" / "metering" / "alias.py").exists()
     assert (tmp_path / "tests" / "conftest.py").is_file()
     assert not (tmp_path / "tests" / "metering" / "test_metering.py").exists()
     for module in ("test_memory", "test_redis"):
@@ -68,19 +71,19 @@ def test_emit_input_model_with_fields_and_additional_properties(
     client_tests = (tmp_path / "tests" / "test_base.py").read_text()
     assert "from polar.v2026_04 import Polar, PolarAsync" in client_tests
     assert "from polar.v2026_10 import" not in client_tests
-    assert (tmp_path / "polar" / "outpost" / "reducer.py").is_file()
-    assert (tmp_path / "polar" / "outpost" / "client.py").is_file()
+    assert (tmp_path / "src" / "polar" / "outpost" / "reducer.py").is_file()
+    assert (tmp_path / "src" / "polar" / "outpost" / "client.py").is_file()
     scripts = load_redis_scripts()
     for group, name, module in (
         ("common", "backoff", "_redis.py"),
         ("queue", "queue_backlog", "metering/queue/redis.py"),
         ("outpost", "write_bucket", "outpost/client.py"),
     ):
-        assert scripts[group][name] in (tmp_path / "polar" / module).read_text()
+        assert scripts[group][name] in (tmp_path / "src" / "polar" / module).read_text()
     for module in ("client", "event", "reducer"):
         assert (tmp_path / "tests" / "outpost" / f"test_{module}.py").is_file()
 
-    inputs = (tmp_path / "polar" / "v2026_04" / "inputs.py").read_text()
+    inputs = (tmp_path / "src" / "polar" / "v2026_04" / "inputs.py").read_text()
     assert "import typing_extensions" in inputs
     assert (
         "class EventMetadataInput(typing_extensions.TypedDict, "
@@ -124,7 +127,7 @@ def test_emit_output_model_with_fields_and_additional_properties(
 
     PythonEmitter(APIIR(versions=[api]), "2026-10").emit(tmp_path)
 
-    outputs = (tmp_path / "polar" / "v2026_04" / "outputs.py").read_text()
+    outputs = (tmp_path / "src" / "polar" / "v2026_04" / "outputs.py").read_text()
     assert "import typing_extensions" in outputs
     assert "from polar.base import _register_extra_items_typed_dict" in outputs
     assert (
@@ -220,7 +223,7 @@ def test_emit_open_string_enums_for_responses(
 
     PythonEmitter(APIIR(versions=[api]), "1.1.0").emit(tmp_path)
 
-    version = tmp_path / "polar" / "v2026_04"
+    version = tmp_path / "src" / "polar" / "v2026_04"
     literals = (version / "literals.py").read_text()
     assert (
         "OrderStatus: typing.TypeAlias = typing.Annotated[typing.Literal[" in literals
@@ -284,8 +287,26 @@ def test_emit_discriminators_for_models_and_webhooks(tmp_path: pathlib.Path) -> 
     PythonEmitter(APIIR(versions=[api]), "1.2.0").emit(tmp_path)
     annotation = "typing.Annotated[Created | Deleted, _Discriminator('type', (('object.created', Created),('object.deleted', Deleted),))]"
     for module in ("inputs", "outputs"):
-        source = (tmp_path / "polar" / "v2027_01" / f"{module}.py").read_text()
+        source = (tmp_path / "src" / "polar" / "v2027_01" / f"{module}.py").read_text()
         assert f"Event: typing.TypeAlias = {annotation}" in source
         assert f"event: {annotation}" in source
-    source = (tmp_path / "polar" / "v2027_01" / "webhooks.py").read_text()
+    source = (tmp_path / "src" / "polar" / "v2027_01" / "webhooks.py").read_text()
     assert f"WebhookPayload: typing.TypeAlias = {annotation}" in source
+
+
+def test_internal_sdk_owns_its_import_namespace(
+    tmp_path: pathlib.Path, code_samples_spec: op.OpenAPI
+) -> None:
+    PythonEmitter(generate_ir(code_samples_spec), "1.4.0", internal=True).emit(tmp_path)
+
+    package = tmp_path / "src" / "polar_sdk"
+    assert (package / "py.typed").is_file()
+    assert not (tmp_path / "src" / "polar").exists()
+    for path in package.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                assert node.module.split(".")[0] != "polar", path
+            elif isinstance(node, ast.Import):
+                assert all(
+                    alias.name.split(".")[0] != "polar" for alias in node.names
+                ), path

@@ -311,14 +311,6 @@ export default {
     feature_flag: 'Feature-Flag',
     slack_shared_channel: 'Geteilter Slack-Kanal',
   },
-  ordinal: {
-    zero: '.',
-    one: '.',
-    two: '.',
-    few: '.',
-    many: '.',
-    other: '.',
-  },
   embedPaymentMethod: {
     title: 'Zahlungsmethode hinzufügen',
     close: 'Schließen',

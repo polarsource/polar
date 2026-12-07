@@ -1,7 +1,7 @@
 import structlog
 
 from polar.logging import Logger
-from polar.worker import AsyncSessionMaker, CronTrigger, TaskPriority, actor
+from polar.worker import CronTrigger, SQLAlchemyMiddleware, TaskPriority, actor
 
 from .oauth2.state import OAuth2StateService
 from .repository import AuthenticationSessionRepository, EmailOTPRepository
@@ -17,8 +17,8 @@ log: Logger = structlog.get_logger()
     max_retries=0,
 )
 async def auth_delete_expired() -> None:
-    async with AsyncSessionMaker() as session:
-        await auth_service.delete_expired(session)
+    session = SQLAlchemyMiddleware.get()
+    await auth_service.delete_expired(session)
 
 
 @actor(
@@ -28,8 +28,8 @@ async def auth_delete_expired() -> None:
     max_retries=0,
 )
 async def email_otp_delete_expired() -> None:
-    async with AsyncSessionMaker() as session:
-        await EmailOTPRepository.from_session(session).delete_expired()
+    session = SQLAlchemyMiddleware.get()
+    await EmailOTPRepository.from_session(session).delete_expired()
 
 
 @actor(
@@ -39,8 +39,8 @@ async def email_otp_delete_expired() -> None:
     max_retries=0,
 )
 async def authentication_session_delete_expired() -> None:
-    async with AsyncSessionMaker() as session:
-        await AuthenticationSessionRepository.from_session(session).delete_expired()
+    session = SQLAlchemyMiddleware.get()
+    await AuthenticationSessionRepository.from_session(session).delete_expired()
 
 
 @actor(
@@ -50,5 +50,5 @@ async def authentication_session_delete_expired() -> None:
     max_retries=0,
 )
 async def oauth2_state_delete_expired() -> None:
-    async with AsyncSessionMaker() as session:
-        await OAuth2StateService(session).delete_expired()
+    session = SQLAlchemyMiddleware.get()
+    await OAuth2StateService(session).delete_expired()

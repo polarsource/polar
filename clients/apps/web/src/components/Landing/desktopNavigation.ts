@@ -41,6 +41,7 @@ export const navMenus: NavMenu[] = [
           { label: 'Discounts', href: '/features/discounts' },
           { label: 'Cost Insights', href: '/features/cost-insights' },
           { label: 'Finance', href: '/features/finance' },
+          { label: 'Versioning', href: '/features/versioning' },
         ],
       },
     ],

@@ -1,9 +1,7 @@
 """Tests for organization_review.tasks – SUBMISSION re-run, PRODUCT_CHANGED
 escalation, and appeal review paths."""
 
-import contextlib
 import uuid
-from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
@@ -100,13 +98,6 @@ def _make_agent_result(
     )
 
 
-@contextlib.asynccontextmanager
-async def _mock_session_maker(
-    session: AsyncSession,
-) -> AsyncIterator[AsyncSession]:
-    yield session
-
-
 @pytest.mark.anyio
 class TestRunReviewAgentSubmission:
     """SUBMISSION re-run overwrites the existing canonical OrganizationReview
@@ -142,8 +133,8 @@ class TestRunReviewAgentSubmission:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -206,8 +197,8 @@ class TestRunReviewAgentSubmission:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -270,8 +261,8 @@ class TestRunReviewAgentSubmission:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -331,8 +322,8 @@ class TestRunReviewAgentSubmission:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -392,8 +383,8 @@ class TestRunReviewAgentSubmission:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -436,8 +427,8 @@ class TestRunReviewAgentSubmission:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -489,8 +480,8 @@ class TestRunReviewAgentSubmission:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -532,8 +523,8 @@ class TestRunReviewAgentMissingOrganization:
         run_review_mock = AsyncMock()
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -581,8 +572,8 @@ class TestReviewAppeal:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -633,8 +624,8 @@ class TestReviewAppeal:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -676,8 +667,8 @@ class TestReviewAppeal:
         run_mock = AsyncMock()
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -714,8 +705,8 @@ class TestRunReviewAgentProductChanged:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -757,8 +748,8 @@ class TestRunReviewAgentProductChanged:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -794,8 +785,8 @@ class TestRunReviewAgentProductChanged:
         run_review_mock = AsyncMock()
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -823,8 +814,8 @@ class TestRunReviewAgentProductChanged:
         run_review_mock = AsyncMock()
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",
@@ -863,8 +854,8 @@ class TestRunReviewAgentThresholdManualOverride:
 
         with (
             patch(
-                "polar.organization_review.tasks.AsyncSessionMaker",
-                return_value=_mock_session_maker(session),
+                "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+                return_value=session,
             ),
             patch(
                 "polar.organization_review.tasks.run_organization_review",

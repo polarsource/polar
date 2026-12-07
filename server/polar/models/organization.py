@@ -789,6 +789,16 @@ class Organization(RateLimitGroupMixin, RecordModel):
     def is_reducer_billing_enabled(self) -> bool:
         return self.feature_settings.get("reducer_billing_enabled", False)
 
+    @property
+    def is_reducer_unique_meters_enabled(self) -> bool:
+        return self.feature_settings.get("reducer_unique_meters_enabled", False)
+
+    @property
+    def supports_unique_meters(self) -> bool:
+        return (
+            not self.is_reducer_billing_enabled or self.is_reducer_unique_meters_enabled
+        )
+
     products_limit: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

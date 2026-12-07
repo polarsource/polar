@@ -13,7 +13,7 @@ from babel.dates import format_date
 from babel.numbers import format_decimal
 
 from polar.billing_interval.service import billing_interval as billing_interval_service
-from polar.billing_interval.types import MeterCharge
+from polar.billing_interval.types import MeterCharge, MeterChargeLine
 from polar.event.repository import EventRepository
 from polar.event.system import SystemEvent
 from polar.exceptions import PolarError
@@ -113,10 +113,7 @@ class BillingEntryService:
         meter_order_item_ids: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
         async for line_item, selector in line_items:
             order_item_id = uuid.uuid4()
-            if (
-                isinstance(line_item, MeteredLineItem)
-                and line_item.price.meter.aggregation.func != AggregationFunction.unique
-            ):
+            if isinstance(line_item, MeteredLineItem):
                 meter_id = line_item.price.meter_id
                 units = Decimal(str(line_item.consumed_units))
                 consumed_units[meter_id] += units
@@ -423,20 +420,17 @@ class BillingEntryService:
         """An item per price of `legacy_units`, for what its usage adds to the
         meter's charge when billed with it, ahead of the charge's own prices."""
         repository = ProductPriceRepository.from_session(session)
+        charged_price_ids = {line.product_price_id for line in charge.lines}
         charge = dataclasses.replace(
             charge,
-            units_by_price={
-                **{
-                    price_id: Decimal(0)
+            lines=(
+                *(
+                    MeterChargeLine(price_id, Decimal(0), Decimal(1))
                     for price_id in legacy_units
-                    if price_id not in charge.units_by_price
-                },
-                **charge.units_by_price,
-            },
-            period_shares={
-                **dict.fromkeys(legacy_units, Decimal(1)),
-                **charge.period_shares,
-            },
+                    if price_id not in charged_price_ids
+                ),
+                *charge.lines,
+            ),
         )
         amount = await self.get_reducer_charge_amount(session, charge)
         items: dict[uuid.UUID, OrderItem] = {}
@@ -444,10 +438,12 @@ class BillingEntryService:
             charge = dataclasses.replace(
                 charge,
                 units=charge.units + units,
-                units_by_price={
-                    **charge.units_by_price,
-                    price_id: charge.units_by_price[price_id] + units,
-                },
+                lines=tuple(
+                    dataclasses.replace(line, units=line.units + units)
+                    if line.product_price_id == price_id
+                    else line
+                    for line in charge.lines
+                ),
             )
             amount_with_legacy = await self.get_reducer_charge_amount(session, charge)
             price = cast(
@@ -497,29 +493,29 @@ class BillingEntryService:
     async def _price_reducer_charge(
         self, session: AsyncReadSession, charge: MeterCharge
     ) -> list[tuple[MeteredPrice, int, str]]:
-        """The amount and label of each price the meter's usage is charged at.
+        """The amount and label of each line the meter's usage is charged on.
         Credits come off a sum or count at the oldest price first. A max, min or
         average is charged above the credits at every price, for its share of the
         period."""
         repository = ProductPriceRepository.from_session(session)
         priced: list[tuple[MeteredPrice, int, str]] = []
         credited_units = charge.credited_units
-        for price_id, units in charge.units_by_price.items():
-            if units <= 0:
+        for line in charge.lines:
+            if line.units <= 0:
                 continue
             price = cast(
-                MeteredPrice, await repository.get_by_id(price_id, include_deleted=True)
+                MeteredPrice,
+                await repository.get_by_id(line.product_price_id, include_deleted=True),
             )
             amount, amount_label = price.get_amount_and_label(
-                float(units), credited_units
+                float(line.units), credited_units
             )
-            period_share = charge.period_shares[price_id]
-            if period_share < 1:
-                amount = polar_round(amount * period_share)
-                amount_label += f" — {period_share:.0%} of the period"
+            if line.period_share < 1:
+                amount = polar_round(amount * line.period_share)
+                amount_label += f" — {line.period_share:.0%} of the period"
             priced.append((price, amount, amount_label))
             if price.meter.aggregation.is_summable():
-                credited_units = max(Decimal(0), credited_units - units)
+                credited_units = max(Decimal(0), credited_units - line.units)
         return priced
 
     def create_order_items_from_pending(

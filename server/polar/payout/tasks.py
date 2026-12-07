@@ -8,8 +8,8 @@ from polar.logging import Logger
 from polar.models.payout import PayoutStatus
 from polar.observability.task_logging import LoggableField
 from polar.worker import (
-    AsyncSessionMaker,
     CronTrigger,
+    SQLAlchemyMiddleware,
     TaskPriority,
     TaskQueue,
     actor,
@@ -39,28 +39,28 @@ class PayoutDoesNotExist(PayoutTaskError):
 async def payout_created(payout_id: Annotated[uuid.UUID, LoggableField]) -> None:
     # Event-only hook (fires for held payouts too); the Stripe transfer is the
     # separate `payout.transfer` task.
-    async with AsyncSessionMaker() as session:
-        repository = PayoutRepository(session)
-        payout = await repository.get_by_id(payout_id)
-        if payout is None:
-            raise PayoutDoesNotExist(payout_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = PayoutRepository(session)
+    payout = await repository.get_by_id(payout_id)
+    if payout is None:
+        raise PayoutDoesNotExist(payout_id)
 
 
 @actor(actor_name="payout.transfer", priority=TaskPriority.LOW)
 async def payout_transfer(payout_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = PayoutRepository(session)
-        # Lock the payout row up front: a queued transfer can race a cancel
-        # (deny/block/backoffice) and would otherwise pay out a payout the ledger
-        # already reversed. FOR UPDATE serializes with cancel(), which locks the
-        # same row.
-        payout = await repository.get_by_id(
-            payout_id, options=repository.get_eager_options(), for_update=True
-        )
-        if payout is None:
-            raise PayoutDoesNotExist(payout_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = PayoutRepository(session)
+    # Lock the payout row up front: a queued transfer can race a cancel
+    # (deny/block/backoffice) and would otherwise pay out a payout the ledger
+    # already reversed. FOR UPDATE serializes with cancel(), which locks the
+    # same row.
+    payout = await repository.get_by_id(
+        payout_id, options=repository.get_eager_options(), for_update=True
+    )
+    if payout is None:
+        raise PayoutDoesNotExist(payout_id)
 
-        await payout_service.transfer(session, payout)
+    await payout_service.transfer(session, payout)
 
 
 @actor(
@@ -69,8 +69,8 @@ async def payout_transfer(payout_id: Annotated[uuid.UUID, LoggableField]) -> Non
     priority=TaskPriority.LOW,
 )
 async def trigger_stripe_payouts() -> None:
-    async with AsyncSessionMaker() as session:
-        await payout_service.trigger_stripe_payouts(session)
+    session = SQLAlchemyMiddleware.get()
+    await payout_service.trigger_stripe_payouts(session)
 
 
 @actor(
@@ -81,24 +81,24 @@ async def trigger_payout(
     payout_id: Annotated[uuid.UUID, LoggableField],
     account_amount: Annotated[int | None, LoggableField] = None,
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = PayoutRepository(session)
-        payout = await repository.get_by_id(
-            payout_id, options=repository.get_eager_options(), for_update=True
-        )
-        if payout is None:
-            raise PayoutDoesNotExist(payout_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = PayoutRepository(session)
+    payout = await repository.get_by_id(
+        payout_id, options=repository.get_eager_options(), for_update=True
+    )
+    if payout is None:
+        raise PayoutDoesNotExist(payout_id)
 
-        try:
-            await payout_service.trigger_stripe_payout(session, payout, account_amount)
-        except PayoutAccountInsufficientBalance:
-            # Swallow it, since it's likely the money not having arrived in the Stripe account yet.
-            # The payout will be triggered again later.
-            pass
-        except PayoutAlreadyTriggered:
-            # Swallow it, since it's likely a task that's being retried
-            # while the payout has already been triggered.
-            pass
+    try:
+        await payout_service.trigger_stripe_payout(session, payout, account_amount)
+    except PayoutAccountInsufficientBalance:
+        # Swallow it, since it's likely the money not having arrived in the Stripe account yet.
+        # The payout will be triggered again later.
+        pass
+    except PayoutAlreadyTriggered:
+        # Swallow it, since it's likely a task that's being retried
+        # while the payout has already been triggered.
+        pass
 
 
 @actor(
@@ -107,15 +107,15 @@ async def trigger_payout(
     queue_name=TaskQueue.INVOICES_AND_RECEIPTS,
 )
 async def order_invoice(payout_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = PayoutRepository(session)
-        payout = await repository.get_by_id(
-            payout_id, options=repository.get_eager_options()
-        )
-        if payout is None:
-            raise PayoutDoesNotExist(payout_id)
+    session = SQLAlchemyMiddleware.get()
+    repository = PayoutRepository(session)
+    payout = await repository.get_by_id(
+        payout_id, options=repository.get_eager_options()
+    )
+    if payout is None:
+        raise PayoutDoesNotExist(payout_id)
 
-        await payout_service.generate_invoice(session, payout)
+    await payout_service.generate_invoice(session, payout)
 
 
 @actor(
@@ -129,8 +129,8 @@ async def release_held_payouts(account_id: Annotated[uuid.UUID, LoggableField]) 
     approved. Moves held payouts back to ``pending`` and kicks off the Stripe
     transfer that was held back at request time.
     """
-    async with AsyncSessionMaker() as session:
-        await payout_service.release_held_payouts(session, account_id)
+    session = SQLAlchemyMiddleware.get()
+    await payout_service.release_held_payouts(session, account_id)
 
 
 @actor(
@@ -146,8 +146,8 @@ async def cancel_account_payouts(
     ``held`` and ``pending`` payouts and returns the reserved funds (gross plus
     fees) to the available balance.
     """
-    async with AsyncSessionMaker() as session:
-        await payout_service.cancel_account_payouts(session, account_id)
+    session = SQLAlchemyMiddleware.get()
+    await payout_service.cancel_account_payouts(session, account_id)
 
 
 @actor(
@@ -166,10 +166,10 @@ async def cancel_held_payouts(
     is preserved. Pending payouts are always left alone because their transfer
     may already be in flight.
     """
-    async with AsyncSessionMaker() as session:
-        await payout_service.cancel_account_payouts(
-            session,
-            account_id,
-            statuses=(PayoutStatus.held,),
-            payout_account_id=payout_account_id,
-        )
+    session = SQLAlchemyMiddleware.get()
+    await payout_service.cancel_account_payouts(
+        session,
+        account_id,
+        statuses=(PayoutStatus.held,),
+        payout_account_id=payout_account_id,
+    )

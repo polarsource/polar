@@ -10,13 +10,11 @@
     {
       "url": "https://api.polar.sh",
       "description": "Production environment",
-      "x-speakeasy-server-id": "production",
       "x-polar-environment": "production"
     },
     {
       "url": "https://sandbox-api.polar.sh",
       "description": "Sandbox environment",
-      "x-speakeasy-server-id": "sandbox",
       "x-polar-environment": "sandbox"
     }
   ],
@@ -415,8 +413,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "events",
-        "x-speakeasy-name-override": "list",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -674,27 +670,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "events",
-        "x-speakeasy-name-override": "list_names",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -801,8 +776,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "events",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -878,8 +851,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "events",
-        "x-speakeasy-name-override": "ingest",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -1171,27 +1142,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "benefit-grants",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -1285,8 +1235,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-group": "benefit-grants",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -1391,8 +1339,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-group": "benefit-grants",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -1445,8 +1391,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -1511,8 +1455,6 @@
             ]
           }
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -1602,27 +1544,6 @@
         "x-mint": {
           "content": "<Note>\n  To change the default payment method, call the [`PATCH /v1/customer-portal/customers/me`](/api-reference/customer_portal/update-customer) endpoint with the desired `default_payment_method_id`.\n</Note>"
         },
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "list_payment_methods",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -1704,8 +1625,6 @@
             }
           }
         },
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "add_payment_method",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -1783,8 +1702,6 @@
             ]
           }
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "confirm_payment_method",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -1866,8 +1783,6 @@
             }
           }
         },
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "delete_payment_method",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -1932,8 +1847,6 @@
             ]
           }
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "request_email_update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -1985,8 +1898,6 @@
             }
           }
         },
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "check_email_update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -2037,8 +1948,6 @@
             "description": "Email address is already in use."
           }
         },
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "verify_email_update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -2199,27 +2108,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "customer_meters",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -2312,8 +2200,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-group": "customer_meters",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -2425,8 +2311,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-group": "seats",
-        "x-speakeasy-name-override": "list_seats",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -2502,8 +2386,6 @@
             }
           }
         },
-        "x-speakeasy-group": "seats",
-        "x-speakeasy-name-override": "assign_seat",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -2580,8 +2462,6 @@
             }
           }
         },
-        "x-speakeasy-group": "seats",
-        "x-speakeasy-name-override": "revoke_seat",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -2661,8 +2541,6 @@
             }
           }
         },
-        "x-speakeasy-group": "seats",
-        "x-speakeasy-name-override": "resend_invitation",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -2756,27 +2634,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "seats",
-        "x-speakeasy-name-override": "list_claimed_subscriptions",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -2835,8 +2692,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-group": "customer-session",
-        "x-speakeasy-name-override": "introspect",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -2889,8 +2744,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-group": "customer-session",
-        "x-speakeasy-name-override": "get_authenticated_user",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -3009,27 +2862,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "downloadables",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -3166,27 +2998,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -3277,8 +3088,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -3381,8 +3190,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "rotate",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -3457,8 +3264,6 @@
             }
           }
         },
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "validate",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -3536,8 +3341,6 @@
         "x-mint": {
           "content": "<Tip>\n  You only need to use this endpoint if you have device **activations** enabled on the license key benefit. You then use this endpoint to reserve an allocation for a specific device. Store the unique activation ID from the response on the device and use it as extra validation in the [/validate](/api-reference/customer_portal/validate-license-key) endpoint.\n\n  Not using **activations**? Just use the [/validate](/api-reference/customer_portal/validate-license-key) endpoint directly instead.\n</Tip>"
         },
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "activate",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -3595,8 +3398,6 @@
             }
           }
         },
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "deactivate",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -3682,27 +3483,6 @@
             }
           }
         },
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "members",
-        "x-speakeasy-name-override": "list_members",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -3777,8 +3557,6 @@
             }
           }
         },
-        "x-speakeasy-group": "members",
-        "x-speakeasy-name-override": "add_member",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -3864,8 +3642,6 @@
             }
           }
         },
-        "x-speakeasy-group": "members",
-        "x-speakeasy-name-override": "update_member",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -3932,8 +3708,6 @@
             }
           }
         },
-        "x-speakeasy-group": "members",
-        "x-speakeasy-name-override": "remove_member",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -4142,27 +3916,6 @@
             }
           }
         },
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -4251,8 +4004,6 @@
             }
           }
         },
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -4341,8 +4092,6 @@
             }
           }
         },
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -4436,8 +4185,6 @@
         "x-mint": {
           "content": "<Warning>\n  Once the invoice is generated, it's permanent and cannot be modified.\n\n  Make sure the billing details (name and address) are correct before generating the invoice. You can update them before generating the invoice by calling the [`PATCH /v1/customer-portal/orders/{id}`](/api-reference/customer_portal/update-order) endpoint.\n</Warning>\n\n<Note>\n  After successfully calling this endpoint, you get a `202` response, meaning the generation of the invoice has been scheduled. It usually only takes a few seconds before you can retrieve the invoice using the [`GET /v1/customer-portal/orders/{id}/invoice`](/api-reference/customer_portal/get-order-invoice) endpoint.\n\n  If you want a reliable notification when the invoice is ready, you can listen to the [`order.updated`](/api-reference/orderupdated) webhook and check the [`is_invoice_generated` field](/api-reference/orderupdated#schema-data-is-invoice-generated).\n</Note>"
         },
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "generate_invoice",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -4521,8 +4268,6 @@
         "x-mint": {
           "content": "<Note>\n  The invoice must be generated first before it can be retrieved. You should call the [`POST /v1/customer-portal/orders/{id}/invoice`](/api-reference/customer_portal/generate-order-invoice) endpoint to generate the invoice.\n\n  If the invoice is not generated, you will receive a `404` error.\n</Note>"
         },
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "invoice",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -4608,8 +4353,6 @@
             }
           }
         },
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "receipt",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -4677,8 +4420,6 @@
             }
           }
         },
-        "x-speakeasy-group": "organizations",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -4857,27 +4598,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "subscriptions",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -4970,8 +4690,6 @@
           "Customer",
           "Member"
         ],
-        "x-speakeasy-group": "subscriptions",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5115,8 +4833,6 @@
             }
           }
         },
-        "x-speakeasy-group": "subscriptions",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5205,8 +4921,6 @@
             }
           }
         },
-        "x-speakeasy-group": "subscriptions",
-        "x-speakeasy-name-override": "cancel",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5433,27 +5147,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -5537,8 +5230,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5659,8 +5350,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5765,8 +5454,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5867,8 +5554,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "delete",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5988,8 +5673,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "get_external",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -6093,8 +5776,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "update_external",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -6194,8 +5875,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "delete_external",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -6296,8 +5975,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "get_state",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -6397,8 +6074,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "get_state_external",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -6525,27 +6200,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "list_payment_methods",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -6677,27 +6331,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "customers",
-        "x-speakeasy-name-override": "list_payment_methods_external",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -6991,27 +6624,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "checkouts",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -7091,8 +6703,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "checkouts",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -7194,8 +6804,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "checkouts",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -7303,8 +6911,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "checkouts",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -7391,8 +6997,6 @@
             }
           }
         },
-        "x-speakeasy-group": "checkouts",
-        "x-speakeasy-name-override": "client_get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -7497,8 +7101,6 @@
             }
           }
         },
-        "x-speakeasy-group": "checkouts",
-        "x-speakeasy-name-override": "client_update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -7627,8 +7229,6 @@
           "Anonymous",
           "User"
         ],
-        "x-speakeasy-group": "checkouts",
-        "x-speakeasy-name-override": "client_confirm",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -8073,27 +7673,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "subscriptions",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -8180,8 +7759,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "subscriptions",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -8302,8 +7879,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "subscriptions",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -8462,8 +8037,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "subscriptions",
-        "x-speakeasy-name-override": "update",
         "x-tool-annotations": [
           "destructive"
         ],
@@ -8582,8 +8155,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "subscriptions",
-        "x-speakeasy-name-override": "revoke",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -8888,27 +8459,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "products",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -8996,8 +8546,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "products",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -9114,8 +8662,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "products",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -9231,8 +8777,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "products",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -9341,8 +8885,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "products",
-        "x-speakeasy-name-override": "delete",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -9460,8 +9002,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "products",
-        "x-speakeasy-name-override": "update_benefits",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -9672,27 +9212,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -9823,8 +9342,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -9934,8 +9451,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "update",
         "x-tool-annotations": [
           "destructive"
         ],
@@ -10053,8 +9568,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "rotate",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -10173,8 +9686,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "get_activation",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -10269,8 +9780,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "validate",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -10365,8 +9874,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "activate",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -10444,8 +9951,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "license_keys",
-        "x-speakeasy-name-override": "deactivate",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -10863,27 +10368,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -10962,8 +10446,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11190,8 +10672,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "export",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11289,8 +10769,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11392,8 +10870,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11538,8 +11014,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "finalize",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11644,8 +11118,6 @@
         "x-mint": {
           "content": "<Warning>\n  Once the invoice is generated, it's permanent and cannot be modified.\n\n  Make sure the billing details (name and address) are correct before generating the invoice. You can update them before generating the invoice by calling the [`PATCH /v1/orders/{id}`](/api-reference/orders/update-order) endpoint.\n</Warning>\n\n<Note>\n  After successfully calling this endpoint, you get a `202` response, meaning the generation of the invoice has been scheduled. It usually only takes a few seconds before you can retrieve the invoice using the [`GET /v1/orders/{id}/invoice`](/api-reference/orders/get-order-invoice) endpoint.\n\n  If you want a reliable notification when the invoice is ready, you can listen to the [`order.updated`](/api-reference/orderupdated) webhook and check the [`is_invoice_generated` field](/api-reference/orderupdated#schema-data-is-invoice-generated).\n</Note>"
         },
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "generate_invoice",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11744,8 +11216,6 @@
         "x-mint": {
           "content": "<Note>\n  The invoice must be generated first before it can be retrieved. You should call the [`POST /v1/orders/{id}/invoice`](/api-reference/orders/generate-order-invoice) endpoint to generate the invoice.\n\n  If the invoice is not generated, you will receive a `404` error.\n</Note>"
         },
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "invoice",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11846,8 +11316,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "orders",
-        "x-speakeasy-name-override": "receipt",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11995,27 +11463,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "organizations",
-        "x-speakeasy-name-override": "list_organizations",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -12099,8 +11546,6 @@
           "Agent",
           "User"
         ],
-        "x-speakeasy-group": "organizations",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -12204,8 +11649,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "organizations",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -12333,8 +11776,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "organizations",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -12574,27 +12015,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "customer_meters",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -12698,8 +12118,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customer_meters",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -13557,8 +12975,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "metrics",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -13622,8 +13038,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "metrics",
-        "x-speakeasy-name-override": "limits",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -13805,27 +13219,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "discounts",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -13911,8 +13304,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "discounts",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14039,8 +13430,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "discounts",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14144,8 +13533,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "discounts",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14235,8 +13622,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "discounts",
-        "x-speakeasy-name-override": "delete",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14301,8 +13686,6 @@
           "Anonymous",
           "User"
         ],
-        "x-speakeasy-group": "oauth2.clients",
-        "x-speakeasy-name-override": "oauth2:create_client",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14368,8 +13751,6 @@
           "Anonymous",
           "User"
         ],
-        "x-speakeasy-group": "oauth2.clients",
-        "x-speakeasy-name-override": "oauth2:get_client",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14443,8 +13824,6 @@
           "Anonymous",
           "User"
         ],
-        "x-speakeasy-group": "oauth2.clients",
-        "x-speakeasy-name-override": "oauth2:update_client",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14503,8 +13882,6 @@
           "Anonymous",
           "User"
         ],
-        "x-speakeasy-group": "oauth2.clients",
-        "x-speakeasy-name-override": "oauth2:delete_client",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14564,8 +13941,6 @@
           "Anonymous",
           "User"
         ],
-        "x-speakeasy-group": "oauth2",
-        "x-speakeasy-name-override": "authorize",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14619,8 +13994,6 @@
             }
           }
         },
-        "x-speakeasy-group": "oauth2",
-        "x-speakeasy-name-override": "oauth2:request_token",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14664,8 +14037,6 @@
             }
           }
         },
-        "x-speakeasy-group": "oauth2",
-        "x-speakeasy-name-override": "oauth2:revoke_token",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14709,8 +14080,6 @@
             }
           }
         },
-        "x-speakeasy-group": "oauth2",
-        "x-speakeasy-name-override": "oauth2:introspect_token",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14757,8 +14126,6 @@
             "oidc": []
           }
         ],
-        "x-speakeasy-name-override": "userinfo",
-        "x-speakeasy-group": "oauth2",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14968,27 +14335,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "meters",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -15073,8 +14419,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "meters",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -15192,8 +14536,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "meters",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -15296,8 +14638,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "meters",
-        "x-speakeasy-name-override": "update",
         "x-tool-annotations": [
           "destructive"
         ],
@@ -16129,8 +15469,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "meters",
-        "x-speakeasy-name-override": "quantities",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -16402,27 +15740,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "benefits",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -16508,8 +15825,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "benefits",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -16627,8 +15942,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "benefits",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -16760,8 +16073,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "benefits",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -16860,8 +16171,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "benefits",
-        "x-speakeasy-name-override": "delete",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -16988,27 +16297,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "benefits",
-        "x-speakeasy-name-override": "files",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -17212,27 +16500,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "benefits",
-        "x-speakeasy-name-override": "grants",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -17550,27 +16817,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "payments",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -17674,8 +16920,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "payments",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -17881,27 +17125,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "disputes",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -17999,8 +17222,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "disputes",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -18099,8 +17320,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "disputes",
-        "x-speakeasy-name-override": "accept",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -18419,27 +17638,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "refunds",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -18543,8 +17741,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "refunds",
-        "x-speakeasy-name-override": "create",
         "x-tool-annotations": [
           "destructive"
         ],
@@ -18686,27 +17882,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "webhooks",
-        "x-speakeasy-name-override": "list_webhook_endpoints",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -18793,8 +17968,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "webhooks",
-        "x-speakeasy-name-override": "create_webhook_endpoint",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -18915,8 +18088,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "webhooks",
-        "x-speakeasy-name-override": "get_webhook_endpoint",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -19022,8 +18193,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "webhooks",
-        "x-speakeasy-name-override": "update_webhook_endpoint",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -19112,8 +18281,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "webhooks",
-        "x-speakeasy-name-override": "delete_webhook_endpoint",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -19210,8 +18377,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "webhooks",
-        "x-speakeasy-name-override": "reset_webhook_endpoint_secret",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -19464,27 +18629,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "webhooks",
-        "x-speakeasy-name-override": "list_webhook_deliveries",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -19585,8 +18729,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "webhooks",
-        "x-speakeasy-name-override": "redeliver_webhook_event",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -19821,27 +18963,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "benefit-grants",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -20039,27 +19160,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "checkout-links",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -20147,8 +19247,6 @@
         "x-mint": {
           "content": "<Warning>\n  Looking to create a single use checkout session? Checkout Links are probably **not** what you're looking for.\n\n  Checkout Links are shareable links that generate checkout sessions when opened. They are very handy to start a purchase from your website or social media.\n\n  However, if you want to start a checkout for one of your user **inside** your product, you should use the [Checkout Sessions API](/api-reference/checkouts/create-checkout-session).\n</Warning>"
         },
-        "x-speakeasy-group": "checkout-links",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -20266,8 +19364,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "checkout-links",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -20370,8 +19466,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "checkout-links",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -20461,8 +19555,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "checkout-links",
-        "x-speakeasy-name-override": "delete",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -20555,8 +19647,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customer-sessions",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -20722,27 +19812,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "files",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -20822,8 +19891,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "files",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -20933,8 +20000,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "files",
-        "x-speakeasy-name-override": "uploaded",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -21044,8 +20109,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "files",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -21143,8 +20206,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "files",
-        "x-speakeasy-name-override": "delete",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -21239,8 +20300,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customer-seats",
-        "x-speakeasy-name-override": "assign_seat",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -21357,8 +20416,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customer-seats",
-        "x-speakeasy-name-override": "list_seats",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -21453,8 +20510,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customer-seats",
-        "x-speakeasy-name-override": "revoke_seat",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -21551,8 +20606,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customer-seats",
-        "x-speakeasy-name-override": "resend_invitation",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -21624,8 +20677,6 @@
           "read_only",
           "idempotent"
         ],
-        "x-speakeasy-group": "customer-seats",
-        "x-speakeasy-name-override": "get_claim_info",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -21689,8 +20740,6 @@
         "x-tool-name": "customer_seats_claim_seat",
         "x-tool-title": "Claim Seat",
         "x-tool-description": "Claim a customer seat with an invitation token.",
-        "x-speakeasy-group": "customer-seats",
-        "x-speakeasy-name-override": "claim_seat",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -21892,30 +20941,10 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "custom-fields",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -21997,11 +21026,10 @@
         "x-tool-title": "Create Custom Field",
         "x-tool-description": "Create a custom field.",
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "custom-fields",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -22100,6 +21128,7 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
@@ -22123,8 +21152,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "custom-fields",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -22224,11 +21251,10 @@
         "x-tool-title": "Update Custom Field",
         "x-tool-description": "Update a custom field.",
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "custom-fields",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -22314,11 +21340,10 @@
           "idempotent"
         ],
         "x-polar-allowed-subjects": [
+          "Agent",
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "custom-fields",
-        "x-speakeasy-name-override": "delete",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -22600,27 +21625,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "event-types",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -22723,8 +21727,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "event-types",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -22896,27 +21898,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "customers.members",
-        "x-speakeasy-name-override": "list",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -23035,8 +22016,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers.members",
-        "x-speakeasy-name-override": "create",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -23215,27 +22194,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-pagination": {
-          "type": "offsetLimit",
-          "inputs": [
-            {
-              "name": "page",
-              "in": "parameters",
-              "type": "page"
-            },
-            {
-              "name": "limit",
-              "in": "parameters",
-              "type": "limit"
-            }
-          ],
-          "outputs": {
-            "results": "$.items",
-            "numPages": "$.pagination.max_page"
-          }
-        },
-        "x-speakeasy-group": "customers.members",
-        "x-speakeasy-name-override": "list_external",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -23363,8 +22321,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers.members",
-        "x-speakeasy-name-override": "create_external",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -23500,8 +22456,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "customers.members",
-        "x-speakeasy-name-override": "get",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -23617,8 +22571,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers.members",
-        "x-speakeasy-name-override": "update",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -23718,8 +22670,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers.members",
-        "x-speakeasy-name-override": "delete",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -23865,8 +22815,6 @@
             }
           ]
         },
-        "x-speakeasy-group": "customers.members",
-        "x-speakeasy-name-override": "get_external",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -23992,8 +22940,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers.members",
-        "x-speakeasy-name-override": "update_external",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -24103,8 +23049,6 @@
           "Organization",
           "User"
         ],
-        "x-speakeasy-group": "customers.members",
-        "x-speakeasy-name-override": "delete_external",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -26329,257 +25273,6 @@
               "US",
               "SE",
               "FR"
-            ],
-            "x-speakeasy-enums": [
-              "AD",
-              "AE",
-              "AF",
-              "AG",
-              "AI",
-              "AL",
-              "AM",
-              "AO",
-              "AQ",
-              "AR",
-              "AS",
-              "AT",
-              "AU",
-              "AW",
-              "AX",
-              "AZ",
-              "BA",
-              "BB",
-              "BD",
-              "BE",
-              "BF",
-              "BG",
-              "BH",
-              "BI",
-              "BJ",
-              "BL",
-              "BM",
-              "BN",
-              "BO",
-              "BQ",
-              "BR",
-              "BS",
-              "BT",
-              "BV",
-              "BW",
-              "BY",
-              "BZ",
-              "CA",
-              "CC",
-              "CD",
-              "CF",
-              "CG",
-              "CH",
-              "CI",
-              "CK",
-              "CL",
-              "CM",
-              "CN",
-              "CO",
-              "CR",
-              "CU",
-              "CV",
-              "CW",
-              "CX",
-              "CY",
-              "CZ",
-              "DE",
-              "DJ",
-              "DK",
-              "DM",
-              "DO",
-              "DZ",
-              "EC",
-              "EE",
-              "EG",
-              "EH",
-              "ER",
-              "ES",
-              "ET",
-              "FI",
-              "FJ",
-              "FK",
-              "FM",
-              "FO",
-              "FR",
-              "GA",
-              "GB",
-              "GD",
-              "GE",
-              "GF",
-              "GG",
-              "GH",
-              "GI",
-              "GL",
-              "GM",
-              "GN",
-              "GP",
-              "GQ",
-              "GR",
-              "GS",
-              "GT",
-              "GU",
-              "GW",
-              "GY",
-              "HK",
-              "HM",
-              "HN",
-              "HR",
-              "HT",
-              "HU",
-              "ID",
-              "IE",
-              "IL",
-              "IM",
-              "IN",
-              "IO",
-              "IQ",
-              "IR",
-              "IS",
-              "IT",
-              "JE",
-              "JM",
-              "JO",
-              "JP",
-              "KE",
-              "KG",
-              "KH",
-              "KI",
-              "KM",
-              "KN",
-              "KP",
-              "KR",
-              "KW",
-              "KY",
-              "KZ",
-              "LA",
-              "LB",
-              "LC",
-              "LI",
-              "LK",
-              "LR",
-              "LS",
-              "LT",
-              "LU",
-              "LV",
-              "LY",
-              "MA",
-              "MC",
-              "MD",
-              "ME",
-              "MF",
-              "MG",
-              "MH",
-              "MK",
-              "ML",
-              "MM",
-              "MN",
-              "MO",
-              "MP",
-              "MQ",
-              "MR",
-              "MS",
-              "MT",
-              "MU",
-              "MV",
-              "MW",
-              "MX",
-              "MY",
-              "MZ",
-              "NA",
-              "NC",
-              "NE",
-              "NF",
-              "NG",
-              "NI",
-              "NL",
-              "NO",
-              "NP",
-              "NR",
-              "NU",
-              "NZ",
-              "OM",
-              "PA",
-              "PE",
-              "PF",
-              "PG",
-              "PH",
-              "PK",
-              "PL",
-              "PM",
-              "PN",
-              "PR",
-              "PS",
-              "PT",
-              "PW",
-              "PY",
-              "QA",
-              "RE",
-              "RO",
-              "RS",
-              "RU",
-              "RW",
-              "SA",
-              "SB",
-              "SC",
-              "SD",
-              "SE",
-              "SG",
-              "SH",
-              "SI",
-              "SJ",
-              "SK",
-              "SL",
-              "SM",
-              "SN",
-              "SO",
-              "SR",
-              "SS",
-              "ST",
-              "SV",
-              "SX",
-              "SY",
-              "SZ",
-              "TC",
-              "TD",
-              "TF",
-              "TG",
-              "TH",
-              "TJ",
-              "TK",
-              "TL",
-              "TM",
-              "TN",
-              "TO",
-              "TR",
-              "TT",
-              "TV",
-              "TW",
-              "TZ",
-              "UA",
-              "UG",
-              "UM",
-              "US",
-              "UY",
-              "UZ",
-              "VA",
-              "VC",
-              "VE",
-              "VG",
-              "VI",
-              "VN",
-              "VU",
-              "WF",
-              "WS",
-              "YE",
-              "YT",
-              "ZA",
-              "ZM",
-              "ZW"
             ]
           }
         },
@@ -26932,252 +25625,6 @@
               "US",
               "SE",
               "FR"
-            ],
-            "x-speakeasy-enums": [
-              "AD",
-              "AE",
-              "AF",
-              "AG",
-              "AI",
-              "AL",
-              "AM",
-              "AO",
-              "AQ",
-              "AR",
-              "AS",
-              "AT",
-              "AU",
-              "AW",
-              "AX",
-              "AZ",
-              "BA",
-              "BB",
-              "BD",
-              "BE",
-              "BF",
-              "BG",
-              "BH",
-              "BI",
-              "BJ",
-              "BL",
-              "BM",
-              "BN",
-              "BO",
-              "BQ",
-              "BR",
-              "BS",
-              "BT",
-              "BV",
-              "BW",
-              "BY",
-              "BZ",
-              "CA",
-              "CC",
-              "CD",
-              "CF",
-              "CG",
-              "CH",
-              "CI",
-              "CK",
-              "CL",
-              "CM",
-              "CN",
-              "CO",
-              "CR",
-              "CV",
-              "CW",
-              "CX",
-              "CY",
-              "CZ",
-              "DE",
-              "DJ",
-              "DK",
-              "DM",
-              "DO",
-              "DZ",
-              "EC",
-              "EE",
-              "EG",
-              "EH",
-              "ER",
-              "ES",
-              "ET",
-              "FI",
-              "FJ",
-              "FK",
-              "FM",
-              "FO",
-              "FR",
-              "GA",
-              "GB",
-              "GD",
-              "GE",
-              "GF",
-              "GG",
-              "GH",
-              "GI",
-              "GL",
-              "GM",
-              "GN",
-              "GP",
-              "GQ",
-              "GR",
-              "GS",
-              "GT",
-              "GU",
-              "GW",
-              "GY",
-              "HK",
-              "HM",
-              "HN",
-              "HR",
-              "HT",
-              "HU",
-              "ID",
-              "IE",
-              "IL",
-              "IM",
-              "IN",
-              "IO",
-              "IQ",
-              "IS",
-              "IT",
-              "JE",
-              "JM",
-              "JO",
-              "JP",
-              "KE",
-              "KG",
-              "KH",
-              "KI",
-              "KM",
-              "KN",
-              "KR",
-              "KW",
-              "KY",
-              "KZ",
-              "LA",
-              "LB",
-              "LC",
-              "LI",
-              "LK",
-              "LR",
-              "LS",
-              "LT",
-              "LU",
-              "LV",
-              "LY",
-              "MA",
-              "MC",
-              "MD",
-              "ME",
-              "MF",
-              "MG",
-              "MH",
-              "MK",
-              "ML",
-              "MM",
-              "MN",
-              "MO",
-              "MP",
-              "MQ",
-              "MR",
-              "MS",
-              "MT",
-              "MU",
-              "MV",
-              "MW",
-              "MX",
-              "MY",
-              "MZ",
-              "NA",
-              "NC",
-              "NE",
-              "NF",
-              "NG",
-              "NI",
-              "NL",
-              "NO",
-              "NP",
-              "NR",
-              "NU",
-              "NZ",
-              "OM",
-              "PA",
-              "PE",
-              "PF",
-              "PG",
-              "PH",
-              "PK",
-              "PL",
-              "PM",
-              "PN",
-              "PR",
-              "PS",
-              "PT",
-              "PW",
-              "PY",
-              "QA",
-              "RE",
-              "RO",
-              "RS",
-              "RW",
-              "SA",
-              "SB",
-              "SC",
-              "SD",
-              "SE",
-              "SG",
-              "SH",
-              "SI",
-              "SJ",
-              "SK",
-              "SL",
-              "SM",
-              "SN",
-              "SO",
-              "SR",
-              "SS",
-              "ST",
-              "SV",
-              "SX",
-              "SZ",
-              "TC",
-              "TD",
-              "TF",
-              "TG",
-              "TH",
-              "TJ",
-              "TK",
-              "TL",
-              "TM",
-              "TN",
-              "TO",
-              "TR",
-              "TT",
-              "TV",
-              "TW",
-              "TZ",
-              "UA",
-              "UG",
-              "UM",
-              "US",
-              "UY",
-              "UZ",
-              "VA",
-              "VC",
-              "VE",
-              "VG",
-              "VI",
-              "VN",
-              "VU",
-              "WF",
-              "WS",
-              "YE",
-              "YT",
-              "ZA",
-              "ZM",
-              "ZW"
             ]
           }
         },
@@ -36928,6 +35375,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -38923,6 +37375,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -39551,6 +38008,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -39994,6 +38456,11 @@
                   "type": "null"
                 }
               ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
             },
             "type": "object",
             "title": "Custom Field Data",
@@ -41797,6 +40264,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -42195,6 +40667,11 @@
                   "type": "null"
                 }
               ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
             },
             "type": "object",
             "title": "Custom Field Data",
@@ -64342,6 +62819,11 @@
                 }
               ]
             },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
             "type": "object",
             "title": "Custom Field Data",
             "description": "Key-value object storing custom field values."
@@ -66780,258 +65262,7 @@
                   "ZM",
                   "ZW"
                 ],
-                "title": "CountryAlpha2",
-                "x-speakeasy-enums": [
-                  "AD",
-                  "AE",
-                  "AF",
-                  "AG",
-                  "AI",
-                  "AL",
-                  "AM",
-                  "AO",
-                  "AQ",
-                  "AR",
-                  "AS",
-                  "AT",
-                  "AU",
-                  "AW",
-                  "AX",
-                  "AZ",
-                  "BA",
-                  "BB",
-                  "BD",
-                  "BE",
-                  "BF",
-                  "BG",
-                  "BH",
-                  "BI",
-                  "BJ",
-                  "BL",
-                  "BM",
-                  "BN",
-                  "BO",
-                  "BQ",
-                  "BR",
-                  "BS",
-                  "BT",
-                  "BV",
-                  "BW",
-                  "BY",
-                  "BZ",
-                  "CA",
-                  "CC",
-                  "CD",
-                  "CF",
-                  "CG",
-                  "CH",
-                  "CI",
-                  "CK",
-                  "CL",
-                  "CM",
-                  "CN",
-                  "CO",
-                  "CR",
-                  "CU",
-                  "CV",
-                  "CW",
-                  "CX",
-                  "CY",
-                  "CZ",
-                  "DE",
-                  "DJ",
-                  "DK",
-                  "DM",
-                  "DO",
-                  "DZ",
-                  "EC",
-                  "EE",
-                  "EG",
-                  "EH",
-                  "ER",
-                  "ES",
-                  "ET",
-                  "FI",
-                  "FJ",
-                  "FK",
-                  "FM",
-                  "FO",
-                  "FR",
-                  "GA",
-                  "GB",
-                  "GD",
-                  "GE",
-                  "GF",
-                  "GG",
-                  "GH",
-                  "GI",
-                  "GL",
-                  "GM",
-                  "GN",
-                  "GP",
-                  "GQ",
-                  "GR",
-                  "GS",
-                  "GT",
-                  "GU",
-                  "GW",
-                  "GY",
-                  "HK",
-                  "HM",
-                  "HN",
-                  "HR",
-                  "HT",
-                  "HU",
-                  "ID",
-                  "IE",
-                  "IL",
-                  "IM",
-                  "IN",
-                  "IO",
-                  "IQ",
-                  "IR",
-                  "IS",
-                  "IT",
-                  "JE",
-                  "JM",
-                  "JO",
-                  "JP",
-                  "KE",
-                  "KG",
-                  "KH",
-                  "KI",
-                  "KM",
-                  "KN",
-                  "KP",
-                  "KR",
-                  "KW",
-                  "KY",
-                  "KZ",
-                  "LA",
-                  "LB",
-                  "LC",
-                  "LI",
-                  "LK",
-                  "LR",
-                  "LS",
-                  "LT",
-                  "LU",
-                  "LV",
-                  "LY",
-                  "MA",
-                  "MC",
-                  "MD",
-                  "ME",
-                  "MF",
-                  "MG",
-                  "MH",
-                  "MK",
-                  "ML",
-                  "MM",
-                  "MN",
-                  "MO",
-                  "MP",
-                  "MQ",
-                  "MR",
-                  "MS",
-                  "MT",
-                  "MU",
-                  "MV",
-                  "MW",
-                  "MX",
-                  "MY",
-                  "MZ",
-                  "NA",
-                  "NC",
-                  "NE",
-                  "NF",
-                  "NG",
-                  "NI",
-                  "NL",
-                  "NO",
-                  "NP",
-                  "NR",
-                  "NU",
-                  "NZ",
-                  "OM",
-                  "PA",
-                  "PE",
-                  "PF",
-                  "PG",
-                  "PH",
-                  "PK",
-                  "PL",
-                  "PM",
-                  "PN",
-                  "PR",
-                  "PS",
-                  "PT",
-                  "PW",
-                  "PY",
-                  "QA",
-                  "RE",
-                  "RO",
-                  "RS",
-                  "RU",
-                  "RW",
-                  "SA",
-                  "SB",
-                  "SC",
-                  "SD",
-                  "SE",
-                  "SG",
-                  "SH",
-                  "SI",
-                  "SJ",
-                  "SK",
-                  "SL",
-                  "SM",
-                  "SN",
-                  "SO",
-                  "SR",
-                  "SS",
-                  "ST",
-                  "SV",
-                  "SX",
-                  "SY",
-                  "SZ",
-                  "TC",
-                  "TD",
-                  "TF",
-                  "TG",
-                  "TH",
-                  "TJ",
-                  "TK",
-                  "TL",
-                  "TM",
-                  "TN",
-                  "TO",
-                  "TR",
-                  "TT",
-                  "TV",
-                  "TW",
-                  "TZ",
-                  "UA",
-                  "UG",
-                  "UM",
-                  "US",
-                  "UY",
-                  "UZ",
-                  "VA",
-                  "VC",
-                  "VE",
-                  "VG",
-                  "VI",
-                  "VN",
-                  "VU",
-                  "WF",
-                  "WS",
-                  "YE",
-                  "YT",
-                  "ZA",
-                  "ZM",
-                  "ZW"
-                ]
+                "title": "CountryAlpha2"
               },
               {
                 "type": "null"
@@ -67746,253 +65977,7 @@
                   "ZM",
                   "ZW"
                 ],
-                "title": "CountryAlpha2Input",
-                "x-speakeasy-enums": [
-                  "AD",
-                  "AE",
-                  "AF",
-                  "AG",
-                  "AI",
-                  "AL",
-                  "AM",
-                  "AO",
-                  "AQ",
-                  "AR",
-                  "AS",
-                  "AT",
-                  "AU",
-                  "AW",
-                  "AX",
-                  "AZ",
-                  "BA",
-                  "BB",
-                  "BD",
-                  "BE",
-                  "BF",
-                  "BG",
-                  "BH",
-                  "BI",
-                  "BJ",
-                  "BL",
-                  "BM",
-                  "BN",
-                  "BO",
-                  "BQ",
-                  "BR",
-                  "BS",
-                  "BT",
-                  "BV",
-                  "BW",
-                  "BY",
-                  "BZ",
-                  "CA",
-                  "CC",
-                  "CD",
-                  "CF",
-                  "CG",
-                  "CH",
-                  "CI",
-                  "CK",
-                  "CL",
-                  "CM",
-                  "CN",
-                  "CO",
-                  "CR",
-                  "CV",
-                  "CW",
-                  "CX",
-                  "CY",
-                  "CZ",
-                  "DE",
-                  "DJ",
-                  "DK",
-                  "DM",
-                  "DO",
-                  "DZ",
-                  "EC",
-                  "EE",
-                  "EG",
-                  "EH",
-                  "ER",
-                  "ES",
-                  "ET",
-                  "FI",
-                  "FJ",
-                  "FK",
-                  "FM",
-                  "FO",
-                  "FR",
-                  "GA",
-                  "GB",
-                  "GD",
-                  "GE",
-                  "GF",
-                  "GG",
-                  "GH",
-                  "GI",
-                  "GL",
-                  "GM",
-                  "GN",
-                  "GP",
-                  "GQ",
-                  "GR",
-                  "GS",
-                  "GT",
-                  "GU",
-                  "GW",
-                  "GY",
-                  "HK",
-                  "HM",
-                  "HN",
-                  "HR",
-                  "HT",
-                  "HU",
-                  "ID",
-                  "IE",
-                  "IL",
-                  "IM",
-                  "IN",
-                  "IO",
-                  "IQ",
-                  "IS",
-                  "IT",
-                  "JE",
-                  "JM",
-                  "JO",
-                  "JP",
-                  "KE",
-                  "KG",
-                  "KH",
-                  "KI",
-                  "KM",
-                  "KN",
-                  "KR",
-                  "KW",
-                  "KY",
-                  "KZ",
-                  "LA",
-                  "LB",
-                  "LC",
-                  "LI",
-                  "LK",
-                  "LR",
-                  "LS",
-                  "LT",
-                  "LU",
-                  "LV",
-                  "LY",
-                  "MA",
-                  "MC",
-                  "MD",
-                  "ME",
-                  "MF",
-                  "MG",
-                  "MH",
-                  "MK",
-                  "ML",
-                  "MM",
-                  "MN",
-                  "MO",
-                  "MP",
-                  "MQ",
-                  "MR",
-                  "MS",
-                  "MT",
-                  "MU",
-                  "MV",
-                  "MW",
-                  "MX",
-                  "MY",
-                  "MZ",
-                  "NA",
-                  "NC",
-                  "NE",
-                  "NF",
-                  "NG",
-                  "NI",
-                  "NL",
-                  "NO",
-                  "NP",
-                  "NR",
-                  "NU",
-                  "NZ",
-                  "OM",
-                  "PA",
-                  "PE",
-                  "PF",
-                  "PG",
-                  "PH",
-                  "PK",
-                  "PL",
-                  "PM",
-                  "PN",
-                  "PR",
-                  "PS",
-                  "PT",
-                  "PW",
-                  "PY",
-                  "QA",
-                  "RE",
-                  "RO",
-                  "RS",
-                  "RW",
-                  "SA",
-                  "SB",
-                  "SC",
-                  "SD",
-                  "SE",
-                  "SG",
-                  "SH",
-                  "SI",
-                  "SJ",
-                  "SK",
-                  "SL",
-                  "SM",
-                  "SN",
-                  "SO",
-                  "SR",
-                  "SS",
-                  "ST",
-                  "SV",
-                  "SX",
-                  "SZ",
-                  "TC",
-                  "TD",
-                  "TF",
-                  "TG",
-                  "TH",
-                  "TJ",
-                  "TK",
-                  "TL",
-                  "TM",
-                  "TN",
-                  "TO",
-                  "TR",
-                  "TT",
-                  "TV",
-                  "TW",
-                  "TZ",
-                  "UA",
-                  "UG",
-                  "UM",
-                  "US",
-                  "UY",
-                  "UZ",
-                  "VA",
-                  "VC",
-                  "VE",
-                  "VG",
-                  "VI",
-                  "VN",
-                  "VU",
-                  "WF",
-                  "WS",
-                  "YE",
-                  "YT",
-                  "ZA",
-                  "ZM",
-                  "ZW"
-                ]
+                "title": "CountryAlpha2Input"
               },
               {
                 "type": "null"
@@ -68959,253 +66944,7 @@
                   "ZM",
                   "ZW"
                 ],
-                "title": "CountryAlpha2Input",
-                "x-speakeasy-enums": [
-                  "AD",
-                  "AE",
-                  "AF",
-                  "AG",
-                  "AI",
-                  "AL",
-                  "AM",
-                  "AO",
-                  "AQ",
-                  "AR",
-                  "AS",
-                  "AT",
-                  "AU",
-                  "AW",
-                  "AX",
-                  "AZ",
-                  "BA",
-                  "BB",
-                  "BD",
-                  "BE",
-                  "BF",
-                  "BG",
-                  "BH",
-                  "BI",
-                  "BJ",
-                  "BL",
-                  "BM",
-                  "BN",
-                  "BO",
-                  "BQ",
-                  "BR",
-                  "BS",
-                  "BT",
-                  "BV",
-                  "BW",
-                  "BY",
-                  "BZ",
-                  "CA",
-                  "CC",
-                  "CD",
-                  "CF",
-                  "CG",
-                  "CH",
-                  "CI",
-                  "CK",
-                  "CL",
-                  "CM",
-                  "CN",
-                  "CO",
-                  "CR",
-                  "CV",
-                  "CW",
-                  "CX",
-                  "CY",
-                  "CZ",
-                  "DE",
-                  "DJ",
-                  "DK",
-                  "DM",
-                  "DO",
-                  "DZ",
-                  "EC",
-                  "EE",
-                  "EG",
-                  "EH",
-                  "ER",
-                  "ES",
-                  "ET",
-                  "FI",
-                  "FJ",
-                  "FK",
-                  "FM",
-                  "FO",
-                  "FR",
-                  "GA",
-                  "GB",
-                  "GD",
-                  "GE",
-                  "GF",
-                  "GG",
-                  "GH",
-                  "GI",
-                  "GL",
-                  "GM",
-                  "GN",
-                  "GP",
-                  "GQ",
-                  "GR",
-                  "GS",
-                  "GT",
-                  "GU",
-                  "GW",
-                  "GY",
-                  "HK",
-                  "HM",
-                  "HN",
-                  "HR",
-                  "HT",
-                  "HU",
-                  "ID",
-                  "IE",
-                  "IL",
-                  "IM",
-                  "IN",
-                  "IO",
-                  "IQ",
-                  "IS",
-                  "IT",
-                  "JE",
-                  "JM",
-                  "JO",
-                  "JP",
-                  "KE",
-                  "KG",
-                  "KH",
-                  "KI",
-                  "KM",
-                  "KN",
-                  "KR",
-                  "KW",
-                  "KY",
-                  "KZ",
-                  "LA",
-                  "LB",
-                  "LC",
-                  "LI",
-                  "LK",
-                  "LR",
-                  "LS",
-                  "LT",
-                  "LU",
-                  "LV",
-                  "LY",
-                  "MA",
-                  "MC",
-                  "MD",
-                  "ME",
-                  "MF",
-                  "MG",
-                  "MH",
-                  "MK",
-                  "ML",
-                  "MM",
-                  "MN",
-                  "MO",
-                  "MP",
-                  "MQ",
-                  "MR",
-                  "MS",
-                  "MT",
-                  "MU",
-                  "MV",
-                  "MW",
-                  "MX",
-                  "MY",
-                  "MZ",
-                  "NA",
-                  "NC",
-                  "NE",
-                  "NF",
-                  "NG",
-                  "NI",
-                  "NL",
-                  "NO",
-                  "NP",
-                  "NR",
-                  "NU",
-                  "NZ",
-                  "OM",
-                  "PA",
-                  "PE",
-                  "PF",
-                  "PG",
-                  "PH",
-                  "PK",
-                  "PL",
-                  "PM",
-                  "PN",
-                  "PR",
-                  "PS",
-                  "PT",
-                  "PW",
-                  "PY",
-                  "QA",
-                  "RE",
-                  "RO",
-                  "RS",
-                  "RW",
-                  "SA",
-                  "SB",
-                  "SC",
-                  "SD",
-                  "SE",
-                  "SG",
-                  "SH",
-                  "SI",
-                  "SJ",
-                  "SK",
-                  "SL",
-                  "SM",
-                  "SN",
-                  "SO",
-                  "SR",
-                  "SS",
-                  "ST",
-                  "SV",
-                  "SX",
-                  "SZ",
-                  "TC",
-                  "TD",
-                  "TF",
-                  "TG",
-                  "TH",
-                  "TJ",
-                  "TK",
-                  "TL",
-                  "TM",
-                  "TN",
-                  "TO",
-                  "TR",
-                  "TT",
-                  "TV",
-                  "TW",
-                  "TZ",
-                  "UA",
-                  "UG",
-                  "UM",
-                  "US",
-                  "UY",
-                  "UZ",
-                  "VA",
-                  "VC",
-                  "VE",
-                  "VG",
-                  "VI",
-                  "VN",
-                  "VU",
-                  "WF",
-                  "WS",
-                  "YE",
-                  "YT",
-                  "ZA",
-                  "ZM",
-                  "ZW"
-                ]
+                "title": "CountryAlpha2Input"
               },
               {
                 "type": "null"

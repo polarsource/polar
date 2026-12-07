@@ -1,4 +1,4 @@
-from polar.worker import AsyncSessionMaker, CronTrigger, TaskPriority, actor
+from polar.worker import CronTrigger, SQLAlchemyMiddleware, TaskPriority, actor
 
 from .service import processor_transaction as processor_transaction_service
 
@@ -9,5 +9,5 @@ from .service import processor_transaction as processor_transaction_service
     priority=TaskPriority.LOW,
 )
 async def sync_stripe() -> None:
-    async with AsyncSessionMaker() as session:
-        await processor_transaction_service.sync_stripe(session)
+    session = SQLAlchemyMiddleware.get()
+    await processor_transaction_service.sync_stripe(session)

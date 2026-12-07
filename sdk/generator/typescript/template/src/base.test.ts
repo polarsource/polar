@@ -10,6 +10,47 @@ import type { EventQueueStartOptions } from "./metering/queue/index";
 import type { ActorInput } from "./metering/actor";
 import { UnknownMeterError } from "./metering/errors";
 
+{% if ir.versions | selectattr("version", "equalto", "2027-01") | list %}
+import { createPolar as createJanuaryClient } from "./2027-01";
+
+test("reads a meter by external ID", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    new Response(JSON.stringify({ items: [] })),
+  );
+  const polar = createJanuaryClient({ accessToken: "token" });
+  try {
+    const actor = polar.actor({ customer_id: "customer", member_id: "member" });
+    await expect(actor.meter({ external_meter_id: "requests" })).resolves.toBeNull();
+    expect(Object.fromEntries(new URL(String(fetch.mock.calls[0][0])).searchParams)).toEqual({
+      customer_id: "customer", external_meter_id: "requests", limit: "1",
+    });
+    await expect(polar.meter({ external_customer_id: "alice", external_meter_id: "requests" })).resolves.toBeNull();
+  } finally {
+    await polar.close();
+  }
+});
+
+{% if ir.versions | selectattr("version", "equalto", "2026-10") | list %}
+import { createPolar as createOctoberClient } from "./2026-10";
+
+test.skip("type-checks meter selectors by API version", () => {
+  const october = createOctoberClient({ accessToken: "token" });
+  const january = createJanuaryClient({ accessToken: "token" });
+  // @ts-expect-error October only accepts meter_id.
+  october.meter({ customer_id: "customer", external_meter_id: "requests" });
+  // @ts-expect-error October actors only accept meter_id.
+  october.actor({ customer_id: "customer" }).meter({ external_meter_id: "requests" });
+  // @ts-expect-error A meter identifier is required.
+  january.meter({ customer_id: "customer" });
+  // @ts-expect-error Only one customer identifier can be supplied.
+  january.meter({ customer_id: "customer", external_customer_id: "alice", meter_id: "meter" });
+  const actor = january.actor({ customer_id: "customer" });
+  // @ts-expect-error Only one meter identifier can be supplied.
+  actor.meter({ meter_id: "meter", external_meter_id: "requests" });
+});
+{% endif %}
+{% endif %}
+
 const servers = {
   production: "https://api.polar.sh",
   sandbox: "https://sandbox-api.polar.sh",
@@ -385,10 +426,10 @@ test.each([
   try {
     const actor = polar.actor({ external_customer_id: "alice" });
     expect(Outpost.prototype.start).not.toHaveBeenCalled();
-    await expect(actor.meter("meter")).resolves.toEqual(local);
+    await expect(actor.meter({ meter_id: "meter" })).resolves.toEqual(local);
     await expect(actor.track({ name: "usage" })).rejects.toThrow("Configure an eventQueue");
     expect(fetch).not.toHaveBeenCalled();
-    await expect(polar.meter("meter", event)).resolves.toEqual({ ...local, balance: 0 });
+    await expect(polar.meter({ meter_id: "meter", external_customer_id: "alice" })).resolves.toEqual({ ...local, balance: 0 });
   } finally {
     await polar.close();
   }
@@ -420,8 +461,24 @@ test("propagates meter API errors without opening the delivery queue", async () 
   const queue = { start: vi.fn(), enqueue: vi.fn(), close: vi.fn(), flush: vi.fn() };
   const polar = createPolar({ accessToken: "token", eventQueue: queue });
   try {
-    await expect(polar.meter("meter", { customer_id: "customer" })).rejects.toThrow("403");
+    await expect(polar.meter({ meter_id: "meter", customer_id: "customer" })).rejects.toThrow("403");
     expect(queue.start).not.toHaveBeenCalled();
+  } finally {
+    await polar.close();
+  }
+});
+
+test.each([
+  {},
+  { customer_id: "customer", external_customer_id: "alice" },
+])("rejects a meter read without exactly one customer: %j", async (customer) => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  const polar = createPolar({ accessToken: "token" });
+  try {
+    await expect(
+      polar.meter({ meter_id: "meter", ...customer } as unknown as Parameters<typeof polar.meter>[0]),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(fetch).not.toHaveBeenCalled();
   } finally {
     await polar.close();
   }
@@ -505,7 +562,7 @@ test("reads Polar's API during an Outpost startup failure and retries on the nex
   try {
     const actor = polar.actor({ external_customer_id: "alice" });
     await Promise.all([
-      expect(actor.meter("meter")).resolves.toBeNull(),
+      expect(actor.meter({ meter_id: "meter" })).resolves.toBeNull(),
       expect(actor.warmup()).resolves.toBeUndefined(),
       expect(polar.track(event)).rejects.toBe(failure),
       expect(polar.flush()).rejects.toBe(failure),
@@ -514,7 +571,7 @@ test("reads Polar's API during an Outpost startup failure and retries on the nex
     expect(queue.start).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledOnce();
 
-    await expect(actor.meter("meter")).resolves.toEqual(local);
+    await expect(actor.meter({ meter_id: "meter" })).resolves.toEqual(local);
     await polar.flush();
     expect(startOutpost).toHaveBeenCalledTimes(2);
     expect(queue.start).toHaveBeenCalledOnce();
@@ -549,7 +606,7 @@ test("closes Outpost on a queue startup failure and retries both on the next rea
     expect(closeOutpost).toHaveBeenCalledOnce();
     expect(queue.enqueue).not.toHaveBeenCalled();
     await Promise.all([
-      expect(polar.meter("meter", event)).resolves.toBeNull(),
+      expect(polar.meter({ meter_id: "meter", external_customer_id: "alice" })).resolves.toBeNull(),
       polar.actor(event).warmup(),
     ]);
     expect(queue.start).toHaveBeenCalledTimes(2);
@@ -591,11 +648,11 @@ test("reads Polar's API while the queue cannot reach Redis, and locally once it 
     await expect(polar.track(event)).rejects.toBe(refused);
     // Redis is still down: the read goes to Polar, the warmup does nothing.
     await Promise.all([
-      expect(polar.meter("meter", event)).resolves.toBeNull(),
+      expect(polar.meter({ meter_id: "meter", external_customer_id: "alice" })).resolves.toBeNull(),
       expect(polar.actor(event).warmup()).resolves.toBeUndefined(),
     ]);
     expect(fetch).toHaveBeenCalledOnce();
-    await expect(polar.meter("meter", event)).resolves.toEqual(local);
+    await expect(polar.meter({ meter_id: "meter", external_customer_id: "alice" })).resolves.toEqual(local);
     expect(queue.start).toHaveBeenCalledTimes(3);
     expect(fetch).toHaveBeenCalledOnce();
   } finally {

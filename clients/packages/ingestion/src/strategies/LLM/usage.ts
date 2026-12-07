@@ -3,6 +3,9 @@ export type Usage = {
   outputTokens?: number | undefined
   totalTokens?: number | undefined
   cachedInputTokens?: number | undefined
+  cacheWriteInputTokens?: number | undefined
+  cacheWrite1hInputTokens?: number | undefined
+  reasoningOutputTokens?: number | undefined
   // What the provider reports the call cost, in cents
   cost?: number | undefined
 }

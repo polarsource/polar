@@ -1,7 +1,8 @@
+import base64
 import itertools
 
 from polar.outpost.client import Snapshot
-from polar.outpost.reducer import BUCKET_SIZE, Reducer
+from polar.outpost.reducer import BUCKET_SIZE, Reducer, ReducerMeter, hash_unique_value
 
 from harness import (
     DisconnectStep,
@@ -21,11 +22,15 @@ from harness import (
 BUCKET = 1791806400000000
 
 
+def meter(id: str) -> ReducerMeter:
+    return {"id": id, "external_id": None, "is_current": True}
+
+
 def credit_reducer(meter_id: str) -> Reducer:
     return {
         "id": f"credits-{meter_id}",
         "kind": "credit",
-        "meter_ids": [meter_id],
+        "meters": [meter(meter_id)],
         "filter": {
             "conjunction": "and",
             "clauses": [
@@ -41,7 +46,7 @@ def credit_reducer(meter_id: str) -> Reducer:
 TOKENS: Reducer = {
     "id": "tokens",
     "kind": "usage",
-    "meter_ids": ["meter"],
+    "meters": [meter("meter")],
     "filter": {"conjunction": "and", "clauses": []},
     "aggregation": {"func": "sum", "property": "tokens"},
 }
@@ -84,7 +89,7 @@ CONCURRENT_CLIENTS = (*WRITERS, "reader-1", "reader-2")
 
 
 def emit(
-    at: float, client: str, units: int, *, timestamp: str = "2026-10-12T12:00:00Z"
+    at: float, client: str, units: float, *, timestamp: str = "2026-10-12T12:00:00Z"
 ) -> IngestStep:
     return IngestStep(
         at,
@@ -122,7 +127,7 @@ def sealed(version_offset: int, count: int, total: int) -> Snapshot:
 
 
 def expect(
-    at: float, client: str, consumed: int, *, credited: int = 100, within: float = 2
+    at: float, client: str, consumed: float, *, credited: int = 100, within: float = 2
 ) -> ReadStep:
     return ReadStep(
         at,
@@ -133,6 +138,65 @@ def expect(
             "credited_units": credited,
             "balance": credited - consumed,
         },
+        within=within,
+    )
+
+
+# One credit is one cent: 60 s at $0.008 a minute, 1 s, 30 s at $0.022 a minute, and $1.
+FRACTIONAL_USAGE = (0.8, 1 / 75, 1.1, 100)
+
+VISITORS: Reducer = {
+    "id": "visitors",
+    "kind": "usage",
+    "meters": [meter("visitors")],
+    "filter": {"conjunction": "and", "clauses": []},
+    "aggregation": {"func": "unique", "property": "visitor"},
+}
+
+
+# Polar's snapshot of the visitors meter: the visitors it counted, in its unbilled buckets.
+def visitors_snapshot(
+    *visitors: str, events: int, cold_until: int = BUCKET, version: int = BUCKET + 1
+) -> Snapshot:
+    hashes = b"".join(hash_unique_value(visitor) or b"" for visitor in visitors)
+    return {
+        **INITIAL,
+        "reducer_id": "visitors",
+        "cold_until": cold_until,
+        "version": version,
+        "count": events,
+        "unique_hashes": base64.b64encode(hashes).decode(),
+    }
+
+
+def visit(
+    at: float, client: str, visitor: str, *, timestamp: str = "2026-10-12T12:05:00Z"
+) -> IngestStep:
+    return IngestStep(
+        at,
+        client,
+        {
+            "events": [
+                {
+                    **CUSTOMER,
+                    "name": "visit",
+                    "external_id": f"event-{next(_ids)}",
+                    "timestamp": timestamp,
+                    "metadata": {"visitor": visitor},
+                }
+            ]
+        },
+    )
+
+
+def expect_visitors(
+    at: float, client: str, consumed: int, *, within: float = 2
+) -> ReadStep:
+    return ReadStep(
+        at,
+        client,
+        {**CUSTOMER, "meter_id": "visitors"},
+        {"consumed_units": consumed, "credited_units": 100, "balance": 100 - consumed},
         within=within,
     )
 
@@ -245,11 +309,11 @@ SCENARIOS = [
         "independent reducer snapshots and weighted average",
         {
             "reducers": [
-                {**TOKENS, "meter_ids": ["meter", "shared"]},
+                {**TOKENS, "meters": [meter("meter"), meter("shared")]},
                 {
                     "id": "average",
                     "kind": "usage",
-                    "meter_ids": ["average-meter"],
+                    "meters": [meter("average-meter")],
                     "filter": {"conjunction": "and", "clauses": []},
                     "aggregation": {"func": "avg", "property": "tokens"},
                 },
@@ -473,6 +537,58 @@ SCENARIOS = [
             SnapshotStep(0.5, credits(999, version=BUCKET + 2)),
             expect(0.8, "writer", 0, credited=150, within=0),
             expect(0.8, "reader", 0, credited=150, within=0),
+        ],
+    ),
+    Scenario(
+        "unique meter",
+        {"reducers": [VISITORS, credit_reducer("visitors")]},
+        [visitors_snapshot("ann", "bob", events=3), credits(100, meter_id="visitors")],
+        [
+            expect_visitors(0, "writer", 2),
+            expect_visitors(0, "reader", 2),
+            # Polar already counted bob: a repeat adds nothing, a new visitor adds one.
+            bob := visit(0.2, "writer", "bob"),
+            carl := visit(0.3, "reader", "carl"),
+            expect_visitors(0.4, "writer", 3),
+            expect_visitors(0.4, "reader", 3),
+            again := visit(0.5, "writer", "carl"),
+            expect_visitors(0.6, "reader", 3),
+            # Polar stored the visits: sealing their bucket settles them, counted once.
+            ingested(0.7, bob, carl, again),
+            SnapshotStep(
+                0.8,
+                visitors_snapshot(
+                    "ann",
+                    "bob",
+                    "carl",
+                    events=6,
+                    cold_until=BUCKET + 2 * BUCKET_SIZE,
+                    version=BUCKET + 2 * BUCKET_SIZE + 1,
+                ),
+            ),
+            expect_visitors(1, "writer", 3),
+            expect_visitors(1, "reader", 3),
+            # A late visit into a cold bucket counts until Polar confirms it.
+            visit(1.2, "reader", "dan"),
+            expect_visitors(1.3, "reader", 4, within=0),
+            expect_visitors(1.3, "writer", 4),
+        ],
+    ),
+    Scenario(
+        "fractional usage",
+        CONFIGURATION,
+        [INITIAL, credits(2000)],
+        [
+            expect(0, "writer", 0, credited=2000),
+            expect(0, "reader", 0, credited=2000),
+            *(
+                emit(0.2 + index * 0.05, ("writer", "reader")[index % 2], units)
+                for index, units in enumerate(FRACTIONAL_USAGE)
+            ),
+            expect(0.5, "writer", sum(FRACTIONAL_USAGE), credited=2000),
+            expect(0.5, "reader", sum(FRACTIONAL_USAGE), credited=2000),
+            RestartStep(0.8, "reader"),
+            expect(1.2, "reader", sum(FRACTIONAL_USAGE), credited=2000),
         ],
     ),
 ]

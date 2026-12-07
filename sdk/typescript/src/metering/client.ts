@@ -20,7 +20,7 @@ interface OutpostBackend {
   close(): Promise<void>;
   track(event: EventInput): Promise<void>;
   actor(input: MeterInput): Promise<void>;
-  meter(input: MeterInput & { meter_id: string }): Promise<CustomerMeter | null>;
+  meter(input: Record<string, string | undefined>): Promise<CustomerMeter | null>;
   flush(): Promise<void>;
   onAck(events: EventInput[]): Promise<void>;
   onRejected(events: EventInput[], reason: DropReason): Promise<void>;
@@ -43,7 +43,7 @@ export interface PolarEventOptions {
   onEventRejected?: EventQueueHooks["onRejected"];
 }
 
-export class PolarEventClient {
+export class PolarEventClient<MeterSelector extends Record<string, string | undefined>> {
   private readonly running: Pick<EventQueue, "close">[] = [];
   private startingOutpost?: Promise<OutpostBackend>;
   private startingQueue?: Promise<void>;
@@ -102,7 +102,7 @@ export class PolarEventClient {
    * @returns A helper that attaches this identity to events and reads customer meters.
    * @throws TypeError if customer or member identifiers are inconsistent.
    */
-  actor(input: ActorInput): Actor {
+  actor(input: ActorInput): Actor<MeterSelector> {
     validateActor(input);
     const identity: ActorInput =
       input.customer_id != null
@@ -118,7 +118,7 @@ export class PolarEventClient {
     return {
       warmup: () => this.warmup(customer),
       track: (event) => this.track({ ...event, ...identity }),
-      meter: (meterId) => this.meter(meterId, customer),
+      meter: (selector) => this.meter({ ...selector, ...customer }),
     };
   }
 
@@ -128,18 +128,16 @@ export class PolarEventClient {
    * If enabled, the local value from Outpost will be read. Otherwise, it'll
    * fall back to the Polar API.
    *
-   * @param meterId Polar meter ID.
-   * @param input Exactly one customer identifier.
+   * @param input Customer and meter identifiers.
    * @returns Consumption, credits, and balance, or null if no meter is found.
-   * @throws TypeError if exactly one customer identifier was not provided.
    */
-  async meter(meterId: string, input: MeterInput): Promise<CustomerMeter | null> {
+  async meter(input: Record<string, string | undefined>): Promise<CustomerMeter | null> {
     validateActor(input);
     this.begin();
     try {
       try {
         const outpost = await this.startOutpostForRead();
-        if (outpost) return await outpost.meter({ ...input, meter_id: meterId });
+        if (outpost) return await outpost.meter(input);
       } catch (error) {
         if (!isUnavailable(error)) throw error;
       }
@@ -148,9 +146,7 @@ export class PolarEventClient {
         "/v1/customer-meters/",
         {},
         {
-          meter_id: meterId,
-          customer_id: input.customer_id,
-          external_customer_id: input.external_customer_id,
+          ...input,
           limit: 1,
         },
       );

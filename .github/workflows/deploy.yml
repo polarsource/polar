@@ -334,9 +334,13 @@ jobs:
         id: login-ecr-production
         uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
 
-      - name: Get today's date
-        id: date
-        run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      # Also key on the current Amazon Linux release, so a release published
+      # after the day's first build still busts the cached `dnf upgrade` layer.
+      - name: Get DNF refresh key
+        id: dnf-refresh
+        run: |
+          release="$(curl -fsSL --retry 3 https://cdn.amazonlinux.com/al2023/core/mirrors/latest/x86_64/mirror.list | awk -F/ 'NR == 1 {print $(NF-2)}')"
+          echo "key=$(date -u +%F)-${release}" >> "$GITHUB_OUTPUT"
 
       - uses: useblacksmith/build-push-action@9b0579bbec7a6cad2f171596c57e7ac1e7658850 # v2.3.0
         id: push-lambda-worker
@@ -357,7 +361,7 @@ jobs:
           build-args: |
             RELEASE_VERSION=${{ github.sha }}
             TAILSCALE_VERSION=${{ vars.TAILSCALE_VERSION }}
-            DNF_REFRESH_DATE=${{ steps.date.outputs.today }}
+            DNF_REFRESH_DATE=${{ steps.dnf-refresh.outputs.key }}
           secrets: |
             IPINFO_ACCESS_TOKEN=${{ secrets.IPINFO_ACCESS_TOKEN }}
 

@@ -1,3 +1,12 @@
+import type { ActorInput, Actor as MeteringActor } from "../metering/actor";
+import type { EventInput, TrackedEventInput } from "../metering/event";
+import type {
+  HasCatalogReferences,
+  NoConfig,
+  References,
+  CatalogReferencesOf,
+} from "../references";
+
 import { ClientBase, ClientOptions, resolveBaseUrl } from "../base";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
 import { createBenefitGrantsService } from "./services/benefit_grants";
@@ -34,13 +43,26 @@ const SERVERS: Record<Environment, string> = {
   sandbox: "https://sandbox-api.polar.sh",
 };
 
-export interface PolarOptions
+type MeterSelector<R extends References = NoConfig> = { meter_id: string };
+
+type CustomerSelector =
+  | { customer_id: string; external_customer_id?: never }
+  | { external_customer_id: string; customer_id?: never };
+
+export type Actor<R extends References = NoConfig> = MeteringActor<MeterSelector<R>, R>;
+
+export interface PolarOptions<Config extends HasCatalogReferences | undefined = undefined>
   extends Omit<ClientOptions, "baseUrl" | "version">, PolarEventOptions {
   environment?: Environment;
   baseUrl?: string;
+  /**
+   * Your `defineConfig` from `@polar-sh/config`. Requests then accept only its
+   * keys where they take an external ID, and its custom fields' answers.
+   */
+  config?: Config;
 }
 
-export function createPolarCore(options: PolarOptions) {
+export function createPolarCore(options: PolarOptions<HasCatalogReferences | undefined>) {
   return new ClientBase({
     ...options,
     baseUrl: resolveBaseUrl(SERVERS, options.environment ?? "production", options.baseUrl),
@@ -50,19 +72,21 @@ export function createPolarCore(options: PolarOptions) {
 
 export type PolarCore = ReturnType<typeof createPolarCore>;
 
-export function createPolar(options: PolarOptions) {
+export function createPolar<Config extends HasCatalogReferences | undefined = undefined>(
+  options: PolarOptions<Config>,
+) {
   const client = createPolarCore(options);
-  const events = new PolarEventClient(client, options);
+  const events = new PolarEventClient<MeterSelector<CatalogReferencesOf<Config>>>(client, options);
 
   const services = {
     events: createEventsService(client),
     customerPortal: createCustomerPortalService(client),
     customers: createCustomersService(client),
-    checkouts: createCheckoutsService(client),
+    checkouts: createCheckoutsService<CatalogReferencesOf<Config>>(client),
     subscriptions: createSubscriptionsService(client),
     products: createProductsService(client),
     licenseKeys: createLicenseKeysService(client),
-    orders: createOrdersService(client),
+    orders: createOrdersService<CatalogReferencesOf<Config>>(client),
     organizations: createOrganizationsService(client),
     customerMeters: createCustomerMetersService(client),
     metrics: createMetricsService(client),
@@ -83,14 +107,24 @@ export function createPolar(options: PolarOptions) {
     eventTypes: createEventTypesService(client),
   };
 
+  // The config only narrows which events are accepted.
+  const actor: (input: ActorInput) => Actor<CatalogReferencesOf<Config>> =
+    events.actor.bind(events);
+  const track = (event: TrackedEventInput<CatalogReferencesOf<Config>>) =>
+    events.track(event as EventInput);
+
   return {
     ...services,
-    actor: events.actor.bind(events),
-    track: events.track.bind(events),
-    meter: events.meter.bind(events),
+    actor,
+    track,
+    meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) =>
+      events.meter(input),
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };
 }
 
-export type Polar = ReturnType<typeof createPolar>;
+/** A client, typed by its config like `Polar<typeof config>`. */
+export type Polar<Config extends HasCatalogReferences | undefined = undefined> = ReturnType<
+  typeof createPolar<Config>
+>;

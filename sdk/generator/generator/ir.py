@@ -15,6 +15,16 @@ from pydantic import (
 
 from generator.casing import to_pascal_case
 
+CATALOG_REFERENCE = "x-polar-catalog-reference"
+
+
+class CatalogReference(BaseModel):
+    """Marks a string as the key of a catalog resource."""
+
+    model_config = {"extra": "forbid"}
+
+    resource: typing.Literal["products", "benefits", "meters", "custom_fields"]
+
 
 class PrimitiveType(BaseModel):
     """A scalar value type: string, integer, number, boolean, or unknown."""
@@ -29,6 +39,7 @@ class PrimitiveType(BaseModel):
     min_length: int | None = None
     max_length: int | None = None
     pattern: str | None = None
+    catalog_reference: CatalogReference | None = None
 
 
 class ArrayType(BaseModel):
@@ -375,6 +386,27 @@ class APIVersion(BaseModel):
     input_unions: list[NamedUnion]
     output_unions: list[NamedUnion]
 
+    def customer_meter_selectors(
+        self, names: tuple[str, ...]
+    ) -> dict[str, PrimitiveType]:
+        selectors = {}
+        for service in self.services:
+            for method in service.methods:
+                if method.operation_id != "customer_meters:list":
+                    continue
+                for param in method.query_params:
+                    if param.name not in names:
+                        continue
+                    value = param.type
+                    if isinstance(value, NullableType):
+                        value = value.inner
+                    variants = (
+                        value.variants if isinstance(value, UnionType) else [value]
+                    )
+                    (scalar,) = (v for v in variants if isinstance(v, PrimitiveType))
+                    selectors[param.name] = scalar
+        return selectors
+
     @property
     def all_models(self) -> list[Model]:
         """All models, deduplicated, sorted alphabetically."""
@@ -641,6 +673,7 @@ def _convert_typeref(
             min_length=schema.minLength,
             max_length=schema.maxLength,
             pattern=schema.pattern,
+            catalog_reference=_catalog_reference(schema),
         )
 
     if schema_type == "null":
@@ -682,7 +715,9 @@ def _convert_typeref(
                 *context_sets,
                 normalize_model_name=normalize_model_name,
             )
-            return MapType(kind="map", value_type=value_type)
+            return MapType(
+                kind="map", value_type=value_type, key_type=_map_key_type(schema)
+            )
         if schema.title:
             name = normalize_model_name(schema.title)
             if name not in inline_schemas:
@@ -694,6 +729,23 @@ def _convert_typeref(
         return PrimitiveType(kind="primitive", type="unknown")
 
     return PrimitiveType(kind="primitive", type="unknown")
+
+
+def _catalog_reference(schema: op.Schema) -> CatalogReference | None:
+    extras = schema.__pydantic_extra__ or {}
+    if CATALOG_REFERENCE not in extras:
+        return None
+    return CatalogReference.model_validate(extras[CATALOG_REFERENCE])
+
+
+def _map_key_type(schema: op.Schema) -> TypeRef | None:
+    """The keys of a map, when they reference catalog resources."""
+    if not isinstance(schema.propertyNames, op.Schema):
+        return None
+    reference = _catalog_reference(schema.propertyNames)
+    if reference is None:
+        return None
+    return PrimitiveType(kind="primitive", type="string", catalog_reference=reference)
 
 
 def _schema_to_enum(name: str, schema: op.Schema) -> Enum:
@@ -1382,7 +1434,7 @@ def _generate_ir_version(
         new_refs = referenced_names - processed
         if not new_refs:
             break
-        for name in new_refs:
+        for name in sorted(new_refs):
             processed.add(name)
             is_input = name in input_names
             is_output = name in output_names

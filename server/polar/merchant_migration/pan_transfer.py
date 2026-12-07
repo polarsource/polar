@@ -138,6 +138,15 @@ class PanTransferUnavailable(PanTransferError):
         )
 
 
+class ProviderCopyUnavailableInSandbox(PanTransferError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Lemon Squeezy only copies cards once per account, so card copies "
+            "are only available in production. Move your cards there instead.",
+            409,
+        )
+
+
 class PanStepNotFound(PanTransferError):
     def __init__(self, key: str) -> None:
         super().__init__(f"There is no `{key}` step in this card transfer.", 404)

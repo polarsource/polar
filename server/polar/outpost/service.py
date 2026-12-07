@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 from datetime import timedelta
 
 import logfire
+import structlog
 from google.protobuf.message import DecodeError
 from logfire._internal.forwarding import ForwardExportRequestResponse
 from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import (
@@ -14,14 +15,16 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
 from opentelemetry.proto.common.v1.common_pb2 import AnyValue, KeyValue
 from opentelemetry.proto.resource.v1.resource_pb2 import Resource
 from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import BadRequest, NotPermitted, ResourceNotFound
 from polar.kit.db.postgres import AsyncReadSession
+from polar.logging import Logger
 from polar.meter.aggregation import UniqueAggregation
-from polar.models import Customer, Organization, Reducer
+from polar.meter.repository import MeterRepository
+from polar.models import Customer, MeterReducer, Organization, Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
 from polar.reducer.bucket_repository import get_customer_identities
@@ -39,8 +42,11 @@ from .schemas import (
     CustomerMeterUsageIdentity,
     MeterUsageIdentity,
     Snapshot,
+    encode_unique_hashes,
 )
 from .stream import MAX_SEQUENCE, Cursor, ReducerBucketOutpostEvent
+
+log: Logger = structlog.get_logger()
 
 type Identity = tuple[uuid.UUID | None, str | None]
 
@@ -50,6 +56,19 @@ SYNCED_LOOKBACK = timedelta(hours=1)
 # A cursor older than this may have missed trimmed changes. Half the retention leaves
 # room for the clocks of the API and Redis to disagree.
 CURSOR_MAX_AGE = stream.CHANGES_RETENTION / 2
+
+# Soft-cap total snapshot payload size per /changes response by processing
+# entries in bounded batches when unique meters are enabled.
+CHANGES_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
+SNAPSHOT_BASE_ESTIMATE_BYTES = 256
+CHANGES_BATCH_SIZE = 32
+UNIQUE_SNAPSHOT_WARN_HASHES = 10_000
+
+
+def _estimate_snapshot_bytes(snapshot: Snapshot) -> int:
+    return SNAPSHOT_BASE_ESTIMATE_BYTES + (
+        len(snapshot.unique_hashes) if snapshot.unique_hashes is not None else 0
+    )
 
 
 def _get_identity(payload: MeterUsageIdentity | ConfirmRequest) -> Identity:
@@ -96,21 +115,57 @@ class OutpostService:
             organization_id=str(organization.id),
             entries=len(entries),
         ) as span:
-            events: dict[tuple[uuid.UUID, Identity], ReducerBucketOutpostEvent] = {}
-            configuration_changed = False
-            for _, event in entries:
-                match event["type"]:
-                    case "reducer_bucket":
-                        identity = (event["customer_id"], event["external_customer_id"])
-                        events[(event["reducer_id"], identity)] = event
-                    case "configuration":
-                        configuration_changed = True
-            changes = await self._get_reducer_bucket_usage(
-                session, organization, list(events.values())
+            batch_size = (
+                CHANGES_BATCH_SIZE
+                if organization.is_reducer_unique_meters_enabled
+                else max(len(entries), 1)
             )
+            changes: list[Snapshot] = []
+            seen_events: set[tuple[uuid.UUID, Identity]] = set()
+            seen_snapshots: set[tuple[uuid.UUID, Identity]] = set()
+            reducers: Mapping[uuid.UUID, Reducer] | None = None
+            payload_bytes = 0
+            configuration_changed = False
+            last = after
+            for offset in range(0, len(entries), batch_size):
+                chunk = entries[offset : offset + batch_size]
+                events: dict[tuple[uuid.UUID, Identity], ReducerBucketOutpostEvent] = {}
+                for _, event in chunk:
+                    match event["type"]:
+                        case "reducer_bucket":
+                            key = (
+                                event["reducer_id"],
+                                (event["customer_id"], event["external_customer_id"]),
+                            )
+                            if key not in seen_events:
+                                events[key] = event
+                        case "configuration":
+                            configuration_changed = True
+                seen_events.update(events)
+                if events and reducers is None:
+                    reducers = await self._get_reducers(session, organization)
+                for snapshot in await self._get_reducer_bucket_usage(
+                    session, organization, list(events.values()), reducers=reducers
+                ):
+                    snapshot_key = (
+                        snapshot.reducer_id,
+                        (snapshot.customer_id, snapshot.external_customer_id),
+                    )
+                    if snapshot_key in seen_snapshots:
+                        continue
+                    seen_snapshots.add(snapshot_key)
+                    changes.append(snapshot)
+                    payload_bytes += _estimate_snapshot_bytes(snapshot)
+                last = chunk[-1][0]
+                if (
+                    offset + batch_size < len(entries)
+                    and payload_bytes >= CHANGES_MAX_PAYLOAD_BYTES
+                ):
+                    has_more = True
+                    break
             span.set_attribute("changes", len(changes))
+            span.set_attribute("payload_bytes", payload_bytes)
 
-        last = entries[-1][0] if entries else after
         return Changes(
             changes=changes,
             cursor=str(last if has_more else max(last, seen)),
@@ -183,7 +238,9 @@ class OutpostService:
         reducers = await reducer_repository.get_all_active_by_organization_and_kinds(
             organization.id,
             tuple(ReducerKind),
-            options=(selectinload(Reducer.meter_reducers),),
+            options=(
+                selectinload(Reducer.meter_reducers).joinedload(MeterReducer.meter),
+            ),
         )
         return Configuration.model_validate(
             {
@@ -192,6 +249,7 @@ class OutpostService:
                     reducer
                     for reducer in reducers
                     if not isinstance(reducer.aggregation, UniqueAggregation)
+                    or organization.is_reducer_unique_meters_enabled
                 ],
             }
         )
@@ -228,6 +286,7 @@ class OutpostService:
             )
             snapshots = await self._get_meter_usage(
                 session,
+                organization,
                 {
                     reducers[reducer_id]: {
                         known: customer
@@ -267,7 +326,13 @@ class OutpostService:
                 )
             reducer = await ReducerRepository.from_session(
                 session
-            ).get_active_by_id_and_kinds(payload.reducer_id, (ReducerKind.usage,))
+            ).get_active_by_id_and_kinds(
+                payload.reducer_id,
+                (ReducerKind.usage,),
+                options=(
+                    joinedload(Reducer.meter_reducers).joinedload(MeterReducer.meter),
+                ),
+            )
             if reducer is None or reducer.organization_id != organization.id:
                 raise ResourceNotFound()
             identity = _get_identity(payload)
@@ -281,6 +346,7 @@ class OutpostService:
             span.set_attribute("stored", len(stored))
             snapshots = await self._get_meter_usage(
                 session,
+                organization,
                 {reducer: await self._get_customers(session, organization, [identity])},
             )
             if not snapshots:
@@ -304,7 +370,11 @@ class OutpostService:
             for reducer in await ReducerRepository.from_session(
                 session
             ).get_all_active_by_organization_and_kinds(
-                organization.id, tuple(ReducerKind)
+                organization.id,
+                tuple(ReducerKind),
+                options=(
+                    joinedload(Reducer.meter_reducers).joinedload(MeterReducer.meter),
+                ),
             )
         }
 
@@ -313,10 +383,13 @@ class OutpostService:
         session: AsyncReadSession,
         organization: Organization,
         events: Sequence[ReducerBucketOutpostEvent],
+        *,
+        reducers: Mapping[uuid.UUID, Reducer] | None = None,
     ) -> list[Snapshot]:
         if not events:
             return []
-        reducers = await self._get_reducers(session, organization)
+        if reducers is None:
+            reducers = await self._get_reducers(session, organization)
         customers = await self._get_customers(
             session,
             organization,
@@ -340,6 +413,7 @@ class OutpostService:
             )
         return await self._get_meter_usage(
             session,
+            organization,
             {
                 reducers[reducer_id]: reducer_identities
                 for reducer_id, reducer_identities in identities.items()
@@ -377,14 +451,16 @@ class OutpostService:
     async def _get_meter_usage(
         self,
         session: AsyncReadSession,
+        organization: Organization,
         requested: Mapping[Reducer, Mapping[Identity, Customer | None]],
     ) -> list[Snapshot]:
         """Each reducer's snapshots of its customers, every reducer read at once."""
-        requested = {
-            reducer: customers
-            for reducer, customers in requested.items()
-            if not isinstance(reducer.aggregation, UniqueAggregation)
-        }
+        if not organization.is_reducer_unique_meters_enabled:
+            requested = {
+                reducer: customers
+                for reducer, customers in requested.items()
+                if not isinstance(reducer.aggregation, UniqueAggregation)
+            }
         if not requested:
             return []
 
@@ -409,6 +485,11 @@ class OutpostService:
             if reducer.kind != ReducerKind.credit
             for identity, customer in customers.items()
         }
+        unique_reducer_ids = {
+            reducer.id
+            for reducer in requested
+            if isinstance(reducer.aggregation, UniqueAggregation)
+        }
         cold_usage = await reducer_service.get_cold_usage(
             session,
             organization_id,
@@ -419,10 +500,30 @@ class OutpostService:
                 for identity, customer in usage_customers.items()
                 if customer is not None
             },
+            unique_reducer_ids=unique_reducer_ids,
+        )
+        # Only the meters whose versions share an external ID can differ in billing.
+        billed_versions = await MeterRepository.from_session(
+            session
+        ).get_billed_versions(
+            organization_id,
+            {
+                customer.id
+                for customers in requested.values()
+                for customer in customers.values()
+                if customer is not None
+            },
+            {
+                meter.external_id
+                for reducer in requested
+                for meter in reducer.meters
+                if meter.external_id is not None
+            },
         )
         payloads = []
         for reducer, customers in requested.items():
             for identity, customer in customers.items():
+                unique_hashes: str | None = None
                 if reducer.kind == ReducerKind.credit:
                     cold_until, (count, total, minimum, maximum) = (
                         version,
@@ -431,9 +532,18 @@ class OutpostService:
                         else (0, 0, None, None),
                     )
                 else:
-                    cold_until, (count, total, minimum, maximum) = cold_usage[
+                    cold_until, (count, total, minimum, maximum, hashes) = cold_usage[
                         (reducer.id, identity)
                     ]
+                    if hashes is not None:
+                        if len(hashes) >= UNIQUE_SNAPSHOT_WARN_HASHES:
+                            log.warning(
+                                "High-cardinality unique outpost snapshot",
+                                organization_id=str(organization_id),
+                                reducer_id=str(reducer.id),
+                                unique_hash_count=len(hashes),
+                            )
+                        unique_hashes = encode_unique_hashes(hashes)
                 customer_id, external_customer_id = identity
                 payloads.append(
                     Snapshot(
@@ -441,12 +551,18 @@ class OutpostService:
                         customer_id=customer_id,
                         external_customer_id=external_customer_id,
                         customer_exists=customer is not None,
+                        is_billed=customer is not None
+                        and any(
+                            meter.id in billed_versions.get(customer.id, ())
+                            for meter in reducer.meters
+                        ),
                         version=version,
                         cold_until=cold_until,
                         count=count,
                         sum=total,
                         min=minimum,
                         max=maximum,
+                        unique_hashes=unique_hashes,
                     )
                 )
         return payloads

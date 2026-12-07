@@ -31,6 +31,7 @@ from .pan_transfer import (
     PanTransferNotReady,
     PanTransferNotStarted,
     PanTransferUnavailable,
+    ProviderCopyUnavailableInSandbox,
 )
 from .schemas import MerchantMigration as MerchantMigrationSchema
 from .schemas import (
@@ -46,6 +47,7 @@ from .schemas import (
     MerchantMigrationRecordTaxUpdate,
     MerchantMigrationRecordUpdate,
     MerchantMigrationTaxBehaviorUpdateResult,
+    MerchantMigrationUpdate,
     PanTransferChecklist,
     PanTransferStepComplete,
     PrecheckEntity,
@@ -58,6 +60,7 @@ from .service import (
     CatalogImportBlocked,
     CatalogImportNotReady,
     CutoverNotStarted,
+    ImportScopeLocked,
     InvalidSourceCredentials,
     MerchantMigrationNotEnabled,
     MerchantMigrationNotFound,
@@ -166,6 +169,37 @@ async def get(
     if migration is None:
         raise ResourceNotFound()
     return migration
+
+
+@router.patch(
+    "/{id}",
+    response_model=MerchantMigrationSchema,
+    summary="Update Merchant Migration",
+    responses={
+        403: {
+            "description": "Not allowed to manage this organization.",
+            "model": NotPermitted.schema(),
+        },
+        404: {
+            "description": "Merchant migration not found.",
+            "model": MerchantMigrationNotFound.schema(),
+        },
+        409: {
+            "description": "A job is running, or the catalog import is behind "
+            "the migration.",
+            "model": MigrationOperationInProgress.schema() | ImportScopeLocked.schema(),
+        },
+    },
+)
+async def update(
+    id: UUID4,
+    migration_update: MerchantMigrationUpdate,
+    auth_subject: MerchantMigrationWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> MerchantMigration:
+    return await merchant_migration_service.update(
+        session, auth_subject, id, migration_update
+    )
 
 
 @router.post(
@@ -423,11 +457,12 @@ async def pan_transfer(
         409: {
             "description": "The catalog isn't imported yet, benefits failed to "
             "set up, the transfer already started, card transfers aren't "
-            "configured, or another operation is still running.",
+            "configured or unavailable in sandbox, or another operation is still running.",
             "model": PanTransferNotReady.schema()
             | BenefitsNotReady.schema()
             | PanTransferAlreadyStarted.schema()
             | PanTransferUnavailable.schema()
+            | ProviderCopyUnavailableInSandbox.schema()
             | MigrationOperationInProgress.schema(),
         },
     },

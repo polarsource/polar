@@ -82,6 +82,7 @@ const MigrationStatus = ({ migration }: { migration: Migration }) =>
     <StatusLabel
       shape="check"
       tone="green"
+      muted
       label="Completed"
       description="Every subscription and meter balance was handled."
     />

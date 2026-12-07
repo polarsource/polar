@@ -186,12 +186,19 @@ export const StatusTooltip = ({
 export const StatusLabel = ({
   label,
   description,
+  muted,
   ...icon
-}: StatusIconProps & { label: string; description?: string }) => (
+}: StatusIconProps & {
+  label: string
+  description?: string
+  muted?: boolean
+}) => (
   <StatusTooltip description={description}>
     <Box alignItems="center" gap="s" minWidth={0}>
       <StatusIcon {...icon} />
-      <Text truncate>{label}</Text>
+      <Text truncate color={muted ? 'muted' : undefined}>
+        {label}
+      </Text>
     </Box>
   </StatusTooltip>
 )

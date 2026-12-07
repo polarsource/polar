@@ -8,10 +8,9 @@ import type { EventInput } from '@polar-sh/sdk/metering'
 import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
 import type {
+  IngestionCustomer,
   IngestionStrategy,
   IngestionStrategyContext,
-  IngestionStrategyCustomer,
-  IngestionStrategyExternalCustomer,
 } from './strategy'
 
 export type IngestionMetadataValue =
@@ -29,7 +28,7 @@ export type IngestionContext<
 
 type Transformer<TContext extends IngestionContext> = (
   ctx: TContext,
-  customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
+  customer: IngestionCustomer,
 ) => Promise<void>
 
 export type Span = {
@@ -41,18 +40,6 @@ export type Span = {
 export type IngestionEvent =
   | models.EventCreateCustomer
   | models.EventCreateExternalCustomer
-
-export type IngestionCamelCaseEvent = {
-  name: string
-  timestamp?: Date | string
-  organizationId?: string | null
-  externalId?: string | null
-  parentId?: string | null
-  metadata?: models.EventCreateCustomer['metadata']
-} & (
-  | { customerId: string; memberId?: string | null }
-  | { externalCustomerId: string; externalMemberId?: string | null }
-)
 
 // The options of the old SDK that 0.4 users pass, mapped onto the new one
 export type IngestionTokenConfig = {
@@ -104,61 +91,15 @@ const encodeLLMUsage = Schema.encodeUnknownOption(
   ),
 )
 
-const encodeCustomer = Schema.encodeSync(
-  Schema.Union([
-    Schema.Struct({ customerId: Schema.String }).pipe(
-      Schema.encodeKeys({ customerId: 'customer_id' }),
-    ),
-    Schema.Struct({ externalCustomerId: Schema.String }).pipe(
-      Schema.encodeKeys({ externalCustomerId: 'external_customer_id' }),
-    ),
-    Schema.Struct({ customer_id: Schema.String }),
-    Schema.Struct({ external_customer_id: Schema.String }),
-  ]),
-)
-
 const optionalString = Schema.optional(Schema.NullOr(Schema.String))
 
-const eventFields = {
-  name: Schema.String,
-  timestamp: Schema.optional(Schema.Unknown),
-  organizationId: optionalString,
-  externalId: optionalString,
-  parentId: optionalString,
-  metadata: Schema.optional(Schema.Unknown),
-}
-
-const eventKeys = {
-  organizationId: 'organization_id',
-  externalId: 'external_id',
-  parentId: 'parent_id',
-} as const
-
-const encodeEvent = Schema.encodeUnknownSync(
+const encodeCustomer = Schema.encodeSync(
   Schema.Union([
+    Schema.Struct({ customer_id: Schema.String, member_id: optionalString }),
     Schema.Struct({
-      ...eventFields,
-      customerId: Schema.String,
-      memberId: optionalString,
-    }).pipe(
-      Schema.encodeKeys({
-        ...eventKeys,
-        customerId: 'customer_id',
-        memberId: 'member_id',
-      }),
-    ),
-    Schema.Struct({
-      ...eventFields,
-      externalCustomerId: Schema.String,
-      externalMemberId: optionalString,
-    }).pipe(
-      Schema.encodeKeys({
-        ...eventKeys,
-        externalCustomerId: 'external_customer_id',
-        externalMemberId: 'external_member_id',
-      }),
-    ),
-    Schema.Record(Schema.String, Schema.Unknown),
+      external_customer_id: Schema.String,
+      external_member_id: optionalString,
+    }),
   ]),
 )
 
@@ -186,10 +127,7 @@ export class PolarIngestion<TContext extends IngestionContext> {
     return this
   }
 
-  public async execute(
-    ctx: TContext,
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ) {
+  public async execute(ctx: TContext, customer: IngestionCustomer) {
     await Promise.all(
       this.transformers.map((transformer) => transformer(ctx, customer)),
     )
@@ -205,14 +143,21 @@ export class PolarIngestion<TContext extends IngestionContext> {
       // A strategy can report the cost itself, a cost resolver overrides it
       const cost = this.costResolver ? this.costResolver(ctx) : ctx._cost
 
-      const event: EventInput = {
-        ...encodeCustomer(customer),
+      const tracked = {
         name: meter,
         metadata: toEventMetadata({
           ...(metadataResolver ? metadataResolver(ctx) : ctx),
           ...(cost ? { _cost: cost } : {}),
         }),
       }
+
+      if ('track' in customer) {
+        await customer.track(tracked)
+
+        return
+      }
+
+      const event: EventInput = { ...encodeCustomer(customer), ...tracked }
 
       if (this.eventTracker) {
         await this.eventTracker.track(event)
@@ -244,9 +189,7 @@ export function Ingestion(client: EventTracker): {
 }
 export function Ingestion(config?: IngestionTokenConfig): {
   strategy: IngestionStrategyAttacher
-  ingest: (
-    events: (IngestionEvent | IngestionCamelCaseEvent)[],
-  ) => Promise<models.EventsIngestResponse>
+  ingest: (events: IngestionEvent[]) => Promise<models.EventsIngestResponse>
 }
 export function Ingestion(config?: IngestionTokenConfig | EventTracker) {
   if (config && 'track' in config) {
@@ -268,9 +211,7 @@ export function Ingestion(config?: IngestionTokenConfig | EventTracker) {
 
       return strategy
     }) satisfies IngestionStrategyAttacher,
-    ingest: async (events: (IngestionEvent | IngestionCamelCaseEvent)[]) =>
-      createTokenClient(config).events.ingest({
-        events: events.map((event) => encodeEvent(event) as IngestionEvent),
-      }),
+    ingest: async (events: IngestionEvent[]) =>
+      createTokenClient(config).events.ingest({ events }),
   }
 }

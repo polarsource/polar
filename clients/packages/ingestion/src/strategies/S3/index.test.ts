@@ -47,7 +47,7 @@ describe('S3Strategy', () => {
   it('should send metadata that S3StrategyContext accepts', async () => {
     const { strategy, ingest } = trackUploads(createS3Client())
 
-    await strategy.client({ customerId: 'alice' }).send(upload('key'))
+    await strategy.client({ customer_id: 'alice' }).send(upload('key'))
 
     const [{ metadata }] = ingest.mock.calls[0][0].events
     expect(await S3StrategyContext['~standard'].validate(metadata)).toEqual({
@@ -58,7 +58,7 @@ describe('S3Strategy', () => {
   it('should send metadata that S3StrategyContext accepts when ContentType is undefined', async () => {
     const { strategy, ingest } = trackUploads(createS3Client())
 
-    await strategy.client({ customerId: 'alice' }).send(
+    await strategy.client({ customer_id: 'alice' }).send(
       new PutObjectCommand({
         Bucket: 'bucket',
         Key: 'key',
@@ -76,7 +76,7 @@ describe('S3Strategy', () => {
   it('should send the uploaded bytes for the customer', async () => {
     const { strategy, ingest } = trackUploads(createS3Client())
 
-    await strategy.client({ customerId: 'alice' }).send(upload('key'))
+    await strategy.client({ customer_id: 'alice' }).send(upload('key'))
 
     expect(ingest).toHaveBeenCalledExactlyOnceWith({
       events: [
@@ -92,8 +92,8 @@ describe('S3Strategy', () => {
   it('should send one event for an upload after client() was called for two customers', async () => {
     const { strategy, ingest } = trackUploads(createS3Client())
 
-    strategy.client({ customerId: 'alice' })
-    await strategy.client({ customerId: 'bob' }).send(upload('key'))
+    strategy.client({ customer_id: 'alice' })
+    await strategy.client({ customer_id: 'bob' }).send(upload('key'))
 
     expect(billedCustomers(ingest)).toEqual(['bob'])
   })
@@ -102,7 +102,9 @@ describe('S3Strategy', () => {
     const { strategy, ingest } = trackUploads(createS3Client())
 
     for (const customerId of ['alice', 'bob', 'carol']) {
-      await strategy.client({ customerId }).send(upload(customerId))
+      await strategy
+        .client({ customer_id: customerId })
+        .send(upload(customerId))
     }
 
     expect(billedCustomers(ingest)).toEqual(['alice', 'bob', 'carol'])
@@ -112,7 +114,7 @@ describe('S3Strategy', () => {
     const s3Client = createS3Client()
     const { strategy, ingest } = trackUploads(s3Client)
 
-    strategy.client({ customerId: 'alice' })
+    strategy.client({ customer_id: 'alice' })
     await s3Client.send(upload('key'))
 
     expect(ingest).not.toHaveBeenCalled()
@@ -120,7 +122,7 @@ describe('S3Strategy', () => {
 
   it('should send no event for commands that upload nothing', async () => {
     const { strategy, ingest } = trackUploads(createS3Client())
-    const s3 = strategy.client({ customerId: 'alice' })
+    const s3 = strategy.client({ customer_id: 'alice' })
 
     await s3.send(new ListObjectsV2Command({ Bucket: 'bucket' }))
     await s3.send(new GetObjectCommand({ Bucket: 'bucket', Key: 'key' }))
@@ -134,7 +136,7 @@ describe('S3Strategy', () => {
     const { strategy, ingest } = trackUploads(s3Client)
 
     await s3Client.send(upload('untracked'))
-    await strategy.client({ customerId: 'alice' }).send(upload('key'))
+    await strategy.client({ customer_id: 'alice' }).send(upload('key'))
 
     expect(billedCustomers(ingest)).toEqual(['alice'])
   })
@@ -144,7 +146,7 @@ describe('S3Strategy', () => {
     ingest.mockRejectedValue(new Error('Polar is down'))
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await strategy.client({ customerId: 'alice' }).send(upload('key'))
+    await strategy.client({ customer_id: 'alice' }).send(upload('key'))
 
     await vi.waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1))
   })

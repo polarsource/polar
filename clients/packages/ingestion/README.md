@@ -66,6 +66,23 @@ See [Delivery](https://github.com/polarsource/polar/tree/main/sdk/typescript#del
 
 Runnable examples for every strategy, and every way to set up the LLM strategy, are in [`examples/`](./examples).
 
+Every strategy has a `client()` that takes the customer to bill, the same way an event does: `external_customer_id` for your own user ID, or `customer_id` for the Polar customer ID. When the customer is a team, add `external_member_id` (or `member_id` with `customer_id`) to attribute the usage to one of its members.
+
+```typescript
+llmIngestion.client({
+  external_customer_id: 'team_123',
+  external_member_id: 'user_456',
+})
+```
+
+`client()` also takes an actor from `polar.actor()`, if you already have one.
+
+```typescript
+const actor = polar.actor({ external_customer_id: 'user_123' })
+
+llmIngestion.client(actor)
+```
+
 ### LLM Strategy
 
 Wrap any LLM model from the `@ai-sdk/*` library, a TanStack AI text adapter, or an OpenAI or Anthropic client, to ingest the tokens used by every model call.
@@ -470,7 +487,7 @@ provider.register()
 
 ## With an access token
 
-You can also pass an access token to `Ingestion()` and `PolarTraceExporter` instead of the client. This works with `@polar-sh/sdk` 1.3.1 or later, but sends every event in its own request, right when it happens.
+You can also pass an access token to `Ingestion()` and `PolarTraceExporter` instead of the client. This sends every event in its own request, right when it happens.
 
 ```typescript
 const llmIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })

@@ -3,9 +3,8 @@ import * as Schema from 'effect/Schema'
 import {
   type IngestionExecutionHandler,
   IngestionStrategy,
+  type IngestionCustomer,
   type IngestionStrategyContext,
-  type IngestionStrategyCustomer,
-  type IngestionStrategyExternalCustomer,
 } from '../../strategy'
 
 export const StreamStrategyContext = Schema.toStandardSchemaV1(
@@ -23,9 +22,7 @@ export class StreamStrategy<TStream extends Stream> extends IngestionStrategy<
   TStream
 > {
   private stream: Stream
-  private customer?:
-    | IngestionStrategyCustomer
-    | IngestionStrategyExternalCustomer
+  private customer?: IngestionCustomer
 
   constructor(stream: Stream) {
     super()
@@ -71,9 +68,7 @@ export class StreamStrategy<TStream extends Stream> extends IngestionStrategy<
     return stream
   }
 
-  public client(
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ): TStream {
+  public client(customer: IngestionCustomer): TStream {
     const stream = this.stream as TStream
 
     // A stream is read once, so it stays with the first customer it was tracked for

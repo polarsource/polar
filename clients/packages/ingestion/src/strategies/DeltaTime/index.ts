@@ -1,9 +1,8 @@
 import * as Schema from 'effect/Schema'
 import {
   IngestionStrategy,
+  type IngestionCustomer,
   type IngestionStrategyContext,
-  type IngestionStrategyCustomer,
-  type IngestionStrategyExternalCustomer,
 } from '../../strategy'
 
 export const DeltaTimeStrategyContext = Schema.toStandardSchemaV1(
@@ -35,9 +34,7 @@ export class DeltaTimeStrategy extends IngestionStrategy<
     this.nowResolver = now
   }
 
-  public client(
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ): DeltaTimeStrategyStart {
+  public client(customer: IngestionCustomer): DeltaTimeStrategyStart {
     return () => {
       const startTime = this.nowResolver()
 

@@ -28,7 +28,7 @@ describe('DeltaTimeStrategy', () => {
   })
 
   it('should send a context that DeltaTimeStrategyContext accepts', async () => {
-    deltaTimeStrategy.client({ customerId: 'test-customer-id' })()()
+    deltaTimeStrategy.client({ customer_id: 'test-customer-id' })()()
 
     const [context] = mockExecute.mock.calls[0]
     expect(
@@ -47,7 +47,7 @@ describe('DeltaTimeStrategy', () => {
   it('client method should return a start function', () => {
     const customerId = 'test-customer-id'
     const startFn = deltaTimeStrategy.client({
-      customerId,
+      customer_id: customerId,
     })
 
     expect(typeof startFn).toBe('function')
@@ -56,7 +56,7 @@ describe('DeltaTimeStrategy', () => {
   it('start function should return a stop function', () => {
     const customerId = 'test-customer-id'
     const startFn = deltaTimeStrategy.client({
-      customerId,
+      customer_id: customerId,
     })
     const stopFn = startFn()
 
@@ -66,7 +66,7 @@ describe('DeltaTimeStrategy', () => {
   it('should calculate correct delta time between start and stop', () => {
     const customerId = 'test-customer-id'
     const startFn = deltaTimeStrategy.client({
-      customerId,
+      customer_id: customerId,
     })
 
     // First call to nowResolver (start time)
@@ -86,10 +86,10 @@ describe('DeltaTimeStrategy', () => {
     expect(deltaTime).toBe(500) // 1500 - 1000 = 500
   })
 
-  it('should call execution handler with correct context and customerId', () => {
+  it('should call execution handler with correct context and customer', () => {
     const customerId = 'test-customer-id'
     const startFn = deltaTimeStrategy.client({
-      customerId,
+      customer_id: customerId,
     })
 
     // Start time = 1000
@@ -105,14 +105,14 @@ describe('DeltaTimeStrategy', () => {
     expect(mockExecute).toHaveBeenCalledTimes(1)
     expect(mockExecute).toHaveBeenCalledWith(
       { deltaTime: 300, strategy: 'DeltaTime' },
-      { customerId },
+      { customer_id: customerId },
     )
   })
 
   it('should return the calculated delta time from stop function', () => {
     const customerId = 'test-customer-id'
     const startFn = deltaTimeStrategy.client({
-      customerId,
+      customer_id: customerId,
     })
 
     // Start time = 1000
@@ -135,7 +135,7 @@ describe('DeltaTimeStrategy', () => {
     )
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    strategy.client({ customerId: 'test-customer-id' })()()
+    strategy.client({ customer_id: 'test-customer-id' })()()
 
     await vi.waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1))
   })

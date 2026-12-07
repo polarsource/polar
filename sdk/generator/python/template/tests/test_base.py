@@ -592,6 +592,108 @@ async def test_external_meter_id(monkeypatch: pytest.MonkeyPatch) -> None:
         assert await polar.meter(external_meter_id="requests", external_customer_id="alice") is None
 
 
+def _grant(
+    benefit_id: str,
+    external_benefit_id: str | None,
+    member: dict[str, str] | None,
+    manually_revoked_at: str | None = None,
+) -> dict[str, typing.Any]:
+    return {
+        "benefit_id": benefit_id,
+        "benefit": {"id": benefit_id, "external_id": external_benefit_id},
+        "member_id": None if member is None else member["id"],
+        "member": member,
+        "manually_revoked_at": manually_revoked_at,
+    }
+
+
+def _grants_page(items: list[dict[str, typing.Any]], max_page: int = 1) -> httpx2.Response:
+    return httpx2.Response(
+        200, json={"items": items, "pagination": {"total_count": len(items), "max_page": max_page}}
+    )
+
+
+@pytest.mark.anyio
+async def test_check_with_polar_grants_without_outpost(monkeypatch: pytest.MonkeyPatch) -> None:
+    from polar.v2027_01 import PolarAsync as JanuaryClient
+
+    grants = [
+        _grant("seat", None, {"id": "member-bob", "external_id": "bob"}),
+        _grant("team", "team-plan", None),
+        # Still granted until Polar's revoke job runs.
+        _grant("trial", None, None, "2026-12-07T00:00:00Z"),
+    ]
+    send = AsyncMock(side_effect=lambda request: _grants_page(grants))
+    async with JanuaryClient("token") as polar:
+        monkeypatch.setattr(polar._client, "send_request", send)
+        bob = polar.actor(external_customer_id="alice", external_member_id="bob")
+        carol = polar.actor(external_customer_id="alice", external_member_id="carol")
+        assert await bob.check(benefit_id="seat") is True
+        request = send.call_args_list[0].args[0]
+        assert request.url.path == "/v1/benefit-grants/"
+        assert dict(request.url.params) == {
+            "external_customer_id": "alice", "is_granted": "true", "limit": "100",
+        }
+        assert await carol.check(benefit_id="seat") is False
+        assert await carol.check(external_benefit_id="team-plan") is True
+        assert dict(send.call_args_list[2].args[0].url.params) == {
+            "external_customer_id": "alice",
+            "external_benefit_id": "team-plan",
+            "is_granted": "true",
+            "limit": "100",
+        }
+        assert await polar.check(external_customer_id="alice", benefit_id="seat") is True
+        assert await polar.check(external_customer_id="alice", benefit_id="trial") is False
+
+
+@pytest.mark.anyio
+async def test_check_looks_through_every_page_of_grants(monkeypatch: pytest.MonkeyPatch) -> None:
+    from polar.v2027_01 import PolarAsync as JanuaryClient
+
+    send = AsyncMock(
+        side_effect=[
+            _grants_page([_grant("team", None, None)], max_page=2),
+            _grants_page([_grant("pro", None, None)], max_page=2),
+        ]
+    )
+    async with JanuaryClient("token") as polar:
+        monkeypatch.setattr(polar._client, "send_request", send)
+        assert await polar.check(customer_id="customer", benefit_id="pro") is True
+    assert dict(send.call_args_list[1].args[0].url.params) == {
+        "customer_id": "customer", "is_granted": "true", "limit": "100", "page": "2",
+    }
+
+
+@pytest.mark.anyio
+async def test_check_from_outpost_and_polar_while_not_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from polar.v2027_01 import PolarAsync as JanuaryClient
+
+    outpost = AsyncMock(spec=Outpost)
+    monkeypatch.setattr(Outpost, "create", MagicMock(return_value=outpost))
+    outpost.__aenter__.return_value = outpost
+    outpost.check.side_effect = [True, NotReadyError("no snapshot yet")]
+    send = AsyncMock(side_effect=lambda request: _grants_page([]))
+    async with JanuaryClient(
+        "token", event_queue=None, outpost={"redis": "redis://localhost"}
+    ) as polar:
+        monkeypatch.setattr(polar._client, "send_request", send)
+        actor = polar.actor(external_customer_id="alice", external_member_id="bob")
+        assert await actor.check(benefit_id="seat") is True
+        outpost.check.assert_awaited_once_with(
+            customer_id=None,
+            external_customer_id="alice",
+            member_id=None,
+            external_member_id="bob",
+            benefit_id="seat",
+            external_benefit_id=None,
+        )
+        send.assert_not_awaited()
+        assert await actor.check(benefit_id="seat") is False
+        send.assert_awaited_once()
+
+
 {% if ir.versions | selectattr("version", "equalto", "2026-10") | list %}
 if typing.TYPE_CHECKING:
     from polar.v2026_10 import PolarAsync as OctoberClient
@@ -603,6 +705,11 @@ if typing.TYPE_CHECKING:
         await january.meter(customer_id="customer")  # ty: ignore[no-matching-overload]
         await january.meter(meter_id="meter", customer_id="customer", external_customer_id="alice")  # ty: ignore[no-matching-overload]
         await january.actor(customer_id="customer").meter(meter_id="meter", external_meter_id="requests")  # ty: ignore[no-matching-overload]
+        # Benefit checks need API 2027-01.
+        await october.actor(customer_id="customer").check(benefit_id="benefit")  # ty: ignore[missing-attribute]
+        await october.check(customer_id="customer", benefit_id="benefit")  # ty: ignore[missing-attribute]
+        await january.actor(customer_id="customer").check(benefit_id="benefit", external_benefit_id="pro")  # ty: ignore[no-matching-overload]
+        await january.check(customer_id="customer", external_member_id="bob", benefit_id="benefit")  # ty: ignore[no-matching-overload]
 {% endif %}
 {% endif %}
 

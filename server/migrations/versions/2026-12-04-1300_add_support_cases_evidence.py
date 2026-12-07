@@ -1,7 +1,7 @@
 """Add support_cases.evidence
 
 Revision ID: af35b387a8cc
-Revises: 3f8d2c6a1e47
+Revises: 5b1d7e2c9a40
 Create Date: 2026-12-04 13:00:00.000000
 
 """
@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = "af35b387a8cc"
-down_revision = "3f8d2c6a1e47"
+down_revision = "5b1d7e2c9a40"
 branch_labels: tuple[str] | None = None
 depends_on: tuple[str] | None = None
 
@@ -29,4 +29,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("SET LOCAL lock_timeout = '5s'")
     op.drop_column("support_cases", "evidence")

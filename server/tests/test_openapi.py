@@ -13,18 +13,17 @@ from pydantic import Field
 from polar.kit.schemas import Schema
 from polar.kit.versioning import APIVersion
 from polar.openapi import (
+    CLI_API_VERSION,
     VERSIONING_POLICY_URL,
     APITag,
     add_destructive_tool_annotations,
-    cli_api_version,
     destructive,
     destructive_when_equals,
     destructive_when_one_of,
     open_world,
-    prune_cli_api_versions,
 )
 from polar.routing import APIRouter
-from polar.version import V2026_10, V2027_01, VERSIONS
+from polar.version import NEXT_API_VERSION, V2026_10, V2027_01, VERSIONS
 
 OPENAPI_VERSION_PARAMS = {
     version: pytest.param(
@@ -373,20 +372,20 @@ async def test_legacy_recurring_product_price_schema(
     assert ("LegacyRecurringProductPrice" in schemas) is included
 
 
-class TestPruneCLIAPIVersions:
-    @pytest.mark.parametrize(("version", "kept"), [(V2027_01, True), (V2026_10, False)])
-    def test_kept_only_in_the_named_version(
-        self, version: APIVersion, kept: bool
-    ) -> None:
-        router = APIRouter(
-            prefix="/widgets", tags=["widgets", APITag.public, APITag.cli]
-        )
+@pytest.mark.anyio
+@pytest.mark.xdist_group(name=f"openapi_{NEXT_API_VERSION}")
+async def test_cli_api_version_markers_target_next(client: AsyncClient) -> None:
+    response = await client.get(f"{NEXT_API_VERSION}/openapi.json")
+    assert response.status_code == 200
 
-        @router.get("/{id}", openapi_extra=cli_api_version(V2027_01))
-        async def get(id: str) -> None: ...
-
-        schema = prune_cli_api_versions(
-            get_openapi(title="Widgets", version="1", routes=router.routes), version
-        )
-        operation = schema["paths"]["/widgets/{id}"]["get"]
-        assert ("x-polar-cli-api-version" in operation) is kept
+    stale = {
+        operation["operationId"]
+        for path_item in response.json()["paths"].values()
+        for operation in path_item.values()
+        if operation.get(CLI_API_VERSION, str(NEXT_API_VERSION))
+        != str(NEXT_API_VERSION)
+    }
+    assert not stale, (
+        f"{', '.join(sorted(stale))} still have a cli_api_version() marker for a "
+        "version that isn't Next anymore. Remove it."
+    )

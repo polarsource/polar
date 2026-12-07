@@ -36,9 +36,10 @@ To expose an operation's new Next inputs before the rotation, mark its route wit
 `server/polar/version.py`. The helper is in `server/polar/openapi.py`. The
 command then calls the Next SDK, takes its flags from Next, and gets the preview
 label. Generation fails if Next drops one of its flags, newly requires one or
-narrows the values one accepts, since existing invocations would break. Check JSON
-flags by hand: their shape isn't compared. Markers stop applying once their
-version becomes Current, so remove them after the rotation.
+narrows the values one accepts, since existing invocations would break. Check by
+hand what it can't see: the shape of JSON flags, and string flags that no longer
+turn `null` into JSON `null`, so `--name null` sets the text `"null"`. Remove the
+markers at the rotation; the server's OpenAPI tests fail until you do.
 
 The generator lives in `sdk/generator/cli_commands/`. Change the emitter or its
 runtime/input templates, not generated files. The package never imports the CLI.

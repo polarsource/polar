@@ -913,11 +913,10 @@ def test_marked_operation_runs_on_next_with_its_flags(
     assert "apiVersion" not in get
 
 
-@pytest.mark.parametrize("version", ["2026-10", "2026-04"])
 def test_marker_for_another_version_keeps_current(
-    cli_spec: dict, tmp_path: pathlib.Path, version: str
+    cli_spec: dict, tmp_path: pathlib.Path
 ) -> None:
-    _emit_versions([cli_spec, _marked_next_spec(cli_spec, version)], tmp_path)
+    _emit_versions([cli_spec, _marked_next_spec(cli_spec, "2026-10")], tmp_path)
 
     update = (tmp_path / "src/widgets/update.ts").read_text()
     assert "apiVersion" not in update

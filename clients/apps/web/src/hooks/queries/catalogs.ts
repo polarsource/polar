@@ -172,15 +172,23 @@ export const useRemovedCatalogItems = (
     enabled,
   })
 
+// Newest first, a page at a time as the list scrolls.
 export const useCatalogMigrations = (organizationId: string) =>
-  useQuery({
+  useInfiniteQuery({
     queryKey: ['catalogs', 'migrations', { organizationId }],
-    queryFn: () =>
+    queryFn: ({ pageParam }) =>
       unwrap(
         api.GET('/v1/catalogs/migrations/', {
-          params: { query: { organization_id: organizationId, limit: 100 } },
+          params: {
+            query: { organization_id: organizationId, page: pageParam },
+          },
         }),
       ),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      lastPageParam < lastPage.pagination.max_page
+        ? lastPageParam + 1
+        : undefined,
     retry: defaultRetry,
     staleTime: 0,
   })

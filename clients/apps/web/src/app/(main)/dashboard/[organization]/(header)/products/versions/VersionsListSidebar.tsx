@@ -40,7 +40,8 @@ export const VersionsListSidebar = ({
   const { data: removed, isError: isRemovedError } = useRemovedCatalogItems(
     organization.id,
   )
-  const { data: migrations } = useCatalogMigrations(organization.id)
+  const { data: migrationPages } = useCatalogMigrations(organization.id)
+  const migrations = migrationPages?.pages[0]
   const { ref: loadingRef, inViewport } = useInViewport<HTMLDivElement>()
 
   useEffect(() => {

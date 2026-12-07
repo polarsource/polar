@@ -110,18 +110,36 @@ class ReviewAppealSupportCaseMessageCreate(SupportCaseMessageCreateBase):
     type: Literal[SupportCaseType.review_appeal]
 
 
-class DisputeEvidenceItem(Schema):
-    """One piece of evidence for a dispute: text, or an uploaded file."""
+class DisputeEvidenceText(Schema):
+    """Evidence for a dispute given as text."""
 
-    field: DisputeEvidenceField
-    text: str | None = Field(default=None, min_length=1, max_length=20_000)
-    file_id: UUID4 | None = None
+    field: Literal[
+        DisputeEvidenceField.access_activity_log,
+        DisputeEvidenceField.cancellation_policy_disclosure,
+        DisputeEvidenceField.cancellation_rebuttal,
+        DisputeEvidenceField.duplicate_charge_explanation,
+        DisputeEvidenceField.refund_policy_disclosure,
+        DisputeEvidenceField.refund_refusal_explanation,
+    ]
+    text: str = Field(min_length=1, max_length=20_000)
 
-    @model_validator(mode="after")
-    def _require_text_or_file(self) -> Self:
-        if (self.text is None) == (self.file_id is None):
-            raise ValueError("Evidence needs either text or a file, not both.")
-        return self
+
+class DisputeEvidenceFile(Schema):
+    """Evidence for a dispute given as an uploaded file."""
+
+    field: Literal[
+        DisputeEvidenceField.cancellation_policy,
+        DisputeEvidenceField.customer_communication,
+        DisputeEvidenceField.duplicate_charge_documentation,
+        DisputeEvidenceField.refund_policy,
+        DisputeEvidenceField.uncategorized_file,
+    ]
+    file_id: UUID4
+
+
+DisputeEvidenceItem = Annotated[
+    DisputeEvidenceText | DisputeEvidenceFile, Discriminator("field")
+]
 
 
 class DisputeSupportCaseMessageCreate(SupportCaseMessageCreateBase):
@@ -152,7 +170,9 @@ class DisputeSupportCaseMessageCreate(SupportCaseMessageCreateBase):
     @property
     def attachment_file_ids(self) -> list[UUID4]:
         evidence_file_ids = [
-            item.file_id for item in self.evidence if item.file_id is not None
+            item.file_id
+            for item in self.evidence
+            if isinstance(item, DisputeEvidenceFile)
         ]
         return list(dict.fromkeys([*self.file_ids, *evidence_file_ids]))
 

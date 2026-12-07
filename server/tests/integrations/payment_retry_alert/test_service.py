@@ -57,7 +57,9 @@ DECLINED_CARD: dict[str, Any] = {
 
 
 def build_alert(
-    network_transaction_id: str = BANKNET_REFERENCE, amount: int = 2150
+    network_transaction_id: str = BANKNET_REFERENCE,
+    amount: int = 2150,
+    card_last_four: str = "1234",
 ) -> PaymentRetryAlert:
     return {
         "id": "alrt_test",
@@ -66,7 +68,8 @@ def build_alert(
         "transaction_time": (utc_now() - DECLINED_AGO).isoformat(),
         "transaction_amount_in_cents": amount,
         "transaction_currency": "USD",
-        "card_last_four": "1234",
+        "card_last_four": card_last_four,
+        "card_scheme": "MASTERCARD",
     }
 
 
@@ -99,19 +102,6 @@ def log_mock(mocker: MockerFixture) -> MagicMock:
     return mocker.patch("polar.integrations.payment_retry_alert.service.log")
 
 
-async def create_declined_payment(
-    save_fixture: SaveFixture,
-    organization: Organization,
-    **kwargs: Any,
-) -> Payment:
-    payment = await create_payment(
-        save_fixture, organization, status=PaymentStatus.failed, **kwargs
-    )
-    payment.created_at = utc_now() - DECLINED_AGO
-    await save_fixture(payment)
-    return payment
-
-
 @pytest.fixture
 async def dunning_order(
     save_fixture: SaveFixture, product: Product, customer: Customer
@@ -141,9 +131,11 @@ async def dunning_order(
 async def declined_payment(
     save_fixture: SaveFixture, organization: Organization, dunning_order: Order
 ) -> Payment:
-    return await create_declined_payment(
+    return await create_payment(
         save_fixture,
         organization,
+        status=PaymentStatus.failed,
+        created_at=utc_now() - DECLINED_AGO,
         amount=2150,
         method_metadata=DECLINED_CARD,
         decline_reason="insufficient_funds",
@@ -245,9 +237,11 @@ class TestHandleAlert:
         organization: Organization,
         declined_payment: Payment,
     ) -> None:
-        await create_declined_payment(
+        await create_payment(
             save_fixture,
             organization,
+            status=PaymentStatus.failed,
+            created_at=utc_now() - DECLINED_AGO,
             amount=2150,
             method_metadata={"last4": "9999"},
         )
@@ -272,9 +266,11 @@ class TestHandleAlert:
             save_fixture, customer, type="link"
         )
         await save_fixture(subscription)
-        declined_payment = await create_declined_payment(
+        declined_payment = await create_payment(
             save_fixture,
             organization,
+            status=PaymentStatus.failed,
+            created_at=utc_now() - DECLINED_AGO,
             amount=999,
             method="link",
             decline_reason="partner_insufficient_funds",
@@ -291,15 +287,23 @@ class TestHandleAlert:
         assert decision.skip_reason is None
         assert decision.declined_payment_id == declined_payment.id
 
+    @pytest.mark.parametrize(
+        "alert_fields",
+        [
+            pytest.param({"amount": 500}, id="other_amount"),
+            pytest.param({"card_last_four": "9999"}, id="other_card"),
+        ],
+    )
     async def test_unmatched(
         self,
+        alert_fields: dict[str, Any],
         session: AsyncSession,
         stripe_service_mock: MagicMock,
         enqueue_job_mock: MagicMock,
         declined_payment: Payment,
     ) -> None:
         await payment_retry_alert_service.handle_alert(
-            session, build_alert("UNKNOWN", amount=500)
+            session, build_alert("UNKNOWN", **alert_fields)
         )
 
         stripe_service_mock.create_payment_intent.assert_not_called()

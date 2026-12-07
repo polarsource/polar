@@ -1,6 +1,6 @@
 import hashlib
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import stripe as stripe_lib
@@ -62,21 +62,22 @@ def _is_same_network_transaction(
     )
 
 
-def _pick_by_last_four(
-    candidates: Sequence[Payment], last_four: str | None
+def _pick_same_card(
+    candidates: Sequence[Payment], alert: PaymentRetryAlert
 ) -> Payment | None:
-    # A single candidate wins even if its last4 differs: network tokens can
-    # carry another last4 than the card the alert reports.
-    if len(candidates) == 1:
-        return candidates[0]
-    same_card = [
-        candidate
-        for candidate in candidates
-        if last_four is not None and candidate.method_metadata.get("last4") == last_four
-    ]
-    if len(same_card) == 1:
-        return same_card[0]
-    return None
+    last_four = alert.get("card_last_four")
+    card_scheme = alert.get("card_scheme")
+
+    def could_be_alerted_card(payment: Payment) -> bool:
+        # Link and Amazon Pay payments store no card details to compare.
+        payment_last_four = payment.method_metadata.get("last4")
+        brand = payment.method_metadata.get("brand")
+        return (payment_last_four is None or payment_last_four == last_four) and (
+            brand is None or card_scheme is None or brand == card_scheme.lower()
+        )
+
+    matches = [payment for payment in candidates if could_be_alerted_card(payment)]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _is_same_payment_method(
@@ -259,8 +260,11 @@ class PaymentRetryAlertService:
                     network_transaction_id,
                 )
             ]
-            if len({payment.order_id for payment in matches}) == 1:
+            matched_orders = len({payment.order_id for payment in matches})
+            if matched_orders == 1:
                 return matches[0]
+            if matched_orders > 1:
+                return None
 
         # Link, Amazon Pay and some card declines carry no network transaction ID.
         transaction_time = alert.get("transaction_time")
@@ -268,14 +272,19 @@ class PaymentRetryAlertService:
         currency = alert.get("transaction_currency")
         if transaction_time is None or amount is None or currency is None:
             return None
-        declined_at = datetime.fromisoformat(transaction_time)
+        try:
+            declined_at = datetime.fromisoformat(transaction_time)
+        except ValueError:
+            return None
+        if declined_at.tzinfo is None:
+            declined_at = declined_at.replace(tzinfo=UTC)
         candidates = await repository.get_failed_payments_by_amount_and_time(
             amount,
             currency.lower(),
             start=declined_at - FALLBACK_MATCHING_WINDOW_BEFORE,
             end=declined_at + FALLBACK_MATCHING_WINDOW_AFTER,
         )
-        return _pick_by_last_four(candidates, alert.get("card_last_four"))
+        return _pick_same_card(candidates, alert)
 
 
 payment_retry_alert = PaymentRetryAlertService()

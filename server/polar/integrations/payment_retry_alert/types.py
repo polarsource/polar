@@ -18,3 +18,4 @@ class PaymentRetryAlert(TypedDict):
     transaction_amount_in_cents: NotRequired[int]
     transaction_currency: NotRequired[str]
     card_last_four: NotRequired[str]
+    card_scheme: NotRequired[str]

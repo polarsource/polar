@@ -174,7 +174,9 @@ describe('init', () => {
     const error = await failure(run())
 
     expect(error.message).toBe('You do not have access to Acme')
-    expect(error.hint).toBe('The token needs the organizations:write scope.')
+    expect(error.hint).toBe(
+      'The token needs the organizations:write scope. Run polar auth login --sandbox --new-session to sign in again with it, or use a POLAR_ACCESS_TOKEN that has it.',
+    )
     await expect(read('polar.config.json')).rejects.toThrow()
   })
 
@@ -520,7 +522,7 @@ describe('init', () => {
     const error = await failure(run())
 
     expect(error.message).toBe('You do not have access to Acme')
-    expect(error.hint).toBe(
+    expect(error.hint).toContain(
       'The token needs the organizations:read, meters:read, benefits:read, products:read scopes.',
     )
   })

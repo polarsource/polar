@@ -347,7 +347,7 @@ describe('apply', () => {
     )
 
     expect(error.message).toBe('You do not have access to Acme')
-    expect(error.hint).toBe(
+    expect(error.hint).toContain(
       'The token needs the meters:write, products:write scopes.',
     )
   })

@@ -79,6 +79,20 @@ describe('catalogs', () => {
 
     expect(result).toEqual({ live: null, draft: null })
   })
+
+  test('says how to get the catalogs:read scope on a 403', async () => {
+    api.routes[`GET ${listUrl}`] = Response.json(
+      { error: 'insufficient_scope' },
+      { status: 403 },
+    )
+
+    const error = await failure(run((clients) => catalogs(clients)(acme)))
+
+    expect(error.message).toBe('You do not have access to Acme')
+    expect(error.hint).toBe(
+      'The token needs the catalogs:read scope. Run polar auth login --sandbox --new-session to sign in again with it, or use a POLAR_ACCESS_TOKEN that has it.',
+    )
+  })
 })
 
 describe('publish', () => {
@@ -189,7 +203,7 @@ describe('publish', () => {
     const error = await failure(run((clients) => publish(clients)(acme, draft)))
 
     expect(error.hint).toBe(
-      'The token needs the products:write, catalogs:write scopes.',
+      'The token needs the products:write, catalogs:write scopes. Run polar auth login --sandbox --new-session to sign in again with them, or use a POLAR_ACCESS_TOKEN that has them.',
     )
   })
 
@@ -207,6 +221,8 @@ describe('publish', () => {
 
     const error = await failure(run((clients) => publish(clients)(acme, draft)))
 
-    expect(error.hint).toBe('The token needs the organizations:write scope.')
+    expect(error.hint).toContain(
+      'The token needs the organizations:write scope.',
+    )
   })
 })

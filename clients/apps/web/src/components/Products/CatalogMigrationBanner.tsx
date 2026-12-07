@@ -75,14 +75,14 @@ export const CatalogMigrationStatus = ({
           title={`${subscriptions(subscriptions_count)} ${subscriptions_count === 1 ? 'is on an older version' : 'are on older versions'}`}
           description={
             customers_count > 0
-              ? 'Migrating switches each one at its next renewal. Credits on older meters move too.'
+              ? 'Migrating switches each one at its next renewal. Credits outside a subscription move right away.'
               : 'Migrating switches each one at its next renewal.'
           }
           onMigrate={onMigrate}
         />
       ) : (
         <IdleBanner
-          title={`${customers(customers_count)} ${customers_count === 1 ? 'has' : 'have'} credits on older meters`}
+          title={`${customers(customers_count)} ${customers_count === 1 ? 'has' : 'have'} credits outside a subscription on older meters`}
           onMigrate={onMigrate}
         />
       )
@@ -189,14 +189,14 @@ const CatalogMigrationPreview = ({
   const rows = [
     preview.subscriptions_count > 0 && {
       label: 'At next renewal',
-      value: subscriptions(preview.subscriptions_count),
+      value: `${subscriptions(preview.subscriptions_count)}, with their credits`,
     },
     preview.customers_count > 0 && {
       label: 'Right away',
       value:
         preview.customers_count === 1
-          ? "1 customer's credits"
-          : `${count(preview.customers_count)} customers' credits`,
+          ? "1 customer's credits outside a subscription"
+          : `${count(preview.customers_count)} customers' credits outside a subscription`,
     },
     canceling + changing > 0 && {
       label: 'Not moving',

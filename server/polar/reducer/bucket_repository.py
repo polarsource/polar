@@ -69,6 +69,8 @@ INGESTED_BEFORE_TIMESTAMP_MARGIN = TIMESTAMP_AHEAD_TOLERANCE
 type Totals = tuple[Any, Any, Any, Any]
 # count, sum, min, max and (for unique reducers) sorted distinct hashes.
 type UnsealedTotals = tuple[Any, Any, Any, Any, list[UUID] | None]
+# bucket ids, count, sum, min, max and (for unique reducers) distinct hashes.
+type BilledTotals = tuple[list[UUID], Any, Any, Any, Any, list[UUID] | None]
 type CustomerIdentity = tuple[UUID | None, str | None]
 # A customer identity's buckets on one reducer.
 type ReducerIdentity = tuple[UUID, CustomerIdentity]
@@ -1301,19 +1303,38 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         *,
         since: datetime | None,
         until: datetime,
-    ) -> Sequence[tuple[UUID, int, Decimal, Decimal | None, Decimal | None]]:
-        """id, count, sum, min and max of the identities' sealed, unbilled buckets
-        within [since, until): those `mark_as_billed` marks."""
-        result = await self.session.execute(
+    ) -> BilledTotals:
+        """ids, count, sum, min, max and (for a unique reducer) distinct hashes of
+        the identities' sealed, unbilled buckets within [since, until)."""
+        unbilled = (
             select(
                 ReducerBucket.id,
                 ReducerBucket.count,
                 ReducerBucket.sum,
                 ReducerBucket.min,
                 ReducerBucket.max,
-            ).where(*self._get_unbilled_clauses(reducer, identities, since, until))
+            )
+            .where(*self._get_unbilled_clauses(reducer, identities, since, until))
+            .cte("unbilled")
         )
-        return result.tuples().all()
+        hashes = (
+            _distinct_hashes(ReducerBucket.id.in_(select(unbilled.c.id)))
+            if isinstance(reducer.aggregation, UniqueAggregation)
+            else null().cast(ARRAY(Uuid))
+        )
+        result = await self.session.execute(
+            select(
+                func.coalesce(
+                    func.array_agg(unbilled.c.id), literal_column("'{}'::uuid[]")
+                ),
+                func.coalesce(func.sum(unbilled.c.count), 0),
+                func.coalesce(func.sum(unbilled.c.sum), 0),
+                func.min(unbilled.c.min),
+                func.max(unbilled.c.max),
+                hashes,
+            )
+        )
+        return result.tuples().one()
 
     async def get_pending_totals(
         self,
@@ -1370,53 +1391,6 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .returning(ReducerBucket.id)
         )
         return len(result.all())
-
-    async def mark_as_billed(
-        self,
-        reducer: Reducer,
-        identities: Sequence[tuple[UUID | None, str | None]],
-        order_id: UUID,
-        *,
-        since: datetime | None,
-        until: datetime,
-        billed_at: datetime,
-    ) -> Sequence[tuple[UUID, int, Decimal, Decimal | None, Decimal | None]]:
-        """Marks the identities' sealed, unbilled buckets within [since, until) as
-        billed by the order, and returns their id, count, sum, min and max."""
-        unbilled_ids = (
-            select(ReducerBucket.id)
-            .where(*self._get_unbilled_clauses(reducer, identities, since, until))
-            .order_by(ReducerBucket.bucket_start)
-            .with_for_update()
-        )
-        result = await self.session.execute(
-            update(ReducerBucket)
-            .where(ReducerBucket.id.in_(unbilled_ids))
-            .values(billed_at=billed_at, order_id=order_id, modified_at=billed_at)
-            .returning(
-                ReducerBucket.id,
-                ReducerBucket.count,
-                ReducerBucket.sum,
-                ReducerBucket.min,
-                ReducerBucket.max,
-            )
-        )
-        return result.tuples().all()
-
-    async def get_distinct_hashes(
-        self, bucket_ids: Sequence[UUID], *, ordered: bool = False
-    ) -> list[UUID]:
-        """The distinct hashes of the buckets, sorted if `ordered`."""
-        result = await self.session.execute(
-            select(
-                _distinct_hashes(
-                    ReducerBucket.id
-                    == any_(bindparam("bucket_ids", bucket_ids, type_=ARRAY(Uuid()))),
-                    ordered=ordered,
-                )
-            )
-        )
-        return result.scalar_one()
 
     def _get_unbilled_clauses(
         self,

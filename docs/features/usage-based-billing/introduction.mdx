@@ -8,15 +8,6 @@ description: "How Polar tracks customer usage across three steps: create meters,
 
 Tracking usage doesn't require charging for it. Send events and create meters on their own to see feature adoption and unit costs, then add credits or metered pricing whenever you're ready. See [Usage: events & meters](/concepts/usage) for the conceptual model.
 
-```mermaid
-flowchart LR
-  M[1. Create meters] --> T[2. Track usage]
-  T --> V[3. Monitor usage]
-  V -.-> CR[Credits]
-  V -.-> CI[Cost insights]
-  V -.-> BP[Usage-based pricing]
-```
-
 ## The workflow
 
 Usage splits cleanly between configuration and views (Dashboard, CLI or your agent) and application integration (your server code).

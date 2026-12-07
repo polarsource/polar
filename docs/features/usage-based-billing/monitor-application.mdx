@@ -17,7 +17,6 @@ The examples on this page use the sandbox and API version `2026-10`.
 | Goal | What to use |
 | --- | --- |
 | Read a customer's usage and balance, or gate features | `actor.meter()` or `polar.meter()` |
-| Read subscriptions, benefits and meter balances together | [Customer state](/integrate/customer-state) and `customer.state_changed` |
 | Build usage charts over a time range | [Get Meter Quantities API](/api-reference/current/meters/get-meter-quantities) |
 | Show usage to customers in your own UI | [Customer Portal API](/api-reference/current/customer_portal/list-meters) with a customer session token |
 | Let Polar host the usage page | Hosted [Customer Portal](/features/customer-portal/introduction) |
@@ -104,30 +103,6 @@ Create one shared client outside your request handlers and reuse it across reque
 <Note>
   In Python, `actor()`, `track()` and `meter()` are on `PolarAsync`. With the synchronous `Polar` client, call `polar.customer_meters.list(external_customer_id="user_123", meter_id=meter_id)`.
 </Note>
-
-## Read balances with customer state
-
-When you need a customer's active subscriptions, granted benefits and meter balances in one object, read the [customer state](/integrate/customer-state) and subscribe to the `customer.state_changed` webhook:
-
-<CodeGroup>
-```typescript TypeScript
-const state = await polar.customers.getStateExternal("user_123");
-const tokens = state.active_meters.find((m) => m.meter_id === meterId);
-```
-
-```python Python
-state = await polar.customers.get_state_external("user_123")
-tokens = next((m for m in state.active_meters if m.meter_id == meter_id), None)
-```
-
-```bash cURL
-curl https://sandbox-api.polar.sh/v1/customers/external/user_123/state \
-  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
-  -H "Polar-Version: 2026-10"
-```
-</CodeGroup>
-
-Polar fires `customer.state_changed` whenever a meter balance changes from usage or credits, as well as on subscription and benefit changes.
 
 ## Query usage over time
 
@@ -232,7 +207,6 @@ The Customer Portal meters endpoints keep working even if **Show metered usage**
 | --- | --- |
 | [Send events](/features/usage-based-billing/event-ingestion) | Queueing, batching and `RedisEventQueue` for event delivery |
 | [Monitor usage in the dashboard](/features/usage-based-billing/monitor-dashboard) | Inspect meters, events and balances in the Polar UI or CLI |
-| [Customer state](/integrate/customer-state) | Read active subscriptions, benefits and meter balances together |
 | [Build your own portal](/features/customer-portal/custom-portal) | Create customer sessions and call the Customer Portal API |
 | [Credits](/features/usage-based-billing/credits) | How credit balances, rollover and overage work |
 | [Get Meter Quantities API](/api-reference/current/meters/get-meter-quantities) | API reference |

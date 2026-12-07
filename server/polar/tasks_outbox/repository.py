@@ -40,7 +40,9 @@ class TaskRepository(
             index_where=Task.debounce_key.is_not(None),
             set_={
                 "payload": insert_statement.excluded.payload,
-                "eta": func.least(insert_statement.excluded.eta, Task.debounce_deadline),
+                "eta": func.least(
+                    insert_statement.excluded.eta, Task.debounce_deadline
+                ),
             },
         ).returning(Task.id)
         result = await self.session.execute(statement, pending)

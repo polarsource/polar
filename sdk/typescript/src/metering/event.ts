@@ -90,7 +90,9 @@ export const parseEventMetadata = async (
   event: EventInput,
 ): Promise<EventInput> => {
   if (!Object.hasOwn(schemas, event.name)) return event;
-  const result = await schemas[event.name]["~standard"].validate(event.metadata ?? {});
+  const result = await schemas[event.name]["~standard"].validate(
+    structuredClone(event.metadata ?? {}),
+  );
   if (result.issues !== undefined) throw new InvalidEventError(event.name, result.issues);
   return { ...event, metadata: result.value as EventMetadataInput };
 };

@@ -509,13 +509,37 @@ test("sends events as they were when tracked or ingested", async () => {
       external_customer_id: "alice",
     });
 
+    const readLater = {
+      "~standard": {
+        validate: async (value: unknown) => {
+          await Promise.resolve();
+          return { value: structuredClone(value) };
+        },
+      },
+    };
+    const withAsyncSchema = createPolar({
+      accessToken: "token",
+      eventQueue: queue,
+      config: { "~eventSchemas": { usage: readLater } },
+    });
+    const usage = { _cost: { amount: 3, currency: "usd" } };
+    const trackingUsage = withAsyncSchema.track({ ...event, metadata: usage });
+    const ingestingUsage = withAsyncSchema.events.ingest({ events: [{ ...event, metadata: usage }] });
+    usage._cost.amount = 99;
+    await Promise.all([trackingUsage, ingestingUsage]);
+    expect(queue.enqueue.mock.calls[1][0].metadata).toEqual({ _cost: { amount: 3, currency: "usd" } });
+    expect(JSON.parse(fetch.mock.calls[1][1]!.body as string).events[0].metadata).toEqual({
+      _cost: { amount: 3, currency: "usd" },
+    });
+    await withAsyncSchema.close();
+
     const metadata = { tokens: 3 };
     const ingestingWithoutSchema = createPolar({ accessToken: "token" }).events.ingest({
       events: [{ ...event, metadata }],
     });
     metadata.tokens = 99;
     await ingestingWithoutSchema;
-    expect(JSON.parse(fetch.mock.calls[1][1]!.body as string).events[0].metadata).toEqual({
+    expect(JSON.parse(fetch.mock.calls[2][1]!.body as string).events[0].metadata).toEqual({
       tokens: 3,
     });
   } finally {

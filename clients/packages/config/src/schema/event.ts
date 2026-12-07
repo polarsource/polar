@@ -29,8 +29,23 @@ const decimalPlaces = (amount: number) => {
   return Math.max(0, fraction.length - Number(exponent))
 }
 
+const decimal = /^-?(?:0|[1-9]\d*)(?:\.(\d+))?$/
+
+// Checked on the string, as converting it to a number can round it.
 const DecimalString = Schema.String.check(
-  Schema.isPattern(/^-?\d+(\.\d+)?$/),
+  Schema.isPattern(decimal),
+  Schema.makeFilter((amount) => {
+    const match = decimal.exec(amount)
+    if (match === null) return undefined
+    const places = match[1]?.length ?? 0
+    if (places > 12) {
+      return `The cost amount ${amount} has more than 12 decimal places. Round it first.`
+    }
+    const exact = amount.replace(/^-(?=[0.]+$)/, '')
+    return Number(amount).toFixed(places) === exact
+      ? undefined
+      : `The cost amount ${amount} has more digits than a number can hold exactly. Round it first.`
+  }),
 ).pipe(Schema.decodeTo(Schema.Finite, SchemaTransformation.numberFromString))
 
 export const CostMetadata = Schema.Struct({

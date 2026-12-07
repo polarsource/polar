@@ -96,11 +96,24 @@ test('cost amounts can be decimal strings, and are numbers once validated', asyn
   await expect(
     validate(costs, { _cost: { amount: '0.25', currency: 'usd' } }),
   ).resolves.toEqual({ value: { _cost: { amount: 0.25, currency: 'usd' } } })
-  for (const invalid of ['', '1e3', '0x10', '0.1234567890123', '100000']) {
+  await expect(
+    validate(costs, { _cost: { amount: '0.000000000001', currency: 'usd' } }),
+  ).resolves.toEqual({ value: { _cost: { amount: 1e-12, currency: 'usd' } } })
+  for (const invalid of [
+    '',
+    '1e3',
+    '0x10',
+    '0.1234567890123',
+    '10000.0000000000001',
+    '99999.123456789012',
+    '100000',
+  ]) {
     const result = await validate(costs, {
       _cost: { amount: invalid, currency: 'usd' },
     })
-    expect(result.issues?.[0]?.path).toEqual(['_cost', 'amount'])
+    expect(result.issues).toEqual([
+      expect.objectContaining({ path: ['_cost', 'amount'] }),
+    ])
   }
 })
 

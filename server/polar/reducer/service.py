@@ -42,6 +42,7 @@ from polar.worker import enqueue_job
 
 from . import cache, redis_store
 from .bucket_repository import (
+    BilledTotals,
     ReducerBucketRepository,
     ReducerIdentity,
     Totals,
@@ -553,7 +554,7 @@ class ReducerService:
                 await self._seal_buckets(
                     session, [reducer], customer, since=window.start, until=window.end
                 )
-                billed = await self._get_unbilled(
+                billed_ids, *totals = await self._get_unbilled(
                     repository,
                     reducer,
                     identities,
@@ -561,16 +562,14 @@ class ReducerService:
                     since=window.start,
                     until=window.end,
                 )
-                summary = merge_summaries(
-                    [_to_usage_summary(*row[1:]) for row in billed]
-                )
-                span.set_attribute("billed_buckets", len(billed))
+                summary = _to_usage_summary(*totals)
+                span.set_attribute("billed_buckets", len(billed_ids))
                 span.set_attribute(
                     "quantity",
                     str(finalize_quantity(summary, reducer.aggregation.func)),
                 )
             usage.append(WindowUsage(window, summary))
-            bucket_ids[window.meter_id].extend(row[0] for row in billed)
+            bucket_ids[window.meter_id].extend(billed_ids)
         return usage, bucket_ids
 
     async def sync_meter(self, session: AsyncSession, meter: Meter) -> Reducer:
@@ -1012,10 +1011,7 @@ class ReducerService:
         post_reset_requests: list[
             tuple[int, UUID, datetime, datetime, UUID | None, str | None]
         ] = []
-        for index, (
-            (customer, meter_id),
-            (usage, _, unsplit_identities, _),
-        ) in enumerate(zip(customer_meters, parsed, strict=True)):
+        for index, (usage, _, unsplit_identities, _) in enumerate(parsed):
             if usage is None:
                 continue
             reducer_id, _, since = usage
@@ -1026,26 +1022,19 @@ class ReducerService:
                 since is not None
                 and since != get_reducer_bucket_start(since)
                 and unsplit_identities
+                and now < since + POST_RESET_EVENTS_READ_LIMIT
             ):
-                if now < since + POST_RESET_EVENTS_READ_LIMIT:
-                    slot_end = get_reducer_bucket_start(since) + REDUCER_BUCKET_SIZE
-                    for customer_id, external_customer_id in unsplit_identities:
-                        post_reset_requests.append(
-                            (
-                                index,
-                                reducer_id,
-                                since,
-                                slot_end,
-                                customer_id,
-                                external_customer_id,
-                            )
+                slot_end = get_reducer_bucket_start(since) + REDUCER_BUCKET_SIZE
+                for customer_id, external_customer_id in unsplit_identities:
+                    post_reset_requests.append(
+                        (
+                            index,
+                            reducer_id,
+                            since,
+                            slot_end,
+                            customer_id,
+                            external_customer_id,
                         )
-                else:
-                    log.warning(
-                        "Reducer slot of the latest meter reset isn't split",
-                        customer_id=customer.id,
-                        meter_id=meter_id,
-                        since=since.isoformat(),
                     )
 
         post_reset_usage_by_item: dict[int, list[UsageSummary]] = defaultdict(list)
@@ -1593,7 +1582,7 @@ class ReducerService:
                 since=since,
                 until=until,
             ) as span:
-                billed = await self._get_unbilled(
+                billed_ids, *totals = await self._get_unbilled(
                     repository,
                     reducer,
                     identities,
@@ -1601,13 +1590,13 @@ class ReducerService:
                     since=since,
                     until=until,
                 )
-                quantity = _get_quantity(
-                    reducer.aggregation.func, [row[1:] for row in billed]
+                quantity = finalize_quantity(
+                    _to_usage_summary(*totals), reducer.aggregation.func
                 )
-                span.set_attribute("billed_buckets", len(billed))
+                span.set_attribute("billed_buckets", len(billed_ids))
                 span.set_attribute("quantity", str(quantity))
             quantities[reducer.id] = quantity
-            bucket_ids.extend(row[0] for row in billed)
+            bucket_ids.extend(billed_ids)
         return quantities, bucket_ids
 
     async def _get_unbilled(
@@ -1619,23 +1608,22 @@ class ReducerService:
         *,
         since: datetime | None,
         until: datetime,
-    ) -> Sequence[
-        tuple[UUID, int, Decimal, Decimal | None, Decimal | None, list[UUID] | None]
-    ]:
-        """id, count, sum, min, max and hashes of the identities' sealed, unbilled
-        buckets within [since, until), marked as billed by the order if there is one."""
-        if order_id is None:
-            return await repository.get_unbilled_totals(
-                reducer, identities, since=since, until=until
-            )
-        return await repository.mark_as_billed(
+    ) -> BilledTotals:
+        """ids, count, sum, min, max and (for a unique reducer) distinct hashes of
+        the identities' sealed, unbilled buckets within [since, until), marked as
+        billed by the order if there is one."""
+        totals = await repository.get_unbilled_totals(
             reducer,
             identities,
-            order_id,
             since=since,
             until=until,
-            billed_at=utc_now(),
+            for_update=order_id is not None,
         )
+        if order_id is not None:
+            await repository.mark_ids_as_billed(
+                totals[0], order_id, billed_at=utc_now()
+            )
+        return totals
 
     async def _lock_buckets(
         self,
@@ -1890,17 +1878,6 @@ def _to_usage_summary(
         minimum=minimum,
         maximum=maximum,
         unique_hashes=frozenset(hashes) if hashes else frozenset(),
-    )
-
-
-def _get_quantity(
-    function: AggregationFunction,
-    buckets: Sequence[
-        tuple[int, Decimal, Decimal | None, Decimal | None, list[UUID] | None]
-    ],
-) -> Decimal:
-    return finalize_quantity(
-        merge_summaries([_to_usage_summary(*bucket) for bucket in buckets]), function
     )
 
 

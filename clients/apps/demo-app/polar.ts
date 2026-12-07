@@ -1,5 +1,6 @@
 import { createPolar, errors } from '@polar-sh/sdk/2027-01'
 import { log } from './log'
+import config from './polar.config'
 
 const accessToken = process.env.POLAR_ACCESS_TOKEN
 
@@ -7,10 +8,12 @@ if (!accessToken) {
   throw new Error('POLAR_ACCESS_TOKEN is required in .env.local')
 }
 
+// Requests accept only this config's keys where they take an external ID
 export const polar = createPolar({
   accessToken,
   environment: 'sandbox',
   // baseUrl: 'http://127.0.0.1:8000',
+  config,
 })
 
 // Latest tool_call ingested per customer. The server meters events
@@ -44,7 +47,10 @@ export const getBalance = async (externalId: string) => {
   return { balance: customerMeter?.balance ?? 0, pristine }
 }
 
-const hasBenefit = async (externalId: string, externalBenefitId: string) => {
+const hasBenefit = async (
+  externalId: string,
+  externalBenefitId: 'custom_servers',
+) => {
   const { items } = await polar.benefitGrants.list({
     external_customer_id: externalId,
     external_benefit_id: externalBenefitId,
@@ -168,11 +174,9 @@ export const ensureFreePlan = async (email: string, externalId: string) => {
 
   if (await findActiveSubscription(externalId)) return
 
-  const freePlan = await findPlan('free')
-
   log('Subscribing customer to the free plan', externalId)
   await polar.subscriptions.create({
-    product_id: freePlan.id,
+    external_product_id: 'free',
     external_customer_id: externalId,
   })
 
@@ -201,12 +205,11 @@ export const purchaseTopUp = async (externalId: string, topUp: TopUp) => {
   }
 
   const { balance } = await getBalance(externalId)
-  const customer = await polar.customers.getExternal(externalId)
 
   log('Charging top-up off-session', topUp)
   const order = await polar.orders.create({
-    customer_id: customer.id,
-    product_id: topUpProduct.id,
+    external_customer_id: externalId,
+    external_product_id: topUp,
     currency: 'usd',
   })
 

@@ -139,14 +139,12 @@ class LicenseKeyService:
         id: UUID,
         organization_id: UUID,
         customer_id: UUID,
-        benefit_id: UUID,
     ) -> LicenseKey:
         repository = LicenseKeyRepository.from_session(session)
-        lk = await repository.get_by_id_organization_customer_and_benefit(
+        lk = await repository.get_by_id_organization_and_customer(
             id,
             organization_id,
             customer_id,
-            benefit_id,
             options=repository.get_eager_options(),
         )
         if lk is None:
@@ -554,6 +552,7 @@ class LicenseKeyService:
                 expires=expires,
                 member_id=member_id,
                 regrant=regrant,
+                properties=props,
             )
 
         return await self.customer_create_grant(
@@ -568,6 +567,7 @@ class LicenseKeyService:
         *,
         license_key_id: UUID,
         create_schema: LicenseKeyCreate,
+        properties: BenefitLicenseKeysProperties,
         expires: BenefitLicenseKeyExpirationProperties | None = None,
         member_id: UUID | None = None,
         regrant: bool = False,
@@ -577,7 +577,6 @@ class LicenseKeyService:
             id=license_key_id,
             organization_id=create_schema.organization_id,
             customer_id=create_schema.customer_id,
-            benefit_id=create_schema.benefit_id,
         )
 
         if regrant and key.status == LicenseKeyStatus.revoked:
@@ -592,10 +591,17 @@ class LicenseKeyService:
             )
 
         update_attrs = [
+            "benefit_id",
             "expires_at",
             "limit_activations",
             "limit_usage",
         ]
+        previous = cast(BenefitLicenseKeysProperties, key.benefit.properties)
+        if key.benefit_id != create_schema.benefit_id and all(
+            previous.get(name) == properties.get(name)
+            for name in ("expires", "activations", "limit_usage")
+        ):
+            update_attrs = ["benefit_id"]
         for attr in update_attrs:
             current = getattr(key, attr)
             updated = getattr(create_schema, attr)
@@ -647,7 +653,6 @@ class LicenseKeyService:
             id=license_key_id,
             organization_id=benefit.organization_id,
             customer_id=customer.id,
-            benefit_id=benefit.id,
         )
         key.mark_revoked()
         session.add(key)

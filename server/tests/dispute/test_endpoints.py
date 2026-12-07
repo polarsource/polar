@@ -8,6 +8,7 @@ from pytest_mock import MockerFixture
 from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
 from polar.kit.utils import utc_now
 from polar.models import Customer, Dispute, Organization, Product, UserOrganization
+from polar.version import V2026_10, V2027_01
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_dispute,
@@ -194,6 +195,53 @@ class TestGetDispute:
         json = response.json()
         assert datetime.fromisoformat(json["evidence_due_by"]) == now + expected_due_in
         assert json["past_due"] is expected_past_due
+
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.parametrize(
+        ("reason", "expected_first_field"),
+        [
+            ("subscription_canceled", "cancellation_policy"),
+            ("fraudulent", "customer_purchase_ip"),
+            ("general", "customer_communication"),
+            (None, "customer_communication"),
+        ],
+    )
+    async def test_evidence_requirements_follow_reason(
+        self,
+        reason: str | None,
+        expected_first_field: str,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        dispute: Dispute,
+    ) -> None:
+        dispute.reason = reason
+        await save_fixture(dispute)
+
+        response = await client.get(f"/v1/disputes/{dispute.id}")
+
+        assert response.status_code == 200
+        requirements = response.json()["evidence_requirements"]
+        assert requirements[0]["field"] == expected_first_field
+        assert requirements[-1] == {
+            "field": "uncategorized_file",
+            "kind": "file",
+            "source": "merchant",
+        }
+
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2026_10)
+    async def test_evidence_requirements_hidden_before_2027_01(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        dispute: Dispute,
+    ) -> None:
+        response = await client.get(f"/v1/disputes/{dispute.id}")
+
+        assert response.status_code == 200
+        assert "evidence_requirements" not in response.json()
 
 
 @pytest.mark.anyio

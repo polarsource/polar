@@ -30,6 +30,7 @@ from typescript.types import collect_enum_names
 
 EMITTER_DIRECTORY = pathlib.Path(__file__).parent
 BENCHMARK_DATA_DIRECTORY = EMITTER_DIRECTORY.parent / "benchmarks"
+FIXTURES_DIRECTORY = EMITTER_DIRECTORY.parent / "fixtures"
 
 
 def _collect_type_ref_names(
@@ -196,6 +197,7 @@ class PythonEmitter(EmitterBase):
             ("tests", "benchmarks", "test_seal.py"),
             ("tests", "benchmarks", "test_confirm.py"),
             ("tests", "benchmarks", "test_seal_confirmed.py"),
+            ("tests", "benchmarks", "test_unique.py"),
             (".python-version",),
             ("justfile",),
             ("LICENSE",),
@@ -221,6 +223,10 @@ class PythonEmitter(EmitterBase):
             self.copy_file(
                 BENCHMARK_DATA_DIRECTORY / "outpost.json",
                 root_directory / "tests" / "benchmarks" / "benchmark.json",
+            )
+            self.copy_file(
+                FIXTURES_DIRECTORY / "unique_hashes.json",
+                root_directory / "tests" / "outpost" / "unique_hashes.json",
             )
             benchmarks_dir = root_directory / "tests" / "benchmarks"
             self.copy_file(

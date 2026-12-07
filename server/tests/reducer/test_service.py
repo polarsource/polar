@@ -3512,7 +3512,7 @@ class TestSyncMeter:
         meter: Meter,
     ) -> None:
         await reducer_service.sync_meter(session, meter)
-        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis)
+        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis, None)
 
         [(_, fields)] = (
             await redis.xrange(f"outpost:changes:{meter.organization_id}") or []

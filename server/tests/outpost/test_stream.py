@@ -32,7 +32,7 @@ class TestEnqueue:
 
         enqueue(organization_id, event)
         assert await redis.xlen(key) == 0
-        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis)
+        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis, None)
 
         [(_, fields)] = await redis.xrange(key) or []
 
@@ -59,7 +59,7 @@ class TestEnqueue:
             with set_job_queue_manager_context.discard_on_error():
                 enqueue(organization_id, event)
                 raise RuntimeError()
-        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis)
+        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis, None)
 
         assert await redis.xlen(f"outpost:changes:{organization_id}") == 0
 
@@ -77,7 +77,7 @@ class TestReadChanges:
             "external_customer_id": None,
         }
         enqueue(organization_id, event)
-        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis)
+        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis, None)
 
         [(_, change)], _ = await read_changes(redis, organization_id, Cursor(0, 0), 10)
 

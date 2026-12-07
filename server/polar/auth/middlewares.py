@@ -291,7 +291,7 @@ class AuthSubjectMiddleware:
                     )
                     await stack.enter_async_context(
                         JobQueueManager.open(
-                            dramatiq.get_broker(), connection.state.redis
+                            dramatiq.get_broker(), connection.state.redis, session
                         )
                     )
                     await stack.enter_async_context(session.begin())

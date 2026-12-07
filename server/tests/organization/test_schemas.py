@@ -1,7 +1,9 @@
 import pytest
 from polar_currency import PresentmentCurrency
 from pydantic import ValidationError
+from pytest_mock import MockerFixture
 
+from polar.config import settings
 from polar.enums import SubscriptionProrationBehavior
 from polar.models.organization import (
     OrganizationSubscriptionSettings,
@@ -101,6 +103,20 @@ class TestBlockedWords:
     def test_update_rejects_null_name(self) -> None:
         with pytest.raises(ValidationError, match="name"):
             OrganizationUpdate.model_validate({"name": None})
+
+
+class TestSlugReservedKeywords:
+    def test_email_from_local_rejected(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(settings, "EMAIL_FROM_LOCAL", "hello")
+        with pytest.raises(ValidationError, match="reserved"):
+            OrganizationCreate(name="Clean Name", slug="hello")
+
+
+class TestSlugStatementDescriptorLetter:
+    @pytest.mark.parametrize("slug", ["123", "123456789012345-abc"])
+    def test_no_letter_in_statement_descriptor_rejected(self, slug: str) -> None:
+        with pytest.raises(ValidationError, match="must contain a letter"):
+            OrganizationCreate(name="Clean Name", slug=slug)
 
 
 class TestSlugMaxLength:

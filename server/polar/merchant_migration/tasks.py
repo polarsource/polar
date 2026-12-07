@@ -22,7 +22,7 @@ from polar.worker import (
 )
 
 from . import pan_transfer, slack
-from .benefits import SOURCES_LOAD_LIMIT, keep_key_state
+from .benefits import keep_key_state
 from .repository import MerchantMigrationRepository
 from .service import BENEFITS_RUN_LIMIT
 from .service import merchant_migration as merchant_migration_service
@@ -47,7 +47,9 @@ async def merchant_migration_precheck(
     merchant_migration_id: Annotated[UUID, LoggableField],
 ) -> None:
     session = SQLAlchemyMiddleware.get()
-    await merchant_migration_service.execute_precheck(session, merchant_migration_id)
+    await merchant_migration_service.execute_precheck(
+        session, merchant_migration_id, snapshot=SQLAlchemyMiddleware.transaction
+    )
 
 
 @actor(
@@ -76,23 +78,11 @@ async def merchant_migration_set_up_benefits(
 ) -> None:
     session = SQLAlchemyMiddleware.get()
     await merchant_migration_service.execute_benefits(
-        session, RedisMiddleware.get(), merchant_migration_id, run
-    )
-
-
-@actor(
-    actor_name="merchant_migration.load_benefit_sources",
-    priority=TaskPriority.MEDIUM,
-    time_limit=int(SOURCES_LOAD_LIMIT.total_seconds() * 1000),
-    max_retries=0,
-)
-async def merchant_migration_load_benefit_sources(
-    merchant_migration_id: Annotated[UUID, LoggableField], claim: str
-) -> None:
-    """Read what the source gives buyers for the benefits page."""
-    session = SQLAlchemyMiddleware.get()
-    await merchant_migration_service.load_benefit_sources(
-        session, RedisMiddleware.get(), merchant_migration_id, claim
+        session,
+        RedisMiddleware.get(),
+        merchant_migration_id,
+        run,
+        snapshot=SQLAlchemyMiddleware.transaction,
     )
 
 

@@ -101,10 +101,17 @@ def actor[**P, R](
         @functools.wraps(fn)
         async def _wrapped_fn(*args: P.args, **kwargs: P.kwargs) -> R:
             async with (
-                JobQueueManager.open(actor_broker, RedisMiddleware.get()),
+                JobQueueManager.open(
+                    actor_broker, RedisMiddleware.get(), None
+                ) as manager,
                 SQLAlchemyMiddleware.open() if uses_database else nullcontext(),
             ):
-                return await fn(*args, **kwargs)
+                result = await fn(*args, **kwargs)
+                if uses_database:
+                    await manager.flush_to_database(
+                        actor_broker, SQLAlchemyMiddleware.get()
+                    )
+                return result
 
         declared_actor = _actor(
             _wrapped_fn,  # type: ignore

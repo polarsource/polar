@@ -6,6 +6,9 @@ from pydantic import (
     AfterValidator,
     Field,
     StringConstraints,
+    ValidationInfo,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
     model_validator,
 )
 
@@ -29,11 +32,19 @@ class UpdateAccountSettingsForm(forms.BaseForm):
     )
 
 
+def _skip_unchanged_slug(
+    value: str, handler: ValidatorFunctionWrapHandler, info: ValidationInfo
+) -> str:
+    if info.context and value == info.context.get("current_slug"):
+        return value
+    return handler(value)
+
+
 class UpdateOrganizationBasicForm(forms.BaseForm):
     """Form for editing basic organization settings (name, slug, invoice prefix)."""
 
     name: NameInput
-    slug: SlugInput
+    slug: Annotated[SlugInput, WrapValidator(_skip_unchanged_slug)]
     customer_invoice_prefix: Annotated[
         str,
         StringConstraints(

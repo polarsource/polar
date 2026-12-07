@@ -1,6 +1,9 @@
+import base64
 import collections.abc
 import dataclasses
 import datetime
+import decimal
+import hashlib
 import math
 import operator
 import typing
@@ -30,7 +33,14 @@ class PropertyAggregation(typing.TypedDict):
     property: str
 
 
-Aggregation: typing.TypeAlias = CountAggregation | PropertyAggregation
+class UniqueAggregation(typing.TypedDict):
+    func: typing.Literal["unique"]
+    property: str
+
+
+Aggregation: typing.TypeAlias = (
+    CountAggregation | PropertyAggregation | UniqueAggregation
+)
 
 
 # The meter versions sharing an external ID each have their own reducers: one only is current.
@@ -48,12 +58,30 @@ class Reducer(typing.TypedDict):
     meters: typing.NotRequired[list[ReducerMeter]]
 
 
-REDUCIBLE = frozenset({"count", "sum", "min", "max", "avg"})
+REDUCIBLE = frozenset({"count", "sum", "min", "max", "avg", "unique"})
 
 
 # Polar aggregates in ways Outpost does not reduce: those meters are unknown to it.
 def is_reducible(reducer: Reducer) -> bool:
     return reducer["aggregation"]["func"] in REDUCIBLE
+
+
+# A unique meter's value as Polar hashes it: a type prefix, then SHA-256 cut to 16 bytes.
+def hash_unique_value(value: object) -> bytes | None:
+    if isinstance(value, bool):
+        canonical = "b:true" if value else "b:false"
+    elif isinstance(value, str):
+        canonical = f"s:{value}"
+    elif isinstance(value, int | float | decimal.Decimal):
+        decimal_value = decimal.Decimal(str(value))
+        if not decimal_value.is_finite():
+            return None
+        raw = f"{decimal_value:f}"
+        normalized = raw.rstrip("0").rstrip(".") if "." in raw else raw
+        canonical = "n:0" if normalized in ("0", "-0") else f"n:{normalized}"
+    else:
+        return None
+    return hashlib.sha256(canonical.encode()).digest()[:16]
 
 
 EventMatcher: typing.TypeAlias = collections.abc.Callable[[Event], bool]
@@ -231,16 +259,27 @@ def get_bucket_start(timestamp: datetime.datetime) -> int:
     return epoch - epoch % BUCKET_SIZE
 
 
+# Polar's snapshot holds a unique reducer's values as their 16-byte hashes, in one base64 string.
+def unique_values(hashes: str | None) -> list[str]:
+    raw = base64.b64decode(hashes or "")
+    return [f"u:{raw[offset : offset + 16].hex()}" for offset in range(0, len(raw), 16)]
+
+
 def match_event(
     reducers: collections.abc.Sequence[ReducerMatcher], event: Event
-) -> list[tuple[str, int | float | None]]:
+) -> list[tuple[str, int | float | str | None]]:
     """The reducers an event counts for, each with the event's value, or None when it
-    only counts."""
-    matches: list[tuple[str, int | float | None]] = []
+    only counts. A unique reducer's value is `u:` and its hash in hex."""
+    matches: list[tuple[str, int | float | str | None]] = []
     for reducer, matcher, read in reducers:
         if not matcher(event):
             continue
         value = read(event)
+        if reducer["aggregation"]["func"] == "unique":
+            unique_hash = hash_unique_value(value)
+            if unique_hash is not None:
+                matches.append((reducer["id"], f"u:{unique_hash.hex()}"))
+            continue
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             continue
         if isinstance(value, float) and not math.isfinite(value):

@@ -647,7 +647,7 @@ class OrderService:
 
             billing_address = order_update.billing_address
             if billing_address is not MISSING and order.billing_address is not None:
-                for field in order.billing_address.get_tax_fields():
+                for field in order.billing_address.get_locked_tax_fields():
                     value = getattr(billing_address, field)
                     if value != getattr(order.billing_address, field):
                         errors.append(
@@ -2281,8 +2281,12 @@ class OrderService:
                     "metadata": metadata,
                     "idempotency_key": idempotency_key,
                 }
-                if payment_method.type == "sepa_debit":
-                    payment_intent_params["payment_method_types"] = ["sepa_debit"]
+                # Without explicit types, Stripe uses the account's default payment
+                # method configuration, which can drift from PAYMENT_METHOD_RULES.
+                if not payment_method.is_shared_payment_token:
+                    payment_intent_params["payment_method_types"] = [
+                        payment_method.type
+                    ]
 
                 try:
                     if payment_method.is_shared_payment_token:
@@ -2361,6 +2365,19 @@ class OrderService:
                             # Mark the payment as failed to trigger dunning
                             await self.handle_payment_failure(session, order)
 
+                            if payment_mode == PaymentMode.sync:
+                                await self._mark_intent_as_failed_sync(e)
+                            raise PaymentFailed(PaymentFailedReason.card_error) from e
+
+                        # The account no longer accepts this payment method type.
+                        # Keep the method, in case the type is enabled again.
+                        if "is not allowed for this paymentintent" in message:
+                            log.warning(
+                                "Payment method type not allowed",
+                                order_id=order.id,
+                                payment_method_type=payment_method.type,
+                            )
+                            await self.handle_payment_failure(session, order)
                             if payment_mode == PaymentMode.sync:
                                 await self._mark_intent_as_failed_sync(e)
                             raise PaymentFailed(PaymentFailedReason.card_error) from e
@@ -2544,9 +2561,8 @@ class OrderService:
                 }
                 if saved_payment_method is not None:
                     intent_params["payment_method"] = saved_payment_method.processor_id
-                    if saved_payment_method.type == "sepa_debit":
-                        del intent_params["automatic_payment_methods"]
-                        intent_params["payment_method_types"] = ["sepa_debit"]
+                    del intent_params["automatic_payment_methods"]
+                    intent_params["payment_method_types"] = [saved_payment_method.type]
                 elif shared_payment_token_id is not None:
                     metadata[STRIPE_METADATA_SHARED_PAYMENT_TOKEN] = (
                         shared_payment_token_id

@@ -197,8 +197,6 @@ export const useMigrationBenefits = (
       ),
     retry: defaultRetry,
     enabled: enabled && !!id,
-    refetchInterval: (query) =>
-      query.state.data?.status === 'loading' ? 3000 : false,
   })
 
 export const useSetUpMigrationBenefits = (id: string) =>

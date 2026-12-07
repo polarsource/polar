@@ -1,4 +1,8 @@
+import base64
 import datetime
+import json
+import math
+import pathlib
 import typing
 
 import pytest
@@ -11,7 +15,9 @@ from polar.outpost.reducer import (
     Reducer,
     get_bucket_start,
     get_matcher,
+    hash_unique_value,
     match_event,
+    unique_values,
     with_matchers,
 )
 
@@ -51,6 +57,23 @@ def test_matches_events_with_the_value_their_reducer_adds_up(
 @pytest.mark.parametrize("func", ["count", "sum", "min", "max", "avg"])
 def test_empty_statistics(func: str) -> None:
     assert BucketStatistics().quantity(func) == 0
+
+
+def test_matches_an_event_to_a_unique_reducer_with_its_values_hash() -> None:
+    reducer: Reducer = {
+        "id": "visitors",
+        "kind": "usage",
+        "filter": {"conjunction": "and", "clauses": []},
+        "aggregation": {"func": "unique", "property": "user"},
+    }
+    matchers = with_matchers([reducer])
+    alice = hash_unique_value("alice")
+    assert alice is not None
+    event = Event("visit", "customer", TIMESTAMP, {"user": "alice"})
+    assert match_event(matchers, event) == [("visitors", f"u:{alice.hex()}")]
+    for user in (None, {"id": "alice"}, math.nan):
+        event = Event("visit", "customer", TIMESTAMP, {"user": user})
+        assert match_event(matchers, event) == []
 
 
 def test_nested_configuration_and_metadata() -> None:
@@ -229,3 +252,29 @@ def test_credit_reducers_match_no_local_event() -> None:
     event = Event("call", "customer", TIMESTAMP, {"units": 1})
 
     assert match_event(with_matchers([reducer]), event) == []
+
+
+@pytest.mark.parametrize(
+    "vector",
+    json.loads(pathlib.Path(__file__).with_name("unique_hashes.json").read_text()),
+)
+def test_hashes_a_unique_value_as_polar_does(vector: dict[str, typing.Any]) -> None:
+    unique_hash = hash_unique_value(vector["value"])
+    assert (unique_hash.hex() if unique_hash else None) == vector["hash"]
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_gives_a_value_that_is_not_finite_no_hash(value: float) -> None:
+    assert hash_unique_value(value) is None
+
+
+def test_reads_the_unique_values_of_polars_snapshot_as_outpost_stores_them() -> None:
+    hashes = [hash_unique_value("alice"), hash_unique_value("bob")]
+    assert hashes[0] is not None and hashes[1] is not None
+    encoded = base64.b64encode(hashes[0] + hashes[1]).decode()
+    assert unique_values(encoded) == [f"u:{hashes[0].hex()}", f"u:{hashes[1].hex()}"]
+
+
+@pytest.mark.parametrize("hashes", ["", None])
+def test_reads_no_unique_value(hashes: str | None) -> None:
+    assert unique_values(hashes) == []

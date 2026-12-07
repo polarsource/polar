@@ -10,7 +10,7 @@ import Link from 'next/link'
 import { useId, useState } from 'react'
 import { settingsGroups } from './format'
 import { VersionStatus } from '../VersionStatus'
-import { Expandable, ToggleChevron } from './VersionDiff'
+import { Expandable, ToggleChevron } from '@/components/Shared/Expandable'
 
 type Catalog = schemas['Catalog']
 type Settings = schemas['ConfigExportDocument']['settings']

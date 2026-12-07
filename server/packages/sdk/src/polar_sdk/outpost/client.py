@@ -68,6 +68,7 @@ from polar_sdk.outpost.reducer import (
     get_bucket_start,
     is_reducible,
     match_event,
+    unique_values,
     with_matchers,
 )
 from polar_sdk.outpost.state import (
@@ -248,11 +249,29 @@ for i = 1, #ARGV do
         end
     end
     local kept = {}
+    -- A unique reducer's read is its number of distinct values, never the values themselves.
+    local values = wanted['u'] and {} or nil
+    local distinct = 0
     for j = 1, #fields, 2 do
         local field = fields[j]
         local keep = field == 'cold_until' or field == 'reset' or field == 'is_billed'
         local group, statistic = string.match(field, '^(.+):(%a+)$')
-        if not keep and group and wanted[statistic] then
+        if values and string.find(field, ':u:', 1, true) then
+            local kind, start = string.match(field, '^(%a+):(%-?%d+):u:')
+            local counts
+            if kind == 'bucket' then
+                counts = cold_until == nil or tonumber(start) >= cold_until
+            elseif kind == 'pending' then
+                counts = cold_until ~= nil and tonumber(start) < cold_until
+            else
+                counts = string.sub(field, 1, 7) == 'cold:u:'
+            end
+            local value = string.match(field, 'u:%x+$')
+            if counts and not values[value] then
+                values[value] = true
+                distinct = distinct + 1
+            end
+        elseif not keep and group and wanted[statistic] then
             if group == 'cold' then
                 keep = true
             else
@@ -271,6 +290,10 @@ for i = 1, #ARGV do
             kept[#kept + 1] = field
             kept[#kept + 1] = fields[j + 1]
         end
+    end
+    if values then
+        kept[#kept + 1] = 'unique'
+        kept[#kept + 1] = tostring(distinct)
     end
     reads[i] = {redis.call('HGET', KEYS[2 * i], 'retry_at'), kept}
 end
@@ -325,9 +348,12 @@ PUSH_TELEMETRY_SHA = hashlib.sha1(PUSH_TELEMETRY_SCRIPT.encode()).hexdigest()
 WRITE_BUCKET_SCRIPT = """
 local bucket = 'bucket:' .. ARGV[1] .. ':'
 local pending = 'pending:' .. ARGV[1] .. ':'
--- ARGV[2] is the event's value, or nothing when it only counts.
-local value = ARGV[2] ~= '' and tonumber(ARGV[2]) or nil
-assert(ARGV[2] == '' or (value and value == value and math.abs(value) ~= math.huge), 'Invalid value')
+-- ARGV[2] is the event's value: a number, 'u:' and the hash of a unique value, or nothing
+-- when it only counts.
+local unique = string.sub(ARGV[2], 1, 2) == 'u:'
+local value = not unique and ARGV[2] ~= '' and tonumber(ARGV[2]) or nil
+assert(unique or ARGV[2] == '' or (value and value == value and math.abs(value) ~= math.huge),
+    'Invalid value')
 if redis.call('HEXISTS', KEYS[3], ARGV[3]) == 1 then
     return 0
 end
@@ -340,7 +366,12 @@ if redis.call('HSETNX', KEYS[2], ARGV[3], ARGV[2]) == 0 then
 end
 -- Every local event counts in its bucket; the pending part is what Polar has not confirmed.
 for _, prefix in ipairs({bucket, pending}) do
-    redis.call('HINCRBYFLOAT', KEYS[1], prefix .. 'sum', value and ARGV[2] or '0')
+    if unique then
+        -- Events per value: a confirm or a reject takes one event off.
+        redis.call('HINCRBY', KEYS[1], prefix .. ARGV[2], 1)
+    else
+        redis.call('HINCRBYFLOAT', KEYS[1], prefix .. 'sum', value and ARGV[2] or '0')
+    end
     redis.call('HINCRBY', KEYS[1], prefix .. 'count', 1)
     if value then
         for _, func in ipairs({'min', 'max'}) do
@@ -368,9 +399,29 @@ CONFIRM_SCRIPT = """
 -- ARGV starts with the mode, then each group's bucket start, ID count and IDs.
 local BATCH = 1000
 local mode = ARGV[1]
--- An entry is the event's value, or nothing when it only counts.
+-- An entry is the event's value, or nothing when it only counts. A unique value's entry, 'u:'
+-- and its hash, is no number.
 local function value_of(entry)
     return entry ~= '' and tonumber(entry) or nil
+end
+-- Each event of a unique value counts under it: the settled ones come off.
+local function take_off(state, prefix, uniques)
+    for value, events in pairs(uniques) do
+        if tonumber(redis.call('HINCRBY', state, prefix .. value, -events)) <= 0 then
+            redis.call('HDEL', state, prefix .. value)
+        end
+    end
+end
+local function drop_uniques(state, prefix)
+    local fields = {}
+    for _, field in ipairs(redis.call('HKEYS', state)) do
+        if string.sub(field, 1, #prefix + 2) == prefix .. 'u:' then
+            fields[#fields + 1] = field
+        end
+    end
+    for offset = 1, #fields, BATCH do
+        redis.call('HDEL', state, unpack(fields, offset, math.min(offset + BATCH - 1, #fields)))
+    end
 end
 local function settle(state, pending_key, start, ids, rejection_key)
     local bucket = 'bucket:' .. start .. ':'
@@ -395,8 +446,9 @@ local function settle(state, pending_key, start, ids, rejection_key)
         end
         redis.call('EXPIRE', rejection_key, 3900)
     end
-    local gone, seen = {}, {}
+    local gone, seen, uniques = {}, {}, {}
     local removed, sum = 0, 0
+    local unique = false
     local current = redis.call('HMGET', state, pending .. 'min', pending .. 'max')
     local min, max = tonumber(current[1]), tonumber(current[2])
     local extremum = false
@@ -411,7 +463,10 @@ local function settle(state, pending_key, start, ids, rejection_key)
                 table.insert(gone, id)
                 removed = removed + 1
                 local value = value_of(entry)
-                if value then
+                if string.sub(entry, 1, 2) == 'u:' then
+                    unique = true
+                    uniques[entry] = (uniques[entry] or 0) + 1
+                elseif value then
                     sum = sum + value
                     removed_min = not removed_min and value or math.min(removed_min, value)
                     removed_max = not removed_max and value or math.max(removed_max, value)
@@ -427,13 +482,18 @@ local function settle(state, pending_key, start, ids, rejection_key)
         redis.call('HDEL', pending_key, unpack(gone, offset, math.min(offset + BATCH - 1, #gone)))
     end
     local count = tonumber(redis.call('HINCRBY', state, pending .. 'count', -removed))
-    redis.call('HINCRBYFLOAT', state, pending .. 'sum', -sum)
+    if unique then
+        take_off(state, pending, uniques)
+    else
+        redis.call('HINCRBYFLOAT', state, pending .. 'sum', -sum)
+    end
     if count <= 0 then
         redis.call('HDEL', state, pending .. 'count', pending .. 'sum', pending .. 'min', pending .. 'max')
         local cutoff = redis.call('HGET', state, 'cold_until')
         -- Polar counts the whole bucket once it is cold: the local copy has nothing left to add.
         if cutoff and tonumber(start) < tonumber(cutoff) then
             redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max')
+            if unique then drop_uniques(state, bucket) end
         end
     elseif extremum then
         -- Extrema cannot be decremented: read them off the events still pending.
@@ -462,9 +522,10 @@ local function settle(state, pending_key, start, ids, rejection_key)
         end
     elseif rejection_key and hot then
         local remaining = tonumber(redis.call('HINCRBY', state, bucket .. 'count', -removed))
+        if unique then take_off(state, bucket, uniques) end
         if remaining <= 0 then
             redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max')
-        else
+        elseif not unique then
             redis.call('HINCRBYFLOAT', state, bucket .. 'sum', -sum)
             local legacy = remaining - count > tonumber(redis.call('HGET', state, confirmed .. 'count') or '0')
             for _, func in ipairs({'min', 'max'}) do
@@ -546,18 +607,33 @@ local function sealed(start)
     local pending = fields['pending:' .. start .. ':count']
     return not pending or tonumber(pending) <= 0 or tonumber(start) + 3600000000 < cutoff
 end
+-- A unique reducer's snapshot carries 'u' after the totals, then its values as 'u:' and their
+-- hash. They stay out of what goes back to the client: there can be many. Other reducers pay
+-- for none of it.
+local unique_reducer = ARGV[9] == 'u'
+local values, value_count = {}, unique_reducer and #ARGV - 9 or 0
+for i = 10, #ARGV do values['cold:' .. ARGV[i]] = true end
+local stored_values, kept_values = 0, 0
 local dropped = {}
 local seals = false
 for field, value in pairs(fields) do
+    local unique = unique_reducer and string.find(field, ':u:', 1, true) ~= nil
     if string.sub(field, 1, 5) == 'cold:' then
-        table.insert(replaced, field)
-        table.insert(replaced, value)
+        if unique then
+            stored_values = stored_values + 1
+            if values[field] then kept_values = kept_values + 1 end
+        else
+            table.insert(replaced, field)
+            table.insert(replaced, value)
+        end
         table.insert(dropped, field)
     else
         local kind, start = string.match(field, '^(%a+):(%-?%d+):')
         if (kind == 'bucket' or kind == 'pending') and tonumber(start) < cutoff then
-            table.insert(replaced, field)
-            table.insert(replaced, value)
+            if not unique then
+                table.insert(replaced, field)
+                table.insert(replaced, value)
+            end
             if sealed(start) then
                 table.insert(dropped, field)
                 seals = true
@@ -576,7 +652,8 @@ end
 -- The snapshot another instance applied: nothing to write.
 if not seals and stored('cold_until', ARGV[1]) and stored('cold:count', ARGV[3])
     and stored('cold:sum', ARGV[4]) and stored('cold:min', ARGV[5])
-    and stored('cold:max', ARGV[6]) then
+    and stored('cold:max', ARGV[6])
+    and stored_values == value_count and kept_values == value_count then
     redis.call('HSET', KEYS[1], 'snapshot_version', ARGV[2])
     redis.call('EXPIRE', KEYS[1], 86400)
     return {}
@@ -588,6 +665,14 @@ redis.call('HSET', KEYS[1], 'cold_until', ARGV[1], 'snapshot_version', ARGV[2],
     'cold:count', ARGV[3], 'cold:sum', ARGV[4])
 if ARGV[5] ~= '' then redis.call('HSET', KEYS[1], 'cold:min', ARGV[5]) end
 if ARGV[6] ~= '' then redis.call('HSET', KEYS[1], 'cold:max', ARGV[6]) end
+for i = 10, #ARGV, 1000 do
+    local batch = {}
+    for j = i, math.min(i + 999, #ARGV) do
+        batch[#batch + 1] = 'cold:' .. ARGV[j]
+        batch[#batch + 1] = '1'
+    end
+    redis.call('HSET', KEYS[1], unpack(batch))
+end
 redis.call('EXPIRE', KEYS[1], 86400)
 return replaced
 """
@@ -673,6 +758,8 @@ class Snapshot(typing.TypedDict):
     sum: int | float
     min: int | float | None
     max: int | float | None
+    # A unique reducer's values: their 16-byte hashes in base64.
+    unique_hashes: typing.NotRequired[str | None]
 
 
 class Confirmed(typing.TypedDict):
@@ -1970,6 +2057,10 @@ class Outpost:
             resets if resets is not None else "",
             "1" if snapshot.get("is_billed") else "",
         ]
+        # A unique reducer's snapshot, even with no value, carries its hashes, as "" at least.
+        unique_hashes = snapshot.get("unique_hashes")
+        if unique_hashes is not None:
+            snapshot_arguments += ["u", *unique_values(unique_hashes)]
         confirmed = {
             bucket_start: ids
             for bucket_start, ids in (

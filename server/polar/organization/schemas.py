@@ -109,8 +109,20 @@ EmbedHostsInput = Annotated[
 
 
 def validate_reserved_keywords(value: str) -> str:
-    if value in settings.ORGANIZATION_SLUG_RESERVED_KEYWORDS:
+    if (
+        value in settings.ORGANIZATION_SLUG_RESERVED_KEYWORDS
+        or value == settings.EMAIL_FROM_LOCAL
+    ):
         raise ValueError("This slug is reserved.")
+    return value
+
+
+def validate_statement_descriptor_letter(value: str) -> str:
+    length = settings.stripe_descriptor_suffix_max_length
+    if not re.search(r"[a-z]", value[:length]):
+        raise ValueError(
+            f"The slug must contain a letter in its first {length} characters."
+        )
     return value
 
 
@@ -121,6 +133,7 @@ SlugInput = Annotated[
     str,
     StringConstraints(to_lower=True, min_length=3, max_length=SLUG_MAX_LENGTH),
     SlugValidator,
+    AfterValidator(validate_statement_descriptor_letter),
     AfterValidator(validate_reserved_keywords),
     AfterValidator(validate_blocked_words),
 ]

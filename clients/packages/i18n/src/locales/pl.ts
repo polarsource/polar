@@ -263,6 +263,7 @@ export default {
       paymentNotCompleted: 'Płatność nie została zakończona. Spróbuj ponownie.',
       paymentFormNotLoaded:
         'Nie udało się załadować formularza płatności. Odśwież stronę i spróbuj ponownie.',
+      confirmFailed: 'Coś poszło nie tak. Spróbuj ponownie.',
     },
     cta: {
       startTrial: 'Rozpocznij okres próbny',
@@ -314,14 +315,6 @@ export default {
     meter_credit: 'Kredyty',
     feature_flag: 'Flaga funkcji',
     slack_shared_channel: 'Wspólny kanał Slack',
-  },
-  ordinal: {
-    zero: '.',
-    one: '.',
-    two: '.',
-    few: '.',
-    many: '.',
-    other: '.',
   },
   embedPaymentMethod: {
     title: 'Dodaj metodę płatności',

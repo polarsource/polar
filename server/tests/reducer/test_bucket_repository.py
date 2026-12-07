@@ -253,6 +253,39 @@ class TestGetWindowTotals:
         assert bucket_totals.summary.count == 4
         assert bucket_totals.summary.unique_hashes == frozenset({h1, h2, h3})
 
+    async def test_unique_reducer_ignores_null_hashes(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        unique_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        reducer = await reducer_service.sync_meter(session, unique_meter)
+        h1 = hash_unique_value("alice")
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducer,
+                customer_id=customer.id,
+                bucket_start=BUCKET_START,
+                bucket_end=BUCKET_END,
+                count=2,
+                sum=Decimal(0),
+                hashes=[h1, None],
+            )
+        )
+
+        totals = await ReducerBucketRepository.from_session(session).get_window_totals(
+            reducer, [(customer.id, None)], [(BUCKET_START, BUCKET_END)]
+        )
+        [bucket_totals] = totals.values()
+        assert bucket_totals.summary.unique_hashes == frozenset({h1})
+
 
 @pytest.mark.anyio
 class TestAggregateEventsBatch:

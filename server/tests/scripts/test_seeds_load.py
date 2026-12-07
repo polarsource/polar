@@ -12,6 +12,7 @@ from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
 from typer.testing import CliRunner
 
+from polar.config import settings
 from polar.event.repository import EventRepository
 from polar.integrations.tinybird.client import client as tinybird_client
 from polar.integrations.tinybird.service import DATASOURCE_EVENTS
@@ -39,6 +40,7 @@ from polar.models import (
     SeatStatus,
     Subscription,
     SupportCase,
+    Task,
     UserOrganization,
 )
 from polar.models.subscription import SubscriptionStatus
@@ -71,12 +73,15 @@ def test_new_org_rejects_explicit_non_all_phase(phase: str) -> None:
 
 @pytest.mark.anyio
 class TestSeedsLoad:
+    @pytest.mark.parametrize("outbox_enabled", [False, True])
     async def test_single_organization_seed_compatibility(
         self,
         session: AsyncSession,
         redis: Redis,
         mocker: MockerFixture,
+        outbox_enabled: bool,
     ) -> None:
+        mocker.patch.object(settings, "TASKS_OUTBOX_ENABLED", outbox_enabled)
         ingested_event_ids: list[UUID] = []
 
         async def track_ingestion(
@@ -94,6 +99,18 @@ class TestSeedsLoad:
             select(Organization).where(Organization.slug == "extra-org")
         )
         assert organization is not None
+        review_task = (
+            await session.scalars(
+                select(Task).where(Task.actor == "organization_review.run_agent")
+            )
+        ).one_or_none()
+        if outbox_enabled:
+            assert review_task is not None
+            assert review_task.payload["kwargs"]["organization_id"] == str(
+                organization.id
+            )
+        else:
+            assert review_task is None
         assert (
             await session.scalar(
                 select(func.count(Product.id)).where(
@@ -346,7 +363,7 @@ class TestSeedsLoad:
             side_effect=fail_during_ingestion,
         )
         with pytest.raises(RuntimeError, match="Tinybird unavailable"):
-            await create_simple_complement_seed_data(session)
+            await create_simple_complement_seed_data(session, redis)
 
         assert first_attempt_events
         assert (
@@ -385,7 +402,7 @@ class TestSeedsLoad:
 
         ingest_events_mock.reset_mock(side_effect=True)
         ingest_events_mock.side_effect = record_ingestion
-        assert await create_simple_complement_seed_data(session) is True
+        assert await create_simple_complement_seed_data(session, redis) is True
 
         event_rows = (
             await session.execute(
@@ -425,7 +442,7 @@ class TestSeedsLoad:
 
         successful_call_count = ingest_events_mock.await_count
         event_count = len(postgres_events)
-        assert await create_simple_complement_seed_data(session) is False
+        assert await create_simple_complement_seed_data(session, redis) is False
         assert ingest_events_mock.await_count == successful_call_count
         assert (
             await session.scalar(
@@ -438,10 +455,10 @@ class TestSeedsLoad:
         await phase_session.close()
 
     async def test_simple_complement_seed_requires_simple_seed(
-        self, session: AsyncSession
+        self, session: AsyncSession, redis: Redis
     ) -> None:
         with pytest.raises(RuntimeError, match="requires the simple seed"):
-            await create_simple_complement_seed_data(session)
+            await create_simple_complement_seed_data(session, redis)
 
     async def test_create_seed_data_default_all_compatibility(
         self,

@@ -23,8 +23,8 @@ from polar.catalog.repository import (
     CatalogProductRepository,
     CatalogRepository,
 )
+from polar.catalog.service import CatalogReducerBillingRequired, compute_version_hash
 from polar.catalog.service import catalog as catalog_service
-from polar.catalog.service import compute_version_hash
 from polar.custom_field.repository import CustomFieldRepository
 from polar.declarative_config.schemas import (
     Config,
@@ -178,6 +178,18 @@ CUSTOM_SUPPORT_BENEFIT = {
     "properties": {"note": "Email support@acme.com"},
 }
 
+LICENSE_KEY_BENEFIT: dict[str, Any] = {
+    "type": "license_keys",
+    "external_id": "license",
+    "description": "License key",
+    "properties": {
+        "prefix": "ACME",
+        "expires": {"ttl": 1, "timeframe": "year"},
+        "activations": {"limit": 3, "enable_customer_admin": True},
+        "limit_usage": 100,
+    },
+}
+
 PRO_PRODUCT = {
     "external_id": "pro",
     "name": "Pro",
@@ -304,6 +316,7 @@ SEATS_FIELD = {
 
 @pytest.mark.anyio
 @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+@pytest.mark.usefixtures("reducer_billing_enabled")
 class TestInit:
     async def test_assigned_external_ids_round_trip(
         self,
@@ -376,12 +389,12 @@ class TestInit:
         await create_benefit(
             save_fixture,
             organization=organization,
-            type=BenefitType.license_keys,
-            description="License key",
+            type=BenefitType.downloadables,
+            description="Ebook",
             properties={},
         )
 
-        with pytest.raises(ConfigUnsupportedResources, match="License key"):
+        with pytest.raises(ConfigUnsupportedResources, match="Ebook"):
             await declarative_config_service.init(
                 session, auth_subject, ConfigInit.model_validate({})
             )
@@ -470,6 +483,27 @@ class TestInit:
         )
 
         assert organization.is_config_as_code_enabled
+
+    async def test_refuses_organizations_without_reducer_billing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_billing_enabled": False,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(CatalogReducerBillingRequired):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+
+        assert not organization.is_config_as_code_enabled
+        assert not organization.is_reducer_billing_enabled
 
     async def test_archived_products_in_use_become_deprecated(
         self,
@@ -804,6 +838,7 @@ class TestInit:
 
 @pytest.mark.anyio
 @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+@pytest.mark.usefixtures("reducer_billing_enabled")
 class TestDisable:
     async def test_reverts_to_the_catalog_before_init(
         self,
@@ -963,6 +998,36 @@ class TestApply:
         organization: Organization,
     ) -> None:
         with pytest.raises(InsufficientScopeError):
+            await declarative_config_service.apply(
+                session,
+                redis,
+                auth_subject,
+                Config.model_validate({"meters": [TOOL_CALLS_METER]}),
+            )
+
+        assert (
+            await MeterRepository.from_session(session).get_all_by_external_ids(
+                organization.id, ["sdk-tool-calls"]
+            )
+            == []
+        )
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_publish_without_reducer_billing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_billing_enabled": False,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(CatalogReducerBillingRequired):
             await declarative_config_service.apply(
                 session,
                 redis,
@@ -3429,7 +3494,7 @@ class TestPlan:
         await create_benefit(
             save_fixture,
             organization=organization,
-            type=BenefitType.license_keys,
+            type=BenefitType.downloadables,
             properties={},
             external_id="beta",
         )
@@ -3443,7 +3508,7 @@ class TestPlan:
             ConfigIssueType.not_supported,
             ["body", "benefits", 0, "type"],
         )
-        assert issue.msg.startswith("This is a License Keys benefit.")
+        assert issue.msg.startswith("This is a Downloadables benefit.")
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_new_resources(
@@ -5222,6 +5287,38 @@ class TestBenefitVersioning:
         assert unchanged.issues == []
         assert current.id == created.id
 
+    async def test_license_keys_change_gets_new_row(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        repository = BenefitRepository.from_session(session)
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate({"benefits": [LICENSE_KEY_BENEFIT]}),
+        )
+        [created] = await repository.get_all_by_external_ids(
+            organization.id, ["license"]
+        )
+
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {"benefits": [{**LICENSE_KEY_BENEFIT, "description": "Pro license"}]}
+            ),
+        )
+        [updated] = await repository.get_all_by_external_ids(
+            organization.id, ["license"]
+        )
+
+        assert updated.id != created.id
+
     async def test_slack_shared_channel_is_always_public(
         self, slack_benefit: dict[str, Any]
     ) -> None:
@@ -6033,6 +6130,7 @@ ROUND_TRIP_CONFIG: dict[str, Any] = {
         },
         {**BETA_BENEFIT, "visibility": "private", "metadata": {"tier": 1}},
         CUSTOM_SUPPORT_BENEFIT,
+        LICENSE_KEY_BENEFIT,
     ],
     "products": [
         {

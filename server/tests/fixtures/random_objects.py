@@ -295,12 +295,24 @@ async def agent(save_fixture: SaveFixture, organization: Organization) -> Agent:
 
 
 @pytest.fixture
+async def reducer_billing_enabled(
+    save_fixture: SaveFixture, organization: Organization
+) -> None:
+    organization.feature_settings = {
+        **organization.feature_settings,
+        "reducer_billing_enabled": True,
+    }
+    await save_fixture(organization)
+
+
+@pytest.fixture
 async def config_as_code_enabled(
     save_fixture: SaveFixture, organization: Organization
 ) -> None:
     organization.feature_settings = {
         **organization.feature_settings,
         "config_as_code_enabled": True,
+        "reducer_billing_enabled": True,
     }
     await save_fixture(organization)
 

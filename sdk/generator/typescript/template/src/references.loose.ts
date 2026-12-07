@@ -1,6 +1,6 @@
 // Type-checked with `strictNullChecks` off by `tsconfig.loose.json`, as callers
 // without strict mode compile it, against the built types. Never run.
-import { createPolar } from "@polar-sh/sdk/{{ ir.versions[-1].version }}";
+import { createPolar, type ExternalId } from "@polar-sh/sdk/{{ ir.versions[-1].version }}";
 
 const withoutConfig = createPolar({ accessToken: "token" });
 
@@ -60,3 +60,7 @@ export const withConfigCalls = async () => {
     external_meter_id: "requests",
   });
 };
+
+export const product: ExternalId<typeof config, "products"> = "pro";
+// @ts-expect-error not a product in the config
+export const undeclaredProduct: ExternalId<typeof config, "products"> = "prp";

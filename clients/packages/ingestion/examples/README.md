@@ -109,7 +109,7 @@ const llmIngestion = Ingestion(polar)
 
 Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or the Vercel AI Gateway reports a cost.
 
-Both functions receive the token usage of the call in `ctx._llm`: `vendor`, `model`, `inputTokens`, `outputTokens` and `totalTokens`, plus `uncachedInputTokens`, `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens` and `reasoningOutputTokens` when the provider reports them. `inputTokens` includes the cache reads and writes.
+Both functions receive the token usage of the call in `ctx._llm`: `vendor`, `model`, `inputTokens`, `uncachedInputTokens`, `outputTokens` and `totalTokens`, plus `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens` and `reasoningOutputTokens` when the provider reports them. `inputTokens` includes the cache reads and writes.
 
 ### Ingestion Payload
 

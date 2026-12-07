@@ -112,6 +112,13 @@ class TestSlugReservedKeywords:
             OrganizationCreate(name="Clean Name", slug="hello")
 
 
+class TestSlugStatementDescriptorLetter:
+    @pytest.mark.parametrize("slug", ["123", "123456789012345-abc"])
+    def test_no_letter_in_statement_descriptor_rejected(self, slug: str) -> None:
+        with pytest.raises(ValidationError, match="must contain a letter"):
+            OrganizationCreate(name="Clean Name", slug=slug)
+
+
 class TestSlugMaxLength:
     def test_slug_at_max_length_allowed(self) -> None:
         slug = "a" * 64

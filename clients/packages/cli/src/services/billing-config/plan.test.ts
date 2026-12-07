@@ -376,7 +376,7 @@ describe('plan', () => {
       run(await write(JSON.stringify({ meters: [], benefits: [] }))),
     )
 
-    expect(error.hint).toBe(
+    expect(error.hint).toContain(
       'The token needs the meters:read, benefits:read scopes.',
     )
   })
@@ -426,7 +426,7 @@ describe('plan', () => {
       run(await write(JSON.stringify({ settings: {}, meters: [] }))),
     )
 
-    expect(error.hint).toBe(
+    expect(error.hint).toContain(
       'The token needs the meters:read, organizations:read scopes.',
     )
   })

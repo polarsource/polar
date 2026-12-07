@@ -4,7 +4,11 @@ import {
   HttpClientRequest,
   HttpClientResponse,
 } from 'effect/http'
-import type { ActiveOrganization, PolarEnvironment } from '@/schemas/Auth'
+import {
+  type ActiveOrganization,
+  loginCommand,
+  type PolarEnvironment,
+} from '@/schemas/Auth'
 import {
   ApiError,
   type AppliedEntry,
@@ -394,9 +398,10 @@ export const unexpected = (
       })
     }
     if (response.status === 403) {
+      const them = scopes.length > 1 ? 'them' : 'it'
       return yield* new BillingConfigError({
         message: `You do not have access to ${organization.name}`,
-        hint: `The token needs the ${scopes.join(', ')} ${scopes.length > 1 ? 'scopes' : 'scope'}.`,
+        hint: `The token needs the ${scopes.join(', ')} ${scopes.length > 1 ? 'scopes' : 'scope'}. Run ${loginCommand(organization.environment)} --new-session to sign in again with ${them}, or use a POLAR_ACCESS_TOKEN that has ${them}.`,
       })
     }
     if (response.status === 404) {

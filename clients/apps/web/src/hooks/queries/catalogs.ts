@@ -210,6 +210,7 @@ export const useLatestCatalogMigration = (organizationId: string) =>
       return data.items[0] ?? null
     },
     retry: defaultRetry,
+    staleTime: 0,
     refetchInterval: ({ state }) =>
       state.data?.status === 'running' ? 2000 : false,
   })

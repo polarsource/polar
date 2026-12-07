@@ -1,5 +1,6 @@
 'use client'
 
+import { versionsHref } from '@/components/Layout/Dashboard/CatalogHoverCard'
 import ProductPriceLabel from '@/components/Products/ProductPriceLabel'
 import {
   EntityPreview,
@@ -12,6 +13,7 @@ import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Check, History } from '@polar-sh/orbit/icons'
+import Link from 'next/link'
 
 const MAX_BENEFITS = 4
 
@@ -70,32 +72,35 @@ const Version = ({
     catalogs && !listed ? product.catalog_id : null,
   )
   const catalog = listed ?? older
-  if (!catalog) return null
+  if (!catalog || !product.catalog_id) return null
   const state = product.is_current
     ? 'Current'
     : catalog.status === 'draft'
       ? 'Draft'
       : 'Archived'
   return (
-    <Box
-      alignItems="center"
-      justifyContent="between"
-      gap="m"
-      padding="m"
-      borderTopWidth={1}
-      borderStyle="solid"
-      borderColor="border-primary"
-    >
-      <Box alignItems="center" gap="s" minWidth={0}>
-        <Box flexShrink={0} color="text-tertiary">
-          <History size={14} aria-hidden />
+    <Link href={versionsHref(organization, { id: product.catalog_id })}>
+      <Box
+        alignItems="center"
+        justifyContent="between"
+        gap="m"
+        padding="m"
+        borderTopWidth={1}
+        borderStyle="solid"
+        borderColor="border-primary"
+        backgroundColor={{ hover: 'background-secondary' }}
+      >
+        <Box alignItems="center" gap="s" minWidth={0}>
+          <Box flexShrink={0} color="text-tertiary">
+            <History size={14} aria-hidden />
+          </Box>
+          <Text truncate>{catalog.name ?? 'Untitled'}</Text>
         </Box>
-        <Text truncate>{catalog.name ?? 'Untitled'}</Text>
+        <Box flexShrink={0}>
+          <Text color="muted">{state}</Text>
+        </Box>
       </Box>
-      <Box flexShrink={0}>
-        <Text color="muted">{state}</Text>
-      </Box>
-    </Box>
+    </Link>
   )
 }
 

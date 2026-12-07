@@ -145,7 +145,7 @@ Both functions receive the token usage of the call: `inputTokens`, `cachedInputT
 
 ## With an access token
 
-You can also pass an access token to `Ingestion()` instead of the client. This works with `@polar-sh/sdk` 1.3.1 or later, but sends every event in its own request, right when it happens:
+You can also pass an access token to `Ingestion()` instead of the client. This sends every event in its own request, right when it happens:
 
 ```typescript
 const llmIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })

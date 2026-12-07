@@ -5,12 +5,19 @@ chargeback itself (amount, reason, evidence deadline)."""
 
 import contextlib
 from collections.abc import Generator, Sequence
+from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import Request
 from tagflow import attr, tag, text
 
+from polar.dispute.dispute_case import EVIDENCE_FILES_MAX_SIZE
+from polar.dispute.evidence import (
+    DisputeEvidenceField,
+    DisputeEvidenceRequirement,
+    DisputeEvidenceSource,
+)
 from polar.enums import PaymentProcessor
 from polar.models import Dispute, Organization
 from polar.models.support_case import (
@@ -49,6 +56,40 @@ _WIN_REASON_LABELS: dict[DisputeWinReason, str] = {
     ),
     DisputeWinReason.other: "Other",
 }
+
+_EVIDENCE_FIELD_LABELS: dict[DisputeEvidenceField, str] = {
+    DisputeEvidenceField.access_activity_log: "Access and usage logs",
+    DisputeEvidenceField.cancellation_policy: "Cancellation policy",
+    DisputeEvidenceField.cancellation_policy_disclosure: (
+        "How the customer saw the cancellation policy"
+    ),
+    DisputeEvidenceField.cancellation_rebuttal: (
+        "Why the subscription was still active"
+    ),
+    DisputeEvidenceField.customer_communication: "Communication with the customer",
+    DisputeEvidenceField.customer_email_address: "Customer email",
+    DisputeEvidenceField.customer_name: "Customer name",
+    DisputeEvidenceField.customer_purchase_ip: "IP address at purchase",
+    DisputeEvidenceField.duplicate_charge_documentation: "Proof of the other payment",
+    DisputeEvidenceField.duplicate_charge_explanation: "How the two payments differ",
+    DisputeEvidenceField.product_description: "Product description",
+    DisputeEvidenceField.refund_policy: "Refund policy",
+    DisputeEvidenceField.refund_policy_disclosure: (
+        "How the customer saw the refund policy"
+    ),
+    DisputeEvidenceField.refund_refusal_explanation: (
+        "Why the customer isn't owed a refund"
+    ),
+    DisputeEvidenceField.uncategorized_file: "Other supporting files",
+    DisputeEvidenceField.uncategorized_text: "Merchant's explanation",
+}
+
+_EVIDENCE_IN_OTHER_FILES = frozenset(
+    {
+        DisputeEvidenceField.customer_communication,
+        DisputeEvidenceField.uncategorized_file,
+    }
+)
 
 # The "opened" milestone reads differently per case type (a merchant-requested
 # appeal vs. a system-opened dispute).
@@ -469,6 +510,7 @@ class SupportCaseSection:
                         self._render_processor_id(dispute)
                 with self._fact("Why they should win"):
                     self._render_win_reason()
+            self._render_evidence_fields(request, dispute)
             self._render_evidence_files(request)
 
     def _render_win_reason(self) -> None:
@@ -482,6 +524,89 @@ class SupportCaseSection:
             text(f"{label} — {case.win_reason_other}")
         else:
             text(label)
+
+    def _render_evidence_fields(self, request: Request, dispute: Dispute) -> None:
+        """The evidence the processor expects for the dispute's reason, one row
+        per field, with what the merchant gave for it."""
+        if self.thread is None:
+            return
+        case, _is_open, messages = self.thread
+        if not isinstance(case, DisputeSupportCase):
+            return
+        evidence = case.evidence or {}
+        attachments = {
+            str(attachment.file_id): attachment for attachment in self.attachments
+        }
+        explanation = next(
+            (
+                message.body
+                for message in messages
+                if message.author_kind == SupportCaseMessageAuthorKind.merchant
+                and message.body
+            ),
+            None,
+        )
+        files_size = sum(entry.get("size", 0) for entry in evidence.values())
+        with tag.div(classes="flex flex-col gap-3 px-4 py-4 border-t border-base-300"):
+            with tag.div(classes="flex items-center justify-between gap-2"):
+                with tag.div(
+                    classes="text-xs uppercase tracking-wide text-base-content/40"
+                ):
+                    text("Evidence by field")
+                with tag.div(
+                    classes="text-xs text-error"
+                    if files_size > EVIDENCE_FILES_MAX_SIZE
+                    else "text-xs text-base-content/60"
+                ):
+                    text(
+                        f"Field files: {files_size / 1_000_000:.1f} MB of "
+                        f"{EVIDENCE_FILES_MAX_SIZE / 1_000_000:.1f} MB"
+                    )
+            for requirement in dispute.evidence_requirements:
+                entry: dict[str, Any] = evidence.get(requirement.field, {})
+                if not entry and requirement.field in _EVIDENCE_IN_OTHER_FILES:
+                    continue
+                with tag.div(classes="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-1"):
+                    with tag.div(
+                        classes="text-sm text-base-content/60",
+                        title=requirement.field,
+                    ):
+                        text(_EVIDENCE_FIELD_LABELS[requirement.field])
+                    with tag.div(classes="sm:col-span-2 text-sm min-w-0"):
+                        self._render_evidence_value(
+                            request,
+                            requirement,
+                            text_value=entry.get("text")
+                            or (
+                                explanation
+                                if requirement.field
+                                == DisputeEvidenceField.uncategorized_text
+                                else None
+                            ),
+                            attachment=attachments.get(entry.get("file_id", "")),
+                        )
+
+    def _render_evidence_value(
+        self,
+        request: Request,
+        requirement: DisputeEvidenceRequirement,
+        *,
+        text_value: str | None,
+        attachment: SupportCaseAttachment | None,
+    ) -> None:
+        if text_value:
+            with tag.div(
+                classes="whitespace-pre-wrap break-words max-h-48 overflow-y-auto"
+            ):
+                text(text_value)
+        elif attachment is not None:
+            render_attachment_pill(request, attachment)
+        elif requirement.source == DisputeEvidenceSource.platform:
+            with tag.span(classes="text-base-content/50"):
+                text("From the order")
+        else:
+            with tag.span(classes="badge badge-warning badge-sm"):
+                text("Missing")
 
     def _merchant_attachments(self) -> list[SupportCaseAttachment]:
         """Attachments carried by merchant-authored messages — internal

@@ -473,7 +473,7 @@ class LemonSqueezyAdapter:
                     f"/discounts/{discount['id']}/variants", page
                 )
             except httpx2.HTTPStatusError as e:
-                if not e.response.is_client_error:
+                if not e.response.is_client_error or e.response.status_code == 429:
                     raise
                 variant_ids = []
                 break

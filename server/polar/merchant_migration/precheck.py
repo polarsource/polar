@@ -944,7 +944,7 @@ class PrecheckEngine:
                 message=(
                     f"We couldn't read which products coupon '{discount.name}' "
                     "applies to, so it and subscriptions using it won't be "
-                    "imported. Recreate the coupon in Polar."
+                    "imported."
                 ),
                 source_id=source_id,
             )

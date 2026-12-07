@@ -546,6 +546,17 @@ class TestExtract:
         assert discount.products_unreadable
         assert [r for r in records if isinstance(r, CanonicalSubscription)]
 
+    async def test_limited_discount_variants_rate_limit_raises(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lemon_squeezy, "RATE_LIMIT_RETRY_DELAYS", ())
+        adapter, _ = _adapter(
+            {"/v1/discounts/30/variants": [httpx2.Response(429, json={})]}
+        )
+
+        with pytest.raises(httpx2.HTTPStatusError):
+            [record async for record in adapter.extract()]
+
     async def test_limited_discount_variants_server_error_raises(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

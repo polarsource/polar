@@ -43,8 +43,11 @@ from tests.fixtures import AuthSubjectFixture, SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
     create_active_subscription,
+    create_benefit,
+    create_benefit_grant,
     create_customer,
     create_event,
+    create_member,
     create_meter,
     create_product,
     create_reducer,
@@ -1416,6 +1419,185 @@ class TestRequests:
         identity = {"reducer_id": str(uuid.uuid4()), "external_customer_id": "alice"}
         response = await client.post(
             "/v1/outpost/meter-usage", json={"identities": [identity] * 501}
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    @pytest.mark.parametrize("customer_key", ["customer_id", "external_customer_id"])
+    async def test_benefit_grants(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        customer_external_id: Customer,
+        customer_second: Customer,
+        customer_key: str,
+    ) -> None:
+        customer = customer_external_id
+        granted, revoked, deleted, manually_revoked = [
+            await create_benefit(
+                save_fixture, organization=organization, external_id=external_id
+            )
+            for external_id in ("pro", "beta", "support", "trial")
+        ]
+        await create_benefit_grant(save_fixture, customer, granted, granted=True)
+        await create_benefit_grant(save_fixture, customer, revoked, granted=False)
+        deleted_grant = await create_benefit_grant(
+            save_fixture, customer, deleted, granted=True
+        )
+        deleted_grant.deleted_at = utc_now()
+        await save_fixture(deleted_grant)
+        # Still granted until the revoke job runs.
+        manually_revoked_grant = await create_benefit_grant(
+            save_fixture, customer, manually_revoked, granted=True
+        )
+        manually_revoked_grant.manually_revoked_at = utc_now()
+        await save_fixture(manually_revoked_grant)
+        await create_benefit_grant(save_fixture, customer_second, revoked, granted=True)
+
+        customer_value = {
+            "customer_id": str(customer.id),
+            "external_customer_id": customer.external_id,
+        }[customer_key]
+
+        response = await client.post(
+            "/v1/outpost/benefit-grants",
+            json={"identities": [{customer_key: customer_value}]},
+        )
+
+        assert response.status_code == 200
+        payloads = {
+            (payload["customer_id"], payload["external_customer_id"]): payload
+            for payload in response.json()
+        }
+        assert payloads.keys() == {
+            (str(customer.id), None),
+            (None, customer.external_id),
+            (str(customer.id), customer.external_id),
+        }
+        assert all(p["customer_exists"] for p in payloads.values())
+        assert all(
+            p["benefits"]
+            == [
+                {
+                    "id": str(granted.id),
+                    "external_id": "pro",
+                    "member_id": None,
+                    "external_member_id": None,
+                }
+            ]
+            for p in payloads.values()
+        )
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_benefit_grants_several_customers(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        customer: Customer,
+        customer_second: Customer,
+    ) -> None:
+        benefit = await create_benefit(save_fixture, organization=organization)
+        await create_benefit_grant(save_fixture, customer, benefit, granted=True)
+
+        response = await client.post(
+            "/v1/outpost/benefit-grants",
+            json={
+                "identities": [
+                    {"customer_id": str(customer.id)},
+                    {"customer_id": str(customer_second.id)},
+                ]
+            },
+        )
+
+        assert response.status_code == 200
+        assert {
+            payload["customer_id"]: (payload["customer_exists"], payload["benefits"])
+            for payload in response.json()
+        } == {
+            str(customer.id): (
+                True,
+                [
+                    {
+                        "id": str(benefit.id),
+                        "external_id": None,
+                        "member_id": None,
+                        "external_member_id": None,
+                    }
+                ],
+            ),
+            str(customer_second.id): (True, []),
+        }
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_benefit_grants_members(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        alice, bob = [
+            await create_member(
+                save_fixture,
+                customer=customer,
+                organization=organization,
+                email=f"{name}@example.com",
+                external_id=name,
+            )
+            for name in ("alice", "bob")
+        ]
+        seat = await create_benefit(save_fixture, organization=organization)
+        team = await create_benefit(save_fixture, organization=organization)
+        for member in (alice, bob):
+            await create_benefit_grant(
+                save_fixture, customer, seat, granted=True, member=member
+            )
+        await create_benefit_grant(save_fixture, customer, team, granted=True)
+
+        response = await client.post(
+            "/v1/outpost/benefit-grants",
+            json={"identities": [{"customer_id": str(customer.id)}]},
+        )
+
+        assert response.status_code == 200
+        [payload] = response.json()
+        assert {
+            (
+                benefit["id"],
+                benefit["member_id"],
+                benefit["external_member_id"],
+            )
+            for benefit in payload["benefits"]
+        } == {
+            (str(seat.id), str(alice.id), "alice"),
+            (str(seat.id), str(bob.id), "bob"),
+            (str(team.id), None, None),
+        }
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_benefit_grants_unknown_customer(
+        self, client: httpx2.AsyncClient
+    ) -> None:
+        response = await client.post(
+            "/v1/outpost/benefit-grants",
+            json={"identities": [{"external_customer_id": "unknown"}]},
+        )
+
+        assert response.status_code == 200
+        [payload] = response.json()
+        assert payload["external_customer_id"] == "unknown"
+        assert (payload["customer_exists"], payload["benefits"]) == (False, [])
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_benefit_grants_too_many_identities(
+        self, client: httpx2.AsyncClient
+    ) -> None:
+        response = await client.post(
+            "/v1/outpost/benefit-grants",
+            json={"identities": [{"external_customer_id": "alice"}] * 501},
         )
 
         assert response.status_code == 422

@@ -564,6 +564,59 @@ class TestCreate:
             assert subscription.status == SubscriptionStatus.trialing
 
     @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("existing_status", "allow_multiple_subscriptions"),
+        [
+            (SubscriptionStatus.active, False),
+            (SubscriptionStatus.canceled, False),
+            (SubscriptionStatus.active, True),
+        ],
+    )
+    async def test_free_subscription_uniqueness(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        product: Product,
+        product_recurring_free_price: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+        subscription_hooks: Hooks,
+        enqueue_benefits_grants_mock: MagicMock,
+        existing_status: SubscriptionStatus,
+        allow_multiple_subscriptions: bool,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": allow_multiple_subscriptions,
+        }
+        await save_fixture(organization)
+        await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=existing_status,
+        )
+        subscription_create = SubscriptionCreateCustomer(
+            product_id=product_recurring_free_price.id, customer_id=customer.id
+        )
+
+        if not allow_multiple_subscriptions and SubscriptionStatus.is_billable(
+            existing_status
+        ):
+            with pytest.raises(AlreadyActiveSubscription):
+                await subscription_service.create(
+                    session, subscription_create, auth_subject
+                )
+            enqueue_benefits_grants_mock.assert_not_called()
+        else:
+            subscription = await subscription_service.create(
+                session, subscription_create, auth_subject
+            )
+            assert subscription.status == SubscriptionStatus.active
+
+    @pytest.mark.auth
     async def test_product_no_price_in_default_currency(
         self,
         save_fixture: SaveFixture,

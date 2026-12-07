@@ -927,7 +927,7 @@ class SubscriptionService:
         ):
             raise TrialAlreadyRedeemed()
 
-        if is_trial and not product.organization.allow_multiple_subscriptions:
+        if not product.organization.allow_multiple_subscriptions:
             repository = SubscriptionRepository.from_session(session)
             if await repository.list_billable_by_customer(customer.id):
                 raise AlreadyActiveSubscription()

@@ -1100,7 +1100,10 @@ class Organization(RateLimitGroupMixin, RecordModel):
         if suffix:
             space_for_slug = max_length - len(suffix)
             return self.slug[:space_for_slug] + suffix
-        return self.slug[:max_length]
+        descriptor = self.slug[:max_length]
+        if not any(c.isalpha() for c in descriptor):
+            return f"org-{self.slug}"[:max_length]
+        return descriptor
 
     @property
     def statement_descriptor_prefixed(self) -> str:

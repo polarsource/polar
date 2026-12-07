@@ -65,7 +65,11 @@ export const HeroPanels = () => {
           className="absolute top-[11%] left-0 w-[24%] brightness-75 will-change-transform md:left-0 md:w-[21.3%]"
           style={{ translate: `0 calc(var(--shift, 0px) * ${LIST_DRIFT})` }}
         >
-          <Panel src={`${BASE}/agent-runs-list-2.webp`} alt="" aspect="640 / 1679" />
+          <Panel
+            src={`${BASE}/agent-runs-list-2.webp`}
+            alt=""
+            aspect="640 / 1679"
+          />
         </div>
         <div className="absolute top-[4%] left-[10%] w-[70%] shadow-2xl shadow-black/60 md:left-[15.4%] md:w-[66.3%]">
           <Panel

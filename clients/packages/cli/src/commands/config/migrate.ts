@@ -117,7 +117,7 @@ const approve = (
 
 const checkOn = () =>
   next(
-    `${ui.INDENT}The migration keeps going after you close the terminal.\n${ui.INDENT}Run ${ui.command('polar config migrations')} to check progress.`,
+    `${ui.INDENT}Run ${ui.command('polar config migrations')} to check progress.`,
   )
 
 const render = (
@@ -142,7 +142,9 @@ const render = (
       ]
     : [
         ui.blank,
-        ui.success(`Migration started for ${target(organization)}`),
+        ui.success(
+          `Migration started for ${target(organization)}, it runs in the background`,
+        ),
         ...checkOn(),
         ui.blank,
       ]

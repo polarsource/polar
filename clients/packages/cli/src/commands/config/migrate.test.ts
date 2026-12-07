@@ -131,11 +131,9 @@ describe('polar config migrate', () => {
     expect(output).toMatch(
       /Scheduled {2}1 subscription, with a product or seat change scheduled/,
     )
-    expect(output).toContain('Migration started for Acme (sandbox)')
+    expect(output).toContain('Migration started for Acme (sandbox), it runs in the background')
     expect(output).toContain('04 / Next')
-    expect(output).toContain(
-      'The migration keeps going after you close the terminal.',
-    )
+    expect(output).not.toContain('keeps going after you close the terminal')
     expect(output).toContain('Run polar config migrations to check progress.')
   })
 

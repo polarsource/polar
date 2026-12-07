@@ -82,8 +82,9 @@ describe('polar config migrations', () => {
         completed,
       ],
     )
-    expect(output.replace(/\s*│\s*/g, ' ')).toMatch(
-      /2026-12-04 11:03 UTC {2}4830 subscriptions, credits of 14 customers so far +· running/,
+    expect(output).toMatch(/ {2}Migrations\n {2}2026-12-04 11:03 UTC/)
+    expect(output).toMatch(
+      /2026-12-04 11:03 UTC {2}4830 subscriptions, credits of 14 customers so far · running/,
     )
     expect(output).toMatch(
       /2026-12-03 09:12 UTC {2}12 subscriptions \(1 customer only\) · done/,

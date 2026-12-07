@@ -8,7 +8,7 @@ import { plural } from '@/utils/billing-config/problems'
 import { target } from '@/utils/billing-config/review'
 import { output } from '@/utils/command'
 import { org } from '@/utils/flags'
-import { section } from '@/utils/sections'
+import { heading } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 const started = (migration: Migration) =>
@@ -43,14 +43,10 @@ const render = (
         ui.blank,
       ]
     : [
-        ...section(
-          'Migrations',
-          ui.keyValue(
-            migrations.map((migration) => [
-              started(migration),
-              moved(migration),
-            ]),
-          ),
+        ui.blank,
+        heading('Migrations'),
+        ui.keyValue(
+          migrations.map((migration) => [started(migration), moved(migration)]),
         ),
         ui.blank,
       ]

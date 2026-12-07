@@ -255,7 +255,7 @@ A reversal has `parent_id` set to the ID of the credit it reverses. The history 
 ## Track the balance
 
 - **In the dashboard**: open **Customers**, select the customer and open **Usage** to see **Consumed**, **Credited**, **Balance** and **Overage** per meter. See [Monitor usage in the dashboard](/features/usage-based-billing/monitor-dashboard#per-customer-usage).
-- **In your application**: read `active_meters` from the [customer state](/integrate/customer-state) (or listen for the `customer.state_changed` webhook), or call the [Customer Meters API](/api-reference/current/customer_meters/list-customer-meters). See [Monitor usage in your application](/features/usage-based-billing/monitor-application#check-balances-and-gate-features).
+- **In your application**: read the meter with `actor.meter()` or `polar.meter()`, or read `active_meters` from the [customer state](/integrate/customer-state). See [Monitor usage in your application](/features/usage-based-billing/monitor-application#read-a-meter).
 
 ## From the CLI or your agent
 

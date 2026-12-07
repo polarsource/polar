@@ -6624,6 +6624,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -7673,6 +7674,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -8037,6 +8039,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-tool-annotations": [
           "destructive"
         ],
@@ -8459,6 +8462,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -10368,6 +10372,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -12015,6 +12020,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -12975,6 +12981,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14335,6 +14342,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -14419,6 +14427,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -14638,6 +14647,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-tool-annotations": [
           "destructive"
         ],
@@ -15740,6 +15750,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {
@@ -16073,6 +16084,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -18963,6 +18975,7 @@
           "Organization",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-polar-pagination": {
           "type": "page_limit",
           "item_schema": {

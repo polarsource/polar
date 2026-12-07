@@ -1,0 +1,57 @@
+---
+title: "Usage"
+sidebarTitle: "Overview"
+description: "How Polar tracks customer usage across three steps: create meters, send events from your app, and monitor usage in the dashboard or in code."
+---
+
+**Usage** tracks what each customer does in your product. Your application sends raw **events**, and **meters** filter and aggregate them into a usage number per customer.
+
+Tracking usage doesn't require charging for it. Send events and create meters on their own to see feature adoption and unit costs, then add credits or metered pricing whenever you're ready. See [Usage: events & meters](/concepts/usage) for the conceptual model.
+
+```mermaid
+flowchart LR
+  M[1. Create meters] --> T[2. Track usage]
+  T --> V[3. Monitor usage]
+  V -.-> CR[Credits]
+  V -.-> CI[Cost insights]
+  V -.-> BP[Usage-based pricing]
+```
+
+## The workflow
+
+Usage splits cleanly between configuration and views (Dashboard, CLI or your agent) and application integration (your server code).
+
+<Steps>
+  <Step title="Create meters">
+    Define which events count and how to add them up. Configure meters in the dashboard, with the CLI, through the MCP server, in [Pricing as Code](/features/pricing-as-code/overview) or via the API.
+
+    New meters backfill from events you've already sent, so you can define them before or after you start tracking. See [Meters](/features/usage-based-billing/meters).
+  </Step>
+  <Step title="Track usage">
+    Send raw events from your application backend whenever a customer performs a metered action. Event ingestion is API and SDK only.
+
+    Use `polar.track()` for custom events in [Send events](/features/usage-based-billing/event-ingestion), or wrap an LLM, S3 client, stream or OpenTelemetry tracer with an [ingestion strategy](/features/usage-based-billing/ingestion-strategies/ingestion-strategy).
+  </Step>
+  <Step title="Monitor usage">
+    Read aggregated usage and balances where you need them:
+
+    - [In the dashboard](/features/usage-based-billing/monitor-dashboard) for charts, customer breakdowns, raw event logs and quick CLI or agent lookups.
+    - [In your application](/features/usage-based-billing/monitor-application) to check credit balances, gate features, render usage charts or surface usage to customers.
+  </Step>
+</Steps>
+
+## Build on top of usage
+
+Once events and meters are running, layer billing and unit economics on the same data:
+
+<CardGroup cols={3}>
+  <Card title="Credits" icon="coins" href="/features/usage-based-billing/credits">
+    Include prepaid usage in a product or grant manual credits to a customer's meter balance.
+  </Card>
+  <Card title="Cost insights" icon="chart-line" href="/features/cost-insights/introduction">
+    Attach `_cost` and `_llm` metadata to events to compare what customers cost you with revenue.
+  </Card>
+  <Card title="Usage-based pricing" icon="receipt" href="/features/usage-based-billing/billing">
+    Attach per-unit, volume or graduated metered prices to recurring products in your catalog.
+  </Card>
+</CardGroup>

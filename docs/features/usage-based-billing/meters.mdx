@@ -194,54 +194,6 @@ With **Custom**, two more fields appear:
 
 The multiplier only changes the display. The price you set is still per single unit.
 
-## Read usage
-
-The meter's page in **Catalog → Meters** has three tabs:
-
-- **Overview**: a usage chart and the **Current Month**, **Previous Month** and **All Time** totals.
-- **Events**: the events the meter matched.
-- **Customers**: usage per customer.
-
-To read usage over a time range from your code, call the quantities endpoint. Pass `external_customer_id` or `customer_id` to scope it to one customer:
-
-<CodeGroup>
-```typescript TypeScript
-const quantities = await polar.meters.quantities(meter.id, {
-  start_timestamp: "2026-11-01T00:00:00Z",
-  end_timestamp: "2026-12-01T00:00:00Z",
-  interval: "day",
-  external_customer_id: "user_123",
-});
-```
-
-```python Python
-quantities = polar.meters.quantities(
-    meter.id,
-    start_timestamp="2026-11-01T00:00:00Z",
-    end_timestamp="2026-12-01T00:00:00Z",
-    interval="day",
-    external_customer_id="user_123",
-)
-```
-
-```bash cURL
-curl -G "https://sandbox-api.polar.sh/v1/meters/$METER_ID/quantities" \
-  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
-  -H "Polar-Version: 2026-10" \
-  --data-urlencode "start_timestamp=2026-11-01T00:00:00Z" \
-  --data-urlencode "end_timestamp=2026-12-01T00:00:00Z" \
-  --data-urlencode "interval=day" \
-  --data-urlencode "external_customer_id=user_123"
-```
-</CodeGroup>
-
-```bash
-polar meters quantities $METER_ID --external-customer-id user_123 \
-  --start-timestamp 2026-11-01T00:00:00Z --end-timestamp 2026-12-01T00:00:00Z --interval day
-```
-
-For a customer's current balance against their credits, read the [customer state](/integrate/customer-state) or `polar customer_meters list --external-customer-id user_123`.
-
 ## Edit a meter
 
 Open the meter and click **Edit Meter**, or call `polar meters update <id>`. You can always change the name and unit.
@@ -264,9 +216,9 @@ Archived meters stop counting toward billing. **Unarchive Meter** restores it.
 | --- | --- | --- |
 | Create a meter | `polar meters create` | `meters_create` |
 | List or get meters | `polar meters list`, `polar meters get <id>` | `meters_list`, `meters_get` |
-| Read usage over time | `polar meters quantities <id>` | `meters_quantities` |
 | Rename, edit or archive | `polar meters update <id>` | `meters_update` |
-| Read customer balances | `polar customer_meters list` | `customer_meters_list` |
+
+To read usage quantities or customer balances, see [Monitor usage in the dashboard](/features/usage-based-billing/monitor-dashboard) or [Monitor usage in your application](/features/usage-based-billing/monitor-application).
 
 <Visibility for="agents">
   Create meters in the sandbox until the user says otherwise. Over HTTP this is `POST /v1/meters/` with `name`, `filter` and `aggregation`. Filter operators are `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `not_like`. Aggregation functions are `count`, `sum`, `avg`, `min`, `max`; don't use the deprecated `unique`. Don't try to change `filter` or `aggregation` on a meter that has billed events; create a new meter.
@@ -276,8 +228,10 @@ Archived meters stop counting toward billing. **Unarchive Meter** restores it.
 
 | Resource | Description |
 | --- | --- |
-| [Usage](/concepts/usage) | How events, meters, metered prices and credits fit together |
-| [Send events](/features/usage-based-billing/event-ingestion) | The events meters aggregate |
+| [Usage overview](/features/usage-based-billing/introduction) | The three-step usage workflow |
+| [Send events](/features/usage-based-billing/event-ingestion) | Ingest the events meters aggregate |
+| [Monitor usage in the dashboard](/features/usage-based-billing/monitor-dashboard) | Inspect meter charts, customers and raw events |
+| [Monitor usage in your application](/features/usage-based-billing/monitor-application) | Read balances and meter quantities in code |
 | [Usage-based pricing](/features/usage-based-billing/billing) | Charge for a meter's usage |
 | [Credits](/features/usage-based-billing/credits) | Prepay usage on a meter |
 | [Create Meter API](/api-reference/current/meters/create-meter) | API reference |

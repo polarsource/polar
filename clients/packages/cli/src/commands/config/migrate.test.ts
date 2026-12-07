@@ -156,7 +156,7 @@ describe('polar config migrate', () => {
     expect(migrated).toEqual([])
     expect(output).toContain('Nothing to migrate for Acme (sandbox)')
     expect(output).not.toContain('Already scheduled')
-    expect(output).not.toMatch(/Now +credits/)
+    expect(output).not.toContain('Moving to the live catalog')
     expect(output).not.toContain('Staying as they are')
   })
 
@@ -172,7 +172,7 @@ describe('polar config migrate', () => {
   })
 
   test('asks about credits when no subscription moves', async () => {
-    const { terminal, migrated } = await run(
+    const { output, terminal, migrated } = await run(
       { ...current, customers_count: 2 },
       [],
       { interactive: true, input: [...keys.type('y'), keys.enter] },
@@ -180,6 +180,7 @@ describe('polar config migrate', () => {
     expect(terminal).toContain(
       'Move credits outside a subscription of Acme (sandbox) to the live catalog?',
     )
+    expect(output).not.toContain('Next renewal')
     expect(migrated).toEqual([[]])
   })
 

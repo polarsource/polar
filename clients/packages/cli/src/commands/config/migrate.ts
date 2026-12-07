@@ -34,6 +34,25 @@ const summary = (
   organization: ActiveOrganization,
   preview: MigrationPreview,
 ) => {
+  const switching = `${subscriptions(preview.subscriptions_count)} ${preview.subscriptions_count === 1 ? 'switches' : 'switch'}, credits included`
+  const moving = [
+    ...(preview.subscriptions_count > 0
+      ? [['Next renewal', switching] as const]
+      : []),
+    ...(preview.customers_count > 0
+      ? [
+          [
+            'Now',
+            `credits of ${plural(preview.customers_count, 'customer')} outside a subscription`,
+          ] as const,
+        ]
+      : []),
+    ...nonZero(
+      preview.scheduled_subscriptions_count,
+      'Already scheduled',
+      'from an earlier migration or change',
+    ),
+  ]
   const staying = [
     ...nonZero(
       preview.canceling_subscriptions_count,
@@ -54,28 +73,9 @@ const summary = (
         ['Environment', organization.environment],
       ]),
     ),
-    ...section(
-      'Moving to the live catalog',
-      ui.keyValue([
-        [
-          'Next renewal',
-          `${subscriptions(preview.subscriptions_count)} ${preview.subscriptions_count === 1 ? 'switches' : 'switch'}, credits included`,
-        ],
-        ...(preview.customers_count > 0
-          ? [
-              [
-                'Now',
-                `credits of ${plural(preview.customers_count, 'customer')} outside a subscription`,
-              ] as const,
-            ]
-          : []),
-        ...nonZero(
-          preview.scheduled_subscriptions_count,
-          'Already scheduled',
-          'from an earlier migration or change',
-        ),
-      ]),
-    ),
+    ...(moving.length > 0
+      ? section('Moving to the live catalog', ui.keyValue(moving))
+      : []),
     ...(staying.length > 0
       ? section('Staying as they are', ui.keyValue(staying))
       : []),

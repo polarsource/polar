@@ -71,40 +71,44 @@ async def stage_merchant_migration_benefits(
                     unstaged.append(str(migration_id))
                     continue
 
-                record_repository = MerchantMigrationRecordRepository.from_session(
-                    session
-                )
-                benefit_repository = BenefitRepository.from_session(session)
-                linked = 0
-                for source in sources:
-                    benefit = (
-                        await benefit_repository.get_by_external_id_and_organization(
+                try:
+                    record_repository = MerchantMigrationRecordRepository.from_session(
+                        session
+                    )
+                    benefit_repository = BenefitRepository.from_session(session)
+                    linked = 0
+                    for source in sources:
+                        benefit = await benefit_repository.get_by_external_id_and_organization(
                             benefit_external_id(source), organization.id
                         )
-                    )
-                    if benefit is not None:
-                        linked += 1
-                    if dry_run:
-                        continue
-                    record = await record_repository.upsert(
-                        migration, organization, source
-                    )
-                    if (
-                        benefit is not None
-                        and record.status == MerchantMigrationRecordStatus.pending
-                    ):
-                        await record_repository.update(
-                            record,
-                            update_dict={
-                                "status": MerchantMigrationRecordStatus.imported,
-                                "target_id": benefit.id,
-                            },
+                        if benefit is not None:
+                            linked += 1
+                        if dry_run:
+                            continue
+                        record = await record_repository.upsert(
+                            migration, organization, source
                         )
+                        if (
+                            benefit is not None
+                            and record.status == MerchantMigrationRecordStatus.pending
+                        ):
+                            await record_repository.update(
+                                record,
+                                update_dict={
+                                    "status": MerchantMigrationRecordStatus.imported,
+                                    "target_id": benefit.id,
+                                },
+                            )
+                    if not dry_run:
+                        await session.commit()
+                except Exception as error:
+                    await session.rollback()
+                    typer.echo(f"{migration_id}: failed to stage, {error!r}")
+                    unstaged.append(str(migration_id))
+                    continue
                 typer.echo(
                     f"{migration_id}: {len(sources)} benefits, {linked} already created"
                 )
-                if not dry_run:
-                    await session.commit()
     finally:
         await engine.dispose()
 

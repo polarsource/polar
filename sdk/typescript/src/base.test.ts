@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { ActorInput } from "./metering/actor";
-import type { EventInput } from "./metering/event";
+import type { EventInput, EventMetadataInput } from "./metering/event";
 import type { EventQueueStartOptions } from "./metering/queue/index";
 
 import { createPolar } from "./2026-10/client";
@@ -507,6 +507,40 @@ test("sends events as they were when tracked or ingested", async () => {
     expect(JSON.parse(fetch.mock.calls[1][1]!.body as string).events[0].metadata).toEqual({
       tokens: 3,
     });
+  } finally {
+    await polar.close();
+  }
+});
+
+test("passes values other than plain data to the event's schema as they are", async () => {
+  class Duration {
+    constructor(readonly ms: number) {}
+  }
+  const duration = {
+    "~standard": {
+      validate: (value: unknown) => {
+        const { since, until } = value as Record<string, unknown>;
+        return since instanceof Duration && typeof until === "function"
+          ? { value: { duration_ms: until() - since.ms } }
+          : { issues: [{ message: "Expected a duration" }] };
+      },
+    },
+  };
+  const queue = {
+    start: vi.fn().mockResolvedValue(undefined),
+    enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    flush: vi.fn().mockResolvedValue(undefined),
+  };
+  const polar = createPolar({
+    accessToken: "token",
+    eventQueue: queue,
+    config: { "~eventSchemas": { usage: duration } },
+  });
+  try {
+    const metadata = { since: new Duration(80), until: () => 500 };
+    await polar.track({ ...event, metadata: metadata as unknown as EventMetadataInput });
+    expect(queue.enqueue.mock.calls[0][0].metadata).toEqual({ duration_ms: 420 });
   } finally {
     await polar.close();
   }

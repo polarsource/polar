@@ -1303,36 +1303,38 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         *,
         since: datetime | None,
         until: datetime,
+        for_update: bool = False,
     ) -> BilledTotals:
         """ids, count, sum, min, max and (for a unique reducer) distinct hashes of
-        the identities' sealed, unbilled buckets within [since, until)."""
-        unbilled = (
-            select(
-                ReducerBucket.id,
-                ReducerBucket.count,
-                ReducerBucket.sum,
-                ReducerBucket.min,
-                ReducerBucket.max,
+        the identities' sealed, unbilled buckets within [since, until), locked
+        until the transaction ends if `for_update`."""
+        clauses = self._get_unbilled_clauses(reducer, identities, since, until)
+        if for_update:
+            clauses.append(
+                ReducerBucket.id.in_(
+                    select(ReducerBucket.id)
+                    .where(*clauses)
+                    .order_by(ReducerBucket.bucket_start)
+                    .with_for_update()
+                    .correlate(None)
+                )
             )
-            .where(*self._get_unbilled_clauses(reducer, identities, since, until))
-            .cte("unbilled")
-        )
         hashes = (
-            _distinct_hashes(ReducerBucket.id.in_(select(unbilled.c.id)))
+            _distinct_hashes(*clauses)
             if isinstance(reducer.aggregation, UniqueAggregation)
             else null().cast(ARRAY(Uuid))
         )
         result = await self.session.execute(
             select(
                 func.coalesce(
-                    func.array_agg(unbilled.c.id), literal_column("'{}'::uuid[]")
+                    func.array_agg(ReducerBucket.id), literal_column("'{}'::uuid[]")
                 ),
-                func.coalesce(func.sum(unbilled.c.count), 0),
-                func.coalesce(func.sum(unbilled.c.sum), 0),
-                func.min(unbilled.c.min),
-                func.max(unbilled.c.max),
+                func.coalesce(func.sum(ReducerBucket.count), 0),
+                func.coalesce(func.sum(ReducerBucket.sum), 0),
+                func.min(ReducerBucket.min),
+                func.max(ReducerBucket.max),
                 hashes,
-            )
+            ).where(*clauses)
         )
         return result.tuples().one()
 

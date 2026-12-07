@@ -1623,7 +1623,11 @@ class ReducerService:
         the identities' sealed, unbilled buckets within [since, until), marked as
         billed by the order if there is one."""
         totals = await repository.get_unbilled_totals(
-            reducer, identities, since=since, until=until
+            reducer,
+            identities,
+            since=since,
+            until=until,
+            for_update=order_id is not None,
         )
         if order_id is not None:
             await repository.mark_ids_as_billed(

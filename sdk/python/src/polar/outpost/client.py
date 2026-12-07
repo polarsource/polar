@@ -701,6 +701,52 @@ end
 return 1
 """
 
+APPLY_GRANTS_SCRIPT = """
+-- Replaces a customer's grants with Polar's snapshot, in one command. KEYS are the grants and the
+-- missing marker; ARGV[1] is '1' for a pulled snapshot, ARGV[2] its version, ARGV[3] the pull's
+-- reset count when Polar answered, '' for none, then the fields the grants hold. Returns 0 and
+-- writes nothing for a pulled snapshot of grants Redis does not hold, or an older snapshot.
+if ARGV[1] == '1' and redis.call('EXISTS', KEYS[1]) == 0 then
+    return 0
+end
+local stored = redis.call('HGET', KEYS[1], 'version')
+if stored and tonumber(stored) > tonumber(ARGV[2]) then
+    return 0
+end
+redis.call('DEL', KEYS[1], KEYS[2])
+redis.call('HSET', KEYS[1], 'version', ARGV[2])
+if ARGV[3] ~= '' then
+    redis.call('HSET', KEYS[1], 'reset', ARGV[3])
+end
+for i = 4, #ARGV, 1000 do
+    local batch = {}
+    for j = i, math.min(i + 999, #ARGV) do
+        batch[#batch + 1] = ARGV[j]
+        batch[#batch + 1] = '1'
+    end
+    redis.call('HSET', KEYS[1], unpack(batch))
+end
+redis.call('EXPIRE', KEYS[1], 86400)
+return 1
+"""
+
+READ_GRANTS_SCRIPT = """
+-- A customer's grants check in one command. KEYS are the grants, the missing marker and the pull;
+-- ARGV the fields any of which answers yes. Returns the marker's retry_at, the grants' version and
+-- reset count, 1 when a field is held, then the pull's reset and fetch counts.
+redis.call('EXPIRE', KEYS[1], 86400)
+local held = 0
+for i = 1, #ARGV do
+    if redis.call('HEXISTS', KEYS[1], ARGV[i]) == 1 then
+        held = 1
+        break
+    end
+end
+local grants = redis.call('HMGET', KEYS[1], 'version', 'reset')
+local pull = redis.call('HMGET', KEYS[3], 'reset', 'fetched')
+return {redis.call('HGET', KEYS[2], 'retry_at'), grants[1], grants[2], held, pull[1], pull[2]}
+"""
+
 
 def _throttled(
     extend: collections.abc.Callable[[], collections.abc.Awaitable[None]], ttl: float

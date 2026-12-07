@@ -256,6 +256,12 @@ APPLY_SNAPSHOT_SCRIPT = """
 COMMIT_PULL_SCRIPT = """
 {{ redis_scripts.outpost.commit_pull }}"""
 
+APPLY_GRANTS_SCRIPT = """
+{{ redis_scripts.outpost.apply_grants }}"""
+
+READ_GRANTS_SCRIPT = """
+{{ redis_scripts.outpost.read_grants }}"""
+
 
 def _throttled(
     extend: collections.abc.Callable[[], collections.abc.Awaitable[None]], ttl: float

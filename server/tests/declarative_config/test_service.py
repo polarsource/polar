@@ -56,7 +56,6 @@ from polar.declarative_config.service import (
     ConfigProductConflict,
     ConfigTooManyResources,
     ConfigUnsupportedResources,
-    ConfigUsageBillingSwitchRequired,
 )
 from polar.declarative_config.service import (
     declarative_config as declarative_config_service,
@@ -71,7 +70,7 @@ from polar.exceptions import NotPermitted, PolarRequestValidationError
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
-from polar.meter.aggregation import AggregationFunction, UniqueAggregation
+from polar.meter.aggregation import AggregationFunction
 from polar.meter.repository import MeterRepository
 from polar.meter.unit import MeterUnit
 from polar.models import (
@@ -305,6 +304,7 @@ SEATS_FIELD = {
 
 @pytest.mark.anyio
 @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+@pytest.mark.usefixtures("reducer_billing_enabled")
 class TestInit:
     async def test_assigned_external_ids_round_trip(
         self,
@@ -472,91 +472,7 @@ class TestInit:
 
         assert organization.is_config_as_code_enabled
 
-    async def test_enables_reducer_billing(
-        self,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        assert not organization.is_reducer_billing_enabled
-
-        await declarative_config_service.init(
-            session, auth_subject, ConfigInit.model_validate({})
-        )
-
-        assert organization.is_config_as_code_enabled
-        assert organization.is_reducer_billing_enabled
-
-    async def test_refuses_running_metered_subscriptions_on_old_billing(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-        customer: Customer,
-    ) -> None:
-        meter = await create_meter(save_fixture, organization=organization)
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(1), None, "usd")],
-        )
-        await create_active_subscription(
-            save_fixture, product=product, customer=customer
-        )
-
-        with pytest.raises(ConfigUsageBillingSwitchRequired):
-            await declarative_config_service.init(
-                session, auth_subject, ConfigInit.model_validate({})
-            )
-
-        assert not organization.is_config_as_code_enabled
-        assert not organization.is_reducer_billing_enabled
-
-    async def test_refuses_unique_meters_the_new_billing_cannot_count(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=UniqueAggregation(property="user_id"),
-        )
-
-        with pytest.raises(ConfigUsageBillingSwitchRequired):
-            await declarative_config_service.init(
-                session, auth_subject, ConfigInit.model_validate({})
-            )
-
-        assert not organization.is_config_as_code_enabled
-        assert not organization.is_reducer_billing_enabled
-
-    async def test_deleted_unique_meters_enable_reducer_billing(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=UniqueAggregation(property="user_id"),
-        )
-        meter.set_deleted_at()
-        await save_fixture(meter)
-
-        await declarative_config_service.init(
-            session, auth_subject, ConfigInit.model_validate({})
-        )
-
-        assert organization.is_reducer_billing_enabled
-
-    async def test_unique_meters_with_unique_meter_support(
+    async def test_refuses_organizations_without_reducer_billing(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -565,75 +481,17 @@ class TestInit:
     ) -> None:
         organization.feature_settings = {
             **organization.feature_settings,
-            "reducer_unique_meters_enabled": True,
+            "reducer_billing_enabled": False,
         }
         await save_fixture(organization)
-        await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=UniqueAggregation(property="user_id"),
-        )
 
-        await declarative_config_service.init(
-            session, auth_subject, ConfigInit.model_validate({})
-        )
+        with pytest.raises(CatalogReducerBillingRequired):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
 
-        assert organization.is_reducer_billing_enabled
-
-    async def test_running_metered_subscriptions_on_reducer_billing(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-        customer: Customer,
-    ) -> None:
-        organization.feature_settings = {
-            **organization.feature_settings,
-            "reducer_billing_enabled": True,
-        }
-        await save_fixture(organization)
-        meter = await create_meter(save_fixture, organization=organization)
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(1), None, "usd")],
-        )
-        await create_active_subscription(
-            save_fixture, product=product, customer=customer
-        )
-
-        await declarative_config_service.init(
-            session, auth_subject, ConfigInit.model_validate({})
-        )
-
-        assert organization.is_config_as_code_enabled
-
-    async def test_ended_metered_subscriptions_enable_reducer_billing(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-        customer: Customer,
-    ) -> None:
-        meter = await create_meter(save_fixture, organization=organization)
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(1), None, "usd")],
-        )
-        await create_active_subscription(
-            save_fixture, product=product, customer=customer, ended_at=utc_now()
-        )
-
-        await declarative_config_service.init(
-            session, auth_subject, ConfigInit.model_validate({})
-        )
-
-        assert organization.is_reducer_billing_enabled
+        assert not organization.is_config_as_code_enabled
+        assert not organization.is_reducer_billing_enabled
 
     async def test_archived_products_in_use_become_deprecated(
         self,
@@ -968,6 +826,7 @@ class TestInit:
 
 @pytest.mark.anyio
 @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+@pytest.mark.usefixtures("reducer_billing_enabled")
 class TestDisable:
     async def test_reverts_to_the_catalog_before_init(
         self,

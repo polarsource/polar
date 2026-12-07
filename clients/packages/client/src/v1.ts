@@ -6908,10 +6908,8 @@ export interface paths {
      *     config can manage every benefit and product. Organizations that allow
      *     multiple subscriptions per customer can't enable it.
      *
-     *     Enabling also switches the organization to the new usage billing, which
-     *     settles customers moved between catalog versions. An organization with
-     *     running metered subscriptions, or unique meters the new billing can't count
-     *     yet, has to be switched by support first.
+     *     The organization has to be on the new usage billing, which settles
+     *     customers moved between catalog versions. Support switches it.
      *
      *     The products and benefits that have an `external_id` are published as the
      *     first catalog, unless one is already live. Disabling reverts to it.
@@ -19339,17 +19337,6 @@ export interface components {
        * @constant
        */
       error: 'ConfigUnsupportedResources'
-      /** Detail */
-      detail: string
-    }
-    /** ConfigUsageBillingSwitchRequired */
-    ConfigUsageBillingSwitchRequired: {
-      /**
-       * Error
-       * @example ConfigUsageBillingSwitchRequired
-       * @constant
-       */
-      error: 'ConfigUsageBillingSwitchRequired'
       /** Detail */
       detail: string
     }
@@ -68421,7 +68408,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, it needs support to switch it to the new usage billing, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, it isn't on the new usage billing yet, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68431,7 +68418,7 @@ export interface operations {
             | components['schemas']['ConfigUnsupportedResources']
             | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
-            | components['schemas']['ConfigUsageBillingSwitchRequired']
+            | components['schemas']['CatalogReducerBillingRequired']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
             | components['schemas']['ConfigProductConflict']

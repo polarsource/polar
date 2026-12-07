@@ -173,16 +173,6 @@ class ConfigCatalogPublished(PolarError):
         )
 
 
-class ConfigUsageBillingSwitchRequired(PolarError):
-    def __init__(self) -> None:
-        super().__init__(
-            "Config as code needs this organization on the new usage billing. "
-            "It has running metered subscriptions or unique meters, so support "
-            "has to switch it first. Contact support to switch it.",
-            409,
-        )
-
-
 class ConfigUnsupportedResources(PolarError):
     def __init__(self, benefits: Sequence[str], products: Sequence[str]) -> None:
         unsupported = [
@@ -333,8 +323,8 @@ class DeclarativeConfigService:
                 {_SECTIONS[ConfigResource.benefit], _SECTIONS[ConfigResource.product]},
                 write=False,
             )
+            assert_reducer_billing(organization)
             await self._assert_expressible(session, organization)
-            await self._assert_reducer_billing_switchable(session, organization)
         if config_init.external_ids:
             _assert_scopes(
                 auth_subject,
@@ -394,38 +384,15 @@ class DeclarativeConfigService:
     async def _set_enabled(
         self, session: AsyncSession, organization: Organization, enabled: bool
     ) -> None:
-        feature_settings = {
-            **organization.feature_settings,
-            "config_as_code_enabled": enabled,
-        }
-        # Catalogs move customers between versions, which only the reducer
-        # billing settles correctly. Disabling leaves it on.
-        if enabled:
-            feature_settings["reducer_billing_enabled"] = True
         await OrganizationRepository.from_session(session).update(
-            organization, update_dict={"feature_settings": feature_settings}
+            organization,
+            update_dict={
+                "feature_settings": {
+                    **organization.feature_settings,
+                    "config_as_code_enabled": enabled,
+                }
+            },
         )
-
-    async def _assert_reducer_billing_switchable(
-        self, session: AsyncReadSession, organization: Organization
-    ) -> None:
-        """Reducer billing can be turned on here under the same rule as
-        `scripts/enable_reducer_billing_flag.py`: no running subscription bills a
-        meter, and no unique meter it can't count yet. Otherwise support
-        backfills and switches the organization."""
-        if organization.is_reducer_billing_enabled:
-            return
-        if await SubscriptionRepository.from_session(
-            session
-        ).has_running_metered_by_organization(organization.id):
-            raise ConfigUsageBillingSwitchRequired()
-        if (
-            not organization.is_reducer_unique_meters_enabled
-            and await MeterRepository.from_session(session).has_unique_by_organization(
-                organization.id
-            )
-        ):
-            raise ConfigUsageBillingSwitchRequired()
 
     async def _assert_expressible(
         self, session: AsyncReadSession, organization: Organization

@@ -336,20 +336,58 @@ describe('apply', () => {
     )
   })
 
-  test('keeps the generic message for other 403s', async () => {
+  test('relays why the API refuses the change', async () => {
     api.routes[`POST ${applyUrl}`] = Response.json(
-      { error: 'NotPermitted', detail: 'Not permitted' },
+      {
+        error: 'NotPermitted',
+        detail: "You don't have permission to manage custom fields",
+      },
       { status: 403 },
     )
 
     const error = await failure(
-      run(await write(JSON.stringify({ meters: [], products: [] }))),
+      run(await write(JSON.stringify({ meters: [], custom_fields: [] }))),
     )
 
-    expect(error.message).toBe('You do not have access to Acme')
-    expect(error.hint).toBe(
-      'The token needs the meters:write, products:write scopes.',
+    expect(error.message).toBe(
+      "You don't have permission to manage custom fields",
     )
+    expect(error.hint).toBeUndefined()
+  })
+
+  test('names the scope the API says is missing', async () => {
+    api.routes[`POST ${applyUrl}`] = Response.json(
+      {
+        error: 'insufficient_scope',
+        error_description:
+          'The request requires higher privileges than provided by the access token. Any of these scopes grants access: custom_fields:write.',
+      },
+      {
+        status: 403,
+        headers: {
+          'WWW-Authenticate':
+            'Bearer realm="polar", scope="custom_fields:write", error="insufficient_scope", error_description="The request requires higher privileges than provided by the access token. Any of these scopes grants access: custom_fields:write."',
+        },
+      },
+    )
+
+    const error = await failure(
+      run(await write(JSON.stringify({ meters: [], custom_fields: [] }))),
+    )
+
+    expect(error.message).toBe(
+      'The request requires higher privileges than provided by the access token. Any of these scopes grants access: custom_fields:write.',
+    )
+    expect(error.hint).toBe('The token needs the custom_fields:write scope.')
+  })
+
+  test('falls back to a generic message when the 403 says nothing', async () => {
+    api.routes[`POST ${applyUrl}`] = new Response(null, { status: 403 })
+
+    const error = await failure(run(await write(source)))
+
+    expect(error.message).toBe('You do not have access to Acme')
+    expect(error.hint).toBeUndefined()
   })
 
   test('reports other API failures', async () => {

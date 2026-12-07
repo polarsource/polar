@@ -27,7 +27,7 @@ export const disable =
           hint: 'More than one catalog was published with config, so it stays managed by config.',
         })
       }
-      return yield* unexpected(response, organization, ['organizations:write'])
+      return yield* unexpected(response, organization)
     }).pipe(
       Effect.scoped,
       Effect.catchTags({

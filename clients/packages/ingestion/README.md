@@ -407,6 +407,9 @@ Each stream sends one event when it ends, also when it is cut short. A stream wi
 For a Node stream, pass the meter to `pipeline()`. A chain of `.pipe()` calls doesn't notice a client disconnect.
 
 ```typescript
+import { createReadStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
+
 await pipeline(createReadStream('./video.mp4'), meter, res)
 ```
 

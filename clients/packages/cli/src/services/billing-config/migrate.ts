@@ -27,7 +27,7 @@ const refused = (
     if (error === 'CatalogMigrationRunning') {
       return yield* new BillingConfigError({
         message: `A migration is already running for ${organization.name}`,
-        hint: 'Run polar config migrations to check progress.',
+        hint: 'Run polar config migrations to list the latest migrations and check their progress.',
       })
     }
     if (error === 'NoLiveCatalog') {

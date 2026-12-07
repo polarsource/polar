@@ -134,7 +134,7 @@ const approve = (
 
 const checkOn = () =>
   next(
-    `${ui.INDENT}Run ${ui.command('polar config migrations')} to check progress.`,
+    `${ui.INDENT}Run ${ui.command('polar config migrations')} to list the latest migrations and check their progress.`,
   )
 
 const render = (

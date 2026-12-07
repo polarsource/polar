@@ -137,7 +137,9 @@ describe('polar config migrate', () => {
     )
     expect(output).toContain('03 / Next')
     expect(output).not.toContain('keeps going after you close the terminal')
-    expect(output).toContain('Run polar config migrations to list the latest migrations')
+    expect(output).toContain(
+      'Run polar config migrations to list the latest migrations',
+    )
   })
 
   test('migrates only the given customers', async () => {

@@ -6,13 +6,6 @@ description: "Build a branded billing page in your app with customer sessions an
 
 The hosted [Customer Portal](/features/customer-portal/introduction) can't be restyled. To give customers billing pages inside your own app, build them on the **Customer Portal API**: the same API the hosted portal uses, scoped to one signed-in customer.
 
-```mermaid
-flowchart LR
-  B[Your backend] -->|access token| S[Customer session]
-  S -->|session token| A[Customer Portal API]
-  A --> P[Your billing page]
-```
-
 Your backend creates a customer session with your access token. The session's token then calls the Customer Portal API on behalf of that one customer.
 
 ## Create a customer session

@@ -46,22 +46,8 @@ Connect platform, only the subscriptions on your own Stripe account move.
 
 During the migration, your merchant app talks to both billing systems. New
 customers check out on Polar. Existing subscriptions keep renewing on Stripe
-until you switch them through Polar.
-
-```mermaid
-flowchart LR
-  APP[Your app] -->|new customers| P[Polar]
-  APP -->|existing subscribers| S[Stripe]
-  S -->|switch| P
-```
-
-Each subscription has one system responsible for its next renewal. New
-checkouts go to Polar. Stripe keeps renewing what it already has until you
-switch it.
-
-<Visibility for="agents">
-  Diagram: the merchant app sends new customers to Polar checkout and keeps existing subscribers on Stripe. At the switch step, Polar moves selected Stripe subscriptions to Polar.
-</Visibility>
+until you switch them through Polar. Each subscription has one system
+responsible for its next renewal.
 
 ## Migration overview
 

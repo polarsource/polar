@@ -33,16 +33,6 @@ and October. At each release:
 Each version is supported for approximately nine months: three months as Next,
 three months as Current, and three months as Deprecated.
 
-```mermaid
-flowchart LR
-    next["Next<br/>Development"] --> current["Current<br/>Stable and default"]
-    current --> deprecated["Deprecated<br/>Stable until next release"]
-    deprecated -.-> removed(["Removed"])
-
-    classDef void fill:transparent,stroke:#9ca3af,stroke-dasharray:5 5,color:#6b7280
-    class removed void
-```
-
 Current and Deprecated are frozen. New endpoints and any changes to request or
 response schemas (including additive changes such as a new optional field) are
 introduced in Next. Bug fixes, performance improvements, and internal changes can

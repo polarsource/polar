@@ -19,13 +19,6 @@ Seat-based products separate who pays from who uses:
 
 Benefits go to members, not to the customer. Always identify the end user by the member on a benefit grant, never by the customer who paid.
 
-```mermaid
-flowchart LR
-  P[Purchase] --> A[Assign seats]
-  A --> C[Member claims]
-  C --> B[Benefits granted]
-```
-
 <Visibility for="agents">
   Purchase, then assign seats, then members claim, then benefits are granted. Benefits aren't granted at purchase. Use `member` on `benefit_grant.*` and `customer_seat.*` webhooks to identify the end user; `customer_id` is the billing customer.
 </Visibility>

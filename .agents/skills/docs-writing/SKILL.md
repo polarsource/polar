@@ -54,9 +54,8 @@ Polar's docs live in `docs/` and are served by Mintlify. Navigation, redirects a
 
 1. Frontmatter `title` and a one-line `description` that says what the page explains.
 2. Opening paragraph defining the object in bold.
-3. A small `mermaid` flowchart of how it relates to other objects, when that helps.
-4. `##` sections for the key ideas: types, statuses (as a table), lifecycle, how to read it in code.
-5. `## Learn more` as a two-column table: `| Resource | Description |`, linking feature pages and
+3. `##` sections for the key ideas: types, statuses (as a table), lifecycle, how to read it in code.
+4. `## Learn more` as a two-column table: `| Resource | Description |`, linking feature pages and
    the API reference.
 
 Keep concept pages conceptual. Step-by-step instructions belong in feature pages or the quickstart.
@@ -235,7 +234,8 @@ The SDKs are generated. Check method names, parameters and result fields before 
   costs money or access if missed.
 - `<CardGroup cols={2|3}>` for navigation. `horizontal` for a single full-width call to action.
 - `<Steps>` only for an ordered procedure.
-- `mermaid` flowcharts `LR` with short node labels.
+- No `mermaid` diagrams. Lists, tables and `<Steps>` carry the same information and stay in sync
+  with the prose.
 
 ## Writing for agents
 
@@ -279,7 +279,6 @@ Use it for an **alternative** version of something on the page:
 - The raw API call behind a step, when the visible page shows only the CLI, agent and dashboard
   (CLI commands and MCP prompts belong in the visible page, see **CLI and agents**).
 - Exact enums, fields and the webhook that fires for each change.
-- A one-line text version of a `mermaid` diagram.
 - Which page to read before or after this one.
 
 Don't use it for:

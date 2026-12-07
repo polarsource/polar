@@ -24,15 +24,6 @@ You can offer several products in one checkout. The customer picks one of them; 
 
 ## What a checkout creates
 
-```mermaid
-flowchart LR
-  CS[Checkout session] -->|succeeded| C[Customer]
-  CS --> O[Order]
-  CS -->|recurring product| S[Subscription]
-  O --> G[Benefit grants]
-  S --> G
-```
-
 When the checkout succeeds, Polar:
 
 1. Finds or creates the [customer](/concepts/customers).

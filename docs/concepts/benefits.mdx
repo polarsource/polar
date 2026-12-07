@@ -24,12 +24,6 @@ Benefits are standalone objects. You create a benefit once and attach it to as m
 
 When a customer gets a benefit, Polar creates a **benefit grant**: the record that this customer holds this benefit, and why. A grant comes from a purchase or from you granting it directly.
 
-```mermaid
-flowchart LR
-  O[Order or subscription] -->|paid or active| G[Benefit grant]
-  G -->|subscription ends, or one-time order refunded| R[Revoked]
-```
-
 - A **one-time purchase** grants its benefits for good, unless you revoke them when refunding the order.
 - A **subscription** grants them while it's `active` or `trialing`, and revokes them when it ends.
 - With [seat-based pricing](/features/seat-based-pricing), each team member who claims a seat gets their own grants.

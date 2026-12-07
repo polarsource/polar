@@ -13,15 +13,6 @@ Sign up for Polar following https://polar.sh/auth.md, then add a Pro plan and a 
 
 The agent starts in the [sandbox](/integrate/sandbox), where you test the integration with test cards. When you're ready to take real payments, it does the same in production.
 
-```mermaid
-flowchart LR
-  A[Agent signs up in sandbox] --> B[Builds organization]
-  B --> C[You claim it]
-  C --> D[You test]
-  D --> E[Agent signs up in production]
-  E --> F[You claim it]
-```
-
 <Visibility for="agents">
   The flow: anonymous registration at the identity endpoint, a one-hour access token from the token endpoint with the JWT bearer grant, then a claim started with the user's email and polled at the token endpoint. Do it in the sandbox first (https://sandbox.polar.sh/auth.md), then again in production (https://polar.sh/auth.md) when the user wants to take real payments. Read https://polar.sh/auth.md for the exact requests, error codes and polling rules. It is the source of truth.
 </Visibility>

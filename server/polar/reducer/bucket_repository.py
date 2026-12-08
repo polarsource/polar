@@ -61,7 +61,7 @@ from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 
 from .redis_store import BucketId, get_reducer_bucket_key
-from .types import BucketTotals, UsageSummary
+from .types import BucketTotals, CustomerIdentity, UsageSummary
 
 INGESTED_BEFORE_TIMESTAMP_MARGIN = TIMESTAMP_AHEAD_TOLERANCE
 
@@ -71,7 +71,6 @@ type Totals = tuple[Any, Any, Any, Any]
 type UnsealedTotals = tuple[Any, Any, Any, Any, list[UUID] | None]
 # bucket ids, count, sum, min, max and (for unique reducers) distinct hashes.
 type BilledTotals = tuple[list[UUID], Any, Any, Any, Any, list[UUID] | None]
-type CustomerIdentity = tuple[UUID | None, str | None]
 # A customer identity's buckets on one reducer.
 type ReducerIdentity = tuple[UUID, CustomerIdentity]
 
@@ -241,17 +240,6 @@ def _with_distinct_hashes(
             "hashes"
         ),
     )
-
-
-def get_customer_identities(
-    customer: Customer,
-) -> list[tuple[UUID | None, str | None]]:
-    """The (customer_id, external_customer_id) pairs the customer's buckets use."""
-    identities: list[tuple[UUID | None, str | None]] = [(customer.id, None)]
-    if customer.external_id is not None:
-        identities.append((None, customer.external_id))
-        identities.append((customer.id, customer.external_id))
-    return identities
 
 
 class ReducerBucketRepository(RepositoryBase[ReducerBucket]):

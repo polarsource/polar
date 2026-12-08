@@ -39,10 +39,8 @@ from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
 from polar.redis import Redis
-from polar.reducer.bucket_repository import (
-    ReducerBucketRepository,
-    get_customer_identities,
-)
+from polar.reducer.bucket_repository import ReducerBucketRepository
+from polar.reducer.helpers import finalize_quantity, get_customer_identities
 from polar.reducer.redis_store import (
     add_to_unique_buckets,
     get_reducer_bucket_key,
@@ -51,16 +49,11 @@ from polar.reducer.redis_store import (
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import (
     REDUCER_BUCKET_SIZE,
-    finalize_quantity,
     get_reducer_bucket_start,
     merge_summaries,
 )
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import (
-    UsageSummary,
-    UsageWindow,
-    WindowUsage,
-)
+from polar.reducer.types import UsageSummary, UsageWindow, WindowUsage
 from polar.worker import JobQueueManager
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -3182,6 +3175,26 @@ class TestGetCustomerMeterUnits:
 
         assert consumed_units is None
         assert credited_units == 10
+
+    async def test_preserves_negative_credits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await reducer_service.sync_meter(session, meter)
+        await add_credit(save_fixture, session, customer, meter, -25, RESET)
+
+        [
+            (consumed_units, credited_units)
+        ] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)]
+        )
+
+        assert consumed_units == Decimal(0)
+        assert credited_units == Decimal(-25)
 
 
 async def get_meter_reducers(session: AsyncSession, meter: Meter) -> list[Reducer]:

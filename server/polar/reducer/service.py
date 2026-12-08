@@ -47,7 +47,11 @@ from .bucket_repository import (
     ReducerIdentity,
     Totals,
     UnsealedTotals,
+)
+from .helpers import (
+    finalize_quantity,
     get_customer_identities,
+    get_reducer_identities,
 )
 from .repository import ReducerRepository
 from .types import (
@@ -94,14 +98,6 @@ def _get_credit_filter(meter: Meter) -> Filter:
     )
 
 
-def _is_sealed_on_reset(kind: ReducerKind) -> bool:
-    match kind:
-        case ReducerKind.usage | ReducerKind.credit:
-            return True
-        case _:
-            assert_never(kind)
-
-
 def get_reducer_bucket_start(timestamp: datetime) -> datetime:
     size = int(REDUCER_BUCKET_SIZE.total_seconds())
     epoch = int(timestamp.timestamp())
@@ -136,7 +132,7 @@ class ReducerService:
             session,
             customer,
             meter_id,
-            [kind for kind in ReducerKind if _is_sealed_on_reset(kind)],
+            tuple(ReducerKind),
             at=at,
             boundaries=boundaries,
         )
@@ -1431,7 +1427,10 @@ class ReducerService:
         given. `until`, `since` and, for usage reducers, `boundaries` all become
         bucket boundaries."""
         repository = ReducerBucketRepository.from_session(session)
-        identities = get_customer_identities(customer)
+        identities_by_reducer = {
+            reducer.id: get_reducer_identities(reducer.kind, customer)
+            for reducer in reducers
+        }
         edges = {until} if since is None else {since, until}
         split_at = {
             reducer.id: sorted(
@@ -1450,11 +1449,14 @@ class ReducerService:
                 )
                 for reducer in reducers
                 for at in split_at[reducer.id]
-                for customer_id, external_customer_id in identities
+                for customer_id, external_customer_id in identities_by_reducer[
+                    reducer.id
+                ]
             ],
         )
 
         for reducer in sorted(reducers, key=lambda reducer: str(reducer.id)):
+            identities = identities_by_reducer[reducer.id]
             for customer_id, external_customer_id in identities:
                 await self._split_at(
                     repository,
@@ -1507,12 +1509,7 @@ class ReducerService:
                 )
                 span.set_attribute("sealed_buckets", sealed)
             if sealed:
-                # Credits are the customer's: their events only carry its id.
-                for customer_id, external_customer_id in (
-                    [(customer.id, None)]
-                    if reducer.kind == ReducerKind.credit
-                    else identities
-                ):
+                for customer_id, external_customer_id in identities:
                     _enqueue_outpost_event(reducer, customer_id, external_customer_id)
 
     async def _split_at(
@@ -1569,10 +1566,10 @@ class ReducerService:
         billed by the order, if any, and returns its quantity per reducer and the
         ids of its buckets."""
         repository = ReducerBucketRepository.from_session(session)
-        identities = get_customer_identities(customer)
         quantities: dict[UUID, Decimal] = {}
         bucket_ids: list[UUID] = []
         for reducer in sorted(reducers, key=lambda reducer: str(reducer.id)):
+            identities = get_reducer_identities(reducer.kind, customer)
             with logfire.span(
                 "Bill reducer buckets",
                 organization_id=str(customer.organization_id),
@@ -1893,22 +1890,6 @@ def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
             *(summary.unique_hashes for summary in summaries)
         ),
     )
-
-
-def finalize_quantity(summary: UsageSummary, function: AggregationFunction) -> Decimal:
-    match function:
-        case AggregationFunction.cnt:
-            return Decimal(summary.count)
-        case AggregationFunction.sum:
-            return summary.total
-        case AggregationFunction.avg:
-            return summary.total / summary.count if summary.count else Decimal(0)
-        case AggregationFunction.min:
-            return summary.minimum if summary.minimum is not None else Decimal(0)
-        case AggregationFunction.max:
-            return summary.maximum if summary.maximum is not None else Decimal(0)
-        case AggregationFunction.unique:
-            return Decimal(len(summary.unique_hashes))
 
 
 def _reduce_events_to_bucket_contributions(

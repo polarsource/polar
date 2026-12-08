@@ -5,6 +5,8 @@ from uuid import UUID
 
 from polar.meter.aggregation import AggregationFunction
 
+type CustomerIdentity = tuple[UUID | None, str | None]
+
 
 @dataclass(frozen=True)
 class UsageWindow:

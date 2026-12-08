@@ -1,8 +1,10 @@
 import base64
+import math
 from collections import OrderedDict
 from datetime import datetime
 from ssl import SSLError
 from typing import Annotated
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx2
@@ -16,7 +18,7 @@ from standardwebhooks.webhooks import Webhook as StandardWebhook
 
 from polar.config import Environment, settings
 from polar.kit.db.postgres import AsyncSession
-from polar.kit.http import SSRFBlockedError
+from polar.kit.http import SSRFBlockedError, retry_after_seconds
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models.webhook_delivery import WebhookDelivery
@@ -29,6 +31,7 @@ from polar.webhook.repository import (
 )
 from polar.worker import (
     HTTPXMiddleware,
+    RedisMiddleware,
     SQLAlchemyMiddleware,
     TaskPriority,
     TaskQueue,
@@ -40,6 +43,9 @@ from .constants import MCP_WEBHOOK_MAX_DELIVERIES, uses_standard_webhook_signatu
 from .service import webhook as webhook_service
 
 log: Logger = structlog.get_logger()
+
+RATE_LIMIT_COOLDOWN_DEFAULT_SECONDS = 30
+RATE_LIMIT_COOLDOWN_MAX_SECONDS = 600
 
 _signing_secrets: OrderedDict[str, str] = OrderedDict()
 _SIGNING_SECRETS_MAX_SIZE = 4096
@@ -72,6 +78,11 @@ def sign_webhook(
         else base64.b64encode(secret.encode("utf-8")).decode("utf-8")
     )
     return StandardWebhook(key).sign(msg_id, timestamp, payload)
+
+
+def _rate_limit_key(endpoint: WebhookEndpoint) -> str:
+    host = urlsplit(endpoint.url).hostname
+    return f"webhook:rate_limited:{endpoint.organization_id}:{host}"
 
 
 # Safety-guard max_retries: enough for all ordering retries within the age
@@ -111,6 +122,12 @@ async def _webhook_event_send(
             Exception(f"webhook event not found id={webhook_event_id}")
         )
         return
+
+    redis = RedisMiddleware.get()
+    rate_limit_key = _rate_limit_key(event.webhook_endpoint)
+    cooldown_ms = await redis.pttl(rate_limit_key)
+    if cooldown_ms > 0:
+        raise Retry(delay=cooldown_ms)
 
     bound_log = log.bind(
         id=webhook_event_id,
@@ -208,16 +225,18 @@ async def _webhook_event_send(
     except (httpx2.HTTPError, SSLError, SSRFBlockedError) as e:
         bound_log.info("An error occurred while sending a webhook", error=e)
 
-        if (
-            isinstance(e, httpx2.HTTPStatusError)
-            and e.response.status_code == 429
-            and "discord" in event.webhook_endpoint.url.lower()
-        ):
-            bound_log.warning(
-                "Discord rate limit exceeded",
-                status_code=e.response.status_code,
-                error_type=type(e).__name__,
+        if isinstance(e, httpx2.HTTPStatusError) and e.response.status_code == 429:
+            cooldown = min(
+                retry_after_seconds(e.response) or RATE_LIMIT_COOLDOWN_DEFAULT_SECONDS,
+                RATE_LIMIT_COOLDOWN_MAX_SECONDS,
             )
+            await redis.set(rate_limit_key, 1, ex=math.ceil(cooldown))
+            if "discord" in event.webhook_endpoint.url.lower():
+                bound_log.warning(
+                    "Discord rate limit exceeded",
+                    status_code=e.response.status_code,
+                    error_type=type(e).__name__,
+                )
 
         delivery.succeeded = False
         if delivery.response is None:

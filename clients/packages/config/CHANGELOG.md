@@ -1,5 +1,11 @@
 # @polar-sh/config
 
+## 1.0.1
+
+### Patch Changes
+
+- 0da8960: The error for an unknown meter, benefit or custom field key now carries the key and the declared ones (`reference` and `known`), so the Polar CLI can point at it and suggest the closest match.
+
 ## 1.0.0
 
 ### Major Changes

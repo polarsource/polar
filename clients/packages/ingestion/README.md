@@ -173,6 +173,8 @@ export async function POST(req: Request) {
 }
 ```
 
+With an adapter that reports what each call cost, like `openRouterText()` from `@tanstack/ai-openrouter`, you don't need `cost()`. The strategy adds the reported cost to the event, as it does for the Vercel AI Gateway. With your own provider key (BYOK), the event has a cost only when OpenRouter also reports what the provider charged. `cost()` still takes precedence if you set it.
+
 #### OpenAI SDK
 
 Pass an `openai` client. `client()` returns a copy of it, and every Chat Completions or Responses call made with that copy is ingested, including `parse()`, `stream()`, `runTools()` and `responses.compact()`. OpenAI only reports the usage of a streamed chat completion when asked, so `stream_options: { include_usage: true }` is added to those requests unless you set it yourself. The stream then ends with one extra chunk whose `choices` is empty. Only the call that generates is ingested, so retrieving a response later doesn't count it again, and a background response (`background: true`) isn't ingested.

@@ -314,7 +314,7 @@ REVIEW_TICKET_TITLE_PREFIX = "Ongoing organization review"
 
 
 def _default_review_ticket_title(organization: Organization) -> str:
-    name = organization.name or organization.slug
+    name = organization.display_name
     return f"{REVIEW_TICKET_TITLE_PREFIX} - {name}"
 
 
@@ -1025,7 +1025,7 @@ async def get_organization_detail(
         request,
         [
             ("Organizations", str(request.url_for("organizations:list"))),
-            (organization.name, str(request.url)),
+            (organization.display_name, str(request.url)),
         ],
         "organizations:detail",
     ):
@@ -3482,7 +3482,7 @@ async def edit_organization(
             # organization slug (the org slug is the customer's slug).
             if slug_changed:
                 polar_self_service.enqueue_update_customer_slug(
-                    organization_id=organization.id, slug=organization.slug
+                    organization_id=organization.id, slug=form.slug
                 )
 
             redirect_url = (
@@ -4363,7 +4363,7 @@ async def delete_dialog(
             303,
         )
 
-    with modal(f"Delete Organization {organization.name}", open=True):
+    with modal(f"Delete Organization {organization.display_name}", open=True):
         with tag.div(classes="flex flex-col gap-4"):
             with tag.p(classes="font-semibold text-error"):
                 text("Are you sure you want to delete this organization?")
@@ -4451,7 +4451,7 @@ async def setup_account(
 
         await add_toast(
             request,
-            f"Manual payout account created for {organization.name}",
+            f"Manual payout account created for {organization.display_name}",
             "success",
         )
 

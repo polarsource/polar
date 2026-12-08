@@ -27,7 +27,7 @@ import {
 } from '@polar-sh/checkout/guards'
 import { useCheckoutFulfillmentListener } from '@polar-sh/checkout/hooks'
 import { useCheckout, useCheckoutForm } from '@polar-sh/checkout/providers'
-import { getOrganizationDisplayName, type schemas } from '@polar-sh/client'
+import type { schemas } from '@polar-sh/client'
 import { AcceptedLocale } from '@polar-sh/i18n'
 import { Alert, Avatar } from '@polar-sh/orbit'
 import ShadowBox from '@polar-sh/ui/components/atoms/ShadowBox'
@@ -212,7 +212,7 @@ const Checkout = ({
         {paymentUnavailableReason !== null && (
           <PaymentNotReadyBanner
             reason={paymentUnavailableReason}
-            organizationName={getOrganizationDisplayName(checkout.organization)}
+            organizationName={checkout.organization.display_name}
           />
         )}
         {hasProductCheckout(checkout) && (
@@ -303,13 +303,13 @@ const Checkout = ({
       <div className="flex flex-row items-center gap-x-2">
         <Avatar
           avatar_url={getResizedImage(checkout.organization.avatar_url, 24)}
-          name={getOrganizationDisplayName(checkout.organization)}
+          name={checkout.organization.display_name}
           className="h-6 w-6"
           width={24}
           height={24}
         />
         <span className="text-sm dark:text-white">
-          {getOrganizationDisplayName(checkout.organization)}
+          {checkout.organization.display_name}
         </span>
       </div>
     </div>
@@ -346,9 +346,7 @@ const Checkout = ({
           {paymentUnavailableReason !== null && (
             <PaymentNotReadyBanner
               reason={paymentUnavailableReason}
-              organizationName={getOrganizationDisplayName(
-                checkout.organization,
-              )}
+              organizationName={checkout.organization.display_name}
             />
           )}
           <CheckoutForm

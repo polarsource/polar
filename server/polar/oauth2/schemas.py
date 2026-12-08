@@ -96,6 +96,9 @@ class AuthorizeUser(Schema):
 
 
 class AuthorizeOrganization(Schema):
+    display_name: str = Field(
+        description="Organization name for display, falling back to the slug and then the ID."
+    )
     id: UUID4
     slug: str | None
     name: str | None

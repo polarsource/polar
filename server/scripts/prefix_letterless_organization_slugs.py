@@ -42,12 +42,15 @@ async def prefix_letterless_organization_slugs(
             organizations = await session.scalars(
                 select(Organization).where(
                     Organization.deleted_at.is_(None),
+                    Organization.platform_id.is_(None),
                     func.left(
                         Organization.slug, settings.stripe_descriptor_suffix_max_length
                     ).op("!~*")("[a-z]"),
                 )
             )
             for organization in organizations.all():
+                if not organization.slug:
+                    continue
                 slug = f"org-{organization.slug[:60]}"
                 if await repository.get_by_slug(slug, include_deleted=True):
                     typer.echo(f"SKIP {organization.slug}: {slug} is taken")

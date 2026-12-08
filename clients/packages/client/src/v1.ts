@@ -9263,6 +9263,11 @@ export interface components {
     /** AgentClaimOrganization */
     AgentClaimOrganization: {
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Id
        * Format: uuid4
        */
@@ -9448,6 +9453,11 @@ export interface components {
     }
     /** AuthorizeOrganization */
     AuthorizeOrganization: {
+      /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
       /**
        * Id
        * Format: uuid4
@@ -14337,6 +14347,11 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
@@ -16388,6 +16403,11 @@ export interface components {
        * @description The ID of the object.
        */
       id: string
+      /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
       /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
@@ -22950,6 +22970,11 @@ export interface components {
        * @description The ID of the object.
        */
       id: string
+      /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
       /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
@@ -29544,6 +29569,11 @@ export interface components {
     /** MemberOrganization */
     MemberOrganization: {
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Id
        * Format: uuid4
        */
@@ -33118,6 +33148,11 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
@@ -34557,6 +34592,11 @@ export interface components {
        * @description The ID of the object.
        */
       id: string
+      /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
       /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
@@ -35999,6 +36039,11 @@ export interface components {
        * @description The ID of the object.
        */
       id: string
+      /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
       /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.

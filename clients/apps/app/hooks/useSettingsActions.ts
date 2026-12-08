@@ -2,7 +2,7 @@ import { useLogout } from '@/hooks/auth'
 import { useDeleteOrganization } from '@/hooks/polar/organizations'
 import { useDeleteUser } from '@/hooks/polar/users'
 import { capture } from '@/utils/posthog'
-import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
+import { schemas } from '@polar-sh/client'
 import { useCallback, useState } from 'react'
 import { Alert, Linking } from 'react-native'
 
@@ -48,7 +48,7 @@ export const useSettingsActions = ({
         const { data, error } = await deleteOrganization.mutateAsync(org.id)
 
         if (error || data?.requires_support) {
-          nonDeletableOrgs.push(getOrganizationDisplayName(org))
+          nonDeletableOrgs.push(org.display_name)
         } else if (data?.deleted) {
           deletedOrgIds.push(org.id)
         }

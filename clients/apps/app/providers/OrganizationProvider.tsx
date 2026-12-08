@@ -3,7 +3,7 @@ import { useOrganizations } from '@/hooks/polar/organizations'
 import { useStorageState } from '@/hooks/storage'
 import { posthog } from '@/utils/posthog'
 import { ExtensionStorage } from '@bacons/apple-targets'
-import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
+import { schemas } from '@polar-sh/client'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Redirect, usePathname } from 'expo-router'
 import { createContext, PropsWithChildren, useEffect, useMemo } from 'react'
@@ -73,10 +73,7 @@ export function PolarOrganizationProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (organization) {
       storage.set('widget_organization_id', organization.id)
-      storage.set(
-        'widget_organization_name',
-        getOrganizationDisplayName(organization),
-      )
+      storage.set('widget_organization_name', organization.display_name)
       posthog.group('organization', organization.id)
     }
   }, [organization])

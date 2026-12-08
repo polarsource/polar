@@ -12,6 +12,30 @@ from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 
 
+def test_organization_display_name() -> None:
+    organization = Organization(id=uuid4(), name=None, slug=None)
+    assert organization.display_name == str(organization.id)
+    organization.slug = "acme"
+    assert organization.display_name == "acme"
+    organization.name = "Acme Inc."
+    assert organization.display_name == "Acme Inc."
+
+
+@pytest.mark.parametrize(
+    ("platform_id", "slug", "expected"),
+    [
+        (None, "acme", "/dashboard/acme/settings"),
+        (None, None, "/dashboard"),
+        (uuid4(), "acme", "/dashboard"),
+    ],
+)
+def test_dashboard_path(
+    platform_id: UUID | None, slug: str | None, expected: str
+) -> None:
+    organization = Organization(platform_id=platform_id, slug=slug)
+    assert organization.dashboard_path("/settings") == expected
+
+
 class TestHostedPortalURL:
     @pytest.mark.parametrize(
         ("platform_id", "slug"), [(uuid4(), "acme"), (None, None), (uuid4(), None)]

@@ -333,11 +333,11 @@ class PlainService:
             thread_result = await plain.create_thread(
                 CreateThreadInput(
                     customer_identifier=customer_identifier,
-                    title=f"Organization Deletion Request - {organization.slug}",
+                    title=f"Organization Deletion Request - {organization.slug or organization.id}",
                     components=[
                         ComponentInput(
                             component_text=ComponentTextInput(
-                                text=f"User has requested deletion of organization `{organization.slug}`."
+                                text=f"User has requested deletion of organization `{organization.slug or organization.id}`."
                             )
                         ),
                         ComponentInput(
@@ -356,7 +356,7 @@ class PlainService:
                                 container_content=[
                                     ComponentContainerContentInput(
                                         component_text=ComponentTextInput(
-                                            text=organization.name or organization.slug
+                                            text=organization.display_name
                                         )
                                     ),
                                     ComponentContainerContentInput(
@@ -609,12 +609,12 @@ class PlainService:
                         row_main_content=[
                             ComponentRowContentInput(
                                 component_text=ComponentTextInput(
-                                    text=organization.name
+                                    text=organization.display_name
                                 )
                             ),
                             ComponentRowContentInput(
                                 component_text=ComponentTextInput(
-                                    text=organization.slug,
+                                    text=organization.slug or str(organization.id),
                                     text_color=ComponentTextColor.MUTED,
                                 )
                             ),
@@ -970,7 +970,7 @@ class PlainService:
                                 ),
                                 ComponentRowContentInput(
                                     component_text=ComponentTextInput(
-                                        text=organization.name
+                                        text=organization.display_name
                                     )
                                 ),
                             ],
@@ -1213,7 +1213,7 @@ class PlainService:
             snippets_rows: list[ComponentContainerContentInput] = [
                 ComponentContainerContentInput(
                     component_text=ComponentTextInput(
-                        text=f"Snippets for {organization.name}",
+                        text=f"Snippets for {organization.display_name}",
                     )
                 ),
                 ComponentContainerContentInput(
@@ -1231,7 +1231,7 @@ class PlainService:
                 if portal_url is None and "{portal_url}" in snippet_text:
                     continue
                 text = snippet_text.format(
-                    organization_name=organization.name,
+                    organization_name=organization.display_name,
                     portal_url=portal_url,
                 )
                 snippets_rows.append(
@@ -1845,7 +1845,7 @@ class PlainService:
                                 container_content=[
                                     ComponentContainerContentInput(
                                         component_text=ComponentTextInput(
-                                            text=organization.name or organization.slug
+                                            text=organization.display_name
                                         )
                                     ),
                                     ComponentContainerContentInput(

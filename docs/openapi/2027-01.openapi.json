@@ -28355,6 +28355,11 @@
       },
       "AuthorizeOrganization": {
         "properties": {
+          "display_name": {
+            "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
           "id": {
             "type": "string",
             "format": "uuid4",
@@ -28396,6 +28401,7 @@
         },
         "type": "object",
         "required": [
+          "display_name",
           "id",
           "slug",
           "name",
@@ -37778,6 +37784,11 @@
             "title": "Id",
             "description": "The ID of the object."
           },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
           "name": {
             "anyOf": [
               {
@@ -37838,6 +37849,7 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
@@ -40823,6 +40835,11 @@
             "title": "Id",
             "description": "The ID of the object."
           },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
           "name": {
             "anyOf": [
               {
@@ -40904,6 +40921,7 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
@@ -50615,6 +50633,11 @@
             "title": "Id",
             "description": "The ID of the object."
           },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
           "name": {
             "anyOf": [
               {
@@ -50683,6 +50706,7 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
@@ -69049,6 +69073,11 @@
             "title": "Id",
             "description": "The ID of the object."
           },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
           "name": {
             "anyOf": [
               {
@@ -69511,6 +69540,7 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",

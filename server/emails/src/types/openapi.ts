@@ -1269,7 +1269,7 @@ export interface components {
     /** MaintainerAccountCreditsGrantedNotificationPayload */
     MaintainerAccountCreditsGrantedNotificationPayload: {
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Amount */
       amount: number
       /**
@@ -1285,7 +1285,7 @@ export interface components {
       /** File Name */
       file_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /**
        * Organization Slug
        * @default null
@@ -1320,7 +1320,7 @@ export interface components {
        */
       tier_price_recurring_interval_count: number
       /** Tier Organization Name */
-      tier_organization_name: string
+      tier_organization_name: string | null
       /**
        * Tier Organization Slug
        * @default null
@@ -1356,7 +1356,7 @@ export interface components {
        * Organization Name
        * @default
        */
-      organization_name: string
+      organization_name: string | null
       /**
        * Customer Email
        * @default null
@@ -1422,7 +1422,7 @@ export interface components {
       /** Product Name */
       product_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug: string | null
       /** Subscription Id */
@@ -1439,7 +1439,7 @@ export interface components {
       /** Product Name */
       product_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug: string | null
       /** Subscription Id */
@@ -1937,15 +1937,20 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.

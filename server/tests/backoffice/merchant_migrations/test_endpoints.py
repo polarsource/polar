@@ -140,7 +140,7 @@ class TestList:
         response = await backoffice_client.get("/merchant-migrations/")
 
         assert response.status_code == 200
-        assert organization.name in response.text
+        assert organization.display_name in response.text
 
     async def test_needs_ops_view_hides_a_migration_waiting_on_the_merchant(
         self,
@@ -180,7 +180,7 @@ class TestList:
         )
 
         assert response.status_code == 200
-        assert organization.name in response.text
+        assert organization.display_name in response.text
         assert "Ops action" in response.text
 
     async def test_completed_view_excludes_running_migrations(
@@ -213,7 +213,7 @@ class TestList:
         )
 
         assert response.status_code == 200
-        assert organization.name in response.text
+        assert organization.display_name in response.text
         assert "Step 6 of 6" in response.text
         assert "Done" in response.text
         assert "No migrations in this view." not in response.text

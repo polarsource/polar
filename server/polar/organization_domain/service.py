@@ -365,7 +365,7 @@ class OrganizationDomainService:
     ) -> None:
         assert organization_domain.verification_record_value is not None
         settings_url = settings.generate_frontend_url(
-            f"/dashboard/{organization.slug}/settings#domains"
+            organization.dashboard_path("/settings#domains")
         )
         members = await user_organization_service.list_by_org(session, organization.id)
         for member in members:
@@ -379,7 +379,7 @@ class OrganizationDomainService:
                     props=DomainVerificationLostProps(
                         email=member.user.email,
                         domain=organization_domain.domain,
-                        organization_name=organization.name,
+                        organization_name=organization.display_name,
                         settings_url=settings_url,
                         record_name=organization_domain.verification_record_name,
                         record_value=organization_domain.verification_record_value,

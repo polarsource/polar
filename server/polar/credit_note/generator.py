@@ -95,7 +95,7 @@ class CreditNote(Invoice):
             seller_additional_info=get_polar_additional_info(
                 credit_note.billing_address
             ),
-            organization_name=credit_note.order.organization.name,
+            organization_name=credit_note.order.organization.display_name,
             customer_name=credit_note.billing_name,
             customer_address=credit_note.billing_address,
             customer_additional_info=escape_markdown(credit_note.tax_id[0])

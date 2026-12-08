@@ -209,7 +209,7 @@ class BaseWebhookPayload(Schema):
         if isinstance(target, User):
             fields.append({"name": "User", "value": target.email})
         elif isinstance(target, Organization):
-            fields.append({"name": "Organization", "value": target.name})
+            fields.append({"name": "Organization", "value": target.display_name})
 
         payload: DiscordPayload = {
             "content": self.type,

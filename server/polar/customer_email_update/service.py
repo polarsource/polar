@@ -98,7 +98,7 @@ class CustomerEmailUpdateService:
             CustomerEmailUpdateVerificationEmail(
                 props=CustomerEmailUpdateVerificationProps(
                     email=record.email,
-                    organization_name=organization.name,
+                    organization_name=organization.display_name,
                     token_lifetime_minutes=token_lifetime_minutes,
                     url=url,
                 )
@@ -167,7 +167,7 @@ class CustomerEmailUpdateService:
                 CustomerEmailChangedNotificationEmail(
                     props=CustomerEmailChangedNotificationProps(
                         email=old_email,
-                        organization_name=organization.name,
+                        organization_name=organization.display_name,
                         new_email=record.email,
                     )
                 ),

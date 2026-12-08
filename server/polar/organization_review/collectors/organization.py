@@ -14,7 +14,7 @@ def collect_organization_data(
     current = organization_emails[0] if organization_emails else None
     return OrganizationData(
         id=str(organization.id),
-        name=organization.name,
+        name=organization.display_name,
         slug=organization.slug,
         website=organization.website,
         email=organization.email,

@@ -27,6 +27,22 @@ export class Organizations extends Context.Service<
   }
 >()('Organizations') {}
 
+const activeOrganization = (
+  organization: { id: string; slug: string | null } & (
+    | { display_name: string }
+    | { name: string }
+  ),
+  environment: PolarEnvironment,
+): ActiveOrganization => ({
+  id: organization.id,
+  name:
+    'display_name' in organization
+      ? organization.display_name
+      : organization.name,
+  slug: organization.slug,
+  environment,
+})
+
 const isUuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
 
@@ -46,12 +62,9 @@ export const layer = Layer.effect(
             environment,
           )
           organizations.push(
-            ...response.items.map(({ id, name, slug }) => ({
-              id,
-              name,
-              slug,
-              environment,
-            })),
+            ...response.items.map((organization) =>
+              activeOrganization(organization, environment),
+            ),
           )
           if (page >= response.pagination.max_page) break
           page++
@@ -70,12 +83,7 @@ export const layer = Layer.effect(
         polar.use((client) => client.organizations.get(id), environment, {
           organizationId: id,
         }),
-        (organization) => ({
-          id: organization.id,
-          name: organization.name,
-          slug: organization.slug,
-          environment,
-        }),
+        (organization) => activeOrganization(organization, environment),
       )
     const getBySlug = (slug: string, environment: PolarEnvironment) =>
       Effect.gen(function* () {
@@ -89,12 +97,7 @@ export const layer = Layer.effect(
             message: `No organization with the slug ${slug} in ${environment}.`,
           })
         }
-        return {
-          id: organization.id,
-          name: organization.name,
-          slug: organization.slug,
-          environment,
-        }
+        return activeOrganization(organization, environment)
       })
     const find = (reference: string, environment?: PolarEnvironment) =>
       Effect.gen(function* () {

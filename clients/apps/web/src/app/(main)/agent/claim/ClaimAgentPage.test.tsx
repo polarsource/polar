@@ -24,6 +24,7 @@ const claim: schemas['AgentClaim'] = {
   organization: {
     id: 'org_1',
     name: 'Acme',
+    display_name: 'Acme',
     slug: 'acme',
     avatar_url: null,
   },

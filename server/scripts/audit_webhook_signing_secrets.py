@@ -45,7 +45,7 @@ class EmptyKey(InvalidStandardSecret):
 @dataclass(frozen=True)
 class InvalidSecretFinding:
     endpoint_id: UUID
-    organization_slug: str
+    organization_label: str
     url: str
     enabled: bool
     invalid_reason: InvalidStandardSecret
@@ -106,7 +106,8 @@ async def audit(endpoints: list[WebhookEndpoint]) -> list[InvalidSecretFinding]:
             invalid_secrets.append(
                 InvalidSecretFinding(
                     endpoint_id=endpoint.id,
-                    organization_slug=endpoint.organization.slug,
+                    organization_label=endpoint.organization.slug
+                    or str(endpoint.organization_id),
                     url=endpoint.url,
                     enabled=endpoint.enabled,
                     invalid_reason=e,
@@ -133,7 +134,7 @@ def render(findings: list[InvalidSecretFinding], total: int, *, verbose: bool) -
         table.add_column("Enabled")
         for finding in group:
             table.add_row(
-                finding.organization_slug,
+                finding.organization_label,
                 str(finding.endpoint_id),
                 "yes" if finding.enabled else "no",
             )

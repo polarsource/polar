@@ -751,15 +751,15 @@ async def invite_member(
         OrganizationInviteEmail(
             props=OrganizationInviteProps(
                 email=email,
-                organization_name=organization.name,
+                organization_name=organization.display_name,
                 inviter_email=inviter_email or "",
                 invite_url=settings.generate_frontend_url(
-                    f"/dashboard/{organization.slug}"
+                    organization.dashboard_path()
                 ),
             )
         ),
         to_email_addr=email,
-        subject=f"You've been invited to {organization.name} on Polar",
+        subject=f"You've been invited to {organization.display_name} on Polar",
     )
 
     # Get the user organization relationship to return

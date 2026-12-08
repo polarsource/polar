@@ -177,6 +177,7 @@ class TestGetOrganization:
         response = await client.get(f"/v1/organizations/{organization.id}")
 
         assert response.status_code == 200
+        assert response.json()["display_name"] == str(organization.id)
         assert response.json()["name"] is None
         assert response.json()["slug"] is None
 

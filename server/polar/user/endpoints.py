@@ -90,6 +90,7 @@ async def get_authenticated(
             ],
             "member_organizations": [
                 MemberOrganization(
+                    display_name=org.display_name,
                     id=org.id,
                     platform_id=org.platform_id,
                     slug=org.slug,

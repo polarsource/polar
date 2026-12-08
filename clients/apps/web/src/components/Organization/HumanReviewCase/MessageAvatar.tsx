@@ -1,5 +1,5 @@
 import LogoIcon from '@/components/Brand/logos/LogoIcon'
-import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
+import { schemas } from '@polar-sh/client'
 import { Avatar } from '@polar-sh/orbit'
 import React from 'react'
 
@@ -12,7 +12,7 @@ export const MessageAvatar = ({ organization, fromMerchant }: Props) => {
   if (fromMerchant) {
     return (
       <Avatar
-        name={getOrganizationDisplayName(organization)}
+        name={organization.display_name}
         avatar_url={organization.avatar_url}
         className="h-7 w-7 text-[11px]"
       />

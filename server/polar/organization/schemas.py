@@ -459,6 +459,9 @@ CustomerEmailSettings = Annotated[
 
 
 class OrganizationBase(IDSchema, TimestampedSchema):
+    display_name: str = Field(
+        description="Organization name for display, falling back to the slug and then the ID."
+    )
     name: str | None = Field(
         description="Organization name shown in checkout, customer portal, emails etc.",
     )

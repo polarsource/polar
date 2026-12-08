@@ -62,8 +62,8 @@ _CASE_LABELS: dict[SupportCaseType, str] = {
 def _case_dashboard_path(case: SupportCase, organization: Organization) -> str:
     """Deep-link the notification to where the merchant reads this case's thread."""
     if isinstance(case, DisputeSupportCase):
-        return f"/dashboard/{organization.slug}/sales/disputes/{case.dispute_id}"
-    return f"/dashboard/{organization.slug}/finance/account"
+        return organization.dashboard_path(f"/sales/disputes/{case.dispute_id}")
+    return organization.dashboard_path("/finance/account")
 
 
 @actor(
@@ -102,14 +102,14 @@ async def notify_organization_of_new_message(
 
     case_label = _CASE_LABELS.get(case.type, "support case")
     url = settings.generate_frontend_url(_case_dashboard_path(case, organization))
-    subject = f"Update on your {case_label} · {organization.name}"
+    subject = f"Update on your {case_label} · {organization.display_name}"
 
     for email in recipients:
         enqueue_email_template(
             SupportCaseOrganizationNewMessageEmail(
                 props=SupportCaseOrganizationNewMessageProps(
                     email=email,
-                    organization_name=organization.name,
+                    organization_name=organization.display_name,
                     case_label=case_label,
                     url=url,
                 )

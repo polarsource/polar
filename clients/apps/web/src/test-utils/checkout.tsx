@@ -41,6 +41,7 @@ export const createWebCheckout = (
     organization: {
       ...base.organization,
       name: 'Polar Penguin',
+      display_name: 'Polar Penguin',
       slug: 'polar-penguin',
     },
     ...overrides,

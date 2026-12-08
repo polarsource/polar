@@ -10,7 +10,7 @@ import RevenueWidget from '@/components/Widgets/RevenueWidget'
 import { CustomerRiskWidget } from '@/components/Widgets/CustomerRiskWidget'
 import { GrossMarginWidget } from '@/components/Widgets/GrossMarginWidget'
 import { TopCustomersWidget } from '@/components/Widgets/TopCustomersWidget'
-import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
+import { schemas } from '@polar-sh/client'
 import { Avatar, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PropsWithChildren } from 'react'
@@ -39,9 +39,9 @@ const OverviewTitle = ({
         <Avatar
           className="h-8 w-8"
           avatar_url={organization.avatar_url}
-          name={getOrganizationDisplayName(organization)}
+          name={organization.display_name}
         />
-        <Text variant="body">{getOrganizationDisplayName(organization)}</Text>
+        <Text variant="body">{organization.display_name}</Text>
       </Box>
       <OverviewQuickActions organization={organization} />
     </Box>

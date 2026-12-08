@@ -123,7 +123,4 @@ export { getMetricsRangeDates, type MetricsRange } from './metrics'
 export type { components, operations, paths } from './v1'
 export type schemas = components['schemas']
 
-export const getOrganizationDisplayName = (
-  organization: Pick<schemas['Organization'], 'id' | 'name' | 'slug'>,
-) => organization.name ?? organization.slug ?? organization.id
 export type Client = ReturnType<typeof createClient>

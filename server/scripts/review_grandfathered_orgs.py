@@ -190,7 +190,7 @@ async def _show_targets(
     for row in result.all():
         table.add_row(
             str(row.id),
-            row.slug,
+            row.slug or "—",
             row.name or "",
             str(row.created_at.date()),
             str(row.total_balance),

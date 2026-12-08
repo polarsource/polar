@@ -63,7 +63,7 @@ async def start_impersonation(
     target_org = membership.organization
     if not target_org.can_authenticate:
         raise BadRequest(
-            f"{target_org.name} is {target_org.status.get_display_name().lower()} "
+            f"{target_org.display_name} is {target_org.status.get_display_name().lower()} "
             "and has no API access, so its dashboard can't be impersonated."
         )
 
@@ -87,7 +87,7 @@ async def start_impersonation(
         )
 
     response = HXRedirectResponse(
-        request, f"{settings.FRONTEND_BASE_URL}/dashboard/{target_org.slug}", 303
+        request, settings.generate_frontend_url(target_org.dashboard_path()), 303
     )
     if dashboard_session is not None:
         response.set_cookie(

@@ -129,7 +129,7 @@ export default function ClientPage({
       }
       toast({
         title: 'Left organization',
-        description: `You have left ${organization.name}.`,
+        description: `You have left ${organization.display_name}.`,
       })
       router.push('/dashboard')
     } catch {
@@ -138,7 +138,7 @@ export default function ClientPage({
         description: 'Please try again.',
       })
     }
-  }, [leaveOrganization, organization.name, router, toast])
+  }, [leaveOrganization, organization.display_name, router, toast])
 
   const columns: DataTableColumnDef<schemas['OrganizationMember']>[] = [
     {
@@ -286,7 +286,7 @@ export default function ClientPage({
         hide={hideLeaveModal}
         onConfirm={onConfirmLeave}
         title="Leave Organization"
-        description={`Are you sure you want to leave ${organization.name}? You will lose access to this organization.`}
+        description={`Are you sure you want to leave ${organization.display_name}? You will lose access to this organization.`}
         destructive
         destructiveText="Leave"
       />

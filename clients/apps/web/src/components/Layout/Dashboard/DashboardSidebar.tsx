@@ -12,7 +12,7 @@ import {
   LockOutlined,
   Search,
 } from '@polar-sh/orbit/icons'
-import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
+import { schemas } from '@polar-sh/client'
 import { Avatar, Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
@@ -216,12 +216,12 @@ export const DashboardSidebar = ({
                 <DropdownMenuTrigger asChild>
                   <SidebarMenuButton>
                     <Avatar
-                      name={getOrganizationDisplayName(organization)}
+                      name={organization.display_name}
                       avatar_url={organization.avatar_url}
                       className="h-6 w-6"
                     />
                     <span className="min-w-0 truncate">
-                      {getOrganizationDisplayName(organization)}
+                      {organization.display_name}
                     </span>
                     <KeyboardArrowDown className="ml-auto" fontSize="small" />
                   </SidebarMenuButton>
@@ -240,12 +240,12 @@ export const DashboardSidebar = ({
                         onClick={() => navigateToOrganization(org)}
                       >
                         <Avatar
-                          name={getOrganizationDisplayName(org)}
+                          name={org.display_name}
                           avatar_url={org.avatar_url}
                           className="h-6 w-6"
                         />
                         <span className="min-w-0 truncate">
-                          {getOrganizationDisplayName(org)}
+                          {org.display_name}
                         </span>
                       </DropdownMenuItem>
                     ))}
@@ -256,12 +256,12 @@ export const DashboardSidebar = ({
                         onClick={() => signInToOrganization(org)}
                       >
                         <Avatar
-                          name={getOrganizationDisplayName(org)}
+                          name={org.display_name}
                           avatar_url={org.avatar_url}
                           className="h-6 w-6"
                         />
                         <span className="min-w-0 truncate">
-                          {getOrganizationDisplayName(org)}
+                          {org.display_name}
                         </span>
                         <span className="dark:bg-polar-700 ml-auto flex shrink-0 items-center gap-x-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500 dark:text-gray-400">
                           {org.requires_sso ? (

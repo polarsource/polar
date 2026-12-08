@@ -1,5 +1,5 @@
 import { UploadImage } from '@/components/Image/Image'
-import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
+import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 
 interface WalletCardProps {
@@ -18,12 +18,12 @@ const WalletCard = ({ organization, wallet }: WalletCardProps) => {
             <UploadImage
               src={organization.avatar_url}
               approximateWidth={48}
-              alt={getOrganizationDisplayName(organization)}
+              alt={organization.display_name}
               className="dark:bg-polar-700 h-12 w-12 rounded-lg border border-gray-200 bg-white object-cover p-1 dark:border-transparent"
             />
           ) : (
             <div className="dark:bg-polar-700 dark:text-polar-400 flex h-12 w-12 items-center justify-center rounded-lg border border-gray-200 bg-white text-lg font-semibold text-gray-600 dark:border-transparent">
-              {getOrganizationDisplayName(organization).charAt(0).toUpperCase()}
+              {organization.display_name.charAt(0).toUpperCase()}
             </div>
           )}
         </div>
@@ -45,7 +45,7 @@ const WalletCard = ({ organization, wallet }: WalletCardProps) => {
               Organization
             </div>
             <div className="text-sm font-semibold text-gray-950 dark:text-white">
-              {getOrganizationDisplayName(organization)}
+              {organization.display_name}
             </div>
           </div>
           <div className="text-right">

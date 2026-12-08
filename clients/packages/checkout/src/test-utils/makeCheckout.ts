@@ -191,6 +191,7 @@ const defaults: ProductCheckoutPublic = {
     id: 'org_1',
     slug: 'test-org',
     name: 'Test Org',
+    display_name: 'Test Org',
     avatar_url: null,
     created_at: now.toISOString(),
     modified_at: null,

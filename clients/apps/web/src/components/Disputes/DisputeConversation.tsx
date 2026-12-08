@@ -6,7 +6,7 @@ import { type ChatMessage } from '@/components/Chat/types'
 import { useSupportCaseChat } from '@/components/SupportCase/useSupportCaseChat'
 import { useReplyToSupportCase, useSupportCase } from '@/hooks/queries/org'
 import { getDisputeCounterMessageId } from '@/utils/dispute'
-import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
+import { schemas } from '@polar-sh/client'
 import { Avatar, Text } from '@polar-sh/orbit'
 import { MessageCircle } from '@polar-sh/orbit/icons'
 import { useCallback } from 'react'
@@ -28,7 +28,7 @@ const MerchantAvatar = ({
   organization: schemas['Organization']
 }) => (
   <Avatar
-    name={getOrganizationDisplayName(organization)}
+    name={organization.display_name}
     avatar_url={organization.avatar_url}
     className="h-7 w-7 text-[11px]"
   />

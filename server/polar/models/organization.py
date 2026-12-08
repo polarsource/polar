@@ -990,6 +990,19 @@ class Organization(RateLimitGroupMixin, RecordModel):
         )
 
     @property
+    def display_name(self) -> str:
+        return self.name or self.slug or str(self.id)
+
+    @property
+    def dashboard_slug(self) -> str | None:
+        return self.slug if self.platform_id is None else None
+
+    def dashboard_path(self, path: str = "") -> str:
+        if not self.dashboard_slug:
+            return "/dashboard"
+        return f"/dashboard/{self.dashboard_slug}{path}"
+
+    @property
     def has_hosted_portal(self) -> bool:
         return self.platform_id is None and bool(self.slug)
 
@@ -1001,7 +1014,7 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @property
     def account_url(self) -> str:
-        return f"{settings.FRONTEND_BASE_URL}/dashboard/{self.slug}/finance/account"
+        return settings.generate_frontend_url(self.dashboard_path("/finance/account"))
 
     @property
     def allow_multiple_subscriptions(self) -> bool:

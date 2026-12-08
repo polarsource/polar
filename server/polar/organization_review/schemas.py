@@ -238,8 +238,8 @@ class SupportEmailChange(Schema):
 
 class OrganizationData(Schema):
     id: str | None = None
-    name: str
-    slug: str
+    name: str | None
+    slug: str | None
     website: str | None = None
     email: str | None = None
     email_verified: bool = False
@@ -330,7 +330,7 @@ class PaymentMetrics(Schema):
 
 
 class PriorOrganization(Schema):
-    slug: str
+    slug: str | None
     status: str
     review_verdict: str | None = None
     appeal_decision: str | None = None

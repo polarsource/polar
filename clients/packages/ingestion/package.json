@@ -58,16 +58,6 @@
         "require": "./dist/strategies/S3/index.cjs"
       }
     },
-    "./strategies/DeltaTime": {
-      "import": {
-        "types": "./dist/strategies/DeltaTime/index.d.ts",
-        "import": "./dist/strategies/DeltaTime/index.js"
-      },
-      "require": {
-        "types": "./dist/strategies/DeltaTime/index.d.cts",
-        "require": "./dist/strategies/DeltaTime/index.cjs"
-      }
-    },
     "./opentelemetry": {
       "import": {
         "types": "./dist/opentelemetry/index.d.ts",

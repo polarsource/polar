@@ -276,7 +276,7 @@ export default function ClientPage({
             )}
           </div>
         )}
-        {show !== 'removed' && items.length > 0 && (
+        {show !== 'removed' && (items.length > 0 || !showDraftEmptyState) && (
           <DraftChangesStrip organization={org} resource="products" />
         )}
         {show === 'removed' ? (

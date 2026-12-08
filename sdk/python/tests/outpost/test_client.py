@@ -38,6 +38,7 @@ from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from polar import __version__
 from polar._redis import REDIS_CONNECTIONS, RedisReconnectBackoff
+from polar.metering.benefit import GrantedBenefit
 from polar.metering.errors import UnknownMeterError
 from polar.metering.events import EventInput
 from polar.metering.queue.redis import RedisEventQueue
@@ -4574,6 +4575,53 @@ async def test_checks_the_benefits_polar_grants_the_customer(
 
 
 @pytest.mark.anyio
+async def test_returns_the_granted_benefit_with_its_metadata(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    configuration: dict[str, typing.Any],
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    configuration["benefits"] = [
+        {"id": "pro-v1", "external_id": "pro-plan", "metadata": {"fees_percent": 5}},
+        {"id": "pro-v2", "external_id": "pro-plan", "metadata": {"fees_percent": 3}},
+    ]
+    benefit_grants["benefits"] = [_granted("pro-v1", external_id="pro-plan")]
+    expected = GrantedBenefit(
+        id="pro-v1", external_id="pro-plan", metadata={"fees_percent": 5}
+    )
+    async with Outpost(url, client=polar_client) as outpost:
+        assert (
+            await outpost.benefit(external_customer_id="alice", benefit_id="pro-v1")
+            == expected
+        )
+        assert (
+            await outpost.benefit(
+                external_customer_id="alice", external_benefit_id="pro-plan"
+            )
+            == expected
+        )
+        assert (
+            await outpost.benefit(external_customer_id="alice", benefit_id="pro-v2")
+            is None
+        )
+
+
+@pytest.mark.anyio
+async def test_returns_a_benefit_the_configuration_does_not_hold_yet_without_metadata(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    benefit_grants["benefits"] = [_granted("pro", external_id="pro-plan")]
+    async with Outpost(url, client=polar_client) as outpost:
+        assert await outpost.benefit(
+            external_customer_id="alice", external_benefit_id="pro-plan"
+        ) == GrantedBenefit(id="pro", external_id="pro-plan", metadata={})
+
+
+@pytest.mark.anyio
 async def test_checks_a_seat_for_the_member_who_holds_it(
     redis_connection: tuple[str, Redis],
     polar_client: httpx2.AsyncClient,
@@ -4587,11 +4635,12 @@ async def test_checks_a_seat_for_the_member_who_holds_it(
     async with Outpost(url, client=polar_client) as outpost:
 
         async def check(benefit_id: str, member: str | None) -> bool:
-            return await outpost.benefit(
+            held = await outpost.benefit(
                 external_customer_id="alice",
                 external_member_id=member,
                 benefit_id=benefit_id,
             )
+            return held is not None
 
         assert await check("seat", "bob")
         assert not await check("seat", "carol")
@@ -4646,7 +4695,7 @@ async def test_serves_grants_a_reset_left_unconfirmed_while_polar_confirms_them(
     benefit_grants["benefits"] = [_granted("pro")]
     async with Outpost(url, client=polar_client) as outpost:
 
-        async def check() -> bool:
+        async def check() -> GrantedBenefit | None:
             return await outpost.benefit(external_customer_id="alice", benefit_id="pro")
 
         assert await check()
@@ -4671,7 +4720,7 @@ async def test_asks_polar_for_grants_apart_from_meters_in_the_same_fetch(
     snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
     snapshots["external:alice:credits"] = ALICE_CREDITS
     benefit_grants["benefits"] = [_granted("pro")]
-    checked: list[bool] = []
+    checked: list[GrantedBenefit | None] = []
     async with Outpost(url, client=polar_client) as outpost:
 
         async def check() -> None:
@@ -4682,7 +4731,7 @@ async def test_asks_polar_for_grants_apart_from_meters_in_the_same_fetch(
         async with anyio.create_task_group() as group:
             group.start_soon(_consumed, outpost)
             group.start_soon(check)
-    assert checked == [True]
+    assert checked == [GrantedBenefit(id="pro", external_id=None, metadata={})]
     assert _requested(polar_requests, "POST /v1/outpost/benefit-grants") == [
         [{"external_customer_id": "alice"}]
     ]

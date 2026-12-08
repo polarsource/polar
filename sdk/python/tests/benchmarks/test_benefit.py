@@ -4,6 +4,7 @@ import typing
 import pytest
 from pytest_codspeed import BenchmarkFixture
 
+from polar.metering.benefit import GrantedBenefit
 from polar.outpost.client import Outpost
 from polar.outpost.reducer import Reducer
 from tests.benchmarks import GRANTS, REDUCER
@@ -24,7 +25,7 @@ def grants() -> dict[str, typing.Any]:
 def test_warm_benefit(
     benchmark: BenchmarkFixture, loop: asyncio.AbstractEventLoop, outpost: Outpost
 ) -> None:
-    def check() -> bool:
+    def check() -> GrantedBenefit | None:
         return loop.run_until_complete(
             outpost.benefit(external_customer_id="alice", benefit_id="pro")
         )

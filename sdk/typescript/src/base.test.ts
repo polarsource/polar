@@ -37,9 +37,10 @@ const grant = (
   externalBenefitId: string | null,
   member: { id: string; external_id: string } | null,
   manuallyRevokedAt: string | null = null,
+  metadata: Record<string, string | number | boolean> = {},
 ) => ({
   benefit_id: benefitId,
-  benefit: { id: benefitId, external_id: externalBenefitId },
+  benefit: { id: benefitId, external_id: externalBenefitId, metadata },
   member_id: member?.id ?? null,
   member,
   manually_revoked_at: manuallyRevokedAt,
@@ -65,7 +66,7 @@ const grantsQuery = (fetch: { mock: { calls: unknown[][] } }, index = 0) =>
 test("checks a benefit with Polar's grants when Outpost is off", async () => {
   const grants = [
     grant("seat", null, { id: "member-bob", external_id: "bob" }),
-    grant("team", "team-plan", null),
+    grant("team", "team-plan", null, null, { seats: 5 }),
     // Still granted until Polar's revoke job runs.
     grant("trial", null, null, "2026-12-07T00:00:00Z"),
   ];
@@ -76,7 +77,11 @@ test("checks a benefit with Polar's grants when Outpost is off", async () => {
   try {
     const bob = polar.actor({ external_customer_id: "alice", external_member_id: "bob" });
     const carol = polar.actor({ external_customer_id: "alice", external_member_id: "carol" });
-    await expect(bob.benefit({ benefit_id: "seat" })).resolves.toBe(true);
+    await expect(bob.benefit({ benefit_id: "seat" })).resolves.toEqual({
+      id: "seat",
+      external_id: null,
+      metadata: {},
+    });
     expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe("/v1/benefit-grants/");
     expect(grantsQuery(fetch)).toEqual({
       external_customer_id: "alice",
@@ -84,8 +89,12 @@ test("checks a benefit with Polar's grants when Outpost is off", async () => {
       is_granted: "true",
       limit: "100",
     });
-    await expect(carol.benefit({ benefit_id: "seat" })).resolves.toBe(false);
-    await expect(carol.benefit({ external_benefit_id: "team-plan" })).resolves.toBe(true);
+    await expect(carol.benefit({ benefit_id: "seat" })).resolves.toBeNull();
+    await expect(carol.benefit({ external_benefit_id: "team-plan" })).resolves.toEqual({
+      id: "team",
+      external_id: "team-plan",
+      metadata: { seats: 5 },
+    });
     expect(grantsQuery(fetch, 2)).toEqual({
       external_customer_id: "alice",
       external_benefit_id: "team-plan",
@@ -94,10 +103,10 @@ test("checks a benefit with Polar's grants when Outpost is off", async () => {
     });
     await expect(
       polar.benefit({ external_customer_id: "alice", benefit_id: "seat" }),
-    ).resolves.toBe(true);
+    ).resolves.not.toBeNull();
     await expect(
       polar.benefit({ external_customer_id: "alice", benefit_id: "trial" }),
-    ).resolves.toBe(false);
+    ).resolves.toBeNull();
   } finally {
     await polar.close();
   }
@@ -110,7 +119,11 @@ test("looks through every page of the customer's grants", async () => {
     .mockResolvedValueOnce(grantsPage([grant("pro", null, null)], 2));
   const polar = createJanuaryClient({ accessToken: "token" });
   try {
-    await expect(polar.benefit({ customer_id: "customer", benefit_id: "pro" })).resolves.toBe(true);
+    await expect(polar.benefit({ customer_id: "customer", benefit_id: "pro" })).resolves.toEqual({
+      id: "pro",
+      external_id: null,
+      metadata: {},
+    });
     expect(grantsQuery(fetch, 1)).toEqual({
       customer_id: "customer",
       benefit_id: "pro",
@@ -124,13 +137,14 @@ test("looks through every page of the customer's grants", async () => {
 });
 
 test("checks a benefit from Outpost, and with Polar's grants while Outpost is not ready", async () => {
+  const seat = { id: "seat", external_id: null, metadata: { tier: "gold" } };
   vi.spyOn(Outpost.prototype, "start").mockImplementation(async function (this: Outpost) {
     return this;
   });
   vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
   const check = vi
     .spyOn(Outpost.prototype, "benefit")
-    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(seat)
     .mockRejectedValueOnce(new NotReadyError("pending snapshot"));
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => grantsPage([]));
   const polar = createJanuaryClient({
@@ -140,14 +154,14 @@ test("checks a benefit from Outpost, and with Polar's grants while Outpost is no
   });
   try {
     const actor = polar.actor({ external_customer_id: "alice", external_member_id: "bob" });
-    await expect(actor.benefit({ benefit_id: "seat" })).resolves.toBe(true);
+    await expect(actor.benefit({ benefit_id: "seat" })).resolves.toEqual(seat);
     expect(check).toHaveBeenCalledWith({
       external_customer_id: "alice",
       external_member_id: "bob",
       benefit_id: "seat",
     });
     expect(fetch).not.toHaveBeenCalled();
-    await expect(actor.benefit({ benefit_id: "seat" })).resolves.toBe(false);
+    await expect(actor.benefit({ benefit_id: "seat" })).resolves.toBeNull();
     expect(fetch).toHaveBeenCalledOnce();
   } finally {
     await polar.close();

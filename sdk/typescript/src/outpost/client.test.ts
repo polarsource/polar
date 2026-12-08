@@ -95,6 +95,8 @@ let redis: Redis;
 let server: Server;
 let core: ClientBase;
 let reducers: Reducer[];
+// Every version of the organization's benefits, in the configuration.
+let benefits: Record<string, unknown>[] | undefined;
 let snapshot: Record<string, unknown> | undefined;
 let refuseConnections = false;
 // The organization Polar configures the next Outpost with: it namespaces its Redis keys.
@@ -239,6 +241,7 @@ const answer = async (request: IncomingMessage, response: ServerResponse): Promi
       const configuration = {
         organization_id: token === "Bearer org-2-token" ? "org-2" : organization,
         reducers,
+        ...(benefits && { benefits }),
       };
       setTimeout(() => respond(response, configuration), configurationDelay);
       return;
@@ -375,6 +378,7 @@ beforeEach(async () => {
     creditReducer("credits", "meter"),
   ];
   snapshot = undefined;
+  benefits = undefined;
   grantChanges = [];
   benefitGrants = undefined;
   benefitGrantsRequests.length = 0;
@@ -3137,8 +3141,33 @@ describe("a benefit check", () => {
     external_member_id: null,
     ...fields,
   });
-  const check = (outpost: Outpost, selector: Record<string, string>) =>
+  const benefit = (outpost: Outpost, selector: Record<string, string>) =>
     outpost.benefit({ ...customer, ...selector } as Parameters<Outpost["benefit"]>[0]);
+  const check = async (outpost: Outpost, selector: Record<string, string>) =>
+    (await benefit(outpost, selector)) !== null;
+
+  it("returns the granted benefit with its metadata from the configuration", async () => {
+    benefits = [
+      { id: "pro-v1", external_id: "pro-plan", metadata: { fees_percent: 5 } },
+      { id: "pro-v2", external_id: "pro-plan", metadata: { fees_percent: 3 } },
+    ];
+    benefitGrants = [granted("pro-v1", { external_id: "pro-plan" })];
+    const outpost = await start();
+    const expected = { id: "pro-v1", external_id: "pro-plan", metadata: { fees_percent: 5 } };
+    expect(await benefit(outpost, { benefit_id: "pro-v1" })).toEqual(expected);
+    expect(await benefit(outpost, { external_benefit_id: "pro-plan" })).toEqual(expected);
+    expect(await benefit(outpost, { benefit_id: "pro-v2" })).toBeNull();
+  });
+
+  it("returns a granted benefit the configuration does not hold yet without metadata", async () => {
+    benefitGrants = [granted("pro", { external_id: "pro-plan" })];
+    const outpost = await start();
+    expect(await benefit(outpost, { external_benefit_id: "pro-plan" })).toEqual({
+      id: "pro",
+      external_id: "pro-plan",
+      metadata: {},
+    });
+  });
 
   it("answers from the benefits Polar grants the customer, by ID or external ID", async () => {
     benefitGrants = [granted("pro", { external_id: "pro-plan" })];

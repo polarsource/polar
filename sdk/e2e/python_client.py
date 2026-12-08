@@ -47,7 +47,8 @@ async def main() -> None:
                     continue
                 if operation == "benefit":
                     held = await outpost.benefit(**command["arguments"])
-                    print(json.dumps({"result": held}), flush=True)
+                    result = dataclasses.asdict(held) if held is not None else None
+                    print(json.dumps({"result": result}), flush=True)
                     continue
                 methods = {
                     "read": outpost.meter,

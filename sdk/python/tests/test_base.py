@@ -25,6 +25,7 @@ from polar.base import (
     parse_response_json,
     resolve_base_url,
 )
+from polar.metering.benefit import GrantedBenefit
 from polar.metering.errors import (
     IngestRejectedError,
     MeteringDeliveryError,
@@ -637,10 +638,15 @@ def _grant(
     external_benefit_id: str | None,
     member: dict[str, str] | None,
     manually_revoked_at: str | None = None,
+    metadata: dict[str, typing.Any] | None = None,
 ) -> dict[str, typing.Any]:
     return {
         "benefit_id": benefit_id,
-        "benefit": {"id": benefit_id, "external_id": external_benefit_id},
+        "benefit": {
+            "id": benefit_id,
+            "external_id": external_benefit_id,
+            "metadata": metadata or {},
+        },
         "member_id": None if member is None else member["id"],
         "member": member,
         "manually_revoked_at": manually_revoked_at,
@@ -682,7 +688,7 @@ async def test_check_with_polar_grants_without_outpost(
 
     grants = [
         _grant("seat", None, {"id": "member-bob", "external_id": "bob"}),
-        _grant("team", "team-plan", None),
+        _grant("team", "team-plan", None, metadata={"seats": 5}),
         # Still granted until Polar's revoke job runs.
         _grant("trial", None, None, "2026-12-07T00:00:00Z"),
     ]
@@ -691,7 +697,9 @@ async def test_check_with_polar_grants_without_outpost(
         monkeypatch.setattr(polar._client, "send_request", send)
         bob = polar.actor(external_customer_id="alice", external_member_id="bob")
         carol = polar.actor(external_customer_id="alice", external_member_id="carol")
-        assert await bob.benefit(benefit_id="seat") is True
+        assert await bob.benefit(benefit_id="seat") == GrantedBenefit(
+            id="seat", external_id=None, metadata={}
+        )
         request = send.call_args_list[0].args[0]
         assert request.url.path == "/v1/benefit-grants/"
         assert dict(request.url.params) == {
@@ -700,8 +708,10 @@ async def test_check_with_polar_grants_without_outpost(
             "is_granted": "true",
             "limit": "100",
         }
-        assert await carol.benefit(benefit_id="seat") is False
-        assert await carol.benefit(external_benefit_id="team-plan") is True
+        assert await carol.benefit(benefit_id="seat") is None
+        assert await carol.benefit(external_benefit_id="team-plan") == GrantedBenefit(
+            id="team", external_id="team-plan", metadata={"seats": 5}
+        )
         assert dict(send.call_args_list[2].args[0].url.params) == {
             "external_customer_id": "alice",
             "external_benefit_id": "team-plan",
@@ -709,11 +719,12 @@ async def test_check_with_polar_grants_without_outpost(
             "limit": "100",
         }
         assert (
-            await polar.benefit(external_customer_id="alice", benefit_id="seat") is True
+            await polar.benefit(external_customer_id="alice", benefit_id="seat")
+            is not None
         )
         assert (
             await polar.benefit(external_customer_id="alice", benefit_id="trial")
-            is False
+            is None
         )
 
 
@@ -733,7 +744,9 @@ async def test_check_looks_through_every_page_of_grants(
     )
     async with JanuaryClient("token") as polar:
         monkeypatch.setattr(polar._client, "send_request", send)
-        assert await polar.benefit(customer_id="customer", benefit_id="pro") is True
+        assert await polar.benefit(
+            customer_id="customer", benefit_id="pro"
+        ) == GrantedBenefit(id="pro", external_id=None, metadata={})
     assert dict(send.call_args_list[1].args[0].url.params) == {
         "customer_id": "customer",
         "benefit_id": "pro",
@@ -752,14 +765,15 @@ async def test_check_from_outpost_and_polar_while_not_ready(
     outpost = AsyncMock(spec=Outpost)
     monkeypatch.setattr(Outpost, "create", MagicMock(return_value=outpost))
     outpost.__aenter__.return_value = outpost
-    outpost.benefit.side_effect = [True, NotReadyError("no snapshot yet")]
+    seat = GrantedBenefit(id="seat", external_id=None, metadata={"tier": "gold"})
+    outpost.benefit.side_effect = [seat, NotReadyError("no snapshot yet")]
     send = AsyncMock(side_effect=lambda request: _grants_page([]))
     async with JanuaryClient(
         "token", event_queue=None, outpost={"redis": "redis://localhost"}
     ) as polar:
         monkeypatch.setattr(polar._client, "send_request", send)
         actor = polar.actor(external_customer_id="alice", external_member_id="bob")
-        assert await actor.benefit(benefit_id="seat") is True
+        assert await actor.benefit(benefit_id="seat") == seat
         outpost.benefit.assert_awaited_once_with(
             customer_id=None,
             external_customer_id="alice",
@@ -769,7 +783,7 @@ async def test_check_from_outpost_and_polar_while_not_ready(
             external_benefit_id=None,
         )
         send.assert_not_awaited()
-        assert await actor.benefit(benefit_id="seat") is False
+        assert await actor.benefit(benefit_id="seat") is None
         send.assert_awaited_once()
 
 

@@ -11,6 +11,7 @@ from harness import (
     ExternalCustomerID,
     ExternalCustomerMeterRequest,
     Failure,
+    GrantedBenefit,
     GrantsStep,
     IngestedStep,
     IngestStep,
@@ -227,7 +228,16 @@ GRANTS: GrantsSnapshot = {
 }
 
 
-def benefit(at: float, client: str, expected: bool, selector: BenefitRequest) -> BenefitStep:
+PRO: GrantedBenefit = {
+    "id": "pro",
+    "external_id": "pro-plan",
+    "metadata": {"fees_percent": 5, "priority_support": True},
+}
+
+
+def benefit(
+    at: float, client: str, expected: GrantedBenefit | None, selector: BenefitRequest
+) -> BenefitStep:
     return BenefitStep(at, client, {**CUSTOMER, **selector}, expected, within=2)
 
 
@@ -623,36 +633,42 @@ SCENARIOS = [
     ),
     Scenario(
         "benefit checks",
-        CONFIGURATION,
+        {**CONFIGURATION, "benefits": [PRO]},
         [INITIAL],
         [
-            benefit(0, "writer", True, {"benefit_id": "pro"}),
+            benefit(0, "writer", PRO, {"benefit_id": "pro"}),
             benefit(
                 0,
                 "reader",
-                True,
+                PRO,
                 {"external_benefit_id": "pro-plan", "external_member_id": "carol"},
             ),
-            benefit(0, "writer", True, {"benefit_id": "seat", "external_member_id": "bob"}),
+            # A benefit the configuration does not hold: no metadata.
+            benefit(
+                0,
+                "writer",
+                {"id": "seat", "external_id": None, "metadata": {}},
+                {"benefit_id": "seat", "external_member_id": "bob"},
+            ),
             benefit(
                 0,
                 "reader",
-                False,
+                None,
                 {"benefit_id": "seat", "external_member_id": "carol"},
             ),
             BenefitStep(
                 0,
                 "writer",
                 {"external_customer_id": "mallory", "benefit_id": "pro"},
-                False,
+                None,
                 within=2,
             ),
             GrantsStep(
                 0.5,
                 {**GRANTS, "version": BUCKET + 2, "benefits": GRANTS["benefits"][1:]},
             ),
-            benefit(0.6, "writer", False, {"benefit_id": "pro"}),
-            benefit(0.6, "reader", False, {"benefit_id": "pro"}),
+            benefit(0.6, "writer", None, {"benefit_id": "pro"}),
+            benefit(0.6, "reader", None, {"benefit_id": "pro"}),
         ],
         grants=[GRANTS],
     ),

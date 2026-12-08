@@ -1,6 +1,7 @@
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from polar.kit.utils import utc_now
@@ -19,6 +20,34 @@ class TestHostedPortalURL:
         organization = Organization(platform_id=platform_id, slug=slug)
         with pytest.raises(HostedPortalUnavailable):
             _ = organization.hosted_portal_url
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("slug", "ready"), [(None, False), ("", False), ("acme", True)]
+)
+async def test_payment_readiness_requires_slug(
+    session: AsyncSession, organization: Organization, slug: str | None, ready: bool
+) -> None:
+    organization.slug = slug
+    await session.flush()
+    assert organization.can_accept_payments is ready
+    assert (
+        await session.scalar(
+            select(Organization.can_accept_payments).where(
+                Organization.id == organization.id
+            )
+        )
+        is ready
+    )
+
+
+def test_missing_slug_for_statement_and_sender() -> None:
+    organization = Organization(slug=None)
+    with pytest.raises(ValueError, match="card statement descriptor"):
+        organization.statement_descriptor()
+    with pytest.raises(ValueError, match="sender email address"):
+        _ = organization.email_from_reply
 
 
 class TestCanChangePlan:

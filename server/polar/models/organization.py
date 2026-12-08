@@ -899,12 +899,16 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @hybrid_property
     def can_accept_payments(self) -> bool:
-        return self._capability("checkout_payments")
+        return bool(self.slug) and self._capability("checkout_payments")
 
     @can_accept_payments.inplace.expression
     @classmethod
     def _can_accept_payments_expression(cls) -> ColumnElement[bool]:
-        return cls.capabilities["checkout_payments"].as_boolean()
+        return and_(
+            cls.slug.is_not(None),
+            cls.slug != "",
+            cls.capabilities["checkout_payments"].as_boolean(),
+        )
 
     @property
     def payment_unavailable_reason(
@@ -1131,6 +1135,10 @@ class Organization(RateLimitGroupMixin, RecordModel):
         )
 
     def statement_descriptor(self, suffix: str = "") -> str:
+        if not self.slug:
+            raise ValueError(
+                "A card statement descriptor requires an organization slug."
+            )
         max_length = settings.stripe_descriptor_suffix_max_length
         if suffix:
             space_for_slug = max_length - len(suffix)
@@ -1144,10 +1152,13 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @property
     def email_from_reply(self) -> "EmailFromReply":
+        if not self.slug:
+            raise ValueError("A sender email address requires an organization slug.")
+        name = self.name or self.slug
         return {
-            "from_name": f"{self.name} (via {settings.EMAIL_FROM_NAME})",
+            "from_name": f"{name} (via {settings.EMAIL_FROM_NAME})",
             "from_email_addr": f"{self.slug}@{settings.EMAIL_FROM_DOMAIN}",
-            "reply_to_name": self.name,
+            "reply_to_name": name,
             "reply_to_email_addr": self.email
             or settings.EMAIL_DEFAULT_REPLY_TO_EMAIL_ADDRESS,
         }

@@ -41,28 +41,29 @@ const noRedundantBoxDisplayFlex = {
     },
   },
   create(context) {
-    const boxNames = new Set()
+    const isOrbitBox = (node) => {
+      const name = node.name.name
+      for (
+        let scope = context.sourceCode.getScope(node);
+        scope;
+        scope = scope.upper
+      ) {
+        const variable = scope.set.get(name)
+        if (!variable) continue
+        const definition = variable.defs[0]
+        return (
+          definition?.type === 'ImportBinding' &&
+          definition.node.type === 'ImportSpecifier' &&
+          definition.node.imported.name === 'Box' &&
+          definition.parent.source.value === BOX_SOURCE
+        )
+      }
+      return false
+    }
 
     return {
-      ImportDeclaration(node) {
-        if (node.source.value !== BOX_SOURCE) return
-        for (const specifier of node.specifiers) {
-          if (
-            specifier.type === 'ImportSpecifier' &&
-            specifier.imported.type === 'Identifier' &&
-            specifier.imported.name === 'Box'
-          ) {
-            boxNames.add(specifier.local.name)
-          }
-        }
-      },
       JSXOpeningElement(node) {
-        if (
-          node.name.type !== 'JSXIdentifier' ||
-          !boxNames.has(node.name.name)
-        ) {
-          return
-        }
+        if (node.name.type !== 'JSXIdentifier' || !isOrbitBox(node)) return
 
         const display = findAttribute(node, 'display')
         if (!display || getStringLiteral(display.value) !== 'flex') return

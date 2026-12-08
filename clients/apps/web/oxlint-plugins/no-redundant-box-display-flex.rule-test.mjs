@@ -36,8 +36,19 @@ ruleTester.run('no-redundant-box-display-flex', rule, {
       code: `import { Box } from '@/components/Metrics/Box'\nconst A = () => <Box display="flex" />`,
     },
     { code: `const Box = () => null\nconst A = () => <Box display="flex" />` },
+    {
+      code: `${IMPORT}const A = ({ Box }) => <Box display="flex" />`,
+    },
+    {
+      code: `${IMPORT}const A = () => {\n  const Box = () => null\n  return <Box display="flex" />\n}`,
+    },
   ],
   invalid: [
+    {
+      code: `${IMPORT}const A = ({ Box: Inner }) => <Box display="flex" />`,
+      output: `${IMPORT}const A = ({ Box: Inner }) => <Box />`,
+      errors: [{ messageId: 'redundant' }],
+    },
     {
       code: `${IMPORT}const A = () => <Box display="flex" gap="m" />`,
       output: `${IMPORT}const A = () => <Box gap="m" />`,

@@ -160,7 +160,7 @@ class TestRollup:
         organization: Organization,
     ) -> None:
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
         previous_start = BUCKET_START - REDUCER_BUCKET_SIZE
         for batch in ((0.1, 0.2), (0.3,)):
@@ -600,9 +600,9 @@ class TestRollup:
             None,
         )
 
-        outpost_mock = mocker.patch("polar.reducer.service.enqueue_outpost_event")
+        outpost_mock = mocker.patch("polar.reducer.buckets.enqueue_outpost_event")
         mocker.patch("polar.reducer.redis_store.UNIQUE_BUCKET_MAX_HOT_HASHES", 2)
-        log_warning = mocker.patch("polar.reducer.service.log.warning")
+        log_warning = mocker.patch("polar.reducer.buckets.log.warning")
         await reducer_service.sync_bucket(
             session, reducer.id, BUCKET_START, customer.id, None
         )
@@ -773,7 +773,7 @@ class TestSyncBucket:
         )
 
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
 
         await reducer_service.sync_bucket(
@@ -813,7 +813,7 @@ class TestSyncBucket:
         organization: Organization,
     ) -> None:
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
         await create_tokens_event(save_fixture, organization, 3)
 
@@ -838,7 +838,7 @@ class TestSyncBucket:
         sum_reducer: Reducer,
         organization: Organization,
     ) -> None:
-        mocker.patch("polar.reducer.service.enqueue_outpost_event")
+        mocker.patch("polar.reducer.buckets.enqueue_outpost_event")
         await create_tokens_event(save_fixture, organization, 3)
         for external_customer_id, tokens in (("external", 4), ("other", 5)):
             await save_fixture(
@@ -1667,7 +1667,7 @@ class TestBillBuckets:
         meter: Meter,
     ) -> None:
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
         usage = await create_reducer(
             save_fixture, organization=organization, meters=[meter]
@@ -3770,7 +3770,7 @@ class TestResendBilledVersions:
             for kind in ReducerKind
         ]
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
 
         await reducer_service.resend_billed_versions(

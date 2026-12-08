@@ -16,7 +16,7 @@ export type IngestionExecutionHandler<TUsageContext extends IngestionContext> =
   ) => Promise<void>
 
 export type IngestionStrategyContext = IngestionContext & {
-  strategy: 'S3' | 'LLM' | 'DeltaTime' | 'Stream' | (string & {})
+  strategy: 'S3' | 'LLM' | 'Stream' | (string & {})
 }
 
 export abstract class IngestionStrategy<

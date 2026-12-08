@@ -46,7 +46,7 @@
     "typecheck": "nuxi prepare playground && pnpm test:types"
   },
   "dependencies": {
-    "@nuxt/kit": "^4.7.0",
+    "@nuxt/kit": "^4.7.1",
     "@polar-sh/adapter-utils": "workspace:*",
     "@polar-sh/sdk": "1.6.0"
   },

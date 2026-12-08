@@ -9434,7 +9434,10 @@ class TestSendTrialConversionReminderEmail:
         subscription.amount = 0
         await save_fixture(subscription)
 
-        assert subscription_service.should_expire_trial(subscription) is True
+        assert (
+            await subscription_service.should_expire_trial(session, subscription)
+            is True
+        )
 
         await subscription_service.send_trial_conversion_reminder_email(
             session, subscription

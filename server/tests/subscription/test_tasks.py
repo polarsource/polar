@@ -49,6 +49,7 @@ from tests.fixtures.random_objects import (
     create_benefit,
     create_benefit_grant,
     create_discount,
+    create_product,
     create_subscription,
     create_trialing_subscription,
 )
@@ -493,6 +494,55 @@ class TestSubscriptionCycle:
             OrderBillingReasonInternal.subscription_cycle_after_trial,
             cutoff=previous_period_end.isoformat(),
             period_start=ANY,
+        )
+
+    async def test_trial_end_with_pending_version_switch(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        enqueue_job_mock = mocker.patch("polar.subscription.service.enqueue_job")
+        previous_version = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+            is_current=False,
+        )
+        current_version = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+        )
+        subscription = await create_trialing_subscription(
+            save_fixture,
+            product=previous_version,
+            customer=customer,
+            scheduler_locked_at=utc_now(),
+        )
+        previous_period_end = subscription.current_period_end
+        subscription_update, _ = generate_subscription_update(
+            subscription,
+            SubscriptionProrationBehavior.next_period,
+            product=current_version,
+        )
+        await save_fixture(subscription_update)
+        session.expunge_all()
+
+        with time_machine.travel(previous_period_end, tick=False):
+            await subscription_cycle(subscription.id)
+
+        updated_subscription = await session.get(Subscription, subscription.id)
+        assert updated_subscription is not None
+        assert updated_subscription.status == SubscriptionStatus.trial_ended
+        assert updated_subscription.product_id == previous_version.id
+        assert all(
+            call.args[0] != "order.create_subscription_order"
+            for call in enqueue_job_mock.call_args_list
         )
 
     @pytest.mark.parametrize(

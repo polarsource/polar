@@ -55,8 +55,20 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
+      # A run that started before a newer push (e.g. the Version Packages merge) would
+      # otherwise version an outdated main and open a duplicate release PR.
+      - name: Skip if main has moved on
+        id: freshness
+        run: |
+          remote_head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$remote_head" != "$GITHUB_SHA" ]; then
+            echo "main is at $remote_head, this run is for $GITHUB_SHA; the newer run will handle the release"
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create Release Pull Request or Publish to npm
         id: changesets
+        if: steps.freshness.outputs.stale != 'true'
         # Stay on action v1 while clients still use @changesets/cli v2.
         # v2 of this action requires CLI v3 and dropped the `publish`/`cwd` inputs
         # (see https://github.com/changesets/action/issues/501).

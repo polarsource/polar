@@ -41,7 +41,7 @@ const chunksOf = (...sizes: number[]) =>
 describe('StreamStrategy', () => {
   it('should send metadata that StreamStrategyContext accepts', async () => {
     const { strategy, ingest } = trackStreams()
-    const meter = strategy.client({ customerId: 'alice' })
+    const meter = strategy.client({ customer_id: 'alice' })
 
     await new Response(chunksOf(5).pipeThrough(meter)).arrayBuffer()
     await meter.done
@@ -54,7 +54,7 @@ describe('StreamStrategy', () => {
 
   it('should pass the data through and send its size when the stream is read to the end', async () => {
     const { strategy, ingest } = trackStreams()
-    const meter = strategy.client({ customerId: 'alice' })
+    const meter = strategy.client({ customer_id: 'alice' })
 
     const body = await new Response(
       chunksOf(150, 50).pipeThrough(meter),
@@ -73,8 +73,8 @@ describe('StreamStrategy', () => {
 
   it('should bill each customer for their own stream', async () => {
     const { strategy, ingest } = trackStreams()
-    const alice = strategy.client({ customerId: 'alice' })
-    const bob = strategy.client({ customerId: 'bob' })
+    const alice = strategy.client({ customer_id: 'alice' })
+    const bob = strategy.client({ customer_id: 'bob' })
 
     await Promise.all([
       new Response(chunksOf(10).pipeThrough(alice)).arrayBuffer(),
@@ -98,7 +98,7 @@ describe('StreamStrategy', () => {
 
   it('should send the bytes read so far when the reader cancels', async () => {
     const { strategy, ingest } = trackStreams()
-    const meter = strategy.client({ customerId: 'alice' })
+    const meter = strategy.client({ customer_id: 'alice' })
     const sizes = Array.from({ length: 100 }, () => 1000)
 
     const reader = chunksOf(...sizes)
@@ -115,7 +115,7 @@ describe('StreamStrategy', () => {
 
   it('should send the bytes read so far when the source fails', async () => {
     const { strategy, ingest } = trackStreams()
-    const meter = strategy.client({ customerId: 'alice' })
+    const meter = strategy.client({ customer_id: 'alice' })
     const source = streamOf([new Uint8Array(100)], new Error('disk failed'))
 
     await expect(
@@ -131,7 +131,7 @@ describe('StreamStrategy', () => {
 
   it('should send the bytes written when it is written to instead of piped', async () => {
     const { strategy, ingest } = trackStreams()
-    const meter = strategy.client({ customerId: 'alice' })
+    const meter = strategy.client({ customer_id: 'alice' })
 
     const written = meter.readable.pipeTo(new WritableStream())
     const writer = meter.writable.getWriter()
@@ -147,7 +147,7 @@ describe('StreamStrategy', () => {
   it('should count bytes, not characters, for string chunks', async () => {
     const text = 'héllo wörld ✓'
     const { strategy, ingest } = trackStreams<string>()
-    const meter = strategy.client({ customerId: 'alice' })
+    const meter = strategy.client({ customer_id: 'alice' })
 
     await streamOf([text]).pipeThrough(meter).pipeTo(new WritableStream())
     await meter.done
@@ -159,7 +159,7 @@ describe('StreamStrategy', () => {
 
   it('should send nothing for a stream that carried no bytes', async () => {
     const { strategy, ingest } = trackStreams()
-    const meter = strategy.client({ customerId: 'alice' })
+    const meter = strategy.client({ customer_id: 'alice' })
 
     await new Response(chunksOf().pipeThrough(meter)).arrayBuffer()
     await meter.done
@@ -169,7 +169,7 @@ describe('StreamStrategy', () => {
 
   it('should work as a step in a Node pipeline', async () => {
     const { strategy, ingest } = trackStreams()
-    const meter = strategy.client({ customerId: 'alice' })
+    const meter = strategy.client({ customer_id: 'alice' })
     const received: Buffer[] = []
 
     await pipeline(
@@ -190,7 +190,7 @@ describe('StreamStrategy', () => {
 
   it('should send the bytes read so far when a Node pipeline is destroyed', async () => {
     const { strategy, ingest } = trackStreams()
-    const meter = strategy.client({ customerId: 'alice' })
+    const meter = strategy.client({ customer_id: 'alice' })
     const chunks = Array.from({ length: 100 }, () => Buffer.alloc(1000))
     const destination = new Writable({
       write() {
@@ -212,7 +212,7 @@ describe('StreamStrategy', () => {
     const { strategy, ingest } = trackStreams()
     ingest.mockRejectedValue(new Error('Polar is down'))
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const meter = strategy.client({ customerId: 'alice' })
+    const meter = strategy.client({ customer_id: 'alice' })
 
     await new Response(chunksOf(5).pipeThrough(meter)).arrayBuffer()
     await meter.done

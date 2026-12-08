@@ -106,7 +106,7 @@ const track = (reply: () => Response) => {
   )
   const execute = vi.spyOn(llm, 'execute').mockResolvedValue()
 
-  return { client: llm.client({ customerId }), execute, fetch }
+  return { client: llm.client({ customer_id: customerId }), execute, fetch }
 }
 
 const llm = {
@@ -129,7 +129,7 @@ const tenTokens = [
       reasoningOutputTokens: 3,
     },
   },
-  { customerId },
+  { customer_id: customerId },
 ]
 
 describe('LLMStrategy with an Anthropic client', () => {
@@ -197,7 +197,7 @@ describe('LLMStrategy with an Anthropic client', () => {
         strategy: 'LLM',
         _llm: { ...llm, uncachedInputTokens: 10 },
       },
-      { customerId },
+      { customer_id: customerId },
     )
   })
 

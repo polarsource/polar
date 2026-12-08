@@ -1,9 +1,8 @@
 import * as Schema from 'effect/Schema'
 import {
+  type IngestionCustomer,
   IngestionStrategy,
   type IngestionStrategyContext,
-  type IngestionStrategyCustomer,
-  type IngestionStrategyExternalCustomer,
 } from '../../strategy'
 
 export const StreamStrategyContext = Schema.toStandardSchemaV1(
@@ -56,9 +55,7 @@ export class StreamStrategy<TChunk = Uint8Array> extends IngestionStrategy<
     }
   }
 
-  public client(
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ): StreamStrategyMeter<TChunk> {
+  public client(customer: IngestionCustomer): StreamStrategyMeter<TChunk> {
     const execute = this.createExecutionHandler()
     let bytes = 0
     let resolveDone: (ingested?: Promise<void>) => void

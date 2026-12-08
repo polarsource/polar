@@ -26462,6 +26462,27 @@ export interface components {
       | 'uncategorized_file'
       | 'uncategorized_text'
     /**
+     * DisputeEvidenceFile
+     * @description Evidence for a dispute given as an uploaded file.
+     */
+    DisputeEvidenceFile: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      field:
+        | 'cancellation_policy'
+        | 'customer_communication'
+        | 'duplicate_charge_documentation'
+        | 'refund_policy'
+        | 'uncategorized_file'
+      /**
+       * File Id
+       * Format: uuid4
+       */
+      file_id: string
+    }
+    /**
      * DisputeEvidenceKind
      * @enum {string}
      */
@@ -26483,6 +26504,25 @@ export interface components {
      * @enum {string}
      */
     DisputeEvidenceSource: 'merchant' | 'platform'
+    /**
+     * DisputeEvidenceText
+     * @description Evidence for a dispute given as text.
+     */
+    DisputeEvidenceText: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      field:
+        | 'access_activity_log'
+        | 'cancellation_policy_disclosure'
+        | 'cancellation_rebuttal'
+        | 'duplicate_charge_explanation'
+        | 'refund_policy_disclosure'
+        | 'refund_refusal_explanation'
+      /** Text */
+      text: string
+    }
     /** DisputeNotOpenError */
     DisputeNotOpenError: {
       /**
@@ -26559,6 +26599,14 @@ export interface components {
        * @description Free-text detail when `win_reason` is `other`.
        */
       win_reason_other?: string | null
+      /**
+       * Evidence
+       * @description Evidence for the dispute's `evidence_requirements`, one item per field.
+       */
+      evidence?: (
+        | components['schemas']['DisputeEvidenceText']
+        | components['schemas']['DisputeEvidenceFile']
+      )[]
     }
     /**
      * DisputeWinReason
@@ -78136,12 +78184,31 @@ export const disputeEvidenceFieldValues: ReadonlyArray<
   'uncategorized_file',
   'uncategorized_text',
 ]
+export const disputeEvidenceFileFieldValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceFile']['field']
+> = [
+  'cancellation_policy',
+  'customer_communication',
+  'duplicate_charge_documentation',
+  'refund_policy',
+  'uncategorized_file',
+]
 export const disputeEvidenceKindValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeEvidenceKind']
 > = ['text', 'file']
 export const disputeEvidenceSourceValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeEvidenceSource']
 > = ['merchant', 'platform']
+export const disputeEvidenceTextFieldValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceText']['field']
+> = [
+  'access_activity_log',
+  'cancellation_policy_disclosure',
+  'cancellation_rebuttal',
+  'duplicate_charge_explanation',
+  'refund_policy_disclosure',
+  'refund_refusal_explanation',
+]
 export const disputeSortPropertyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeSortProperty']
 > = ['created_at', '-created_at', 'amount', '-amount']

@@ -42,7 +42,7 @@ describe('LLMStrategy', () => {
       .ingest('prompt-tokens')
     const execute = vi.spyOn(llm, 'execute')
 
-    await llm.client({ customerId }).doGenerate({ prompt: [] })
+    await llm.client({ customer_id: customerId }).doGenerate({ prompt: [] })
 
     const [context] = execute.mock.calls[0]
     expect(await LLMStrategyContext['~standard'].validate(context)).toEqual({
@@ -61,7 +61,7 @@ describe('LLMStrategy', () => {
 
     await llm
       .client({
-        customerId,
+        customer_id: customerId,
       })
       .doGenerate({
         prompt: [
@@ -85,7 +85,7 @@ describe('LLMStrategy', () => {
         },
       },
       {
-        customerId,
+        customer_id: customerId,
       },
     )
   })
@@ -100,7 +100,7 @@ describe('LLMStrategy', () => {
 
     await llm
       .client({
-        customerId,
+        customer_id: customerId,
       })
       .doGenerate({
         prompt: [
@@ -144,7 +144,7 @@ describe('LLMStrategy', () => {
         .strategy(new LLMStrategy(cachingClient(usage)))
         .ingest('prompt-tokens')
 
-      await llm.client({ customerId }).doGenerate({ prompt: [] })
+      await llm.client({ customer_id: customerId }).doGenerate({ prompt: [] })
 
       return mockEventsIngest.mock.lastCall?.[0].events[0].metadata
     }
@@ -220,7 +220,7 @@ describe('LLMStrategy', () => {
         }))
         .ingest('prompt-tokens')
 
-      await llm.client({ customerId }).doGenerate({ prompt: [] })
+      await llm.client({ customer_id: customerId }).doGenerate({ prompt: [] })
 
       expect(
         mockEventsIngest.mock.lastCall?.[0].events[0].metadata._cost,
@@ -247,7 +247,7 @@ describe('LLMStrategy', () => {
 
       const execute = vi.spyOn(llm, 'execute')
 
-      await llm.client({ customerId }).doGenerate({ prompt: [] })
+      await llm.client({ customer_id: customerId }).doGenerate({ prompt: [] })
 
       const [context] = execute.mock.calls[0]
       expect(context).toMatchObject({ _cost: { amount: 2, currency: 'usd' } })
@@ -261,7 +261,7 @@ describe('LLMStrategy', () => {
         .strategy(new LLMStrategy(gatewayClient({ cost: '0.02' })))
         .ingest('prompt-tokens', (ctx) => ({ tokens: ctx._llm.totalTokens }))
 
-      await llm.client({ customerId }).doGenerate({ prompt: [] })
+      await llm.client({ customer_id: customerId }).doGenerate({ prompt: [] })
 
       expect(ingestedMetadata()).toEqual({
         tokens: 2,
@@ -275,7 +275,7 @@ describe('LLMStrategy', () => {
         .cost(() => ({ amount: 3, currency: 'usd' }))
         .ingest('prompt-tokens')
 
-      await llm.client({ customerId }).doGenerate({ prompt: [] })
+      await llm.client({ customer_id: customerId }).doGenerate({ prompt: [] })
 
       expect(ingestedMetadata()._cost).toEqual({ amount: 3, currency: 'usd' })
     })
@@ -289,7 +289,7 @@ describe('LLMStrategy', () => {
       .strategy(new LLMStrategy(mockLLMClient))
       .ingest('prompt-tokens')
 
-    const result = await llm.client({ customerId }).doGenerate({
+    const result = await llm.client({ customer_id: customerId }).doGenerate({
       prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hello' }] }],
     })
 
@@ -317,7 +317,7 @@ describe('LLMStrategy', () => {
       .strategy(new LLMStrategy(mockLLMClient))
       .ingest('prompt-tokens')
 
-    const { stream } = await llm.client({ customerId }).doStream({
+    const { stream } = await llm.client({ customer_id: customerId }).doStream({
       prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hello' }] }],
     })
     const chunks = []

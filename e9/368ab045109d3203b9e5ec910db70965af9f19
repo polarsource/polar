@@ -1,0 +1,21 @@
+server/polar/organization_access_token/service.py
+  s_4cee75b811a29e::t_daa6a2172856f6 15,157,194
+server/polar/auth/scope.py
+  s_4cee75b811a29e::t_daa6a2172856f6 1,8-9,278-294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9368ab045109d3203b9e5ec910db70965af9f19",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

@@ -99,6 +99,13 @@ the file, then draft and publish it. The catalog stays after the claim.
 If the CLI says your token was rejected, it expired: repeat this step for a new one, don't run
 `polar auth login`.
 
+To test your webhook handler before the claim, print a sample payload and send it to the handler
+yourself:
+
+```sh
+${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar webhook trigger order.paid --dry-run --json
+```
+
 ## Step 4: Hand over to a human (claim)
 
 When you're done, ask the human for their email, then start a claim:

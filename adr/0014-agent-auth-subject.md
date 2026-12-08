@@ -42,7 +42,9 @@ stay as they are.
   benefits, discounts, events and config. Endpoints that hold buyer data or move money never do:
   orders, subscriptions, refunds, customers and payouts. Neither do members or webhooks,
   including config's webhook section, because a webhook set up before the claim keeps receiving data
-  after it. In production the org can't go live before the claim; in sandbox it can.
+  after it. A dry run of `polar webhook trigger` is the one exception: it returns a sample payload,
+  sets nothing up and delivers nothing. In production the org can't go live before the claim; in
+  sandbox it can.
 - Checkout sessions and checkout links accept `Agent`, in sandbox and production alike, so the agent
   can test a checkout end to end. No per-environment rule is needed: a checkout only takes payment
   once the org is approved, and in production that can't happen before the claim.

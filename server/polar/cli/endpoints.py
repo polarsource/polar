@@ -16,6 +16,7 @@ from polar.eventstream.endpoints import subscribe
 from polar.eventstream.service import Receivers
 from polar.exceptions import ResourceNotFound
 from polar.kit.utils import utc_now
+from polar.oauth2.exceptions import InsufficientScopeError
 from polar.openapi import APITag
 from polar.organization.schemas import OrganizationID
 from polar.organization.service import organization as organization_service
@@ -125,7 +126,7 @@ async def listen(
 
 
 @router.get("/events")
-async def events(auth_subject: auth.CLIRead) -> list[TriggerEvent]:
+async def events(auth_subject: auth.CLITrigger) -> list[TriggerEvent]:
     return list(list_trigger_events())
 
 
@@ -146,10 +147,12 @@ ListenerNotActive = {
 async def trigger(
     id: OrganizationID,
     trigger_request: TriggerRequest,
-    auth_subject: auth.CLIRead,
+    auth_subject: auth.CLITrigger,
     redis: Redis = Depends(get_redis),
     session: AsyncSession = Depends(get_db_session),
 ) -> TriggerResponse:
+    if trigger_request.deliver and not auth_subject.scopes & auth.WEBHOOK_SCOPES:
+        raise InsufficientScopeError({s for s in auth.WEBHOOK_SCOPES})
     organization = await organization_service.get(session, auth_subject, id)
     if organization is None:
         raise ResourceNotFound()

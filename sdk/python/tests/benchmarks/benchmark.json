@@ -49,6 +49,10 @@
       { "id": "seat", "external_id": null, "member_id": "member-bob", "external_member_id": "bob" }
     ]
   },
+  "benefits": [
+    { "id": "pro", "external_id": "pro-plan", "metadata": { "fees_percent": 5, "priority_support": true } },
+    { "id": "seat", "external_id": null, "metadata": {} }
+  ],
   "events": {
     "seed": 4242,
     "count": 1000,

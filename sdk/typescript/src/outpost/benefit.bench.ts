@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, bench, describe } from "vitest";
 
-import { GRANTS, REDUCER } from "./benchmark";
+import { BENEFITS, GRANTS, REDUCER } from "./benchmark";
 import { Outpost } from "./client";
 import { startPolarServer, startRedisServer, type PolarServer, type RedisServer } from "./testing";
 
@@ -12,9 +12,10 @@ let outpost: Outpost;
 
 beforeAll(async () => {
   redisServer = await startRedisServer();
-  polar = await startPolarServer([REDUCER], undefined, GRANTS);
+  polar = await startPolarServer([REDUCER], undefined, GRANTS, BENEFITS);
   outpost = await new Outpost(redisServer.socket, { client: polar.client }).start();
-  if (!(await outpost.benefit(benefit))) throw new Error("The warm check benchmark needs a grant");
+  if (!(await outpost.benefit(benefit))?.metadata.fees_percent)
+    throw new Error("The warm check benchmark needs a configured, granted benefit");
 });
 
 afterAll(async () => {

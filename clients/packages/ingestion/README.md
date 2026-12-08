@@ -379,31 +379,52 @@ export async function POST(req: Request) {
 
 ### Stream Strategy
 
-Wrap a Readable or Writable stream to ingest the bytes that pass through it. The event is sent when the stream ends, so your code has to read the stream to the end. The strategy doesn't read it for you.
+Pipe a stream through a meter to ingest the bytes that pass through it. It works with `fetch` and `Response` bodies on Node, Bun, Deno and Cloudflare Workers.
 
 ```
 pnpm add @polar-sh/ingestion @polar-sh/sdk
 ```
 
 ```typescript
-import { createReadStream, type ReadStream } from 'node:fs'
-import { Readable } from 'node:stream'
 import { Ingestion } from '@polar-sh/ingestion'
 import { StreamStrategy } from '@polar-sh/ingestion/strategies/Stream'
 import { after } from 'next/server'
 import { polar } from './polar'
 
+const streamIngestion = Ingestion(polar)
+  .strategy(new StreamStrategy())
+  .ingest('video_streamed')
+
 export async function GET() {
-  // A stream can only be read once, so set up the strategy for each stream
-  const stream = Ingestion(polar)
-    .strategy(new StreamStrategy<ReadStream>(createReadStream('./video.mp4')))
-    .ingest('video_streamed')
-    .client({ external_customer_id: 'user_123' })
+  const video = await fetch('https://storage.example.com/video.mp4')
 
-  after(() => polar.flush())
+  if (!video.ok || !video.body) {
+    await video.body?.cancel()
+    return new Response(null, { status: 502 })
+  }
 
-  return new Response(Readable.toWeb(stream) as ReadableStream)
+  const meter = streamIngestion.client({ external_customer_id: 'user_123' })
+
+  // The event is ingested when the stream ends, which is after this function returns
+  after(() => meter.done.then(() => polar.flush()))
+
+  return new Response(video.body.pipeThrough(meter), {
+    headers: { 'Content-Type': 'video/mp4' },
+  })
 }
+```
+
+Each stream sends one event when it ends, also when it is cut short. A stream with no bytes sends nothing. Call `client()` for each stream.
+
+`meter.done` resolves once the event has been handed to Polar. On Cloudflare Workers, pass it to `ctx.waitUntil()` and use a compatibility date of `2025-01-01` or later.
+
+For a Node stream, pass the meter to `pipeline()`. A chain of `.pipe()` calls doesn't notice a client disconnect.
+
+```typescript
+import { createReadStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
+
+await pipeline(createReadStream('./video.mp4'), meter, res)
 ```
 
 #### Ingestion Payload

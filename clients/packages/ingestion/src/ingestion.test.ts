@@ -1,4 +1,3 @@
-import { Readable } from 'node:stream'
 import { createPolar } from '@polar-sh/sdk/2027-01'
 import type { EventInput } from '@polar-sh/sdk/metering'
 import { describe, expect, it, vi } from 'vitest'
@@ -17,7 +16,7 @@ describe('Ingestion(polar)', () => {
       .fn<(event: EventInput) => Promise<void>>()
       .mockResolvedValue()
     const strategy = Ingestion({ track })
-      .strategy(new StreamStrategy(Readable.from([])))
+      .strategy(new StreamStrategy())
       .ingest('elapsed')
 
     await strategy.execute({ bytes: 5, strategy: 'Stream' }, customer)
@@ -43,7 +42,7 @@ describe('Ingestion(polar)', () => {
       external_member_id: 'ext_mem_1',
     })
 
-    await new StreamStrategy(Readable.from([]))
+    await new StreamStrategy()
       .ingest('elapsed')
       .execute({ bytes: 5, strategy: 'Stream' }, actor)
     await polar.flush()
@@ -67,7 +66,7 @@ describe('Ingestion(polar)', () => {
       .fn<(event: EventInput) => Promise<void>>()
       .mockResolvedValue()
     const strategy = Ingestion({ track })
-      .strategy(new StreamStrategy(Readable.from([])))
+      .strategy(new StreamStrategy())
       .ingest('tokens')
 
     await strategy.execute(
@@ -116,9 +115,7 @@ describe('Ingestion(polar)', () => {
       events: { ingest: vi.fn() },
     }
     const ingestion = Ingestion(polar)
-    const strategy = ingestion
-      .strategy(new StreamStrategy(Readable.from([])))
-      .ingest('elapsed')
+    const strategy = ingestion.strategy(new StreamStrategy()).ingest('elapsed')
 
     await strategy.execute(
       { bytes: 5, strategy: 'Stream' },
@@ -141,7 +138,7 @@ describe('Ingestion({ accessToken })', () => {
       accessToken: 'polar_oat_test',
       serverURL: 'http://polar.test',
     })
-      .strategy(new StreamStrategy(Readable.from([])))
+      .strategy(new StreamStrategy())
       .ingest('elapsed')
 
     await strategy.execute(
@@ -173,7 +170,7 @@ describe('Ingestion({ accessToken })', () => {
       .mockResolvedValue(Response.json({ inserted: 1, duplicates: 0 }))
 
     await Ingestion({ serverURL: 'http://polar.test' })
-      .strategy(new StreamStrategy(Readable.from([])))
+      .strategy(new StreamStrategy())
       .ingest('elapsed')
       .execute(
         { bytes: 5, strategy: 'Stream' },

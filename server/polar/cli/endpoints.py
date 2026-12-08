@@ -95,7 +95,7 @@ async def listen(
         await mark_active(redis, org.id)
 
     # Close the session to avoid holding locks while listening for events
-    await session.commit()
+    await session.commit()  # lint-skip: session-commit
 
     receivers = Receivers(organization_id=org.id)
     event_stream = subscribe(

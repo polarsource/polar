@@ -547,7 +547,7 @@ async def client_stream(
     checkout = await checkout_service.get_by_client_secret(session, client_secret)
     # Release the DB session before entering the long-lived SSE stream.
     # The session is no longer needed after the checkout lookup.
-    await session.commit()
+    await session.commit()  # lint-skip: session-commit
     receivers = Receivers(checkout_client_secret=checkout.client_secret)
     return EventSourceResponse(subscribe(redis, receivers.get_channels(), request))
 

@@ -275,7 +275,8 @@ async def _webhook_event_send(
         assert delivery.succeeded is not None
         session.add(delivery)
         session.add(event)
-        await session.commit()
+        # Persist the delivery even on Retry, which rolls back the task session.
+        await session.commit()  # lint-skip: session-commit
 
 
 @actor(

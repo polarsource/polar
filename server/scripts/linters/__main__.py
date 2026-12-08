@@ -11,7 +11,15 @@ import ast
 import sys
 from pathlib import Path
 
-from . import dry_run, frontend_url, hash_secret, org_scope, subquery, table_column
+from . import (
+    dry_run,
+    frontend_url,
+    hash_secret,
+    org_scope,
+    session_commit,
+    subquery,
+    table_column,
+)
 from .base import Rule, line_has_skip
 
 RULES: tuple[Rule, ...] = (
@@ -21,6 +29,7 @@ RULES: tuple[Rule, ...] = (
     hash_secret.RULE,
     table_column.RULE,
     dry_run.RULE,
+    session_commit.RULE,
 )
 
 

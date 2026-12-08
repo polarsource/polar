@@ -366,7 +366,8 @@ async def orders_import(
         job_queue_manager.reset()
         raise OrdersImportError(errors)
     else:
-        await session.commit()
+        # Runs inside the SSE stream, after the request transaction has committed.
+        await session.commit()  # lint-skip: session-commit
 
 
 async def orders_import_sse(

@@ -4,6 +4,7 @@ import dataclasses
 import datetime
 import functools
 import hashlib
+import itertools
 import json
 import math
 import time
@@ -758,7 +759,7 @@ class Outpost:
                 fields = [base]
             held = await self._read_grants(customer, fields)
             read.outcome = "unknown_customer" if held is None else "ready"
-            return held is True
+            return bool(held)
 
     async def flush(self, *, timeout: float = 30.0) -> None:
         """Wait for in-flight snapshot and customer fetch work."""
@@ -1064,9 +1065,12 @@ class Outpost:
         ]
         return states, fetched
 
-    async def _read_grants(self, customer: str, fields: list[str]) -> bool | None:
+    async def _read_grants(
+        self, customer: str, fields: list[str]
+    ) -> str | typing.Literal[False] | None:
         """Reads the customer's grants like its states: asked for once, then read again
-        each time the fleet ends a fetch. None when Polar does not know the customer."""
+        each time the fleet ends a fetch. The granted benefit's ID, False when none is
+        held, None when Polar does not know the customer."""
         deadline = anyio.current_time() + self._snapshot_timeout
         identity = f"{customer}:grants"
         keys = [
@@ -1095,7 +1099,7 @@ class Outpost:
                 asked = True
                 self._fetch(customer, "grants")
             if ready:
-                return held == 1
+                return False if held is None else _decode(held)
             if not self.connected or anyio.current_time() >= deadline:
                 raise NotReadyError("Customer snapshot is not ready")
             count = fetched
@@ -1594,19 +1598,20 @@ class Outpost:
                 return False
             await self._back_off(missing_key, int(2 * MAX_PULL_RETRY_DELAY * 1000))
             return False
-        fields: dict[str, None] = {}
+        # Each field holds the benefit it grants.
+        fields: dict[str, str] = {}
         for benefit in snapshot["benefits"]:
             bases = [f"id:{benefit['id']}"]
             if benefit["external_id"] is not None:
                 bases.append(f"external:{benefit['external_id']}")
             for base in bases:
-                fields[base] = None
+                fields[base] = benefit["id"]
                 if benefit["member_id"] is None and benefit["external_member_id"] is None:
-                    fields[f"{base}:"] = None
+                    fields[f"{base}:"] = benefit["id"]
                 if benefit["member_id"] is not None:
-                    fields[f"{base}:m:{benefit['member_id']}"] = None
+                    fields[f"{base}:m:{benefit['member_id']}"] = benefit["id"]
                 if benefit["external_member_id"] is not None:
-                    fields[f"{base}:x:{benefit['external_member_id']}"] = None
+                    fields[f"{base}:x:{benefit['external_member_id']}"] = benefit["id"]
         applied = await _call_script(
             redis,
             APPLY_GRANTS_SHA,
@@ -1617,7 +1622,7 @@ class Outpost:
             "1" if pulled else "",
             int(snapshot["version"]),
             "" if resets is None else resets,
-            *fields,
+            *itertools.chain.from_iterable(fields.items()),
         )
         return applied == 1
 

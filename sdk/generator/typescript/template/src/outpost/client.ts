@@ -670,7 +670,7 @@ export class Outpost {
             : [base];
       const held = await this.readGrants(customer, fields);
       read.outcome = held === "missing" ? "unknown_customer" : "ready";
-      return held === true;
+      return held !== null && held !== "missing";
     });
   }
 
@@ -898,8 +898,8 @@ export class Outpost {
   }
 
   // Reads the customer's grants like its states: asked for once, then read again each time the
-  // fleet ends a fetch.
-  private async readGrants(customer: string, fields: string[]): Promise<boolean | "missing"> {
+  // fleet ends a fetch. The granted benefit's ID, null when none is held.
+  private async readGrants(customer: string, fields: string[]): Promise<string | null | "missing"> {
     const deadline = Date.now() + (this.options.snapshotTimeout ?? SNAPSHOT_TIMEOUT);
     const identity = `${customer}:grants`;
     const keys = [`${this.prefix}:grants:${customer}`, this.missingKey(identity), this.pullKey];
@@ -918,7 +918,7 @@ export class Outpost {
         asked = true;
         void this.fetch(customer, "grants");
       }
-      if (ready) return held === 1;
+      if (ready) return held as string | null;
       if (!this.connected || Date.now() >= deadline)
         throw new NotReadyError("Customer snapshot is not ready");
       let count = fetched;
@@ -1305,19 +1305,20 @@ export class Outpost {
     }
     if (!Number.isSafeInteger(snapshot.version))
       throw new TypeError("Snapshot timestamps must be safe integer microseconds");
-    const fields = new Set<string>();
+    // Each field holds the benefit it grants.
+    const fields = new Map<string, string>();
     for (const benefit of snapshot.benefits) {
       const bases = [`id:${benefit.id}`];
       if (benefit.external_id !== null) bases.push(`external:${benefit.external_id}`);
       for (const base of bases) {
-        fields.add(base);
-        if (benefit.member_id === null && benefit.external_member_id === null) fields.add(`${base}:`);
-        if (benefit.member_id !== null) fields.add(`${base}:m:${benefit.member_id}`);
-        if (benefit.external_member_id !== null) fields.add(`${base}:x:${benefit.external_member_id}`);
+        fields.set(base, benefit.id);
+        if (benefit.member_id === null && benefit.external_member_id === null) fields.set(`${base}:`, benefit.id);
+        if (benefit.member_id !== null) fields.set(`${base}:m:${benefit.member_id}`, benefit.id);
+        if (benefit.external_member_id !== null) fields.set(`${base}:x:${benefit.external_member_id}`, benefit.id);
       }
     }
     const applied = await this.requireRedis()
-      .outpostApplyGrants(key, missingKey, pulled ? "1" : "", snapshot.version, resets ?? "", ...fields)
+      .outpostApplyGrants(key, missingKey, pulled ? "1" : "", snapshot.version, resets ?? "", ...[...fields].flat())
       .catch((error: unknown) => {
         throw redisUnavailable(error);
       });

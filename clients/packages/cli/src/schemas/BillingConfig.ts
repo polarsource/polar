@@ -318,7 +318,9 @@ const InitFile = {
   file: Schema.String,
   format: Format,
   skipped: Schema.Array(SkippedResource),
+  enabled: Schema.Literal(true),
   already_enabled: Schema.Boolean,
+  live: Schema.optionalKey(Schema.NullOr(Catalog)),
   install: Schema.optionalKey(
     Schema.Struct({
       command: Schema.String,

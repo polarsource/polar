@@ -10,6 +10,7 @@ import { Pill } from '@polar-sh/orbit'
 import { StatusLabel } from '@/components/Shared/StatusIcon'
 import { getSubscriptionStatusIcon } from '@/components/Subscriptions/SubscriptionStatusIcon'
 import { getScheduledStatusLabel } from '@/components/Subscriptions/utils'
+import { useNow } from '@/components/Events/TimestampDetails'
 
 const formatPrice = formatCurrency('standard', 'en-US')
 
@@ -65,10 +66,16 @@ export const BillingSubscriptionCard = ({
   subscription,
   plans,
   onChangePlan,
+  canUncancel,
+  uncancelling,
+  onUncancel,
 }: {
   subscription: schemas['OrganizationSubscription']
   plans: schemas['OrganizationPlan'][]
   onChangePlan: () => void
+  canUncancel: boolean
+  uncancelling: boolean
+  onUncancel: () => void
 }) => {
   const { plan, pending_change: pendingChange } = subscription
   const scheduledPlan = pendingChange
@@ -76,6 +83,7 @@ export const BillingSubscriptionCard = ({
     : null
 
   const intervalLabel = subscription.recurring_interval ?? 'period'
+  const now = useNow(60_000)
   const status = subscription.status as schemas['SubscriptionStatus']
 
   return (
@@ -222,6 +230,14 @@ export const BillingSubscriptionCard = ({
 
       <Box flexDirection="row" flexWrap="wrap" columnGap="m" rowGap="m">
         <Button onClick={onChangePlan}>Change plan</Button>
+        {canUncancel &&
+          subscription.cancel_at_period_end &&
+          subscription.current_period_end &&
+          Date.parse(subscription.current_period_end) > now && (
+            <Button onClick={onUncancel} loading={uncancelling}>
+              Uncancel
+            </Button>
+          )}
       </Box>
     </Box>
   )

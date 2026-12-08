@@ -323,7 +323,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`_cost` is only sent when you set `cost()` or the Vercel AI Gateway reports a cost.
+`_cost` is only sent when you set `cost()` or the Vercel AI Gateway, OpenRouter or a TanStack AI adapter reports a cost.
 
 ### S3 Strategy
 

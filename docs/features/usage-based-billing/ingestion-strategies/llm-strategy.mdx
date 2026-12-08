@@ -73,7 +73,7 @@ Every model call in a tool loop sends its own event, and so does structured outp
 
 ## TypeScript: OpenAI and Anthropic SDKs
 
-Pass an `openai` client (7.x) or an `@anthropic-ai/sdk` client (0.130 and later). `client()` returns a copy of it, and every call that generates through the copy sends an event. You pick the model on each call, so it can change from one event to the next.
+Pass an `openai` client (7.x) or an `@anthropic-ai/sdk` client (0.130 and later). `client()` returns a copy of it, and every call that generates through the copy sends an event. A background OpenAI response (`background: true`) doesn't. You pick the model on each call, so it can change from one event to the next.
 
 ```typescript
 import Anthropic from "@anthropic-ai/sdk";
@@ -133,7 +133,7 @@ const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sa
 
 Use your provider's current rates. The result is added to the event as `_cost`.
 
-You don't need `.cost()` when the provider reports what each call cost: an AI SDK model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) or OpenRouter, or a TanStack AI adapter like `openRouterText()` from `@tanstack/ai-openrouter`. The strategy adds the reported cost as `_cost`. `.cost()` still takes precedence if you set it.
+You don't need `.cost()` when the provider reports what each call cost: an AI SDK model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), an OpenRouter model on AI SDK 6 or 7, or a TanStack AI adapter like `openRouterText()` from `@tanstack/ai-openrouter`. The strategy adds the reported cost as `_cost`. `.cost()` still takes precedence if you set it.
 
 **One trade-off:** a call made with your own provider key isn't charged by the gateway, so the event has no cost unless you set `.cost()`. With OpenRouter, it has one only when OpenRouter also reports what the provider charged.
 

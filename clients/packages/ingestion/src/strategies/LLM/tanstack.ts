@@ -33,18 +33,8 @@ const TanStackAIUsage = Schema.Struct({
   ),
   // Checked by reportedCost, so a malformed cost doesn't drop the tokens
   cost: Schema.optional(Schema.Unknown),
-  costDetails: Schema.optional(
-    Schema.NullOr(
-      Schema.Struct({
-        upstreamCost: Schema.optional(Schema.Unknown),
-        upstreamInputCost: Schema.optional(Schema.Unknown),
-        upstreamOutputCost: Schema.optional(Schema.Unknown),
-      }),
-    ),
-  ),
-  providerUsageDetails: Schema.optional(
-    Schema.NullOr(Schema.Struct({ isByok: Schema.optional(Schema.Unknown) })),
-  ),
+  costDetails: Schema.optional(Schema.Unknown),
+  providerUsageDetails: Schema.optional(Schema.Unknown),
 })
 
 const isTanStackAIUsage = Schema.is(TanStackAIUsage)
@@ -63,6 +53,11 @@ const isAgUiUsage = Schema.is(
   ),
 )
 
+const field = (value: unknown, key: string) =>
+  typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)[key]
+    : undefined
+
 // The cost an adapter like OpenRouter's reports in USD, in OpenRouter's own fields
 const tanStackAICost = ({
   cost,
@@ -71,11 +66,11 @@ const tanStackAICost = ({
 }: typeof TanStackAIUsage.Type) =>
   reportedCost({
     cost,
-    is_byok: providerUsageDetails?.isByok,
+    is_byok: field(providerUsageDetails, 'isByok'),
     cost_details: costDetails && {
-      upstream_inference_cost: costDetails.upstreamCost,
-      upstream_inference_input_cost: costDetails.upstreamInputCost,
-      upstream_inference_output_cost: costDetails.upstreamOutputCost,
+      upstream_inference_cost: field(costDetails, 'upstreamCost'),
+      upstream_inference_input_cost: field(costDetails, 'upstreamInputCost'),
+      upstream_inference_output_cost: field(costDetails, 'upstreamOutputCost'),
     },
   })
 

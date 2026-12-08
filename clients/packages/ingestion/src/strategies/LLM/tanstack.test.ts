@@ -330,6 +330,8 @@ describe('LLMStrategy with a TanStack AI adapter that reports a cost', () => {
     { ...byok, costDetails: { upstreamCost: null } },
     { cost: 0 },
     { cost: 'free' },
+    { ...byok, costDetails: 'free' },
+    { cost: 0.0042, providerUsageDetails: { isByok: 'yes' } },
   ])('should not report a cost for %o', async (cost) => {
     const { adapter, execute } = track([
       { text: 'Hi', usage: { ...tanStackUsage, ...cost } },

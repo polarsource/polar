@@ -325,7 +325,6 @@ const OrganizationProfileSettings: React.FC<
     defaultValues: {
       ...organization,
       feature_settings: undefined,
-      socials: undefined,
     },
   })
   const { setError } = form
@@ -377,7 +376,6 @@ const OrganizationProfileSettings: React.FC<
       default_presentment_currency:
         data.default_presentment_currency as schemas['PresentmentCurrency'],
       country: data.country as schemas['CountryAlpha2Input'] | undefined,
-      socials: undefined,
     }
   }
 

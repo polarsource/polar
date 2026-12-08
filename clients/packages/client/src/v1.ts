@@ -30523,7 +30523,7 @@ export interface components {
        * @default benefit
        * @enum {string}
        */
-      reason: 'benefit' | 'manual' | 'meter_version_change'
+      reason: 'benefit' | 'manual' | 'meter_version_change' | 'overdraft'
       /** From Meter Id */
       from_meter_id?: string
       /** Subscription Id */
@@ -78577,7 +78577,7 @@ export const meterCreditEventNameValues: ReadonlyArray<
 > = ['meter.credited']
 export const meterCreditedMetadataReasonValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MeterCreditedMetadata']['reason']
-> = ['benefit', 'manual', 'meter_version_change']
+> = ['benefit', 'manual', 'meter_version_change', 'overdraft']
 export const meterResetEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MeterResetEvent']['name']
 > = ['meter.reset']

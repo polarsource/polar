@@ -1841,6 +1841,7 @@ class SubscriptionService:
                 customer,
                 meter,
                 reset_at=reset_at,
+                carry_overdraft=key not in billed_meters,
             )
             reset_meter_ids.add(meter.id)
         return reset_meter_ids
@@ -1857,6 +1858,7 @@ class SubscriptionService:
         include_non_rollover: bool = False,
         subscription: Subscription | None = None,
         catalog_migration: CatalogMigration | None = None,
+        carry_overdraft: bool = False,
     ) -> None:
         """
         Reset the customer's meter, crediting back its unused rollover units.
@@ -1864,7 +1866,8 @@ class SubscriptionService:
         With `to_meter`, the unused units are credited there instead: a meter
         version the customer no longer uses hands them to its live version. With
         `include_non_rollover`, unused non-rollover units are carried too, for a
-        meter no renewal would reset.
+        meter no renewal would reset. With `carry_overdraft`, usage beyond the
+        credits is debited from the next window, for a meter no price bills.
 
         A move is auditable: the reset names `to_meter_id`, and each credit is a
         child of the reset with reason `meter_version_change`, `from_meter_id`
@@ -1875,6 +1878,13 @@ class SubscriptionService:
             non_rollover_units,
         ) = await customer_meter_service.get_unused_units(
             session, customer, meter, cutoff=reset_at
+        )
+        overdraft_units = (
+            await customer_meter_service.get_overdraft_units(
+                session, customer, meter, cutoff=reset_at
+            )
+            if carry_overdraft and rollover_units + non_rollover_units == 0
+            else Decimal(0)
         )
         reset_metadata: MeterResetMetadata = {"meter_id": str(meter.id)}
         if to_meter is not None:
@@ -1920,6 +1930,24 @@ class SubscriptionService:
                 event.parent_id = reset_event.id
                 event.root_id = reset_event.root_id
             await event_service.create_event(session, event)
+
+        if overdraft_units > 0:
+            overdraft_metadata: MeterCreditedMetadata = {
+                "meter_id": str(meter.id),
+                "units": -float(overdraft_units),
+                "rollover": False,
+                "reason": "overdraft",
+            }
+            await event_service.create_event(
+                session,
+                build_system_event(
+                    SystemEvent.meter_credited,
+                    customer=customer,
+                    organization=organization,
+                    metadata=overdraft_metadata,
+                    timestamp=reset_at,
+                ),
+            )
 
     def _enqueue_meter_cycle_order(
         self, subscription: Subscription, cutoff: datetime

@@ -58,6 +58,7 @@ from polar.middlewares import (
 )
 from polar.oauth2.endpoints.well_known import router as well_known_router
 from polar.oauth2.exception_handlers import OAuth2Error, oauth2_error_exception_handler
+from polar.observability.gc_monitor import start_gc_monitor, stop_gc_monitor
 from polar.observability.http_middleware import HttpMetricsMiddleware
 from polar.observability.memory_profile import (
     start_memory_profiler,
@@ -155,6 +156,9 @@ async def lifespan(
     # Initialize SLO target metrics for critical endpoints (refreshed every 5 minutes)
     start_slo_metrics()
 
+    if start_gc_monitor():
+        log.info("gc_monitor_enabled")
+
     async_engine = async_read_engine = create_async_engine(
         "app", driver=database_driver
     )
@@ -204,6 +208,7 @@ async def lifespan(
 
     # Stop background threads
     stop_memory_profiler()
+    stop_gc_monitor()
     stop_slo_metrics()
     stop_remote_write_pusher()
 

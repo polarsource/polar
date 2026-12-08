@@ -445,6 +445,10 @@ class Settings(BaseSettings):
     MEMORY_PROFILE_INTERVAL: int = 300  # seconds between snapshots
     MEMORY_PROFILE_S3_BUCKET_NAME: str | None = None
 
+    # Garbage collector pause monitoring
+    GC_MONITOR_ENABLED: bool = False
+    GC_MONITOR_SLOW_THRESHOLD_MS: Annotated[int, Ge(1)] = 100
+
     # Logfire
     LOGFIRE_TOKEN: str | None = None
     # Records only root spans, like request spans, without database or Redis spans

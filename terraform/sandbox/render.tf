@@ -83,6 +83,7 @@ module "sandbox" {
     pre_deploy_command     = "env POLAR_POSTGRES_USER=${module.planetscale.app_role_username} POLAR_POSTGRES_PORT=5432 uv run task pre_deploy"
     redis_db               = "1"
     plan                   = "pro"
+    gc_monitor_enabled     = "true"
   }
 
   workers = {

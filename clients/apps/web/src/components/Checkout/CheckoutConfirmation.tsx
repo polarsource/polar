@@ -1,5 +1,6 @@
 'use client'
 
+import { getOrganizationDisplayName } from '@polar-sh/client'
 import { useCheckoutConfirmedRedirect } from '@/hooks/checkout'
 import { useCheckoutClientSSE } from '@/hooks/sse'
 import { getServerURL } from '@/utils/api'
@@ -194,7 +195,7 @@ export const CheckoutConfirmation = ({
           <Avatar
             className="h-16 w-16"
             avatar_url={organization.avatar_url}
-            name={organization.name}
+            name={getOrganizationDisplayName(organization)}
           />
           <div className="flex flex-col items-center gap-y-4">
             <h1 className="text-2xl font-medium">

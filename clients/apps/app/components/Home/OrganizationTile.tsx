@@ -1,3 +1,4 @@
+import { getOrganizationDisplayName } from '@polar-sh/client'
 import { Box } from '@/components/Shared/Box'
 import { useTheme } from '@/design-system/useTheme'
 import { OrganizationContext } from '@/providers/OrganizationProvider'
@@ -26,7 +27,7 @@ export const OrganizationTile = ({
     <Tile onPress={onPress}>
       <Box flex={1} flexDirection="column" justifyContent="space-between">
         <Avatar
-          name={organization.name}
+          name={getOrganizationDisplayName(organization)}
           image={organization.avatar_url}
           backgroundColor={
             organization.avatar_url ? undefined : theme.colors.primary
@@ -40,7 +41,7 @@ export const OrganizationTile = ({
             placeholderText="Organization"
             placeholderNumberOfLines={2}
           >
-            {organization.name}
+            {getOrganizationDisplayName(organization)}
           </Text>
           <Text
             variant="body"

@@ -459,11 +459,11 @@ CustomerEmailSettings = Annotated[
 
 
 class OrganizationBase(IDSchema, TimestampedSchema):
-    name: str = Field(
+    name: str | None = Field(
         description="Organization name shown in checkout, customer portal, emails etc.",
     )
-    slug: str = Field(
-        description="Unique organization slug in checkout, customer portal and credit card statements.",
+    slug: str | None = Field(
+        description="Organization slug used in checkout, the customer portal and card statements.",
     )
     avatar_url: str | None = Field(
         description="Avatar URL shown in checkout, customer portal, emails etc."

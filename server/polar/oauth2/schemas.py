@@ -97,8 +97,8 @@ class AuthorizeUser(Schema):
 
 class AuthorizeOrganization(Schema):
     id: UUID4
-    slug: str
-    name: str
+    slug: str | None
+    name: str | None
     avatar_url: str | None
 
 

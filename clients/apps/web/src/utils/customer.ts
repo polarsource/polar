@@ -1,3 +1,4 @@
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 export const getCustomerActivityStart = (customer: {
   created_at: string
   first_user_event_at?: string | null
@@ -11,10 +12,10 @@ export const getCustomerActivityStart = (customer: {
 }
 
 export const buildCustomerDashboardPath = (
-  organizationSlug: string,
+  organizationSlug: string | null,
   customer: { id: string; email?: string | null; name?: string | null },
 ): string => {
   const search = customer.email ?? customer.name
   const params = search ? `?${new URLSearchParams({ query: search })}` : ''
-  return `/dashboard/${organizationSlug}/customers/${customer.id}${params}`
+  return `/dashboard/${requireOrganizationSlug(organizationSlug)}/customers/${customer.id}${params}`
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { schemas } from '@polar-sh/client'
+import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
 import { Avatar, Switch, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useEffect, useRef, useState } from 'react'
@@ -139,9 +139,9 @@ const OrganizationSelector = ({
               <Avatar
                 className="h-8 w-8"
                 avatar_url={organization.avatar_url}
-                name={organization.name || organization.slug}
+                name={getOrganizationDisplayName(organization)}
               />
-              <Text>{organization.name || organization.slug}</Text>
+              <Text>{getOrganizationDisplayName(organization)}</Text>
               <Box marginLeft="auto">
                 {singleSelect ? (
                   <input

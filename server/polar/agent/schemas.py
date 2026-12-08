@@ -72,8 +72,8 @@ class AgentClaimStarted(Schema):
 
 class AgentClaimOrganization(Schema):
     id: UUID4
-    name: str
-    slug: str
+    name: str | None
+    slug: str | None
     avatar_url: str | None
 
 

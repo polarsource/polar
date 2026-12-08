@@ -32,8 +32,8 @@ class OAuthAccountRead(TimestampedSchema):
 class MemberOrganization(Schema):
     id: UUID4
     platform_id: UUID4 | None
-    slug: str
-    name: str
+    slug: str | None
+    name: str | None
     avatar_url: str | None
     requires_sso: bool = Field(
         description="Whether this organization enforces SSO.",
@@ -148,8 +148,8 @@ class BlockingOrganization(Schema):
     """Organization that is blocking user deletion."""
 
     id: UUID4
-    slug: str
-    name: str
+    slug: str | None
+    name: str | None
 
 
 class UserDeletionResponse(Schema):

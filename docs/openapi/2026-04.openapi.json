@@ -25803,11 +25803,25 @@
             "title": "Id"
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug"
           },
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
           },
           "avatar_url": {
@@ -34153,14 +34167,28 @@
             "description": "The ID of the object."
           },
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -37274,14 +37302,28 @@
             "description": "The ID of the object."
           },
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -46777,14 +46819,28 @@
             "description": "The ID of the object."
           },
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -64792,14 +64848,28 @@
             "description": "The ID of the object."
           },
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -71289,12 +71359,26 @@
             "description": "ID of the product"
           },
           "organization_name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Organization Name",
             "description": "Name of the organization"
           },
           "organization_slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Organization Slug",
             "description": "Slug of the organization"
           },

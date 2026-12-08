@@ -121,7 +121,7 @@ export default function OrganizationDeleteSettings({
         onConfirm={handleDelete}
         destructive
         destructiveText="Delete"
-        confirmPrompt={organization.slug}
+        confirmPrompt={organization.slug ?? organization.id}
       />
     </>
   )

@@ -168,8 +168,8 @@ class SeatClaimInfo(Schema):
 
     product_name: str = Field(..., description="Name of the product")
     product_id: UUID = Field(..., description="ID of the product")
-    organization_name: str = Field(..., description="Name of the organization")
-    organization_slug: str = Field(..., description="Slug of the organization")
+    organization_name: str | None = Field(..., description="Name of the organization")
+    organization_slug: str | None = Field(..., description="Slug of the organization")
     customer_email: str = Field(
         ..., description="Email of the customer assigned to this seat"
     )

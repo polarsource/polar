@@ -1,3 +1,4 @@
+import { getOrganizationDisplayName } from '@polar-sh/client'
 import { AccountSetupProvider } from '@/providers/accountSetup'
 import { getOrganizationBySlug } from '@/utils/organization'
 import { getAuthenticatedUser } from '@/utils/user'
@@ -16,8 +17,8 @@ export async function generateMetadata(props: {
   }
   return {
     title: {
-      template: `%s | ${organization.name} | Polar`,
-      default: organization.name,
+      template: `%s | ${getOrganizationDisplayName(organization)} | Polar`,
+      default: getOrganizationDisplayName(organization),
     },
   }
 }

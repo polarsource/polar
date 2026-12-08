@@ -3,7 +3,7 @@
 import { useCustomerPortalSession } from '@/hooks/queries/customerPortal'
 import { createClientSideAPI } from '@/utils/client'
 import { ArrowBackOutlined } from '@polar-sh/orbit/icons'
-import { schemas } from '@polar-sh/client'
+import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
 import { Avatar, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PortalText } from '@/components/CustomerPortal/PortalPrimitives'
@@ -44,12 +44,12 @@ const SidebarHeader = ({
         <Avatar
           className="h-9 w-9 flex-none text-xs"
           avatar_url={organization.avatar_url}
-          name={organization.name}
+          name={getOrganizationDisplayName(organization)}
         />
       </Box>
       <Box flexDirection="column" minWidth={0}>
         <PortalText block className="truncate text-base md:text-lg">
-          {organization.name}
+          {getOrganizationDisplayName(organization)}
         </PortalText>
         {session?.return_url ? (
           <Link href={session.return_url} className="min-w-0 text-sm">
@@ -64,7 +64,9 @@ const SidebarHeader = ({
               transitionDuration="fast"
             >
               <ArrowBackOutlined fontSize="inherit" className="flex-none" />
-              <span className="truncate">Back to {organization.name}</span>
+              <span className="truncate">
+                Back to {getOrganizationDisplayName(organization)}
+              </span>
             </Box>
           </Link>
         ) : null}

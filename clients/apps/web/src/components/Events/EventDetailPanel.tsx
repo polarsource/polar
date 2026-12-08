@@ -1,3 +1,4 @@
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 import { useEvent, useInfiniteEvents } from '@/hooks/queries/events'
 import { buildCustomerDashboardPath } from '@/utils/customer'
 import { schemas } from '@polar-sh/client'
@@ -118,7 +119,7 @@ const EventDetails = ({
   onSelectEvent: (id: string) => void
 }) => {
   const { fields: detailFields, isLoading: isLoadingDetails } =
-    useEventDetailFields(event, organization.slug)
+    useEventDetailFields(event, requireOrganizationSlug(organization.slug))
   const customer = eventCustomerLabel(event)
   const cost = eventCost(event)
   const llm = eventLLM(event)

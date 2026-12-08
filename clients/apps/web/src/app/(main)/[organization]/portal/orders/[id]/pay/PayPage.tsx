@@ -4,7 +4,7 @@ import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { PortalBackLink } from '@/components/CustomerPortal/PortalPrimitives'
 import { OrderPayment } from '@/components/CustomerPortal/OrderPayment/OrderPayment'
 import { createClientSideAPI } from '@/utils/client'
-import { schemas } from '@polar-sh/client'
+import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
 import { Avatar, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useSearchParams } from 'next/navigation'
@@ -40,10 +40,10 @@ const PayPage = ({
             <Avatar
               className="h-8 w-8 flex-none text-xs"
               avatar_url={organization.avatar_url}
-              name={organization.name}
+              name={getOrganizationDisplayName(organization)}
             />
             <Text variant="heading-xxs" as="span">
-              {organization.name}
+              {getOrganizationDisplayName(organization)}
             </Text>
           </Box>
         </Box>

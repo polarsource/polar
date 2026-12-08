@@ -1,5 +1,6 @@
 'use client'
 
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 import { useModal } from '@/components/Modal/useModal'
 import { useCopyMemberLoginLink } from '@/hooks/useCopyMemberLoginLink'
 import { useMembers } from '@/hooks/queries/members'
@@ -241,7 +242,7 @@ export const MembersSection = ({
               customerId={customer.id}
               seats={seatsByMemberId.get(selectedMember.id) ?? []}
               organizationId={organization.id}
-              organizationSlug={organization.slug}
+              organizationSlug={requireOrganizationSlug(organization.slug)}
               customerType={customer.type}
               onClose={hideEditMemberModal}
             />

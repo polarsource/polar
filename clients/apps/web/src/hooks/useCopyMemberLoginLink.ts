@@ -4,7 +4,7 @@ import { CONFIG } from '@/utils/config'
 import { useCallback } from 'react'
 import { useSafeCopy } from './clipboard'
 
-export const useCopyMemberLoginLink = (organizationSlug: string) => {
+export const useCopyMemberLoginLink = (organizationSlug: string | null) => {
   const safeCopy = useSafeCopy(toast)
 
   return useCallback(

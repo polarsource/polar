@@ -3,7 +3,7 @@ import {
   useSlackIntegration,
   useSlackIntegrations,
 } from '@/hooks/queries'
-import { schemas } from '@polar-sh/client'
+import { getOrganizationDisplayName, schemas } from '@polar-sh/client'
 import {
   Alert,
   Checkbox,
@@ -178,7 +178,7 @@ export const SlackSharedChannelBenefitForm = ({
               setupNewIntegration ? 'new' : (resolvedIntegration?.id ?? 'new')
             }
             organizationId={organization.id}
-            defaultDisplayName={organization.name}
+            defaultDisplayName={getOrganizationDisplayName(organization)}
             integration={
               setupNewIntegration ? null : (resolvedIntegration ?? null)
             }

@@ -161,6 +161,25 @@ class TestListRoles:
 
 @pytest.mark.anyio
 class TestGetOrganization:
+    @pytest.mark.auth
+    async def test_nullable_identity(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.platform = Platform(name="Platform")
+        organization.name = None
+        organization.slug = None
+        await save_fixture(organization)
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+
+        assert response.status_code == 200
+        assert response.json()["name"] is None
+        assert response.json()["slug"] is None
+
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization
     ) -> None:

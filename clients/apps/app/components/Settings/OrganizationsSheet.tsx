@@ -1,3 +1,4 @@
+import { getOrganizationDisplayName } from '@polar-sh/client'
 import { useTheme } from '@/design-system/useTheme'
 import { OrganizationContext } from '@/providers/OrganizationProvider'
 import { capture } from '@/utils/posthog'
@@ -80,9 +81,9 @@ export const OrganizationsSheet = ({
                 <Avatar
                   size={24}
                   image={organization?.avatar_url}
-                  name={organization?.name}
+                  name={getOrganizationDisplayName(organization)}
                 />
-                <Text>{organization?.name}</Text>
+                <Text>{getOrganizationDisplayName(organization)}</Text>
               </Box>
               {selectedOrganization?.id === organization?.id ? (
                 <MaterialIcons

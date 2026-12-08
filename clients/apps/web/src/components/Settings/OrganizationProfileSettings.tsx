@@ -324,6 +324,7 @@ const OrganizationProfileSettings: React.FC<
   const form = useForm<schemas['OrganizationUpdate']>({
     defaultValues: {
       ...organization,
+      name: organization.name ?? undefined,
       feature_settings: undefined,
     },
   })
@@ -372,6 +373,7 @@ const OrganizationProfileSettings: React.FC<
 
     return {
       ...data,
+      name: data.name ?? undefined,
       feature_settings: undefined,
       default_presentment_currency:
         data.default_presentment_currency as schemas['PresentmentCurrency'],
@@ -416,7 +418,7 @@ const OrganizationProfileSettings: React.FC<
             >
               <FormControl>
                 <CopyToClipboardInput
-                  value={organization.slug}
+                  value={organization.slug ?? ''}
                   onCopy={() => {
                     toast({
                       title: 'Copied To Clipboard',

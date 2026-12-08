@@ -9268,9 +9268,9 @@ export interface components {
        */
       id: string
       /** Name */
-      name: string
+      name: string | null
       /** Slug */
-      slug: string
+      slug: string | null
       /** Avatar Url */
       avatar_url: string | null
     }
@@ -9454,9 +9454,9 @@ export interface components {
        */
       id: string
       /** Slug */
-      slug: string
+      slug: string | null
       /** Name */
-      name: string
+      name: string | null
       /** Avatar Url */
       avatar_url: string | null
     }
@@ -14340,12 +14340,12 @@ export interface components {
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -14581,9 +14581,9 @@ export interface components {
        */
       id: string
       /** Slug */
-      slug: string
+      slug: string | null
       /** Name */
-      name: string
+      name: string | null
     }
     /** Body_email-update:verify_email_update */
     'Body_email-update_verify_email_update': {
@@ -16392,12 +16392,12 @@ export interface components {
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -22954,12 +22954,12 @@ export interface components {
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -29103,7 +29103,7 @@ export interface components {
     /** MaintainerAccountCreditsGrantedNotificationPayload */
     MaintainerAccountCreditsGrantedNotificationPayload: {
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Amount */
       amount: number
       /**
@@ -29139,7 +29139,7 @@ export interface components {
       /** File Name */
       file_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug?: string | null
       /**
@@ -29188,7 +29188,7 @@ export interface components {
        */
       tier_price_recurring_interval_count: number
       /** Tier Organization Name */
-      tier_organization_name: string
+      tier_organization_name: string | null
       /** Tier Organization Slug */
       tier_organization_slug?: string | null
       /** Subscription Id */
@@ -29238,7 +29238,7 @@ export interface components {
        * Organization Name
        * @default
        */
-      organization_name: string
+      organization_name: string | null
       /** Customer Email */
       customer_email?: string | null
       /** Billing Address Country */
@@ -29301,7 +29301,7 @@ export interface components {
       /** Product Name */
       product_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug: string | null
       /** Subscription Id */
@@ -29338,7 +29338,7 @@ export interface components {
       /** Product Name */
       product_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug: string | null
       /** Subscription Id */
@@ -29551,9 +29551,9 @@ export interface components {
       /** Platform Id */
       platform_id: string | null
       /** Slug */
-      slug: string
+      slug: string | null
       /** Name */
-      name: string
+      name: string | null
       /** Avatar Url */
       avatar_url: string | null
       /**
@@ -33121,12 +33121,12 @@ export interface components {
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -34561,12 +34561,12 @@ export interface components {
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -36003,12 +36003,12 @@ export interface components {
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -37002,7 +37002,7 @@ export interface components {
        */
       id: string
       /** Slug */
-      slug: string
+      slug: string | null
     }
     /** PayoutAccountRejected */
     PayoutAccountRejected: {
@@ -40063,12 +40063,12 @@ export interface components {
        * Organization Name
        * @description Name of the organization
        */
-      organization_name: string
+      organization_name: string | null
       /**
        * Organization Slug
        * @description Slug of the organization
        */
-      organization_slug: string
+      organization_slug: string | null
       /**
        * Customer Email
        * @description Email of the customer assigned to this seat
@@ -44118,9 +44118,9 @@ export interface components {
        */
       id: string
       /** Name */
-      name: string
+      name: string | null
       /** Slug */
-      slug: string
+      slug: string | null
       /** Avatar Url */
       avatar_url: string | null
     }

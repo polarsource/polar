@@ -33,13 +33,11 @@ from polar.product.guard import (
     is_unit_price,
 )
 from polar.product.repository import ProductPriceRepository, ProductRepository
-from polar.reducer.bucket_repository import (
-    ReducerBucketRepository,
-    get_customer_identities,
-)
+from polar.reducer.bucket_repository import ReducerBucketRepository
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import REDUCER_BUCKET_SIZE
 from polar.reducer.service import reducer as reducer_service
+from polar.reducer.types import get_customer_identities
 
 from .comparison import Comparison, Quantities, compare
 from .repository import BillingEntryRepository

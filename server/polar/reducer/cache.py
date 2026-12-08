@@ -15,6 +15,7 @@ from polar.postgres import AsyncSession
 from polar.redis import Redis
 
 from .repository import ReducerRepository
+from .spec import RollupMode, get_kinds_by_rollup
 
 log: Logger = structlog.get_logger()
 
@@ -63,7 +64,7 @@ async def get_active_reducers(
         async with redis.pipeline() as pipeline:
             await pipeline.watch(key)
             reducers = await repository.get_all_active_by_organization_and_kinds(
-                organization_id, (ReducerKind.usage,)
+                organization_id, get_kinds_by_rollup(RollupMode.buffered)
             )
             cached_reducers = [
                 CachedReducer.model_validate(reducer) for reducer in reducers
@@ -83,6 +84,6 @@ async def get_active_reducers(
         )
     if reducers is None:
         reducers = await repository.get_all_active_by_organization_and_kinds(
-            organization_id, (ReducerKind.usage,)
+            organization_id, get_kinds_by_rollup(RollupMode.buffered)
         )
     return reducers

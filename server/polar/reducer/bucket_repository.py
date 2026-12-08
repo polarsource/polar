@@ -57,11 +57,11 @@ from polar.models import (
     ReducerBucket,
     StagedEvent,
 )
-from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 
 from .redis_store import BucketId, get_reducer_bucket_key
-from .types import BucketTotals, UsageSummary
+from .spec import REDUCER_SPECS, IdentityMode, RollupMode, get_reducer_spec
+from .types import BucketTotals, CustomerIdentity, UsageSummary
 
 INGESTED_BEFORE_TIMESTAMP_MARGIN = TIMESTAMP_AHEAD_TOLERANCE
 
@@ -71,7 +71,6 @@ type Totals = tuple[Any, Any, Any, Any]
 type UnsealedTotals = tuple[Any, Any, Any, Any, list[UUID] | None]
 # bucket ids, count, sum, min, max and (for unique reducers) distinct hashes.
 type BilledTotals = tuple[list[UUID], Any, Any, Any, Any, list[UUID] | None]
-type CustomerIdentity = tuple[UUID | None, str | None]
 # A customer identity's buckets on one reducer.
 type ReducerIdentity = tuple[UUID, CustomerIdentity]
 
@@ -143,12 +142,7 @@ def _event_clauses(
     )
     return (
         model.organization_id == reducer.organization_id,
-        model.source
-        == (
-            EventSource.system
-            if reducer.kind == ReducerKind.credit
-            else EventSource.user
-        ),
+        model.source == get_reducer_spec(reducer.kind).event_source,
         model.timestamp >= bucket_start,
         model.timestamp < bucket_end,
         # Events are never ingested before their timestamp, beyond clock skew:
@@ -241,17 +235,6 @@ def _with_distinct_hashes(
             "hashes"
         ),
     )
-
-
-def get_customer_identities(
-    customer: Customer,
-) -> list[tuple[UUID | None, str | None]]:
-    """The (customer_id, external_customer_id) pairs the customer's buckets use."""
-    identities: list[tuple[UUID | None, str | None]] = [(customer.id, None)]
-    if customer.external_id is not None:
-        identities.append((None, customer.external_id))
-        identities.append((customer.id, customer.external_id))
-    return identities
 
 
 class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
@@ -841,27 +824,34 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         )
         # One statement per kind and identity shape: Postgres won't serve an OR of
         # identities from the identity index here.
-        statement = union_all(
-            *(
-                self._get_meter_reducer_totals_statement(
-                    targets,
-                    ReducerKind.usage,
-                    by_customer_id,
-                    by_external_id,
-                    ReducerBucket.bucket_start < usage_closed_before,
-                    unique=unique,
-                )
-                for unique in (False, True)
-                for by_customer_id, by_external_id in (
-                    (True, False),
-                    (False, True),
-                    (True, True),
-                )
-            ),
-            self._get_meter_reducer_totals_statement(
-                targets, ReducerKind.credit, True, False
-            ),
-        )
+        branches = []
+        for spec in REDUCER_SPECS.values():
+            identity_shapes = (
+                ((True, False), (False, True), (True, True))
+                if spec.identity == IdentityMode.customer_and_external_id
+                else ((True, False),)
+            )
+            if spec.rollup == RollupMode.buffered:
+                for unique in (False, True):
+                    for by_customer_id, by_external_id in identity_shapes:
+                        branches.append(
+                            self._get_meter_reducer_totals_statement(
+                                targets,
+                                spec.kind,
+                                by_customer_id,
+                                by_external_id,
+                                ReducerBucket.bucket_start < usage_closed_before,
+                                unique=unique,
+                            )
+                        )
+            else:
+                for by_customer_id, by_external_id in identity_shapes:
+                    branches.append(
+                        self._get_meter_reducer_totals_statement(
+                            targets, spec.kind, by_customer_id, by_external_id
+                        )
+                    )
+        statement = union_all(*branches)
         rows: list[list[tuple[Any, ...]]] = [[] for _ in customer_meters]
         for index, *row in await self.session.execute(statement):
             rows[index].append(tuple(row))
@@ -945,7 +935,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .where(
                 targets.c.kind == kind,
                 true()
-                if kind == ReducerKind.credit
+                if get_reducer_spec(kind).rollup == RollupMode.direct
                 else (
                     targets.c.aggregation["func"].astext
                     == AggregationFunction.unique.value
@@ -1032,11 +1022,11 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
     async def add_contributions(
         self,
         contributions: Sequence[
-            tuple[UUID, int, Decimal, Decimal | None, Decimal | None]
+            tuple[UUID, int, Decimal, Decimal | None, Decimal | None, datetime | None]
         ],
     ) -> None:
-        """Adds each (bucket id, count, total, minimum, maximum) to its bucket, in
-        one statement."""
+        """Adds each (bucket id, count, total, minimum, maximum, synced_at) to its
+        bucket, in one statement."""
         if not contributions:
             return
         added = values(
@@ -1045,6 +1035,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             column("sum", Numeric),
             column("min", Numeric),
             column("max", Numeric),
+            column("synced_at", TIMESTAMP(timezone=True)),
             name="added",
         ).data(list(contributions))
         await self.session.execute(
@@ -1056,6 +1047,10 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 # A column of NULLs only (count reducers) would be typed as text.
                 min=func.least(ReducerBucket.min, cast(added.c.min, Numeric)),
                 max=func.greatest(ReducerBucket.max, cast(added.c.max, Numeric)),
+                synced_at=func.coalesce(
+                    cast(added.c.synced_at, TIMESTAMP(timezone=True)),
+                    ReducerBucket.synced_at,
+                ),
                 modified_at=utc_now(),
             )
             .execution_options(synchronize_session=False)

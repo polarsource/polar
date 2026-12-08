@@ -67,9 +67,11 @@ def redis_socket() -> collections.abc.Iterator[str]:
             process.wait()
 
 
-# Polar's side of Outpost: the configuration, the snapshot when given one, and no changes.
+# Polar's side of Outpost: the configuration, the snapshot and grants when given, and no changes.
 def polar_server(
-    reducers: list[Reducer], snapshot: dict[str, typing.Any] | None
+    reducers: list[Reducer],
+    snapshot: dict[str, typing.Any] | None,
+    grants: dict[str, typing.Any] | None,
 ) -> typing.Any:
     cursor = 0
 
@@ -85,6 +87,15 @@ def polar_server(
                     for identity in json.loads(body)["identities"]
                 ]
                 if snapshot is not None
+                else []
+            )
+        elif scope["path"] == "/v1/outpost/benefit-grants":
+            response = (
+                [
+                    {"customer_exists": True, **grants, **identity}
+                    for identity in json.loads(body)["identities"]
+                ]
+                if grants is not None
                 else []
             )
         else:
@@ -116,6 +127,11 @@ def snapshot() -> dict[str, typing.Any] | None:
     return None
 
 
+@pytest.fixture(scope="module")
+def grants() -> dict[str, typing.Any] | None:
+    return None
+
+
 # One task holds the Outpost open, since a task group must close in the task that opened it;
 # the benchmarks drive it from their own tasks on the same loop.
 @pytest.fixture(scope="module")
@@ -124,13 +140,14 @@ def outpost(
     redis_socket: str,
     reducers: list[Reducer],
     snapshot: dict[str, typing.Any] | None,
+    grants: dict[str, typing.Any] | None,
 ) -> collections.abc.Iterator[Outpost]:
     # Each module configures its own reducers on the session's Redis: a token of its own
     # keeps another module's stored configuration out.
     client = httpx2.AsyncClient(
         base_url="http://polar.test",
         headers={"Authorization": f"Bearer {uuid.uuid4()}"},
-        transport=httpx2.ASGITransport(polar_server(reducers, snapshot)),
+        transport=httpx2.ASGITransport(polar_server(reducers, snapshot, grants)),
     )
     outpost = Outpost(f"unix://{redis_socket}", client=client)
     stop = asyncio.Event()

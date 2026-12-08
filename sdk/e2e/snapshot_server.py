@@ -6,7 +6,7 @@ import uuid
 
 import anyio
 import uvicorn
-from polar.outpost.client import Configuration, Snapshot
+from polar.outpost.client import Configuration, GrantsSnapshot, Snapshot
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -19,6 +19,12 @@ def customer_key(payload: typing.Mapping[str, object]) -> str:
     if payload.get("customer_id") is not None:
         return f"customer:{payload['customer_id']}:{payload['reducer_id']}"
     return f"external:{payload['external_customer_id']}:{payload['reducer_id']}"
+
+
+def grants_key(payload: typing.Mapping[str, object]) -> str:
+    if payload.get("customer_id") is not None:
+        return f"customer:{payload['customer_id']}"
+    return f"external:{payload['external_customer_id']}"
 
 
 # Polar's pull interval here: every read finds the Redis stale and pulls first, so a snapshot
@@ -35,8 +41,9 @@ class SnapshotServer:
             "reducers": [],
         }
         self.snapshots: dict[str, Snapshot] = {}
+        self.grants: dict[str, GrantsSnapshot] = {}
         # Polar's changes: a pull takes those after its cursor, the index of the last one taken.
-        self.changes: list[Snapshot] = []
+        self.changes: list[Snapshot | GrantsSnapshot] = []
         # The external ids Polar stored: a confirm request is answered with those among them.
         self.ingested: set[str] = set()
         # Polar is unreachable for this many requests.
@@ -55,6 +62,11 @@ class SnapshotServer:
             payload = await request.json()
             return JSONResponse(
                 [self._snapshot(identity) for identity in payload["identities"]]
+            )
+        if route == "POST /v1/outpost/benefit-grants":
+            payload = await request.json()
+            return JSONResponse(
+                [self._grants(identity) for identity in payload["identities"]]
             )
         if route == "POST /v1/outpost/confirm":
             payload = await request.json()
@@ -79,9 +91,11 @@ class SnapshotServer:
         if route == "GET /v1/outpost/changes":
             cursor = request.query_params.get("cursor")
             start = int(cursor.split("-")[0]) if cursor else len(self.changes)
+            changes = self.changes[start:]
             return JSONResponse(
                 {
-                    "changes": self.changes[start:],
+                    "changes": [change for change in changes if "reducer_id" in change],
+                    "grants": [change for change in changes if "benefits" in change],
                     "cursor": f"{len(self.changes)}-0",
                     "has_more": False,
                     "reset": False,
@@ -99,16 +113,31 @@ class SnapshotServer:
             }
             for snapshot in arguments["snapshots"]:
                 self.snapshots[customer_key(snapshot)] = snapshot
+            for grants in arguments["grants"]:
+                self.grants[grants_key(grants)] = grants
         elif operation == "disconnect":
             self.dropped = 1
         elif operation == "snapshot":
             snapshot = typing.cast(Snapshot, arguments)
             self.snapshots[customer_key(snapshot)] = snapshot
             self.changes.append(snapshot)
+        elif operation == "grants":
+            grants = typing.cast(GrantsSnapshot, arguments)
+            self.grants[grants_key(grants)] = grants
+            self.changes.append(grants)
         elif operation == "ingested":
             self.ingested.update(event["external_id"] for event in arguments["events"])
         else:
             raise ValueError(f"Unknown operation: {operation}")
+
+    def _grants(self, payload: typing.Mapping[str, typing.Any]) -> GrantsSnapshot:
+        return self.grants.get(grants_key(payload)) or {
+            "customer_id": payload.get("customer_id"),
+            "external_customer_id": payload.get("external_customer_id"),
+            "customer_exists": False,
+            "version": 0,
+            "benefits": [],
+        }
 
     def _snapshot(self, payload: typing.Mapping[str, typing.Any]) -> Snapshot:
         return self.snapshots.get(customer_key(payload)) or {

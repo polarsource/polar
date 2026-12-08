@@ -7,6 +7,7 @@ type Command =
   | { operation: "ingest"; arguments: { events: EventInput[] } }
   | { operation: "read"; arguments: Customer & { meter_id: string } }
   | { operation: "actor"; arguments: Customer }
+  | { operation: "check"; arguments: Parameters<Outpost["check"]>[0] }
   | { operation: "close" };
 
 const [redisUrl, baseUrl] = process.argv.slice(2);
@@ -33,6 +34,9 @@ try {
           break;
         case "read":
           respond({ result: await outpost.meter(command.arguments) });
+          break;
+        case "check":
+          respond({ result: await outpost.check(command.arguments) });
           break;
         case "actor":
           await outpost.actor(command.arguments);

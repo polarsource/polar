@@ -1,8 +1,8 @@
 """Store credited_units as numeric
 
 Revision ID: 0cc077acc120
-Revises: af35b387a8cc
-Create Date: 2026-12-08 08:43:45.133474
+Revises: 67a1c23a2095
+Create Date: 2026-12-08 13:06:00.000000
 
 """
 
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "0cc077acc120"
-down_revision = "af35b387a8cc"
+down_revision = "67a1c23a2095"
 branch_labels: tuple[str] | None = None
 depends_on: tuple[str] | None = None
 

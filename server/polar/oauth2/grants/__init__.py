@@ -10,6 +10,7 @@ from .authorization_code import (
 from .claim import ClaimGrant
 from .jwt_bearer import JWTBearerGrant
 from .refresh_token import RefreshTokenGrant
+from .token_exchange import TokenExchangeGrant
 from .web import WebGrant
 
 if typing.TYPE_CHECKING:
@@ -30,6 +31,7 @@ def register_grants(server: "AuthorizationServer") -> None:
     server.register_grant(WebGrant)
     server.register_grant(JWTBearerGrant)
     server.register_grant(ClaimGrant)
+    server.register_grant(TokenExchangeGrant)
 
 
 __all__ = ["AuthorizationCodeGrant", "CodeChallenge", "register_grants"]

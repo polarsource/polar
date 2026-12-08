@@ -10,6 +10,8 @@ from polar.config import settings
 from polar.observability import gc_monitor
 from polar.observability.gc_monitor import GCMonitor, start_gc_monitor, stop_gc_monitor
 
+WALL_CLOCK_NOW = 1_800_000_000.0
+
 
 class FakeClock:
     def __init__(self) -> None:
@@ -41,7 +43,12 @@ def clock() -> FakeClock:
 
 @pytest.fixture
 def monitor(clock: FakeClock) -> GCMonitor:
-    return GCMonitor(0.1, slow_log_interval_seconds=10.0, clock=clock)
+    return GCMonitor(
+        0.1,
+        slow_log_interval_seconds=10.0,
+        clock=clock,
+        wall_clock=lambda: WALL_CLOCK_NOW,
+    )
 
 
 class TestGCMonitor:
@@ -73,6 +80,7 @@ class TestGCMonitor:
                 "event": "gc.slow_collection",
                 "log_level": "warning",
                 "generation": 2,
+                "started_at": "2027-01-15T07:59:59.750+00:00",
                 "duration_ms": 250.0,
                 "collected": 7,
                 "uncollectable": 1,

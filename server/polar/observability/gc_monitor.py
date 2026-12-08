@@ -15,6 +15,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
 import structlog
@@ -48,6 +49,7 @@ class Collection(NamedTuple):
     duration: float
     collected: int
     uncollectable: int
+    ended_at: float
 
 
 class GCMonitor:
@@ -57,10 +59,12 @@ class GCMonitor:
         *,
         slow_log_interval_seconds: float = SLOW_LOG_INTERVAL_SECONDS,
         clock: Callable[[], float] = time.perf_counter,
+        wall_clock: Callable[[], float] = time.time,
     ) -> None:
         self.slow_threshold_seconds = slow_threshold_seconds
         self.slow_log_interval_seconds = slow_log_interval_seconds
         self.clock = clock
+        self.wall_clock = wall_clock
         self._started_at: float | None = None
         self._pending: collections.deque[Collection] = collections.deque(
             maxlen=MAX_PENDING_COLLECTIONS
@@ -81,6 +85,7 @@ class GCMonitor:
                         duration,
                         info["collected"],
                         info["uncollectable"],
+                        self.wall_clock(),
                     )
                 )
 
@@ -107,6 +112,9 @@ class GCMonitor:
         log.warning(
             "gc.slow_collection",
             generation=collection.generation,
+            started_at=datetime.fromtimestamp(
+                collection.ended_at - collection.duration, UTC
+            ).isoformat(timespec="milliseconds"),
             duration_ms=round(collection.duration * 1000, 1),
             collected=collection.collected,
             uncollectable=collection.uncollectable,

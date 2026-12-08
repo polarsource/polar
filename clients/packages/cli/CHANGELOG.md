@@ -1,5 +1,18 @@
 # @polar-sh/cli
 
+## 3.7.0
+
+### Minor Changes
+
+- dc3bb73: `polar config init` says what it left on Polar. Its summary has a `Live` row, and `--json` has `enabled`, which is `true` next to `already_enabled`, and `live`, the live catalog version or `null` when nothing is published.
+
+### Patch Changes
+
+- d2eeedb: `polar config validate` and `polar config draft` show both sides of a metered price change in the same unit, such as `$20 per 1,000 → $0.20 per 1,000`. Before, each side picked its own unit, so `$0.02 → $0.20 per 1,000` read like a price increase. A price per unit also reads `$0.02 per unit` instead of `$0.02 per units`.
+- 0da8960: A TypeScript config that names an unknown meter, benefit or custom field now fails with the line and column of that name, and suggests the closest valid one when `@polar-sh/config` provides them.
+- Updated dependencies [0da8960]
+  - @polar-sh/config@1.0.1
+
 ## 3.6.0
 
 ### Minor Changes

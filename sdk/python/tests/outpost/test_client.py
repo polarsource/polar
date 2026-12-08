@@ -4534,6 +4534,24 @@ def _granted(benefit_id: str, **fields: typing.Any) -> dict[str, typing.Any]:
 
 
 @pytest.mark.anyio
+async def test_checks_a_benefit_with_a_redis_that_decodes_responses(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    _, redis = redis_connection
+    benefit_grants["benefits"] = [_granted("pro")]
+    pool = _fake_redis_pool(
+        redis.connection_pool.connection_kwargs["server"], decode_responses=True
+    )
+    async with (
+        Redis.from_pool(pool) as caller_redis,
+        Outpost(caller_redis, client=polar_client) as outpost,
+    ):
+        assert await outpost.benefit(external_customer_id="alice", benefit_id="pro")
+
+
+@pytest.mark.anyio
 async def test_checks_the_benefits_polar_grants_the_customer(
     redis_connection: tuple[str, Redis],
     polar_client: httpx2.AsyncClient,
@@ -4679,7 +4697,7 @@ GRANTS_MISSING_KEY = "outpost:v1:org-1:missing:external:alice:grants"
 
 
 async def _apply_grants(
-    redis: Redis, pulled: bool, version: int, reset: str, *fields: str
+    redis: Redis, pulled: bool, version: int, reset: str, *benefits: str
 ) -> typing.Any:
     return await redis.eval(
         APPLY_GRANTS_SCRIPT,
@@ -4689,7 +4707,7 @@ async def _apply_grants(
         "1" if pulled else "",
         version,
         reset,
-        *fields,
+        *benefits,
     )
 
 
@@ -4710,12 +4728,17 @@ async def test_grants_hold_polars_snapshot_and_know_the_customer_again(
 ) -> None:
     _, redis = redis_connection
     await redis.hset(GRANTS_MISSING_KEY, "retry_at", "123")
-    assert await _apply_grants(redis, False, 1, "2", "id:pro", "id:pro:") == 1
+    assert (
+        await _apply_grants(
+            redis, False, 1, "2", "id:pro", "pro", "external:pro-plan", "pro"
+        )
+        == 1
+    )
     assert await redis.hgetall(GRANTS_KEY) == {
         b"version": b"1",
         b"reset": b"2",
-        b"id:pro": b"1",
-        b"id:pro:": b"1",
+        b"id:pro": b"pro",
+        b"external:pro-plan": b"pro",
     }
     assert not await redis.exists(GRANTS_MISSING_KEY)
 
@@ -4725,10 +4748,10 @@ async def test_grants_keep_the_newest_snapshot(
     redis_connection: tuple[str, Redis],
 ) -> None:
     _, redis = redis_connection
-    await _apply_grants(redis, False, 1, "2", "id:pro", "id:beta")
-    await _apply_grants(redis, False, 2, "", "id:beta")
-    assert await _apply_grants(redis, False, 1, "", "id:pro") == 0
-    assert await redis.hgetall(GRANTS_KEY) == {b"version": b"2", b"id:beta": b"1"}
+    await _apply_grants(redis, False, 1, "2", "id:pro", "pro", "id:beta", "beta")
+    await _apply_grants(redis, False, 2, "", "id:beta", "beta")
+    assert await _apply_grants(redis, False, 1, "", "id:pro", "pro") == 0
+    assert await redis.hgetall(GRANTS_KEY) == {b"version": b"2", b"id:beta": b"beta"}
 
 
 @pytest.mark.anyio
@@ -4736,27 +4759,27 @@ async def test_grants_skip_a_pulled_snapshot_of_a_customer_nobody_reads(
     redis_connection: tuple[str, Redis],
 ) -> None:
     _, redis = redis_connection
-    assert await _apply_grants(redis, True, 1, "", "id:pro") == 0
+    assert await _apply_grants(redis, True, 1, "", "id:pro", "pro") == 0
     assert not await redis.exists(GRANTS_KEY)
 
 
 @pytest.mark.anyio
-async def test_grants_read_whether_any_asked_field_is_held(
+async def test_grants_read_the_benefit_of_the_first_asked_field_held(
     redis_connection: tuple[str, Redis],
 ) -> None:
     _, redis = redis_connection
-    await _apply_grants(redis, False, 1, "2", "id:pro:", "id:pro:x:bob")
+    await _apply_grants(redis, False, 1, "2", "id:pro:", "pro", "id:pro:x:bob", "pro")
     await redis.expire(GRANTS_KEY, 10)
     await redis.hset("outpost:v1:org-1:pull", mapping={"reset": "2", "fetched": "5"})
     assert await _read_grants(redis, "id:pro:x:alice", "id:pro:") == [
         None,
         b"1",
         b"2",
-        1,
+        b"pro",
         b"2",
         b"5",
     ]
-    assert await _read_grants(redis, "id:beta") == [None, b"1", b"2", 0, b"2", b"5"]
+    assert await _read_grants(redis, "id:beta") == [None, b"1", b"2", None, b"2", b"5"]
     assert await redis.ttl(GRANTS_KEY) > 10
 
 
@@ -4766,4 +4789,4 @@ async def test_grants_of_a_customer_polar_has_no_snapshot_of_are_not_ready(
 ) -> None:
     _, redis = redis_connection
     await redis.hset(GRANTS_MISSING_KEY, "retry_at", "123")
-    assert await _read_grants(redis, "id:pro") == [b"123", None, None, 0, None, None]
+    assert await _read_grants(redis, "id:pro") == [b"123", None, None, None, None, None]

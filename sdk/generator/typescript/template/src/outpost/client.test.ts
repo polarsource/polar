@@ -3089,51 +3089,51 @@ describe("a customer's benefit grants", () => {
   const key = "outpost:v1:org-1:grants:external:alice";
   const missing = "outpost:v1:org-1:missing:external:alice:grants";
   const pull = "outpost:v1:org-1:pull";
-  const apply = (pulled: boolean, version: number, reset: string, ...fields: string[]) =>
-    redis.eval(APPLY_GRANTS_SCRIPT, 2, key, missing, pulled ? "1" : "", version, reset, ...fields);
+  const apply = (pulled: boolean, version: number, reset: string, ...benefits: string[]) =>
+    redis.eval(APPLY_GRANTS_SCRIPT, 2, key, missing, pulled ? "1" : "", version, reset, ...benefits);
   const read = (...fields: string[]) =>
     redis.eval(READ_GRANTS_SCRIPT, 3, key, missing, pull, ...fields) as Promise<unknown[]>;
 
-  it("holds the fields of Polar's snapshot, and knows the customer again", async () => {
+  it("holds the fields of Polar's snapshot with the granted benefit, and knows the customer again", async () => {
     await redis.hset(missing, "retry_at", "123");
-    expect(await apply(false, 1, "2", "id:pro", "id:pro:")).toBe(1);
+    expect(await apply(false, 1, "2", "id:pro", "pro", "external:pro-plan", "pro")).toBe(1);
     expect(await redis.hgetall(key)).toEqual({
       version: "1",
       reset: "2",
-      "id:pro": "1",
-      "id:pro:": "1",
+      "id:pro": "pro",
+      "external:pro-plan": "pro",
     });
     expect(await redis.exists(missing)).toBe(0);
   });
 
   it("replaces the grants with a newer snapshot", async () => {
-    await apply(false, 1, "2", "id:pro", "id:beta");
-    await apply(false, 2, "", "id:beta");
-    expect(await redis.hgetall(key)).toEqual({ version: "2", "id:beta": "1" });
+    await apply(false, 1, "2", "id:pro", "pro", "id:beta", "beta");
+    await apply(false, 2, "", "id:beta", "beta");
+    expect(await redis.hgetall(key)).toEqual({ version: "2", "id:beta": "beta" });
   });
 
   it("ignores an older snapshot", async () => {
-    await apply(false, 2, "", "id:beta");
-    expect(await apply(false, 1, "", "id:pro")).toBe(0);
-    expect(await redis.hgetall(key)).toEqual({ version: "2", "id:beta": "1" });
+    await apply(false, 2, "", "id:beta", "beta");
+    expect(await apply(false, 1, "", "id:pro", "pro")).toBe(0);
+    expect(await redis.hgetall(key)).toEqual({ version: "2", "id:beta": "beta" });
   });
 
   it("skips a pulled snapshot of a customer nobody here reads", async () => {
-    expect(await apply(true, 1, "", "id:pro")).toBe(0);
+    expect(await apply(true, 1, "", "id:pro", "pro")).toBe(0);
     expect(await redis.exists(key)).toBe(0);
   });
 
-  it("reads whether any asked field is held, and keeps the grants another day", async () => {
-    await apply(false, 1, "2", "id:pro:", "id:pro:x:bob");
+  it("reads the benefit of the first asked field held, and keeps the grants another day", async () => {
+    await apply(false, 1, "2", "id:pro:", "pro", "id:pro:x:bob", "pro");
     await redis.expire(key, 10);
     await redis.hset(pull, "reset", "2", "fetched", "5");
-    expect(await read("id:pro:x:alice", "id:pro:")).toEqual([null, "1", "2", 1, "2", "5"]);
-    expect(await read("id:beta")).toEqual([null, "1", "2", 0, "2", "5"]);
+    expect(await read("id:pro:x:alice", "id:pro:")).toEqual([null, "1", "2", "pro", "2", "5"]);
+    expect(await read("id:beta")).toEqual([null, "1", "2", null, "2", "5"]);
     expect(await redis.ttl(key)).toBeGreaterThan(10);
   });
 
   it("reads a customer Polar has no snapshot of as not ready", async () => {
     await redis.hset(missing, "retry_at", "123");
-    expect(await read("id:pro")).toEqual(["123", null, null, 0, null, null]);
+    expect(await read("id:pro")).toEqual(["123", null, null, null, null, null]);
   });
 });

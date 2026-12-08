@@ -1,5 +1,19 @@
 # @polar-sh/ingestion
 
+## 1.0.0
+
+### Major Changes
+
+- e3835e6: The LLM strategy sends token usage only in `_llm`, and no longer sends `cached_input_tokens`. Move meters on the top-level `inputTokens`, `cachedInputTokens`, `outputTokens`, `totalTokens`, `vendor` or `model` to their `_llm` fields, and meters on `_llm.cached_input_tokens` to `_llm.cache_read_input_tokens`. `cost()` and `ingest()` callbacks read the usage from `ctx._llm`.
+- a8fb986: Removes the DeltaTime strategy and the `@polar-sh/ingestion/strategies/DeltaTime` entry point. To meter elapsed time, measure it yourself and send it with `polar.track()`, or with `Ingestion(polar).ingest([...])`.
+
+### Minor Changes
+
+- 9316945: The LLM strategy now breaks token usage down inside `_llm`, so you can meter cached and reasoning tokens separately: `uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens` and `reasoning_output_tokens`. Counts the provider doesn't report are left out.
+- c2a7d16: The LLM strategy now adds the cost OpenRouter reports for each call to the event, so it shows up in Cost Insights without a `cost()` resolver. This works with an OpenAI client pointed at OpenRouter, and with `@openrouter/ai-sdk-provider` on AI SDK 6 and later. AI SDK 5 still needs `cost()`. A `cost()` resolver still takes precedence.
+
+  With your own provider key (BYOK), the cost includes the provider's charge as well as OpenRouter's fee.
+
 ## 0.6.0
 
 ### Minor Changes

@@ -15,7 +15,7 @@ from polar.models import CustomerMeter, MeterReducer, Reducer, ReducerBucket
 from polar.models.reducer import ReducerKind
 from polar.postgres import create_async_engine
 from polar.redis import create_redis
-from polar.reducer.service import reducer as reducer_service
+from polar.reducer.credit import credit_reducer as credit_reducer_service
 from polar.worker import JobQueueManager
 
 from .helper import configure_script_logging, typer_async
@@ -59,7 +59,7 @@ async def backfill_batch(
         statement = statement.where(CustomerMeter.id > after)
     customer_meters = (await session.scalars(statement)).all()
     for customer_meter in customer_meters:
-        await reducer_service.sync_credits(
+        await credit_reducer_service.sync(
             session, customer_meter.customer, customer_meter.meter_id
         )
     return customer_meters[-1].id if customer_meters else None

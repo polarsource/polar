@@ -55,6 +55,7 @@ from polar.models.event import EventSource
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
+from polar.reducer.credit import credit_reducer as credit_reducer_service
 from polar.reducer.service import reducer as reducer_service
 from polar.reducer.types import UsageSummary
 from polar.subscription.repository import SubscriptionRepository
@@ -534,7 +535,7 @@ class CustomerMeterService:
             session
         ).has_invoiced_for_event(credit.id) or (
             reducer_billing
-            and await reducer_service.is_credit_billed(
+            and await credit_reducer_service.is_billed(
                 session, customer, meter.id, credit
             )
         )

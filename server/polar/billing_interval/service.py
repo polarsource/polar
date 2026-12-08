@@ -23,6 +23,7 @@ from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.guard import is_metered_price
 from polar.redis import Redis
 from polar.reducer.bucket_repository import ReducerBucketRepository
+from polar.reducer.credit import credit_reducer as credit_reducer_service
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import merge_summaries
 from polar.reducer.service import reducer as reducer_service
@@ -298,7 +299,7 @@ class BillingIntervalService:
         unbilled = [group for group in groups if group[0][0] is None]
         if unbilled:
             key = (reducer.id, customer.id)
-            pending = await reducer_service.get_credits(
+            pending = await credit_reducer_service.get_totals(
                 session, reducer.organization_id, [key]
             )
             credits[max(unbilled, key=lambda group: group[1])] = max(

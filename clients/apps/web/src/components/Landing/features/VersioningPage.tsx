@@ -48,7 +48,7 @@ export const VersioningPage = () => (
 
     <Section>
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-8">
-        <div className="flex flex-col justify-between gap-12 lg:col-span-5 lg:col-start-8 lg:row-start-1">
+        <div className="flex flex-col justify-start gap-12 lg:col-span-5 lg:col-start-8 lg:row-start-1">
           <SectionHead
             title="Let agents manage pricing"
             description="Your catalog lives in one config file next to your code. Describe what you want, and Polar works out what has to change."
@@ -81,7 +81,7 @@ export const VersioningPage = () => (
 
     <Section>
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-8">
-        <div className="flex flex-col justify-between gap-12 lg:col-span-5">
+        <div className="flex flex-col justify-start gap-12 lg:col-span-5">
           <SectionHead
             title="Every change, field by field"
             description="Each publish adds a version to the catalog’s history. Open any one to see what it changed, old values beside the new."

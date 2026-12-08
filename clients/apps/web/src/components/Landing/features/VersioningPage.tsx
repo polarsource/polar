@@ -57,8 +57,8 @@ export const VersioningPage = () => (
         </div>
         <div className="relative aspect-4/5 w-full overflow-hidden rounded-lg lg:col-span-6 lg:col-start-1 lg:row-start-1">
           <StaticImage
-            src="/assets/landing/versioning/poster.webp"
-            alt="Two folded dark posters: one reading Introducing Versioning with a large 12, the other a polar.config.ts sheet for Version 12 with one price changed from 29 to 39 dollars"
+            src="/assets/landing/versioning/poster-2.webp"
+            alt="Two folded dark posters: one reading Price adjustment on Pro product with a large 12, the other a polar.config.ts sheet for Version 12 with one price changed from 29 to 39 dollars"
             fill
             sizes="(min-width: 1024px) 50vw, 100vw"
             className="object-cover"

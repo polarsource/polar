@@ -3,13 +3,9 @@ import * as Schema from 'effect/Schema'
 
 const MAX_COST_CENTS = 100_000
 
-// Polar rejects an event whose cost has more than 12 decimals or is too large.
-// The decimal point moves in the text, so cents carry no float error from * 100
+// Polar rejects an event whose cost has more than 12 decimals or is too large
 export const cents = (usd: number | string | undefined) => {
-  const [mantissa, exponent = '0'] = String(Number(usd)).split('e')
-  const amount = Number(
-    Number(`${mantissa}e${Number(exponent) + 2}`).toFixed(12),
-  )
+  const amount = Number((Number(usd) * 100).toFixed(12))
 
   return amount > 0 && amount < MAX_COST_CENTS ? amount : undefined
 }

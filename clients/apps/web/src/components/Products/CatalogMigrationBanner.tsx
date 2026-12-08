@@ -228,7 +228,7 @@ const CatalogMigrationPreview = ({
         {groups.map((group, index) => (
           <Fragment key={group.title}>
             <GridItem colSpan={2} paddingTop={index > 0 ? 'l' : 'none'}>
-              <Text variant="label">{group.title}</Text>
+              <Text variant="title">{group.title}</Text>
             </GridItem>
             {group.rows.map((row) => (
               <Fragment key={row.label}>

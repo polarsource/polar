@@ -183,11 +183,15 @@ class SSRFSafeTransport(httpx2.AsyncHTTPTransport):
     """
 
     def __init__(
-        self, *, max_keepalive_connections: int = 20, keepalive_expiry: float = 5.0
+        self,
+        *,
+        max_keepalive_connections: int = 20,
+        keepalive_expiry: float = 5.0,
+        ssl_context: ssl.SSLContext | None = None,
     ) -> None:
         super().__init__()
         self._pool = httpcore2.AsyncConnectionPool(
-            ssl_context=httpx2.create_ssl_context(),
+            ssl_context=ssl_context or httpx2.create_ssl_context(),
             max_connections=100,
             max_keepalive_connections=max_keepalive_connections,
             keepalive_expiry=keepalive_expiry,

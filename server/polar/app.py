@@ -156,9 +156,6 @@ async def lifespan(
     # Initialize SLO target metrics for critical endpoints (refreshed every 5 minutes)
     start_slo_metrics()
 
-    if start_gc_monitor():
-        log.info("gc_monitor_enabled")
-
     async_engine = async_read_engine = create_async_engine(
         "app", driver=database_driver
     )
@@ -194,6 +191,9 @@ async def lifespan(
     if settings.is_test():
         gc.collect()
         gc.freeze()
+
+    if start_gc_monitor():
+        log.info("gc_monitor_enabled")
 
     yield {
         "async_engine": async_engine,

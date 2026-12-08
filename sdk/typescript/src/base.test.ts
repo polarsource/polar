@@ -48,6 +48,17 @@ const grantsPage = (items: unknown[], maxPage = 1) =>
   new Response(
     JSON.stringify({ items, pagination: { total_count: items.length, max_page: maxPage } }),
   );
+const filteredGrantsPage = (grants: ReturnType<typeof grant>[], url: unknown) => {
+  const params = new URL(String(url)).searchParams;
+  return grantsPage(
+    grants.filter(
+      (item) =>
+        (params.get("benefit_id") ?? item.benefit_id) === item.benefit_id &&
+        (params.get("external_benefit_id") ?? item.benefit.external_id) ===
+          item.benefit.external_id,
+    ),
+  );
+};
 const grantsQuery = (fetch: { mock: { calls: unknown[][] } }, index = 0) =>
   Object.fromEntries(new URL(String(fetch.mock.calls[index][0])).searchParams);
 
@@ -58,7 +69,9 @@ test("checks a benefit with Polar's grants when Outpost is off", async () => {
     // Still granted until Polar's revoke job runs.
     grant("trial", null, null, "2026-12-07T00:00:00Z"),
   ];
-  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => grantsPage(grants));
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url) => filteredGrantsPage(grants, url));
   const polar = createJanuaryClient({ accessToken: "token" });
   try {
     const bob = polar.actor({ external_customer_id: "alice", external_member_id: "bob" });
@@ -67,6 +80,7 @@ test("checks a benefit with Polar's grants when Outpost is off", async () => {
     expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe("/v1/benefit-grants/");
     expect(grantsQuery(fetch)).toEqual({
       external_customer_id: "alice",
+      benefit_id: "seat",
       is_granted: "true",
       limit: "100",
     });
@@ -92,13 +106,14 @@ test("checks a benefit with Polar's grants when Outpost is off", async () => {
 test("looks through every page of the customer's grants", async () => {
   const fetch = vi
     .spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(grantsPage([grant("team", null, null)], 2))
+    .mockResolvedValueOnce(grantsPage([grant("pro", null, null, "2026-12-07T00:00:00Z")], 2))
     .mockResolvedValueOnce(grantsPage([grant("pro", null, null)], 2));
   const polar = createJanuaryClient({ accessToken: "token" });
   try {
     await expect(polar.check({ customer_id: "customer", benefit_id: "pro" })).resolves.toBe(true);
     expect(grantsQuery(fetch, 1)).toEqual({
       customer_id: "customer",
+      benefit_id: "pro",
       is_granted: "true",
       limit: "100",
       page: "2",

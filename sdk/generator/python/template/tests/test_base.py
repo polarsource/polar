@@ -613,6 +613,21 @@ def _grants_page(items: list[dict[str, typing.Any]], max_page: int = 1) -> httpx
     )
 
 
+def _filtered_grants_page(
+    grants: list[dict[str, typing.Any]], request: httpx2.Request
+) -> httpx2.Response:
+    params = request.url.params
+    return _grants_page(
+        [
+            grant
+            for grant in grants
+            if grant["benefit_id"] == params.get("benefit_id", grant["benefit_id"])
+            and grant["benefit"]["external_id"]
+            == params.get("external_benefit_id", grant["benefit"]["external_id"])
+        ]
+    )
+
+
 @pytest.mark.anyio
 async def test_check_with_polar_grants_without_outpost(monkeypatch: pytest.MonkeyPatch) -> None:
     from polar.v2027_01 import PolarAsync as JanuaryClient
@@ -623,7 +638,7 @@ async def test_check_with_polar_grants_without_outpost(monkeypatch: pytest.Monke
         # Still granted until Polar's revoke job runs.
         _grant("trial", None, None, "2026-12-07T00:00:00Z"),
     ]
-    send = AsyncMock(side_effect=lambda request: _grants_page(grants))
+    send = AsyncMock(side_effect=lambda request: _filtered_grants_page(grants, request))
     async with JanuaryClient("token") as polar:
         monkeypatch.setattr(polar._client, "send_request", send)
         bob = polar.actor(external_customer_id="alice", external_member_id="bob")
@@ -632,7 +647,7 @@ async def test_check_with_polar_grants_without_outpost(monkeypatch: pytest.Monke
         request = send.call_args_list[0].args[0]
         assert request.url.path == "/v1/benefit-grants/"
         assert dict(request.url.params) == {
-            "external_customer_id": "alice", "is_granted": "true", "limit": "100",
+            "external_customer_id": "alice", "benefit_id": "seat", "is_granted": "true", "limit": "100",
         }
         assert await carol.check(benefit_id="seat") is False
         assert await carol.check(external_benefit_id="team-plan") is True
@@ -652,7 +667,7 @@ async def test_check_looks_through_every_page_of_grants(monkeypatch: pytest.Monk
 
     send = AsyncMock(
         side_effect=[
-            _grants_page([_grant("team", None, None)], max_page=2),
+            _grants_page([_grant("pro", None, None, "2026-12-07T00:00:00Z")], max_page=2),
             _grants_page([_grant("pro", None, None)], max_page=2),
         ]
     )
@@ -660,7 +675,7 @@ async def test_check_looks_through_every_page_of_grants(monkeypatch: pytest.Monk
         monkeypatch.setattr(polar._client, "send_request", send)
         assert await polar.check(customer_id="customer", benefit_id="pro") is True
     assert dict(send.call_args_list[1].args[0].url.params) == {
-        "customer_id": "customer", "is_granted": "true", "limit": "100", "page": "2",
+        "customer_id": "customer", "benefit_id": "pro", "is_granted": "true", "limit": "100", "page": "2",
     }
 
 

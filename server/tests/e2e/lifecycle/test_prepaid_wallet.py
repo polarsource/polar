@@ -401,7 +401,7 @@ class TestRenewal:
         assert await wallet.then_the_balance(at=FEB_15) == 1500
 
     @auth_subject_fixture
-    async def test_bought_credits_carry_over_in_whole_credits(
+    async def test_bought_credits_carry_over_with_their_decimals(
         self, wallet: Wallet
     ) -> None:
         await wallet.when_credits_are_used(PLAN_CREDITS + 0.5, at=JAN_20)
@@ -410,7 +410,7 @@ class TestRenewal:
 
         await wallet.when_the_subscription_renews(at=FEB_15)
 
-        assert await wallet.then_the_balance(at=FEB_15) == PLAN_CREDITS + 1499
+        assert await wallet.then_the_balance(at=FEB_15) == PLAN_CREDITS + 1499.5
 
     @auth_subject_fixture
     async def test_an_overdraft_is_forgiven_at_renewal(self, wallet: Wallet) -> None:

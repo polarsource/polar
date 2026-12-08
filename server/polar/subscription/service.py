@@ -1897,7 +1897,7 @@ class SubscriptionService:
                 continue
             metadata: MeterCreditedMetadata = {
                 "meter_id": str(meter.id),
-                "units": units,
+                "units": float(units),
                 "rollover": rollover,
                 "reason": "benefit",
             }
@@ -4231,7 +4231,7 @@ class SubscriptionService:
             if charge is None:
                 continue
             subscription_meter.consumed_units = charge.units
-            subscription_meter.credited_units = int(charge.credited_units)
+            subscription_meter.credited_units = charge.credited_units
             subscription_meter.amount = (
                 await billing_entry_service.get_reducer_charge_amount(session, charge)
             )

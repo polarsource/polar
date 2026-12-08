@@ -5368,7 +5368,7 @@ class TestUpdateMeters:
         meter, product, price, subscription = update_meters_fixtures
         subscription_meter = subscription.meters[0]
         subscription_meter.consumed_units = Decimal(100)
-        subscription_meter.credited_units = 0
+        subscription_meter.credited_units = Decimal(0)
         subscription_meter.amount = 10000
         await save_fixture(subscription_meter)
 

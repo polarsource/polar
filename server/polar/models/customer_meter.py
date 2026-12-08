@@ -41,7 +41,7 @@ class CustomerMeter(RecordModel):
     consumed_units: Mapped[Decimal] = mapped_column(
         Numeric, nullable=False, default=0, index=True
     )
-    credited_units: Mapped[Decimal | int] = mapped_column(
+    credited_units: Mapped[Decimal] = mapped_column(
         Numeric, nullable=False, default=0, index=True
     )
     balance: Mapped[Decimal] = mapped_column(

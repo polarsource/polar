@@ -7,6 +7,7 @@ from pytest_mock import MockerFixture
 
 from polar.benefit.grant.service import BenefitGrantService
 from polar.customer_seat.service import SeatService
+from polar.dispute.dispute_case import DISPUTE_BELOW_COUNTER_FEE_NOTICE
 from polar.dispute.dispute_case import dispute_case as dispute_case_service
 from polar.dispute.service import (
     DisputeAlertTransactionNotLinkedError,
@@ -1947,6 +1948,39 @@ class TestAccept:
         assert SupportCaseMessageType.merchant_accepted in message_types
         assert SupportCaseMessageType.dispute_lost in message_types
 
+    async def test_automatic_at_counter_fee_explains_why(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        dispute_transaction_service_mock: MagicMock,
+        benefit_grant_service_mock: MagicMock,
+    ) -> None:
+        dispute = await _eligible_dispute(
+            save_fixture, organization, customer, product, amount=1500
+        )
+        case = await dispute_case_service.open_case(
+            session, dispute, organization=organization
+        )
+        mocker.patch(
+            "polar.dispute.service.stripe_service.close_dispute",
+            return_value=build_stripe_dispute(
+                status="lost", charge_id="STRIPE_CHARGE_ID", balance_transactions=[]
+            ),
+        )
+
+        await dispute_service.accept(session, dispute, automatic=True)
+
+        messages = await SupportCaseMessageRepository.from_session(
+            session
+        ).list_by_case(case.id, visible_to=None)
+        assert DISPUTE_BELOW_COUNTER_FEE_NOTICE in [
+            message.body for message in messages
+        ]
+
     async def test_raises_when_not_awaiting_response(
         self,
         mocker: MockerFixture,
@@ -1978,7 +2012,7 @@ async def _eligible_dispute(
     threshold: int | None = 2500,
     disputes_enabled: bool = True,
     auto_accept_enabled: bool = True,
-    amount: int = 1000,
+    amount: int = 2000,
     currency: str = "usd",
     exchange_rate: float | None = 1.0,
     status: DisputeStatus = DisputeStatus.needs_response,
@@ -2062,6 +2096,27 @@ class TestAutoAcceptApplies:
         )
 
         assert await dispute_service.auto_accept_applies(session, dispute) is False
+
+    async def test_at_counter_fee_without_opt_in(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        dispute = await _eligible_dispute(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            disputes_enabled=False,
+            auto_accept_enabled=False,
+            threshold=None,
+            amount=1500,
+        )
+
+        assert await dispute_service.auto_accept_applies(session, dispute) is True
 
     async def test_foreign_currency_converts_under_threshold(
         self,
@@ -2267,6 +2322,35 @@ class TestAnnounceAutoAccept:
         assert (
             SupportCaseMessageType.dispute_auto_accept_scheduled
             in await _message_types(session, case)
+        )
+
+    async def test_accepts_right_away_at_counter_fee(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        dispute = await _eligible_dispute(
+            save_fixture, organization, customer, product, amount=1500
+        )
+        enqueue_job_mock = mocker.patch("polar.dispute.service.enqueue_job")
+        stripe_dispute = build_stripe_dispute(
+            status="needs_response",
+            charge_id="STRIPE_CHARGE_ID",
+            balance_transactions=[],
+        )
+
+        await dispute_service.upsert_from_stripe(session, stripe_dispute)
+
+        enqueue_job_mock.assert_called_once_with("dispute.auto_accept", dispute.id)
+        case = await dispute_case_service.get_case(session, dispute)
+        assert case is not None
+        assert (
+            SupportCaseMessageType.dispute_auto_accept_scheduled
+            not in await _message_types(session, case)
         )
 
     async def test_silent_when_ineligible(

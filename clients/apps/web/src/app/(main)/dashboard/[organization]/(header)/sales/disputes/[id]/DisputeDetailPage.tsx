@@ -39,6 +39,21 @@ const RESOLUTION: Record<string, { title: string; description: string }> = {
   },
 }
 
+const DISPUTE_COSTS_DOCS_URL =
+  'https://polar.sh/docs/features/disputes#what-a-dispute-costs'
+
+const ACCEPTED: Record<string, { title: string; description: string }> = {
+  merchant_accepted: {
+    title: 'You accepted this dispute',
+    description: 'The amount and fees were deducted from your balance.',
+  },
+  dispute_auto_accepted: {
+    title: 'We accepted this dispute for you',
+    description:
+      'It was under the amount you set for small disputes. The amount and fees were deducted from your balance.',
+  },
+}
+
 const Spinner = () => (
   <Box alignItems="center" justifyContent="center" paddingVertical="3xl">
     <Loader2 className="dark:text-polar-400 h-5 w-5 animate-spin text-gray-500" />
@@ -99,7 +114,16 @@ const DisputeDetailPage = ({ organization, disputeId }: Props) => {
     (thread?.messages ?? []).some(
       (message) => message.author_kind === 'merchant',
     )
-  const resolution = RESOLUTION[dispute.status]
+  const acceptance = (thread?.messages ?? []).find(
+    (message) => message.type in ACCEPTED,
+  )
+  const accepted = dispute.status === 'lost' ? acceptance : undefined
+  const resolution = accepted
+    ? {
+        title: ACCEPTED[accepted.type].title,
+        description: accepted.body || ACCEPTED[accepted.type].description,
+      }
+    : RESOLUTION[dispute.status]
 
   let body: React.ReactNode
   let bodyClassName: string | undefined
@@ -109,6 +133,16 @@ const DisputeDetailPage = ({ organization, disputeId }: Props) => {
         <ShadowBox className="flex flex-col gap-2">
           <h2 className="text-lg">{resolution?.title ?? 'Dispute closed'}</h2>
           {resolution && <Text color="muted">{resolution.description}</Text>}
+          {accepted && (
+            <a
+              href={DISPUTE_COSTS_DOCS_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm underline"
+            >
+              Learn more about what a dispute costs
+            </a>
+          )}
         </ShadowBox>
         {dispute.case_id && hasResponded && (
           <DisputeConversation

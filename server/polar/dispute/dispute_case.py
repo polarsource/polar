@@ -32,6 +32,11 @@ DISPUTE_GREETING = (
     "and submit it to the card network on your behalf. We'll keep you posted "
     "here as the dispute progresses, or reach out if we need more information."
 )
+DISPUTE_BELOW_COUNTER_FEE_NOTICE = (
+    "Disputes of $15 or less are accepted automatically, since countering would "
+    "cost more than it could win back. The disputed amount and any dispute fee "
+    "were deducted from your balance, and there's nothing more you need to do."
+)
 # A small delay so the automated greeting doesn't land instantly after the
 # merchant's reply (which looks a bit wonky)
 DISPUTE_GREETING_DELAY_MS = 2000
@@ -130,6 +135,7 @@ class DisputeCaseService:
         case: DisputeSupportCase,
         *,
         automatic: bool = False,
+        body: str | None = None,
     ) -> SupportCaseMessage:
         """Record the acceptance (concede) on the thread.
 
@@ -144,6 +150,7 @@ class DisputeCaseService:
             if automatic
             else SupportCaseMessageType.merchant_accepted,
             author_kind=SupportCaseMessageAuthorKind.system,
+            body=body,
             audience=[SupportCaseAudience.merchant],
         )
 

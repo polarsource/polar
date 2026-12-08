@@ -13,6 +13,7 @@ from polar.authz.service import get_accessible_org_ids
 from polar.benefit.grant.service import benefit_grant as benefit_grant_service
 from polar.customer.repository import CustomerRepository
 from polar.customer_seat.service import seat_service as customer_seat_service
+from polar.dispute.dispute_case import DISPUTE_BELOW_COUNTER_FEE_NOTICE
 from polar.dispute.dispute_case import dispute_case as dispute_case_service
 from polar.enums import PaymentProcessor
 from polar.exceptions import PolarError
@@ -49,6 +50,7 @@ from polar.transaction.service.transaction import (
     transaction as transaction_service,
 )
 from polar.webhook.service import webhook as webhook_service
+from polar.worker import enqueue_job
 
 from .repository import DisputeRepository
 from .sorting import DisputeSortProperty
@@ -57,6 +59,7 @@ from .stripe import get_dispute_balance_transaction, is_rapid_resolution_dispute
 # Long enough for a late ChargebackStop alert, an RDR resolution or the
 # merchant's own reply to take the dispute out of scope.
 DISPUTE_AUTO_ACCEPT_DELAY = timedelta(hours=24)
+DISPUTE_COUNTER_FEE = 1500
 
 
 class DisputeError(PolarError):
@@ -156,7 +159,15 @@ class DisputeService:
 
         case = await dispute_case_service.get_case(session, dispute)
         if case is not None:
-            await dispute_case_service.accept(session, case, automatic=automatic)
+            below_counter_fee = automatic and await self._is_below_counter_fee(
+                session, dispute
+            )
+            await dispute_case_service.accept(
+                session,
+                case,
+                automatic=automatic,
+                body=DISPUTE_BELOW_COUNTER_FEE_NOTICE if below_counter_fee else None,
+            )
 
         stripe_dispute = await stripe_service.close_dispute(
             dispute.payment_processor_id
@@ -175,6 +186,9 @@ class DisputeService:
     ) -> None:
         if not await self.auto_accept_applies(session, dispute):
             return
+        if await self._is_below_counter_fee(session, dispute):
+            enqueue_job("dispute.auto_accept", dispute.id)
+            return
         await dispute_case_service.announce_auto_accept(
             session, case, deadline=utc_now() + DISPUTE_AUTO_ACCEPT_DELAY
         )
@@ -190,16 +204,18 @@ class DisputeService:
         if dispute.dispute_alert_processor_id is not None:
             return False
 
+        settlement_amount = await self._settlement_amount(session, dispute)
+        if settlement_amount is None:
+            return False
+        if settlement_amount <= DISPUTE_COUNTER_FEE:
+            return True
+
         organization = dispute.order.organization
         if not organization.is_dispute_auto_accept_enabled:
             return False
 
         threshold = organization.dispute_auto_accept_below_amount
-        if threshold is None:
-            return False
-
-        settlement_amount = await self._settlement_amount(session, dispute)
-        if settlement_amount is None or settlement_amount >= threshold:
+        if threshold is None or settlement_amount >= threshold:
             return False
 
         # Replying cancels it, as the announcement promises.
@@ -210,6 +226,14 @@ class DisputeService:
                 return False
 
         return await self._balance_covers(session, organization, settlement_amount)
+
+    async def _is_below_counter_fee(
+        self, session: AsyncSession, dispute: Dispute
+    ) -> bool:
+        settlement_amount = await self._settlement_amount(session, dispute)
+        return (
+            settlement_amount is not None and settlement_amount <= DISPUTE_COUNTER_FEE
+        )
 
     async def _settlement_amount(
         self, session: AsyncSession, dispute: Dispute

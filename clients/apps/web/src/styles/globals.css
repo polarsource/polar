@@ -397,7 +397,7 @@
     --radius: 0.6rem;
   }
 
-  :root.dark {
+  .dark {
     --background: var(--color-polar-800);
     --foreground: var(--color-polar-500);
 

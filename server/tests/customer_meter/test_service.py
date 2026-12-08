@@ -1870,6 +1870,40 @@ class TestUpdateCustomerMeterFromReducer:
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(4)
 
+    async def test_reads_credits_from_credit_reducer(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await reducer_service.sync_meter(session, meter)
+        credit_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"meter_id": str(meter.id), "units": 75, "rollover": False},
+        )
+        await reducer_service.handle_system_event(session, credit_event)
+        get_credit_events = mocker.patch.object(
+            customer_meter_service, "_get_credit_events"
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, meter, activate_meter=True
+        )
+
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.credited_units == 75
+        assert customer_meter.balance == Decimal(75)
+        get_credit_events.assert_not_called()
+
 
 @pytest.mark.anyio
 class TestUpdateCustomerOnReducerBilling:
@@ -1991,6 +2025,54 @@ class TestUpdateCustomerOnReducerBilling:
             for call in enqueue_job.call_args_list
             if call.args[0] == "subscription.update_meters"
         ] == [mocker.call("subscription.update_meters", subscription.id)]
+
+    async def test_get_unused_units_uses_credit_reducer(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        organization.feature_settings = {"reducer_billing_enabled": True}
+        await save_fixture(organization)
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        for units, rollover in ((100, False), (50, True)):
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                source=EventSource.system,
+                name=SystemEvent.meter_credited,
+                metadata={
+                    "meter_id": str(meter.id),
+                    "units": units,
+                    "rollover": rollover,
+                },
+            )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            metadata={"tokens": 120},
+        )
+        get_credit_events = mocker.patch.object(
+            customer_meter_service, "_get_credit_events"
+        )
+
+        (
+            unused_rollover,
+            unused_non_rollover,
+        ) = await customer_meter_service.get_unused_units(session, customer, meter)
+
+        assert (unused_rollover, unused_non_rollover) == (30, 0)
+        get_credit_events.assert_not_called()
 
 
 @pytest.fixture

@@ -12736,6 +12736,8 @@ export interface components {
       last_credited_units?: number
       /** Last Credited At */
       last_credited_at?: string
+      /** Last Credited Rollover */
+      last_credited_rollover?: boolean
     }
     /** BenefitGrantMeterCreditWebhook */
     BenefitGrantMeterCreditWebhook: {

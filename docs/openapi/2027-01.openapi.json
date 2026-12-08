@@ -34724,6 +34724,10 @@
           "last_credited_at": {
             "type": "string",
             "title": "Last Credited At"
+          },
+          "last_credited_rollover": {
+            "type": "boolean",
+            "title": "Last Credited Rollover"
           }
         },
         "type": "object",

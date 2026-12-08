@@ -60,8 +60,8 @@ from polar.models import (
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 
-from .redis_store import BucketId, get_reducer_bucket_key
-from .types import BucketTotals, CustomerIdentity, UsageSummary
+from .redis_store import get_reducer_bucket_key
+from .types import BucketId, BucketTotals, CustomerIdentity, UsageSummary
 
 INGESTED_BEFORE_TIMESTAMP_MARGIN = TIMESTAMP_AHEAD_TOLERANCE
 

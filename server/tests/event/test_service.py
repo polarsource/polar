@@ -1977,7 +1977,7 @@ class TestCreateEvent:
         )
         assert usage is not None
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
 
         await event_service.create_event(

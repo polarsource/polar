@@ -2,6 +2,7 @@
 
 import { formatRelativeShort } from '@/components/Events/timestampFormat'
 import { useNow } from '@/components/Events/TimestampDetails'
+import { DraftChangesCard } from '@/components/Products/DraftChangesNotice'
 import { useMetersActivity, useMetersInfinite } from '@/hooks/queries/meters'
 import { useInViewport } from '@/hooks/utils'
 import { schemas } from '@polar-sh/client'
@@ -249,6 +250,7 @@ export const MeterListSidebar = ({
           </div>
         )}
       </Box>
+      <DraftChangesCard organization={organization} resource="meters" />
     </Box>
   )
 }

@@ -21,7 +21,10 @@ type Catalog = schemas['Catalog']
 const MUTED_CLASS = 'dark:text-polar-500 text-gray-500'
 const GLYPH_CLASS = twMerge(ICON_CLASS, 'flex items-center justify-center')
 
-export const versionsHref = (organization: Organization, catalog?: Catalog) =>
+export const versionsHref = (
+  organization: Organization,
+  catalog?: Pick<Catalog, 'id'>,
+) =>
   `/dashboard/${organization.slug}/products/versions${catalog ? `/${catalog.id}` : ''}`
 
 export const DraftGlyph = ({ size = 12 }: { size?: number }) => (

@@ -74,19 +74,12 @@ describe('LLMStrategy', () => {
 
     expect(spy).toHaveBeenCalledWith(
       {
-        inputTokens: 1,
-        outputTokens: 1,
-        totalTokens: 2,
-        cachedInputTokens: 0,
-        vendor: 'test-provider',
-        model: 'test-model',
         strategy: 'LLM',
         _llm: {
           vendor: 'test-provider',
           model: 'test-model',
           inputTokens: 1,
           outputTokens: 1,
-          cachedInputTokens: 0,
           totalTokens: 2,
           uncachedInputTokens: 1,
         },
@@ -102,7 +95,7 @@ describe('LLMStrategy', () => {
 
     const llm = Ingestion()
       .strategy(new LLMStrategy(mockLLMClient))
-      .cost((ctx) => ({ amount: ctx.totalTokens * 100, currency: 'USD' }))
+      .cost((ctx) => ({ amount: ctx._llm.totalTokens * 100, currency: 'USD' }))
       .ingest('prompt-tokens')
 
     await llm
@@ -121,19 +114,12 @@ describe('LLMStrategy', () => {
           name: 'prompt-tokens',
           customer_id: customerId,
           metadata: {
-            inputTokens: 1,
-            outputTokens: 1,
-            cachedInputTokens: 0,
-            totalTokens: 2,
-            model: 'test-model',
-            vendor: 'test-provider',
             strategy: 'LLM',
             _llm: {
               vendor: 'test-provider',
               model: 'test-model',
               input_tokens: 1,
               output_tokens: 1,
-              cached_input_tokens: 0,
               total_tokens: 2,
               uncached_input_tokens: 1,
             },
@@ -163,25 +149,18 @@ describe('LLMStrategy', () => {
       return mockEventsIngest.mock.lastCall?.[0].events[0].metadata
     }
 
-    it('should send the token breakdown in _llm only', async () => {
+    it('should send the token usage in _llm only', async () => {
       const metadata = await ingest({
         inputTokens: { total: 10, cacheRead: 4, cacheWrite: 2 },
         outputTokens: { total: 5, reasoning: 3 },
       })
 
       expect(metadata).toEqual({
-        vendor: 'test-provider',
-        model: 'test-model',
         strategy: 'LLM',
-        inputTokens: 10,
-        cachedInputTokens: 4,
-        outputTokens: 5,
-        totalTokens: 15,
         _llm: {
           vendor: 'test-provider',
           model: 'test-model',
           input_tokens: 10,
-          cached_input_tokens: 4,
           output_tokens: 5,
           total_tokens: 15,
           uncached_input_tokens: 4,
@@ -202,7 +181,6 @@ describe('LLMStrategy', () => {
         vendor: 'test-provider',
         model: 'test-model',
         input_tokens: 10,
-        cached_input_tokens: 0,
         output_tokens: 5,
         total_tokens: 15,
         uncached_input_tokens: 10,
@@ -281,7 +259,7 @@ describe('LLMStrategy', () => {
     it('should keep the cost when the metadata is resolved', async () => {
       const llm = Ingestion()
         .strategy(new LLMStrategy(gatewayClient({ cost: '0.02' })))
-        .ingest('prompt-tokens', (ctx) => ({ tokens: ctx.totalTokens }))
+        .ingest('prompt-tokens', (ctx) => ({ tokens: ctx._llm.totalTokens }))
 
       await llm.client({ customer_id: customerId }).doGenerate({ prompt: [] })
 

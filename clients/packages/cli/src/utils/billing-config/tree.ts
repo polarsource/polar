@@ -25,7 +25,7 @@ const SECTIONS: ReadonlyArray<Section> = [
 
 type Sentence = ReadonlyArray<string>
 
-const isSection = (section: string): section is Section =>
+export const isSection = (section: string): section is Section =>
   (SECTIONS as ReadonlyArray<string>).includes(section)
 
 const SENTENCES: Record<Section, (input: unknown) => Sentence | undefined> = {

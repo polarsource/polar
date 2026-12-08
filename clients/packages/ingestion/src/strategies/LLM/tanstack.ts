@@ -54,7 +54,7 @@ const tanStackAIUsage = (usage: unknown): Usage | undefined => {
       inputTokens: usage.promptTokens,
       outputTokens: usage.completionTokens,
       totalTokens: usage.totalTokens,
-      cachedInputTokens: usage.promptTokensDetails?.cachedTokens,
+      cacheReadInputTokens: usage.promptTokensDetails?.cachedTokens,
       cacheWriteInputTokens: usage.promptTokensDetails?.cacheWriteTokens,
       cacheWrite1hInputTokens: usage.promptTokensDetails?.cacheWrite1hTokens,
       reasoningOutputTokens: usage.completionTokensDetails?.reasoningTokens,
@@ -71,7 +71,7 @@ const tanStackAIUsage = (usage: unknown): Usage | undefined => {
       inputTokens: sum('inputTokens'),
       outputTokens: sum('outputTokens'),
       totalTokens: sum('totalTokens'),
-      cachedInputTokens: sum('cachedInputTokens'),
+      cacheReadInputTokens: sum('cachedInputTokens'),
       cacheWriteInputTokens: sum('cacheWriteInputTokens'),
       reasoningOutputTokens: sum('reasoningTokens'),
     }

@@ -1,6 +1,5 @@
 'use client'
 
-import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
 import { ToolbarActionsMenu } from '@/components/Shared/Toolbar/ToolbarActionsMenu'
 import { useToast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
@@ -118,7 +117,6 @@ export const MeterHeader = ({
           <Text variant="heading-xxs" as="h1" truncate>
             {meter.name}
           </Text>
-          <CatalogVersionLabel organization={organization} version={meter} />
           {meter.archived_at && (
             <Text variant="caption" color="muted">
               Archived

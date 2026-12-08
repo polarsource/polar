@@ -6,13 +6,13 @@ import {
   EntityPreviewSection,
   EntityPreviewTitle,
 } from '@/components/Shared/EntityPreview'
-import { useCatalog, useCatalogVersionLabels } from '@/hooks/queries/catalogs'
 import { useProduct } from '@/hooks/queries/products'
+import { useProductVersion } from './ProductVersion'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Check, History } from '@polar-sh/orbit/icons'
-import { formatPublishedAt } from './ProductPage/ProductVersionBanner'
+import Link from 'next/link'
 
 const MAX_BENEFITS = 4
 
@@ -52,8 +52,6 @@ const Benefits = ({
   </Box>
 )
 
-// Which catalog version this product comes from, for a product managed in
-// code. Others have no versions to tell apart.
 const Version = ({
   organization,
   product,
@@ -61,42 +59,31 @@ const Version = ({
   organization: schemas['Organization']
   product: schemas['Product']
 }) => {
-  const { data: catalogs } = useCatalogVersionLabels(organization)
-  const listed = product.catalog_id
-    ? catalogs?.get(product.catalog_id)
-    : undefined
-  // The shared lookup holds the newest versions only. An older one is asked
-  // for by itself.
-  const { data: older } = useCatalog(
-    catalogs && !listed ? product.catalog_id : null,
-  )
-  const catalog = listed ?? older
-  if (!catalog) return null
-  const state = product.is_current
-    ? 'Current'
-    : catalog.status === 'draft'
-      ? 'Draft'
-      : `Replaced, from ${formatPublishedAt(catalog.published_at)}`
+  const version = useProductVersion(organization, product)
+  if (!version) return null
   return (
-    <Box
-      alignItems="center"
-      justifyContent="between"
-      gap="m"
-      padding="m"
-      borderTopWidth={1}
-      borderStyle="solid"
-      borderColor="border-primary"
-    >
-      <Box alignItems="center" gap="s" minWidth={0}>
-        <Box flexShrink={0} color="text-tertiary">
-          <History size={14} aria-hidden />
+    <Link href={version.href}>
+      <Box
+        alignItems="center"
+        justifyContent="between"
+        gap="m"
+        padding="m"
+        borderTopWidth={1}
+        borderStyle="solid"
+        borderColor="border-primary"
+        backgroundColor={{ hover: 'background-secondary' }}
+      >
+        <Box alignItems="center" gap="s" minWidth={0}>
+          <Box flexShrink={0} color="text-tertiary">
+            <History size={14} aria-hidden />
+          </Box>
+          <Text truncate>{version.name}</Text>
         </Box>
-        <Text truncate>{catalog.name ?? 'Untitled'}</Text>
+        <Box flexShrink={0}>
+          <Text color="muted">{version.state}</Text>
+        </Box>
       </Box>
-      <Box flexShrink={0}>
-        <Text color="muted">{state}</Text>
-      </Box>
-    </Box>
+    </Link>
   )
 }
 

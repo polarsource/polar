@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema'
-import { type IngestionContext, LLMTotals, LLMUsage } from '../../ingestion'
+import { type IngestionContext, LLMUsage } from '../../ingestion'
 import { type IngestionCustomer, IngestionStrategy } from '../../strategy'
 import type { models } from '@polar-sh/sdk/2027-01'
 import { aiSdkMethods, type LLMStrategyAISDK } from './aiSdk'
@@ -23,7 +23,6 @@ export type { LLMStrategyTanStackAI } from './tanstack'
 
 export const LLMStrategyContext = Schema.toStandardSchemaV1(
   Schema.Struct({
-    ...LLMTotals.fields,
     strategy: Schema.Literal('LLM'),
     _llm: LLMUsage,
     _cost: Schema.optionalKey(
@@ -47,18 +46,15 @@ const context = (identity: Identity, usage: Usage): LLMStrategyContext => {
   const inputTokens = usage.inputTokens ?? 0
   const outputTokens = usage.outputTokens ?? 0
 
-  const llm = {
-    ...identity,
-    inputTokens,
-    cachedInputTokens: usage.cachedInputTokens ?? 0,
-    outputTokens,
-    totalTokens: usage.totalTokens ?? inputTokens + outputTokens,
-  }
-
   return {
-    ...llm,
     strategy: 'LLM',
-    _llm: { ...llm, ...tokenBreakdown(inputTokens, usage) },
+    _llm: {
+      ...identity,
+      inputTokens,
+      outputTokens,
+      totalTokens: usage.totalTokens ?? inputTokens + outputTokens,
+      ...tokenBreakdown(inputTokens, usage),
+    },
     ...(usage.cost ? { _cost: { amount: usage.cost, currency: 'usd' } } : {}),
   }
 }
@@ -67,7 +63,7 @@ const context = (identity: Identity, usage: Usage): LLMStrategyContext => {
 const tokenBreakdown = (
   inputTokens: number,
   {
-    cachedInputTokens: cacheReadInputTokens,
+    cacheReadInputTokens,
     cacheWriteInputTokens,
     cacheWrite1hInputTokens,
     reasoningOutputTokens,

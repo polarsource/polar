@@ -106,12 +106,11 @@ describe.each([
     vendor: 'mock-provider',
     model: 'mock-model-id',
     inputTokens: 10,
-    cachedInputTokens: 4,
     outputTokens: 5,
     totalTokens: 15,
   }
 
-  const context = { ...usage, strategy: 'LLM', _llm: { ...usage, ...reported } }
+  const context = { strategy: 'LLM', _llm: { ...usage, ...reported } }
 
   it('should ingest the usage of generateText', async () => {
     const { model, execute } = track(create())

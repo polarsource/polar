@@ -172,10 +172,37 @@ export const useRemovedCatalogItems = (
     enabled,
   })
 
+// Newest first, a page at a time.
+export const useCatalogMigrations = (organizationId: string) =>
+  useInfiniteQuery({
+    queryKey: ['catalogs', 'migrations', { organizationId }],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/v1/catalogs/migrations/', {
+          params: {
+            query: { organization_id: organizationId, page: pageParam },
+          },
+        }),
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      lastPageParam < lastPage.pagination.max_page
+        ? lastPageParam + 1
+        : undefined,
+    // The newest migration comes first; poll until it finishes.
+    refetchInterval: (query) =>
+      query.state.data?.pages[0]?.items[0]?.status === 'running' ? 3000 : false,
+    retry: defaultRetry,
+    staleTime: 0,
+  })
+
 export const usePublishCatalog = () =>
   useMutation({
-    mutationFn: (id: string) =>
-      api.POST('/v1/catalogs/{id}/publish', { params: { path: { id } } }),
+    mutationFn: ({ id, name }: { id: string; name?: string }) =>
+      api.POST('/v1/catalogs/{id}/publish', {
+        params: { path: { id } },
+        body: name ? { name } : undefined,
+      }),
     onSuccess: (result) => {
       if (result.error) {
         return

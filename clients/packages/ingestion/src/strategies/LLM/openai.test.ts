@@ -99,14 +99,12 @@ const llm = {
   vendor: 'openai',
   model,
   inputTokens: 10,
-  cachedInputTokens: 4,
   outputTokens: 5,
   totalTokens: 15,
 }
 
 const tenTokens = [
   {
-    ...llm,
     strategy: 'LLM',
     _llm: {
       ...llm,
@@ -255,13 +253,10 @@ describe('LLMStrategy with an OpenAI client', () => {
 
     await client.chat.completions.create({ model, messages })
 
-    const uncached = { ...llm, cachedInputTokens: 0 }
-
     expect(execute).toHaveBeenCalledExactlyOnceWith(
       {
-        ...uncached,
         strategy: 'LLM',
-        _llm: { ...uncached, uncachedInputTokens: 10 },
+        _llm: { ...llm, uncachedInputTokens: 10 },
       },
       { customer_id: customerId },
     )

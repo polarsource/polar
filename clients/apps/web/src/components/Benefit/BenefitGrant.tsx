@@ -403,7 +403,7 @@ const BenefitGrantSlackSharedChannel = ({
 
   if (benefitGrant.is_granted) {
     return (
-      <Box display="flex" flexDirection="column" rowGap="s">
+      <Box flexDirection="column" rowGap="s">
         <Text color="muted">
           {t('checkout.benefits.slackSharedChannel.inviteSent', {
             email: invitedEmail ?? '',
@@ -432,13 +432,7 @@ const BenefitGrantSlackSharedChannel = ({
   }
 
   return (
-    <Box
-      as="form"
-      display="flex"
-      flexDirection="column"
-      rowGap="s"
-      onSubmit={onSubmit}
-    >
+    <Box as="form" flexDirection="column" rowGap="s" onSubmit={onSubmit}>
       {invitedEmail ? (
         <Text color="muted">
           {t('checkout.benefits.slackSharedChannel.setupFailed', {

@@ -182,6 +182,8 @@ class Changes(Schema):
 
     changes: list[Snapshot]
     """A snapshot of each customer and reducer that changed since the cursor."""
+    grants: list[GrantsSnapshot]
+    """The granted benefits of each customer whose grants changed since the cursor."""
     cursor: str
     """Pull the next changes after this one."""
     has_more: bool

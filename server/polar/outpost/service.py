@@ -115,6 +115,7 @@ class OutpostService:
         if after is None or not oldest <= after.milliseconds <= now:
             return Changes(
                 changes=[],
+                grants=[],
                 cursor=str(seen),
                 has_more=False,
                 reset=True,
@@ -136,6 +137,7 @@ class OutpostService:
             seen_events: set[tuple[uuid.UUID, Identity]] = set()
             seen_snapshots: set[tuple[uuid.UUID, Identity]] = set()
             reducers: Mapping[uuid.UUID, Reducer] | None = None
+            grant_identities: dict[Identity, None] = {}
             payload_bytes = 0
             configuration_changed = False
             last = after
@@ -153,6 +155,10 @@ class OutpostService:
                                 events[key] = event
                         case "configuration":
                             configuration_changed = True
+                        case "benefit_grants":
+                            grant_identities[
+                                (event["customer_id"], event["external_customer_id"])
+                            ] = None
                 seen_events.update(events)
                 if events and reducers is None:
                     reducers = await self._get_reducers(session, organization)
@@ -175,11 +181,19 @@ class OutpostService:
                 ):
                     has_more = True
                     break
+            grants = await self._get_benefit_grants(
+                session,
+                await self._get_customers(session, organization, list(grant_identities))
+                if grant_identities
+                else {},
+            )
             span.set_attribute("changes", len(changes))
+            span.set_attribute("grants", len(grants))
             span.set_attribute("payload_bytes", payload_bytes)
 
         return Changes(
             changes=changes,
+            grants=grants,
             cursor=str(last if has_more else max(last, seen)),
             has_more=has_more,
             reset=False,
@@ -331,50 +345,64 @@ class OutpostService:
             customers = await self._get_customers(
                 session, organization, [_get_identity(p) for p in payloads]
             )
-            version = await reducer_service.get_database_now(session)
-            grants = await BenefitGrantRepository.from_session(
-                session
-            ).list_granted_by_customers(
-                [customer.id for customer in customers.values() if customer],
-                options=(
-                    joinedload(BenefitGrant.benefit),
-                    joinedload(BenefitGrant.member),
-                ),
+            snapshots = await self._get_benefit_grants(
+                session,
+                {
+                    known: customer
+                    for identity, customer in customers.items()
+                    for known in (
+                        get_customer_identities(customer) if customer else [identity]
+                    )
+                },
             )
-            # A benefit granted to a member by several orders shows once.
-            benefits: dict[
-                uuid.UUID, dict[tuple[uuid.UUID, uuid.UUID | None], GrantedBenefit]
-            ] = {}
-            for grant in grants:
-                if grant.manually_revoked_at is not None:
-                    continue
-                benefits.setdefault(grant.customer_id, {})[
-                    (grant.benefit_id, grant.member_id)
-                ] = GrantedBenefit(
-                    id=grant.benefit_id,
-                    external_id=grant.benefit.external_id,
-                    member_id=grant.member_id,
-                    external_member_id=grant.member.external_id
-                    if grant.member
-                    else None,
-                )
-            snapshots = {
-                known: GrantsSnapshot(
-                    customer_id=known[0],
-                    external_customer_id=known[1],
-                    customer_exists=customer is not None,
-                    version=version,
-                    benefits=list(benefits.get(customer.id, {}).values())
-                    if customer
-                    else [],
-                )
-                for identity, customer in customers.items()
-                for known in (
-                    get_customer_identities(customer) if customer else [identity]
-                )
-            }
             span.set_attribute("snapshots", len(snapshots))
-            return list(snapshots.values())
+            return snapshots
+
+    async def _get_benefit_grants(
+        self,
+        session: AsyncReadSession,
+        customers: Mapping[Identity, Customer | None],
+    ) -> list[GrantsSnapshot]:
+        """The granted benefits of each identity, all customers read at once."""
+        if not customers:
+            return []
+        version = await reducer_service.get_database_now(session)
+        grants = await BenefitGrantRepository.from_session(
+            session
+        ).list_granted_by_customers(
+            list({customer.id for customer in customers.values() if customer}),
+            options=(
+                joinedload(BenefitGrant.benefit),
+                joinedload(BenefitGrant.member),
+            ),
+        )
+        # A benefit granted to a member by several orders shows once.
+        benefits: dict[
+            uuid.UUID, dict[tuple[uuid.UUID, uuid.UUID | None], GrantedBenefit]
+        ] = {}
+        for grant in grants:
+            if grant.manually_revoked_at is not None:
+                continue
+            benefits.setdefault(grant.customer_id, {})[
+                (grant.benefit_id, grant.member_id)
+            ] = GrantedBenefit(
+                id=grant.benefit_id,
+                external_id=grant.benefit.external_id,
+                member_id=grant.member_id,
+                external_member_id=grant.member.external_id if grant.member else None,
+            )
+        return [
+            GrantsSnapshot(
+                customer_id=customer_id,
+                external_customer_id=external_customer_id,
+                customer_exists=customer is not None,
+                version=version,
+                benefits=list(benefits.get(customer.id, {}).values())
+                if customer
+                else [],
+            )
+            for (customer_id, external_customer_id), customer in customers.items()
+        ]
 
     async def confirm(
         self,

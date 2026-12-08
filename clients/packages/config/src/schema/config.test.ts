@@ -579,6 +579,22 @@ test('benefits are public unless made private', () => {
   expect(reset).not.toHaveProperty('visibility')
 })
 
+test('an unknown reference carries the key and the declared ones', () => {
+  const load = () =>
+    defineConfig({
+      meters: ({ meter }) => ({ api_calls: meter().count() }),
+      products: ({ product, meter }) => ({
+        pro: product()
+          // @ts-expect-error unknown meter key
+          .prices(meter('api_call').flat().amount(usd(0.01)))
+          .recurring('monthly'),
+      }),
+    })
+  expect(load).toThrow(
+    expect.objectContaining({ reference: 'api_call', known: ['api_calls'] }),
+  )
+})
+
 test('products only reference declared meters and benefits', () => {
   expect(() =>
     defineConfig({

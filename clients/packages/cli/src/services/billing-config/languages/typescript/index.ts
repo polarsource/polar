@@ -7,15 +7,19 @@ import { BillingConfigError, CONFIG_FILES } from '@/schemas/BillingConfig'
 import {
   ancestors,
   dropOptionalNulls,
+  escapePattern,
   exists,
+  findIn,
   findUp,
   type Installer,
   type Language,
   readSource,
+  span,
   unwritable,
 } from '@/services/billing-config/languages/language'
 import { locateInScript } from '@/services/billing-config/languages/typescript/locate'
 import { removeFromScript } from '@/services/billing-config/languages/typescript/remove'
+import { closest } from '@/utils/closest'
 
 const PACKAGE = '@polar-sh/config'
 const MANIFEST = 'package.json'
@@ -42,6 +46,7 @@ const TSCONFIG = 'tsconfig.json'
 const PLUG_N_PLAY = '.pnp.cjs'
 
 const MISSING_PACKAGE = /Cannot find package '([^']+)'/
+const UNKNOWN_REFERENCE = /references unknown [\w ]+ "([^"]+)"\.$/
 const PACKAGE_SPECIFIER =
   /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)(?:\/(.+))?$/i
 
@@ -141,10 +146,53 @@ const unresolvedHint = (
     return `${imports} is not installed. Run ${install.join(' ')}.`
   })
 
+const knownOf = (error: unknown) => {
+  const known =
+    typeof error === 'object' && error !== null && 'known' in error
+      ? error.known
+      : undefined
+  return Array.isArray(known)
+    ? known.filter((key): key is string => typeof key === 'string')
+    : []
+}
+
+const referenceFailure = (
+  file: string,
+  source: string,
+  error: unknown,
+  message: string,
+) => {
+  const wanted =
+    stringProperty(error, 'reference') ?? UNKNOWN_REFERENCE.exec(message)?.[1]
+  if (wanted === undefined) return undefined
+  const literal = findIn(
+    source,
+    new RegExp(`(['"\`])${escapePattern(wanted)}\\1`),
+    0,
+    source.length,
+  )
+  const place =
+    literal === undefined
+      ? undefined
+      : span(source, literal.offset, literal.length)
+  const suggestion = closest(wanted, knownOf(error))
+  return new BillingConfigError({
+    message:
+      place === undefined
+        ? `Could not load ${file}`
+        : `Could not load ${file}:${place.line}:${place.column}`,
+    hint:
+      suggestion === undefined
+        ? message
+        : `${message} Did you mean "${suggestion}"?`,
+  })
+}
+
 export const loadFailure = (
   fs: FileSystem.FileSystem,
   file: string,
   error: unknown,
+  source = '',
 ) =>
   Effect.gen(function* () {
     const message = error instanceof Error ? error.message : String(error)
@@ -162,10 +210,13 @@ export const loadFailure = (
         hint: message,
       })
     }
-    return new BillingConfigError({
-      message: `Could not load ${file}`,
-      hint: message,
-    })
+    return (
+      referenceFailure(file, source, error, message) ??
+      new BillingConfigError({
+        message: `Could not load ${file}`,
+        hint: message,
+      })
+    )
   })
 
 const isManager = (value: string): value is PackageManager =>
@@ -243,7 +294,9 @@ export const typescript: Language = {
         },
         catch: (error) => error,
       }).pipe(
-        Effect.catch((error) => Effect.flip(loadFailure(fs, file, error))),
+        Effect.catch((error) =>
+          Effect.flip(loadFailure(fs, file, error, source)),
+        ),
       )
       const json = JSON.stringify(exported) as string | undefined
       if (json === undefined || !json.startsWith('{')) {

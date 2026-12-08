@@ -220,7 +220,10 @@ const assertKnown = (
 ) => {
   const unknown = references.find((reference) => !ids.has(reference))
   if (unknown !== undefined) {
-    throw new Error(`${owner} references unknown ${kind} "${unknown}".`)
+    throw Object.assign(
+      new Error(`${owner} references unknown ${kind} "${unknown}".`),
+      { reference: unknown, known: [...ids] },
+    )
   }
 }
 

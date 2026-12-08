@@ -1,5 +1,11 @@
 # @polar-sh/checkout
 
+## 0.6.1
+
+### Patch Changes
+
+- 649b647: Bundle lucide-react 1.
+
 ## 0.6.0
 
 ### Minor Changes

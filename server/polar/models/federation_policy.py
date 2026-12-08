@@ -1,11 +1,14 @@
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import ForeignKey, Index, String, Text, Uuid, text
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from polar.kit.db.models.base import RecordModel
+from polar.models.organization import Organization
 
-from .organization import Organization
+if TYPE_CHECKING:
+    from polar.models.oauth2_client import OAuth2Client
 
 
 class FederationPolicy(RecordModel):
@@ -34,3 +37,11 @@ class FederationPolicy(RecordModel):
     @declared_attr
     def organization(cls) -> Mapped["Organization"]:
         return relationship(Organization, lazy="raise")
+
+    oauth2_client_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("oauth2_clients.id"), nullable=False, unique=True
+    )
+
+    @declared_attr
+    def oauth2_client(cls) -> Mapped["OAuth2Client"]:
+        return relationship("OAuth2Client", lazy="raise")

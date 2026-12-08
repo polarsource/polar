@@ -1,0 +1,43 @@
+server/polar/organization/schemas.py
+  s_c227a5ed0cb1f4::t_e92a1ab770e7bb 14,36-42,468-481,483,486,489
+server/polar/customer_session/endpoints.py
+  s_c227a5ed0cb1f4::t_e92a1ab770e7bb 3,9,53-82
+server/polar/organization/endpoints.py
+  s_c227a5ed0cb1f4::t_e92a1ab770e7bb 60,756
+server/polar/oauth2/schemas.py
+  s_c227a5ed0cb1f4::t_e92a1ab770e7bb 25-27,102,106-107
+server/polar/customer_seat/schemas.py
+  s_c227a5ed0cb1f4::t_e92a1ab770e7bb 12,172-177
+server/polar/backoffice/impersonation/endpoints.py
+  s_c227a5ed0cb1f4::t_e92a1ab770e7bb 21,90
+docs/openapi/2026-10.openapi.json
+  s_c227a5ed0cb1f4::t_5e5b3fa2c65c9e 25796,25800,34146,34151,37267,37272,46770,46775,64875,64880,71398,71403
+clients/packages/client/src/v1.ts
+  s_84002954cd4742::t_bc96fbb0fd3612 29565-29569
+docs/openapi/2026-04.openapi.json
+  s_c227a5ed0cb1f4::t_26815f67152411 25796,25800,34146,34151,37267,37272,46770,46775,64763,64768,71260,71265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fea5daa92f9b5cbda00368c86362e3109beb8f72",
+  "prompts": {},
+  "sessions": {
+    "s_84002954cd4742": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255ea-9242-7fd0-9933-50c6520578f9",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_c227a5ed0cb1f4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25505-c195-7301-ab2e-709c70218063",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

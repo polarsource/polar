@@ -23,6 +23,11 @@ if (typeof window !== 'undefined' && CONFIG.POSTHOG_TOKEN) {
   posthog.init(CONFIG.POSTHOG_TOKEN, {
     ui_host: 'https://us.i.posthog.com',
     api_host: '/ingest',
+    // Vercel 308-redirects trailing-slash paths (vercel.json trailingSlash: false)
+    rewriteRequestPath: (url) => {
+      url.pathname = url.pathname.replace(/\/$/, '')
+      return url
+    },
     defaults: '2025-05-24', // enables automatic pageview tracking
     persistence: cookieConsentGiven() === 'yes' ? 'localStorage' : 'memory',
     bootstrap: distinctId ? { distinctID: distinctId } : undefined,

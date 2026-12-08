@@ -34,7 +34,7 @@ describe('StreamStrategy', () => {
   it('should send metadata that StreamStrategyContext accepts', async () => {
     const { strategy, ingest } = trackStream(Readable.from([Buffer.alloc(5)]))
 
-    await strategy.client({ customerId: 'alice' }).toArray()
+    await strategy.client({ customer_id: 'alice' }).toArray()
 
     const [{ metadata }] = sentEvents(ingest)
     expect(await StreamStrategyContext['~standard'].validate(metadata)).toEqual(
@@ -48,7 +48,7 @@ describe('StreamStrategy', () => {
       const source = Readable.from([Buffer.alloc(150), Buffer.alloc(50)])
       const { strategy, ingest } = trackStream(source)
 
-      const stream = strategy.client({ customerId: 'alice' })
+      const stream = strategy.client({ customer_id: 'alice' })
       await setImmediate()
       const received = await consumers[consumer](stream)
 
@@ -67,7 +67,7 @@ describe('StreamStrategy', () => {
     const text = 'héllo wörld ✓'
     const { strategy, ingest } = trackStream(Readable.from([text]))
 
-    strategy.client({ customerId: 'alice' }).resume()
+    strategy.client({ customer_id: 'alice' }).resume()
 
     await vi.waitFor(() => expect(ingest).toHaveBeenCalled())
     expect(sentEvents(ingest)[0].metadata).toMatchObject({
@@ -80,7 +80,7 @@ describe('StreamStrategy', () => {
       Readable.from([{ a: 1 }, { b: 2 }]),
     )
 
-    strategy.client({ customerId: 'alice' }).resume()
+    strategy.client({ customer_id: 'alice' }).resume()
 
     await vi.waitFor(() => expect(ingest).toHaveBeenCalled())
     expect(sentEvents(ingest)[0].metadata).toMatchObject({ bytes: 0 })
@@ -89,8 +89,8 @@ describe('StreamStrategy', () => {
   it('should bill the first customer when client() is called twice for one stream', async () => {
     const { strategy, ingest } = trackStream(Readable.from([Buffer.alloc(10)]))
 
-    strategy.client({ customerId: 'alice' })
-    strategy.client({ customerId: 'bob' }).resume()
+    strategy.client({ customer_id: 'alice' })
+    strategy.client({ customer_id: 'bob' }).resume()
 
     await vi.waitFor(() => expect(ingest).toHaveBeenCalled())
     expect(sentEvents(ingest)).toEqual([
@@ -105,7 +105,7 @@ describe('StreamStrategy', () => {
     ingest.mockRejectedValue(new Error('Polar is down'))
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    strategy.client({ customerId: 'alice' }).resume()
+    strategy.client({ customer_id: 'alice' }).resume()
 
     await vi.waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1))
   })

@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream'
+import { createPolar } from '@polar-sh/sdk/2027-01'
 import type { EventInput } from '@polar-sh/sdk/metering'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -7,11 +8,11 @@ import { StreamStrategy } from './strategies/Stream'
 
 describe('Ingestion(polar)', () => {
   it.each([
-    [{ customerId: 'cus_1' }, { customer_id: 'cus_1' }],
-    [{ customer_id: 'cus_1' }, { customer_id: 'cus_1' }],
-    [{ externalCustomerId: 'ext_1' }, { external_customer_id: 'ext_1' }],
-    [{ external_customer_id: 'ext_1' }, { external_customer_id: 'ext_1' }],
-  ])('should track %o as %o', async (customer, expected) => {
+    { customer_id: 'cus_1' },
+    { customer_id: 'cus_1', member_id: 'mem_1' },
+    { external_customer_id: 'ext_1' },
+    { external_customer_id: 'ext_1', external_member_id: 'ext_mem_1' },
+  ])('should track for %o', async (customer) => {
     const track = vi
       .fn<(event: EventInput) => Promise<void>>()
       .mockResolvedValue()
@@ -22,11 +23,43 @@ describe('Ingestion(polar)', () => {
     await strategy.execute({ bytes: 5, strategy: 'Stream' }, customer)
 
     expect(track).toHaveBeenCalledExactlyOnceWith({
-      ...expected,
+      ...customer,
       name: 'elapsed',
       metadata: { bytes: 5, strategy: 'Stream' },
     })
     expect(strategy.polarClient).toBeUndefined()
+  })
+
+  it('should track through an actor passed as the customer', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ inserted: 1, duplicates: 0 }))
+    const polar = createPolar({
+      accessToken: 'polar_oat_test',
+      baseUrl: 'http://polar.test',
+    })
+    const actor = polar.actor({
+      external_customer_id: 'ext_1',
+      external_member_id: 'ext_mem_1',
+    })
+
+    await new StreamStrategy(Readable.from([]))
+      .ingest('elapsed')
+      .execute({ bytes: 5, strategy: 'Stream' }, actor)
+    await polar.flush()
+
+    const [url, init] = fetch.mock.calls[0]
+    expect(String(url)).toBe('http://polar.test/v1/events/ingest')
+    expect(JSON.parse(String(init?.body)).events).toEqual([
+      expect.objectContaining({
+        external_customer_id: 'ext_1',
+        external_member_id: 'ext_mem_1',
+        name: 'elapsed',
+        metadata: { bytes: 5, strategy: 'Stream' },
+      }),
+    ])
+    await polar.close()
+    fetch.mockRestore()
   })
 
   it('should snake-case the _llm metadata', async () => {
@@ -50,7 +83,7 @@ describe('Ingestion(polar)', () => {
           totalTokens: 30,
         },
       },
-      { customerId: 'cus_1' },
+      { customer_id: 'cus_1' },
     )
 
     expect(track.mock.calls[0]?.[0].metadata?._llm).toEqual({
@@ -100,7 +133,7 @@ describe('Ingestion(polar)', () => {
 })
 
 describe('Ingestion({ accessToken })', () => {
-  it('should send a 0.4 config to its server in snake_case', async () => {
+  it('should send a 0.4 config to its server', async () => {
     const fetch = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(Response.json({ inserted: 1, duplicates: 0 }))
@@ -113,7 +146,7 @@ describe('Ingestion({ accessToken })', () => {
 
     await strategy.execute(
       { bytes: 5, strategy: 'Stream' },
-      { externalCustomerId: 'ext_1' },
+      { external_customer_id: 'ext_1' },
     )
 
     const [url, init] = fetch.mock.calls[0]
@@ -133,51 +166,6 @@ describe('Ingestion({ accessToken })', () => {
     fetch.mockRestore()
   })
 
-  it('should send 0.4 camelCase ingest() events in snake_case', async () => {
-    const fetch = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(Response.json({ inserted: 2, duplicates: 0 }))
-
-    await Ingestion({
-      accessToken: 'polar_oat_test',
-      serverURL: 'http://polar.test',
-    }).ingest([
-      {
-        name: 'api_call',
-        customerId: 'cus_1',
-        memberId: 'mem_1',
-        externalId: 'evt_1',
-        parentId: 'evt_0',
-        organizationId: 'org_1',
-        metadata: { route: '/v1/x' },
-      },
-      { name: 'api_call', externalCustomerId: 'ext_1', externalMemberId: 'm' },
-      { name: 'api_call', customer_id: 'cus_2' },
-    ])
-
-    const [, init] = fetch.mock.calls[0]
-    expect(JSON.parse(String(init?.body))).toEqual({
-      events: [
-        {
-          name: 'api_call',
-          customer_id: 'cus_1',
-          member_id: 'mem_1',
-          external_id: 'evt_1',
-          parent_id: 'evt_0',
-          organization_id: 'org_1',
-          metadata: { route: '/v1/x' },
-        },
-        {
-          name: 'api_call',
-          external_customer_id: 'ext_1',
-          external_member_id: 'm',
-        },
-        { name: 'api_call', customer_id: 'cus_2' },
-      ],
-    })
-    fetch.mockRestore()
-  })
-
   it('should fall back to POLAR_ACCESS_TOKEN like the 0.4 SDK', async () => {
     vi.stubEnv('POLAR_ACCESS_TOKEN', 'polar_oat_env')
     const fetch = vi
@@ -189,7 +177,7 @@ describe('Ingestion({ accessToken })', () => {
       .ingest('elapsed')
       .execute(
         { bytes: 5, strategy: 'Stream' },
-        { externalCustomerId: 'ext_1' },
+        { external_customer_id: 'ext_1' },
       )
 
     const [, init] = fetch.mock.calls[0]

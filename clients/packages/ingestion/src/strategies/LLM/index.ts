@@ -1,10 +1,6 @@
 import * as Schema from 'effect/Schema'
 import { type IngestionContext, LLMUsage } from '../../ingestion'
-import {
-  IngestionStrategy,
-  type IngestionStrategyCustomer,
-  type IngestionStrategyExternalCustomer,
-} from '../../strategy'
+import { type IngestionCustomer, IngestionStrategy } from '../../strategy'
 import type { models } from '@polar-sh/sdk/2027-01'
 import { aiSdkMethods, type LLMStrategyAISDK } from './aiSdk'
 import {
@@ -100,9 +96,7 @@ export class LLMStrategy<
     this.model = model
   }
 
-  override client(
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ): TModel {
+  override client(customer: IngestionCustomer): TModel {
     const execute = this.createExecutionHandler()
     const ingest = async (identity: Identity, usage: Usage | undefined) => {
       if (usage) {

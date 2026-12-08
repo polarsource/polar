@@ -1975,6 +1975,7 @@ export interface components {
       website: string | null
       /**
        * Socials
+       * @deprecated
        * @description Links to social profiles.
        */
       socials: components['schemas']['OrganizationSocialLink'][]

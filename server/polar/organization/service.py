@@ -499,7 +499,9 @@ class OrganizationService:
                 ]
             )
 
-        create_data = create_schema.model_dump(exclude_unset=True, exclude_none=True)
+        create_data = create_schema.model_dump(
+            exclude_unset=True, exclude_none=True, exclude={"socials"}
+        )
         create_data["feature_settings"] = {
             **create_data.get("feature_settings", {}),
             # Meter cycling is GA, but API versions up to 2026-10 still expose the
@@ -723,6 +725,7 @@ class OrganizationService:
                 "dispute_settings",
                 "customer_portal_settings",
                 "details",
+                "socials",
             },
         )
 

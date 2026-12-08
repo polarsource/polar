@@ -1,0 +1,19 @@
+server/scripts/stage_merchant_migration_benefits.py
+  s_55eafcaf61a561::t_2716c52afeb526 74-81,84-89,91-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "da804e9036b97dd40fe5b70a0a7202f514cc37ce",
+  "prompts": {},
+  "sessions": {
+    "s_55eafcaf61a561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b16ba13a-c212-4ab0-a6a8-de9b9efe663e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

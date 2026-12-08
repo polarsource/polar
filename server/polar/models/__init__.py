@@ -48,6 +48,7 @@ from .event import Event
 from .event_sequence import EventSequence
 from .event_type import EventType
 from .external_event import ExternalEvent
+from .federation_policy import FederationPolicy
 from .feedback import Feedback, FeedbackStatus, FeedbackType
 from .file import File
 from .issue_reward import IssueReward
@@ -201,6 +202,7 @@ __all__ = [
     "EventSequence",
     "EventType",
     "ExternalEvent",
+    "FederationPolicy",
     "Feedback",
     "FeedbackStatus",
     "FeedbackType",

@@ -25,7 +25,7 @@ const Panel = ({
 }) => (
   <div className="dark:bg-polar-800 relative overflow-hidden rounded-md bg-gray-200 p-px md:rounded-xl">
     {glint ? (
-      <div className="pointer-events-none absolute top-1/2 left-1/2 aspect-square w-[150%] -translate-x-1/2 -translate-y-1/2 [animation:glint_16s_linear_infinite] bg-[conic-gradient(from_-82deg,transparent_0deg,transparent_338deg,rgba(255,255,255,0.45)_352deg,transparent_360deg)] motion-reduce:hidden" />
+      <div className="pointer-events-none absolute top-1/2 left-1/2 aspect-square w-[150%] -translate-x-1/2 -translate-y-1/2 [animation:glint_16s_linear_infinite] bg-[conic-gradient(from_-82deg,transparent_0deg,transparent_338deg,rgba(255,255,255,0.28)_352deg,transparent_360deg)] motion-reduce:hidden" />
     ) : null}
     <div
       className="dark:bg-polar-950 relative overflow-hidden rounded-[5px] bg-white md:rounded-[11px]"

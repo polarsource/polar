@@ -125,7 +125,7 @@ describe('LLMStrategy', () => {
             },
             _cost: {
               amount: 200,
-              currency: 'USD',
+              currency: 'usd',
             },
           },
         },

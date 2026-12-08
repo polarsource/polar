@@ -7,11 +7,12 @@ from pytest_mock import MockerFixture
 from sqlalchemy import select
 
 from polar.kit.utils import utc_now
-from polar.models import OAuth2Client
+from polar.models import OAuth2Client, Organization
 from polar.oauth2.repository import OAuth2ClientRepository
 from polar.oauth2.tasks import oauth2_client_delete_stale
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture, save_fixture_factory
+from tests.fixtures.random_objects import create_federation_policy
 
 
 @pytest.fixture
@@ -46,6 +47,23 @@ class TestOAuth2ClientDeleteStale:
         await oauth2_client_delete_stale()
 
         assert set(await session.scalars(select(OAuth2Client.id))) == {recent.id}
+
+    async def test_keeps_federation_policy_clients(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        federation_policy = await create_federation_policy(
+            save_fixture, organization=organization
+        )
+        oauth2_client = federation_policy.oauth2_client
+        oauth2_client.created_at = utc_now() - timedelta(days=8)
+        await save_fixture(oauth2_client)
+
+        await oauth2_client_delete_stale()
+
+        assert set(await session.scalars(select(OAuth2Client.id))) == {oauth2_client.id}
 
     async def test_keeps_batching_until_nothing_is_stale(
         self, mocker: MockerFixture

@@ -2305,4 +2305,6 @@ class TestAgentClosedRoutes:
             json={},
         )
 
-        assert response.status_code == 401
+        assert response.status_code == 403
+        assert response.json()["error"] == "AgentNotClaimed"
+        assert "until a human claims it" in response.json()["detail"]

@@ -881,7 +881,7 @@ class TestViewGrants:
     ) -> None:
         response = await client.get(f"/v1/benefits/{benefit_organization.id}/grants")
 
-        assert response.status_code == 401
+        assert response.status_code == 403
 
     @pytest.mark.auth
     async def test_not_existing(self, client: AsyncClient) -> None:

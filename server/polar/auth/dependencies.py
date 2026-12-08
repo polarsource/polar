@@ -11,6 +11,7 @@ from polar.auth.scope import Scope
 from polar.exceptions import NotPermitted, Unauthorized
 from polar.oauth2.exceptions import InsufficientScopeError
 
+from .exceptions import AgentNotClaimed
 from .models import (
     Agent,
     Anonymous,
@@ -160,6 +161,8 @@ class _Authenticator:
         # Not allowed subject, fallback to Anonymous
         subject_type = type(auth_subject.subject)
         if subject_type not in self.allowed_subjects:
+            if subject_type is Agent and Anonymous not in self.allowed_subjects:
+                raise AgentNotClaimed()
             auth_subject = AuthSubject(Anonymous(), set(), None)
 
         # Anonymous

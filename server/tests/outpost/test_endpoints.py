@@ -867,12 +867,17 @@ class TestRequests:
         AuthSubjectFixture(subject="anonymous"),
         AuthSubjectFixture(subject="user"),
         AuthSubjectFixture(subject="customer"),
-        AuthSubjectFixture(subject="agent"),
     )
     async def test_unauthorized_subject(self, client: httpx2.AsyncClient) -> None:
         response = await client.get("/v1/outpost/configuration")
 
         assert response.status_code == 401
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
+    async def test_unclaimed_agent(self, client: httpx2.AsyncClient) -> None:
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 403
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration(

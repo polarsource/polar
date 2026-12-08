@@ -38,6 +38,19 @@ class SessionNotFreshError(PolarAuthError):
         super().__init__(message, 403)
 
 
+class AgentNotClaimed(PolarAuthError):
+    """
+    Exception raised when an unclaimed agent calls an endpoint that is closed to it.
+    """
+
+    def __init__(self) -> None:
+        message = (
+            "This endpoint is closed to an agent until a human claims it. "
+            "Start a claim, then call it with a token issued after the claim."
+        )
+        super().__init__(message, 403)
+
+
 class InvalidRequestedOrganization(PolarAuthError):
     """
     Exception raised when the ``Polar-Organization`` header is malformed.

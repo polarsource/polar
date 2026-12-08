@@ -44,7 +44,7 @@ class TestListOrganizationDomains:
     @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
     async def test_agent(self, client: AsyncClient, organization: Organization) -> None:
         response = await client.get(f"/v1/organizations/{organization.id}/domains/")
-        assert response.status_code == 401
+        assert response.status_code == 403
 
     @pytest.mark.auth(
         AuthSubjectFixture(subject="user"),
@@ -133,7 +133,7 @@ class TestCreateOrganizationDomain:
             f"/v1/organizations/{organization.id}/domains/",
             json={"domain": "acme.com"},
         )
-        assert response.status_code == 401
+        assert response.status_code == 403
 
     @pytest.mark.auth
     @pytest.mark.parametrize(
@@ -250,7 +250,7 @@ class TestDeleteOrganizationDomain:
         response = await client.delete(
             f"/v1/organizations/{organization.id}/domains/{domain.id}"
         )
-        assert response.status_code == 401
+        assert response.status_code == 403
 
     @pytest.mark.auth
     async def test_other_organization_domain(
@@ -458,7 +458,7 @@ class TestVerifyOrganizationDomain:
         response = await client.post(
             f"/v1/organizations/{organization.id}/domains/{domain.id}/verify"
         )
-        assert response.status_code == 401
+        assert response.status_code == 403
 
     @pytest.mark.auth
     async def test_other_organization_domain(

@@ -35,7 +35,7 @@ class TestListEvents:
     async def test_agent_is_rejected(self, client: AsyncClient) -> None:
         response = await client.get("/v1/events/")
 
-        assert response.status_code == 401
+        assert response.status_code == 403
 
     @pytest.mark.auth(AuthSubjectFixture(scopes=set()))
     async def test_missing_scope(
@@ -596,7 +596,7 @@ class TestGetStatisticsByType:
     async def test_agent_is_rejected(self, client: AsyncClient) -> None:
         response = await client.get("/v1/events/statistics/by-type")
 
-        assert response.status_code == 401
+        assert response.status_code == 403
 
     @pytest.mark.auth
     async def test_counts_matching_events_per_type(
@@ -796,7 +796,7 @@ class TestGetStatisticsByProperty:
     async def test_agent_is_rejected(self, client: AsyncClient) -> None:
         response = await client.get("/v1/events/statistics/by-property")
 
-        assert response.status_code == 401
+        assert response.status_code == 403
 
 
 @pytest.mark.anyio
@@ -810,7 +810,7 @@ class TestGetStatisticsByCustomer:
     async def test_agent_is_rejected(self, client: AsyncClient) -> None:
         response = await client.get("/v1/events/statistics/by-customer")
 
-        assert response.status_code == 401
+        assert response.status_code == 403
 
 
 @pytest.mark.anyio
@@ -824,7 +824,7 @@ class TestGetStatisticsByVariance:
     async def test_agent_is_rejected(self, client: AsyncClient) -> None:
         response = await client.get("/v1/events/statistics/by-variance")
 
-        assert response.status_code == 401
+        assert response.status_code == 403
 
 
 @pytest.mark.anyio
@@ -838,7 +838,7 @@ class TestListStatisticsTimeseries:
     async def test_agent_is_rejected(self, client: AsyncClient) -> None:
         response = await client.get("/v1/events/statistics/timeseries")
 
-        assert response.status_code == 401
+        assert response.status_code == 403
 
     @pytest.mark.auth
     async def test_interval_too_small_for_range(
@@ -881,7 +881,7 @@ class TestGetEvent:
     async def test_agent_is_rejected(self, client: AsyncClient) -> None:
         response = await client.get(f"/v1/events/{uuid4()}")
 
-        assert response.status_code == 401
+        assert response.status_code == 403
 
     @pytest.mark.auth
     async def test_user_cannot_access_other_organization_event(

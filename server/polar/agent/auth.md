@@ -198,6 +198,7 @@ ${going_live}## Errors
 | `invalid_client` | token endpoint | Don't send a `client_id`: Polar knows your client from your credentials. |
 | `authorization_pending`, `slow_down`, `expired_token` | token endpoint, claim poll | See Step 4. |
 | HTTP 403 | `/v1/events/ingest` | You're claimed, so your token can't ingest events. See Step 5. |
+| `AgentNotClaimed` (403) | any API endpoint | The endpoint is closed until a human claims you. See Step 4. |
 
 ## Revoking
 

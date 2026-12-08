@@ -1213,7 +1213,7 @@ class Outpost:
                 read.outcome = "ready"
 
     @_raise_redis_unavailable
-    async def check(
+    async def benefit(
         self,
         *,
         customer_id: str | None = None,
@@ -1225,7 +1225,7 @@ class Outpost:
     ) -> bool:
         """Whether the customer holds the benefit. With a member, a grant to that member
         or to the customer counts."""
-        with self._measure_read("check") as read:
+        with self._measure_read("benefit") as read:
             customer = self._customer_key(customer_id, external_customer_id)
             if (benefit_id is None) == (external_benefit_id is None):
                 raise ValueError(

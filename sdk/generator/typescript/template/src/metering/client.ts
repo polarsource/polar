@@ -21,7 +21,7 @@ interface OutpostBackend {
   track(event: EventInput): Promise<void>;
   actor(input: MeterInput): Promise<void>;
   meter(input: Record<string, string | undefined>): Promise<CustomerMeter | null>;
-  check(input: ActorInput & BenefitSelector): Promise<boolean>;
+  benefit(input: ActorInput & BenefitSelector): Promise<boolean>;
   flush(): Promise<void>;
   onAck(events: EventInput[]): Promise<void>;
   onRejected(events: EventInput[], reason: DropReason): Promise<void>;
@@ -134,7 +134,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
       warmup: () => this.warmup(customer),
       track: (event) => this.track({ ...event, ...identity }),
       meter: (selector) => this.meter({ ...selector, ...customer }),
-      check: (selector) => this.check({ ...selector, ...identity }),
+      benefit: (selector) => this.benefit({ ...selector, ...identity }),
     };
   }
 
@@ -183,18 +183,18 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
    * @param input Customer, optional member, and benefit identifiers.
    * @throws TypeError if customer, member or benefit identifiers are inconsistent.
    */
-  async check(input: ActorInput & BenefitSelector): Promise<boolean> {
+  async benefit(input: ActorInput & BenefitSelector): Promise<boolean> {
     validateActor(input);
     validateBenefit(input);
     this.begin();
     try {
       try {
         const outpost = await this.startOutpostForRead();
-        if (outpost) return await outpost.check(input);
+        if (outpost) return await outpost.benefit(input);
       } catch (error) {
         if (!isUnavailable(error)) throw error;
       }
-      return await this.checkGrants(input);
+      return await this.grantedBenefit(input);
     } finally {
       if (--this.activeOperations === 0) this.onDrained?.();
     }
@@ -243,7 +243,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
 
   // The API filters grants by customer and benefit: the member is matched here, so that a grant
   // to the customer counts for each member.
-  private async checkGrants(input: ActorInput & BenefitSelector): Promise<boolean> {
+  private async grantedBenefit(input: ActorInput & BenefitSelector): Promise<boolean> {
     const customer =
       input.customer_id != null
         ? { customer_id: input.customer_id }

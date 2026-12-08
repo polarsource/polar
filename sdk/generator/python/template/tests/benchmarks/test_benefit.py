@@ -21,12 +21,12 @@ def grants() -> dict[str, typing.Any]:
     return GRANTS
 
 
-def test_warm_benefit_check(
+def test_warm_benefit(
     benchmark: BenchmarkFixture, loop: asyncio.AbstractEventLoop, outpost: Outpost
 ) -> None:
     def check() -> bool:
         return loop.run_until_complete(
-            outpost.check(external_customer_id="alice", benefit_id="pro")
+            outpost.benefit(external_customer_id="alice", benefit_id="pro")
         )
 
     assert check()

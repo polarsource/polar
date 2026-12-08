@@ -652,7 +652,7 @@ export class Outpost {
    * Whether the customer holds the benefit. With a member, a grant to that member or to the
    * customer counts.
    */
-  async check(
+  async benefit(
     input: Customer &
       (
         | { member_id?: string | null; external_member_id?: never }
@@ -663,7 +663,7 @@ export class Outpost {
         | { benefit_id?: never; external_benefit_id: string }
       ),
   ): Promise<boolean> {
-    return this.measureRead("check", async (read) => {
+    return this.measureRead("benefit", async (read) => {
       const customer = customerKey(input);
       this.requireRunning();
       await this.refresh();
@@ -951,7 +951,7 @@ export class Outpost {
   }
 
   private async measureRead<T>(
-    operation: "meter" | "actor" | "check",
+    operation: "meter" | "actor" | "benefit",
     run: (read: { outcome: string }) => Promise<T>,
   ): Promise<T> {
     const started = performance.now();

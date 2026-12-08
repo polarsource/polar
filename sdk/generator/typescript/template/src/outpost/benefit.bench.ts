@@ -14,7 +14,7 @@ beforeAll(async () => {
   redisServer = await startRedisServer();
   polar = await startPolarServer([REDUCER], undefined, GRANTS);
   outpost = await new Outpost(redisServer.socket, { client: polar.client }).start();
-  if (!(await outpost.check(benefit))) throw new Error("The warm check benchmark needs a grant");
+  if (!(await outpost.benefit(benefit))) throw new Error("The warm check benchmark needs a grant");
 });
 
 afterAll(async () => {
@@ -23,8 +23,8 @@ afterAll(async () => {
   await redisServer?.stop();
 });
 
-describe("check", () => {
-  bench("check a warm benefit", async () => {
-    await outpost.check(benefit);
+describe("benefit", () => {
+  bench("a warm benefit", async () => {
+    await outpost.benefit(benefit);
   });
 });

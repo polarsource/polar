@@ -69,18 +69,18 @@ test("checks a benefit with Polar's grants when Outpost is off", async () => {
   try {
     const bob = polar.actor({ external_customer_id: "alice", external_member_id: "bob" });
     const carol = polar.actor({ external_customer_id: "alice", external_member_id: "carol" });
-    await expect(bob.check({ benefit_id: "seat" })).resolves.toBe(true);
+    await expect(bob.benefit({ benefit_id: "seat" })).resolves.toBe(true);
     expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe("/v1/benefit-grants/");
     expect(grantsQuery(fetch)).toEqual({
       external_customer_id: "alice", benefit_id: "seat", is_granted: "true", limit: "100",
     });
-    await expect(carol.check({ benefit_id: "seat" })).resolves.toBe(false);
-    await expect(carol.check({ external_benefit_id: "team-plan" })).resolves.toBe(true);
+    await expect(carol.benefit({ benefit_id: "seat" })).resolves.toBe(false);
+    await expect(carol.benefit({ external_benefit_id: "team-plan" })).resolves.toBe(true);
     expect(grantsQuery(fetch, 2)).toEqual({
       external_customer_id: "alice", external_benefit_id: "team-plan", is_granted: "true", limit: "100",
     });
-    await expect(polar.check({ external_customer_id: "alice", benefit_id: "seat" })).resolves.toBe(true);
-    await expect(polar.check({ external_customer_id: "alice", benefit_id: "trial" })).resolves.toBe(false);
+    await expect(polar.benefit({ external_customer_id: "alice", benefit_id: "seat" })).resolves.toBe(true);
+    await expect(polar.benefit({ external_customer_id: "alice", benefit_id: "trial" })).resolves.toBe(false);
   } finally {
     await polar.close();
   }
@@ -92,7 +92,7 @@ test("looks through every page of the customer's grants", async () => {
     .mockResolvedValueOnce(grantsPage([grant("pro", null, null)], 2));
   const polar = createJanuaryClient({ accessToken: "token" });
   try {
-    await expect(polar.check({ customer_id: "customer", benefit_id: "pro" })).resolves.toBe(true);
+    await expect(polar.benefit({ customer_id: "customer", benefit_id: "pro" })).resolves.toBe(true);
     expect(grantsQuery(fetch, 1)).toEqual({
       customer_id: "customer", benefit_id: "pro", is_granted: "true", limit: "100", page: "2",
     });
@@ -106,7 +106,7 @@ test("checks a benefit from Outpost, and with Polar's grants while Outpost is no
     return this;
   });
   vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
-  const check = vi.spyOn(Outpost.prototype, "check")
+  const check = vi.spyOn(Outpost.prototype, "benefit")
     .mockResolvedValueOnce(true)
     .mockRejectedValueOnce(new NotReadyError("pending snapshot"));
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => grantsPage([]));
@@ -117,10 +117,10 @@ test("checks a benefit from Outpost, and with Polar's grants while Outpost is no
   });
   try {
     const actor = polar.actor({ external_customer_id: "alice", external_member_id: "bob" });
-    await expect(actor.check({ benefit_id: "seat" })).resolves.toBe(true);
+    await expect(actor.benefit({ benefit_id: "seat" })).resolves.toBe(true);
     expect(check).toHaveBeenCalledWith({ external_customer_id: "alice", external_member_id: "bob", benefit_id: "seat" });
     expect(fetch).not.toHaveBeenCalled();
-    await expect(actor.check({ benefit_id: "seat" })).resolves.toBe(false);
+    await expect(actor.benefit({ benefit_id: "seat" })).resolves.toBe(false);
     expect(fetch).toHaveBeenCalledOnce();
   } finally {
     await polar.close();
@@ -145,13 +145,13 @@ test.skip("type-checks meter selectors by API version", () => {
   // @ts-expect-error Only one meter identifier can be supplied.
   actor.meter({ meter_id: "meter", external_meter_id: "requests" });
   // @ts-expect-error Benefit checks need API 2027-01.
-  october.actor({ customer_id: "customer" }).check({ benefit_id: "benefit" });
+  october.actor({ customer_id: "customer" }).benefit({ benefit_id: "benefit" });
   // @ts-expect-error Benefit checks need API 2027-01.
-  october.check({ customer_id: "customer", benefit_id: "benefit" });
+  october.benefit({ customer_id: "customer", benefit_id: "benefit" });
   // @ts-expect-error Only one benefit identifier can be supplied.
-  actor.check({ benefit_id: "benefit", external_benefit_id: "pro" });
+  actor.benefit({ benefit_id: "benefit", external_benefit_id: "pro" });
   // @ts-expect-error A member must match the customer's identifier kind.
-  january.check({ customer_id: "customer", external_member_id: "bob", benefit_id: "benefit" });
+  january.benefit({ customer_id: "customer", external_member_id: "bob", benefit_id: "benefit" });
 });
 {% endif %}
 {% endif %}

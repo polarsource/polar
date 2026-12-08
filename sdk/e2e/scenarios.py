@@ -5,8 +5,8 @@ from polar.outpost.client import GrantsSnapshot, Snapshot
 from polar.outpost.reducer import BUCKET_SIZE, Reducer, ReducerMeter, hash_unique_value
 
 from harness import (
-    BenefitCheckRequest,
-    CheckStep,
+    BenefitRequest,
+    BenefitStep,
     DisconnectStep,
     ExternalCustomerID,
     ExternalCustomerMeterRequest,
@@ -227,10 +227,8 @@ GRANTS: GrantsSnapshot = {
 }
 
 
-def check(
-    at: float, client: str, expected: bool, selector: BenefitCheckRequest
-) -> CheckStep:
-    return CheckStep(at, client, {**CUSTOMER, **selector}, expected, within=2)
+def benefit(at: float, client: str, expected: bool, selector: BenefitRequest) -> BenefitStep:
+    return BenefitStep(at, client, {**CUSTOMER, **selector}, expected, within=2)
 
 
 SCENARIOS = [
@@ -628,23 +626,21 @@ SCENARIOS = [
         CONFIGURATION,
         [INITIAL],
         [
-            check(0, "writer", True, {"benefit_id": "pro"}),
-            check(
+            benefit(0, "writer", True, {"benefit_id": "pro"}),
+            benefit(
                 0,
                 "reader",
                 True,
                 {"external_benefit_id": "pro-plan", "external_member_id": "carol"},
             ),
-            check(
-                0, "writer", True, {"benefit_id": "seat", "external_member_id": "bob"}
-            ),
-            check(
+            benefit(0, "writer", True, {"benefit_id": "seat", "external_member_id": "bob"}),
+            benefit(
                 0,
                 "reader",
                 False,
                 {"benefit_id": "seat", "external_member_id": "carol"},
             ),
-            CheckStep(
+            BenefitStep(
                 0,
                 "writer",
                 {"external_customer_id": "mallory", "benefit_id": "pro"},
@@ -655,8 +651,8 @@ SCENARIOS = [
                 0.5,
                 {**GRANTS, "version": BUCKET + 2, "benefits": GRANTS["benefits"][1:]},
             ),
-            check(0.6, "writer", False, {"benefit_id": "pro"}),
-            check(0.6, "reader", False, {"benefit_id": "pro"}),
+            benefit(0.6, "writer", False, {"benefit_id": "pro"}),
+            benefit(0.6, "reader", False, {"benefit_id": "pro"}),
         ],
         grants=[GRANTS],
     ),

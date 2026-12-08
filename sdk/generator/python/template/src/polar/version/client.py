@@ -57,17 +57,17 @@ class Actor(ActorBase):
 {% if benefit_checks %}
 
     @typing.overload
-    async def check(self, *, benefit_id: str) -> bool: ...
+    async def benefit(self, *, benefit_id: str) -> bool: ...
 
     @typing.overload
-    async def check(self, *, external_benefit_id: str) -> bool: ...
+    async def benefit(self, *, external_benefit_id: str) -> bool: ...
 
-    async def check(
+    async def benefit(
         self, *, benefit_id: str | None = None, external_benefit_id: str | None = None
     ) -> bool:
         """Check whether this customer holds a benefit. With a member, a grant to that
         member or to the customer counts."""
-        return await self._check(
+        return await self._benefit(
             benefit_id=benefit_id, external_benefit_id=external_benefit_id
         )
 {% endif %}
@@ -159,16 +159,16 @@ class PolarAsync(PolarAsyncBase):
 {% for benefit in ["benefit_id", "external_benefit_id"] %}
 
     @typing.overload
-    async def check(
+    async def benefit(
         self, *, {{ customer }}: str, {{ member }}: str | None = None, {{ benefit }}: str
     ) -> bool: ...
 {% endfor %}
 {% endfor %}
 
-    async def check(self, **selectors: str | None) -> bool:
+    async def benefit(self, **selectors: str | None) -> bool:
         """Check whether a customer holds a benefit, from Outpost or the Polar API.
         With a member, a grant to that member or to the customer counts."""
-        return await self._check(**selectors)
+        return await self._benefit(**selectors)
 {% endif %}
 
 __all__ = ["Actor", "Environment", "Polar", "PolarAsync"]

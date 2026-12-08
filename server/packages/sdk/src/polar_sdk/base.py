@@ -484,7 +484,7 @@ class PolarAsyncBase:
         result: CustomerMeterList = parse_response_json(response, CustomerMeterList)
         return result.items[0] if result.items else None
 
-    async def _check(
+    async def _benefit(
         self,
         *,
         customer_id: str | None = None,
@@ -501,7 +501,7 @@ class PolarAsyncBase:
             from polar_sdk.outpost.errors import PolarOutpostError
 
             try:
-                return await self.outpost.check(
+                return await self.outpost.benefit(
                     customer_id=customer_id,
                     external_customer_id=external_customer_id,
                     member_id=member_id,

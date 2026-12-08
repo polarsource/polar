@@ -26,7 +26,7 @@ type {{ type_name }} =
 ;
 
 {% endfor %}
-export type Actor<R extends References = NoConfig> = {% if benefit_checks %}MeteringActor<MeterSelector<R>, R>{% else %}Omit<MeteringActor<MeterSelector<R>, R>, "check">{% endif %};
+export type Actor<R extends References = NoConfig> = {% if benefit_checks %}MeteringActor<MeterSelector<R>, R>{% else %}Omit<MeteringActor<MeterSelector<R>, R>, "benefit">{% endif %};
 
 /** The body of `events.ingest()`: with a config, only its events, with the metadata each event's schema takes. */
 type IngestBody<R extends References, Body extends { events: unknown[] }> = R extends CatalogReferences
@@ -110,7 +110,7 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     track,
     meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) => events.meter(input),
 {% if benefit_checks %}
-    check: (input: ActorInput & BenefitSelector) => events.check(input),
+    benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
 {% endif %}
     flush: events.flush.bind(events),
     close: events.close.bind(events),

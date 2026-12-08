@@ -643,22 +643,22 @@ async def test_check_with_polar_grants_without_outpost(monkeypatch: pytest.Monke
         monkeypatch.setattr(polar._client, "send_request", send)
         bob = polar.actor(external_customer_id="alice", external_member_id="bob")
         carol = polar.actor(external_customer_id="alice", external_member_id="carol")
-        assert await bob.check(benefit_id="seat") is True
+        assert await bob.benefit(benefit_id="seat") is True
         request = send.call_args_list[0].args[0]
         assert request.url.path == "/v1/benefit-grants/"
         assert dict(request.url.params) == {
             "external_customer_id": "alice", "benefit_id": "seat", "is_granted": "true", "limit": "100",
         }
-        assert await carol.check(benefit_id="seat") is False
-        assert await carol.check(external_benefit_id="team-plan") is True
+        assert await carol.benefit(benefit_id="seat") is False
+        assert await carol.benefit(external_benefit_id="team-plan") is True
         assert dict(send.call_args_list[2].args[0].url.params) == {
             "external_customer_id": "alice",
             "external_benefit_id": "team-plan",
             "is_granted": "true",
             "limit": "100",
         }
-        assert await polar.check(external_customer_id="alice", benefit_id="seat") is True
-        assert await polar.check(external_customer_id="alice", benefit_id="trial") is False
+        assert await polar.benefit(external_customer_id="alice", benefit_id="seat") is True
+        assert await polar.benefit(external_customer_id="alice", benefit_id="trial") is False
 
 
 @pytest.mark.anyio
@@ -673,7 +673,7 @@ async def test_check_looks_through_every_page_of_grants(monkeypatch: pytest.Monk
     )
     async with JanuaryClient("token") as polar:
         monkeypatch.setattr(polar._client, "send_request", send)
-        assert await polar.check(customer_id="customer", benefit_id="pro") is True
+        assert await polar.benefit(customer_id="customer", benefit_id="pro") is True
     assert dict(send.call_args_list[1].args[0].url.params) == {
         "customer_id": "customer", "benefit_id": "pro", "is_granted": "true", "limit": "100", "page": "2",
     }
@@ -688,15 +688,15 @@ async def test_check_from_outpost_and_polar_while_not_ready(
     outpost = AsyncMock(spec=Outpost)
     monkeypatch.setattr(Outpost, "create", MagicMock(return_value=outpost))
     outpost.__aenter__.return_value = outpost
-    outpost.check.side_effect = [True, NotReadyError("no snapshot yet")]
+    outpost.benefit.side_effect = [True, NotReadyError("no snapshot yet")]
     send = AsyncMock(side_effect=lambda request: _grants_page([]))
     async with JanuaryClient(
         "token", event_queue=None, outpost={"redis": "redis://localhost"}
     ) as polar:
         monkeypatch.setattr(polar._client, "send_request", send)
         actor = polar.actor(external_customer_id="alice", external_member_id="bob")
-        assert await actor.check(benefit_id="seat") is True
-        outpost.check.assert_awaited_once_with(
+        assert await actor.benefit(benefit_id="seat") is True
+        outpost.benefit.assert_awaited_once_with(
             customer_id=None,
             external_customer_id="alice",
             member_id=None,
@@ -705,7 +705,7 @@ async def test_check_from_outpost_and_polar_while_not_ready(
             external_benefit_id=None,
         )
         send.assert_not_awaited()
-        assert await actor.check(benefit_id="seat") is False
+        assert await actor.benefit(benefit_id="seat") is False
         send.assert_awaited_once()
 
 
@@ -721,10 +721,10 @@ if typing.TYPE_CHECKING:
         await january.meter(meter_id="meter", customer_id="customer", external_customer_id="alice")  # ty: ignore[no-matching-overload]
         await january.actor(customer_id="customer").meter(meter_id="meter", external_meter_id="requests")  # ty: ignore[no-matching-overload]
         # Benefit checks need API 2027-01.
-        await october.actor(customer_id="customer").check(benefit_id="benefit")  # ty: ignore[missing-attribute]
-        await october.check(customer_id="customer", benefit_id="benefit")  # ty: ignore[missing-attribute]
-        await january.actor(customer_id="customer").check(benefit_id="benefit", external_benefit_id="pro")  # ty: ignore[no-matching-overload]
-        await january.check(customer_id="customer", external_member_id="bob", benefit_id="benefit")  # ty: ignore[no-matching-overload]
+        await october.actor(customer_id="customer").benefit(benefit_id="benefit")  # ty: ignore[missing-attribute]
+        await october.benefit(customer_id="customer", benefit_id="benefit")  # ty: ignore[missing-attribute]
+        await january.actor(customer_id="customer").benefit(benefit_id="benefit", external_benefit_id="pro")  # ty: ignore[no-matching-overload]
+        await january.benefit(customer_id="customer", external_member_id="bob", benefit_id="benefit")  # ty: ignore[no-matching-overload]
 {% endif %}
 {% endif %}
 

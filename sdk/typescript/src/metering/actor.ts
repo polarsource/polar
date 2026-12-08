@@ -47,7 +47,7 @@ export interface Actor<MeterSelector, R extends References = NoConfig> {
    *
    * @param input Benefit identifier.
    */
-  check(input: BenefitSelector): Promise<boolean>;
+  benefit(input: BenefitSelector): Promise<boolean>;
 }
 
 export const validateActor = (input: {

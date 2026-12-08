@@ -4482,11 +4482,11 @@ async def test_checks_the_benefits_polar_grants_the_customer(
     url, _ = redis_connection
     benefit_grants["benefits"] = [_granted("pro", external_id="pro-plan")]
     async with Outpost(url, client=polar_client) as outpost:
-        assert await outpost.check(external_customer_id="alice", benefit_id="pro")
-        assert await outpost.check(
+        assert await outpost.benefit(external_customer_id="alice", benefit_id="pro")
+        assert await outpost.benefit(
             external_customer_id="alice", external_benefit_id="pro-plan"
         )
-        assert not await outpost.check(external_customer_id="alice", benefit_id="beta")
+        assert not await outpost.benefit(external_customer_id="alice", benefit_id="beta")
     assert _requested(polar_requests, "POST /v1/outpost/benefit-grants") == [
         [{"external_customer_id": "alice"}]
     ]
@@ -4506,7 +4506,7 @@ async def test_checks_a_seat_for_the_member_who_holds_it(
     async with Outpost(url, client=polar_client) as outpost:
 
         async def check(benefit_id: str, member: str | None) -> bool:
-            return await outpost.check(
+            return await outpost.benefit(
                 external_customer_id="alice",
                 external_member_id=member,
                 benefit_id=benefit_id,
@@ -4525,7 +4525,7 @@ async def test_checks_no_benefit_for_a_customer_polar_does_not_know(
 ) -> None:
     url, _ = redis_connection
     async with Outpost(url, client=polar_client) as outpost:
-        assert not await outpost.check(external_customer_id="alice", benefit_id="pro")
+        assert not await outpost.benefit(external_customer_id="alice", benefit_id="pro")
 
 
 @pytest.mark.anyio
@@ -4539,7 +4539,7 @@ async def test_revokes_a_benefit_a_pulled_change_takes_away(
     url, _ = redis_connection
     benefit_grants["benefits"] = [_granted("pro")]
     async with Outpost(url, client=polar_client) as outpost:
-        assert await outpost.check(external_customer_id="alice", benefit_id="pro")
+        assert await outpost.benefit(external_customer_id="alice", benefit_id="pro")
         changes["grants"].append(
             {
                 "customer_id": None,
@@ -4550,7 +4550,7 @@ async def test_revokes_a_benefit_a_pulled_change_takes_away(
             }
         )
         await outpost._pull()
-        assert not await outpost.check(external_customer_id="alice", benefit_id="pro")
+        assert not await outpost.benefit(external_customer_id="alice", benefit_id="pro")
     assert len(_requested(polar_requests, "POST /v1/outpost/benefit-grants")) == 1
 
 
@@ -4566,7 +4566,7 @@ async def test_serves_grants_a_reset_left_unconfirmed_while_polar_confirms_them(
     async with Outpost(url, client=polar_client) as outpost:
 
         async def check() -> bool:
-            return await outpost.check(external_customer_id="alice", benefit_id="pro")
+            return await outpost.benefit(external_customer_id="alice", benefit_id="pro")
 
         assert await check()
         benefit_grants["benefits"] = []
@@ -4595,7 +4595,7 @@ async def test_asks_polar_for_grants_apart_from_meters_in_the_same_fetch(
 
         async def check() -> None:
             checked.append(
-                await outpost.check(external_customer_id="alice", benefit_id="pro")
+                await outpost.benefit(external_customer_id="alice", benefit_id="pro")
             )
 
         async with anyio.create_task_group() as group:

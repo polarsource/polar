@@ -47,7 +47,7 @@ class ExternalCustomerMeterRequest(ExternalCustomerID):
     meter_id: str
 
 
-class BenefitCheckRequest(typing.TypedDict, total=False):
+class BenefitRequest(typing.TypedDict, total=False):
     customer_id: str
     external_customer_id: str
     member_id: str
@@ -105,12 +105,12 @@ class ReadStep(TimelineStep):
 
 
 @dataclasses.dataclass(frozen=True)
-class CheckStep(TimelineStep):
+class BenefitStep(TimelineStep):
     client: str
-    arguments: BenefitCheckRequest
+    arguments: BenefitRequest
     expected: bool
     within: float = 0
-    operation: typing.ClassVar[typing.Literal["check"]] = "check"
+    operation: typing.ClassVar[typing.Literal["benefit"]] = "benefit"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -167,7 +167,7 @@ class IngestedStep(TimelineStep):
 Step: typing.TypeAlias = (
     IngestStep
     | ReadStep
-    | CheckStep
+    | BenefitStep
     | ActorStep
     | RestartStep
     | DisconnectStep
@@ -461,10 +461,12 @@ async def run(
                 raise AssertionError(
                     f"{scenario.name}/{step.client}: expected {failure}, got {result}"
                 )
-            read = isinstance(step, ReadStep | CheckStep)
-            expected = step.expected if isinstance(step, ReadStep | CheckStep) else None
+            read = isinstance(step, ReadStep | BenefitStep)
+            expected = (
+                step.expected if isinstance(step, ReadStep | BenefitStep) else None
+            )
             deadline = anyio.current_time() + (
-                step.within if isinstance(step, ReadStep | CheckStep) else 0
+                step.within if isinstance(step, ReadStep | BenefitStep) else 0
             )
             while True:
                 try:

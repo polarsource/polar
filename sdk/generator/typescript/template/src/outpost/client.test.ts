@@ -3013,7 +3013,7 @@ describe("a benefit check", () => {
     ...fields,
   });
   const check = (outpost: Outpost, selector: Record<string, string>) =>
-    outpost.check({ ...customer, ...selector } as Parameters<Outpost["check"]>[0]);
+    outpost.benefit({ ...customer, ...selector } as Parameters<Outpost["benefit"]>[0]);
 
   it("answers from the benefits Polar grants the customer, by ID or external ID", async () => {
     benefitGrants = [granted("pro", { external_id: "pro-plan" })];

@@ -1,0 +1,60 @@
+server/polar/oauth2/grants/__init__.py
+  s_4cee75b811a29e::t_aafabac7f3074e 13,34
+server/tests/oauth2/grants/test_token_exchange.py
+  s_4cee75b811a29e::t_ec3e2538469280 396-405,407-416
+  s_4cee75b811a29e::t_ef927e1fd3ea20 101,303
+  s_4cee75b811a29e::t_cd3e5db372e398 372,374-382,386,390,394
+  s_4cee75b811a29e::t_64248cbdbc82c0 127-132,135-156
+  s_4cee75b811a29e::t_da1a1fe95b7f94 1-55,57-100,102-124,126,169-210,212-302,304-371,373,383-385,387-389,391-393,395
+  s_4cee75b811a29e::t_15d6584a0b6b41 406
+  s_4cee75b811a29e::t_838d3a53c3d7fc 56,125,157-168,211
+  s_4cee75b811a29e::t_20aac0c583469d 133-134
+  s_4cee75b811a29e::t_9958d0c5ff4812 417-441
+server/polar/models/oauth2_token.py
+  s_4cee75b811a29e::t_20aac0c583469d 5,36
+  s_4cee75b811a29e::t_64248cbdbc82c0 35,37
+server/polar/oauth2/constants.py
+  s_4cee75b811a29e::t_ef21355d9dfe77 23-27
+server/tests/fixtures/random_objects.py
+  s_4cee75b811a29e::t_9cfcaa60362ff8 50,152,298-329
+  s_4cee75b811a29e::t_8cddf9e79ed49a 330-331
+server/polar/oauth2/grants/token_exchange.py
+  s_4cee75b811a29e::t_baff5e3c15065e 132
+  s_4cee75b811a29e::t_90f7319cbaabcd 1-18,22-26,33-34,36,38-51,53-71,73-85,87,89-91,93-95,104-112,115-129,138-139,141-150,158-176,180-185,188,195-205,207-208,211-216,218,222-234
+  s_4cee75b811a29e::t_5d5a0b288f2025 19-20,37,72,189-194
+  s_4cee75b811a29e::t_64248cbdbc82c0 114,130-131,151-157,206,221
+  s_4cee75b811a29e::t_ec3e2538469280 52,86,88,92,96-103,209
+  s_4cee75b811a29e::t_26b565395b23a8 21,27,31-32,35
+  s_4cee75b811a29e::t_aafabac7f3074e 186-187
+  s_4cee75b811a29e::t_838d3a53c3d7fc 28-30,113,133-137,140,210,217,219-220
+  s_4cee75b811a29e::t_ef927e1fd3ea20 177-179
+server/polar/oauth2/repository.py
+  s_4cee75b811a29e::t_a07b64313003e6 171
+  s_4cee75b811a29e::t_5d5a0b288f2025 2,7,15,20,106-132
+  s_4cee75b811a29e::t_a1102c8419436d 133-134,144-145
+  s_4cee75b811a29e::t_838d3a53c3d7fc 135-139,141-143
+  s_4cee75b811a29e::t_64248cbdbc82c0 172-174
+  s_4cee75b811a29e::t_63fbd2bc976563 140
+server/tests/oauth2/service/test_oauth2_token.py
+  s_4cee75b811a29e::t_64248cbdbc82c0 322-353
+server/migrations/versions/2026-12-08-1213_add_oauth2_tokens_subject_token_expires_at.py
+  s_4cee75b811a29e::t_616c96642a980c 1-39
+server/tests/models/test_federation_policy.py
+  s_4cee75b811a29e::t_4e962ab74c6fee 4,6,14,17,22-24,28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1958e6e9dd735864a9fda2ac1f0dd2545f44458d",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

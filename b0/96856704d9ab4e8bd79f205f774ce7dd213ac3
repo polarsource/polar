@@ -1,0 +1,20 @@
+server/migrations/versions/2026-12-08-1100_add_oauth2_clients_federation_policy_id.py
+  s_4cee75b811a29e::t_ec3e2538469280 27-35,44,48-56
+  s_4cee75b811a29e::t_d65954b43a498b 57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b096856704d9ab4e8bd79f205f774ce7dd213ac3",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

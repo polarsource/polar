@@ -1521,6 +1521,7 @@ class SubscriptionService:
             reset_at=reset_at,
             include_meter_credits=not revoke,
             exclude_meter_ids=set(replaced_meters),
+            carry_overdraft=True,
         )
         # After the live meters are reset, so the moved credits start their window.
         for meter, successor in replaced_meters.values():
@@ -1786,6 +1787,7 @@ class SubscriptionService:
         reset_at: datetime | None = None,
         include_meter_credits: bool = True,
         exclude_meter_ids: set[uuid.UUID] | None = None,
+        carry_overdraft: bool = False,
     ) -> set[uuid.UUID]:
         """
         Resets the meters the subscription bills or credits to start fresh,
@@ -1798,7 +1800,8 @@ class SubscriptionService:
         too, whether or not the renewal payment succeeds: its credits were for
         the period that just ended. A meter is left to the live subscription
         that owns it: the earliest that bills it, or the earliest that credits
-        it when none bills it.
+        it when none bills it. A renewal passes `carry_overdraft`, so a meter
+        no price bills starts the next window in debt.
         """
         meters: dict[tuple[uuid.UUID, uuid.UUID], tuple[Customer, Meter]] = {
             (subscription.customer_id, price.meter_id): (
@@ -1841,7 +1844,7 @@ class SubscriptionService:
                 customer,
                 meter,
                 reset_at=reset_at,
-                carry_overdraft=key not in billed_meters,
+                carry_overdraft=carry_overdraft and key not in billed_meters,
             )
             reset_meter_ids.add(meter.id)
         return reset_meter_ids
@@ -2069,7 +2072,9 @@ class SubscriptionService:
         # Settlement stops at the boundary, so it excludes the reset and re-grant below.
         self._enqueue_meter_cycle_order(subscription, boundary)
 
-        await self.reset_meters(session, subscription, reset_at=boundary)
+        await self.reset_meters(
+            session, subscription, reset_at=boundary, carry_overdraft=True
+        )
         enqueue_job(
             "benefit.enqueue_benefit_grant_cycles", subscription_id=subscription.id
         )

@@ -46,6 +46,10 @@ const prices = (product: Record<string, unknown>, kind: string) =>
         price !== undefined && price['amount_type'] === kind,
     )
 
+const ONE: Record<string, string> = { units: 'unit', tokens: 'token' }
+
+const one = (unit: string) => ONE[unit] ?? unit
+
 const tierTable = (
   price: Record<string, unknown>,
   unit: string,
@@ -56,9 +60,11 @@ const tierTable = (
   const [kind, ...steps] = lines
   const currency = String(price['price_currency']).toUpperCase()
   return [
-    [`${currency} per ${unit}`, kind, ...(tax === undefined ? [] : [tax])].join(
-      ', ',
-    ),
+    [
+      `${currency} per ${one(unit)}`,
+      kind,
+      ...(tax === undefined ? [] : [tax]),
+    ].join(', '),
     ...steps.map((step) => `${ui.INDENT}${step}`),
   ]
 }
@@ -133,7 +139,7 @@ const unitFacts = (
       : [money(item['cap_amount'], item['price_currency'])],
   )
   return [
-    `${rate} per ${scale === 1 ? '' : `${count(scale)} `}${unit}`,
+    `${rate} per ${scale === 1 ? one(unit) : `${count(scale)} ${unit}`}`,
     ...(caps.length === 0 ? [] : [`capped at ${caps.join(CURRENCIES)}`]),
   ]
 }

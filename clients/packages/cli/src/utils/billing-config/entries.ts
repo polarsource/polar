@@ -113,8 +113,8 @@ const formatChange = (
 }
 
 const expand = (change: Change): Change[] => {
-  const before = priceGroups(change.before)
-  const after = priceGroups(change.after)
+  const before = priceGroups(change.before, change.after)
+  const after = priceGroups(change.after, change.before)
   if (before === undefined && after === undefined) return [change]
   const labels = [
     ...new Set([...(before ?? []), ...(after ?? [])].map(({ label }) => label)),

@@ -182,7 +182,7 @@ class CustomerMeterService:
             credited = (
                 customer_meter.credited_units
                 if credited_units is None
-                else int(credited_units)
+                else credited_units
             )
             set_committed_value(customer_meter, "consumed_units", consumed_units)
             set_committed_value(customer_meter, "credited_units", credited)
@@ -573,7 +573,9 @@ class CustomerMeterService:
             )
         else:
             unused = non_rollover_units - usage_units
-        units = min(credit.user_metadata["units"], max(int(unused), 0))
+        units = min(
+            Decimal(str(credit.user_metadata["units"])), max(unused, Decimal(0))
+        )
         if units == 0:
             raise CustomerMeterCreditNotReversible(
                 "These credits have already been used."
@@ -585,7 +587,7 @@ class CustomerMeterService:
             organization=customer.organization,
             metadata={
                 "meter_id": str(meter.id),
-                "units": -units,
+                "units": -float(units),
                 "rollover": credit.user_metadata["rollover"],
                 "reason": "manual",
             },
@@ -616,7 +618,7 @@ class CustomerMeterService:
         meter: Meter,
         *,
         cutoff: datetime | None = None,
-    ) -> int:
+    ) -> Decimal:
         rollover_units, _ = await self.get_unused_units(
             session, customer, meter, cutoff=cutoff
         )
@@ -629,7 +631,7 @@ class CustomerMeterService:
         meter: Meter,
         *,
         cutoff: datetime | None = None,
-    ) -> tuple[int, int]:
+    ) -> tuple[Decimal, Decimal]:
         """Credits left in the current meter window, as `(rollover, non_rollover)`.
 
         Usage draws from non-rollover credits first.
@@ -639,7 +641,7 @@ class CustomerMeterService:
         )
 
         if last_event is None:
-            return 0, 0
+            return Decimal(0), Decimal(0)
 
         event_repository = EventRepository.from_session(session)
         reducer_billing = await self._is_reducer_billing_enabled(session, customer)
@@ -661,9 +663,9 @@ class CustomerMeterService:
             for event in credit_events
             if event.user_metadata["rollover"]
         )
-        balance = int(non_rollover_units + rollover_units - usage_units)
-        unused_rollover = max(0, min(balance, rollover_units))
-        return unused_rollover, max(0, balance - unused_rollover)
+        balance = non_rollover_units + rollover_units - usage_units
+        unused_rollover = max(Decimal(0), min(balance, rollover_units))
+        return unused_rollover, max(Decimal(0), balance - unused_rollover)
 
     async def _get_latest_current_window_event(
         self,

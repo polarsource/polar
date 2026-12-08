@@ -16,11 +16,11 @@ from sqlalchemy.orm import Mapped
 from polar.enums import SubscriptionProrationBehavior
 from polar.kit.address import AddressDict
 from polar.kit.utils import utc_now
-from polar.kit.versioning import Version
+from polar.kit.versioning import IntegerUpTo, Version
 from polar.models import Customer, Event, Organization
 from polar.models.benefit import BenefitType
 from polar.models.event import EventSource
-from polar.version import V2027_01
+from polar.version import V2026_10, V2027_01
 
 
 class SystemEvent(StrEnum):
@@ -112,7 +112,7 @@ SYSTEM_EVENT_LABELS: dict[str, str] = {
 
 class MeterCreditedMetadata(TypedDict):
     meter_id: str
-    units: int
+    units: Annotated[float, IntegerUpTo(up_to=V2026_10)]
     rollover: bool
     reason: Annotated[
         NotRequired[Literal["benefit", "manual", "meter_version_change"]],

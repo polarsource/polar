@@ -17,9 +17,7 @@ class SubscriptionMeter(RecordModel):
     __table_args__ = (UniqueConstraint("subscription_id", "meter_id"),)
 
     consumed_units: Mapped[Decimal] = mapped_column(Numeric, nullable=False, default=0)
-    credited_units: Mapped[Decimal | int] = mapped_column(
-        Numeric, nullable=False, default=0
-    )
+    credited_units: Mapped[Decimal] = mapped_column(Numeric, nullable=False, default=0)
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
 
     subscription_id: Mapped[UUID] = mapped_column(
@@ -44,5 +42,5 @@ class SubscriptionMeter(RecordModel):
 
     def reset(self) -> None:
         self.consumed_units = Decimal(0)
-        self.credited_units = 0
+        self.credited_units = Decimal(0)
         self.amount = 0

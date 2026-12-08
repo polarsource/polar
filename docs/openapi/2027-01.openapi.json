@@ -48073,7 +48073,7 @@
             ]
           },
           "credited_units": {
-            "type": "integer",
+            "type": "number",
             "title": "Credited Units",
             "description": "The number of credited units.",
             "examples": [
@@ -48896,7 +48896,7 @@
             ]
           },
           "credited_units": {
-            "type": "integer",
+            "type": "number",
             "title": "Credited Units",
             "description": "The number of credited units.",
             "examples": [
@@ -52589,7 +52589,7 @@
             ]
           },
           "credited_units": {
-            "type": "integer",
+            "type": "number",
             "title": "Credited Units",
             "description": "The number of credited units.",
             "examples": [
@@ -52978,7 +52978,7 @@
             ]
           },
           "credited_units": {
-            "type": "integer",
+            "type": "number",
             "title": "Credited Units",
             "description": "The number of credited units so far in this billing period.",
             "examples": [
@@ -53811,7 +53811,7 @@
             ]
           },
           "credited_units": {
-            "type": "integer",
+            "type": "number",
             "title": "Credited Units",
             "description": "The number of credited units so far in this billing period.",
             "examples": [
@@ -62752,7 +62752,7 @@
             "title": "Meter Id"
           },
           "units": {
-            "type": "integer",
+            "type": "number",
             "title": "Units"
           },
           "rollover": {
@@ -77409,7 +77409,7 @@
             ]
           },
           "credited_units": {
-            "type": "integer",
+            "type": "number",
             "title": "Credited Units",
             "description": "The number of credited units so far in this billing period.",
             "examples": [

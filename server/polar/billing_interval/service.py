@@ -22,19 +22,18 @@ from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.guard import is_metered_price
 from polar.redis import Redis
-from polar.reducer.bucket_repository import (
-    CustomerIdentity,
-    ReducerBucketRepository,
-    get_customer_identities,
-)
+from polar.reducer.bucket_repository import ReducerBucketRepository
 from polar.reducer.repository import ReducerRepository
-from polar.reducer.service import finalize_quantity, merge_summaries
+from polar.reducer.service import merge_summaries
 from polar.reducer.service import reducer as reducer_service
 from polar.reducer.types import (
     BucketTotals,
+    CustomerIdentity,
     MeterUsage,
     UsageWindow,
     WindowUsage,
+    finalize_quantity,
+    get_customer_identities,
 )
 from polar.subscription.repository import SubscriptionRepository
 

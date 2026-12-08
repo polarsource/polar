@@ -39,10 +39,7 @@ from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
 from polar.redis import Redis
-from polar.reducer.bucket_repository import (
-    ReducerBucketRepository,
-    get_customer_identities,
-)
+from polar.reducer.bucket_repository import ReducerBucketRepository
 from polar.reducer.redis_store import (
     add_to_unique_buckets,
     get_reducer_bucket_key,
@@ -51,7 +48,6 @@ from polar.reducer.redis_store import (
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import (
     REDUCER_BUCKET_SIZE,
-    finalize_quantity,
     get_reducer_bucket_start,
     merge_summaries,
 )
@@ -60,6 +56,8 @@ from polar.reducer.types import (
     UsageSummary,
     UsageWindow,
     WindowUsage,
+    finalize_quantity,
+    get_customer_identities,
 )
 from polar.worker import JobQueueManager
 from tests.fixtures.database import SaveFixture
@@ -1855,6 +1853,67 @@ class TestAddCredit:
         else:
             await add_credit(save_fixture, session, customer, meter, 5, RESET)
 
+    async def test_sets_synced_at_on_direct_credit_buckets(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await reducer_service.sync_meter(session, meter)
+        credit_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(meter.id, ReducerKind.credit)
+        assert credit_reducer is not None
+
+        await add_credit(save_fixture, session, customer, meter, 10, RESET)
+        await add_credit(save_fixture, session, customer, meter, 5, RESET)
+
+        buckets = list(
+            await session.scalars(
+                select(ReducerBucket).where(
+                    ReducerBucket.reducer_id == credit_reducer.id,
+                    ReducerBucket.customer_id == customer.id,
+                )
+            )
+        )
+        assert len(buckets) == 1
+        assert buckets[0].sum == Decimal(15)
+        assert buckets[0].synced_at is not None
+
+    async def test_seal_credits_sets_synced_at_when_splitting_empty_slot(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await reducer_service.sync_meter(session, meter)
+        credit_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(meter.id, ReducerKind.credit)
+        assert credit_reducer is not None
+
+        split_at = BUCKET_START + timedelta(minutes=2)
+        await reducer_service.seal_credits(session, customer, meter.id, at=split_at)
+
+        buckets = list(
+            await session.scalars(
+                select(ReducerBucket)
+                .where(
+                    ReducerBucket.reducer_id == credit_reducer.id,
+                    ReducerBucket.customer_id == customer.id,
+                )
+                .order_by(ReducerBucket.bucket_start)
+            )
+        )
+        assert [(b.bucket_start, b.bucket_end) for b in buckets] == [
+            (BUCKET_START, split_at),
+            (split_at, NEXT_BUCKET_START),
+        ]
+        assert all(b.synced_at is not None for b in buckets)
+        assert buckets[0].sealed_at is not None
+        assert buckets[1].sealed_at is None
+
 
 @pytest.mark.anyio
 class TestBill:
@@ -3182,6 +3241,26 @@ class TestGetCustomerMeterUnits:
 
         assert consumed_units is None
         assert credited_units == 10
+
+    async def test_clamps_negative_credits_to_zero(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await reducer_service.sync_meter(session, meter)
+        await add_credit(save_fixture, session, customer, meter, -25, RESET)
+
+        [
+            (consumed_units, credited_units)
+        ] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)]
+        )
+
+        assert consumed_units == Decimal(0)
+        assert credited_units == Decimal(0)
 
 
 async def get_meter_reducers(session: AsyncSession, meter: Meter) -> list[Reducer]:

@@ -6,6 +6,7 @@ from pytest_mock import MockerFixture
 
 from polar.dispute.dispute_case import DISPUTE_GREETING
 from polar.dispute.tasks import (
+    attach_evidence_pack,
     attach_receipt,
     auto_accept,
     enqueue_auto_accepts,
@@ -38,6 +39,7 @@ _post_dispute_greeting = post_dispute_greeting.__wrapped__  # type: ignore[attr-
 _enqueue_auto_accepts = enqueue_auto_accepts.__wrapped__  # type: ignore[attr-defined]
 _auto_accept = auto_accept.__wrapped__  # type: ignore[attr-defined]
 _attach_receipt = attach_receipt.__wrapped__  # type: ignore[attr-defined]
+_attach_evidence_pack = attach_evidence_pack.__wrapped__  # type: ignore[attr-defined]
 
 
 async def _dispute(
@@ -285,3 +287,33 @@ class TestAttachReceipt:
         ).list_by_case(case.id)
         assert [attachment.file.name for attachment in attachments] == ["receipt.pdf"]
         assert attachments[0].message_id is None
+
+
+@pytest.mark.anyio
+class TestAttachEvidencePack:
+    async def test_stores_the_platform_records_on_the_case(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        case = await create_dispute_case(save_fixture, organization, customer, product)
+        mocker.patch(
+            "polar.support_case.tasks.S3_SERVICES",
+            {FileServiceTypes.support_case_attachment: MagicMock()},
+        )
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _attach_evidence_pack(case.id)
+
+        attachments = await SupportCaseAttachmentRepository.from_session(
+            session
+        ).list_by_case(case.id)
+        assert [attachment.file.name for attachment in attachments] == [
+            "service-documentation.pdf"
+        ]

@@ -343,8 +343,6 @@ async def add_to_closed_buckets(
     session: AsyncSession,
     contributions: Contributions,
     unique_contributions: UniqueContributions | None = None,
-    *,
-    now: datetime | None = None,
 ) -> None:
     """Adds the contributions in a fixed number of statements, whatever the
     number of buckets."""
@@ -378,7 +376,7 @@ async def add_to_closed_buckets(
             )
         ].append(bucket)
 
-    current_time = utc_now() if now is None else now
+    current_time = utc_now()
     additions: list[
         tuple[UUID, int, Decimal, Decimal | None, Decimal | None, datetime | None]
     ] = []
@@ -490,11 +488,10 @@ async def seal_buckets(
     until: datetime,
     since: datetime | None = None,
     boundaries: Sequence[datetime] = (),
-    now: datetime | None = None,
 ) -> None:
     """Seals the customer's unsealed buckets until `until`, from `since` if
-    given. `until`, `since` and, for delayed-seal reducers, `boundaries` all
-    become bucket boundaries."""
+    given. `until`, `since` and, for reducers with `splits_at_boundaries`,
+    `boundaries` all become bucket boundaries."""
     repository = ReducerBucketRepository.from_session(session)
     identities_by_reducer = {
         reducer.id: get_reducer_spec(reducer.kind).get_identities(customer)
@@ -566,7 +563,7 @@ async def seal_buckets(
                             "sum": summary.total,
                             "min": summary.minimum,
                             "max": summary.maximum,
-                            "synced_at": utc_now() if now is None else now,
+                            "synced_at": utc_now(),
                         }
                         if isinstance(reducer.aggregation, UniqueAggregation):
                             update_dict["hashes"] = sorted(summary.unique_hashes)
@@ -579,7 +576,7 @@ async def seal_buckets(
                 identities,
                 since=since,
                 until=until,
-                sealed_at=utc_now() if now is None else now,
+                sealed_at=utc_now(),
             )
             span.set_attribute("sealed_buckets", sealed)
         if sealed:
@@ -595,7 +592,6 @@ async def get_unbilled(
     *,
     since: datetime | None,
     until: datetime,
-    now: datetime | None = None,
 ) -> BilledTotals:
     """ids, count, sum, min, max and (for a unique reducer) distinct hashes of
     the identities' sealed, unbilled buckets within [since, until), marked as
@@ -608,9 +604,7 @@ async def get_unbilled(
         for_update=order_id is not None,
     )
     if order_id is not None:
-        await repository.mark_ids_as_billed(
-            totals[0], order_id, billed_at=utc_now() if now is None else now
-        )
+        await repository.mark_ids_as_billed(totals[0], order_id, billed_at=utc_now())
     return totals
 
 
@@ -622,7 +616,6 @@ async def bill_buckets(
     order_id: UUID | None,
     since: datetime | None,
     until: datetime,
-    now: datetime | None = None,
 ) -> tuple[dict[UUID, Decimal], list[UUID]]:
     """Marks the customer's sealed, unbilled buckets within [since, until) as
     billed by the order, if any, and returns its quantity per reducer and the
@@ -649,7 +642,6 @@ async def bill_buckets(
                 order_id,
                 since=since,
                 until=until,
-                now=now,
             )
             quantity = spec.finalize(
                 to_usage_summary(*totals), reducer.aggregation.func
@@ -667,8 +659,6 @@ async def sync_bucket_intervals(
     bucket_start: datetime,
     customer_id: UUID | None,
     external_customer_id: str | None,
-    *,
-    now: datetime | None = None,
 ) -> bool:
     """Whether a bucket was synced for the first time or its statistics changed."""
     changed = False
@@ -718,7 +708,7 @@ async def sync_bucket_intervals(
                 previous,
                 update_dict={
                     **statistics,
-                    "synced_at": utc_now() if now is None else now,
+                    "synced_at": utc_now(),
                 },
             )
             continue
@@ -733,7 +723,7 @@ async def sync_bucket_intervals(
                 bucket_end=end,
                 **statistics,
                 generation=1 if previous is None else previous.generation + 1,
-                synced_at=utc_now() if now is None else now,
+                synced_at=utc_now(),
             ),
             flush=True,
         )

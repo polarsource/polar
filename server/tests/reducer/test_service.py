@@ -39,7 +39,9 @@ from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
 from polar.redis import Redis
+from polar.reducer import buckets
 from polar.reducer.bucket_repository import ReducerBucketRepository
+from polar.reducer.credit import credit_reducer as credit_reducer_service
 from polar.reducer.redis_store import (
     add_to_unique_buckets,
     get_reducer_bucket_key,
@@ -838,7 +840,7 @@ class TestSyncBucket:
         sum_reducer: Reducer,
         organization: Organization,
     ) -> None:
-        mocker.patch("polar.reducer.buckets.enqueue_outpost_event")
+        mocker.patch("polar.reducer.service.enqueue_outpost_event")
         await create_tokens_event(save_fixture, organization, 3)
         for external_customer_id, tokens in (("external", 4), ("other", 5)):
             await save_fixture(
@@ -905,7 +907,7 @@ class TestSyncBucket:
             await reducer_service.sync_bucket(
                 session, sum_reducer.id, BUCKET_START, None, "external"
             )
-        mocker.patch("polar.reducer.service.utc_now", return_value=BILLED_AT)
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=BILLED_AT)
 
         # Unchanged, but synced again.
         await reducer_service.sync_bucket(
@@ -1065,7 +1067,7 @@ class TestEnqueueBucketSyncs:
 class TestSealBuckets:
     @pytest.fixture(autouse=True)
     def now(self, mocker: MockerFixture) -> None:
-        mocker.patch("polar.reducer.service.utc_now", return_value=BILLED_AT)
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=BILLED_AT)
         mocker.patch("polar.reducer.service.enqueue_job")
 
     async def test_splits_at_cutoff(
@@ -1453,7 +1455,7 @@ async def order(save_fixture: SaveFixture, external_customer: Customer) -> Order
 class TestBillBuckets:
     @pytest.fixture(autouse=True)
     def now(self, mocker: MockerFixture) -> None:
-        mocker.patch("polar.reducer.service.utc_now", return_value=BILLED_AT)
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=BILLED_AT)
         mocker.patch("polar.reducer.service.enqueue_job")
 
     async def test_marks_sealed_buckets_billed(
@@ -1485,7 +1487,7 @@ class TestBillBuckets:
             session, [max_reducer], external_customer, until=NEXT_BUCKET_START
         )
 
-        quantities, _ = await reducer_service._bill_buckets(
+        quantities, _ = await buckets.bill_buckets(
             session,
             [max_reducer],
             external_customer,
@@ -1529,7 +1531,7 @@ class TestBillBuckets:
                 session, [max_reducer], external_customer, until=at
             )
 
-        quantities, _ = await reducer_service._bill_buckets(
+        quantities, _ = await buckets.bill_buckets(
             session,
             [max_reducer],
             external_customer,
@@ -1569,7 +1571,7 @@ class TestBillBuckets:
 
         quantities = [
             (
-                await reducer_service._bill_buckets(
+                await buckets.bill_buckets(
                     session,
                     [max_reducer],
                     external_customer,
@@ -1645,7 +1647,7 @@ class TestBillBuckets:
             session, [reducer], external_customer, until=NEXT_BUCKET_START
         )
 
-        quantities, _ = await reducer_service._bill_buckets(
+        quantities, _ = await buckets.bill_buckets(
             session,
             [reducer],
             external_customer,
@@ -1824,7 +1826,7 @@ async def add_credit(
         timestamp=timestamp,
         metadata={"meter_id": str(meter.id), "units": units, "rollover": False},
     )
-    await reducer_service.add_credit(session, event)
+    await credit_reducer_service.add_event(session, event)
 
 
 @pytest.mark.anyio
@@ -1843,8 +1845,9 @@ class TestAddCredit:
         organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
         await save_fixture(organization)
         await reducer_service.sync_meter(session, meter)
-        mocker.patch.object(
-            reducer_service, "_add_to_closed_buckets", side_effect=RuntimeError
+        mocker.patch(
+            "polar.reducer.credit.buckets.add_to_closed_buckets",
+            side_effect=RuntimeError,
         )
 
         if reducer_billing:
@@ -1894,7 +1897,7 @@ class TestAddCredit:
         assert credit_reducer is not None
 
         split_at = BUCKET_START + timedelta(minutes=2)
-        await reducer_service.seal_credits(session, customer, meter.id, at=split_at)
+        await credit_reducer_service.seal_at(session, customer, meter.id, at=split_at)
 
         buckets = list(
             await session.scalars(
@@ -1946,9 +1949,10 @@ class TestBill:
                 defaultdict(list),
             ),
         )
-        seal = mocker.patch.object(reducer_service, "_seal_buckets")
-        bill = mocker.patch.object(
-            reducer_service, "_bill_buckets", return_value=({credit.id: Decimal(2)}, [])
+        seal = mocker.patch("polar.reducer.credit.buckets.seal_buckets")
+        bill = mocker.patch(
+            "polar.reducer.credit.buckets.bill_buckets",
+            return_value=({credit.id: Decimal(2)}, []),
         )
         order_id = uuid.uuid4()
 
@@ -2285,7 +2289,7 @@ async def tokens_events(
     save_fixture: SaveFixture,
     organization: Organization,
 ) -> None:
-    mocker.patch("polar.reducer.service.utc_now", return_value=BILLED_AT)
+    mocker.patch("polar.reducer.buckets.utc_now", return_value=BILLED_AT)
     for timestamp, tokens in ((CLOSED, 5), (CUTOFF, 3)):
         await create_tokens_event(
             save_fixture,
@@ -3669,7 +3673,7 @@ class TestSyncCredits:
         assert credit is not None
 
         for _ in range(2):
-            await reducer_service.sync_credits(session, customer, meter.id)
+            await credit_reducer_service.sync(session, customer, meter.id)
 
             totals = await ReducerBucketRepository.from_session(
                 session

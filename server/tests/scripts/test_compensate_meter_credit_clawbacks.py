@@ -10,6 +10,7 @@ from polar.kit.utils import utc_now
 from polar.models import Customer, CustomerMeter, Event, Meter, Organization
 from polar.models.event import EventSource
 from polar.redis import Redis
+from polar.reducer.credit import credit_reducer as credit_reducer_service
 from polar.reducer.service import reducer as reducer_service
 from scripts.compensate_meter_credit_clawbacks import CompensationMismatch, compensate
 from tests.fixtures.database import SaveFixture
@@ -41,7 +42,7 @@ async def setup_credits(
         )
         for i, unit in enumerate(units)
     ]
-    await reducer_service.sync_credits(session, customer, meter.id)
+    await credit_reducer_service.sync(session, customer, meter.id)
     if billed:
         meter.last_billed_event = credits[-1]
         await save_fixture(meter)

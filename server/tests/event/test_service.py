@@ -1958,9 +1958,7 @@ class TestCreateEvent:
         enqueue_seal_mock = mocker.patch(
             "polar.event.service.reducer_service.enqueue_seal"
         )
-        seal_credits_mock = mocker.patch(
-            "polar.event.service.reducer_service.seal_credits"
-        )
+        seal_credits_mock = mocker.patch("polar.reducer.service.credit_reducer.seal_at")
         customer.set_deleted_at()
         await session.flush()
 

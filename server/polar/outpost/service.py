@@ -27,10 +27,16 @@ from polar.meter.repository import MeterRepository
 from polar.models import Customer, MeterReducer, Organization, Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
-from polar.reducer.bucket_repository import get_customer_identities
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import get_reducer_bucket_start
 from polar.reducer.service import reducer as reducer_service
+from polar.reducer.spec import (
+    IdentityMode,
+    RollupMode,
+    get_kinds_by_rollup,
+    get_reducer_spec,
+)
+from polar.reducer.types import get_customer_identities
 
 from . import stream
 from .schemas import (
@@ -328,7 +334,7 @@ class OutpostService:
                 session
             ).get_active_by_id_and_kinds(
                 payload.reducer_id,
-                (ReducerKind.usage,),
+                get_kinds_by_rollup(RollupMode.buffered),
                 options=(
                     joinedload(Reducer.meter_reducers).joinedload(MeterReducer.meter),
                 ),
@@ -404,9 +410,11 @@ class OutpostService:
             customer = customers[identity]
             identities.setdefault(reducer.id, {}).update(
                 dict.fromkeys(
-                    # Credits are the customer's, whatever identity it reads them with.
+                    # Customer-only reducers are the customer's, whatever identity reads them.
                     get_customer_identities(customer)
-                    if reducer.kind == ReducerKind.credit and customer is not None
+                    if get_reducer_spec(reducer.kind).identity
+                    == IdentityMode.customer_id
+                    and customer is not None
                     else [identity],
                     customer,
                 )
@@ -467,14 +475,14 @@ class OutpostService:
         version = await reducer_service.get_database_now(session)
         since = get_reducer_bucket_start(version - SYNCED_LOOKBACK)
         organization_id = next(iter(requested)).organization_id
-        # Credits are the customer's and all in Polar: Outpost never counts any.
+        # Direct reducers are the customer's and all in Polar: Outpost never counts any.
         credits = await reducer_service.get_credits(
             session,
             organization_id,
             [
                 (reducer.id, customer.id)
                 for reducer, customers in requested.items()
-                if reducer.kind == ReducerKind.credit
+                if get_reducer_spec(reducer.kind).rollup == RollupMode.direct
                 for customer in customers.values()
                 if customer is not None
             ],
@@ -482,7 +490,7 @@ class OutpostService:
         usage_customers = {
             (reducer.id, identity): customer
             for reducer, customers in requested.items()
-            if reducer.kind != ReducerKind.credit
+            if get_reducer_spec(reducer.kind).rollup != RollupMode.direct
             for identity, customer in customers.items()
         }
         unique_reducer_ids = {
@@ -524,7 +532,7 @@ class OutpostService:
         for reducer, customers in requested.items():
             for identity, customer in customers.items():
                 unique_hashes: str | None = None
-                if reducer.kind == ReducerKind.credit:
+                if get_reducer_spec(reducer.kind).rollup == RollupMode.direct:
                     cold_until, (count, total, minimum, maximum) = (
                         version,
                         credits[(reducer.id, customer.id)]

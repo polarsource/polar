@@ -11,7 +11,6 @@ import structlog
 from redis.exceptions import RedisError
 
 from polar.event.repository import EventRepository
-from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncReadSession
 from polar.kit.utils import utc_now
 from polar.logging import Logger
@@ -21,7 +20,7 @@ from polar.meter.aggregation import (
     PropertyAggregation,
     UniqueAggregation,
 )
-from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
+from polar.meter.filter import Filter
 from polar.models import (
     Customer,
     CustomerMeter,
@@ -32,7 +31,6 @@ from polar.models import (
     Reducer,
     ReducerBucket,
 )
-from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.organization.repository import OrganizationRepository
 from polar.outpost.stream import enqueue as enqueue_outpost_event
@@ -47,14 +45,21 @@ from .bucket_repository import (
     ReducerIdentity,
     Totals,
     UnsealedTotals,
-    get_customer_identities,
 )
 from .repository import ReducerRepository
+from .spec import (
+    REDUCER_SPECS,
+    RollupMode,
+    get_kinds_by_rollup,
+    get_reducer_spec,
+)
 from .types import (
     MeterUsage,
     UsageSummary,
     UsageWindow,
     WindowUsage,
+    finalize_quantity,
+    get_customer_identities,
 )
 
 log: Logger = structlog.get_logger()
@@ -71,35 +76,6 @@ type Contributions = dict[redis_store.BucketId, list[tuple[datetime, Decimal]]]
 type UniqueContributions = dict[redis_store.BucketId, list[tuple[datetime, UUID]]]
 # What an event adds to a count reducer.
 ONE = Decimal(1)
-CREDIT_AGGREGATION = PropertyAggregation(func=AggregationFunction.sum, property="units")
-
-
-def _get_credit_filter(meter: Meter) -> Filter:
-    """Matches the meter's `meter.credited` events."""
-    return Filter(
-        conjunction=FilterConjunction.and_,
-        clauses=[
-            FilterClause(
-                property="source", operator=FilterOperator.eq, value=EventSource.system
-            ),
-            FilterClause(
-                property="name",
-                operator=FilterOperator.eq,
-                value=SystemEvent.meter_credited,
-            ),
-            FilterClause(
-                property="meter_id", operator=FilterOperator.eq, value=str(meter.id)
-            ),
-        ],
-    )
-
-
-def _is_sealed_on_reset(kind: ReducerKind) -> bool:
-    match kind:
-        case ReducerKind.usage | ReducerKind.credit:
-            return True
-        case _:
-            assert_never(kind)
 
 
 def get_reducer_bucket_start(timestamp: datetime) -> datetime:
@@ -136,7 +112,7 @@ class ReducerService:
             session,
             customer,
             meter_id,
-            [kind for kind in ReducerKind if _is_sealed_on_reset(kind)],
+            tuple(REDUCER_SPECS),
             at=at,
             boundaries=boundaries,
         )
@@ -397,7 +373,9 @@ class ReducerService:
                     for usage in observed_usage
                     if usage.window.meter_id == meter_id
                 ),
-                credits=max(credits.get(meter_id, Decimal(0)), Decimal(0)),
+                credits=get_reducer_spec(ReducerKind.credit).clamp(
+                    credits.get(meter_id, Decimal(0))
+                ),
             )
             for meter_id, reducer in reducers.items()
         }
@@ -492,7 +470,9 @@ class ReducerService:
                 totals = await self.get_credits(
                     session, credit_reducer.organization_id, [key]
                 )
-                credits = max(Decimal(totals[key][1]), Decimal(0))
+                credits = get_reducer_spec(ReducerKind.credit).clamp(
+                    Decimal(totals[key][1])
+                )
             usage[meter_id] = MeterUsage(function, tuple(window_usage), credits)
         return usage
 
@@ -578,33 +558,26 @@ class ReducerService:
         repository = ReducerRepository.from_session(session)
         meter = await repository.get_meter_for_update(meter.id)
         usage: Reducer | None = None
-        for kind in ReducerKind:
-            reducer = await repository.get_by_meter_and_kind(meter.id, kind)
-            match kind:
-                case ReducerKind.usage:
-                    if reducer is None:
-                        usage = await self._create_reducer(
-                            session, meter, kind, meter.filter, meter.aggregation
-                        )
-                    else:
-                        usage = await repository.update(
-                            reducer,
-                            update_dict={
-                                "filter": meter.filter,
-                                "aggregation": meter.aggregation,
-                            },
-                        )
-                case ReducerKind.credit:
-                    if reducer is None:
-                        await self._create_reducer(
-                            session,
-                            meter,
-                            kind,
-                            _get_credit_filter(meter),
-                            CREDIT_AGGREGATION,
-                        )
-                case _:
-                    assert_never(kind)
+        for spec in REDUCER_SPECS.values():
+            reducer = await repository.get_by_meter_and_kind(meter.id, spec.kind)
+            if reducer is None:
+                reducer = await self._create_reducer(
+                    session,
+                    meter,
+                    spec.kind,
+                    spec.get_filter(meter),
+                    spec.get_aggregation(meter),
+                )
+            elif spec.syncs_with_meter:
+                reducer = await repository.update(
+                    reducer,
+                    update_dict={
+                        "filter": spec.get_filter(meter),
+                        "aggregation": spec.get_aggregation(meter),
+                    },
+                )
+            if spec.kind == ReducerKind.usage:
+                usage = reducer
         assert usage is not None
         enqueue_outpost_event(meter.organization_id, {"type": "configuration"})
         return usage
@@ -724,7 +697,7 @@ class ReducerService:
         ):
             bucket_end = bucket_start + REDUCER_BUCKET_SIZE
             for reducer in await reducer_repository.get_all_active_with_events(
-                (ReducerKind.usage,), bucket_start, bucket_end
+                get_kinds_by_rollup(RollupMode.buffered), bucket_start, bucket_end
             ):
                 for (
                     customer_id,
@@ -750,7 +723,9 @@ class ReducerService:
     ) -> None:
         reducer = await ReducerRepository.from_session(
             session
-        ).get_active_by_id_and_kinds(reducer_id, (ReducerKind.usage,))
+        ).get_active_by_id_and_kinds(
+            reducer_id, get_kinds_by_rollup(RollupMode.buffered)
+        )
         if reducer is None:
             return
         repository = ReducerBucketRepository.from_session(session)
@@ -965,10 +940,13 @@ class ReducerService:
                 split_at_reset,
                 *cold_agg_values,
             ) in rows:
-                match kind:
+                reducer_kind: ReducerKind = kind
+                match reducer_kind:
                     case ReducerKind.credit:
                         # credits are always sums and never rolled up in redis
-                        credited_units = Decimal(cold_agg_values[1])
+                        credited_units = get_reducer_spec(reducer_kind).clamp(
+                            Decimal(cold_agg_values[1])
+                        )
                     case ReducerKind.usage:
                         usage = (reducer_id, aggregation, since)
                         usage_cold_agg_values.append(tuple(cold_agg_values))
@@ -976,6 +954,8 @@ class ReducerService:
                             unsplit_identities.append(
                                 (customer_id, external_customer_id)
                             )
+                    case _:
+                        assert_never(reducer_kind)
             if usage is not None:
                 reducer_id, aggregation, since = usage
                 hot_starts = [
@@ -1280,7 +1260,10 @@ class ReducerService:
                 )
             ].append(bucket)
 
-        additions: list[tuple[UUID, int, Decimal, Decimal | None, Decimal | None]] = []
+        now = utc_now()
+        additions: list[
+            tuple[UUID, int, Decimal, Decimal | None, Decimal | None, datetime | None]
+        ] = []
         unique_additions: list[tuple[UUID, int, list[UUID]]] = []
         new_buckets: list[dict[str, Any]] = []
         for bucket_id in bucket_ids:
@@ -1324,12 +1307,18 @@ class ReducerService:
                             "min": None,
                             "max": None,
                             "hashes": sorted_hashes,
+                            "synced_at": None,
                             "generation": 1
                             if latest is None
                             else latest.generation + 1,
                         }
                     )
             else:
+                synced_at = (
+                    now
+                    if get_reducer_spec(reducer.kind).rollup == RollupMode.direct
+                    else None
+                )
                 for start, end in _get_slot_intervals(slot_buckets, bucket_start):
                     values = [
                         value
@@ -1358,7 +1347,9 @@ class ReducerService:
                         default=None,
                     )
                     if latest is not None and latest.sealed_at is None:
-                        additions.append((latest.id, count, total, minimum, maximum))
+                        additions.append(
+                            (latest.id, count, total, minimum, maximum, synced_at)
+                        )
                         continue
                     new_buckets.append(
                         {
@@ -1373,6 +1364,7 @@ class ReducerService:
                             "min": minimum,
                             "max": maximum,
                             "hashes": None,
+                            "synced_at": synced_at,
                             "generation": 1
                             if latest is None
                             else latest.generation + 1,
@@ -1431,11 +1423,16 @@ class ReducerService:
         given. `until`, `since` and, for usage reducers, `boundaries` all become
         bucket boundaries."""
         repository = ReducerBucketRepository.from_session(session)
-        identities = get_customer_identities(customer)
+        identities_by_reducer = {
+            reducer.id: get_reducer_spec(reducer.kind).get_identities(customer)
+            for reducer in reducers
+        }
         edges = {until} if since is None else {since, until}
         split_at = {
             reducer.id: sorted(
-                {*edges, *boundaries} if reducer.kind == ReducerKind.usage else edges
+                {*edges, *boundaries}
+                if get_reducer_spec(reducer.kind).splits_at_boundaries
+                else edges
             )
             for reducer in reducers
         }
@@ -1450,11 +1447,15 @@ class ReducerService:
                 )
                 for reducer in reducers
                 for at in split_at[reducer.id]
-                for customer_id, external_customer_id in identities
+                for customer_id, external_customer_id in identities_by_reducer[
+                    reducer.id
+                ]
             ],
         )
 
         for reducer in sorted(reducers, key=lambda reducer: str(reducer.id)):
+            spec = get_reducer_spec(reducer.kind)
+            identities = identities_by_reducer[reducer.id]
             for customer_id, external_customer_id in identities:
                 await self._split_at(
                     repository,
@@ -1473,7 +1474,7 @@ class ReducerService:
                 # A bucket created by a late event only counts the late events until
                 # sync recomputes it. Recompute the ones sync never reached before
                 # sealing them.
-                if reducer.kind == ReducerKind.usage and (
+                if spec.rollup == RollupMode.buffered and (
                     buckets := await repository.get_unsynced_for_seal(
                         reducer, identities, since=since, until=until
                     )
@@ -1507,12 +1508,7 @@ class ReducerService:
                 )
                 span.set_attribute("sealed_buckets", sealed)
             if sealed:
-                # Credits are the customer's: their events only carry its id.
-                for customer_id, external_customer_id in (
-                    [(customer.id, None)]
-                    if reducer.kind == ReducerKind.credit
-                    else identities
-                ):
+                for customer_id, external_customer_id in identities:
                     _enqueue_outpost_event(reducer, customer_id, external_customer_id)
 
     async def _split_at(
@@ -1569,10 +1565,11 @@ class ReducerService:
         billed by the order, if any, and returns its quantity per reducer and the
         ids of its buckets."""
         repository = ReducerBucketRepository.from_session(session)
-        identities = get_customer_identities(customer)
         quantities: dict[UUID, Decimal] = {}
         bucket_ids: list[UUID] = []
         for reducer in sorted(reducers, key=lambda reducer: str(reducer.id)):
+            spec = get_reducer_spec(reducer.kind)
+            identities = spec.get_identities(customer)
             with logfire.span(
                 "Bill reducer buckets",
                 organization_id=str(customer.organization_id),
@@ -1590,7 +1587,7 @@ class ReducerService:
                     since=since,
                     until=until,
                 )
-                quantity = finalize_quantity(
+                quantity = spec.finalize(
                     _to_usage_summary(*totals), reducer.aggregation.func
                 )
                 span.set_attribute("billed_buckets", len(billed_ids))
@@ -1792,6 +1789,12 @@ class ReducerService:
                 reducer, split_at, interval_end, customer_id, external_customer_id
             )
         )._asdict()
+        synced_at = (
+            utc_now()
+            if bucket is None
+            and get_reducer_spec(reducer.kind).rollup == RollupMode.direct
+            else (None if bucket is None else bucket.synced_at)
+        )
         if bucket is None:
             await repository.create(
                 ReducerBucket(
@@ -1802,6 +1805,7 @@ class ReducerService:
                     bucket_start=interval_start,
                     bucket_end=split_at,
                     **before,
+                    synced_at=synced_at,
                 ),
                 flush=True,
             )
@@ -1818,7 +1822,7 @@ class ReducerService:
                 bucket_start=split_at,
                 bucket_end=interval_end,
                 **after,
-                synced_at=None if bucket is None else bucket.synced_at,
+                synced_at=synced_at,
             ),
             flush=True,
         )
@@ -1893,22 +1897,6 @@ def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
             *(summary.unique_hashes for summary in summaries)
         ),
     )
-
-
-def finalize_quantity(summary: UsageSummary, function: AggregationFunction) -> Decimal:
-    match function:
-        case AggregationFunction.cnt:
-            return Decimal(summary.count)
-        case AggregationFunction.sum:
-            return summary.total
-        case AggregationFunction.avg:
-            return summary.total / summary.count if summary.count else Decimal(0)
-        case AggregationFunction.min:
-            return summary.minimum if summary.minimum is not None else Decimal(0)
-        case AggregationFunction.max:
-            return summary.maximum if summary.maximum is not None else Decimal(0)
-        case AggregationFunction.unique:
-            return Decimal(len(summary.unique_hashes))
 
 
 def _reduce_events_to_bucket_contributions(

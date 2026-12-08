@@ -38,7 +38,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@polar-sh/sdk": "1.4.0",
+    "@polar-sh/sdk": "1.6.0",
     "zod": "catalog:"
   },
   "devDependencies": {

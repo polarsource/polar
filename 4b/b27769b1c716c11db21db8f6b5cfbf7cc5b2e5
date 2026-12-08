@@ -1,0 +1,345 @@
+server/polar/webhook/webhooks.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 212
+server/polar/models/order_item.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 135
+server/tests/organization/test_endpoints.py
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 180
+server/polar/invoice/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 59
+server/scripts/backfill_plain_thread_tenants.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 108
+server/emails/src/emails/webhook_endpoint_disabled.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 21,26
+clients/apps/web/src/app/(main)/[organization]/portal/wallet/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 23,25-26,43,47-48
+server/tests/auth/sso/test_flow.py
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 163,178
+clients/apps/web/src/app/(main)/[organization]/portal/overview/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 30,32-33,50,54-55
+server/emails/src/emails/subscription_trial_payment_method_required.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 68,70
+clients/apps/web/src/components/CustomerPortal/CustomerPortalWallet.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 26
+server/tests/models/test_organization.py
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 15-38
+clients/apps/web/src/app/(main)/[organization]/portal/request/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 17,19-20,37,41-42
+server/polar/backoffice/organizations_v2/views/detail_view.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 237-247,851,853,884
+clients/apps/web/src/app/(main)/[organization]/portal/orders/[id]/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 24,26-27,44,48-49
+server/polar/oauth2/schemas.py
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 99-101
+server/scripts/backfill_payment_method_domains.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 56-58
+server/emails/src/components/OrganizationHeader.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 44,52
+server/polar/startup_program/service.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 307-308
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 315,326
+server/polar/user/schemas.py
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 35-37
+clients/apps/web/src/app/(main)/[organization]/portal/claim/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 17
+server/emails/src/emails/subscription_confirmation.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 46,48
+clients/apps/web/src/components/Checkout/CheckoutConfirmation.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 197
+server/polar/invoice/generator.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 256
+clients/apps/web/src/components/Settings/OrganizationDeleteSettings.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 102
+server/polar/integrations/polar/tasks.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 49
+server/scripts/prefix_letterless_organization_slugs.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 45,52-53
+server/polar/backoffice/organizations_v2/views/sections/settings_section.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 52,58
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/(home)/DashboardPage.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 13,42,44
+server/emails/src/emails/subscription_past_due.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 66,68
+server/polar/organization_review/collectors/organization.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 17
+server/scripts/audit_webhook_signing_secrets.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 48,109-110,137
+server/scripts/enable_payments.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 34-36,95-97
+server/emails/src/emails/subscription_cancellation.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 35,37
+server/polar/models/checkout.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 585
+server/scripts/e2e_setup.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 62-66,70,77-83,126
+clients/apps/web/src/app/(main)/dashboard/[organization]/cli/token/CLITokenPage.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 139-140
+server/polar/merchant_migration/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 1632,1645,1651
+server/polar/organization/schemas.py
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 462-464
+server/scripts/reset_organizations_for_review.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 82,90
+clients/apps/web/src/components/Payouts/ManagePayoutAccountModal.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 181
+clients/apps/app/hooks/useSettingsActions.ts
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 5,51
+server/tests/backoffice/merchant_migrations/test_endpoints.py
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 140,180,213
+server/emails/src/index.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 26,29
+  s_c227a5ed0cb1f4::t_3d033074abcf0f 27-28
+server/polar/organization_domain/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 368,382
+server/polar/customer_email_update/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 101,170
+server/polar/webhook/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 525
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 504-506
+server/scripts/write_balance_credit_order_event.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 84
+server/polar/order/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 2280,2559,2921
+  s_c227a5ed0cb1f4::t_b1fb266deb7af7 2922,2961
+server/polar/customer_portal/service/customer_session.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 144
+clients/apps/web/src/components/Layout/Dashboard/DashboardSidebar.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 15,219,224,243,248,259,264
+server/scripts/reject_denied_orgs_stripe_accounts.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 111,125,197-201,203,214,219,223-224
+server/scripts/revoke_benefits_regranted_after_refund.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 27,53,65,77,80,107
+clients/apps/web/src/app/(main)/dashboard/[organization]/layout.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 19-20
+server/tests/auth/sso/test_endpoints.py
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 63,77,93,106
+clients/apps/web/src/app/(main)/[organization]/portal/settings/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 24,26-27,44,48-49
+server/polar/backoffice/support_cases/endpoints.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 599-602
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 270
+server/polar/integrations/polar/client.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 172,194
+clients/packages/cli/src/services/organizations.test.ts
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 36-38,102-103,105
+  s_c227a5ed0cb1f4::t_91d25bdf6f2076 34-35,104,106-110
+server/polar/organization/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 578,1062
+server/scripts/assign_organization_owner.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 120-121,206
+  s_c227a5ed0cb1f4::t_c3737817e3daa1 119
+server/polar/backoffice/organizations_v2/endpoints.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 318,1029,3486,4528,4616
+server/emails/src/emails/subscription_revoked.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 32,34
+clients/apps/web/src/app/(main)/[organization]/portal/verify-email/VerifyEmailPage.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 61
+server/scripts/loadtest_setup.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 64,163
+server/polar/organization/endpoints.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 754,757,762
+clients/apps/web/src/components/Organization/HumanReviewCase/MessageAvatar.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 2,15
+server/polar/payout_account/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 155
+server/emails/src/emails/subscription_uncanceled.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 31,33
+server/emails/src/emails/subscription_cycled.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 43,45
+server/polar/user/endpoints.py
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 93
+clients/apps/app/components/Home/OrganizationTile.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 29,43
+server/polar/backoffice/organizations_v2/views/list_view.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 230,232,251
+server/tests/auth/test_factors.py
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 85,105,132,157
+clients/apps/web/src/app/(main)/[organization]/portal/orders/[id]/pay/PayPage.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 7,43,46
+server/emails/src/emails/subscription_resumed.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 32,34
+server/scripts/audit_github_repository_benefits.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 107,173,177,230,232
+server/polar/receipt/generator.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 127
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/members/MembersPage.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 132,141,289
+server/emails/src/emails/subscription_renewal_reminder.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 36,38
+server/polar/auth/helpers.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 65
+clients/apps/web/src/components/Benefit/SlackSharedChannelBenefitForm.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 6,181
+clients/apps/web/src/app/(main)/[organization]/portal/verify-email/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 17
+clients/apps/app/providers/OrganizationProvider.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 6
+  s_c227a5ed0cb1f4::t_1af2c5ef401100 76
+server/emails/src/emails/subscription_trial_conversion_reminder.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 36,38
+server/polar/backoffice/merchant_migrations/endpoints.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 212,382,391
+server/emails/src/emails/subscription_final_invoice.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 43,45
+server/emails/src/emails/subscription_cycled_after_trial.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 43,45
+clients/apps/web/src/app/(checkout)/checkout/[clientSecret]/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 40
+clients/apps/web/src/app/(main)/[organization]/portal/subscriptions/[id]/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 23,25-26,43,47-48
+server/polar/backoffice/feedbacks/endpoints.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 234
+clients/apps/web/src/app/(main)/[organization]/portal/PortalShell.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 6,47,52,68
+server/polar/organization/tasks.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 146,151
+server/tests/order/test_service.py
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 6930
+server/polar/credit_note/generator.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 98
+clients/apps/web/src/app/(main)/[organization]/portal/orders/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 24,26-27,44,48-49
+server/emails/src/emails/customer_session_code.tsx
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 27,29-30
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 23,28
+server/polar/support_case/tasks.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 65-66,105,112
+clients/apps/web/src/app/(main)/oauth2/authorize/OrganizationSelector.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 3,142,144
+clients/packages/checkout/src/hooks/fulfillment.ts
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 28
+server/polar/organization_review/schemas.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 242,334
+  s_c227a5ed0cb1f4::t_9ec67bcb18f59f 241
+clients/apps/web/src/test-utils/checkout.tsx
+  s_c227a5ed0cb1f4::t_50e25f26c2bf91 44
+server/polar/integrations/polar/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 121
+clients/apps/web/src/app/(main)/[organization]/portal/usage/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 22,24-25,42,46-47
+server/tests/organization/test_service.py
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 4790
+  s_c227a5ed0cb1f4::t_e41f9edbf6d4ca 170-171,198-199,4850-4851
+server/tests/backoffice/organizations_v2/test_endpoints.py
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 566-567,973,981,986
+server/emails/src/components/foundation/FooterCustomer.tsx
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 30,32
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 31
+clients/apps/web/src/app/(main)/agent/claim/AgentClaimSuccess.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 46-50
+  s_c227a5ed0cb1f4::t_d301328537643a 15
+clients/apps/web/src/components/Checkout/Checkout.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 30,215,306,312,349
+clients/apps/web/src/components/Wallet/WalletCard.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 2,21,26,48
+server/polar/backoffice/organizations_v2/views/sections/overview_section.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 928
+server/emails/src/emails/subscription_paused.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 40,42
+server/scripts/seeds_load.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 316,1162-1164,1212,1243,1252-1255,1338,1353,2349-2350,2357-2361,2426,2479-2481,2545-2547,3128-3131,3296,3314-3318,3328-3330
+clients/apps/app/components/Settings/OrganizationsSheet.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 83,85
+server/polar/merchant_migration/slack.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 47-48,62
+server/scripts/soft_delete_overdue_metered_billing_entries.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 129,135,139,143-146,148-151
+server/emails/src/emails/seat_invitation.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 21
+server/polar/models/organization.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 993-1000,1002,1004,1017
+  s_c227a5ed0cb1f4::t_71405222512d25 992,1001,1003
+server/polar/organization_email/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 118,122
+clients/apps/web/src/app/(main)/[organization]/portal/authenticate/page.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 17,19-20,37,41-42
+server/polar/agent/service.py
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 335
+clients/packages/cli/src/services/organizations.ts
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 36,38,44
+  s_c227a5ed0cb1f4::t_95d96780208a2a 30-35,37,39-43,45,65-67,86,100
+server/emails/src/emails/subscription_updated.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 35,37
+server/polar/cli/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 27
+clients/apps/web/src/app/(main)/agent/claim/AgentClaimReceipt.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 25
+server/polar/integrations/plain/service.py
+  s_c227a5ed0cb1f4::t_36f9232a8f36a6 336,340,359,612,617,973,1216,1234,1848
+clients/apps/web/src/components/Disputes/DisputeConversation.tsx
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 9,31
+server/polar/agent/schemas.py
+  s_c227a5ed0cb1f4::t_ed87e8a77dd91b 74-76
+server/polar/organization_review/analyzer.py
+  s_c227a5ed0cb1f4::t_e710c9dac3816a 1151-1153
+server/polar/backoffice/users/endpoints.py
+  s_c227a5ed0cb1f4::t_7472f0a1eb4f01 706,708
+  s_c227a5ed0cb1f4::t_a34dba3a8e8d18 707
+clients/apps/web/src/app/(main)/agent/claim/ClaimAgentPage.test.tsx
+  s_c227a5ed0cb1f4::t_e438457d866ebd 27
+clients/apps/web/src/app/(main)/oauth2/authorize/OrganizationSelector.test.tsx
+  s_c227a5ed0cb1f4::t_0171dbf09f3769 36,43
+clients/packages/checkout/src/test-utils/makeCheckout.ts
+  s_c227a5ed0cb1f4::t_521ed3382e94b8 194
+clients/packages/cli/src/commands/auth.ts
+  s_c227a5ed0cb1f4::t_49f4edd8f3e67b 30,36,181,383
+clients/packages/cli/src/commands/token.ts
+  s_c227a5ed0cb1f4::t_9da8b0031e42b4 3,69-74
+clients/packages/cli/src/schemas/Auth.ts
+  s_c227a5ed0cb1f4::t_efd62e5415fe0b 10
+clients/packages/cli/src/services/token-handoff.test.ts
+  s_c227a5ed0cb1f4::t_ffc585d79dc8bb 7,12
+clients/packages/cli/src/services/token-handoff.ts
+  s_c227a5ed0cb1f4::t_d411ad4c87c427 9,35
+server/emails/src/emails/notification_credits_granted.tsx
+  s_c227a5ed0cb1f4::t_90477779f82317 9,12,17,32
+server/emails/src/preview.ts
+  s_c227a5ed0cb1f4::t_59364e12148556 11
+server/polar/account_credit/service.py
+  s_c227a5ed0cb1f4::t_e2abb0f4feb257 68
+server/polar/auth/factors.py
+  s_c227a5ed0cb1f4::t_261f742f8dd623 379
+server/polar/backoffice/impersonation/endpoints.py
+  s_c227a5ed0cb1f4::t_84aa98df42a0f6 66,90
+server/polar/backoffice/organizations_v2/orders_import.py
+  s_c227a5ed0cb1f4::t_2be0598b023840 140,232
+server/polar/file/service.py
+  s_c227a5ed0cb1f4::t_f527853495c4f2 270-271
+server/polar/subscription/service.py
+  s_c227a5ed0cb1f4::t_e736e9810ec822 4728-4729,4754-4755,4786-4787
+server/scripts/reset_unconfigured_grandfathered_orgs.py
+  s_c227a5ed0cb1f4::t_d47399114ba7a0 192
+server/scripts/review_grandfathered_orgs.py
+  s_c227a5ed0cb1f4::t_3221b9d64da24a 193
+server/scripts/snooze_stale_reviews.py
+  s_c227a5ed0cb1f4::t_e64b2cebb75cf5 84
+server/tests/agent/test_endpoints.py
+  s_c227a5ed0cb1f4::t_128d3fed16decd 273
+server/tests/user/test_endpoints.py
+  s_c227a5ed0cb1f4::t_3d2792402cd4f9 146,180
+clients/packages/client/src/v1.ts
+  s_c227a5ed0cb1f4::t_59b09b2e875355 9265-9269,9456-9460,14349-14353,16406-16410,22960-22964,29558-29562,33137-33141,34582-34586,36030-36034
+docs/openapi/2026-04.openapi.json
+  s_c227a5ed0cb1f4::t_f18694c7d0b1da 25800-25804,25846,34175-34179,34232,37316-37320,37373,46839-46843,46904,64874-64878,65341
+docs/openapi/2026-10.openapi.json
+  s_c227a5ed0cb1f4::t_9883d708c86de7 25800-25804,25846,34175-34179,34232,37316-37320,37373,46839-46843,46904,64986-64990,65453
+docs/openapi/2027-01.openapi.json
+  s_c227a5ed0cb1f4::t_7ef844d9c32b0f 28330-28334,28376,37759-37763,37824,40810-40814,40896,50608-50612,50681,69047-69051,69514
+server/emails/src/types/openapi.ts
+  s_c227a5ed0cb1f4::t_27248ccead6101 1272,1288,1323,1359,1425,1442,1939-1943,1948,1951,1953
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4bb27769b1c716c11db21db8f6b5cfbf7cc5b2e5",
+  "prompts": {},
+  "sessions": {
+    "s_c227a5ed0cb1f4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25505-c195-7301-ab2e-709c70218063",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -28,7 +28,7 @@ export const Section = ({
     borderStyle="solid"
     borderColor="border-primary"
   >
-    <div className={close ? 'pt-8 pb-20 md:pt-16 md:pb-36' : 'py-20 md:py-36'}>
+    <div className={close ? 'pt-14 pb-20 md:pt-28 md:pb-36' : 'py-20 md:py-36'}>
       <Box flexDirection="column" rowGap={{ base: '3xl', md: '4xl' }}>
         {children}
       </Box>
@@ -50,8 +50,6 @@ interface HeadingProps {
   /** Buttons or links under the heading. */
   actions?: ReactNode
   center?: boolean
-  /** One size up, for the heading that opens the page below the hero. */
-  large?: boolean
 }
 
 /** A section's two-tone headline, with an optional paragraph and actions. Centred for the page's main beats. */
@@ -61,7 +59,6 @@ export const Heading = ({
   description,
   actions,
   center = false,
-  large = false,
 }: HeadingProps) => (
   <Box
     flexDirection="column"
@@ -70,16 +67,11 @@ export const Heading = ({
     rowGap="xl"
   >
     <Box flexDirection="column">
-      <Text variant={large ? 'heading-l' : 'heading-m'} as="h2" wrap="balance">
+      <Text variant="heading-m" as="h2" wrap="balance">
         {title}
       </Text>
       {subtitle ? (
-        <Text
-          variant={large ? 'heading-l' : 'heading-m'}
-          as="p"
-          color="muted"
-          wrap="balance"
-        >
+        <Text variant="heading-m" as="p" color="muted" wrap="balance">
           {subtitle}
         </Text>
       ) : null}

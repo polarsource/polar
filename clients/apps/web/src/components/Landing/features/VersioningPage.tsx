@@ -48,7 +48,7 @@ export const VersioningPage = () => (
 
     <Section>
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-8">
-        <div className="flex flex-col justify-between gap-12 lg:col-span-5 lg:col-start-8 lg:row-start-1">
+        <div className="flex flex-col justify-start gap-12 lg:col-span-5 lg:col-start-8 lg:row-start-1">
           <SectionHead
             title="Let agents manage pricing"
             description="Your catalog lives in one config file next to your code. Describe what you want, and Polar works out what has to change."
@@ -57,8 +57,8 @@ export const VersioningPage = () => (
         </div>
         <div className="relative aspect-4/5 w-full overflow-hidden rounded-lg lg:col-span-6 lg:col-start-1 lg:row-start-1">
           <StaticImage
-            src="/assets/landing/versioning/poster.webp"
-            alt="Two folded dark posters: one reading Introducing Versioning with a large 12, the other a polar.config.ts sheet for Version 12 with one price changed from 29 to 39 dollars"
+            src="/assets/landing/versioning/poster-2.webp"
+            alt="Two folded dark posters: one reading Price adjustment on Pro product with a large 12, the other a polar.config.ts sheet for Version 12 with one price changed from 29 to 39 dollars"
             fill
             sizes="(min-width: 1024px) 50vw, 100vw"
             className="object-cover"
@@ -81,7 +81,7 @@ export const VersioningPage = () => (
 
     <Section>
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-8">
-        <div className="flex flex-col justify-between gap-12 lg:col-span-5">
+        <div className="flex flex-col justify-start gap-12 lg:col-span-5">
           <SectionHead
             title="Every change, field by field"
             description="Each publish adds a version to the catalog’s history. Open any one to see what it changed, old values beside the new."

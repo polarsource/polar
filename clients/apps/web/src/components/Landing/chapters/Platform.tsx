@@ -1,5 +1,4 @@
 import { Grid } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
 import { Heading, Section } from '../home/kit'
 import { Plate } from '../home/Plate'
 
@@ -35,19 +34,10 @@ const PILLARS = [
 
 export const Platform = () => (
   <Section id="platform-overview" close>
-    <Box
-      flexDirection="column"
-      alignItems="center"
-      paddingBottom={{ base: 'l', md: '2xl' }}
-    >
-      <Heading
-        center
-        large
-        title="Usage in, revenue out"
-        subtitle="Polar runs everything in between"
-        description="Meter usage, collect payment worldwide and get paid out on demand."
-      />
-    </Box>
+    <Heading
+      title="Usage in, revenue out"
+      subtitle="Polar runs everything in between"
+    />
     <Grid
       templateColumns={{
         base: '1fr',

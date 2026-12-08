@@ -11,6 +11,7 @@ import { MerchantOfRecord } from './home/MerchantOfRecord'
 import { Product } from './home/Product'
 import { Reveal } from './home/Reveal'
 import { Trusted } from './home/Trusted'
+import { Versioning } from './home/Versioning'
 import { Pricing } from './Pricing'
 import { Testimonials } from './Testimonials'
 
@@ -28,6 +29,9 @@ export default function Page() {
       </Reveal>
       <Reveal>
         <Trusted />
+      </Reveal>
+      <Reveal>
+        <Versioning />
       </Reveal>
       <Reveal>
         <Section>

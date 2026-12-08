@@ -80,10 +80,19 @@ class SupportCaseAttachment(IDSchema, TimestampedSchema):
     file: SupportCaseAttachmentFile
 
 
+class SupportCaseEvidence(Schema):
+    """Evidence the merchant gave for one of a dispute's evidence fields."""
+
+    field: DisputeEvidenceField
+    text: str | None
+    attachment_id: UUID4 | None
+
+
 class SupportCaseThread(Schema):
     case: SupportCase
     messages: list[SupportCaseMessage]
     attachments: list[SupportCaseAttachment]
+    evidence: list[SupportCaseEvidence]
     is_open: bool
 
 

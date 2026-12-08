@@ -7,6 +7,7 @@ from polar.exceptions import PolarError, PolarRequestValidationError, Validation
 from polar.models import Dispute, File, Organization, User
 from polar.models.support_case import (
     DisputeSupportCase,
+    SupportCaseAttachment,
     SupportCaseAudience,
     SupportCaseMessage,
     SupportCaseMessageAuthorKind,
@@ -261,6 +262,21 @@ class DisputeCaseService:
             )
 
         return message
+
+    def list_evidence(
+        self, case: DisputeSupportCase, attachments: Sequence[SupportCaseAttachment]
+    ) -> list[dict[str, Any]]:
+        attachment_ids = {
+            str(attachment.file_id): attachment.id for attachment in attachments
+        }
+        return [
+            {
+                "field": field,
+                "text": entry.get("text"),
+                "attachment_id": attachment_ids.get(entry.get("file_id")),
+            }
+            for field, entry in (case.evidence or {}).items()
+        ]
 
     def _merge_evidence(
         self,

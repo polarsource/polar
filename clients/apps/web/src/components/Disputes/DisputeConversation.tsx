@@ -5,6 +5,7 @@ import { Chat } from '@/components/Chat/Chat'
 import { type ChatMessage } from '@/components/Chat/types'
 import { useSupportCaseChat } from '@/components/SupportCase/useSupportCaseChat'
 import { useReplyToSupportCase, useSupportCase } from '@/hooks/queries/org'
+import { getDisputeCounterMessageId } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
 import { Avatar, Text } from '@polar-sh/orbit'
 import { MessageCircle } from '@polar-sh/orbit/icons'
@@ -54,6 +55,11 @@ export const DisputeConversation = ({
   const { messageById, chatMessages, chatAttachments, uploader } =
     useSupportCaseChat({ caseId, organization, thread })
 
+  const counterMessageId = getDisputeCounterMessageId(thread)
+  const laterAttachments = chatAttachments.filter(
+    ({ messageId }) => messageId !== counterMessageId,
+  )
+
   const renderMessage = useCallback(
     (chatMessage: ChatMessage) => {
       const message = messageById.get(chatMessage.id)
@@ -78,7 +84,7 @@ export const DisputeConversation = ({
       title="Polar support chat"
       fillHeight={fillHeight}
       messages={chatMessages}
-      attachments={chatAttachments}
+      attachments={laterAttachments}
       isOpen={thread?.is_open ?? true}
       selfAvatar={<MerchantAvatar organization={organization} />}
       otherAvatar={<SupportAvatar />}

@@ -43323,6 +43323,17 @@ export interface components {
       /** Size Readable */
       readonly size_readable: string
     }
+    /**
+     * SupportCaseEvidence
+     * @description Evidence the merchant gave for one of a dispute's evidence fields.
+     */
+    SupportCaseEvidence: {
+      field: components['schemas']['DisputeEvidenceField']
+      /** Text */
+      text: string | null
+      /** Attachment Id */
+      attachment_id: string | null
+    }
     SupportCaseListItem:
       | components['schemas']['DisputeSupportCaseListItem']
       | components['schemas']['ReviewAppealSupportCaseListItem']
@@ -43399,6 +43410,8 @@ export interface components {
       messages: components['schemas']['SupportCaseMessage'][]
       /** Attachments */
       attachments: components['schemas']['SupportCaseAttachment'][]
+      /** Evidence */
+      evidence: components['schemas']['SupportCaseEvidence'][]
       /** Is Open */
       is_open: boolean
     }

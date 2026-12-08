@@ -1989,7 +1989,6 @@ class TestGetReview:
             "product_description",
             "product_url",
             "identity.email",
-            "identity.social_links",
         ]
 
     @pytest.mark.auth

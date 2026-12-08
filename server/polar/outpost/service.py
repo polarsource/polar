@@ -17,6 +17,7 @@ from opentelemetry.proto.resource.v1.resource_pb2 import Resource
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.orm import joinedload, selectinload
 
+from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import BadRequest, NotPermitted, ResourceNotFound
@@ -24,7 +25,7 @@ from polar.kit.db.postgres import AsyncReadSession
 from polar.logging import Logger
 from polar.meter.aggregation import UniqueAggregation
 from polar.meter.repository import MeterRepository
-from polar.models import Customer, MeterReducer, Organization, Reducer
+from polar.models import BenefitGrant, Customer, MeterReducer, Organization, Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
 from polar.reducer.bucket_repository import get_customer_identities
@@ -34,12 +35,16 @@ from polar.reducer.service import reducer as reducer_service
 
 from . import stream
 from .schemas import (
+    BenefitGrantsIdentity,
     Changes,
     Configuration,
     Confirmation,
     ConfirmRequest,
+    CustomerBenefitGrantsIdentity,
     CustomerConfirmRequest,
     CustomerMeterUsageIdentity,
+    GrantedBenefit,
+    GrantsSnapshot,
     MeterUsageIdentity,
     Snapshot,
     encode_unique_hashes,
@@ -71,8 +76,15 @@ def _estimate_snapshot_bytes(snapshot: Snapshot) -> int:
     )
 
 
-def _get_identity(payload: MeterUsageIdentity | ConfirmRequest) -> Identity:
-    if isinstance(payload, CustomerMeterUsageIdentity | CustomerConfirmRequest):
+def _get_identity(
+    payload: MeterUsageIdentity | ConfirmRequest | BenefitGrantsIdentity,
+) -> Identity:
+    if isinstance(
+        payload,
+        CustomerMeterUsageIdentity
+        | CustomerConfirmRequest
+        | CustomerBenefitGrantsIdentity,
+    ):
         return (payload.customer_id, None)
     return (None, payload.external_customer_id)
 
@@ -303,6 +315,66 @@ class OutpostService:
             )
             span.set_attribute("snapshots", len(snapshots))
             return snapshots
+
+    async def get_requested_benefit_grants(
+        self,
+        session: AsyncReadSession,
+        organization: Organization,
+        payloads: Sequence[BenefitGrantsIdentity],
+    ) -> list[GrantsSnapshot]:
+        """The granted benefits under every identity of the requested customers."""
+        with logfire.span(
+            "outpost.benefit_grants",
+            organization_id=str(organization.id),
+            requested=len(payloads),
+        ) as span:
+            customers = await self._get_customers(
+                session, organization, [_get_identity(p) for p in payloads]
+            )
+            version = await reducer_service.get_database_now(session)
+            grants = await BenefitGrantRepository.from_session(
+                session
+            ).list_granted_by_customers(
+                [customer.id for customer in customers.values() if customer],
+                options=(
+                    joinedload(BenefitGrant.benefit),
+                    joinedload(BenefitGrant.member),
+                ),
+            )
+            # A benefit granted to a member by several orders shows once.
+            benefits: dict[
+                uuid.UUID, dict[tuple[uuid.UUID, uuid.UUID | None], GrantedBenefit]
+            ] = {}
+            for grant in grants:
+                if grant.manually_revoked_at is not None:
+                    continue
+                benefits.setdefault(grant.customer_id, {})[
+                    (grant.benefit_id, grant.member_id)
+                ] = GrantedBenefit(
+                    id=grant.benefit_id,
+                    external_id=grant.benefit.external_id,
+                    member_id=grant.member_id,
+                    external_member_id=grant.member.external_id
+                    if grant.member
+                    else None,
+                )
+            snapshots = {
+                known: GrantsSnapshot(
+                    customer_id=known[0],
+                    external_customer_id=known[1],
+                    customer_exists=customer is not None,
+                    version=version,
+                    benefits=list(benefits.get(customer.id, {}).values())
+                    if customer
+                    else [],
+                )
+                for identity, customer in customers.items()
+                for known in (
+                    get_customer_identities(customer) if customer else [identity]
+                )
+            }
+            span.set_attribute("snapshots", len(snapshots))
+            return list(snapshots.values())
 
     async def confirm(
         self,

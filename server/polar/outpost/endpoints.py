@@ -13,10 +13,12 @@ from polar.routing import APIRouter
 from . import stream
 from .auth import OutpostWrite
 from .schemas import (
+    BenefitGrantsRequest,
     Changes,
     Configuration,
     Confirmation,
     ConfirmRequest,
+    GrantsSnapshot,
     MeterUsageRequest,
     Snapshot,
 )
@@ -70,6 +72,18 @@ async def meter_usage(
     """The snapshot of every identity of each requested customer. An identity whose
     reducer Polar does not know has none."""
     return await outpost_service.get_requested_meter_usage(
+        session, auth_subject.subject, payload.identities
+    )
+
+
+@router.post("/benefit-grants", response_model=list[GrantsSnapshot])
+async def benefit_grants(
+    payload: BenefitGrantsRequest,
+    auth_subject: OutpostWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> list[GrantsSnapshot]:
+    """The benefits granted to each requested customer, under every identity."""
+    return await outpost_service.get_requested_benefit_grants(
         session, auth_subject.subject, payload.identities
     )
 

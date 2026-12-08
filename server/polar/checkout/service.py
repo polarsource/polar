@@ -77,6 +77,8 @@ from polar.kit.sorting import Sorting
 from polar.kit.utils import generate_uuid, utc_now
 from polar.kit.visibility import Visibility
 from polar.logging import Logger
+from polar.mcp_event.service import InvalidSharedPaymentTokenCallback
+from polar.mcp_event.service import mcp_event as mcp_event_service
 from polar.member.service import member_service
 from polar.models import (
     Checkout,
@@ -1330,7 +1332,7 @@ class CheckoutService:
             checkout_confirm, CheckoutConfirmSharedPaymentToken
         ):
             await self._validate_shared_payment_token(
-                checkout, checkout_confirm.shared_payment_token_id
+                session, checkout, checkout_confirm.shared_payment_token_id
             )
 
         if checkout.payment_processor == PaymentProcessor.stripe:
@@ -1546,7 +1548,7 @@ class CheckoutService:
         return checkout
 
     async def _validate_shared_payment_token(
-        self, checkout: Checkout, shared_payment_token_id: str
+        self, session: AsyncSession, checkout: Checkout, shared_payment_token_id: str
     ) -> None:
         if not checkout.is_payment_required:
             raise SharedPaymentTokenError(
@@ -1575,6 +1577,15 @@ class CheckoutService:
         )
         if mismatch is not None:
             raise SharedPaymentTokenError(checkout, mismatch)
+
+        try:
+            await mcp_event_service.subscribe_shared_payment_token_callback(
+                session,
+                checkout.organization,
+                granted_token.get("shared_metadata") or {},
+            )
+        except InvalidSharedPaymentTokenCallback as e:
+            raise SharedPaymentTokenError(checkout, e.message) from e
 
     async def handle_success(
         self,

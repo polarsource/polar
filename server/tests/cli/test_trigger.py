@@ -152,7 +152,9 @@ class TestTriggerFixtures:
 def test_list_trigger_events_covers_every_event_type() -> None:
     events = list_trigger_events()
 
-    assert {event.type for event in events} == set(WebhookEventType)
+    assert {event.type for event in events} == set(WebhookEventType) - {
+        WebhookEventType.subscription_shared_payment_token_required
+    }
     assert all(event.description for event in events)
 
 

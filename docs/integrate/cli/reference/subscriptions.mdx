@@ -54,6 +54,7 @@ polar subscriptions list [flags]
 | `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
 | `--organization-id`, `--org` | `string` | Filter by organization ID. Defaults to the active organization. |
 | `--product-id` | `string` | Filter by product ID. |
+| `--external-product-id` | `string` | Filter by product external ID. |
 | `--customer-id` | `string` | Filter by customer ID. |
 | `--external-customer-id` | `string` | Filter by customer external ID. |
 | `--discount-id` | `string` | Filter by discount ID. |
@@ -65,6 +66,7 @@ polar subscriptions list [flags]
 | `--canceled-at-before` | `string` | Filter by cancellation date (before or equal to). |
 | `--started-after` | `string` | Only include subscriptions started after this date. |
 | `--started-before` | `string` | Only include subscriptions started before this date. |
+| `--query` | `string` | Filter by customer name, email or external ID, or a subscription or customer ID. |
 | `--page` | `integer` | Page number, defaults to 1. |
 | `--limit` | `integer` | Size of a page, defaults to 10. Maximum is 100. |
 | `--sorting` | `choice` | Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order. (choices: customer, -customer, status, -status, started_at, -started_at, current_period_end, -current_period_end, ended_at, -ended_at, ends_at, -ends_at, amount, -amount, product, -product, discount, -discount) |
@@ -116,7 +118,8 @@ polar subscriptions update [flags] <id>
 | `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
 | `--metadata` | `string` | Key-value object allowing you to store additional information. JSON: &#123;"&lt;key&gt;": string \| integer \| number \| boolean&#125; |
 | `--product-id` | `string` | Update subscription to another product. |
-| `--proration-behavior` | `choice` | Determine how to handle the proration billing. If not provided, will use the default organization setting. (choices: invoice, prorate, next_period, reset) |
+| `--external-product-id` | `string` | Update subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`. |
+| `--proration-behavior` | `choice` | Determine how to handle the proration billing. If not provided, will use the default organization setting. (choices: invoice, prorate, next_period, reset, auto) |
 | `--discount-id` | `string` | Update the subscription to apply a new discount. If set to `null`, the discount will be removed. The change will be applied on the next billing cycle. |
 | `--trial-end` | `string` | Set or extend the trial period of the subscription. If set to `now`, the trial will end immediately and the first billing cycle will be charged synchronously. The subscription remains trialing if the payment fails. |
 | `--seats` | `integer` | Update the number of seats for this subscription. |

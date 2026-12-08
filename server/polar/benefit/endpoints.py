@@ -8,7 +8,7 @@ from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import Benefit
 from polar.models.benefit import BenefitType
-from polar.openapi import APITag, cli_preview, destructive
+from polar.openapi import APITag, cli_api_version, cli_preview, destructive
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -51,7 +51,10 @@ BenefitNotFound = {
     "/",
     summary="List Benefits",
     response_model=ListResource[BenefitSchema],
-    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
+    openapi_extra={
+        "parameters": [get_metadata_query_openapi_schema()],
+        **cli_api_version(V2027_01),
+    },
 )
 async def list(
     auth_subject: auth.BenefitsRead,
@@ -200,6 +203,7 @@ async def create(
     name="create",
     response_model=BenefitSchema,
     status_code=201,
+    openapi_extra=cli_api_version(V2027_01),
     responses={
         201: {"description": "Benefit created."},
         403: {
@@ -228,7 +232,7 @@ async def create_v2027_01(
 @router.patch(
     "/{id}",
     summary="Update Benefit",
-    openapi_extra=destructive(),
+    openapi_extra={**destructive(), **cli_api_version(V2027_01)},
     response_model=BenefitSchema,
     responses={
         200: {"description": "Benefit updated."},

@@ -1,5 +1,5 @@
-// Generated from benefits:update (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from benefits:update (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Argument, Command, Flag } from 'effect/cli'
 import { ApiRuntime, ApiCommandError } from '../runtime'
@@ -10,7 +10,6 @@ import {
   mergeInput,
   missingFlags,
   jsonFlag,
-  nullableStringFlag,
   org,
 } from '../inputs'
 
@@ -27,13 +26,19 @@ export const command = Command.make(
     },
     data,
     input: {
+      external_id: Flag.String('external-id').pipe(
+        Flag.optional,
+        Flag.withDescription(
+          'An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.',
+        ),
+      ),
       metadata: jsonFlag('metadata').pipe(
         Flag.optional,
         Flag.withDescription(
           'Key-value object allowing you to store additional information. JSON: {"<key>": string | integer | number | boolean}',
         ),
       ),
-      description: nullableStringFlag('description').pipe(
+      description: Flag.String('description').pipe(
         Flag.optional,
         Flag.withDescription(
           'The description of the benefit. Will be displayed on products having this benefit.',
@@ -71,6 +76,7 @@ export const command = Command.make(
     Effect.gen(function* () {
       const api = yield* ApiRuntime
       const body = mergeInput<Body>(config.data, {
+        external_id: config.input.external_id,
         metadata: config.input.metadata,
         description: config.input.description,
         visibility: config.input.visibility,
@@ -86,6 +92,7 @@ export const command = Command.make(
       }
       yield* api.execute({
         operationId: 'benefits:update',
+        apiVersion: '2027-01',
         method: 'PATCH',
         requiresConfirmation: true,
         confirm: config.confirm,

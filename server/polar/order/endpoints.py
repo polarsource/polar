@@ -15,7 +15,7 @@ from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import Order
-from polar.openapi import APITag
+from polar.openapi import APITag, cli_api_version
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import (
     AsyncReadSession,
@@ -89,7 +89,10 @@ GET_INVOICE_MINTLIFY_CONTENT = dedent(
     summary="List Orders",
     response_model=ListResource[OrderSchema],
     tags=[APITag.mcp, APITag.cli],
-    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
+    openapi_extra={
+        "parameters": [get_metadata_query_openapi_schema()],
+        **cli_api_version(V2027_01),
+    },
 )
 async def list(
     filters: Annotated[OrderListParams, Query()],

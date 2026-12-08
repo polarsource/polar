@@ -419,53 +419,6 @@ export async function GET() {
 }
 ```
 
-### DeltaTime Strategy
-
-Ingest how long a piece of code took to run. Bring your own clock.
-
-```
-pnpm add @polar-sh/ingestion @polar-sh/sdk
-```
-
-```typescript
-import { setTimeout } from 'node:timers/promises'
-import { Ingestion } from '@polar-sh/ingestion'
-import { DeltaTimeStrategy } from '@polar-sh/ingestion/strategies/DeltaTime'
-import { after } from 'next/server'
-import { polar } from './polar'
-
-const deltaTimeIngestion = Ingestion(polar)
-  // Or Date.now(), or Number(process.hrtime.bigint())
-  .strategy(new DeltaTimeStrategy(() => performance.now()))
-  .ingest('execution_time')
-
-export async function POST() {
-  const start = deltaTimeIngestion.client({ external_customer_id: 'user_123' })
-
-  const stop = start()
-  await setTimeout(1000)
-  // Ingests { deltaTime } for this customer
-  const deltaTime = stop()
-
-  after(() => polar.flush())
-
-  return Response.json({ deltaTime })
-}
-```
-
-#### Ingestion Payload
-
-```json
-{
-  "name": "execution_time",
-  "external_customer_id": "user_123",
-  "metadata": {
-    "deltaTime": 1000,
-    "strategy": "DeltaTime"
-  }
-}
-```
-
 ### OpenTelemetry
 
 `PolarTraceExporter` ingests the spans you already record. Only spans with a `customerId` or `externalCustomerId` attribute are ingested. See [`examples/opentelemetry.ts`](./examples/opentelemetry.ts).

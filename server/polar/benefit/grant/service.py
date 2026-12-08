@@ -38,8 +38,10 @@ from polar.models.benefit import BenefitType
 from polar.models.benefit_grant import BenefitGrantScope, BenefitGrantSelector
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.organization.resolver import get_payload_organization
+from polar.outpost.stream import enqueue as enqueue_outpost_event
 from polar.postgres import AsyncSession
 from polar.redis import Redis
+from polar.reducer.bucket_repository import get_customer_identities
 from polar.subscription.repository import SubscriptionRepository
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import can_retry, enqueue_job
@@ -219,6 +221,7 @@ class BenefitGrantService:
                 grant.benefit.organization,
                 SystemEvent.benefit_manually_revoked,
             )
+            self._log_outpost_change(grant.benefit.organization_id, grant.customer)
         if not grant.is_revoked:
             enqueue_job(
                 "benefit.revoke",
@@ -256,6 +259,7 @@ class BenefitGrantService:
         await self._create_manual_event(
             session, grant, grant.benefit.organization, SystemEvent.benefit_unrevoked
         )
+        self._log_outpost_change(grant.benefit.organization_id, grant.customer)
         if grant.is_granted:
             return grant
 
@@ -1043,6 +1047,19 @@ class BenefitGrantService:
         loaded.previous_properties = previous_grant_properties
         await webhook_service.send(session, benefit.organization, event_type, loaded)
         enqueue_job("customer.state_changed", grant.customer_id)
+        # An update or a cycle can fail and take the benefit away.
+        self._log_outpost_change(benefit.organization_id, loaded.customer)
+
+    def _log_outpost_change(self, organization_id: UUID, customer: Customer) -> None:
+        for customer_id, external_customer_id in get_customer_identities(customer):
+            enqueue_outpost_event(
+                organization_id,
+                {
+                    "type": "benefit_grants",
+                    "customer_id": customer_id,
+                    "external_customer_id": external_customer_id,
+                },
+            )
 
 
 benefit_grant = BenefitGrantService()

@@ -80,6 +80,25 @@ def cli_preview(*fields: tuple[str, str]) -> dict[str, Any]:
     }
 
 
+CLI_API_VERSION = "x-polar-cli-api-version"
+
+
+def cli_api_version(version: "APIVersion") -> dict[str, Any]:
+    """
+    Run the CLI command for this operation on `version` while it is the Next
+    API version, instead of the Current one.
+
+    The CLI takes the operation's flags from that version, so it can expose new
+    inputs before the version becomes Current. Remove the marker once it does;
+    `tests/test_openapi.py` fails until then.
+
+    The CLI generator refuses a marked operation that drops a flag, newly requires
+    one or narrows the values one accepts. It doesn't compare the shape of JSON flags,
+    so only mark operations whose JSON inputs are the same in both versions.
+    """
+    return {CLI_API_VERSION: str(version)}
+
+
 TOOL_ANNOTATIONS = "x-tool-annotations"
 TOOL_DESTRUCTIVE = "x-tool-destructive"
 TOOL_DESTRUCTIVE_WHEN = "x-tool-destructive-when"
@@ -221,6 +240,7 @@ def get_openapi(
 
 __all__ = [
     "APITag",
+    "cli_api_version",
     "destructive",
     "destructive_when_equals",
     "destructive_when_one_of",

@@ -3567,7 +3567,7 @@
     },
     {
       "source": "/features/usage-based-billing/ingestion-strategies/delta-time-strategy",
-      "destination": "/features/usage-based-billing/ingestion-strategies/ingestion-strategy#delta-time"
+      "destination": "/features/usage-based-billing/ingestion-strategies/ingestion-strategy"
     },
     {
       "source": "/features/cost-insights/cost-events",

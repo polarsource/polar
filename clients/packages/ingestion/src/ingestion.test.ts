@@ -1,9 +1,10 @@
+import { Readable } from 'node:stream'
 import { createPolar } from '@polar-sh/sdk/2027-01'
 import type { EventInput } from '@polar-sh/sdk/metering'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Ingestion } from './ingestion'
-import { DeltaTimeStrategy } from './strategies/DeltaTime'
+import { StreamStrategy } from './strategies/Stream'
 
 describe('Ingestion(polar)', () => {
   it.each([
@@ -16,15 +17,15 @@ describe('Ingestion(polar)', () => {
       .fn<(event: EventInput) => Promise<void>>()
       .mockResolvedValue()
     const strategy = Ingestion({ track })
-      .strategy(new DeltaTimeStrategy(() => 0))
+      .strategy(new StreamStrategy(Readable.from([])))
       .ingest('elapsed')
 
-    await strategy.execute({ deltaTime: 5, strategy: 'DeltaTime' }, customer)
+    await strategy.execute({ bytes: 5, strategy: 'Stream' }, customer)
 
     expect(track).toHaveBeenCalledExactlyOnceWith({
       ...customer,
       name: 'elapsed',
-      metadata: { deltaTime: 5, strategy: 'DeltaTime' },
+      metadata: { bytes: 5, strategy: 'Stream' },
     })
     expect(strategy.polarClient).toBeUndefined()
   })
@@ -42,9 +43,9 @@ describe('Ingestion(polar)', () => {
       external_member_id: 'ext_mem_1',
     })
 
-    await new DeltaTimeStrategy(() => 0)
+    await new StreamStrategy(Readable.from([]))
       .ingest('elapsed')
-      .execute({ deltaTime: 5, strategy: 'DeltaTime' }, actor)
+      .execute({ bytes: 5, strategy: 'Stream' }, actor)
     await polar.flush()
 
     const [url, init] = fetch.mock.calls[0]
@@ -54,7 +55,7 @@ describe('Ingestion(polar)', () => {
         external_customer_id: 'ext_1',
         external_member_id: 'ext_mem_1',
         name: 'elapsed',
-        metadata: { deltaTime: 5, strategy: 'DeltaTime' },
+        metadata: { bytes: 5, strategy: 'Stream' },
       }),
     ])
     await polar.close()
@@ -66,13 +67,13 @@ describe('Ingestion(polar)', () => {
       .fn<(event: EventInput) => Promise<void>>()
       .mockResolvedValue()
     const strategy = Ingestion({ track })
-      .strategy(new DeltaTimeStrategy(() => 0))
+      .strategy(new StreamStrategy(Readable.from([])))
       .ingest('tokens')
 
     await strategy.execute(
       {
-        deltaTime: 0,
-        strategy: 'DeltaTime',
+        bytes: 0,
+        strategy: 'Stream',
         _llm: {
           vendor: 'v',
           model: 'm',
@@ -116,11 +117,11 @@ describe('Ingestion(polar)', () => {
     }
     const ingestion = Ingestion(polar)
     const strategy = ingestion
-      .strategy(new DeltaTimeStrategy(() => 0))
+      .strategy(new StreamStrategy(Readable.from([])))
       .ingest('elapsed')
 
     await strategy.execute(
-      { deltaTime: 5, strategy: 'DeltaTime' },
+      { bytes: 5, strategy: 'Stream' },
       { external_customer_id: 'ext_1' },
     )
     await ingestion.ingest([{ name: 'raw', external_customer_id: 'ext_1' }])
@@ -140,11 +141,11 @@ describe('Ingestion({ accessToken })', () => {
       accessToken: 'polar_oat_test',
       serverURL: 'http://polar.test',
     })
-      .strategy(new DeltaTimeStrategy(() => 0))
+      .strategy(new StreamStrategy(Readable.from([])))
       .ingest('elapsed')
 
     await strategy.execute(
-      { deltaTime: 5, strategy: 'DeltaTime' },
+      { bytes: 5, strategy: 'Stream' },
       { external_customer_id: 'ext_1' },
     )
 
@@ -158,7 +159,7 @@ describe('Ingestion({ accessToken })', () => {
         {
           external_customer_id: 'ext_1',
           name: 'elapsed',
-          metadata: { deltaTime: 5, strategy: 'DeltaTime' },
+          metadata: { bytes: 5, strategy: 'Stream' },
         },
       ],
     })
@@ -172,10 +173,10 @@ describe('Ingestion({ accessToken })', () => {
       .mockResolvedValue(Response.json({ inserted: 1, duplicates: 0 }))
 
     await Ingestion({ serverURL: 'http://polar.test' })
-      .strategy(new DeltaTimeStrategy(() => 0))
+      .strategy(new StreamStrategy(Readable.from([])))
       .ingest('elapsed')
       .execute(
-        { deltaTime: 5, strategy: 'DeltaTime' },
+        { bytes: 5, strategy: 'Stream' },
         { external_customer_id: 'ext_1' },
       )
 

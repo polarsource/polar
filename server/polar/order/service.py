@@ -2214,27 +2214,31 @@ class OrderService:
             await self._on_order_updated(session, order, previous_status)
             return None
 
-        subscription = order.subscription
-        if payment_method.is_shared_payment_token and subscription is not None:
-            granted_token = await stripe_service.get_shared_payment_granted_token(
-                payment_method.processor_id
-            )
-            mismatch = get_shared_payment_token_mismatch(
-                granted_token,
-                currency=order.currency,
-                recurring_interval=subscription.recurring_interval,
-                recurring_interval_count=subscription.recurring_interval_count,
-            )
-            if mismatch is not None:
-                log.info(
-                    "Shared payment token does not cover the order",
-                    order_id=order.id,
-                    reason=mismatch,
-                )
-                await self.handle_payment_failure(session, order)
-                raise PaymentFailed(PaymentFailedReason.card_error)
-
         async with self.acquire_payment_lock(session, order):
+            subscription = order.subscription
+            granted_token: dict[str, Any] | None = None
+            if payment_method.is_shared_payment_token and subscription is not None:
+                granted_token = await stripe_service.get_shared_payment_granted_token(
+                    payment_method.processor_id
+                )
+                mismatch = get_shared_payment_token_mismatch(
+                    granted_token,
+                    currency=order.currency,
+                    recurring_interval=subscription.recurring_interval,
+                    recurring_interval_count=subscription.recurring_interval_count,
+                )
+                if mismatch is not None:
+                    log.info(
+                        "Shared payment token does not cover the order",
+                        order_id=order.id,
+                        reason=mismatch,
+                    )
+                    await self._notify_shared_payment_token_required(
+                        session, order, payment_method, granted_token, "grant_mismatch"
+                    )
+                    await self.handle_payment_failure(session, order)
+                    raise PaymentFailed(PaymentFailedReason.card_error)
+
             if payment_method.processor == PaymentProcessor.stripe:
                 metadata: dict[str, Any] = {
                     **(extra_metadata or {}),
@@ -2320,14 +2324,26 @@ class OrderService:
                             and failed_intent is not None
                         ):
                             raise PaymentActionRequired(order, failed_intent.id) from e
+                    await self._notify_shared_payment_token_required(
+                        session, order, payment_method, granted_token, "declined"
+                    )
                     raise PaymentFailed(PaymentFailedReason.card_error) from e
                 except stripe_lib.InvalidRequestError as e:
-                    if (
-                        payment_method.is_shared_payment_token
-                        and await self._is_shared_payment_token_unusable(
+                    unusable_reason = (
+                        await self._get_shared_payment_token_unusable_reason(
                             payment_method.processor_id, order.due_amount
                         )
-                    ):
+                        if payment_method.is_shared_payment_token
+                        else None
+                    )
+                    if unusable_reason is not None:
+                        await self._notify_shared_payment_token_required(
+                            session,
+                            order,
+                            payment_method,
+                            granted_token,
+                            unusable_reason,
+                        )
                         log.warning(
                             "Shared payment token charge rejected",
                             order_id=order.id,
@@ -2411,9 +2427,9 @@ class OrderService:
 
         return None
 
-    async def _is_shared_payment_token_unusable(
+    async def _get_shared_payment_token_unusable_reason(
         self, shared_payment_token_id: str, amount: int
-    ) -> bool:
+    ) -> str | None:
         """
         Stripe rejects a deactivated or exhausted token with a bare
         `invalid_request_error`, so the token's own state tells them apart.
@@ -2422,12 +2438,38 @@ class OrderService:
             shared_payment_token_id
         )
         if granted_token["deactivated_at"] is not None:
-            return True
+            reason: str = granted_token["deactivated_reason"]
+            return reason
         max_amount = granted_token["usage_limits"].get("max_amount")
         if max_amount is None:
-            return False
+            return None
         captured = granted_token["usage_details"]["amount_captured"]["value"]
-        return amount > max_amount - captured
+        return "consumed" if amount > max_amount - captured else None
+
+    async def _notify_shared_payment_token_required(
+        self,
+        session: AsyncSession,
+        order: Order,
+        payment_method: PaymentMethod,
+        granted_token: dict[str, Any] | None,
+        reason: str,
+    ) -> None:
+        # Dunning retries the order: only its first failure notifies the agent.
+        if (
+            granted_token is None
+            or order.subscription is None
+            or order.next_payment_attempt_at is not None
+        ):
+            return
+        await mcp_event_service.notify_shared_payment_token_required(
+            session,
+            order.organization,
+            granted_token,
+            shared_payment_token_id=payment_method.processor_id,
+            subscription_id=order.subscription.id,
+            order_id=order.id,
+            reason=reason,
+        )
 
     async def _mark_intent_as_failed_sync(self, error: stripe_lib.StripeError) -> None:
         payment_intent = getattr(error.error, "payment_intent", None)

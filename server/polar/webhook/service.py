@@ -991,6 +991,37 @@ class WebhookService:
 
         return events
 
+    async def send_to_endpoint(
+        self,
+        session: AsyncSession,
+        endpoint: WebhookEndpoint,
+        event: WebhookEventType,
+        data: dict[str, str | None],
+    ) -> WebhookEvent:
+        """Send an event to this endpoint only, as an MCP payload."""
+        event_id = generate_uuid()
+        now = utc_now()
+        webhook_event = WebhookEvent(
+            id=event_id,
+            created_at=now,
+            webhook_endpoint=endpoint,
+            type=event,
+            payload=json.dumps(
+                {
+                    "eventId": str(event_id),
+                    "name": event,
+                    "timestamp": now.isoformat(),
+                    "data": data,
+                    "cursor": None,
+                }
+            ),
+            api_version=endpoint.api_version,
+        )
+        session.add(webhook_event)
+        await session.flush()
+        enqueue_job("webhook_event.send", webhook_event_id=event_id)
+        return webhook_event
+
     async def archive_events(
         self,
         session: AsyncSession,

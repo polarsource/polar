@@ -128,6 +128,21 @@ class Actor(ActorBase):
     async def meter(self, **selectors: str) -> CustomerMeter | None:
         return await self._meter(**selectors)
 
+    @typing.overload
+    async def check(self, *, benefit_id: str) -> bool: ...
+
+    @typing.overload
+    async def check(self, *, external_benefit_id: str) -> bool: ...
+
+    async def check(
+        self, *, benefit_id: str | None = None, external_benefit_id: str | None = None
+    ) -> bool:
+        """Check whether this customer holds a benefit. With a member, a grant to that
+        member or to the customer counts."""
+        return await self._check(
+            benefit_id=benefit_id, external_benefit_id=external_benefit_id
+        )
+
 
 class PolarAsync(PolarAsyncBase):
     version: str = "2027-01"
@@ -245,6 +260,43 @@ class PolarAsync(PolarAsyncBase):
     async def meter(self, **selectors: str) -> CustomerMeter | None:
         """Read a customer meter from Outpost or the Polar API."""
         return await self._meter(**selectors)
+
+    @typing.overload
+    async def check(
+        self, *, customer_id: str, member_id: str | None = None, benefit_id: str
+    ) -> bool: ...
+
+    @typing.overload
+    async def check(
+        self,
+        *,
+        customer_id: str,
+        member_id: str | None = None,
+        external_benefit_id: str,
+    ) -> bool: ...
+
+    @typing.overload
+    async def check(
+        self,
+        *,
+        external_customer_id: str,
+        external_member_id: str | None = None,
+        benefit_id: str,
+    ) -> bool: ...
+
+    @typing.overload
+    async def check(
+        self,
+        *,
+        external_customer_id: str,
+        external_member_id: str | None = None,
+        external_benefit_id: str,
+    ) -> bool: ...
+
+    async def check(self, **selectors: str | None) -> bool:
+        """Check whether a customer holds a benefit, from Outpost or the Polar API.
+        With a member, a grant to that member or to the customer counts."""
+        return await self._check(**selectors)
 
 
 __all__ = ["Actor", "Environment", "Polar", "PolarAsync"]

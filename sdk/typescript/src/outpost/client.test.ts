@@ -20,8 +20,10 @@ import { PolarOutpostError, UnavailableRedisError } from "./errors";
 import { NotReadyError } from "./index";
 import { BUCKET_SIZE, getBucketStart, hashUniqueValue, type Reducer } from "./reducer";
 import {
+  APPLY_GRANTS_SCRIPT,
   APPLY_SNAPSHOT_SCRIPT,
   CONFIRM_SCRIPT,
+  READ_GRANTS_SCRIPT,
   READ_STATES_SCRIPT,
   WRITE_BUCKET_SCRIPT,
 } from "./scripts";
@@ -99,6 +101,10 @@ let refuseConnections = false;
 let organization = "org-1";
 // Polar's change log: the next pull of any instance takes them.
 let changes: Record<string, unknown>[] = [];
+let grantChanges: Record<string, unknown>[] = [];
+// The benefits Polar grants every customer asked for; none for a customer it does not know.
+let benefitGrants: Record<string, unknown>[] | undefined;
+const benefitGrantsRequests: Record<string, unknown>[][] = [];
 let resetChanges = false;
 let configurationChanged = false;
 let configurationRequests = 0;
@@ -279,6 +285,21 @@ const answer = async (request: IncomingMessage, response: ServerResponse): Promi
       }, delay);
       return;
     }
+    case "POST /v1/outpost/benefit-grants": {
+      const identities: Record<string, unknown>[] = body.identities;
+      benefitGrantsRequests.push(identities);
+      return respond(
+        response,
+        identities.map((identity) => ({
+          customer_id: null,
+          external_customer_id: null,
+          ...identity,
+          customer_exists: benefitGrants !== undefined,
+          version: 1,
+          benefits: benefitGrants ?? [],
+        })),
+      );
+    }
     case "POST /v1/outpost/confirm": {
       confirmRequests.push(body);
       // Unanswered: the client gives up after its confirm timeout.
@@ -325,6 +346,7 @@ const answer = async (request: IncomingMessage, response: ServerResponse): Promi
       if (changesStatus !== 200) return respond(response, {}, changesStatus);
       const page = {
         changes: changes.splice(0).map((change) => ({ customer_exists: true, ...change })),
+        grants: grantChanges.splice(0),
         cursor: `${++cursor}-0`,
         has_more: false,
         reset: resetChanges,
@@ -353,6 +375,9 @@ beforeEach(async () => {
     creditReducer("credits", "meter"),
   ];
   snapshot = undefined;
+  grantChanges = [];
+  benefitGrants = undefined;
+  benefitGrantsRequests.length = 0;
   refuseConnections = false;
   organization = "org-1";
   changes = [];
@@ -3101,5 +3126,139 @@ describe("a unique reducer's state", () => {
     );
     expect(fields).toEqual({ cold_until: String(bucket), unique: "4" });
     expect(consumedUnits(decodeState(kept), "unique")).toBe(4);
+  });
+});
+
+describe("a benefit check", () => {
+  const granted = (id: string, fields: Record<string, unknown> = {}) => ({
+    id,
+    external_id: null,
+    member_id: null,
+    external_member_id: null,
+    ...fields,
+  });
+  const check = (outpost: Outpost, selector: Record<string, string>) =>
+    outpost.check({ ...customer, ...selector } as Parameters<Outpost["check"]>[0]);
+
+  it("answers from the benefits Polar grants the customer, by ID or external ID", async () => {
+    benefitGrants = [granted("pro", { external_id: "pro-plan" })];
+    const outpost = await start();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(true);
+    expect(await check(outpost, { external_benefit_id: "pro-plan" })).toBe(true);
+    expect(await check(outpost, { benefit_id: "beta" })).toBe(false);
+    expect(benefitGrantsRequests).toEqual([[{ external_customer_id: "alice" }]]);
+  });
+
+  it("grants a seat to the member who holds it, and the customer's benefits to every member", async () => {
+    benefitGrants = [
+      granted("seat", { member_id: "member-bob", external_member_id: "bob" }),
+      granted("team"),
+    ];
+    const outpost = await start();
+    expect(await check(outpost, { external_member_id: "bob", benefit_id: "seat" })).toBe(true);
+    expect(await check(outpost, { external_member_id: "carol", benefit_id: "seat" })).toBe(false);
+    expect(await check(outpost, { external_member_id: "carol", benefit_id: "team" })).toBe(true);
+    expect(await check(outpost, { benefit_id: "seat" })).toBe(true);
+  });
+
+  it("answers no for a customer Polar does not know", async () => {
+    const outpost = await start();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(false);
+  });
+
+  it("revokes a benefit a pulled change takes away, without asking Polar again", async () => {
+    benefitGrants = [granted("pro")];
+    const outpost = await start();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(true);
+    grantChanges.push({
+      customer_id: null,
+      external_customer_id: "alice",
+      customer_exists: true,
+      version: 2,
+      benefits: [],
+    });
+    await outpost["pull"]();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(false);
+    expect(benefitGrantsRequests).toHaveLength(1);
+  });
+
+  it("serves grants a reset left unconfirmed while Polar confirms them", async () => {
+    benefitGrants = [granted("pro")];
+    const outpost = await start();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(true);
+    benefitGrants = [];
+    resetChanges = true;
+    await outpost["pull"]();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(true);
+    await vi.waitFor(async () => expect(await check(outpost, { benefit_id: "pro" })).toBe(false));
+  });
+
+  it("asks Polar for a customer's grants apart from its meters, in the same fetch", async () => {
+    snapshot = aliceSnapshot;
+    benefitGrants = [granted("pro")];
+    const outpost = await start();
+    const [, checked] = await Promise.all([
+      outpost.meter(meter),
+      check(outpost, { benefit_id: "pro" }),
+    ]);
+    expect(checked).toBe(true);
+    expect(benefitGrantsRequests).toEqual([[{ external_customer_id: "alice" }]]);
+    expect(meterUsageRequests.map(({ reducer_id }) => reducer_id).sort()).toEqual([
+      "credits",
+      "tokens",
+    ]);
+  });
+});
+
+describe("a customer's benefit grants", () => {
+  const key = "outpost:v1:org-1:grants:external:alice";
+  const missing = "outpost:v1:org-1:missing:external:alice:grants";
+  const pull = "outpost:v1:org-1:pull";
+  const apply = (pulled: boolean, version: number, reset: string, ...fields: string[]) =>
+    redis.eval(APPLY_GRANTS_SCRIPT, 2, key, missing, pulled ? "1" : "", version, reset, ...fields);
+  const read = (...fields: string[]) =>
+    redis.eval(READ_GRANTS_SCRIPT, 3, key, missing, pull, ...fields) as Promise<unknown[]>;
+
+  it("holds the fields of Polar's snapshot, and knows the customer again", async () => {
+    await redis.hset(missing, "retry_at", "123");
+    expect(await apply(false, 1, "2", "id:pro", "id:pro:")).toBe(1);
+    expect(await redis.hgetall(key)).toEqual({
+      version: "1",
+      reset: "2",
+      "id:pro": "1",
+      "id:pro:": "1",
+    });
+    expect(await redis.exists(missing)).toBe(0);
+  });
+
+  it("replaces the grants with a newer snapshot", async () => {
+    await apply(false, 1, "2", "id:pro", "id:beta");
+    await apply(false, 2, "", "id:beta");
+    expect(await redis.hgetall(key)).toEqual({ version: "2", "id:beta": "1" });
+  });
+
+  it("ignores an older snapshot", async () => {
+    await apply(false, 2, "", "id:beta");
+    expect(await apply(false, 1, "", "id:pro")).toBe(0);
+    expect(await redis.hgetall(key)).toEqual({ version: "2", "id:beta": "1" });
+  });
+
+  it("skips a pulled snapshot of a customer nobody here reads", async () => {
+    expect(await apply(true, 1, "", "id:pro")).toBe(0);
+    expect(await redis.exists(key)).toBe(0);
+  });
+
+  it("reads whether any asked field is held, and keeps the grants another day", async () => {
+    await apply(false, 1, "2", "id:pro:", "id:pro:x:bob");
+    await redis.expire(key, 10);
+    await redis.hset(pull, "reset", "2", "fetched", "5");
+    expect(await read("id:pro:x:alice", "id:pro:")).toEqual([null, "1", "2", 1, "2", "5"]);
+    expect(await read("id:beta")).toEqual([null, "1", "2", 0, "2", "5"]);
+    expect(await redis.ttl(key)).toBeGreaterThan(10);
+  });
+
+  it("reads a customer Polar has no snapshot of as not ready", async () => {
+    await redis.hset(missing, "retry_at", "123");
+    expect(await read("id:pro")).toEqual(["123", null, null, 0, null, null]);
   });
 });

@@ -1,14 +1,13 @@
 'use client'
 
-import { versionsHref } from '@/components/Layout/Dashboard/CatalogHoverCard'
 import ProductPriceLabel from '@/components/Products/ProductPriceLabel'
 import {
   EntityPreview,
   EntityPreviewSection,
   EntityPreviewTitle,
 } from '@/components/Shared/EntityPreview'
-import { useCatalog, useCatalogVersionLabels } from '@/hooks/queries/catalogs'
 import { useProduct } from '@/hooks/queries/products'
+import { useProductVersion } from './ProductVersion'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -53,8 +52,6 @@ const Benefits = ({
   </Box>
 )
 
-// Which catalog version this product comes from, for a product managed in
-// code. Others have no versions to tell apart.
 const Version = ({
   organization,
   product,
@@ -62,24 +59,10 @@ const Version = ({
   organization: schemas['Organization']
   product: schemas['Product']
 }) => {
-  const { data: catalogs } = useCatalogVersionLabels(organization)
-  const listed = product.catalog_id
-    ? catalogs?.get(product.catalog_id)
-    : undefined
-  // The shared lookup holds the newest versions only. An older one is asked
-  // for by itself.
-  const { data: older } = useCatalog(
-    catalogs && !listed ? product.catalog_id : null,
-  )
-  const catalog = listed ?? older
-  if (!catalog || !product.catalog_id) return null
-  const state = product.is_current
-    ? 'Current'
-    : catalog.status === 'draft'
-      ? 'Draft'
-      : 'Archived'
+  const version = useProductVersion(organization, product)
+  if (!version) return null
   return (
-    <Link href={versionsHref(organization, { id: product.catalog_id })}>
+    <Link href={version.href}>
       <Box
         alignItems="center"
         justifyContent="between"
@@ -94,10 +77,10 @@ const Version = ({
           <Box flexShrink={0} color="text-tertiary">
             <History size={14} aria-hidden />
           </Box>
-          <Text truncate>{catalog.name ?? 'Untitled'}</Text>
+          <Text truncate>{version.name}</Text>
         </Box>
         <Box flexShrink={0}>
-          <Text color="muted">{state}</Text>
+          <Text color="muted">{version.state}</Text>
         </Box>
       </Box>
     </Link>

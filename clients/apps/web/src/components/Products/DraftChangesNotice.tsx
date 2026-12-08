@@ -8,7 +8,7 @@ import { useCatalogs } from '@/hooks/queries/catalogs'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ArrowRight } from '@polar-sh/orbit/icons'
+import { ArrowUpRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 
 const NOUNS = { products: 'product', benefits: 'benefit', meters: 'meter' }
@@ -88,7 +88,7 @@ export const DraftChangesStrip = ({
           <Text as="span" color="inherit" wrap="nowrap">
             Review draft
           </Text>
-          <ArrowRight className="size-4" />
+          <ArrowUpRight size={16} />
         </Box>
       </Link>
     </Box>
@@ -110,8 +110,9 @@ export const DraftChangesCard = ({
     <Box padding="m" flexShrink={0}>
       <Link href={changes.href} className="w-full">
         <Box
-          flexDirection="column"
-          rowGap="xs"
+          alignItems="center"
+          justifyContent="between"
+          columnGap="m"
           padding="m"
           borderRadius="l"
           borderWidth={1}
@@ -122,19 +123,16 @@ export const DraftChangesCard = ({
             hover: 'background-secondary',
           }}
         >
-          <Box alignItems="center" columnGap="s">
-            <DraftGlyph />
-            <Text as="span">Unpublished draft</Text>
-          </Box>
-          <Text as="span" color="muted">
-            {changes.summary}
-          </Text>
-          <Box alignItems="center" columnGap="xs" paddingTop="xs">
-            <Text as="span" wrap="nowrap">
-              Review draft
+          <Box flexDirection="column" rowGap="xs" minWidth={0}>
+            <Box alignItems="center" columnGap="s">
+              <DraftGlyph />
+              <Text as="span">Unpublished draft</Text>
+            </Box>
+            <Text as="span" color="muted" truncate>
+              {changes.summary}
             </Text>
-            <ArrowRight className="size-4" />
           </Box>
+          <ArrowUpRight size={16} className="shrink-0" />
         </Box>
       </Link>
     </Box>

@@ -1,5 +1,5 @@
 ---
-'@polar-sh/ingestion': major
+'@polar-sh/ingestion': minor
 ---
 
 `client()` on every strategy now takes a member too. When the customer is a team, pass `external_member_id` with `external_customer_id`, or `member_id` with `customer_id`, and the usage is attributed to that member.

@@ -1,0 +1,54 @@
+server/polar/event/service.py
+  h_6aa6f5c50f181e 1251-1252
+server/tests/reducer/test_service.py
+  h_6aa6f5c50f181e 44,843,1829,1848-1850,1952-1955,3676
+  h_6aa6f5c50f181e 42,910,1070,1458,1490,1534,1574,1650,1900,2292
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 13,15,34,55,95-114,292-297,299,399,401-404
+  h_6aa6f5c50f181e 431,442,470,608,665,669
+server/tests/reducer/test_credit.py
+  h_6aa6f5c50f181e 1-107,108-141,143-156,158-160
+  h_6aa6f5c50f181e 142,157
+server/tests/scripts/test_backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 39,88
+server/tests/scripts/test_compensate_meter_credit_clawbacks.py
+  h_6aa6f5c50f181e 13,45
+server/polar/reducer/buckets.py
+  h_6aa6f5c50f181e 379,493-494,566,579,607,711,726
+server/polar/outpost/service.py
+  h_6aa6f5c50f181e 30,480
+server/polar/billing_interval/service.py
+  h_6aa6f5c50f181e 26,302
+server/polar/reducer/credit.py
+  h_6aa6f5c50f181e 1-157,158-219
+server/scripts/backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 18,62
+server/tests/event/test_service.py
+  h_6aa6f5c50f181e 1961
+server/polar/event/repository.py
+  h_6aa6f5c50f181e 3,14,645-684
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 58,60,320,323-329,332-337,544,561-562,567-571,645-646,648-649,650-664,666-668,812,813-819,820,821,822,823,824-826,839-843,848-898
+server/polar/benefit/strategies/meter_credit/service.py
+  h_6aa6f5c50f181e 120-122,126-135,140
+  h_6aa6f5c50f181e 5-6,9,14,17,20-24,92-105,114,123-125,139,141-142,182,199-200,210
+server/tests/benefit/strategies/test_meter_credit.py
+  h_6aa6f5c50f181e 555-594,695
+  h_6aa6f5c50f181e 4,6-7,11-14,595-694
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 1873-1906,2032-2064,2069-2072
+  h_6aa6f5c50f181e 2029-2031,2065-2068,2073-2076
+server/polar/benefit/strategies/meter_credit/properties.py
+  h_6aa6f5c50f181e 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d822c1622962e2e3fac7967fcfd2a125ba4d932d",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

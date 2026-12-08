@@ -1,3 +1,4 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { toast } from '@/components/Toast/use-toast'
 import { CONFIG } from '@/utils/config'
 import { useCallback } from 'react'
@@ -8,7 +9,7 @@ export const useCopyMemberLoginLink = (organizationSlug: string) => {
 
   return useCallback(
     async (memberEmail: string) => {
-      const link = `${CONFIG.FRONTEND_BASE_URL}/${organizationSlug}/portal/request?email=${encodeURIComponent(
+      const link = `${CONFIG.FRONTEND_BASE_URL}${getCustomerPortalPath(organizationSlug)}/request?email=${encodeURIComponent(
         memberEmail,
       )}`
       await safeCopy(link)

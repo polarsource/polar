@@ -1,5 +1,7 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
+import { useCustomerPortalContext } from './CustomerPortalProvider'
 import { toast } from '@/components/Toast/use-toast'
 import {
   useCustomerPortalCustomer,
@@ -69,12 +71,11 @@ export const TrialSubscriptionActions = ({
   onChangePlan: () => void
   children?: ReactNode
 }) => {
+  const { organizationSlug } = useCustomerPortalContext()
   const searchParams = useSearchParams()
   const missing = useMissingBillingDetails(subscription)
   const isMissingBillingDetails =
     missing.paymentMethod || missing.billingAddress
-
-  const organization = subscription.product.organization
 
   return (
     <>
@@ -89,7 +90,7 @@ export const TrialSubscriptionActions = ({
       {isMissingBillingDetails && (
         <Box>
           <Link
-            href={`/${organization.slug}/portal/settings?${searchParams.toString()}`}
+            href={`${getCustomerPortalPath(organizationSlug)}/settings?${searchParams.toString()}`}
           >
             <Button>Add billing details</Button>
           </Link>
@@ -115,6 +116,7 @@ export const TrialEndedSubscriptionActions = ({
   subscription: schemas['CustomerSubscription']
 }) => {
   const router = useRouter()
+  const { organizationSlug } = useCustomerPortalContext()
   const searchParams = useSearchParams()
   const reactivationOrder = useCustomerReactivationOrder(api)
 
@@ -122,7 +124,7 @@ export const TrialEndedSubscriptionActions = ({
     try {
       const order = await reactivationOrder.mutateAsync(subscription.id)
       router.push(
-        `/${subscription.product.organization.slug}/portal/orders/${order.id}/pay?${searchParams.toString()}`,
+        `${getCustomerPortalPath(organizationSlug)}/orders/${order.id}/pay?${searchParams.toString()}`,
       )
     } catch {
       toast({

@@ -1,3 +1,4 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { Client, schemas, unwrap } from '@polar-sh/client'
 import { notFound, redirect } from 'next/navigation'
 import { cache } from 'react'
@@ -53,7 +54,7 @@ const _getOrganizationOrNotFound = async (
       429: () => redirect(`/too-many-requests`),
       401: () =>
         redirect(
-          `/${slug}/portal/request?${new URLSearchParams(searchParams)}`,
+          `${getCustomerPortalPath(slug)}/request?${new URLSearchParams(searchParams)}`,
         ),
     },
   )
@@ -70,7 +71,7 @@ export const getPortalSignInRedirect = (
   organizationSlug: string,
   returnTo: string | null | undefined,
 ): string => {
-  const portalPath = `/${organizationSlug}/portal/`
+  const portalPath = `${getCustomerPortalPath(organizationSlug)}/`
   if (!returnTo?.startsWith(portalPath)) {
     return portalPath
   }
@@ -88,7 +89,7 @@ export const getPortalSignInURL = (
   searchParams: Record<string, string> = {},
 ): string => {
   const query = new URLSearchParams(searchParams)
-  const returnTo = `/${organizationSlug}/portal/${path}${query.size ? `?${query}` : ''}`
+  const returnTo = `${getCustomerPortalPath(organizationSlug)}/${path}${query.size ? `?${query}` : ''}`
   query.set('return_to', returnTo)
-  return `/${organizationSlug}/portal/request?${query}`
+  return `${getCustomerPortalPath(organizationSlug)}/request?${query}`
 }

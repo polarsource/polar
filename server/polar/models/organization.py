@@ -957,8 +957,8 @@ class Organization(RateLimitGroupMixin, RecordModel):
         )
 
     @property
-    def polar_site_url(self) -> str:
-        return f"{settings.FRONTEND_BASE_URL}/{self.slug}"
+    def hosted_portal_url(self) -> str:
+        return f"{settings.FRONTEND_BASE_URL.rstrip('/')}/{self.slug}/portal"
 
     @property
     def account_url(self) -> str:

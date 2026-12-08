@@ -1,3 +1,4 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { CustomerPortalSettings } from '@/components/CustomerPortal/CustomerPortalSettings'
 import { getServerSideAPI } from '@/utils/client/serverside'
 import {
@@ -87,7 +88,7 @@ export default async function Page(props: {
 
   if (!hasBillingPermission(authenticatedUser)) {
     redirect(
-      `/${organization.slug}/portal?${new URLSearchParams(resolvedSearchParams)}`,
+      `${getCustomerPortalPath(organization.slug)}?${new URLSearchParams(resolvedSearchParams)}`,
     )
   }
 

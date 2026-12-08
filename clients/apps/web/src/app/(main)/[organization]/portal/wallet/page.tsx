@@ -1,3 +1,4 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { getServerSideAPI } from '@/utils/client/serverside'
 import {
   getOrganizationOrNotFound,
@@ -87,7 +88,7 @@ export default async function Page(props: {
   if (response.status === 403) {
     // Member doesn't have billing permissions - redirect to overview
     redirect(
-      `/${organization.slug}/portal?${new URLSearchParams(resolvedSearchParams)}`,
+      `${getCustomerPortalPath(organization.slug)}?${new URLSearchParams(resolvedSearchParams)}`,
     )
   }
 

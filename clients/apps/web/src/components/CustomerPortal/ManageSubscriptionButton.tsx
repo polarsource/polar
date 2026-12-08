@@ -1,5 +1,6 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
@@ -28,7 +29,7 @@ export const ManageSubscriptionButton = ({
       <Box display={{ base: 'flex', md: 'none' }}>
         <Button variant={variant} asChild>
           <Link
-            href={`/${organizationSlug}/portal/subscriptions/${subscriptionId}?${searchParams.toString()}`}
+            href={`${getCustomerPortalPath(organizationSlug)}/subscriptions/${subscriptionId}?${searchParams.toString()}`}
           >
             Manage subscription
           </Link>

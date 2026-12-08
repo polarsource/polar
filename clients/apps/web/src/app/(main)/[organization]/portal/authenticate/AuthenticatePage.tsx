@@ -1,5 +1,6 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { useCustomerPortalSessionAuthenticate } from '@/hooks/queries/customerPortal'
 import { setValidationErrors } from '@/utils/api/errors'
 import { getQueryClient } from '@/utils/api/query'
@@ -139,7 +140,7 @@ const ClientPage = ({
               Didn&apos;t get a code?{' '}
               <Link
                 href={{
-                  pathname: `/${organization.slug}/portal/request`,
+                  pathname: `${getCustomerPortalPath(organization.slug)}/request`,
                   query: returnTo ? { return_to: returnTo } : undefined,
                 }}
                 className="underline hover:no-underline"

@@ -34150,7 +34150,7 @@
           "slug": {
             "type": "string",
             "title": "Slug",
-            "description": "Organization slug used in checkout, the customer portal and card statements."
+            "description": "Unique organization slug in checkout, customer portal and credit card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -37271,7 +37271,7 @@
           "slug": {
             "type": "string",
             "title": "Slug",
-            "description": "Organization slug used in checkout, the customer portal and card statements."
+            "description": "Unique organization slug in checkout, customer portal and credit card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -46774,7 +46774,7 @@
           "slug": {
             "type": "string",
             "title": "Slug",
-            "description": "Organization slug used in checkout, the customer portal and card statements."
+            "description": "Unique organization slug in checkout, customer portal and credit card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -64879,7 +64879,7 @@
           "slug": {
             "type": "string",
             "title": "Slug",
-            "description": "Organization slug used in checkout, the customer portal and card statements."
+            "description": "Unique organization slug in checkout, customer portal and credit card statements."
           },
           "avatar_url": {
             "anyOf": [

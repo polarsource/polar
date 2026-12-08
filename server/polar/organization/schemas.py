@@ -486,9 +486,23 @@ class OrganizationBase(IDSchema, TimestampedSchema):
     name: OrganizationIdentifier = Field(
         description="Organization name shown in checkout, customer portal, emails etc.",
     )
-    slug: OrganizationIdentifier = Field(
-        description="Organization slug used in checkout, the customer portal and card statements.",
-    )
+    slug: Annotated[
+        OrganizationIdentifier,
+        VersionedJsonSchema(
+            lambda schema: {
+                **schema,
+                "description": "Organization slug used in checkout, the customer portal and card statements.",
+            },
+            starting_from=V2027_01,
+        ),
+        VersionedJsonSchema(
+            lambda schema: {
+                **schema,
+                "description": "Unique organization slug in checkout, customer portal and credit card statements.",
+            },
+            up_to=V2026_10,
+        ),
+    ]
     avatar_url: str | None = Field(
         description="Avatar URL shown in checkout, customer portal, emails etc."
     )

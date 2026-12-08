@@ -188,8 +188,9 @@ async def lifespan(
 
     log.info("Polar API started")
 
-    gc.collect()
-    gc.freeze()
+    if settings.is_test():
+        gc.collect()
+        gc.freeze()
 
     if start_gc_monitor():
         log.info("gc_monitor_enabled")

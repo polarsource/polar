@@ -22,7 +22,7 @@
     "@cloudflare/vite-plugin": "2.0.0-rc.7",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
-    "cf": "1.0.0-rc.6",
+    "cf": "1.0.0-rc.7",
     "typescript": "catalog:",
     "vite": "^8.4.0",
     "vitest": "catalog:"

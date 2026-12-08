@@ -1,0 +1,22 @@
+diff --git a/build/CoverageReporter.js b/build/CoverageReporter.js
+index 48ba4feb38349cb1a5671635ebf5841bbf5c31fa..8bb6d6641dc8e9537510654523af2574252030e1 100644
+--- a/build/CoverageReporter.js
++++ b/build/CoverageReporter.js
+@@ -26,7 +26,7 @@ function _chalk() {
+   return data;
+ }
+ function _glob() {
+-  const data = _interopRequireDefault(require('glob'));
++  const data = require('glob');
+   _glob = function () {
+     return data;
+   };
+@@ -372,7 +372,7 @@ class CoverageReporter extends _BaseReporter.default {
+               // of execution time.
+               if (filesByGlob[absoluteThresholdGroup] === undefined) {
+                 filesByGlob[absoluteThresholdGroup] = _glob()
+-                  .default.sync(absoluteThresholdGroup)
++                  .globSync(absoluteThresholdGroup)
+                   .map(filePath => path().resolve(filePath));
+               }
+               if (filesByGlob[absoluteThresholdGroup].indexOf(file) > -1) {

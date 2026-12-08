@@ -105,6 +105,7 @@ from .payout import Payout
 from .payout_account import PayoutAccount
 from .payout_attempt import PayoutAttempt
 from .personal_access_token import PersonalAccessToken
+from .platform import Platform
 from .pledge import Pledge
 from .processor_transaction import ProcessorTransaction
 from .product import Product, ProductVisibility
@@ -259,6 +260,7 @@ __all__ = [
     "PayoutAccount",
     "PayoutAttempt",
     "PersonalAccessToken",
+    "Platform",
     "Pledge",
     "ProcessorTransaction",
     "Product",

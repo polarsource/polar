@@ -184,6 +184,11 @@ SUBSCRIPTION_CANCELLATION_BATCH_SIZE = 50
 merchant winds down across several short jobs that each stay under the worker's
 60s time limit."""
 
+SUBSCRIPTION_CANCELLATION_BATCH_DELAY_MS = 120_000
+"""Delay before the next ``cancel_for_organization`` batch, so a large merchant's
+cancellation webhooks are spread out instead of flooding the shared webhooks
+queue."""
+
 
 class SubscriptionError(PolarError): ...
 

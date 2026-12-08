@@ -24,8 +24,6 @@ const subscriptions = (n: number) =>
 const customers = (n: number) =>
   `${count(n)} ${n === 1 ? 'customer' : 'customers'}`
 
-// Orbit's Alert draws its actions small beneath the copy, so this keeps the
-// full-size Migrate button beside it.
 const IdleBanner = ({
   title,
   description,
@@ -67,7 +65,6 @@ const IdleBanner = ({
   </Grid>
 )
 
-// What the banner shows for each state of a migration, without fetching.
 export const CatalogMigrationStatus = ({
   view,
   onMigrate,
@@ -107,7 +104,6 @@ export const CatalogMigrationStatus = ({
           loading
           title="Moving to the current version"
           description={
-            // Fixed-width digits, so the line holds still as the counts poll.
             <span className="tabular-nums">{`${
               scheduled > 0 && moved > 0
                 ? `So far ${subscriptions(scheduled)} scheduled and meter balances moved for ${customers(moved)}.`
@@ -197,7 +193,6 @@ export const CatalogMigrationStatus = ({
   }
 }
 
-// What a migration started now would do, in the groups `polar config migrate` shows.
 const CatalogMigrationPreview = ({
   preview,
 }: {
@@ -253,18 +248,6 @@ const CatalogMigrationPreview = ({
   )
 }
 
-const useNow = (enabled: boolean) => {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!enabled) return
-    const id = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(id)
-  }, [enabled])
-  return now
-}
-
-// On the live version: who is still on older versions, the way to move them,
-// and the migration's progress while this page watches it run.
 export const CatalogMigrationBanner = ({
   organization,
 }: {
@@ -279,7 +262,12 @@ export const CatalogMigrationBanner = ({
     canMigrate && latest !== undefined && !running,
   )
   const start = useStartCatalogMigration(organization.id)
-  const now = useNow(running)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running) return
+    const id = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [running])
   const [watchedId, setWatchedId] = useState<string | null>(null)
   if (latest?.status === 'running' && watchedId !== latest.id) {
     setWatchedId(latest.id)

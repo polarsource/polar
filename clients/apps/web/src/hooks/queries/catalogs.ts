@@ -197,7 +197,6 @@ export const usePublishCatalog = () =>
     },
   })
 
-// The newest migration, refetched while it runs.
 export const useLatestCatalogMigration = (organizationId: string) =>
   useQuery({
     queryKey: ['catalogs', 'migrations', 'latest', { organizationId }],
@@ -249,7 +248,6 @@ export const useStartCatalogMigration = (organizationId: string) =>
       if (!('dry_run' in result.data)) {
         queryClient.setQueryData(latestKey, result.data)
       }
-      // Its counts are stale as soon as the migration starts moving them
       queryClient.removeQueries({
         queryKey: ['catalogs', 'outdated', { organizationId }],
       })

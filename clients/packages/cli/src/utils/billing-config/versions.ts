@@ -229,7 +229,10 @@ const cause = (
   referenceCause(config.input, entry, updated) ??
   fallback(entry)
 
-const indexOf = (config: LoadedConfig, { section, id }: AppliedEntry) => {
+export const indexOf = (
+  config: LoadedConfig,
+  { section, id }: AppliedEntry,
+) => {
   const entries = record(config.input)?.[section]
   return Array.isArray(entries)
     ? entries.findIndex((entry) => entryKey(entry) === id)

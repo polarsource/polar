@@ -20,6 +20,7 @@ import {
 } from '@/services/billing-config/api'
 import { issues, newVersionIssue } from '@/services/billing-config/issues'
 import { withSuggestions } from '@/services/billing-config/suggest'
+import { priceJumps } from '@/utils/billing-config/jumps'
 import { newVersions, versionedEntries } from '@/utils/billing-config/versions'
 
 // Publishing replaces a changed product, benefit or meter with a new version under a new ID
@@ -73,6 +74,7 @@ export const plan =
               config,
               issues(config, body.issues),
             )),
+            ...issues(config, priceJumps(config, planned)),
             ...versionIssues,
           ],
         } satisfies PlanResult

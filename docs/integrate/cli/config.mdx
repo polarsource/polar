@@ -158,7 +158,7 @@ An optional `settings` section holds organization-wide settings: payments, subsc
     polar config validate
     ```
 
-    `validate` lists every entry as created, updated, unchanged or removed, with the old and new value of each changed field. It also reports errors and warnings with their location in the file.
+    `validate` lists every entry as created, updated, unchanged or removed, with the old and new value of each changed field. It also reports errors and warnings with their location in the file. A price that changes by ten times or more gets a warning, because that is usually dollars written as cents or the other way round.
   </Step>
   <Step title="Save the draft">
     ```bash Terminal

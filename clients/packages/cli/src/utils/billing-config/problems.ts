@@ -38,6 +38,11 @@ const unknownEventHelp = (issue: ConfigIssue) =>
     ? `Did you mean ${ui.green(quote(issue.suggestion))}? The meter stays at zero until your app sends an event with this exact name.`
     : `The meter counts events with this name, so it stays at zero until your app sends one. Fine for a new event; if the name looks wrong, compare it with ${ui.command('polar events list_names')}.`
 
+const WARNING_LABELS: Record<string, string> = {
+  unknown_event: 'no events with this name yet',
+  price_jump: 'check this amount',
+}
+
 const describeWarning = (issue: ConfigIssue): Problem => {
   const unknownEvent = issue.code === 'unknown_event'
   return {
@@ -47,9 +52,7 @@ const describeWarning = (issue: ConfigIssue): Problem => {
       unknownEvent && issue.got !== undefined
         ? `No events named ${issue.got} have been received yet`
         : issue.message,
-    label: unknownEvent
-      ? 'no events with this name yet'
-      : lowercaseFirst(issue.message),
+    label: WARNING_LABELS[issue.code] ?? lowercaseFirst(issue.message),
     location: issue.location,
     path: issue.path,
     help: unknownEvent ? unknownEventHelp(issue) : undefined,

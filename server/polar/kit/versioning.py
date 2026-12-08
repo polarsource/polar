@@ -252,6 +252,43 @@ class VersionedJsonSchema:
         return schema
 
 
+class IntegerUpTo:
+    """A number serialized as an integer, truncated, up to an API version.
+
+    A whole number is an integer in every version.
+    """
+
+    def __init__(self, *, up_to: APIVersion) -> None:
+        self.version_range = _VersionRange(up_to=up_to)
+
+    def __get_pydantic_core_schema__(
+        self, source_type: typing.Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        serialization = core_schema.plain_serializer_function_ser_schema(
+            self._serialize
+        )
+        return typing.cast(
+            CoreSchema, {**handler(source_type), "serialization": serialization}
+        )
+
+    def __get_pydantic_json_schema__(
+        self, schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        json_schema = handler(schema)
+        if self._is_integer_version():
+            return {**json_schema, "type": "integer"}
+        return json_schema
+
+    def _serialize(self, value: float) -> float | int:
+        if value.is_integer() or self._is_integer_version():
+            return int(value)
+        return value
+
+    def _is_integer_version(self) -> bool:
+        version = _ACTIVE_API_VERSION.get()
+        return version is not None and self.version_range.includes(version)
+
+
 class _Omissible(VersionedJsonSchema):
     def __get_pydantic_core_schema__(
         self, source_type: typing.Any, handler: GetCoreSchemaHandler

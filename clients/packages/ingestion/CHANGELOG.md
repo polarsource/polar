@@ -1,5 +1,54 @@
 # @polar-sh/ingestion
 
+## 1.1.0
+
+### Minor Changes
+
+- 42a71e0: `client()` on every strategy now takes a member too. When the customer is a team, pass `external_member_id` with `external_customer_id`, or `member_id` with `customer_id`, and the usage is attributed to that member.
+
+  Customers and events are snake_case only, the way the Polar API and `@polar-sh/sdk` take them. `client({ customerId })` and `client({ externalCustomerId })` are gone, and so are the camelCase event keys `ingest()` used to accept with an access token (`customerId`, `externalCustomerId`, `memberId`, `externalMemberId`, `externalId`, `parentId`, `organizationId`). Rename them to `customer_id`, `external_customer_id` and so on. The `IngestionCamelCaseEvent` type is removed.
+
+  `client()` now takes the SDK's own `ActorInput`, so the object you pass to `polar.actor()` works here too. It also takes the actor `polar.actor()` returns. This needs `@polar-sh/sdk` 1.4.0 or later, also when you pass an access token. The `IngestionStrategyCustomer` and `IngestionStrategyExternalCustomer` types are removed, use `IngestionCustomer`, or `ActorInput` from the SDK, instead.
+
+  The OpenTelemetry span attributes `customerId` and `externalCustomerId` have not changed.
+
+- fb3206e: The Stream strategy now gives you a meter that you pipe a stream through. It is built on web streams, so it works with `fetch` and `Response` bodies on Node, Bun, Deno and Cloudflare Workers. Set it up once and call `client()` for each stream.
+
+  ```typescript
+  const streamIngestion = Ingestion(polar)
+    .strategy(new StreamStrategy())
+    .ingest("video_streamed");
+
+  export async function GET() {
+    const video = await fetch("https://storage.example.com/video.mp4");
+
+    if (!video.ok || !video.body) {
+      await video.body?.cancel();
+      return new Response(null, { status: 502 });
+    }
+
+    const meter = streamIngestion.client({ external_customer_id: "user_123" });
+
+    after(() => meter.done.then(() => polar.flush()));
+
+    return new Response(video.body.pipeThrough(meter), {
+      headers: { "Content-Type": "video/mp4" },
+    });
+  }
+  ```
+
+  This is a breaking change: `new StreamStrategy(stream)` now throws. Pipe the stream through `client()` instead. For a Node stream, use `pipeline(source, meter, destination)`.
+
+  What gets ingested also changed:
+
+  - A stream that is cut short, because the client disconnected or the source failed, now sends the bytes that passed through until then. It used to send nothing.
+  - Writing to the stream is counted. A Node `Writable` used to send nothing.
+  - A stream that carried no bytes sends no event. It used to send `bytes: 0`.
+
+  `meter.done` resolves once the stream has ended and its event has been handed to Polar. Use it with `after()` or `ctx.waitUntil()`.
+
+  On Cloudflare Workers, use a compatibility date of `2025-01-01` or later. With an older date the whole stream is counted when the client disconnects.
+
 ## 1.0.0
 
 ### Major Changes

@@ -251,6 +251,21 @@ class OAuth2TokenRepository(
         )
         await self.session.execute(statement)
 
+    async def revoke_by_client(self, client_id: str) -> None:
+        now = int(time.time())
+        statement = (
+            update(OAuth2Token)
+            .where(
+                OAuth2Token.client_id == client_id,
+                or_(
+                    OAuth2Token.access_token_revoked_at == 0,
+                    OAuth2Token.refresh_token_revoked_at == 0,
+                ),
+            )
+            .values(access_token_revoked_at=now, refresh_token_revoked_at=now)
+        )
+        await self.session.execute(statement)
+
     async def delete_expired(self) -> None:
         statement = delete(OAuth2Token).where(self.expired_clause(utc_now()))
         await self.session.execute(statement)

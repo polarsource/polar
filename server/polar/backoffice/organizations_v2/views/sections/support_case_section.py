@@ -5,14 +5,21 @@ chargeback itself (amount, reason, evidence deadline)."""
 
 import contextlib
 from collections.abc import Generator, Sequence
+from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import Request
-from tagflow import attr, tag, text
+from tagflow import attr, classes, tag, text
 
+from polar.dispute.dispute_case import EVIDENCE_FILES_MAX_SIZE
+from polar.dispute.evidence import (
+    DisputeEvidenceField,
+    DisputeEvidenceKind,
+    DisputeEvidenceSource,
+)
 from polar.enums import PaymentProcessor
-from polar.models import Dispute, Organization
+from polar.models import Dispute, File, Organization
 from polar.models.support_case import (
     DisputeSupportCase,
     DisputeWinReason,
@@ -49,6 +56,42 @@ _WIN_REASON_LABELS: dict[DisputeWinReason, str] = {
     ),
     DisputeWinReason.other: "Other",
 }
+
+_EVIDENCE_FIELD_LABELS: dict[DisputeEvidenceField, str] = {
+    DisputeEvidenceField.access_activity_log: "Access and usage logs",
+    DisputeEvidenceField.cancellation_policy: "Cancellation policy",
+    DisputeEvidenceField.cancellation_policy_disclosure: (
+        "How the customer saw the cancellation policy"
+    ),
+    DisputeEvidenceField.cancellation_rebuttal: (
+        "Why the subscription was still active"
+    ),
+    DisputeEvidenceField.customer_communication: "Communication with the customer",
+    DisputeEvidenceField.customer_email_address: "Customer email",
+    DisputeEvidenceField.customer_name: "Customer name",
+    DisputeEvidenceField.customer_purchase_ip: "IP address at purchase",
+    DisputeEvidenceField.duplicate_charge_documentation: "Proof of the other payment",
+    DisputeEvidenceField.duplicate_charge_explanation: "How the two payments differ",
+    DisputeEvidenceField.product_description: "Product description",
+    DisputeEvidenceField.refund_policy: "Refund policy",
+    DisputeEvidenceField.refund_policy_disclosure: (
+        "How the customer saw the refund policy"
+    ),
+    DisputeEvidenceField.refund_refusal_explanation: (
+        "Why the customer isn't owed a refund"
+    ),
+    DisputeEvidenceField.uncategorized_file: "Other supporting files",
+    DisputeEvidenceField.uncategorized_text: "Merchant's explanation",
+}
+
+_EVIDENCE_IN_OTHER_FILES = frozenset(
+    {
+        DisputeEvidenceField.customer_communication,
+        DisputeEvidenceField.uncategorized_file,
+    }
+)
+
+_LONG_TEXT_LENGTH = 400
 
 # The "opened" milestone reads differently per case type (a merchant-requested
 # appeal vs. a system-opened dispute).
@@ -145,30 +188,34 @@ def render_attachment_pill(request: Request, attachment: SupportCaseAttachment) 
     with tag.a(
         href=url,
         target="_blank",
-        classes="flex items-center gap-3 max-w-md rounded-lg border "
+        classes="flex items-center gap-3 min-w-0 max-w-md rounded-lg border "
         "border-base-300 bg-base-100 px-3 py-2 hover:bg-base-200",
     ):
-        if file.mime_type.startswith("image/"):
-            with tag.img(
-                src=url,
-                alt=file.name,
-                loading="lazy",
-                classes="h-12 w-12 flex-none rounded-md object-cover bg-base-200",
-            ):
-                pass
-        else:
-            with tag.div(
-                classes="flex h-12 w-12 flex-none items-center "
-                "justify-center rounded-md bg-base-200 "
-                "text-base-content/40"
-            ):
-                with tag.span(classes="icon-paperclip"):
-                    pass
+        _render_thumbnail(url, file)
         with tag.div(classes="min-w-0"):
             with tag.div(classes="text-sm font-medium truncate"):
                 text(file.name)
             with tag.div(classes="text-xs text-base-content/50"):
                 text(_format_size(file.size))
+
+
+def _render_thumbnail(url: str, file: File) -> None:
+    if file.mime_type.startswith("image/"):
+        with tag.img(
+            src=url,
+            alt=file.name,
+            loading="lazy",
+            classes="h-12 w-12 flex-none rounded-md object-cover bg-base-200",
+        ):
+            pass
+    else:
+        with tag.div(
+            classes="flex h-12 w-12 flex-none items-center "
+            "justify-center rounded-md bg-base-200 "
+            "text-base-content/40"
+        ):
+            with tag.span(classes="icon-paperclip"):
+                pass
 
 
 def render_merged_pdfs_region(
@@ -279,10 +326,19 @@ class SupportCaseSection:
             self._case_type = case.type
             with card(bordered=True):
                 self._render_header(request, case, is_open, messages)
-                if self.dispute is not None:
-                    self._render_dispute_details(request, self.dispute)
-                self._render_timeline(request, messages)
-                self._render_composer(request, case, is_open)
+                if self.dispute is None:
+                    self._render_timeline(request, messages)
+                    self._render_composer(request, case, is_open)
+                else:
+                    with tag.div(
+                        classes="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem] "
+                        "gap-8 items-start"
+                    ):
+                        self._render_dispute_details(request, self.dispute)
+                        with tag.div(classes="min-w-0 lg:order-first"):
+                            self._render_merchant_response(request, self.dispute)
+                            self._render_timeline(request, messages)
+                            self._render_composer(request, case, is_open)
             yield
 
     # -- Header -------------------------------------------------------------
@@ -429,7 +485,7 @@ class SupportCaseSection:
     def _render_dispute_details(self, request: Request, dispute: Dispute) -> None:
         """Read-only facts about the chargeback: what is owed, why, and by when."""
         order_url = str(request.url_for("orders:get", id=dispute.order_id))
-        with tag.div(classes="mb-8 rounded-xl border border-base-300"):
+        with tag.div(classes="rounded-xl border border-base-300"):
             with tag.div(
                 classes="flex items-center justify-between gap-2 px-4 py-3 "
                 "border-b border-base-300"
@@ -440,9 +496,7 @@ class SupportCaseSection:
                     with tag.span(classes="text-sm font-medium"):
                         text("Dispute details")
                 dispute_status_badge(dispute.status)
-            with tag.div(
-                classes="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-4 px-4 py-4"
-            ):
+            with tag.div(classes="flex flex-col gap-4 px-4 py-4"):
                 with self._fact("Amount at risk"):
                     text(
                         formatters.currency(
@@ -455,7 +509,7 @@ class SupportCaseSection:
                     evidence_due_label(
                         dispute.evidence_due_by, dispute.past_due, dispute.status
                     )
-                with self._fact("Evidence"):
+                with self._fact("Sent to the processor"):
                     if dispute.has_evidence:
                         text(f"Submitted ({dispute.submission_count})")
                     else:
@@ -467,13 +521,9 @@ class SupportCaseSection:
                 if dispute.payment_processor_id:
                     with self._fact("Processor dispute ID"):
                         self._render_processor_id(dispute)
-                with self._fact("Why they should win"):
-                    self._render_win_reason()
-            self._render_evidence_files(request)
 
-    def _render_win_reason(self) -> None:
-        case = self.thread[0] if self.thread else None
-        if not isinstance(case, DisputeSupportCase) or case.win_reason is None:
+    def _render_win_reason(self, case: DisputeSupportCase) -> None:
+        if case.win_reason is None:
             with tag.span(classes="text-base-content/50"):
                 text("Not provided")
             return
@@ -483,9 +533,30 @@ class SupportCaseSection:
         else:
             text(label)
 
+    def _explanation_message(self) -> SupportCaseMessage | None:
+        """The merchant's first message, which carries the explanation from
+        their counter and is shown in the response panel instead of the
+        timeline."""
+        if self.thread is None:
+            return None
+        case, _is_open, messages = self.thread
+        if not isinstance(case, DisputeSupportCase):
+            return None
+        if DisputeEvidenceField.uncategorized_text in (case.evidence or {}):
+            return None
+        return next(
+            (
+                message
+                for message in messages
+                if message.author_kind == SupportCaseMessageAuthorKind.merchant
+                and message.body
+            ),
+            None,
+        )
+
     def _merchant_attachments(self) -> list[SupportCaseAttachment]:
         """Attachments carried by merchant-authored messages — internal
-        case-level files must not appear under a "merchant submitted" heading."""
+        case-level files must not appear in the merchant's response."""
         if self.thread is None:
             return []
         _case, _is_open, messages = self.thread
@@ -500,16 +571,17 @@ class SupportCaseSection:
             if attachment.message_id in merchant_message_ids
         ]
 
-    def _render_evidence_files(self, request: Request) -> None:
-        """All merchant evidence consolidated, with checkboxes feeding the
-        "Merge into PDF" action for mergeable files."""
+    def _render_merchant_response(self, request: Request, dispute: Dispute) -> None:
+        """What the merchant gave to contest the dispute: their reason to win,
+        one row per evidence field the processor expects, and their files, each
+        with a checkbox feeding the "Merge into PDF" action."""
         if self.thread is None:
             return
-        attachments = self._merchant_attachments()
-        merged_files = [a for a in self.attachments if a.message_id is None]
-        if not attachments and not merged_files:
+        case, _is_open, messages = self.thread
+        if not isinstance(case, DisputeSupportCase):
             return
-        case = self.thread[0]
+        evidence = case.evidence or {}
+        files_size = sum(entry.get("size", 0) for entry in evidence.values())
         merge_url = str(
             request.url_for("support_cases:attachments_merge", case_id=case.id)
         )
@@ -520,46 +592,208 @@ class SupportCaseSection:
             hx_target=f"#{MERGED_PDFS_REGION_ID}",
             hx_swap="outerHTML",
             _="on htmx:afterRequest[detail.elt is me and detail.successful] "
-            "from me reset() me "
+            "from me call me.reset() "
             "then add @disabled to first <button[type='submit']/> in me",
-            classes="flex flex-col gap-2 px-4 pb-4 border-t border-base-300 pt-4",
+            classes="mb-8 rounded-xl border border-base-300",
         ):
             with tag.div(
-                classes="text-xs uppercase tracking-wide text-base-content/40"
+                classes="flex items-center justify-between gap-2 px-4 py-3 "
+                "border-b border-base-300"
             ):
-                text(f"Merchant submitted files ({len(attachments)})")
-            mergeable_count = 0
-            for attachment in attachments:
-                with tag.div(classes="flex items-center gap-3"):
-                    if is_mergeable(attachment.file.mime_type):
-                        mergeable_count += 1
-                        with tag.input(
-                            type="checkbox",
-                            name="attachment_ids",
-                            value=str(attachment.id),
-                            classes="checkbox checkbox-sm flex-none",
-                        ):
-                            pass
-                    else:
-                        with tag.div(classes="w-5 flex-none"):
-                            pass
-                    render_attachment_pill(request, attachment)
-            if mergeable_count > 0:
-                with tag.div(classes="mt-2"):
-                    with button(
-                        size="sm",
-                        outline=True,
-                        type="submit",
-                        disabled=True,
-                        _="on change from closest <form/> "
-                        "if <input[name='attachment_ids']:checked/> "
-                        "in closest <form/> is empty "
-                        "add @disabled else remove @disabled",
+                with tag.div(classes="flex items-center gap-2"):
+                    with tag.span(classes="icon-store text-base-content/60"):
+                        pass
+                    with tag.span(classes="text-sm font-medium"):
+                        text("Merchant's response")
+                with tag.div(
+                    classes="text-xs text-error"
+                    if files_size > EVIDENCE_FILES_MAX_SIZE
+                    else "text-xs text-base-content/60"
+                ):
+                    text(
+                        f"Field files: {files_size / 1_000_000:.1f} MB of "
+                        f"{EVIDENCE_FILES_MAX_SIZE / 1_000_000:.1f} MB"
+                    )
+            if not any(
+                message.author_kind == SupportCaseMessageAuthorKind.merchant
+                for message in messages
+            ):
+                with tag.div(classes="px-4 py-4 text-sm text-base-content/50"):
+                    text("The merchant has not responded yet.")
+                return
+            self._render_evidence(request, dispute, case)
+
+    def _render_evidence(
+        self, request: Request, dispute: Dispute, case: DisputeSupportCase
+    ) -> None:
+        """Written answers on the left, files on the right."""
+        evidence = case.evidence or {}
+        attachments = {
+            str(attachment.file_id): attachment for attachment in self.attachments
+        }
+        explanation = self._explanation_message()
+        text_rows: list[tuple[str, str | None]] = []
+        file_rows: list[tuple[str, SupportCaseAttachment | None]] = []
+        from_the_order: list[str] = []
+        for requirement in dispute.evidence_requirements:
+            label = _EVIDENCE_FIELD_LABELS[requirement.field]
+            entry: dict[str, Any] = evidence.get(requirement.field, {})
+            text_value = entry.get("text")
+            if (
+                requirement.field == DisputeEvidenceField.uncategorized_text
+                and explanation is not None
+            ):
+                text_value = explanation.body
+            attachment = attachments.get(entry.get("file_id", ""))
+            if text_value is None and attachment is None:
+                if requirement.source == DisputeEvidenceSource.platform:
+                    from_the_order.append(label)
+                    continue
+                if requirement.field in _EVIDENCE_IN_OTHER_FILES:
+                    continue
+            if attachment is not None or (
+                text_value is None and requirement.kind == DisputeEvidenceKind.file
+            ):
+                file_rows.append((label, attachment))
+            else:
+                text_rows.append((label, text_value))
+        field_file_ids = {entry.get("file_id") for entry in evidence.values()}
+        other_files = [
+            attachment
+            for attachment in self._merchant_attachments()
+            if str(attachment.file_id) not in field_file_ids
+        ]
+        has_files = bool(file_rows or other_files)
+
+        with tag.div(classes="grid grid-cols-1 gap-x-8 gap-y-5 px-4 py-4"):
+            if has_files:
+                classes("md:grid-cols-2")
+            with tag.div(classes="flex flex-col gap-5 min-w-0"):
+                with self._fact("Why they should win"):
+                    self._render_win_reason(case)
+                for label, text_value in text_rows:
+                    with self._fact(label):
+                        if text_value:
+                            self._render_long_text(text_value)
+                        else:
+                            self._render_missing()
+                if from_the_order:
+                    with self._fact("Filled in from the order"):
+                        with tag.span(classes="text-base-content/50"):
+                            text(", ".join(from_the_order))
+            if has_files:
+                with self._fact("Files"):
+                    with tag.div(
+                        classes="mt-1 flex flex-col divide-y divide-base-300 "
+                        "overflow-hidden rounded-lg border border-base-300"
                     ):
-                        with tag.span(classes="icon-file-text"):
-                            pass
-                        text("Merge into PDF")
-            render_merged_pdfs_region(request, case.id, merged_files)
+                        for label, attachment in file_rows:
+                            self._render_file_row(request, label, attachment)
+                        for attachment in other_files:
+                            self._render_file_row(
+                                request, "Other supporting file", attachment
+                            )
+                        self._render_merge_button()
+                    render_merged_pdfs_region(
+                        request,
+                        case.id,
+                        [a for a in self.attachments if a.message_id is None],
+                    )
+
+    def _render_missing(self) -> None:
+        with tag.span(classes="badge badge-warning badge-sm"):
+            text("Missing")
+
+    def _render_long_text(self, value: str) -> None:
+        is_long = len(value) > _LONG_TEXT_LENGTH
+        with tag.div(classes="whitespace-pre-wrap break-words leading-relaxed"):
+            if is_long:
+                classes("line-clamp-4")
+            text(value)
+        if is_long:
+            with tag.button(
+                type="button",
+                classes="link text-xs text-base-content/60 mt-1",
+                _="on click toggle .line-clamp-4 on previous <div/> "
+                "then toggle .hidden on <span/> in me",
+            ):
+                with tag.span():
+                    text("Show more")
+                with tag.span(classes="hidden"):
+                    text("Show less")
+
+    def _render_file_row(
+        self, request: Request, title: str, attachment: SupportCaseAttachment | None
+    ) -> None:
+        """One file in the response: what it is evidence for, the file itself,
+        and a checkbox to include it in a merged PDF."""
+        with tag.label(
+            classes="flex items-center gap-3 px-3 py-2.5 has-checked:bg-base-200"
+        ):
+            if attachment is None:
+                with tag.div(
+                    classes="flex h-12 w-12 flex-none items-center justify-center "
+                    "rounded-md border border-dashed border-base-300 "
+                    "text-base-content/30"
+                ):
+                    with tag.span(classes="icon-file-x"):
+                        pass
+                with tag.div(classes="min-w-0 flex-1 truncate text-sm font-medium"):
+                    text(title)
+                self._render_missing()
+                return
+            file = attachment.file
+            url = str(
+                request.url_for(
+                    "support_cases:attachment_download", attachment_id=attachment.id
+                )
+            )
+            with tag.a(href=url, target="_blank", classes="flex-none"):
+                _render_thumbnail(url, file)
+            with tag.div(classes="min-w-0 flex-1"):
+                with tag.div(classes="truncate text-sm font-medium"):
+                    text(title)
+                with tag.div(classes="flex gap-1 text-xs text-base-content/60"):
+                    with tag.a(
+                        href=url, target="_blank", classes="truncate hover:underline"
+                    ):
+                        text(file.name)
+                    with tag.span(classes="flex-none"):
+                        text(f"· {_format_size(file.size)}")
+            if is_mergeable(file.mime_type):
+                classes("cursor-pointer")
+                with tag.input(
+                    type="checkbox",
+                    name="attachment_ids",
+                    value=str(attachment.id),
+                    classes="checkbox checkbox-sm flex-none",
+                ):
+                    pass
+
+    def _render_merge_button(self) -> None:
+        if not any(
+            is_mergeable(attachment.file.mime_type)
+            for attachment in self._merchant_attachments()
+        ):
+            return
+        with tag.div(
+            classes="flex items-center justify-between gap-3 bg-base-200/50 px-3 py-2"
+        ):
+            with tag.span(classes="text-xs text-base-content/60"):
+                text("Select files to merge")
+            with button(
+                size="sm",
+                outline=True,
+                type="submit",
+                disabled=True,
+                _="on change from closest <form/> "
+                "if <input[name='attachment_ids']:checked/> "
+                "in closest <form/> is empty "
+                "add @disabled else remove @disabled",
+            ):
+                with tag.span(classes="icon-file-text"):
+                    pass
+                text("Merge into PDF")
 
     @contextlib.contextmanager
     def _fact(self, label: str) -> Generator[None]:
@@ -686,6 +920,11 @@ class SupportCaseSection:
         is_event: bool,
         internal: bool,
     ) -> None:
+        if message is self._explanation_message():
+            with tag.div(classes="text-sm text-base-content/50 pt-1"):
+                text("Shown in the merchant's response above.")
+            return
+
         attachments = self.attachments_by_message.get(message.id, [])
         if not message.body and not attachments:
             # Milestone with no body still occupies its grid cell.

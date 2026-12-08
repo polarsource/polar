@@ -9,7 +9,7 @@ from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.sorting import Sorting, SortingGetter
 from polar.kit.versioning import version
 from polar.models import Product
-from polar.openapi import APITag, cli_preview, destructive, open_world
+from polar.openapi import APITag, cli_api_version, cli_preview, destructive, open_world
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -57,7 +57,10 @@ ListSorting = Annotated[
     "/",
     summary="List Products",
     response_model=ListResource[ProductSchema],
-    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
+    openapi_extra={
+        "parameters": [get_metadata_query_openapi_schema()],
+        **cli_api_version(V2027_01),
+    },
 )
 async def list(
     pagination: PaginationParamsQuery,

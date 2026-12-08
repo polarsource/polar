@@ -9,7 +9,6 @@ An **ingestion strategy** wraps a client you already use, like an S3 client or a
 | --- | --- | --- |
 | [S3](#s3) | An AWS SDK v3 `S3Client` | Bytes uploaded |
 | [Stream](#stream) | A Node.js stream | Bytes read |
-| [Delta time](#delta-time) | A clock function | Elapsed time |
 | [LLM](/features/usage-based-billing/ingestion-strategies/llm-strategy) | An AI SDK model | Input, output and total tokens |
 
 For Python, or for events no strategy covers, send events with the SDK. See [Send events](/features/usage-based-billing/event-ingestion).
@@ -145,43 +144,6 @@ Create one strategy per stream. A stream can only be read once, so it's tracked 
 ```
 
 **Meter:** filter `name` equals `file_streamed`, **Sum** over `bytes`.
-
-## Delta time
-
-Measure how long something takes. You provide the clock, so you choose the unit.
-
-```typescript
-import { Ingestion } from "@polar-sh/ingestion";
-import { DeltaTimeStrategy } from "@polar-sh/ingestion/strategies/DeltaTime";
-
-const timer = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
-  .strategy(new DeltaTimeStrategy(() => performance.now()))
-  .ingest("execution_time");
-
-export async function runJob(userId: string, job: () => Promise<void>) {
-  const start = timer.client({ externalCustomerId: userId });
-  const stop = start();
-
-  await job();
-
-  return stop();
-}
-```
-
-`start()` reads the clock. `stop()` reads it again, sends the difference as `deltaTime` and returns it. With `performance.now()` or `Date.now()`, `deltaTime` is in milliseconds.
-
-```json Event
-{
-  "name": "execution_time",
-  "external_customer_id": "user_123",
-  "metadata": {
-    "deltaTime": 1250.4,
-    "strategy": "DeltaTime"
-  }
-}
-```
-
-**Meter:** filter `name` equals `execution_time`, **Sum** over `deltaTime`.
 
 ## OpenTelemetry
 

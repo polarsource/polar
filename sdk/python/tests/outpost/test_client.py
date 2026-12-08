@@ -43,8 +43,10 @@ from polar.metering.events import EventInput
 from polar.metering.queue.redis import RedisEventQueue
 from polar.outpost import NotReadyError
 from polar.outpost.client import (
+    APPLY_GRANTS_SCRIPT,
     APPLY_SNAPSHOT_SCRIPT,
     CONFIRM_SCRIPT,
+    READ_GRANTS_SCRIPT,
     READ_STATES_SCRIPT,
     WRITE_BUCKET_SCRIPT,
     Outpost,
@@ -228,12 +230,19 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> types.SimpleNamespace:
 def changes() -> dict[str, typing.Any]:
     return {
         "changes": [],
+        "grants": [],
         "reset": False,
         "configuration_changed": False,
         "cursor": 0,
         "status": 200,
         "delay": 0,
     }
+
+
+# The benefits Polar grants every customer asked for; None for a customer it does not know.
+@pytest.fixture
+def benefit_grants() -> dict[str, typing.Any]:
+    return {"benefits": None}
 
 
 # Polar's answer to a configuration request, and how long it holds it back in seconds.
@@ -308,6 +317,7 @@ async def polar_client(
     telemetry_requests: list[tuple[str, bytes]],
     telemetry_status: dict[str, float],
     ingest: dict[str, typing.Any],
+    benefit_grants: dict[str, typing.Any],
 ) -> collections.abc.AsyncIterator[httpx2.AsyncClient]:
     def identity(body: dict[str, typing.Any]) -> str:
         kind = "customer" if "customer_id" in body else "external"
@@ -397,6 +407,22 @@ async def polar_client(
             await anyio.sleep(delay)
             meter_usage["in_flight"] -= 1
             return await respond(answers)
+        if route == "POST /v1/outpost/benefit-grants":
+            polar_requests.append((route, body["identities"]))
+            benefits = benefit_grants["benefits"]
+            return await respond(
+                [
+                    {
+                        "customer_id": None,
+                        "external_customer_id": None,
+                        **requested,
+                        "customer_exists": benefits is not None,
+                        "version": 1,
+                        "benefits": benefits or [],
+                    }
+                    for requested in body["identities"]
+                ]
+            )
         if route == "POST /v1/outpost/confirm":
             polar_requests.append((route, body))
             # Unanswered: the client gives up after its confirm timeout.
@@ -455,13 +481,16 @@ async def polar_client(
                 "changes": [
                     {"customer_exists": True, **change} for change in changes["changes"]
                 ],
+                "grants": changes["grants"],
                 "cursor": f"{changes['cursor']}-0",
                 "has_more": False,
                 "reset": changes["reset"],
                 "configuration_changed": changes["configuration_changed"],
                 "next_poll_in": 30,
             }
-            changes.update(changes=[], reset=False, configuration_changed=False)
+            changes.update(
+                changes=[], grants=[], reset=False, configuration_changed=False
+            )
             await anyio.sleep(changes["delay"])
             return await respond(page)
         await respond({}, 404)
@@ -4492,3 +4521,247 @@ async def test_waits_on_a_cold_customers_fetch_at_the_same_cost_however_many_rea
     # One poller per instance: the first waits on its own fetch, the second on the first's.
     polls = sum(cost.get(command, 0) for command in ("exists", "get", "hget"))
     assert polls <= 2 * (0.5 / 0.025 + 2)
+
+
+def _granted(benefit_id: str, **fields: typing.Any) -> dict[str, typing.Any]:
+    return {
+        "id": benefit_id,
+        "external_id": None,
+        "member_id": None,
+        "external_member_id": None,
+        **fields,
+    }
+
+
+@pytest.mark.anyio
+async def test_checks_the_benefits_polar_grants_the_customer(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    polar_requests: list[tuple[str, typing.Any]],
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    benefit_grants["benefits"] = [_granted("pro", external_id="pro-plan")]
+    async with Outpost(url, client=polar_client) as outpost:
+        assert await outpost.check(external_customer_id="alice", benefit_id="pro")
+        assert await outpost.check(
+            external_customer_id="alice", external_benefit_id="pro-plan"
+        )
+        assert not await outpost.check(external_customer_id="alice", benefit_id="beta")
+    assert _requested(polar_requests, "POST /v1/outpost/benefit-grants") == [
+        [{"external_customer_id": "alice"}]
+    ]
+
+
+@pytest.mark.anyio
+async def test_checks_a_seat_for_the_member_who_holds_it(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    benefit_grants["benefits"] = [
+        _granted("seat", member_id="member-bob", external_member_id="bob"),
+        _granted("team"),
+    ]
+    async with Outpost(url, client=polar_client) as outpost:
+
+        async def check(benefit_id: str, member: str | None) -> bool:
+            return await outpost.check(
+                external_customer_id="alice",
+                external_member_id=member,
+                benefit_id=benefit_id,
+            )
+
+        assert await check("seat", "bob")
+        assert not await check("seat", "carol")
+        assert await check("team", "carol")
+        assert await check("seat", None)
+
+
+@pytest.mark.anyio
+async def test_checks_no_benefit_for_a_customer_polar_does_not_know(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+) -> None:
+    url, _ = redis_connection
+    async with Outpost(url, client=polar_client) as outpost:
+        assert not await outpost.check(external_customer_id="alice", benefit_id="pro")
+
+
+@pytest.mark.anyio
+async def test_revokes_a_benefit_a_pulled_change_takes_away(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    polar_requests: list[tuple[str, typing.Any]],
+    changes: dict[str, typing.Any],
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    benefit_grants["benefits"] = [_granted("pro")]
+    async with Outpost(url, client=polar_client) as outpost:
+        assert await outpost.check(external_customer_id="alice", benefit_id="pro")
+        changes["grants"].append(
+            {
+                "customer_id": None,
+                "external_customer_id": "alice",
+                "customer_exists": True,
+                "version": 2,
+                "benefits": [],
+            }
+        )
+        await outpost._pull()
+        assert not await outpost.check(external_customer_id="alice", benefit_id="pro")
+    assert len(_requested(polar_requests, "POST /v1/outpost/benefit-grants")) == 1
+
+
+@pytest.mark.anyio
+async def test_serves_grants_a_reset_left_unconfirmed_while_polar_confirms_them(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    changes: dict[str, typing.Any],
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    benefit_grants["benefits"] = [_granted("pro")]
+    async with Outpost(url, client=polar_client) as outpost:
+
+        async def check() -> bool:
+            return await outpost.check(external_customer_id="alice", benefit_id="pro")
+
+        assert await check()
+        benefit_grants["benefits"] = []
+        changes["reset"] = True
+        await outpost._pull()
+        assert await check()
+        with anyio.fail_after(1):
+            while await check():
+                await anyio.lowlevel.checkpoint()
+
+
+@pytest.mark.anyio
+async def test_asks_polar_for_grants_apart_from_meters_in_the_same_fetch(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    polar_requests: list[tuple[str, typing.Any]],
+    snapshots: dict[str, dict[str, typing.Any]],
+    benefit_grants: dict[str, typing.Any],
+) -> None:
+    url, _ = redis_connection
+    snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
+    snapshots["external:alice:credits"] = ALICE_CREDITS
+    benefit_grants["benefits"] = [_granted("pro")]
+    checked: list[bool] = []
+    async with Outpost(url, client=polar_client) as outpost:
+
+        async def check() -> None:
+            checked.append(
+                await outpost.check(external_customer_id="alice", benefit_id="pro")
+            )
+
+        async with anyio.create_task_group() as group:
+            group.start_soon(_consumed, outpost)
+            group.start_soon(check)
+    assert checked == [True]
+    assert _requested(polar_requests, "POST /v1/outpost/benefit-grants") == [
+        [{"external_customer_id": "alice"}]
+    ]
+    assert sorted(
+        body["reducer_id"]
+        for body in _requested(polar_requests, "POST /v1/outpost/meter-usage")
+    ) == ["credits", "tokens"]
+
+
+GRANTS_KEY = "outpost:v1:org-1:grants:external:alice"
+GRANTS_MISSING_KEY = "outpost:v1:org-1:missing:external:alice:grants"
+
+
+async def _apply_grants(
+    redis: Redis, pulled: bool, version: int, reset: str, *fields: str
+) -> typing.Any:
+    return await redis.eval(
+        APPLY_GRANTS_SCRIPT,
+        2,
+        GRANTS_KEY,
+        GRANTS_MISSING_KEY,
+        "1" if pulled else "",
+        version,
+        reset,
+        *fields,
+    )
+
+
+async def _read_grants(redis: Redis, *fields: str) -> typing.Any:
+    return await redis.eval(
+        READ_GRANTS_SCRIPT,
+        3,
+        GRANTS_KEY,
+        GRANTS_MISSING_KEY,
+        "outpost:v1:org-1:pull",
+        *fields,
+    )
+
+
+@pytest.mark.anyio
+async def test_grants_hold_polars_snapshot_and_know_the_customer_again(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    await redis.hset(GRANTS_MISSING_KEY, "retry_at", "123")
+    assert await _apply_grants(redis, False, 1, "2", "id:pro", "id:pro:") == 1
+    assert await redis.hgetall(GRANTS_KEY) == {
+        b"version": b"1",
+        b"reset": b"2",
+        b"id:pro": b"1",
+        b"id:pro:": b"1",
+    }
+    assert not await redis.exists(GRANTS_MISSING_KEY)
+
+
+@pytest.mark.anyio
+async def test_grants_keep_the_newest_snapshot(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    await _apply_grants(redis, False, 1, "2", "id:pro", "id:beta")
+    await _apply_grants(redis, False, 2, "", "id:beta")
+    assert await _apply_grants(redis, False, 1, "", "id:pro") == 0
+    assert await redis.hgetall(GRANTS_KEY) == {b"version": b"2", b"id:beta": b"1"}
+
+
+@pytest.mark.anyio
+async def test_grants_skip_a_pulled_snapshot_of_a_customer_nobody_reads(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    assert await _apply_grants(redis, True, 1, "", "id:pro") == 0
+    assert not await redis.exists(GRANTS_KEY)
+
+
+@pytest.mark.anyio
+async def test_grants_read_whether_any_asked_field_is_held(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    await _apply_grants(redis, False, 1, "2", "id:pro:", "id:pro:x:bob")
+    await redis.expire(GRANTS_KEY, 10)
+    await redis.hset("outpost:v1:org-1:pull", mapping={"reset": "2", "fetched": "5"})
+    assert await _read_grants(redis, "id:pro:x:alice", "id:pro:") == [
+        None,
+        b"1",
+        b"2",
+        1,
+        b"2",
+        b"5",
+    ]
+    assert await _read_grants(redis, "id:beta") == [None, b"1", b"2", 0, b"2", b"5"]
+    assert await redis.ttl(GRANTS_KEY) > 10
+
+
+@pytest.mark.anyio
+async def test_grants_of_a_customer_polar_has_no_snapshot_of_are_not_ready(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    _, redis = redis_connection
+    await redis.hset(GRANTS_MISSING_KEY, "retry_at", "123")
+    assert await _read_grants(redis, "id:pro") == [b"123", None, None, 0, None, None]

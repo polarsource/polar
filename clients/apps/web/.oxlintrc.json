@@ -57,6 +57,7 @@
         "react/self-closing-comp": "warn",
         "react/jsx-no-useless-fragment": "warn",
         "polar/no-classname-box": "error",
+        "polar/no-redundant-box-display-flex": "error",
         "polar/no-classname-text": "error",
         "polar/no-style-box": "error",
         "polar/no-style-text": "error",

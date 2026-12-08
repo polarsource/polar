@@ -10,6 +10,15 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-07
+
+### Added
+
+- TypeScript: with a `config`, `track` and `events.ingest` run each event's metadata through its schema in the config before sending it, and throw `InvalidEventError` with the schema's issues when the metadata doesn't match.
+- TypeScript: `ExternalId<typeof config, "products">` types an external ID declared in a config.
+- Outpost reduces meters that use the unique aggregation, and reads them as their number of distinct values. 1.5.0 listed this but didn't include it.
+- 2027-01: disputes include `evidence_requirements`, the evidence to provide when countering the dispute based on its `reason`.
+
 ## [1.5.0] - 2026-12-04
 
 ### Added
@@ -145,7 +154,8 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 - Generate next 2027-01 version.
 
-[Unreleased]: https://github.com/polarsource/polar/compare/sdk%2F1.5.0...HEAD
+[Unreleased]: https://github.com/polarsource/polar/compare/sdk%2F1.6.0...HEAD
+[1.6.0]: https://github.com/polarsource/polar/compare/sdk%2F1.5.0...sdk%2F1.6.0
 [1.5.0]: https://github.com/polarsource/polar/compare/sdk%2F1.4.0...sdk%2F1.5.0
 [1.4.0]: https://github.com/polarsource/polar/compare/sdk%2F1.3.3...sdk%2F1.4.0
 [1.3.3]: https://github.com/polarsource/polar/compare/sdk%2F1.3.2...sdk%2F1.3.3

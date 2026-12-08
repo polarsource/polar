@@ -7,17 +7,30 @@ import { twMerge } from 'tailwind-merge'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 
+/** The ghost-button shape the desktop nav's links share. `held` keeps the hover background on. */
+export const navPill = (held: boolean) => ({
+  paddingHorizontal: 'm' as const,
+  paddingVertical: 'xs' as const,
+  borderRadius: 'full' as const,
+  backgroundColor: held
+    ? ('background-secondary' as const)
+    : { hover: 'background-secondary' as const },
+})
+
 export const NavLink = ({
   href,
   className,
   children,
   isActive: _isActive,
+  pill,
   target,
   onClick,
   ...props
 }: Omit<ComponentProps<typeof Link>, 'href'> & {
   href: string
   isActive?: (pathname: string) => boolean
+  /** Draws the link as a ghost button: padded, rounded, with a background on hover. */
+  pill?: boolean
 }) => {
   const pathname = usePathname()
   const isActive = _isActive ? _isActive(pathname) : pathname.startsWith(href)
@@ -80,6 +93,7 @@ export const NavLink = ({
         }}
         transitionProperty="colors"
         transitionDuration="fast"
+        {...(pill ? navPill(false) : {})}
       >
         <Text variant="body" color="inherit">
           {children}

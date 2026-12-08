@@ -2,7 +2,7 @@ import type { EventInput } from '@polar-sh/sdk/metering'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Ingestion } from './ingestion'
-import { DeltaTimeStrategy } from './strategies/DeltaTime'
+import { StreamStrategy } from './strategies/Stream'
 
 describe('Ingestion(polar)', () => {
   it.each([
@@ -15,15 +15,15 @@ describe('Ingestion(polar)', () => {
       .fn<(event: EventInput) => Promise<void>>()
       .mockResolvedValue()
     const strategy = Ingestion({ track })
-      .strategy(new DeltaTimeStrategy(() => 0))
+      .strategy(new StreamStrategy())
       .ingest('elapsed')
 
-    await strategy.execute({ deltaTime: 5, strategy: 'DeltaTime' }, customer)
+    await strategy.execute({ bytes: 5, strategy: 'Stream' }, customer)
 
     expect(track).toHaveBeenCalledExactlyOnceWith({
       ...expected,
       name: 'elapsed',
-      metadata: { deltaTime: 5, strategy: 'DeltaTime' },
+      metadata: { bytes: 5, strategy: 'Stream' },
     })
     expect(strategy.polarClient).toBeUndefined()
   })
@@ -33,18 +33,18 @@ describe('Ingestion(polar)', () => {
       .fn<(event: EventInput) => Promise<void>>()
       .mockResolvedValue()
     const strategy = Ingestion({ track })
-      .strategy(new DeltaTimeStrategy(() => 0))
+      .strategy(new StreamStrategy())
       .ingest('tokens')
 
     await strategy.execute(
       {
-        deltaTime: 0,
-        strategy: 'DeltaTime',
+        bytes: 0,
+        strategy: 'Stream',
         _llm: {
           vendor: 'v',
           model: 'm',
           inputTokens: 10,
-          cachedInputTokens: 0,
+          cacheReadInputTokens: 0,
           outputTokens: 20,
           totalTokens: 30,
         },
@@ -56,7 +56,7 @@ describe('Ingestion(polar)', () => {
       vendor: 'v',
       model: 'm',
       input_tokens: 10,
-      cached_input_tokens: 0,
+      cache_read_input_tokens: 0,
       output_tokens: 20,
       total_tokens: 30,
     })
@@ -83,11 +83,11 @@ describe('Ingestion(polar)', () => {
     }
     const ingestion = Ingestion(polar)
     const strategy = ingestion
-      .strategy(new DeltaTimeStrategy(() => 0))
+      .strategy(new StreamStrategy())
       .ingest('elapsed')
 
     await strategy.execute(
-      { deltaTime: 5, strategy: 'DeltaTime' },
+      { bytes: 5, strategy: 'Stream' },
       { external_customer_id: 'ext_1' },
     )
     await ingestion.ingest([{ name: 'raw', external_customer_id: 'ext_1' }])
@@ -107,11 +107,11 @@ describe('Ingestion({ accessToken })', () => {
       accessToken: 'polar_oat_test',
       serverURL: 'http://polar.test',
     })
-      .strategy(new DeltaTimeStrategy(() => 0))
+      .strategy(new StreamStrategy())
       .ingest('elapsed')
 
     await strategy.execute(
-      { deltaTime: 5, strategy: 'DeltaTime' },
+      { bytes: 5, strategy: 'Stream' },
       { externalCustomerId: 'ext_1' },
     )
 
@@ -125,7 +125,7 @@ describe('Ingestion({ accessToken })', () => {
         {
           external_customer_id: 'ext_1',
           name: 'elapsed',
-          metadata: { deltaTime: 5, strategy: 'DeltaTime' },
+          metadata: { bytes: 5, strategy: 'Stream' },
         },
       ],
     })
@@ -184,10 +184,10 @@ describe('Ingestion({ accessToken })', () => {
       .mockResolvedValue(Response.json({ inserted: 1, duplicates: 0 }))
 
     await Ingestion({ serverURL: 'http://polar.test' })
-      .strategy(new DeltaTimeStrategy(() => 0))
+      .strategy(new StreamStrategy())
       .ingest('elapsed')
       .execute(
-        { deltaTime: 5, strategy: 'DeltaTime' },
+        { bytes: 5, strategy: 'Stream' },
         { externalCustomerId: 'ext_1' },
       )
 

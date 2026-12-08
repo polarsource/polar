@@ -1,3 +1,9 @@
+export const APPLY_GRANTS_SCRIPT = `
+{{ redis_scripts.outpost.apply_grants }}`;
+
+export const READ_GRANTS_SCRIPT = `
+{{ redis_scripts.outpost.read_grants }}`;
+
 export const READ_STATES_SCRIPT = `
 {{ redis_scripts.outpost.read_states }}`;
 

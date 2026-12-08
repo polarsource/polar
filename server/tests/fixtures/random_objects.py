@@ -2501,10 +2501,12 @@ async def create_payment(
     trigger: PaymentTrigger | None = None,
     checkout: Checkout | None = None,
     order: Order | None = None,
+    created_at: datetime | None = None,
 ) -> Payment:
     if method_metadata is None:
         method_metadata = {}
     payment = Payment(
+        created_at=created_at or utc_now(),
         processor=processor,
         status=status,
         amount=amount,

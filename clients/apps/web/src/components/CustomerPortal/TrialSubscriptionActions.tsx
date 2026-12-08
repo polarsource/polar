@@ -2,7 +2,6 @@
 
 import { toast } from '@/components/Toast/use-toast'
 import {
-  useCustomerCancelSubscription,
   useCustomerPortalCustomer,
   useCustomerReactivationOrder,
 } from '@/hooks/queries/customerPortal'
@@ -11,9 +10,8 @@ import { Alert, Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useState } from 'react'
+import { ReactNode } from 'react'
 import { hasCompleteBillingAddress } from './BillingDetailsFields'
-import CustomerCancellationModal from './CustomerCancellationModal'
 
 const useMissingBillingDetails = (
   subscription: schemas['CustomerSubscription'],
@@ -61,22 +59,20 @@ export const TrialBillingDetailsAlert = ({
 }
 
 export const TrialSubscriptionActions = ({
-  api,
   subscription,
   canChangePlan,
   onChangePlan,
+  children,
 }: {
-  api: Client
   subscription: schemas['CustomerSubscription']
   canChangePlan: boolean
   onChangePlan: () => void
+  children?: ReactNode
 }) => {
   const searchParams = useSearchParams()
   const missing = useMissingBillingDetails(subscription)
   const isMissingBillingDetails =
     missing.paymentMethod || missing.billingAddress
-  const cancelSubscription = useCustomerCancelSubscription(api)
-  const [showCancelModal, setShowCancelModal] = useState(false)
 
   const organization = subscription.product.organization
 
@@ -88,9 +84,7 @@ export const TrialSubscriptionActions = ({
         </Button>
       )}
 
-      <Button variant="secondary" onClick={() => setShowCancelModal(true)}>
-        Cancel trial
-      </Button>
+      {children}
 
       {isMissingBillingDetails && (
         <Box>
@@ -101,14 +95,6 @@ export const TrialSubscriptionActions = ({
           </Link>
         </Box>
       )}
-
-      <CustomerCancellationModal
-        api={api}
-        subscription={subscription}
-        isShown={showCancelModal}
-        hide={() => setShowCancelModal(false)}
-        cancelSubscription={cancelSubscription}
-      />
     </>
   )
 }

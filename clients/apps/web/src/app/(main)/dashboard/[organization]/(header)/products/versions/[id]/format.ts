@@ -16,6 +16,7 @@ type Product = schemas['ConfigProductRead']
 type Price = schemas['ConfigProductPriceRead']
 type Tiers = schemas['ConfigTiersRead']
 type Meter = schemas['ConfigMeterRead']
+type Benefit = schemas['ConfigBenefitRead']
 type Filter = schemas['Filter']
 type CustomField = schemas['ConfigCustomFieldRead']
 type CustomFieldReference = schemas['ConfigProductCustomFieldRead']
@@ -102,6 +103,25 @@ export const meterFields = ({
       : `${AGGREGATION_DISPLAY_NAMES[aggregation.func]} of ${formatProperty(aggregation.property)}`,
   ...meter,
 })
+
+// A license key's expiry and its activation limit each read as one field
+export const benefitFields = (benefit: Benefit) => {
+  if (benefit.type !== 'license_keys') return benefit
+  const { prefix, expires, activations, limit_usage } = benefit.properties
+  return {
+    ...benefit,
+    properties: {
+      prefix,
+      expires: expires
+        ? `${plural(expires.ttl, expires.timeframe)} after grant`
+        : null,
+      activations: activations
+        ? `${plural(activations.limit, 'activation')}${activations.enable_customer_admin ? '' : ", customers can't deactivate"}`
+        : null,
+      usage_limit: limit_usage,
+    },
+  }
+}
 
 const isoDate = (seconds: number) =>
   new Date(seconds * 1000).toISOString().slice(0, 10)

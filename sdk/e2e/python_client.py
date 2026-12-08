@@ -45,6 +45,10 @@ async def main() -> None:
                         await outpost.track(event)
                     print(json.dumps({"result": None}), flush=True)
                     continue
+                if operation == "check":
+                    held = await outpost.check(**command["arguments"])
+                    print(json.dumps({"result": held}), flush=True)
+                    continue
                 methods = {
                     "read": outpost.meter,
                     "actor": outpost.actor,

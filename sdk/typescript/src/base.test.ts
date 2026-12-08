@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { ActorInput } from "./metering/actor";
-import type { EventInput } from "./metering/event";
+import type { EventInput, EventMetadataInput } from "./metering/event";
 import type { EventQueueStartOptions } from "./metering/queue/index";
 
 import { createPolar } from "./2026-10/client";
 import { createPolar as createJanuaryClient } from "./2027-01";
 import { ClientBase, PolarClientError, PolarNetworkError, resolveBaseUrl } from "./base";
-import { UnknownMeterError } from "./metering/errors";
+import { InvalidEventError, UnknownMeterError } from "./metering/errors";
 import { Outpost, outpost } from "./outpost/client";
 import { NotReadyError, UnavailableRedisError } from "./outpost/errors";
 
@@ -32,6 +32,113 @@ test("reads a meter by external ID", async () => {
   }
 });
 
+const grant = (
+  benefitId: string,
+  externalBenefitId: string | null,
+  member: { id: string; external_id: string } | null,
+  manuallyRevokedAt: string | null = null,
+) => ({
+  benefit_id: benefitId,
+  benefit: { id: benefitId, external_id: externalBenefitId },
+  member_id: member?.id ?? null,
+  member,
+  manually_revoked_at: manuallyRevokedAt,
+});
+const grantsPage = (items: unknown[], maxPage = 1) =>
+  new Response(
+    JSON.stringify({ items, pagination: { total_count: items.length, max_page: maxPage } }),
+  );
+const grantsQuery = (fetch: { mock: { calls: unknown[][] } }, index = 0) =>
+  Object.fromEntries(new URL(String(fetch.mock.calls[index][0])).searchParams);
+
+test("checks a benefit with Polar's grants when Outpost is off", async () => {
+  const grants = [
+    grant("seat", null, { id: "member-bob", external_id: "bob" }),
+    grant("team", "team-plan", null),
+    // Still granted until Polar's revoke job runs.
+    grant("trial", null, null, "2026-12-07T00:00:00Z"),
+  ];
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => grantsPage(grants));
+  const polar = createJanuaryClient({ accessToken: "token" });
+  try {
+    const bob = polar.actor({ external_customer_id: "alice", external_member_id: "bob" });
+    const carol = polar.actor({ external_customer_id: "alice", external_member_id: "carol" });
+    await expect(bob.check({ benefit_id: "seat" })).resolves.toBe(true);
+    expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe("/v1/benefit-grants/");
+    expect(grantsQuery(fetch)).toEqual({
+      external_customer_id: "alice",
+      is_granted: "true",
+      limit: "100",
+    });
+    await expect(carol.check({ benefit_id: "seat" })).resolves.toBe(false);
+    await expect(carol.check({ external_benefit_id: "team-plan" })).resolves.toBe(true);
+    expect(grantsQuery(fetch, 2)).toEqual({
+      external_customer_id: "alice",
+      external_benefit_id: "team-plan",
+      is_granted: "true",
+      limit: "100",
+    });
+    await expect(polar.check({ external_customer_id: "alice", benefit_id: "seat" })).resolves.toBe(
+      true,
+    );
+    await expect(polar.check({ external_customer_id: "alice", benefit_id: "trial" })).resolves.toBe(
+      false,
+    );
+  } finally {
+    await polar.close();
+  }
+});
+
+test("looks through every page of the customer's grants", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(grantsPage([grant("team", null, null)], 2))
+    .mockResolvedValueOnce(grantsPage([grant("pro", null, null)], 2));
+  const polar = createJanuaryClient({ accessToken: "token" });
+  try {
+    await expect(polar.check({ customer_id: "customer", benefit_id: "pro" })).resolves.toBe(true);
+    expect(grantsQuery(fetch, 1)).toEqual({
+      customer_id: "customer",
+      is_granted: "true",
+      limit: "100",
+      page: "2",
+    });
+  } finally {
+    await polar.close();
+  }
+});
+
+test("checks a benefit from Outpost, and with Polar's grants while Outpost is not ready", async () => {
+  vi.spyOn(Outpost.prototype, "start").mockImplementation(async function (this: Outpost) {
+    return this;
+  });
+  vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
+  const check = vi
+    .spyOn(Outpost.prototype, "check")
+    .mockResolvedValueOnce(true)
+    .mockRejectedValueOnce(new NotReadyError("pending snapshot"));
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => grantsPage([]));
+  const polar = createJanuaryClient({
+    accessToken: "token",
+    eventQueue: null,
+    outpost: outpost({ redis: "redis://localhost" }),
+  });
+  try {
+    const actor = polar.actor({ external_customer_id: "alice", external_member_id: "bob" });
+    await expect(actor.check({ benefit_id: "seat" })).resolves.toBe(true);
+    expect(check).toHaveBeenCalledWith({
+      external_customer_id: "alice",
+      external_member_id: "bob",
+      benefit_id: "seat",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(actor.check({ benefit_id: "seat" })).resolves.toBe(false);
+    expect(fetch).toHaveBeenCalledOnce();
+  } finally {
+    await polar.close();
+  }
+});
+
 import { createPolar as createOctoberClient } from "./2026-10";
 
 test.skip("type-checks meter selectors by API version", () => {
@@ -48,6 +155,14 @@ test.skip("type-checks meter selectors by API version", () => {
   const actor = january.actor({ customer_id: "customer" });
   // @ts-expect-error Only one meter identifier can be supplied.
   actor.meter({ meter_id: "meter", external_meter_id: "requests" });
+  // @ts-expect-error Benefit checks need API 2027-01.
+  october.actor({ customer_id: "customer" }).check({ benefit_id: "benefit" });
+  // @ts-expect-error Benefit checks need API 2027-01.
+  october.check({ customer_id: "customer", benefit_id: "benefit" });
+  // @ts-expect-error Only one benefit identifier can be supplied.
+  actor.check({ benefit_id: "benefit", external_benefit_id: "pro" });
+  // @ts-expect-error A member must match the customer's identifier kind.
+  january.check({ customer_id: "customer", external_member_id: "bob", benefit_id: "benefit" });
 });
 
 const servers = {
@@ -259,7 +374,7 @@ describe("organization", () => {
 test("sends the SDK user agent", () => {
   const [, requestInit] = client.buildRequest("GET", "/v1/items/");
 
-  expect((requestInit.headers as Headers).get("User-Agent")).toBe("polar-sdk-typescript/1.5.0");
+  expect((requestInit.headers as Headers).get("User-Agent")).toBe("polar-sdk-typescript/1.6.0");
 });
 
 describe("parseResponse", () => {
@@ -414,6 +529,165 @@ test.each([new NotReadyError("pending snapshot"), new UnknownMeterError("unknown
     }
   },
 );
+
+const request = {
+  "~standard": {
+    validate: async (value: unknown) => {
+      const { duration } = value as { duration?: unknown };
+      return typeof duration === "string"
+        ? { value: { duration_ms: Number(duration) } }
+        : { issues: [{ message: "Expected a string", path: ["duration"] }] };
+    },
+  },
+};
+
+test("tracks a declared event with the metadata its schema outputs", async () => {
+  const queue = {
+    start: vi.fn().mockResolvedValue(undefined),
+    enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    flush: vi.fn().mockResolvedValue(undefined),
+  };
+  const polar = createPolar({
+    accessToken: "token",
+    eventQueue: queue,
+    config: { "~eventSchemas": { request } },
+  });
+  try {
+    await polar.track({ ...event, name: "request", metadata: { duration: "420" } });
+    await polar
+      .actor({ external_customer_id: "alice" })
+      .track({ name: "request", metadata: { duration: "7" } });
+    await polar.track({ ...event, metadata: { duration: "420" } });
+    expect(queue.enqueue.mock.calls.map(([queued]) => queued.metadata)).toEqual([
+      { duration_ms: 420 },
+      { duration_ms: 7 },
+      { duration: "420" },
+    ]);
+
+    const invalid = polar.track({ ...event, name: "request", metadata: { duration: 420 } });
+    await expect(invalid).rejects.toBeInstanceOf(InvalidEventError);
+    await expect(invalid).rejects.toMatchObject({
+      issues: [{ message: "Expected a string", path: ["duration"] }],
+    });
+    expect(queue.enqueue).toHaveBeenCalledTimes(3);
+  } finally {
+    await polar.close();
+  }
+});
+
+test("sends events as they were when tracked or ingested", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => new Response('{"inserted":1,"duplicates":0}'));
+  const queue = {
+    start: vi.fn().mockResolvedValue(undefined),
+    enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    flush: vi.fn().mockResolvedValue(undefined),
+  };
+  const readLater = {
+    "~standard": {
+      validate: async (value: unknown) => {
+        await Promise.resolve();
+        return { value: structuredClone(value) };
+      },
+    },
+  };
+  const polar = createPolar({
+    accessToken: "token",
+    eventQueue: queue,
+    config: { "~eventSchemas": { usage: readLater } },
+  });
+  try {
+    const usage = { ...event, metadata: { _cost: { amount: 3, currency: "usd" } } };
+    const tracking = polar.track(usage);
+    const ingesting = polar.events.ingest({ events: [usage] });
+    usage.external_customer_id = "bob";
+    usage.metadata._cost.amount = 99;
+    await Promise.all([tracking, ingesting]);
+    const sent = {
+      external_customer_id: "alice",
+      metadata: { _cost: { amount: 3, currency: "usd" } },
+    };
+    expect(queue.enqueue.mock.calls[0][0]).toMatchObject(sent);
+    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string).events[0]).toMatchObject(sent);
+
+    const metadata = { tokens: 3 };
+    const ingestingWithoutSchema = createPolar({ accessToken: "token" }).events.ingest({
+      events: [{ ...event, metadata }],
+    });
+    metadata.tokens = 99;
+    await ingestingWithoutSchema;
+    expect(JSON.parse(fetch.mock.calls[1][1]!.body as string).events[0].metadata).toEqual({
+      tokens: 3,
+    });
+  } finally {
+    await polar.close();
+  }
+});
+
+test("passes values other than plain data to the event's schema as they are", async () => {
+  class Duration {
+    constructor(readonly ms: number) {}
+  }
+  const duration = {
+    "~standard": {
+      validate: (value: unknown) => {
+        const { since, until } = value as Record<string, unknown>;
+        return since instanceof Duration && typeof until === "function"
+          ? { value: { duration_ms: until() - since.ms } }
+          : { issues: [{ message: "Expected a duration" }] };
+      },
+    },
+  };
+  const queue = {
+    start: vi.fn().mockResolvedValue(undefined),
+    enqueue: vi.fn<(event: EventInput) => Promise<void>>().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    flush: vi.fn().mockResolvedValue(undefined),
+  };
+  const polar = createPolar({
+    accessToken: "token",
+    eventQueue: queue,
+    config: { "~eventSchemas": { usage: duration } },
+  });
+  try {
+    const metadata = { since: new Duration(80), until: () => 500 };
+    await polar.track({ ...event, metadata: metadata as unknown as EventMetadataInput });
+    expect(queue.enqueue.mock.calls[0][0].metadata).toEqual({ duration_ms: 420 });
+  } finally {
+    await polar.close();
+  }
+});
+
+test("ingests declared events with the metadata their schemas output", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response('{"inserted":2,"duplicates":0}'));
+  const polar = createPolar({ accessToken: "token", config: { "~eventSchemas": { request } } });
+
+  await polar.events.ingest({
+    events: [
+      { ...event, name: "request", metadata: { duration: "420" } },
+      { ...event, metadata: { duration: "420" } },
+    ],
+  });
+  const body = JSON.parse(fetch.mock.calls[0][1]!.body as string);
+  expect(body.events.map(({ metadata }: EventInput) => metadata)).toEqual([
+    { duration_ms: 420 },
+    { duration: "420" },
+  ]);
+
+  const invalid = polar.events.ingest({
+    events: [
+      { ...event, name: "request", metadata: { duration: "7" } },
+      { ...event, name: "request", metadata: { duration: 7 } },
+    ],
+  });
+  await expect(invalid).rejects.toBeInstanceOf(InvalidEventError);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
 
 test.each([
   {},

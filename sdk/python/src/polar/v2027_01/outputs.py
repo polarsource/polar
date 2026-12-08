@@ -16,6 +16,9 @@ from polar.v2027_01.literals import (
     CustomerType,
     DiscountDuration,
     DiscountType,
+    DisputeEvidenceField,
+    DisputeEvidenceKind,
+    DisputeEvidenceSource,
     DisputeStatus,
     Environment,
     EventSource,
@@ -6537,6 +6540,9 @@ class Dispute:
     case_id: str | None
     """The ID of the support case for this dispute, if one was opened."""
 
+    evidence_requirements: list[DisputeEvidenceRequirement]
+    """The evidence to provide when countering the dispute, based on its `reason`."""
+
 
 @dataclasses.dataclass(kw_only=True, slots=True)
 class DisputeAutoAcceptNotEnabled:
@@ -6595,6 +6601,20 @@ class DisputeCustomer:
     """Timestamp of the first event ingested for this customer. Can predate `created_at`, and is null if no event was ever ingested."""
 
     avatar_url: str | None
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class DisputeEvidenceRequirement:
+    """A piece of evidence that supports countering a dispute."""
+
+    field: DisputeEvidenceField
+    """The evidence the card network expects."""
+
+    kind: DisputeEvidenceKind
+    """Whether the evidence is text or an uploaded file."""
+
+    source: DisputeEvidenceSource
+    """Who provides the evidence. `platform` evidence is filled in by Polar from the order."""
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)

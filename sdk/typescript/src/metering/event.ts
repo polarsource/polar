@@ -1,8 +1,13 @@
-import type { CatalogReferences, NoConfig, References } from "../references";
+import type { CatalogReferences, EventSchema, NoConfig, References } from "../references";
 import type { Ingest } from "./queue/index";
 
 import { PolarClientError, PolarNetworkError, PolarServerError, type ClientBase } from "../base";
-import { IngestRejectedError, IngestRetryableError, retryAfterMs } from "./errors";
+import {
+  IngestRejectedError,
+  IngestRetryableError,
+  InvalidEventError,
+  retryAfterMs,
+} from "./errors";
 
 export interface CostMetadataInput {
   amount: number | string;
@@ -73,6 +78,34 @@ type CustomerIdentity =
 
 /** An event tracked for a customer, typed by the config like `TrackedEvent`. */
 export type TrackedEventInput<R extends References = NoConfig> = TrackedEvent<R> & CustomerIdentity;
+
+// A copy of the plain objects and arrays in a value. Anything else, such as a class
+// instance or a function a schema transforms, is kept as is.
+const copyPlainData = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(copyPlainData);
+  if (typeof value !== "object" || value === null) return value;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copyPlainData(item)]));
+};
+
+/**
+ * The event with the metadata its schema in the config outputs. An event the config
+ * doesn't declare is returned as is.
+ *
+ * @throws InvalidEventError if the metadata doesn't match the event's schema.
+ */
+export const parseEventMetadata = async (
+  schemas: Readonly<Record<string, EventSchema>>,
+  event: EventInput,
+): Promise<EventInput> => {
+  if (!Object.hasOwn(schemas, event.name)) return event;
+  const result = await schemas[event.name]["~standard"].validate(
+    copyPlainData(event.metadata ?? {}),
+  );
+  if (result.issues !== undefined) throw new InvalidEventError(event.name, result.issues);
+  return { ...event, metadata: result.value as EventMetadataInput };
+};
 
 // The indexes of the events Polar's validation refuses, when each of its errors names one.
 const refusedIndexes = (error: PolarClientError, batchSize: number): Set<number> | undefined => {

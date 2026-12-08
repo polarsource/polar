@@ -25,7 +25,11 @@ from polar.models.subscription import SubscriptionStatus
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.order.repository import OrderRepository
 from polar.postgres import AsyncSession
-from polar.subscription.service import SubscriptionMeterCycleLag, SubscriptionService
+from polar.subscription.service import (
+    SUBSCRIPTION_CANCELLATION_BATCH_DELAY_MS,
+    SubscriptionMeterCycleLag,
+    SubscriptionService,
+)
 from polar.subscription.tasks import (  # type: ignore[attr-defined]
     SubscriptionDoesNotExist,
     SubscriptionTierDoesNotExist,
@@ -92,7 +96,9 @@ class TestSubscriptionCancelForOrganization:
         await subscription_cancel_for_organization(organization_id)
 
         enqueue_job_mock.assert_called_once_with(
-            "subscription.cancel_for_organization", organization_id=organization_id
+            "subscription.cancel_for_organization",
+            organization_id=organization_id,
+            delay=SUBSCRIPTION_CANCELLATION_BATCH_DELAY_MS,
         )
 
     async def test_does_not_reenqueue_when_done(

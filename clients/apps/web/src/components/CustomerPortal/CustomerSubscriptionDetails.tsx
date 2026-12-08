@@ -12,8 +12,7 @@ import { Client, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import CustomerPortalSubscription from './CustomerPortalSubscription'
 import { InlineModal } from '@polar-sh/orbit'
@@ -25,6 +24,7 @@ import { SubscriptionRetryPaymentButton } from './SubscriptionRetryPaymentButton
 import { UpcomingUsageCharge } from './UpcomingUsageCharge'
 import { PendingUpdateRows, SubscriptionDateRows } from './SubscriptionDateRows'
 import CustomerChangePlanModal from './CustomerChangePlanModal'
+import { ManageSubscriptionButton } from './ManageSubscriptionButton'
 import { CustomerSubscriptionHeader } from './CustomerSubscriptionHeader'
 import UncancelSubscriptionButton from './UncancelSubscriptionButton'
 import {
@@ -82,12 +82,15 @@ const CustomerSubscriptionDetails = ({
 
   const organization = subscription.product.organization
 
+  const hasOtherPlans = products.some(
+    (product) => product.is_recurring && product.id !== subscription.product_id,
+  )
   const showSubscriptionUpdates =
-    organization.customer_portal_settings.subscription.update_plan === true
+    organization.customer_portal_settings.subscription.update_plan &&
+    hasOtherPlans
 
   const clearPendingUpdate = useCustomerClearPendingSubscriptionUpdate(api)
   const router = useRouter()
-  const searchParams = useSearchParams()
 
   const pendingUpdate = subscription.pending_update
 
@@ -100,6 +103,15 @@ const CustomerSubscriptionDetails = ({
   if (!organization) {
     return null
   }
+
+  const trialManageSubscriptionButton = (
+    <ManageSubscriptionButton
+      organizationSlug={organization.slug}
+      subscriptionId={subscription.id}
+      variant="secondary"
+      onClick={showBenefitGrantsModal}
+    />
+  )
 
   return (
     <PortalCard rowGap="xl">
@@ -192,13 +204,16 @@ const CustomerSubscriptionDetails = ({
             />
           )
         ) : isTrialing && !isCanceled ? (
-          canManageBilling && (
+          canManageBilling ? (
             <TrialSubscriptionActions
-              api={api}
               subscription={subscription}
               canChangePlan={showSubscriptionUpdates}
               onChangePlan={() => setShowChangePlanModal(true)}
-            />
+            >
+              {trialManageSubscriptionButton}
+            </TrialSubscriptionActions>
+          ) : (
+            trialManageSubscriptionButton
           )
         ) : (
           <>
@@ -214,31 +229,12 @@ const CustomerSubscriptionDetails = ({
                 </Button>
               )}
 
-            {!isTrialing && (
-              <>
-                <Box display={{ base: 'none', md: 'flex' }}>
-                  <Button
-                    variant={canUncancel || isPastDue ? 'secondary' : 'default'}
-                    onClick={showBenefitGrantsModal}
-                  >
-                    Manage subscription
-                  </Button>
-                </Box>
-                <Box display={{ base: 'flex', md: 'none' }}>
-                  <Link
-                    href={`/${organization.slug}/portal/subscriptions/${subscription.id}?${searchParams.toString()}`}
-                  >
-                    <Button
-                      variant={
-                        canUncancel || isPastDue ? 'secondary' : 'default'
-                      }
-                    >
-                      Manage subscription
-                    </Button>
-                  </Link>
-                </Box>
-              </>
-            )}
+            <ManageSubscriptionButton
+              organizationSlug={organization.slug}
+              subscriptionId={subscription.id}
+              variant={canUncancel || isPastDue ? 'secondary' : 'default'}
+              onClick={showBenefitGrantsModal}
+            />
 
             {canManageBilling && isPastDue && (
               <SubscriptionRetryPaymentButton

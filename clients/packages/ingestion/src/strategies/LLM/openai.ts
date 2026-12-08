@@ -68,7 +68,7 @@ const tokenDetails = (
   input: typeof InputTokensDetails.Type,
   output: typeof OutputTokensDetails.Type,
 ) => ({
-  cachedInputTokens: input?.cached_tokens ?? undefined,
+  cacheReadInputTokens: input?.cached_tokens ?? undefined,
   cacheWriteInputTokens: input?.cache_write_tokens ?? undefined,
   reasoningOutputTokens: output?.reasoning_tokens ?? undefined,
 })

@@ -90,7 +90,6 @@ export const OnboardingChecklistCard = ({ organization }: Props) => {
             top={-38}
             left={12}
             right={12}
-            display="flex"
             paddingVertical="m"
             paddingHorizontal="l"
             borderTopLeftRadius="l"

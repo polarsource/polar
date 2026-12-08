@@ -15,7 +15,7 @@ import uuid
 import anyio
 import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
-from polar.outpost.client import EventInput, Snapshot
+from polar.outpost.client import EventInput, GrantsSnapshot, Snapshot
 from polar.outpost.reducer import Reducer
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -45,6 +45,15 @@ class CustomerMeterRequest(CustomerID):
 
 class ExternalCustomerMeterRequest(ExternalCustomerID):
     meter_id: str
+
+
+class BenefitCheckRequest(typing.TypedDict, total=False):
+    customer_id: str
+    external_customer_id: str
+    member_id: str
+    external_member_id: str
+    benefit_id: str
+    external_benefit_id: str
 
 
 class IngestArguments(typing.TypedDict):
@@ -96,6 +105,15 @@ class ReadStep(TimelineStep):
 
 
 @dataclasses.dataclass(frozen=True)
+class CheckStep(TimelineStep):
+    client: str
+    arguments: BenefitCheckRequest
+    expected: bool
+    within: float = 0
+    operation: typing.ClassVar[typing.Literal["check"]] = "check"
+
+
+@dataclasses.dataclass(frozen=True)
 class ActorStep(TimelineStep):
     client: str
     arguments: CustomerID | ExternalCustomerID
@@ -130,6 +148,14 @@ class SnapshotStep(TimelineStep):
     operation: typing.ClassVar[typing.Literal["snapshot"]] = "snapshot"
 
 
+# Polar's grants of a customer change: the next pull brings them.
+@dataclasses.dataclass(frozen=True)
+class GrantsStep(TimelineStep):
+    arguments: GrantsSnapshot
+    client: typing.ClassVar[typing.Literal["polar"]] = "polar"
+    operation: typing.ClassVar[typing.Literal["grants"]] = "grants"
+
+
 # Polar stored these events: it confirms them when a client asks before applying a snapshot.
 @dataclasses.dataclass(frozen=True)
 class IngestedStep(TimelineStep):
@@ -141,11 +167,13 @@ class IngestedStep(TimelineStep):
 Step: typing.TypeAlias = (
     IngestStep
     | ReadStep
+    | CheckStep
     | ActorStep
     | RestartStep
     | DisconnectStep
     | RedisStep
     | SnapshotStep
+    | GrantsStep
     | IngestedStep
 )
 
@@ -157,6 +185,7 @@ class Scenario:
     snapshots: list[Snapshot]
     steps: list[Step]
     initial_reads: tuple[ReadStep, ...] = ()
+    grants: list[GrantsSnapshot] = dataclasses.field(default_factory=list)
 
 
 class ClientError(Exception):
@@ -336,7 +365,7 @@ async def run(
     scenario = copy.deepcopy(scenario)
     namespace = uuid.uuid4().hex
     customers = set()
-    payloads = [*scenario.snapshots]
+    payloads = [*scenario.snapshots, *scenario.grants]
     steps = (*scenario.initial_reads, *scenario.steps)
     for step in steps:
         if isinstance(step, IngestStep):
@@ -364,7 +393,7 @@ async def run(
             f"outpost:v1:state:{customer}:{reducer['id']}"
             for customer in customers
             for reducer in scenario.configuration["reducers"]
-        ]
+        ] + [f"outpost:v1:grants:{customer}" for customer in customers]
         if keys:
             stack.push_async_callback(redis.delete, *keys)
         server, base_url = await stack.enter_async_context(
@@ -375,6 +404,7 @@ async def run(
             {
                 "configuration": scenario.configuration,
                 "snapshots": scenario.snapshots,
+                "grants": scenario.grants,
             },
         )
         clients: dict[str, Process] = {}
@@ -431,10 +461,10 @@ async def run(
                 raise AssertionError(
                     f"{scenario.name}/{step.client}: expected {failure}, got {result}"
                 )
-            read = isinstance(step, ReadStep)
-            expected = step.expected if isinstance(step, ReadStep) else None
+            read = isinstance(step, ReadStep | CheckStep)
+            expected = step.expected if isinstance(step, ReadStep | CheckStep) else None
             deadline = anyio.current_time() + (
-                step.within if isinstance(step, ReadStep) else 0
+                step.within if isinstance(step, ReadStep | CheckStep) else 0
             )
             while True:
                 try:
@@ -459,10 +489,13 @@ async def run(
                 )
                 if not read:
                     return
-                if expected is None and result is None:
+                if isinstance(expected, bool):
+                    if result is expected:
+                        return
+                elif expected is None and result is None:
                     return
                 if (
-                    expected is not None
+                    isinstance(expected, dict)
                     and isinstance(result, dict)
                     and all(
                         # Redis adds in long double: a fractional sum can differ in its last bit.

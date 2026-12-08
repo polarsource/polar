@@ -251,6 +251,12 @@
   --animate-bar-grow-x: bar-grow-x 0.3s cubic-bezier(0, 0, 0, 1) both;
 }
 
+@keyframes glint {
+  to {
+    rotate: 360deg;
+  }
+}
+
 @layer base {
   html {
     color-scheme: light dark;

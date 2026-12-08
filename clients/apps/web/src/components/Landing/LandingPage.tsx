@@ -1,31 +1,60 @@
 'use client'
 
-import { MerchantOfRecord } from './chapters/MerchantOfRecord'
-import { FieldGuide } from './chapters/FieldGuide'
-import { Meter } from './chapters/Meter'
-import { UsageBilling } from './chapters/UsageBilling'
-import { ClosingCta } from './ClosingCta'
-import { CustomerStory } from './CustomerStory'
-import { Hero } from './Hero/Hero'
+import { Platform } from './chapters/Platform'
+import { FeatureCarousel } from './FeatureCarousel'
+import { Agents } from './home/Agents'
+import { Announcement } from './home/Announcement'
+import { Closing } from './home/Closing'
+import { Hero } from './home/Hero'
+import { Section } from './home/kit'
+import { MerchantOfRecord } from './home/MerchantOfRecord'
+import { Product } from './home/Product'
+import { Reveal } from './home/Reveal'
+import { Trusted } from './home/Trusted'
 import { Pricing } from './Pricing'
-import { Agents, Charge, Understand } from './story/chapters'
 import { Testimonials } from './Testimonials'
 
 export default function Page() {
   return (
     <div className="flex w-full flex-col">
-      <Hero />
-      <UsageBilling />
-      <CustomerStory />
-      <Meter />
-      <Charge />
-      <Understand />
-      <MerchantOfRecord />
-      <Agents />
-      <FieldGuide />
-      <Testimonials />
-      <Pricing />
-      <ClosingCta />
+      <noscript>
+        <style>{'[data-reveal]{opacity:1!important}'}</style>
+      </noscript>
+      <Reveal>
+        <Hero />
+      </Reveal>
+      <Reveal>
+        <Platform />
+      </Reveal>
+      <Reveal>
+        <Trusted />
+      </Reveal>
+      <Reveal>
+        <Section>
+          <FeatureCarousel />
+        </Section>
+      </Reveal>
+      <Reveal>
+        <Product />
+      </Reveal>
+      <Reveal>
+        <Announcement />
+      </Reveal>
+      <Reveal>
+        <Agents />
+      </Reveal>
+      <Reveal>
+        <MerchantOfRecord />
+      </Reveal>
+      <Reveal>
+        <Testimonials />
+      </Reveal>
+      <Reveal>
+        <Pricing />
+      </Reveal>
+      <Reveal>
+        <Closing />
+      </Reveal>
     </div>
   )
 }

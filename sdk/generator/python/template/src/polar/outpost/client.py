@@ -256,6 +256,14 @@ APPLY_SNAPSHOT_SCRIPT = """
 COMMIT_PULL_SCRIPT = """
 {{ redis_scripts.outpost.commit_pull }}"""
 
+APPLY_GRANTS_SCRIPT = """
+{{ redis_scripts.outpost.apply_grants }}"""
+APPLY_GRANTS_SHA = hashlib.sha1(APPLY_GRANTS_SCRIPT.encode()).hexdigest()
+
+READ_GRANTS_SCRIPT = """
+{{ redis_scripts.outpost.read_grants }}"""
+READ_GRANTS_SHA = hashlib.sha1(READ_GRANTS_SCRIPT.encode()).hexdigest()
+
 
 def _throttled(
     extend: collections.abc.Callable[[], collections.abc.Awaitable[None]], ttl: float
@@ -322,8 +330,25 @@ class Confirmed(typing.TypedDict):
     snapshot: Snapshot
 
 
+class GrantedBenefit(typing.TypedDict):
+    id: str
+    external_id: str | None
+    # Both None for a grant to the customer, which counts for each of its members.
+    member_id: str | None
+    external_member_id: str | None
+
+
+class GrantsSnapshot(typing.TypedDict):
+    customer_id: str | None
+    external_customer_id: str | None
+    customer_exists: bool
+    version: int
+    benefits: list[GrantedBenefit]
+
+
 class Changes(typing.TypedDict):
     changes: list[Snapshot]
+    grants: typing.NotRequired[list[GrantsSnapshot]]
     cursor: str
     has_more: bool
     # Changes were missed: every snapshot may be stale.
@@ -699,6 +724,42 @@ class Outpost:
             else:
                 read.outcome = "ready"
 
+    @_raise_redis_unavailable
+    async def check(
+        self,
+        *,
+        customer_id: str | None = None,
+        external_customer_id: str | None = None,
+        member_id: str | None = None,
+        external_member_id: str | None = None,
+        benefit_id: str | None = None,
+        external_benefit_id: str | None = None,
+    ) -> bool:
+        """Whether the customer holds the benefit. With a member, a grant to that member
+        or to the customer counts."""
+        with self._measure_read("check") as read:
+            customer = self._customer_key(customer_id, external_customer_id)
+            if (benefit_id is None) == (external_benefit_id is None):
+                raise ValueError("Provide exactly one benefit_id or external_benefit_id")
+            if member_id is not None and external_member_id is not None:
+                raise ValueError("Provide at most one member_id or external_member_id")
+            self._require_running()
+            await self._refresh()
+            base = (
+                f"id:{benefit_id}"
+                if benefit_id is not None
+                else f"external:{external_benefit_id}"
+            )
+            if member_id is not None:
+                fields = [f"{base}:", f"{base}:m:{member_id}"]
+            elif external_member_id is not None:
+                fields = [f"{base}:", f"{base}:x:{external_member_id}"]
+            else:
+                fields = [base]
+            held = await self._read_grants(customer, fields)
+            read.outcome = "unknown_customer" if held is None else "ready"
+            return held is True
+
     async def flush(self, *, timeout: float = 30.0) -> None:
         """Wait for in-flight snapshot and customer fetch work."""
         deadline = anyio.current_time() + timeout
@@ -1003,6 +1064,44 @@ class Outpost:
         ]
         return states, fetched
 
+    async def _read_grants(self, customer: str, fields: list[str]) -> bool | None:
+        """Reads the customer's grants like its states: asked for once, then read again
+        each time the fleet ends a fetch. None when Polar does not know the customer."""
+        deadline = anyio.current_time() + self._snapshot_timeout
+        identity = f"{customer}:grants"
+        keys = [
+            f"{self._prefix}:grants:{customer}",
+            self._missing_key(identity),
+            self._pull_key,
+        ]
+        asked = False
+        while True:
+            retry_at, version, reset, held, resets, fetched = await _call_script(
+                self._require_running(),
+                READ_GRANTS_SHA,
+                READ_GRANTS_SCRIPT,
+                len(keys),
+                *keys,
+                *fields,
+            )
+            self._resets = None if resets is None else int(resets)
+            if retry_at and float(retry_at) > time.time() * 1000:
+                return None
+            ready = version is not None
+            # Grants confirmed before the last reset serve the check while Polar
+            # confirms them again.
+            stale = (None if reset is None else int(reset)) != self._resets
+            if not asked and self.connected and (not ready or stale):
+                asked = True
+                self._fetch(customer, "grants")
+            if ready:
+                return held == 1
+            if not self.connected or anyio.current_time() >= deadline:
+                raise NotReadyError("Customer snapshot is not ready")
+            count = fetched
+            while count == fetched and anyio.current_time() < deadline:
+                count = await self._next_fetched_count()
+
     def _is_stale(self, state: ReducerState | None) -> bool:
         return state is not None and state.confirmed_after_resets != self._resets
 
@@ -1030,10 +1129,12 @@ class Outpost:
                     },
                 )
 
-    def _fetch(self, customer: str, reducer: Reducer) -> anyio.Event:
+    def _fetch(
+        self, customer: str, of: Reducer | typing.Literal["grants"]
+    ) -> anyio.Event:
         """Queues the identity once. The instance holding the cold lock asks Polar for
-        the fleet's cold customers together and applies their states."""
-        identity = f"{customer}:{reducer['id']}"
+        the fleet's cold customers together and applies their states and grants."""
+        identity = f"{customer}:{of if isinstance(of, str) else of['id']}"
         fetching = self._requesting.get(identity)
         if fetching is None:
             fetching = self._requesting[identity] = anyio.Event()
@@ -1120,25 +1221,29 @@ class Outpost:
         # Its clock starts with the batch: a slow fetch does not push back the first extension.
         renewed = _throttled(renew, TIMEOUT)
         try:
-            requested = []
+            requested: list[dict[str, str]] = []
+            grants: list[dict[str, str]] = []
             for identity in identities:
-                customer, reducer_id = identity.rsplit(":", 1)
-                requested.append(
-                    {**self._customer_arguments(customer), "reducer_id": reducer_id}
-                )
+                customer, of = identity.rsplit(":", 1)
+                if of == "grants":
+                    grants.append(self._customer_arguments(customer))
+                else:
+                    requested.append(
+                        {**self._customer_arguments(customer), "reducer_id": of}
+                    )
             resets = self._resets
             deadline = anyio.current_time() + self._snapshot_timeout
 
-            async def ask() -> list[Snapshot]:
+            async def ask(path: str, identities: list[dict[str, str]]) -> typing.Any:
                 """Its reads still wait: a failure that may pass is asked for again until
                 they give up."""
+                if not identities:
+                    return []
                 delay = FETCH_RETRY_DELAY
                 while True:
                     try:
                         return await self._request(
-                            "POST",
-                            "/v1/outpost/meter-usage",
-                            json={"identities": requested},
+                            "POST", path, json={"identities": identities}
                         )
                     except (httpx2.HTTPStatusError, httpx2.TransportError) as error:
                         response = getattr(error, "response", None)
@@ -1153,7 +1258,18 @@ class Outpost:
                         await renew()
                         delay *= 2
 
-            snapshots = await ask()
+            snapshots: list[Snapshot] = []
+            granted: list[GrantsSnapshot] = []
+
+            async def ask_states() -> None:
+                snapshots.extend(await ask("/v1/outpost/meter-usage", requested))
+
+            async def ask_grants() -> None:
+                granted.extend(await ask("/v1/outpost/benefit-grants", grants))
+
+            async with anyio.create_task_group() as group:
+                group.start_soon(ask_states)
+                group.start_soon(ask_grants)
             # Side by side, as a pulled page: one instance applies the snapshots of the
             # fleet.
             limiter = anyio.CapacityLimiter(PULL_CONCURRENCY)
@@ -1165,9 +1281,18 @@ class Outpost:
                     ):
                         await renewed()
 
+            async def apply_grants(snapshot: GrantsSnapshot) -> None:
+                async with limiter:
+                    if await self._receive_grants(
+                        snapshot, pulled=False, resets=resets
+                    ):
+                        await renewed()
+
             async with self._applying, anyio.create_task_group() as group:
                 for snapshot in snapshots:
                     group.start_soon(apply, snapshot)
+                for grants_snapshot in granted:
+                    group.start_soon(apply_grants, grants_snapshot)
         finally:
             with contextlib.suppress(RedisError):
                 async with redis.pipeline(transaction=False) as pipeline:
@@ -1399,9 +1524,25 @@ class Outpost:
                                 applied += 1
                                 await renewed()
 
+                async def apply_grants(
+                    snapshot: GrantsSnapshot,
+                    limiter: anyio.CapacityLimiter,
+                    resets: int | None,
+                ) -> None:
+                    nonlocal applied
+                    async with limiter:
+                        if await self._receive_grants(
+                            snapshot, pulled=True, resets=resets
+                        ):
+                            applied += 1
+
                 async with self._applying, anyio.create_task_group() as group:
                     for snapshots in customers.values():
                         group.start_soon(apply, snapshots, limiter, self._resets)
+                    for grants_snapshot in changes.get("grants", []):
+                        group.start_soon(
+                            apply_grants, grants_snapshot, limiter, self._resets
+                        )
                 now = int(time.time() * 1000)
                 next_poll_in = changes["next_poll_in"]
                 committed = await self._commit_pull(
@@ -1431,6 +1572,54 @@ class Outpost:
         if self._relaying is None and self._tasks is not None:
             self._relaying = anyio.Event()
             self._tasks.start_soon(self._relay_in_background, self._relaying)
+
+    async def _receive_grants(
+        self, snapshot: GrantsSnapshot, *, pulled: bool, resets: int | None
+    ) -> bool:
+        """Replaces the customer's grants with Polar's, unless pulled for a customer
+        nobody here checks."""
+        if (
+            snapshot["customer_id"] is not None
+            and snapshot["external_customer_id"] is not None
+        ):
+            return False
+        customer = self._customer_key(
+            snapshot["customer_id"], snapshot["external_customer_id"]
+        )
+        key = f"{self._prefix}:grants:{customer}"
+        missing_key = self._missing_key(f"{customer}:grants")
+        redis = self._require_redis()
+        if not snapshot["customer_exists"]:
+            if pulled and not await redis.exists(key):
+                return False
+            await self._back_off(missing_key, int(2 * MAX_PULL_RETRY_DELAY * 1000))
+            return False
+        fields: dict[str, None] = {}
+        for benefit in snapshot["benefits"]:
+            bases = [f"id:{benefit['id']}"]
+            if benefit["external_id"] is not None:
+                bases.append(f"external:{benefit['external_id']}")
+            for base in bases:
+                fields[base] = None
+                if benefit["member_id"] is None and benefit["external_member_id"] is None:
+                    fields[f"{base}:"] = None
+                if benefit["member_id"] is not None:
+                    fields[f"{base}:m:{benefit['member_id']}"] = None
+                if benefit["external_member_id"] is not None:
+                    fields[f"{base}:x:{benefit['external_member_id']}"] = None
+        applied = await _call_script(
+            redis,
+            APPLY_GRANTS_SHA,
+            APPLY_GRANTS_SCRIPT,
+            2,
+            key,
+            missing_key,
+            "1" if pulled else "",
+            int(snapshot["version"]),
+            "" if resets is None else resets,
+            *fields,
+        )
+        return applied == 1
 
     async def _receive_snapshot(
         self,

@@ -36,7 +36,9 @@ flowchart LR
 
 When a dispute is resolved, the disputed amount and the processor's dispute fee are deducted from your balance. If you win, the disputed amount is returned. See [Fees](/merchant-of-record/fees).
 
-When a dispute closes as `prevented`, `won` or `lost`, Polar ends the related subscription immediately and revokes the order's benefits, including any seats.
+When a dispute closes as `prevented` or `lost`, Polar ends the related subscription immediately and revokes the order's benefits, including any seats.
+
+When you win a dispute, you keep the money, so the customer keeps what they paid for. Polar cancels the related subscription at the end of the current period, so it doesn't renew. A one-time order keeps its benefits and seats.
 
 While a payment is disputed, you can't [refund](/features/refunds) the order. Accept or counter the dispute instead.
 

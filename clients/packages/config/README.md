@@ -8,7 +8,7 @@ npm install @polar-sh/config zod
 
 Events are described with any [Standard Schema](https://standardschema.dev) validator. The example below uses Zod, but Valibot, ArkType and Effect Schema work too.
 
-`.withTokens()` adds LLM usage to an event as `_llm` (`vendor`, `model`, `input_tokens`, `output_tokens`, `total_tokens` and optionally `cached_input_tokens`), and `.withCosts()` adds what it cost you as `_cost` (`amount` in cents, `currency`). Meters on those events can then aggregate paths like `_llm.total_tokens` or `_cost.amount`.
+`.withTokens()` adds LLM usage to an event as `_llm` (`vendor`, `model`, `input_tokens`, `output_tokens`, `total_tokens`, and optional breakdowns like `cache_read_input_tokens` and `reasoning_output_tokens`), and `.withCosts()` adds what it cost you as `_cost` (`amount` in cents, `currency`). Meters on those events can then aggregate paths like `_llm.total_tokens` or `_cost.amount`.
 
 ```ts
 // polar.config.ts
@@ -71,7 +71,7 @@ import { defineConfig } from '@polar-sh/config'
 export default defineConfig({
   events: ({ event }) => ({ ... }),
   meters: ({ meter, events }) => ({ ... }),
-  benefits: ({ flag, credits, slackChannel, custom }) => ({ ... }),
+  benefits: ({ flag, credits, slackChannel, custom, licenseKey }) => ({ ... }),
   products: ({ product, free, fixed, seats, units, tier, meter }) => ({ ... }),
   customFields: ({ text, number, date, checkbox, select }) => ({ ... }),
   settings: { ... },
@@ -98,12 +98,12 @@ events: ({ event }) => ({
 }),
 ```
 
-| Syntax          | Meaning                                                                                                                                                                          |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `event()`       | An event with no metadata.                                                                                                                                                       |
-| `event(schema)` | An event whose metadata is described by a [Standard Schema](https://standardschema.dev) object schema (Zod, Valibot, ArkType, Effect Schema via `Schema.toStandardSchemaV1`, …). |
-| `.withTokens()` | Adds LLM usage as `_llm`: `vendor`, `model`, `input_tokens`, `output_tokens`, `total_tokens`, and optionally `cached_input_tokens`, `prompt`, `response`.                        |
-| `.withCosts()`  | Adds what the event cost you as `_cost`: `amount` in cents (up to 12 decimal places) and `currency: 'usd'`.                                                                      |
+| Syntax          | Meaning                                                                                                                                                                                                                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event()`       | An event with no metadata.                                                                                                                                                                                                                                                                                       |
+| `event(schema)` | An event whose metadata is described by a [Standard Schema](https://standardschema.dev) object schema (Zod, Valibot, ArkType, Effect Schema via `Schema.toStandardSchemaV1`, …).                                                                                                                                 |
+| `.withTokens()` | Adds LLM usage as `_llm`: `vendor`, `model`, `input_tokens`, `output_tokens`, `total_tokens`, and optionally `uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens`, `reasoning_output_tokens`, `cached_input_tokens` (deprecated), `prompt`, `response`. |
+| `.withCosts()`  | Adds what the event cost you as `_cost`: `amount` in cents (up to 12 decimal places) and `currency: 'usd'`.                                                                                                                                                                                                      |
 
 Metadata values must be strings, numbers or booleans. `name`, `source`, `timestamp`, `_llm` and `_cost` are reserved property names.
 
@@ -200,7 +200,7 @@ meter('Input tokens')
 Benefits are what customers get when they buy a product, like access to a feature, usage credits or a shared Slack channel. Products grant them with `.grants()`.
 
 ```ts
-benefits: ({ flag, credits, slackChannel, custom }) => ({
+benefits: ({ flag, credits, slackChannel, custom, licenseKey }) => ({
   api_access: flag('API access'),
   included_calls: credits('1,000 calls').meter('api_calls').units(1000).rollover(),
   support_channel: slackChannel('Support channel')
@@ -209,17 +209,21 @@ benefits: ({ flag, credits, slackChannel, custom }) => ({
     .welcome('Welcome!')
     .invite('U012ABCDEF'),
   priority_support: custom('Priority support').note('Email support@acme.com'),
+  license: licenseKey('License key').prefix('ACME').activations(3),
 }),
 ```
 
-| Benefit       | Syntax                                                                                                                                                                                                                                                                                                                 |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Feature flag  | `flag(name?)` gives access to a feature that your app checks for.                                                                                                                                                                                                                                                      |
-| Meter credits | `credits(name?).meter(meterKey).units(n)` gives `n` credits on a meter each cycle (or once, for a one-time product), which are used up before any usage is charged. Add `.rollover()` to carry unused credits over to the next cycle instead of expiring them.                                                         |
-| Slack channel | `slackChannel(name?).integration(id).channel(template)` creates a Slack Connect channel shared with each customer. Channels are private and are archived when the benefit is revoked, unless you chain `.publicChannel()` or `.keepOnRevoke()`. You can also chain `.welcome(message)` and `.invite(...slackUserIds)`. |
-| Custom        | `custom(name?)` covers anything else, like priority support. Add `.note(text)` to show customers who have the benefit a note, like how to reach you.                                                                                                                                                                   |
+| Benefit       | Syntax                                                                                                                                                                                                                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature flag  | `flag(name?)` gives access to a feature that your app checks for.                                                                                                                                                                                                                                                                           |
+| Meter credits | `credits(name?).meter(meterKey).units(n)` gives `n` credits on a meter each cycle (or once, for a one-time product), which are used up before any usage is charged. Add `.rollover()` to carry unused credits over to the next cycle instead of expiring them.                                                                              |
+| Slack channel | `slackChannel(name?).integration(id).channel(template)` creates a Slack Connect channel shared with each customer. Channels are private and are archived when the benefit is revoked, unless you chain `.publicChannel()` or `.keepOnRevoke()`. You can also chain `.welcome(message)` and `.invite(...slackUserIds)`.                      |
+| Custom        | `custom(name?)` covers anything else, like priority support. Add `.note(text)` to show customers who have the benefit a note, like how to reach you.                                                                                                                                                                                        |
+| License key   | `licenseKey(name?)` gives customers a key your app validates. Chain `.prefix(text)`, `.expires(1, 'year')` (one-time only), `.activations(n)` to cap devices and `.usageLimit(n)` to cap the uses your app records. Customers can deactivate devices in the portal unless you pass `.activations(n, { allowCustomerDeactivation: false })`. |
 
 Every benefit supports `.metadata()` and `.deprecated()`, and every benefit except Slack channels supports `.private()` and `.public()`.
+
+Changing a license key benefit doesn't reissue keys. Subscribers keep their key, and it gets the new limits when they change to a product on the new version. Keys from one-time purchases keep their limits.
 
 ### Products
 

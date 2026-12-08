@@ -2,10 +2,9 @@
 
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { ChevronLeft, ChevronRight } from '@polar-sh/orbit/icons'
+import { ArrowRight, ChevronLeft, ChevronRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { type ReactNode, useCallback, useEffect, useRef } from 'react'
-import { ChapterHeadline } from './Chapter'
 import type { GraphicCardProps } from './FeatureCards'
 import {
   BenefitsMark,
@@ -20,6 +19,7 @@ import {
   UsageMark,
   VersioningMark,
 } from './graphics/FeatureMarks'
+import { Heading } from './home/kit'
 
 /** Every feature page, in the order the nav lists them. */
 const FEATURES: GraphicCardProps[] = [
@@ -110,7 +110,10 @@ const ArrowButton = ({
   </button>
 )
 
-/** One feature as a cell in the strip: the name and a line on top, its graphic underneath. */
+/**
+ * One feature as a card in the strip: its graphic in a tall outlined plate, then the name, a line and the way in. Three of
+ * them fill the content column on a desktop, two on a tablet, and a phone shows one with the next peeking in.
+ */
 const Cell = ({
   title,
   desc,
@@ -121,19 +124,25 @@ const Cell = ({
   <Link
     href={href ?? '#'}
     tabIndex={echo ? -1 : undefined}
-    className="dark:border-polar-700 dark:hover:bg-polar-900 flex w-[78vw] shrink-0 snap-start flex-col gap-10 border-r border-gray-200 p-8 hover:bg-gray-50 sm:w-[22rem] xl:w-[25rem]"
+    className="group flex w-[78vw] shrink-0 snap-start flex-col gap-8 md:w-[calc(min(100vw-6rem,80rem)/2)] lg:w-[calc(min(100vw-6rem,80rem)/3)]"
   >
-    <Box flexDirection="column" rowGap="s">
+    <div className="dark:border-polar-700 dark:group-hover:bg-polar-900 flex aspect-4/5 w-full items-center justify-center border-y border-l border-gray-200 transition-colors group-hover:bg-gray-50">
+      <div className="aspect-square w-1/2">
+        <Graphic />
+      </div>
+    </div>
+    <Box flexDirection="column" rowGap="s" paddingRight="xl">
       <Text variant="heading-xs" as="h3">
         {title}
       </Text>
       <Text variant="heading-xxs" color="muted" as="p" wrap="pretty">
         {desc}
       </Text>
+      <Box alignItems="center" columnGap="xs" paddingTop="xs">
+        <Text variant="body">Read more</Text>
+        <ArrowRight size={16} />
+      </Box>
     </Box>
-    <div className="mx-auto aspect-square w-full max-w-[16rem]">
-      <Graphic />
-    </div>
   </Link>
 )
 
@@ -141,8 +150,8 @@ const Cell = ({
 const COPIES = 3
 
 /**
- * The features as a strip of ruled cells that scrolls sideways without an end, snapping cell by cell, with arrows to
- * step through it. The strip runs out to both edges of the screen, with a cell lined up on the content column and
+ * The features as a strip of cards that scrolls sideways without an end, snapping card by card, with arrows to
+ * step through it. The strip runs out to both edges of the screen, with a card lined up on the content column and
  * the features carrying on either side of it.
  */
 export const FeatureCarousel = () => {
@@ -221,8 +230,8 @@ export const FeatureCarousel = () => {
     <Box flexDirection="column" rowGap="3xl" width="100%">
       <div ref={column}>
         <Box justifyContent="between" alignItems="end" columnGap="l">
-          <ChapterHeadline
-            title="Everything you need to sell"
+          <Heading
+            title="Everything else you need to sell"
             subtitle="One platform, from checkout to payout"
           />
           <Box columnGap="xs" display={{ base: 'none', md: 'flex' }}>
@@ -238,7 +247,7 @@ export const FeatureCarousel = () => {
       <div
         ref={track}
         onScroll={onScroll}
-        className="dark:border-polar-700 relative mx-[calc(50%-50vw)] flex snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overscroll-x-contain border-y border-gray-200 opacity-0 transition-opacity duration-300 [&::-webkit-scrollbar]:hidden"
+        className="relative mx-[calc(50%-50vw)] flex snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overscroll-x-contain opacity-0 transition-opacity duration-300 [&::-webkit-scrollbar]:hidden"
       >
         {Array.from({ length: COPIES }, (_, copy) =>
           FEATURES.map((feature) => {

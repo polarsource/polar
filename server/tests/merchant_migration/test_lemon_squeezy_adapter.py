@@ -613,6 +613,22 @@ class TestGetSourceAccount:
 
         assert len(requests) == 2
 
+    async def test_retries_when_rate_limited_with_http_date(self) -> None:
+        adapter, requests = _adapter(
+            {
+                "/v1/stores": [
+                    httpx2.Response(
+                        429, headers={"Retry-After": "Thu, 01 Jan 1970 00:00:00 GMT"}
+                    ),
+                    httpx2.Response(200, json=_page([STORE])),
+                ]
+            }
+        )
+
+        await adapter.get_source_account()
+
+        assert len(requests) == 2
+
     async def test_retries_reads_on_server_error(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

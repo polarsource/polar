@@ -21,7 +21,7 @@ import httpx2
 from polar.benefit.strategies.base.schemas import BENEFIT_DESCRIPTION_MAX_LENGTH
 from polar.enums import RecurringInterval, TaxBehavior
 from polar.kit.concurrency import create_task_group
-from polar.kit.http import TLS13_CONTEXT
+from polar.kit.http import TLS13_CONTEXT, retry_after_seconds
 from polar.kit.schemas import Schema
 
 from ..canonical import (
@@ -162,9 +162,9 @@ class LemonSqueezyAdapter:
             response = await self._client.request(method, path, params=params)
             if response.status_code == 429:
                 delay = next(rate_limit_delays, None)
-                retry_after = response.headers.get("Retry-After")
-                if delay is not None and retry_after:
-                    delay = float(retry_after)
+                retry_after = retry_after_seconds(response)
+                if delay is not None and retry_after is not None:
+                    delay = retry_after
             elif response.is_server_error:
                 delay = next(server_error_delays, None)
             else:

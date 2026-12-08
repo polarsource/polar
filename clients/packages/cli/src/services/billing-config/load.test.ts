@@ -107,6 +107,31 @@ describe('load', () => {
     expect(error.hint).toContain('boom')
   })
 
+  test('points at an unknown key and suggests the closest one', async () => {
+    const thrown = (extra: string) =>
+      [
+        "const price = { meter: 'extra_hd_image' }",
+        `throw Object.assign(new Error('Product "pro" references unknown meter "' + price.meter + '".'), ${extra})`,
+      ].join('\n')
+    const current = await failure(
+      load(
+        await write(
+          thrown("{ reference: price.meter, known: ['extra_hd_images'] }"),
+          'current.ts',
+        ),
+      ),
+    )
+    expect(current.message).toMatch(/Could not load .*current\.ts:1:24$/)
+    expect(current.hint).toBe(
+      'Product "pro" references unknown meter "extra_hd_image". Did you mean "extra_hd_images"?',
+    )
+    const older = await failure(load(await write(thrown('{}'), 'older.ts')))
+    expect(older.message).toMatch(/Could not load .*older\.ts:1:24$/)
+    expect(older.hint).toBe(
+      'Product "pro" references unknown meter "extra_hd_image".',
+    )
+  })
+
   test('requires a default exported object from a script', async () => {
     const error = await failure(
       load(await write('export const config = {}', 'polar.config.ts')),

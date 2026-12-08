@@ -12,6 +12,7 @@ from pydantic import (
     PlainSerializer,
 )
 
+from polar.kit.metadata import MetadataOutputMixin
 from polar.kit.schemas import Schema
 from polar.meter.aggregation import Aggregation
 from polar.meter.filter import Filter
@@ -121,9 +122,17 @@ class ConfigurationReducer(Schema):
     meters: list[ConfigurationMeter]
 
 
+class ConfigurationBenefit(MetadataOutputMixin, Schema):
+    id: UUID4
+    # Shared by every version of the benefit.
+    external_id: str | None
+
+
 class Configuration(Schema):
     organization_id: UUID4
     reducers: list[ConfigurationReducer]
+    # Every version: a customer can hold an older one.
+    benefits: list[ConfigurationBenefit]
 
 
 class Snapshot(Schema):

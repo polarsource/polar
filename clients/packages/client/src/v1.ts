@@ -19547,6 +19547,19 @@ export interface components {
       organization_id: string
       /** Reducers */
       reducers: components['schemas']['ConfigurationReducer'][]
+      /** Benefits */
+      benefits: components['schemas']['ConfigurationBenefit'][]
+    }
+    /** ConfigurationBenefit */
+    ConfigurationBenefit: {
+      metadata: components['schemas']['MetadataOutputType']
+      /**
+       * Id
+       * Format: uuid4
+       */
+      id: string
+      /** External Id */
+      external_id: string | null
     }
     /** ConfigurationMeter */
     ConfigurationMeter: {

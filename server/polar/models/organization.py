@@ -29,7 +29,6 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    UniqueConstraint,
     Uuid,
     and_,
     or_,
@@ -62,6 +61,7 @@ if TYPE_CHECKING:
     from .organization_review import OrganizationReview
     from .organization_review_feedback import OrganizationReviewFeedback
     from .payout_account import PayoutAccount
+    from .platform import Platform
     from .product import Product
 
 
@@ -563,7 +563,22 @@ FIRST_REVIEW_THRESHOLD_CENTS = 1000
 class Organization(RateLimitGroupMixin, RecordModel):
     __tablename__ = "organizations"
     __table_args__ = (
-        UniqueConstraint("slug"),
+        Index(
+            "ix_organizations_platform_id_slug",
+            "platform_id",
+            "slug",
+            unique=True,
+            postgresql_where=text("slug IS NOT NULL"),
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index(
+            "ix_organizations_platform_id_external_id",
+            "platform_id",
+            "external_id",
+            unique=True,
+            postgresql_where=text("external_id IS NOT NULL"),
+            postgresql_nulls_not_distinct=True,
+        ),
         CheckConstraint(
             "next_review_threshold >= 0", name="next_review_threshold_positive"
         ),
@@ -601,11 +616,20 @@ class Organization(RateLimitGroupMixin, RecordModel):
         ),
     )
 
-    name: Mapped[str] = mapped_column(String, nullable=False, index=True)
-    slug: Mapped[str] = mapped_column(CITEXT, nullable=False, unique=True)
+    name: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    slug: Mapped[str | None] = mapped_column(CITEXT, nullable=True)
     slug_history: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
     )
+    platform_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("platforms.id"), nullable=True
+    )
+    external_id: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    @declared_attr
+    def platform(cls) -> Mapped["Platform | None"]:
+        return relationship("Platform", lazy="raise")
+
     _avatar_url: Mapped[str | None] = mapped_column(
         String, name="avatar_url", nullable=True
     )

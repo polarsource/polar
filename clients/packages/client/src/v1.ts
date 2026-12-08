@@ -29569,17 +29569,17 @@ export interface components {
     /** MemberOrganization */
     MemberOrganization: {
       /**
-       * Display Name
-       * @description Organization name for display, falling back to the slug and then the ID.
-       */
-      display_name: string
-      /**
        * Id
        * Format: uuid4
        */
       id: string
       /** Platform Id */
       platform_id: string | null
+      /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
       /** Slug */
       slug: string | null
       /** Name */

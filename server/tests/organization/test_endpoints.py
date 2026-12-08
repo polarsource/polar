@@ -161,9 +161,11 @@ class TestListRoles:
 
 @pytest.mark.anyio
 class TestGetOrganization:
+    @pytest.mark.api_version(V2026_10, V2027_01)
     @pytest.mark.auth
     async def test_nullable_identity(
         self,
+        api_version: APIVersion,
         client: AsyncClient,
         save_fixture: SaveFixture,
         organization: Organization,
@@ -177,9 +179,14 @@ class TestGetOrganization:
         response = await client.get(f"/v1/organizations/{organization.id}")
 
         assert response.status_code == 200
-        assert response.json()["display_name"] == str(organization.id)
-        assert response.json()["name"] is None
-        assert response.json()["slug"] is None
+        data = response.json()
+        if api_version == V2026_10:
+            assert "display_name" not in data
+            assert data["name"] == data["slug"] == ""
+        else:
+            assert data["display_name"] == str(organization.id)
+            assert data["name"] is None
+            assert data["slug"] is None
 
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization

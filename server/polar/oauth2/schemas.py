@@ -22,6 +22,9 @@ from polar.auth.scope import (
 )
 from polar.kit.schemas import Schema, TimestampedSchema
 from polar.kit.signer import ES256, RS256
+from polar.kit.versioning import Version
+from polar.organization.schemas import OrganizationIdentifier
+from polar.version import V2027_01
 
 from .sub_type import SubType
 
@@ -96,12 +99,12 @@ class AuthorizeUser(Schema):
 
 
 class AuthorizeOrganization(Schema):
-    display_name: str = Field(
+    display_name: Annotated[str, Version(starting_from=V2027_01)] = Field(
         description="Organization name for display, falling back to the slug and then the ID."
     )
     id: UUID4
-    slug: str | None
-    name: str | None
+    slug: OrganizationIdentifier
+    name: OrganizationIdentifier
     avatar_url: str | None
 
 

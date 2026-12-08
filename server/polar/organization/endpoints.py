@@ -57,7 +57,7 @@ from polar.integrations.polar.schemas import (
 )
 from polar.integrations.polar.service import polar_self as polar_self_service
 from polar.kit.concurrency import create_task_group
-from polar.kit.http import check_url_reachable, get_ip_address
+from polar.kit.http import check_url_reachable, get_ip_address, get_safe_return_url
 from polar.kit.pagination import ListResource, Pagination, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import Account, Organization, UserOrganization, UserSession
@@ -753,9 +753,7 @@ async def invite_member(
                 email=email,
                 organization_name=organization.display_name,
                 inviter_email=inviter_email or "",
-                invite_url=settings.generate_frontend_url(
-                    organization.dashboard_path()
-                ),
+                invite_url=get_safe_return_url(organization.dashboard_path()),
             )
         ),
         to_email_addr=email,

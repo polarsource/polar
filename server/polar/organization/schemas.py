@@ -11,6 +11,7 @@ from pydantic import (
     AfterValidator,
     BeforeValidator,
     Field,
+    PlainSerializer,
     StringConstraints,
     computed_field,
     model_validator,
@@ -32,7 +33,13 @@ from polar.kit.schemas import (
     SlugValidator,
     TimestampedSchema,
 )
-from polar.kit.versioning import Omissible, QuerySchema, Version
+from polar.kit.versioning import (
+    _ACTIVE_API_VERSION,
+    Omissible,
+    QuerySchema,
+    Version,
+    VersionedJsonSchema,
+)
 from polar.models.organization import (
     OrganizationCustomerEmailSettings,
     OrganizationCustomerPortalSettings,
@@ -458,14 +465,28 @@ CustomerEmailSettings = Annotated[
 ]
 
 
+def _serialize_organization_identifier(value: str | None) -> str | None:
+    version = _ACTIVE_API_VERSION.get()
+    if value is None and version is not None and version <= V2026_10:
+        return ""
+    return value
+
+
+OrganizationIdentifier = Annotated[
+    str | None,
+    PlainSerializer(_serialize_organization_identifier),
+    VersionedJsonSchema(lambda _: {"type": "string"}, up_to=V2026_10),
+]
+
+
 class OrganizationBase(IDSchema, TimestampedSchema):
-    display_name: str = Field(
+    display_name: Annotated[str, Version(starting_from=V2027_01)] = Field(
         description="Organization name for display, falling back to the slug and then the ID."
     )
-    name: str | None = Field(
+    name: OrganizationIdentifier = Field(
         description="Organization name shown in checkout, customer portal, emails etc.",
     )
-    slug: str | None = Field(
+    slug: OrganizationIdentifier = Field(
         description="Organization slug used in checkout, the customer portal and card statements.",
     )
     avatar_url: str | None = Field(

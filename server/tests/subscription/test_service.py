@@ -1920,6 +1920,7 @@ class TestCycle:
             reset_at=utc_now(),
             include_meter_credits=not cancel_at_period_end,
             exclude_meter_ids=set(),
+            carry_overdraft=True,
         )
 
     @time_machine.travel("2024-01-15T12:00:00Z", tick=False)
@@ -1954,6 +1955,7 @@ class TestCycle:
             reset_at=cycle_at,
             include_meter_credits=True,
             exclude_meter_ids=set(),
+            carry_overdraft=True,
         )
 
     async def test_not_billable(
@@ -3290,7 +3292,7 @@ class TestCycleMeters:
         await subscription_service.cycle_meters(session, subscription)
 
         reset_mock.assert_awaited_once_with(
-            session, subscription, reset_at=meter_period_end
+            session, subscription, reset_at=meter_period_end, carry_overdraft=True
         )
 
     async def test_clears_expired_discount_before_settling(
@@ -5260,7 +5262,7 @@ class TestResetMeters:
         reset_at = utc_now()
 
         await subscription_service.reset_meters(
-            session, subscription, reset_at=reset_at
+            session, subscription, reset_at=reset_at, carry_overdraft=True
         )
 
         credited_events = await get_all_by_name(session, SystemEvent.meter_credited)
@@ -5283,6 +5285,39 @@ class TestResetMeters:
     ) -> None:
         subscription = await create_active_subscription(
             save_fixture, product=product_recurring_metered, customer=customer
+        )
+        mocker.patch(
+            "polar.subscription.service.customer_meter_service.get_overdraft_units",
+            return_value=Decimal("123.5"),
+        )
+
+        await subscription_service.reset_meters(
+            session, subscription, carry_overdraft=True
+        )
+
+        assert await get_all_by_name(session, SystemEvent.meter_credited) == []
+
+    async def test_leaves_the_overdraft_outside_a_renewal(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
+        )
+        await create_benefit_grant(
+            save_fixture, customer, benefit, granted=True, subscription=subscription
         )
         mocker.patch(
             "polar.subscription.service.customer_meter_service.get_overdraft_units",

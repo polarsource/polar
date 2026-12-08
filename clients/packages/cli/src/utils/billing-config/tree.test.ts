@@ -789,7 +789,7 @@ describe('formatTree', () => {
     expect(output).toContain(
       '$10 (tax inclusive) / €9 (tax exclusive) per month',
     )
-    expect(output).toMatch(/\$0\.10 \/ €0\.09 per units\n\s+tax exclusive$/)
+    expect(output).toMatch(/\$0\.10 \/ €0\.09 per unit\n\s+tax exclusive$/)
   })
 
   test('prices a new product in the currency the API planned when the config has none', () => {

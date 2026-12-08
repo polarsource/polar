@@ -82,9 +82,7 @@ describe('Ingestion(polar)', () => {
       events: { ingest: vi.fn() },
     }
     const ingestion = Ingestion(polar)
-    const strategy = ingestion
-      .strategy(new StreamStrategy())
-      .ingest('elapsed')
+    const strategy = ingestion.strategy(new StreamStrategy()).ingest('elapsed')
 
     await strategy.execute(
       { bytes: 5, strategy: 'Stream' },

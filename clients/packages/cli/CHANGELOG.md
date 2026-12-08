@@ -1,5 +1,32 @@
 # @polar-sh/cli
 
+## 3.6.0
+
+### Minor Changes
+
+- 9498da5: `polar config init` writes a `$schema` line at the top of a new `polar.config.json`, so editors autocomplete its fields and flag mistakes as you type. The URL names the API version the file is written for, and the CLI sends it as the `Polar-Version` header, so the file keeps meaning the same when Polar's current API version changes. Add `"$schema": "https://api.polar.sh/v1/config/schema?version=2027-01"` to an existing file to get the same.
+- 48c9c73: `polar config` commands show license key benefits with their prefix, expiry, activation limit and usage limit, and a changed license key shows one line per changed option.
+- 7a74e4b: Add `polar config migrate` to move subscriptions on older catalog versions to the live catalog. It starts the migration and returns, and `polar config migrations` shows how far it is. `polar config publish` points to it when subscriptions are left behind.
+- d4ec262: `polar config publish --name "BFCM"` names the catalog version as it is published, like `polar config draft --name` does when saving the draft.
+- c3ba1af: `polar config types` also covers the config's custom fields. The file gains their slugs, as `CustomFields` and `CustomFieldSlug`, and a `custom_field_data()` function that builds the answers with one argument per field, typed by the field's type. Run the command again to update a file an earlier version wrote.
+- c3ba1af: `polar config generate` is now `polar config types`, so it is harder to confuse with `polar config init`. The flags are unchanged, and files the old command wrote are still recognized and updated in place.
+- 5b5c2cb: `polar update` only updates the CLI again. Pass `--plugins` to also update the Polar plugins and skills already set up in your coding agents.
+
+### Patch Changes
+
+- 7e2b11c: `polar config` commands show the API's reason when it refuses a request, instead of a generic access error.
+- 12aa882: `polar update` no longer ends with a summary that repeats the rows above it. When a coding agent's plugin or skills were updated, it shows a "Next" section telling you to restart the agent.
+- 865be42: `polar update` no longer prints the "new version available" notice, which could name an older version than the one being installed.
+- fdfc905: `defineConfig` sections (`meters`, `benefits`, `customFields` and `products`) now take only an object keyed by ID. The `[key, definition]` tuple form is removed. `generateConfig` always writes objects, and fails when two entries in a section have the same key.
+- d77f469: Update `@polar-sh/sdk` to version 1.4.0.
+- 77e5b4c: Update `@polar-sh/sdk` to version 1.6.0.
+- Updated dependencies [a9bcdd8]
+- Updated dependencies [7c255ee]
+- Updated dependencies [48c9c73]
+- Updated dependencies [fdfc905]
+- Updated dependencies [6e6d4fe]
+  - @polar-sh/config@1.0.0
+
 ## 3.5.0
 
 ### Minor Changes

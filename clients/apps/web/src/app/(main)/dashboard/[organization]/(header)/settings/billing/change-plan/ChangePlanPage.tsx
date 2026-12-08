@@ -7,6 +7,7 @@ import { LoadingBox } from '@/components/Shared/LoadingBox'
 import { toast } from '@/components/Toast/use-toast'
 import { usePostHog } from '@/hooks/posthog'
 import {
+  PLAN_CHANGE_STATUSES,
   useCancelSubscription,
   useChangeSubscriptionPlan,
   useOrganizationPlans,
@@ -42,14 +43,6 @@ const EARLY_MEMBER_UPGRADE_WARNING =
   'Upgrading permanently ends your Early Member rate. You can switch between paid plans afterwards, but downgrading moves you to the free plan at 5% + $0.50.'
 const planKey = (plan: schemas['OrganizationPlan']) =>
   plan.product_id ?? FREE_PLAN_KEY
-
-// Statuses for which plan changes are available: active orgs and orgs still
-// pending approval (under review or snoozed).
-const PLAN_CHANGE_STATUSES: schemas['OrganizationStatus'][] = [
-  'active',
-  'review',
-  'snoozed',
-]
 
 // Offboarding orgs are past review, so the account-review notice doesn't
 // apply to them.

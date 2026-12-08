@@ -5,6 +5,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import time_machine
 from polar_sdk import deserialize
 from polar_sdk.v2026_04.outputs import (
     BenefitGrant,
@@ -34,6 +35,7 @@ from polar.integrations.polar.exceptions import (
     PolarSelfOrderNotFound,
     PolarSelfPaidSubscriptionAlreadyExists,
     PolarSelfPlanNotFound,
+    PolarSelfUncancelConflict,
     PolarSelfWebhookError,
     SupportBenefitError,
     TransactionFeeBenefitError,
@@ -1393,6 +1395,59 @@ class TestCancelSubscription:
         client_mock.cancel_subscription.assert_awaited_once_with(
             subscription_id="sub_existing",
         )
+
+
+@pytest.mark.anyio
+class TestUncancelSubscription:
+    @time_machine.travel("2026-01-15T00:00:00Z", tick=False)
+    async def test_uncancels_current_subscription(
+        self,
+        configured: None,
+        client_mock: MagicMock,
+        organization_repository_mock: MagicMock,
+        read_session_mock: AsyncReadSession,
+    ) -> None:
+        client_mock.portal_uncancel_subscription = AsyncMock()
+        client_mock.get_active_subscription.return_value = _make_subscription(
+            id="sub_existing", cancel_at_period_end=True
+        )
+
+        await polar_self.uncancel_subscription(
+            session=read_session_mock,
+            organization_id=ORG_A,
+            external_member_id="member",
+        )
+
+        client_mock.get_active_subscription.assert_awaited_once_with(
+            external_customer_id=str(ORG_A)
+        )
+        client_mock.portal_uncancel_subscription.assert_awaited_once_with(
+            external_customer_id=str(ORG_A),
+            external_member_id="member",
+            subscription_id="sub_existing",
+        )
+
+    @time_machine.travel("2026-02-01T00:00:00Z", tick=False)
+    async def test_rejects_elapsed_cancellation(
+        self,
+        configured: None,
+        client_mock: MagicMock,
+        organization_repository_mock: MagicMock,
+        read_session_mock: AsyncReadSession,
+    ) -> None:
+        client_mock.portal_uncancel_subscription = AsyncMock()
+        client_mock.get_active_subscription.return_value = _make_subscription(
+            cancel_at_period_end=True
+        )
+
+        with pytest.raises(PolarSelfUncancelConflict):
+            await polar_self.uncancel_subscription(
+                session=read_session_mock,
+                organization_id=ORG_A,
+                external_member_id="member",
+            )
+
+        client_mock.portal_uncancel_subscription.assert_not_awaited()
 
 
 @pytest.mark.anyio

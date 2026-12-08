@@ -3153,6 +3153,26 @@ export interface paths {
     patch: operations['organizations:change_subscription_plan']
     trace?: never
   }
+  '/v1/organizations/{id}/subscription/uncancel': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Uncancel Organization Subscription
+     * @description **Scopes**: `organizations:write`
+     */
+    post: operations['organizations:uncancel_subscription_endpoint']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/organizations/{id}/startup-program/claim': {
     parameters: {
       query?: never
@@ -37271,6 +37291,50 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** PolarSelfCustomerNotFound */
+    PolarSelfCustomerNotFound: {
+      /**
+       * Error
+       * @example PolarSelfCustomerNotFound
+       * @constant
+       */
+      error: 'PolarSelfCustomerNotFound'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfNoActiveSubscription */
+    PolarSelfNoActiveSubscription: {
+      /**
+       * Error
+       * @example PolarSelfNoActiveSubscription
+       * @constant
+       */
+      error: 'PolarSelfNoActiveSubscription'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfNotApproved */
+    PolarSelfNotApproved: {
+      /**
+       * Error
+       * @example PolarSelfNotApproved
+       * @constant
+       */
+      error: 'PolarSelfNotApproved'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfNotConfigured */
+    PolarSelfNotConfigured: {
+      /**
+       * Error
+       * @example PolarSelfNotConfigured
+       * @constant
+       */
+      error: 'PolarSelfNotConfigured'
+      /** Detail */
+      detail: string
+    }
     /** PolarSelfPaidSubscriptionAlreadyExists */
     PolarSelfPaidSubscriptionAlreadyExists: {
       /**
@@ -37290,6 +37354,17 @@ export interface components {
        * @constant
        */
       error: 'PolarSelfPaymentMethodInUse'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfUncancelConflict */
+    PolarSelfUncancelConflict: {
+      /**
+       * Error
+       * @example PolarSelfUncancelConflict
+       * @constant
+       */
+      error: 'PolarSelfUncancelConflict'
       /** Detail */
       detail: string
     }
@@ -57033,6 +57108,66 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:uncancel_subscription_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PolarSelfNotApproved']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['ResourceNotFound']
+            | components['schemas']['PolarSelfCustomerNotFound']
+            | components['schemas']['PolarSelfNoActiveSubscription']
+            | components['schemas']['PolarSelfNotConfigured']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PolarSelfUncancelConflict']
         }
       }
       /** @description Validation Error */

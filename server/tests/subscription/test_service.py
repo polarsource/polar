@@ -5231,6 +5231,68 @@ class TestResetMeters:
         assert reset_events[0].timestamp == reset_at
         assert reset_events[0].user_metadata == {"meter_id": str(meter.id)}
 
+    async def test_carries_the_overdraft_of_a_credited_meter(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
+        )
+        await create_benefit_grant(
+            save_fixture, customer, benefit, granted=True, subscription=subscription
+        )
+        mocker.patch(
+            "polar.subscription.service.customer_meter_service.get_overdraft_units",
+            return_value=Decimal("123.5"),
+        )
+        reset_at = utc_now()
+
+        await subscription_service.reset_meters(
+            session, subscription, reset_at=reset_at
+        )
+
+        credited_events = await get_all_by_name(session, SystemEvent.meter_credited)
+        assert len(credited_events) == 1
+        assert credited_events[0].timestamp == reset_at
+        assert credited_events[0].user_metadata == {
+            "meter_id": str(meter.id),
+            "units": -123.5,
+            "rollover": False,
+            "reason": "overdraft",
+        }
+
+    async def test_leaves_the_overdraft_of_a_billed_meter(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+        mocker.patch(
+            "polar.subscription.service.customer_meter_service.get_overdraft_units",
+            return_value=Decimal("123.5"),
+        )
+
+        await subscription_service.reset_meters(session, subscription)
+
+        assert await get_all_by_name(session, SystemEvent.meter_credited) == []
+
     async def test_resets_shared_meter_once(
         self,
         session: AsyncSession,

@@ -57,7 +57,7 @@ from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
 from polar.reducer.credit import credit_reducer as credit_reducer_service
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import UsageSummary
+from polar.reducer.types import CreditBalance, UsageSummary
 from polar.subscription.repository import SubscriptionRepository
 from polar.worker import enqueue_job
 
@@ -313,24 +313,30 @@ class CustomerMeterService:
         if customer_meter.last_balanced_event_id == last_event.id:
             return customer_meter, False
 
-        event_repository = EventRepository.from_session(session)
         if reducer_billing is None:
             reducer_billing = await self._is_reducer_billing_enabled(session, customer)
 
         with logfire.span("get_usage"):
-            customer_meter.consumed_units = await self._get_consumed_units(
+            consumed_units, credited_units = await self._get_reducer_units(
                 session, redis, customer, meter, reducer_billing=reducer_billing
+            )
+            customer_meter.consumed_units = (
+                consumed_units
+                if consumed_units is not None
+                else await self._get_usage_quantity(
+                    session, customer, meter, include_staged=reducer_billing
+                )
             )
 
         with logfire.span("get_credits"):
-            credit_events = await self._get_credit_events(
-                customer, meter, event_repository
+            customer_meter.credited_units = (
+                int(credited_units)
+                if credited_units is not None
+                else await self._get_credited_units_from_events(
+                    session, customer, meter, reducer_billing=reducer_billing
+                )
             )
 
-        credited_units = non_negative_running_sum(
-            event.user_metadata["units"] for event in credit_events
-        )
-        customer_meter.credited_units = credited_units
         customer_meter.balance = (
             customer_meter.credited_units - customer_meter.consumed_units
         )
@@ -552,29 +558,17 @@ class CustomerMeterService:
             )
 
         # customer_meter.balance can be stale, it only refreshes when a recent event arrives.
-        credit_events = await self._get_credit_events(customer, meter, event_repository)
-        non_rollover_units = non_negative_running_sum(
-            event.user_metadata["units"]
-            for event in credit_events
-            if not event.user_metadata["rollover"]
-        )
-        rollover_units = non_negative_running_sum(
-            event.user_metadata["units"]
-            for event in credit_events
-            if event.user_metadata["rollover"]
+        credit_balance = await self._get_credit_balance(
+            session, customer, meter, reducer_billing=reducer_billing
         )
         usage_units = await self._get_consumed_units(
             session, redis, customer, meter, reducer_billing=reducer_billing
         )
-        # Usage draws from non-rollover credits first, matching get_rollover_units.
-        if credit.user_metadata["rollover"]:
-            unused = min(
-                Decimal(rollover_units),
-                non_rollover_units + rollover_units - usage_units,
-            )
-        else:
-            unused = non_rollover_units - usage_units
-        units = min(credit.user_metadata["units"], max(int(unused), 0))
+        unused_rollover, unused_non_rollover = credit_balance.unused_after(usage_units)
+        unused = (
+            unused_rollover if credit.user_metadata["rollover"] else unused_non_rollover
+        )
+        units = min(credit.user_metadata["units"], int(unused))
         if units == 0:
             raise CustomerMeterCreditNotReversible(
                 "These credits have already been used."
@@ -642,29 +636,37 @@ class CustomerMeterService:
         if last_event is None:
             return 0, 0
 
-        event_repository = EventRepository.from_session(session)
         reducer_billing = await self._is_reducer_billing_enabled(session, customer)
 
         usage_units = await self._get_usage_quantity(
             session, customer, meter, cutoff=cutoff, include_staged=reducer_billing
         )
 
-        credit_events = await self._get_credit_events(
-            customer, meter, event_repository, cutoff=cutoff
+        credit_balance = await self._get_credit_balance(
+            session, customer, meter, cutoff=cutoff, reducer_billing=reducer_billing
         )
-        non_rollover_units = non_negative_running_sum(
-            event.user_metadata["units"]
-            for event in credit_events
-            if not event.user_metadata["rollover"]
+        unused_rollover, unused_non_rollover = credit_balance.unused_after(usage_units)
+        return int(unused_rollover), int(unused_non_rollover)
+
+    async def clamp_credit_debit(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        requested_units: int,
+        *,
+        rollover: bool,
+    ) -> int:
+        if requested_units <= 0:
+            return 0
+        reducer_billing = await self._is_reducer_billing_enabled(session, customer)
+        credit_balance = await self._get_credit_balance(
+            session, customer, meter, reducer_billing=reducer_billing
         )
-        rollover_units = non_negative_running_sum(
-            event.user_metadata["units"]
-            for event in credit_events
-            if event.user_metadata["rollover"]
+        return min(
+            requested_units,
+            int(credit_balance.available_for_debit(rollover=rollover)),
         )
-        balance = int(non_rollover_units + rollover_units - usage_units)
-        unused_rollover = max(0, min(balance, rollover_units))
-        return unused_rollover, max(0, balance - unused_rollover)
 
     async def _get_latest_current_window_event(
         self,
@@ -807,6 +809,21 @@ class CustomerMeterService:
             )
         )
 
+    async def _get_reducer_units(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        meter: Meter,
+        *,
+        reducer_billing: bool,
+    ) -> tuple[Decimal | None, Decimal | None]:
+        if settings.CUSTOMER_METER_UNITS_FROM_REDUCER or reducer_billing:
+            units = await self.get_reducer_units(session, redis, [(customer, meter.id)])
+            if units is not None:
+                return units[0]
+        return None, None
+
     async def _get_consumed_units(
         self,
         session: AsyncSession,
@@ -819,22 +836,64 @@ class CustomerMeterService:
         """The customer's usage since the meter's latest reset: from the reducer when
         enabled or the organization bills from the reducers, from the events
         otherwise or when the reducer can't answer."""
-        if settings.CUSTOMER_METER_UNITS_FROM_REDUCER or reducer_billing:
-            try:
-                [(consumed_units, _)] = await reducer_service.get_customer_meter_units(
-                    session, redis, [(customer, meter.id)]
-                )
-            except RedisError:
-                logfire.warn(
-                    "Could not read consumed units from the reducer",
-                    customer_id=str(customer.id),
-                    meter_id=str(meter.id),
-                )
-            else:
-                if consumed_units is not None:
-                    return consumed_units
+        consumed_units, _ = await self._get_reducer_units(
+            session, redis, customer, meter, reducer_billing=reducer_billing
+        )
+        if consumed_units is not None:
+            return consumed_units
         return await self._get_usage_quantity(
             session, customer, meter, include_staged=reducer_billing
+        )
+
+    async def _get_credited_units_from_events(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        *,
+        reducer_billing: bool,
+    ) -> int:
+        if reducer_billing:
+            balance = await credit_reducer_service.get_balance(
+                session, customer, meter.id
+            )
+            return int(balance.total)
+        event_repository = EventRepository.from_session(session)
+        credit_events = await self._get_credit_events(customer, meter, event_repository)
+        return non_negative_running_sum(
+            event.user_metadata["units"] for event in credit_events
+        )
+
+    async def _get_credit_balance(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        *,
+        cutoff: datetime | None = None,
+        reducer_billing: bool,
+    ) -> CreditBalance:
+        if reducer_billing:
+            return await credit_reducer_service.get_balance(
+                session, customer, meter.id, cutoff=cutoff
+            )
+        event_repository = EventRepository.from_session(session)
+        credit_events = await self._get_credit_events(
+            customer, meter, event_repository, cutoff=cutoff
+        )
+        non_rollover_units = non_negative_running_sum(
+            event.user_metadata["units"]
+            for event in credit_events
+            if not event.user_metadata["rollover"]
+        )
+        rollover_units = non_negative_running_sum(
+            event.user_metadata["units"]
+            for event in credit_events
+            if event.user_metadata["rollover"]
+        )
+        return CreditBalance(
+            non_rollover=Decimal(non_rollover_units),
+            rollover=Decimal(rollover_units),
         )
 
     async def _get_usage_quantity(

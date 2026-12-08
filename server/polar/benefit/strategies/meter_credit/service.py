@@ -2,18 +2,26 @@ import uuid
 from datetime import datetime
 from typing import Any, Unpack, cast
 
+from sqlalchemy.exc import DBAPIError
+
 from polar.auth.models import Agent, AuthSubject
 from polar.authz.types import AccessibleOrganizationID
+from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.event.repository import EventRepository
 from polar.event.service import event as event_service
 from polar.event.system import SystemEvent, build_system_event
+from polar.kit.db.locking import is_lock_not_available_error
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
-from polar.models import Benefit, Customer, Member, Organization, User
+from polar.models import Benefit, Customer, Member, Meter, Organization, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
 
-from ..base.service import BenefitPropertiesValidationError, BenefitServiceProtocol
+from ..base.service import (
+    BenefitPropertiesValidationError,
+    BenefitRetriableError,
+    BenefitServiceProtocol,
+)
 from .properties import BenefitGrantMeterCreditProperties, BenefitMeterCreditProperties
 
 
@@ -81,6 +89,21 @@ class BenefitMeterCreditService(
         if meter_id is None:
             return grant_properties
 
+        meter_uuid = uuid.UUID(meter_id)
+        meter = await MeterRepository.from_session(self.session).get_by_id(meter_uuid)
+        if meter is None:
+            return grant_properties
+
+        try:
+            async with self.session.begin_nested():
+                await CustomerMeterRepository.from_session(self.session).get_or_create(
+                    customer, meter
+                )
+        except DBAPIError as e:
+            if not is_lock_not_available_error(e):
+                raise
+            raise BenefitRetriableError() from e
+
         # Credits are forward-looking: once the meter was reset after the last
         # credit, that period is closed and its credits aren't clawed back.
         last_credited_at = grant_properties.get("last_credited_at")
@@ -89,19 +112,35 @@ class BenefitMeterCreditService(
             last_credited_at is not None
             and await event_repository.has_meter_reset_ingested_after(
                 customer,
-                uuid.UUID(meter_id),
+                meter.id,
                 datetime.fromisoformat(last_credited_at),
             )
         ):
             return grant_properties
 
-        units = -grant_properties.get("last_credited_units", properties["units"])
+        requested_units = grant_properties.get(
+            "last_credited_units", properties["units"]
+        )
+        rollover = grant_properties.get(
+            "last_credited_rollover", properties["rollover"]
+        )
+        debit_units = await customer_meter_service.clamp_credit_debit(
+            self.session,
+            customer,
+            meter,
+            requested_units,
+            rollover=rollover,
+        )
+        if debit_units == 0:
+            return grant_properties
+
         return await self._create_event(
             customer,
             benefit.organization,
-            meter_id=uuid.UUID(meter_id),
-            units=units,
-            rollover=properties["rollover"],
+            meter_id=meter.id,
+            units=-debit_units,
+            rollover=rollover,
+            meter=meter,
         )
 
     async def requires_update(
@@ -141,6 +180,7 @@ class BenefitMeterCreditService(
         meter_id: uuid.UUID,
         units: int,
         rollover: bool,
+        meter: Meter | None = None,
     ) -> BenefitGrantMeterCreditProperties:
         await event_service.create_event(
             self.session,
@@ -157,8 +197,8 @@ class BenefitMeterCreditService(
             ),
         )
 
-        meter_repository = MeterRepository.from_session(self.session)
-        meter = await meter_repository.get_by_id(meter_id)
+        if meter is None:
+            meter = await MeterRepository.from_session(self.session).get_by_id(meter_id)
         if meter is not None:
             await customer_meter_service.update_customer_meter(
                 self.session, self.redis, customer, meter, activate_meter=True
@@ -168,4 +208,5 @@ class BenefitMeterCreditService(
             "last_credited_meter_id": str(meter_id),
             "last_credited_units": units,
             "last_credited_at": utc_now().isoformat(),
+            "last_credited_rollover": rollover,
         }

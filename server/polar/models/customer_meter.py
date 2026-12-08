@@ -5,7 +5,6 @@ from uuid import UUID
 
 from sqlalchemy import (
     TIMESTAMP,
-    BigInteger,
     ForeignKey,
     Numeric,
     UniqueConstraint,
@@ -42,8 +41,8 @@ class CustomerMeter(RecordModel):
     consumed_units: Mapped[Decimal] = mapped_column(
         Numeric, nullable=False, default=0, index=True
     )
-    credited_units: Mapped[int] = mapped_column(
-        BigInteger, nullable=False, default=0, index=True
+    credited_units: Mapped[Decimal | int] = mapped_column(
+        Numeric, nullable=False, default=0, index=True
     )
     balance: Mapped[Decimal] = mapped_column(
         Numeric, nullable=False, default=Decimal(0), index=True

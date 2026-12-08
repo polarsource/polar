@@ -118,6 +118,12 @@ class ReceiptService:
             )
             return order
 
+    async def download_pdf(self, order: Order) -> bytes:
+        assert order.receipt_path is not None
+        s3 = S3Service(settings.S3_CUSTOMER_RECEIPTS_BUCKET_NAME)
+        s3_object = await asyncio.to_thread(s3.get_object_or_raise, order.receipt_path)
+        return await asyncio.to_thread(s3_object["Body"].read)
+
     async def get_pdf_url_or_status(self, order: Order) -> tuple[str, datetime] | None:
         if order.receipt_path is None:
             enqueue_job("receipt.render", order_id=order.id)

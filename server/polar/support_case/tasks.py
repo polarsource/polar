@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import PurePath
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -22,6 +23,7 @@ from polar.models.support_case import (
     SupportCaseType,
 )
 from polar.observability.task_logging import LoggableField
+from polar.postgres import AsyncSession
 from polar.support_case.pdf import is_mergeable, merge_attachments
 from polar.support_case.repository import (
     SupportCaseAttachmentRepository,
@@ -129,6 +131,43 @@ def _read_attachment(service: FileServiceTypes, path: str) -> bytes:
     return S3_SERVICES[service].get_object_or_raise(path)["Body"].read()
 
 
+_AS_IS_EXTENSIONS = {
+    "application/pdf": ".pdf",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+}
+
+
+async def store_case_file(
+    session: AsyncSession,
+    case: SupportCase,
+    filename: str,
+    content: bytes,
+    mime_type: str = "application/pdf",
+) -> None:
+    """Store a prepared file on the case as an internal, case-level
+    attachment (no message)."""
+    path = (
+        f"{FileServiceTypes.support_case_attachment.value}/"
+        f"{case.organization_id}/{uuid4()}/{filename}"
+    )
+    s3_service = S3_SERVICES[FileServiceTypes.support_case_attachment]
+    await asyncio.to_thread(s3_service.upload, content, path, mime_type)
+
+    file = File(
+        organization=case.organization,
+        name=filename,
+        path=path,
+        mime_type=mime_type,
+        size=len(content),
+        service=FileServiceTypes.support_case_attachment,
+        is_uploaded=True,
+        is_enabled=True,
+    )
+    session.add(file)
+    await support_case_service.add_attachment(session, case, file=file)
+
+
 @actor(
     actor_name="support_case.merge_attachments",
     priority=TaskPriority.LOW,
@@ -136,9 +175,13 @@ def _read_attachment(service: FileServiceTypes, path: str) -> bytes:
 async def merge_case_attachments(
     case_id: Annotated[UUID, LoggableField],
     attachment_ids: Annotated[list[UUID], LoggableField],
+    filename: str | None = None,
 ) -> None:
     """Merge the selected case attachments into one PDF stored back on the
-    case as an internal, case-level attachment (no message)."""
+    case as an internal, case-level attachment (no message).
+
+    A single PDF, JPEG or PNG is stored unchanged instead: the processor
+    accepts those types, and wrapping an image in a PDF makes it larger."""
     session = SQLAlchemyMiddleware.get()
     case = await SupportCaseRepository.from_session(session).get_by_id(
         case_id, options=(joinedload(SupportCase.organization),)
@@ -180,25 +223,17 @@ async def merge_case_attachments(
         payloads.append(("Missing attachments", "text/plain", note.encode()))
     if not payloads:
         raise SupportCaseAttachmentsNotFound(case_id)
-    merged = merge_attachments(payloads)
-
-    filename = f"merged-attachments-{utc_now().strftime('%Y%m%d-%H%M%S')}.pdf"
-    path = (
-        f"{FileServiceTypes.support_case_attachment.value}/"
-        f"{case.organization_id}/{uuid4()}/{filename}"
+    filename = (
+        filename or f"merged-attachments-{utc_now().strftime('%Y%m%d-%H%M%S')}.pdf"
     )
-    s3_service = S3_SERVICES[FileServiceTypes.support_case_attachment]
-    await asyncio.to_thread(s3_service.upload, merged, path, "application/pdf")
-
-    file = File(
-        organization=case.organization,
-        name=filename,
-        path=path,
-        mime_type="application/pdf",
-        size=len(merged),
-        service=FileServiceTypes.support_case_attachment,
-        is_uploaded=True,
-        is_enabled=True,
-    )
-    session.add(file)
-    await support_case_service.add_attachment(session, case, file=file)
+    if len(payloads) == 1 and payloads[0][1] in _AS_IS_EXTENSIONS:
+        _name, mime_type, content = payloads[0]
+        await store_case_file(
+            session,
+            case,
+            str(PurePath(filename).with_suffix(_AS_IS_EXTENSIONS[mime_type])),
+            content,
+            mime_type,
+        )
+        return
+    await store_case_file(session, case, filename, merge_attachments(payloads))

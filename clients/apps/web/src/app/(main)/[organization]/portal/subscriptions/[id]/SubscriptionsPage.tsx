@@ -1,5 +1,6 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import CustomerPortalSubscription from '@/components/CustomerPortal/CustomerPortalSubscription'
 import { PortalBackLink } from '@/components/CustomerPortal/PortalPrimitives'
 import { createClientSideAPI } from '@/utils/client'
@@ -21,7 +22,7 @@ const ClientPage = ({
   return (
     <>
       <PortalBackLink
-        href={`/${params.organization}/portal/overview?${searchParams.toString()}`}
+        href={`${getCustomerPortalPath(params.organization)}/overview?${searchParams.toString()}`}
       >
         Overview
       </PortalBackLink>

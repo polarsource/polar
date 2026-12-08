@@ -10,7 +10,6 @@ import { useHasPermission } from '@/hooks/permissions'
 import { useDeleteCustomer } from '@/hooks/queries'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { api } from '@/utils/client'
-import { CONFIG } from '@/utils/config'
 import { permissionDeniedMessage } from '@/utils/permissions'
 import { usePushRouteWithoutCache } from '@/utils/router'
 import { MoreVert } from '@polar-sh/orbit/icons'
@@ -104,13 +103,12 @@ export const CustomerHeader = ({
       return
     }
 
-    const link = `${CONFIG.FRONTEND_BASE_URL}/${organization.slug}/portal?customer_session_token=${session.token}`
-    await safeCopy(link)
+    await safeCopy(session.customer_portal_url)
     toast({
       title: 'Copied To Clipboard',
       description: `Customer Portal Link was copied to clipboard`,
     })
-  }, [canManageCustomers, safeCopy, customer, organization])
+  }, [canManageCustomers, safeCopy, customer])
 
   const deleteCustomer = useDeleteCustomer(
     customer.id,

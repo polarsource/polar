@@ -33,7 +33,6 @@ from polar.billing_entry.service import billing_entry as billing_entry_service
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.checkout.eventstream import CheckoutEvent, publish_checkout_event
 from polar.checkout.guard import has_product_checkout
-from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.customer_meter.service import customer_meter as customer_meter_service
@@ -5239,9 +5238,7 @@ class SubscriptionService:
                         "email": recipient_email,
                     }
                 )
-                portal_url = settings.generate_frontend_url(
-                    f"/{organization.slug}/portal?{query_string}"
-                )
+                portal_url = f"{organization.hosted_portal_url}?{query_string}"
 
                 email = EmailAdapter.validate_python(
                     {

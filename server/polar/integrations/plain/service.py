@@ -658,18 +658,14 @@ class PlainService:
                             ),
                             ComponentRowContentInput(
                                 component_text=ComponentTextInput(
-                                    text=settings.generate_frontend_url(
-                                        f"/{organization.slug}/portal"
-                                    )
+                                    text=organization.hosted_portal_url
                                 )
                             ),
                         ],
                         row_aside_content=[
                             ComponentRowContentInput(
                                 component_copy_button=ComponentCopyButtonInput(
-                                    copy_button_value=settings.generate_frontend_url(
-                                        f"/{organization.slug}/portal"
-                                    ),
+                                    copy_button_value=organization.hosted_portal_url,
                                     copy_button_tooltip_label="Copy URL",
                                 )
                             )
@@ -997,18 +993,14 @@ class PlainService:
                                 ),
                                 ComponentRowContentInput(
                                     component_text=ComponentTextInput(
-                                        text=settings.generate_frontend_url(
-                                            f"/{organization.slug}/portal"
-                                        )
+                                        text=organization.hosted_portal_url
                                     )
                                 ),
                             ],
                             row_aside_content=[
                                 ComponentRowContentInput(
                                     component_copy_button=ComponentCopyButtonInput(
-                                        copy_button_value=settings.generate_frontend_url(
-                                            f"/{organization.slug}/portal"
-                                        ),
+                                        copy_button_value=organization.hosted_portal_url,
                                         copy_button_tooltip_label="Copy URL",
                                     )
                                 )
@@ -1203,14 +1195,12 @@ class PlainService:
             (
                 "Cancellation Portal",
                 (
-                    "You can perform the cancellation on the following URL: https://polar.sh/{organization_slug}/portal\n"
+                    "You can perform the cancellation on the following URL: {portal_url}\n"
                 ),
             ),
             (
                 "Invoice Generation",
-                (
-                    "You can generate the invoice on the following URL: https://polar.sh/{organization_slug}/portal\n"
-                ),
+                ("You can generate the invoice on the following URL: {portal_url}\n"),
             ),
             (
                 "Follow-up 48 hours",
@@ -1250,7 +1240,7 @@ class PlainService:
             for i, (snippet_name, snippet_text) in enumerate(snippets):
                 text = snippet_text.format(
                     organization_name=organization.name,
-                    organization_slug=organization.slug,
+                    portal_url=organization.hosted_portal_url,
                 )
                 snippets_rows.append(
                     ComponentContainerContentInput(

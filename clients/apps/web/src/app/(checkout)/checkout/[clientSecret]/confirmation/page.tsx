@@ -1,3 +1,4 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { CheckoutConfirmation } from '@/components/Checkout/CheckoutConfirmation'
 import CheckoutLayout from '@/components/Checkout/CheckoutLayout'
 import { getServerURL } from '@/utils/api'
@@ -67,7 +68,7 @@ export default async function Page(props: {
         portalSearchParams.set('email', checkout.customer_email)
       }
       redirect(
-        `/${checkout.organization.slug}/portal/request?${portalSearchParams}`,
+        `${getCustomerPortalPath(checkout.organization.slug)}/request?${portalSearchParams}`,
       )
     }
   }

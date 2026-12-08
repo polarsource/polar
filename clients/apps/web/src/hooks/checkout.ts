@@ -1,3 +1,4 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { PolarEmbedCheckout } from '@polar-sh/checkout/embed'
 import type { schemas } from '@polar-sh/client'
 import { useRouter } from 'next/navigation'
@@ -87,7 +88,9 @@ export const useCheckoutConfirmedRedirect = (
         if (customer_email) {
           parsedURL.searchParams.set('email', customer_email)
         }
-        router.push(`/${slug}/portal/request?${parsedURL.searchParams}`)
+        router.push(
+          `${getCustomerPortalPath(slug)}/request?${parsedURL.searchParams}`,
+        )
         return
       }
 

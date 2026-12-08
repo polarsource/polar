@@ -1,3 +1,4 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { getServerSideAPI } from '@/utils/client/serverside'
 import {
   getOrganizationOrNotFound,
@@ -48,7 +49,7 @@ export default async function Page(props: {
         ),
       403: () =>
         redirect(
-          `/${organization.slug}/portal?${new URLSearchParams(resolvedSearchParams)}`,
+          `${getCustomerPortalPath(organization.slug)}?${new URLSearchParams(resolvedSearchParams)}`,
         ),
     },
   )

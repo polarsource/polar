@@ -8,7 +8,6 @@ from babel.dates import format_date
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
-from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.email.deduplication import payment_method_expiration_reminder_key
@@ -319,9 +318,7 @@ class PaymentMethodService:
             query_string = urlencode(
                 {"customer_session_token": token, "email": recipient_email}
             )
-            portal_url = settings.generate_frontend_url(
-                f"/{organization.slug}/portal/settings?{query_string}"
-            )
+            portal_url = f"{organization.hosted_portal_url}/settings?{query_string}"
 
             email = EmailAdapter.validate_python(
                 {

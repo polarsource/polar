@@ -842,10 +842,8 @@ async def generate_portal_link_modal(
 
     token, _ = await customer_session_service.create_customer_session(session, customer)
 
-    frontend_base_url = str(settings.FRONTEND_BASE_URL).rstrip("/")
-    org_slug = customer.organization.slug
     query_string = urlencode({"customer_session_token": token})
-    portal_url = f"{frontend_base_url}/{org_slug}/portal?{query_string}"
+    portal_url = f"{customer.organization.hosted_portal_url}?{query_string}"
 
     return _render_portal_link_modal(
         title="Customer Portal Link Generated",
@@ -885,10 +883,8 @@ async def generate_member_portal_link_modal(
 
     token, _ = await member_session_service.create_member_session(session, member)
 
-    frontend_base_url = str(settings.FRONTEND_BASE_URL).rstrip("/")
-    org_slug = customer.organization.slug
     query_string = urlencode({"member_session_token": token, "email": member.email})
-    portal_url = f"{frontend_base_url}/{org_slug}/portal?{query_string}"
+    portal_url = f"{customer.organization.hosted_portal_url}?{query_string}"
 
     return _render_portal_link_modal(
         title="Member Portal Link Generated",

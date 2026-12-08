@@ -2,7 +2,6 @@ from math import ceil
 
 import structlog
 
-from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.email.schemas import (
     CustomerEmailChangedNotificationEmail,
@@ -94,10 +93,7 @@ class CustomerEmailUpdateService:
         delta = record.expires_at - utc_now()
         token_lifetime_minutes = ceil(delta.total_seconds() / 60)
 
-        url = (
-            f"{settings.FRONTEND_BASE_URL}"
-            f"/{organization.slug}/portal/verify-email?token={token}"
-        )
+        url = f"{organization.hosted_portal_url}/verify-email?token={token}"
         enqueue_email_template(
             CustomerEmailUpdateVerificationEmail(
                 props=CustomerEmailUpdateVerificationProps(

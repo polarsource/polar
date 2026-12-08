@@ -1,12 +1,24 @@
+from uuid import UUID, uuid4
+
 import pytest
 from sqlalchemy.orm import joinedload
 
 from polar.kit.utils import utc_now
 from polar.models import Organization, OrganizationReview
-from polar.models.organization import OrganizationStatus
+from polar.models.organization import HostedPortalUnavailable, OrganizationStatus
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+
+
+class TestHostedPortalURL:
+    @pytest.mark.parametrize(
+        ("platform_id", "slug"), [(uuid4(), "acme"), (None, None), (uuid4(), None)]
+    )
+    def test_unavailable(self, platform_id: UUID | None, slug: str | None) -> None:
+        organization = Organization(platform_id=platform_id, slug=slug)
+        with pytest.raises(HostedPortalUnavailable):
+            _ = organization.hosted_portal_url
 
 
 class TestCanChangePlan:

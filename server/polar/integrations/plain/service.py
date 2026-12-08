@@ -232,6 +232,41 @@ CardGetter = Callable[
 ]
 
 
+def _hosted_portal_rows(
+    organization: Organization,
+) -> list[ComponentContainerContentInput]:
+    if not organization.has_hosted_portal:
+        return []
+    return [
+        ComponentContainerContentInput(
+            component_row=ComponentRowInput(
+                row_main_content=[
+                    ComponentRowContentInput(
+                        component_text=ComponentTextInput(
+                            text="Customer Portal",
+                            text_size=ComponentTextSize.S,
+                            text_color=ComponentTextColor.MUTED,
+                        )
+                    ),
+                    ComponentRowContentInput(
+                        component_text=ComponentTextInput(
+                            text=organization.hosted_portal_url
+                        )
+                    ),
+                ],
+                row_aside_content=[
+                    ComponentRowContentInput(
+                        component_copy_button=ComponentCopyButtonInput(
+                            copy_button_value=organization.hosted_portal_url,
+                            copy_button_tooltip_label="Copy URL",
+                        )
+                    )
+                ],
+            )
+        )
+    ]
+
+
 async def _card_getter_task(
     sessionmaker: AsyncReadSessionMaker,
     getter: CardGetter,
@@ -646,32 +681,7 @@ class PlainService:
                         ],
                     )
                 ),
-                ComponentContainerContentInput(
-                    component_row=ComponentRowInput(
-                        row_main_content=[
-                            ComponentRowContentInput(
-                                component_text=ComponentTextInput(
-                                    text="Customer Portal",
-                                    text_size=ComponentTextSize.S,
-                                    text_color=ComponentTextColor.MUTED,
-                                )
-                            ),
-                            ComponentRowContentInput(
-                                component_text=ComponentTextInput(
-                                    text=organization.hosted_portal_url
-                                )
-                            ),
-                        ],
-                        row_aside_content=[
-                            ComponentRowContentInput(
-                                component_copy_button=ComponentCopyButtonInput(
-                                    copy_button_value=organization.hosted_portal_url,
-                                    copy_button_tooltip_label="Copy URL",
-                                )
-                            )
-                        ],
-                    )
-                ),
+                *_hosted_portal_rows(organization),
                 *(
                     [
                         ComponentContainerContentInput(
@@ -981,32 +991,7 @@ class PlainService:
                             spacer_size=ComponentSpacerSize.M
                         )
                     ),
-                    ComponentContainerContentInput(
-                        component_row=ComponentRowInput(
-                            row_main_content=[
-                                ComponentRowContentInput(
-                                    component_text=ComponentTextInput(
-                                        text="Customer Portal",
-                                        text_size=ComponentTextSize.S,
-                                        text_color=ComponentTextColor.MUTED,
-                                    )
-                                ),
-                                ComponentRowContentInput(
-                                    component_text=ComponentTextInput(
-                                        text=organization.hosted_portal_url
-                                    )
-                                ),
-                            ],
-                            row_aside_content=[
-                                ComponentRowContentInput(
-                                    component_copy_button=ComponentCopyButtonInput(
-                                        copy_button_value=organization.hosted_portal_url,
-                                        copy_button_tooltip_label="Copy URL",
-                                    )
-                                )
-                            ],
-                        )
-                    ),
+                    *_hosted_portal_rows(organization),
                     *(
                         [
                             ComponentContainerContentInput(
@@ -1237,10 +1222,17 @@ class PlainService:
                     )
                 ),
             ]
+            portal_url = (
+                organization.hosted_portal_url
+                if organization.has_hosted_portal
+                else None
+            )
             for i, (snippet_name, snippet_text) in enumerate(snippets):
+                if portal_url is None and "{portal_url}" in snippet_text:
+                    continue
                 text = snippet_text.format(
                     organization_name=organization.name,
-                    portal_url=organization.hosted_portal_url,
+                    portal_url=portal_url,
                 )
                 snippets_rows.append(
                     ComponentContainerContentInput(

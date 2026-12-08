@@ -53,7 +53,10 @@ export const DashboardSidebar = ({
   organization?: schemas['Organization']
 }) => {
   const router = useRouter()
-  const { currentUser, userOrganizations: organizations } = useAuth()
+  const { currentUser, userOrganizations } = useAuth()
+  const organizations = userOrganizations.filter(
+    (org) => org.platform_id === null,
+  )
   const memberOrganizations = currentUser?.member_organizations ?? []
   const logout = useLogout()
 
@@ -77,7 +80,7 @@ export const DashboardSidebar = ({
 
   const accessibleOrganizationIds = new Set(organizations.map((org) => org.id))
   const signInOrganizations = memberOrganizations.filter(
-    (org) => !accessibleOrganizationIds.has(org.id),
+    (org) => org.platform_id === null && !accessibleOrganizationIds.has(org.id),
   )
   const signInToOrganization = (org: schemas['MemberOrganization']) => {
     if (org.requires_sso) {

@@ -16416,6 +16416,11 @@ export interface components {
        */
       allow_customer_updates: boolean
       /**
+       * Has Hosted Portal
+       * @description Whether this organization has a Polar-hosted customer portal.
+       */
+      has_hosted_portal: boolean
+      /**
        * Payment Ready
        * @description Whether the organization can accept payments.
        */
@@ -27765,6 +27770,17 @@ export interface components {
       /** Detail */
       detail?: components['schemas']['ValidationError'][]
     }
+    /** HostedPortalUnavailable */
+    HostedPortalUnavailable: {
+      /**
+       * Error
+       * @example HostedPortalUnavailable
+       * @constant
+       */
+      error: 'HostedPortalUnavailable'
+      /** Detail */
+      detail: string
+    }
     /** HumanReviewRequest */
     HumanReviewRequest: {
       /** Reason */
@@ -29532,6 +29548,8 @@ export interface components {
        * Format: uuid4
        */
       id: string
+      /** Platform Id */
+      platform_id: string | null
       /** Slug */
       slug: string
       /** Name */
@@ -36327,6 +36345,8 @@ export interface components {
       capabilities: components['schemas']['OrganizationCapabilities']
       /** @description The user's role on this organization. */
       role: components['schemas']['OrganizationRole']
+      /** Platform Id */
+      platform_id: string | null
       /**
        * Permissions
        * @description The permissions the user's role grants on this organization.
@@ -64078,6 +64098,15 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['CustomerSession']
+        }
+      }
+      /** @description Hosted portal unavailable. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HostedPortalUnavailable']
         }
       }
       /** @description The external customer ID matches customers in several accessible organizations. */

@@ -18,6 +18,7 @@ from polar.models import (
     OAuth2Token,
     OrganizationDomain,
     OrganizationSSOConnection,
+    Platform,
     Product,
     User,
 )
@@ -62,6 +63,26 @@ from tests.fixtures.random_objects import (
 
 @pytest.mark.anyio
 class TestListOrganizations:
+    @pytest.mark.auth
+    async def test_slug_filter_excludes_platform_organizations(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.platform = Platform(name="Partner")
+        await save_fixture(organization)
+
+        response = await client.get(
+            "/v1/organizations/", params={"slug": organization.slug}
+        )
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+        assert response.status_code == 200
+
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.get("/v1/organizations/")
 

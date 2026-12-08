@@ -31,6 +31,7 @@ class OAuthAccountRead(TimestampedSchema):
 
 class MemberOrganization(Schema):
     id: UUID4
+    platform_id: UUID4 | None
     slug: str
     name: str
     avatar_url: str | None

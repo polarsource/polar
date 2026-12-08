@@ -19618,6 +19618,16 @@
               }
             }
           },
+          "403": {
+            "description": "Hosted portal unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostedPortalUnavailable"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The external customer ID matches customers in several accessible organizations.",
             "content": {
@@ -55980,6 +55990,28 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HostedPortalUnavailable": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "HostedPortalUnavailable",
+            "title": "Error",
+            "examples": [
+              "HostedPortalUnavailable"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "HostedPortalUnavailable"
       },
       "InactiveSubscription": {
         "properties": {

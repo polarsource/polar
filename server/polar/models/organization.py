@@ -72,6 +72,11 @@ class PayoutAccountNotReady(PolarError):
         super().__init__(message, 403)
 
 
+class HostedPortalUnavailable(PolarError):
+    def __init__(self) -> None:
+        super().__init__("This organization has no hosted customer portal.", 403)
+
+
 class OrganizationSocials(TypedDict):
     platform: str
     url: str
@@ -981,7 +986,13 @@ class Organization(RateLimitGroupMixin, RecordModel):
         )
 
     @property
+    def has_hosted_portal(self) -> bool:
+        return self.platform_id is None and bool(self.slug)
+
+    @property
     def hosted_portal_url(self) -> str:
+        if not self.has_hosted_portal:
+            raise HostedPortalUnavailable()
         return f"{settings.FRONTEND_BASE_URL.rstrip('/')}/{self.slug}/portal"
 
     @property

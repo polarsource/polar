@@ -4,7 +4,9 @@ import { useParams } from 'next/navigation'
 export const useOptionalDashboardOrganization = () => {
   const params = useParams<{ organization?: string }>()
   const { userOrganizations } = useAuth()
-  return userOrganizations.find((org) => org.slug === params?.organization)
+  return userOrganizations.find(
+    (org) => org.platform_id === null && org.slug === params?.organization,
+  )
 }
 
 export const useDashboardOrganization = () => {

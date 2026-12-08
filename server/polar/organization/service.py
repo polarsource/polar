@@ -412,7 +412,9 @@ class OrganizationService:
         statement = repository.get_statement_by_org_ids(org_ids)
 
         if slug is not None:
-            statement = statement.where(Organization.slug == slug)
+            statement = statement.where(
+                Organization.platform_id.is_(None), Organization.slug == slug
+            )
 
         statement = repository.apply_sorting(statement, sorting)
 

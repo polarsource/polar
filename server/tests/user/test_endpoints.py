@@ -145,6 +145,7 @@ async def test_get_users_me_excludes_sso_enforced_org_for_global_session(
             "name": organization.name,
             "avatar_url": organization.avatar_url,
             "requires_sso": True,
+            "platform_id": None,
         }
     ]
 
@@ -177,6 +178,7 @@ async def test_get_users_me_includes_sso_enforced_org_for_sso_session(
             "name": organization.name,
             "avatar_url": organization.avatar_url,
             "requires_sso": True,
+            "platform_id": None,
         }
     ]
 

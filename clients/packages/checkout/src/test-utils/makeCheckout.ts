@@ -197,6 +197,7 @@ const defaults: ProductCheckoutPublic = {
     proration_behavior: 'invoice',
     allow_customer_updates: true,
     payment_ready: true,
+    has_hosted_portal: true,
     payment_unavailable_reason: null,
   },
   attached_custom_fields: null,

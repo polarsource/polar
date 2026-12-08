@@ -653,6 +653,7 @@ class OrganizationWithRole(Organization):
     includes the user's role on the organization."""
 
     role: OrganizationRole = Field(description="The user's role on this organization.")
+    platform_id: UUID4 | None
     permissions: list[OrganizationPermission] = Field(
         description="The permissions the user's role grants on this organization."
     )

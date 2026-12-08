@@ -21554,6 +21554,16 @@
               }
             }
           },
+          "403": {
+            "description": "Hosted portal unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostedPortalUnavailable"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The external customer ID matches customers in several accessible organizations.",
             "content": {
@@ -40825,6 +40835,11 @@
             "title": "Allow Customer Updates",
             "description": "Whether customers can update their subscriptions from the customer portal."
           },
+          "has_hosted_portal": {
+            "type": "boolean",
+            "title": "Has Hosted Portal",
+            "description": "Whether this organization has a Polar-hosted customer portal."
+          },
           "payment_ready": {
             "type": "boolean",
             "title": "Payment Ready",
@@ -40852,6 +40867,7 @@
           "avatar_url",
           "proration_behavior",
           "allow_customer_updates",
+          "has_hosted_portal",
           "payment_ready",
           "payment_unavailable_reason"
         ],
@@ -59653,6 +59669,28 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HostedPortalUnavailable": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "HostedPortalUnavailable",
+            "title": "Error",
+            "examples": [
+              "HostedPortalUnavailable"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "HostedPortalUnavailable"
       },
       "InactiveSubscription": {
         "properties": {

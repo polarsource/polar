@@ -1,6 +1,7 @@
 from fastapi import Depends
 
 from polar.models import CustomerSession, MemberSession
+from polar.models.organization import HostedPortalUnavailable
 from polar.openapi import APITag
 from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
@@ -30,6 +31,10 @@ AmbiguousExternalCustomer = {
     summary="Create Customer Session",
     responses={
         201: {"description": "Customer session created."},
+        403: {
+            "description": "Hosted portal unavailable.",
+            "model": HostedPortalUnavailable.schema(),
+        },
         409: AmbiguousExternalCustomer,
     },
 )

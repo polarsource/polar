@@ -56,5 +56,5 @@ export const getUserOrganizations = async (): Promise<
   schemas['OrganizationWithRole'][]
 > => {
   const user = await getAuthenticatedUser()
-  return user?.organizations ?? []
+  return user?.organizations?.filter((org) => org.platform_id === null) ?? []
 }

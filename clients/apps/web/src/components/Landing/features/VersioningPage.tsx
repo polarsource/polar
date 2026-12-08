@@ -29,10 +29,10 @@ export const VersioningPage = () => (
         <Box flexDirection="column" alignItems="start" rowGap="3xl">
           <Box flexDirection="column">
             <Text variant="heading-m" as="h1" wrap="balance">
-              Versioned pricing as code
+              Pricing as Code
             </Text>
             <Text variant="heading-m" as="p" color="muted" wrap="balance">
-              Edit a file. Publish a version.
+              Manage your catalog from a versioned file
             </Text>
           </Box>
           <Box alignItems="center" columnGap="m">
@@ -50,7 +50,7 @@ export const VersioningPage = () => (
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-8">
         <div className="flex flex-col justify-between gap-12 lg:col-span-5 lg:col-start-8 lg:row-start-1">
           <SectionHead
-            title="Declare your pricing, and let agents change it"
+            title="Let agents manage pricing"
             description="Your catalog lives in one config file next to your code. Describe what you want, and Polar works out what has to change."
           />
           <AgentSession />
@@ -73,7 +73,7 @@ export const VersioningPage = () => (
         <SectionHead
           center
           title="Validate, draft, publish"
-          description="Three commands take a change from the file to your customers. You read the difference before anything goes live."
+          description="Three commands to manage your pricing. Every price change is validated before it ships as a new version."
         />
         <Pipeline />
       </div>
@@ -106,8 +106,8 @@ export const VersioningPage = () => (
         <div className="grid grid-cols-1 items-end gap-12 lg:grid-cols-12 lg:gap-8">
           <div className="lg:col-span-6">
             <SectionHead
-              title="Customers stay on what they bought"
-              description="Publishing never moves a subscriber. Each version keeps serving the customers who bought from it, at the price they agreed to."
+              title="Customers keep the price they signed up for"
+              description="Publishing changes what new customers pay. Everyone else keeps renewing at their current price, with the benefits they already have. You're in control over when existing customers move to your new pricing."
             />
           </div>
           <div className="relative aspect-4/3 w-full overflow-hidden rounded-lg lg:col-span-5 lg:col-start-8">
@@ -126,8 +126,8 @@ export const VersioningPage = () => (
     </Section>
 
     <FeatureCTA
-      title="Make your next pricing change a version"
-      description="Config files are in early beta."
+      title="Version your next price change"
+      description="Pricing as Code is now available"
     />
   </FeaturePageLayout>
 )

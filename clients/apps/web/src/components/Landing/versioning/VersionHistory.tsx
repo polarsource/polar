@@ -25,6 +25,7 @@ const HISTORY: {
     name: 'Version 2',
     date: 'Feb 3',
     lines: [
+      { item: 'Pro', field: 'Price', before: '$19.00', after: '$29.00' },
       {
         item: 'Pro',
         field: 'Billing',

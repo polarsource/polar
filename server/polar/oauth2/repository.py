@@ -31,6 +31,11 @@ def stale_oauth2_client(cutoff: datetime) -> ColumnElement[bool]:
         .where(OAuth2Token.client_id == OAuth2Client.client_id)
         .exists()
     )
+    has_federation_policy = (
+        select(FederationPolicy.id)
+        .where(FederationPolicy.oauth2_client_id == OAuth2Client.id)
+        .exists()
+    )
     return and_(
         OAuth2Client.user_id.is_(None),
         OAuth2Client.agent_id.is_(None),
@@ -38,6 +43,7 @@ def stale_oauth2_client(cutoff: datetime) -> ColumnElement[bool]:
         OAuth2Client.first_party.is_(False),
         OAuth2Client.client_id.not_in(protected_client_ids),
         ~has_tokens,
+        ~has_federation_policy,
     )
 
 

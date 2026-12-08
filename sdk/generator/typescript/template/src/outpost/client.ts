@@ -19,6 +19,7 @@ import { DEFAULT_TIMEOUT, backOff, connectRedis, createRedis, extendLock, releas
 import type { OutpostFactory } from "../metering/client";
 import { type DropReason, UnknownMeterError, retryAfterMs } from "../metering/errors";
 import type { EventInput } from "../metering/event";
+import type { GrantedBenefit } from "../metering/benefit";
 import type { CustomerMeter, MeterSelector } from "../metering/meter";
 
 import { ClientBase, PolarClientError, PolarError, PolarRateLimitError } from "../base";
@@ -117,7 +118,7 @@ interface Confirmed {
   // Read with the ids: it counts exactly those.
   snapshot: Snapshot;
 }
-interface GrantedBenefit {
+interface SnapshotBenefit {
   id: string;
   external_id: string | null;
   // Both null for a grant to the customer, which counts for each of its members.
@@ -129,7 +130,7 @@ interface GrantsSnapshot {
   external_customer_id: string | null;
   customer_exists: boolean;
   version: number;
-  benefits: GrantedBenefit[];
+  benefits: SnapshotBenefit[];
 }
 interface Changes {
   changes: Snapshot[];
@@ -372,6 +373,8 @@ export class Outpost {
   private redisKeys?: Gauge;
   private reducers: Reducer[] = [];
   private matchers: ReducerMatchers = [];
+  // Every version of the organization's benefits, by ID.
+  private benefits = new Map<string, GrantedBenefit>();
   private readonly requesting = new Map<string, Promise<void>>();
   private telemetry?: typeof import("./telemetry");
   private readonly telemetryBuffer: TelemetryBuffer = { spans: [], metrics: [] };
@@ -533,6 +536,7 @@ export class Outpost {
     this.requesting.clear();
     this.reducers = [];
     this.matchers = [];
+    this.benefits.clear();
   }
 
   async [Symbol.asyncDispose](): Promise<void> {
@@ -648,14 +652,14 @@ export class Outpost {
   }
 
   /**
-   * Whether the customer holds the benefit. With a member, a grant to that member or to the
-   * customer counts.
+   * The benefit the customer holds, with its metadata, or null. With a member, a grant to that
+   * member or to the customer counts.
    */
   async benefit(
     input: Customer &
       ({ member_id?: string | null; external_member_id?: never } | { member_id?: never; external_member_id?: string | null }) &
       ({ benefit_id: string; external_benefit_id?: never } | { benefit_id?: never; external_benefit_id: string }),
-  ): Promise<boolean> {
+  ): Promise<GrantedBenefit | null> {
     return this.measureRead("benefit", async (read) => {
       const customer = customerKey(input);
       this.requireRunning();
@@ -670,7 +674,9 @@ export class Outpost {
             : [base];
       const held = await this.readGrants(customer, fields);
       read.outcome = held === "missing" ? "unknown_customer" : "ready";
-      return held !== null && held !== "missing";
+      if (held === null || held === "missing") return null;
+      // A benefit created since the configuration was read: its metadata comes with the next one.
+      return this.benefits.get(held) ?? { id: held, external_id: input.external_benefit_id ?? null, metadata: {} };
     });
   }
 
@@ -798,10 +804,10 @@ export class Outpost {
     const key = from === "redis" ? `${this.prefix}:configuration` : this.configurationKey;
     const stored = from === "polar" ? null : await redis.get(key).catch(unavailable);
     if (!stored && from === "redis") return false;
-    const configuration: { organization_id: string; reducers: Reducer[] } = stored
+    const configuration: { organization_id: string; reducers: Reducer[]; benefits?: GrantedBenefit[] } = stored
       ? JSON.parse(stored)
       : await this.request("GET", "/v1/outpost/configuration");
-    const { organization_id, reducers } = configuration;
+    const { organization_id, reducers, benefits = [] } = configuration;
     if (!stored) {
       const json = JSON.stringify(configuration);
       await redis.set(this.configurationKey, json).catch(unavailable);
@@ -814,6 +820,7 @@ export class Outpost {
     this.prefix = `${KEY_VERSION}:${organization_id}`;
     this.reducers = reducers.filter(isReducible);
     this.matchers = withMatchers(this.reducers);
+    this.benefits = new Map(benefits.map((benefit) => [benefit.id, benefit]));
     this.isConfigured = true;
     return true;
   }

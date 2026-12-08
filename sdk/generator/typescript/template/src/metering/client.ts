@@ -1,6 +1,7 @@
 import { PolarError, type ClientBase } from "../base";
 import { isRedisConnectionError } from "../outpost/errors";
 import { validateActor, validateBenefit, type Actor, type ActorInput, type BenefitSelector } from "./actor";
+import type { GrantedBenefit } from "./benefit";
 import {
   MeteringTimeoutError,
   deliveryTimeout,
@@ -21,7 +22,7 @@ interface OutpostBackend {
   track(event: EventInput): Promise<void>;
   actor(input: MeterInput): Promise<void>;
   meter(input: Record<string, string | undefined>): Promise<CustomerMeter | null>;
-  benefit(input: ActorInput & BenefitSelector): Promise<boolean>;
+  benefit(input: ActorInput & BenefitSelector): Promise<GrantedBenefit | null>;
   flush(): Promise<void>;
   onAck(events: EventInput[]): Promise<void>;
   onRejected(events: EventInput[], reason: DropReason): Promise<void>;
@@ -37,6 +38,7 @@ export type OutpostFactory = (client: ClientBase) => OutpostBackend;
 
 interface GrantsPage {
   items: {
+    benefit: GrantedBenefit;
     member_id: string | null;
     member: { external_id?: string | null } | null;
     manually_revoked_at: string | null;
@@ -181,9 +183,10 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
    * If enabled, Outpost answers. Otherwise, the customer's grants come from the Polar API.
    *
    * @param input Customer, optional member, and benefit identifiers.
+   * @returns The granted benefit with its metadata, or null if the customer does not hold it.
    * @throws TypeError if customer, member or benefit identifiers are inconsistent.
    */
-  async benefit(input: ActorInput & BenefitSelector): Promise<boolean> {
+  async benefit(input: ActorInput & BenefitSelector): Promise<GrantedBenefit | null> {
     validateActor(input);
     validateBenefit(input);
     this.begin();
@@ -243,7 +246,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
 
   // The API filters grants by customer and benefit: the member is matched here, so that a grant
   // to the customer counts for each member.
-  private async grantedBenefit(input: ActorInput & BenefitSelector): Promise<boolean> {
+  private async grantedBenefit(input: ActorInput & BenefitSelector): Promise<GrantedBenefit | null> {
     const customer =
       input.customer_id != null
         ? { customer_id: input.customer_id }
@@ -259,7 +262,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
       });
       const response = await this.client.sendRequest(request);
       const { items, pagination } = await this.client.parseResponse<GrantsPage>(response, "json");
-      const held = items.some(
+      const held = items.find(
         (grant) =>
           grant.manually_revoked_at === null &&
           (grant.member_id === null ||
@@ -269,8 +272,8 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
                 ? grant.member?.external_id === input.external_member_id
                 : true)),
       );
-      if (held) return true;
-      if (page >= pagination.max_page) return false;
+      if (held) return { id: held.benefit.id, external_id: held.benefit.external_id, metadata: held.benefit.metadata };
+      if (page >= pagination.max_page) return null;
     }
   }
 

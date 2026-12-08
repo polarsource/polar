@@ -29,6 +29,7 @@ from {{ module_name }}.metering.errors import (
     UnknownMeterError,
     validate_timeout,
 )
+from {{ module_name }}.metering.benefit import GrantedBenefit
 from {{ module_name }}.metering.events import EventCustomerInput, EventExternalCustomerInput, EventInput, ingest_events
 from {{ module_name }}.metering.meter import CustomerMeter, CustomerMeterList
 from {{ module_name }}.metering.queue import EventQueue, OnAck, OnRejected
@@ -477,7 +478,7 @@ class PolarAsyncBase:
         external_member_id: str | None = None,
         benefit_id: str | None = None,
         external_benefit_id: str | None = None,
-    ) -> bool:
+    ) -> GrantedBenefit | None:
         validate_actor(customer_id, member_id, external_customer_id, external_member_id)
         if (benefit_id is None) == (external_benefit_id is None):
             raise ValueError("Provide exactly one benefit_id or external_benefit_id")
@@ -525,9 +526,14 @@ class PolarAsyncBase:
                         else True
                     )
                 ):
-                    return True
+                    benefit = grant["benefit"]
+                    return GrantedBenefit(
+                        id=benefit["id"],
+                        external_id=benefit["external_id"],
+                        metadata=benefit["metadata"],
+                    )
             if page >= result["pagination"]["max_page"]:
-                return False
+                return None
             page += 1
 
     def _require_event_queue(self) -> EventQueue:

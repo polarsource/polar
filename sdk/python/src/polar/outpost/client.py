@@ -46,6 +46,7 @@ from polar._redis import (
 )
 from polar.base import PolarAsyncBase, PolarError
 from polar.logging import get_logger
+from polar.metering.benefit import GrantedBenefit
 from polar.metering.errors import (
     DropReason,
     UnknownMeterError,
@@ -785,9 +786,17 @@ def _confirm_arguments(
 log = get_logger(__name__)
 
 
+class ConfigurationBenefit(typing.TypedDict):
+    id: str
+    external_id: str | None
+    metadata: dict[str, str | int | float | bool]
+
+
 class Configuration(typing.TypedDict):
     organization_id: str
     reducers: list[Reducer]
+    # Every version: a customer can hold an older one.
+    benefits: typing.NotRequired[list[ConfigurationBenefit]]
 
 
 class Snapshot(typing.TypedDict):
@@ -813,7 +822,7 @@ class Confirmed(typing.TypedDict):
     snapshot: Snapshot
 
 
-class GrantedBenefit(typing.TypedDict):
+class SnapshotBenefit(typing.TypedDict):
     id: str
     external_id: str | None
     # Both None for a grant to the customer, which counts for each of its members.
@@ -826,7 +835,7 @@ class GrantsSnapshot(typing.TypedDict):
     external_customer_id: str | None
     customer_exists: bool
     version: int
-    benefits: list[GrantedBenefit]
+    benefits: list[SnapshotBenefit]
 
 
 class Changes(typing.TypedDict):
@@ -886,6 +895,8 @@ class Outpost:
         self._tasks: anyio.abc.TaskGroup | None = None
         self._reducers: list[Reducer] = []
         self._matchers: list[ReducerMatcher] = []
+        # Every version of the organization's benefits, by ID.
+        self._benefits: dict[str, ConfigurationBenefit] = {}
         # The fetches in flight, by identity: each event is set once its fetch ends.
         self._requesting: dict[str, anyio.Event] = {}
         self._telemetry_buffer = TelemetryBuffer()
@@ -990,6 +1001,7 @@ class Outpost:
                 self._tasks = None
                 self._reducers = []
                 self._matchers = []
+                self._benefits = {}
                 self._apply_snapshot = None
                 self._confirm_script = None
                 self._commit_pull = None
@@ -1023,6 +1035,7 @@ class Outpost:
             self._tasks = None
             self._reducers = []
             self._matchers = []
+            self._benefits = {}
             self._requesting.clear()
             self._pulling = None
             self._apply_snapshot = None
@@ -1219,9 +1232,9 @@ class Outpost:
         external_member_id: str | None = None,
         benefit_id: str | None = None,
         external_benefit_id: str | None = None,
-    ) -> bool:
-        """Whether the customer holds the benefit. With a member, a grant to that member
-        or to the customer counts."""
+    ) -> GrantedBenefit | None:
+        """The benefit the customer holds, with its metadata, or None. With a member, a
+        grant to that member or to the customer counts."""
         with self._measure_read("benefit") as read:
             customer = self._customer_key(customer_id, external_customer_id)
             if (benefit_id is None) == (external_benefit_id is None):
@@ -1245,7 +1258,18 @@ class Outpost:
                 fields = [base]
             held = await self._read_grants(customer, fields)
             read.outcome = "unknown_customer" if held is None else "ready"
-            return bool(held)
+            if not held:
+                return None
+            # A benefit created since the configuration was read: its metadata comes
+            # with the next one.
+            benefit = self._benefits.get(
+                held, {"id": held, "external_id": external_benefit_id, "metadata": {}}
+            )
+            return GrantedBenefit(
+                id=benefit["id"],
+                external_id=benefit["external_id"],
+                metadata=benefit["metadata"],
+            )
 
     async def flush(self, *, timeout: float = 30.0) -> None:
         """Wait for in-flight snapshot and customer fetch work."""
@@ -1424,6 +1448,9 @@ class Outpost:
             reducer for reducer in configuration["reducers"] if is_reducible(reducer)
         ]
         self._matchers = with_matchers(self._reducers)
+        self._benefits = {
+            benefit["id"]: benefit for benefit in configuration.get("benefits", [])
+        }
         self._configured.set()
         return True
 

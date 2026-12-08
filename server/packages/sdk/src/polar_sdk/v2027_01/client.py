@@ -9,6 +9,7 @@ from polar_sdk.base import (
     _DefaultEventQueue,
     resolve_base_url,
 )
+from polar_sdk.metering.benefit import GrantedBenefit
 from polar_sdk.metering.meter import CustomerMeter
 from polar_sdk.metering.queue import EventQueue, OnAck, OnRejected
 from polar_sdk.v2027_01.services.benefit_grants import (
@@ -129,16 +130,16 @@ class Actor(ActorBase):
         return await self._meter(**selectors)
 
     @typing.overload
-    async def benefit(self, *, benefit_id: str) -> bool: ...
+    async def benefit(self, *, benefit_id: str) -> GrantedBenefit | None: ...
 
     @typing.overload
-    async def benefit(self, *, external_benefit_id: str) -> bool: ...
+    async def benefit(self, *, external_benefit_id: str) -> GrantedBenefit | None: ...
 
     async def benefit(
         self, *, benefit_id: str | None = None, external_benefit_id: str | None = None
-    ) -> bool:
-        """Check whether this customer holds a benefit. With a member, a grant to that
-        member or to the customer counts."""
+    ) -> GrantedBenefit | None:
+        """The benefit this customer holds, with its metadata, or None. With a member, a
+        grant to that member or to the customer counts."""
         return await self._benefit(
             benefit_id=benefit_id, external_benefit_id=external_benefit_id
         )
@@ -264,7 +265,7 @@ class PolarAsync(PolarAsyncBase):
     @typing.overload
     async def benefit(
         self, *, customer_id: str, member_id: str | None = None, benefit_id: str
-    ) -> bool: ...
+    ) -> GrantedBenefit | None: ...
 
     @typing.overload
     async def benefit(
@@ -273,7 +274,7 @@ class PolarAsync(PolarAsyncBase):
         customer_id: str,
         member_id: str | None = None,
         external_benefit_id: str,
-    ) -> bool: ...
+    ) -> GrantedBenefit | None: ...
 
     @typing.overload
     async def benefit(
@@ -282,7 +283,7 @@ class PolarAsync(PolarAsyncBase):
         external_customer_id: str,
         external_member_id: str | None = None,
         benefit_id: str,
-    ) -> bool: ...
+    ) -> GrantedBenefit | None: ...
 
     @typing.overload
     async def benefit(
@@ -291,11 +292,11 @@ class PolarAsync(PolarAsyncBase):
         external_customer_id: str,
         external_member_id: str | None = None,
         external_benefit_id: str,
-    ) -> bool: ...
+    ) -> GrantedBenefit | None: ...
 
-    async def benefit(self, **selectors: str | None) -> bool:
-        """Check whether a customer holds a benefit, from Outpost or the Polar API.
-        With a member, a grant to that member or to the customer counts."""
+    async def benefit(self, **selectors: str | None) -> GrantedBenefit | None:
+        """The benefit a customer holds, with its metadata, or None, from Outpost or the
+        Polar API. With a member, a grant to that member or to the customer counts."""
         return await self._benefit(**selectors)
 
 

@@ -1,10 +1,9 @@
 import time
-from collections.abc import Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, delete, false, func, or_, select, update
-from sqlalchemy.orm import Session, aliased, contains_eager, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from polar.config import settings
 from polar.enums import TokenType
@@ -17,7 +16,6 @@ from polar.models import (
     OAuth2Client,
     OAuth2Token,
     OAuth2TokenOrganization,
-    Organization,
 )
 
 
@@ -107,35 +105,6 @@ def revoke_refresh_token_family(
         )
         .values(access_token_revoked_at=now, refresh_token_revoked_at=now)
     )
-
-
-def get_matching_federation_policies(
-    session: Session,
-    *,
-    organization_id: UUID,
-    issuer: str,
-    subject: str,
-    audiences: Sequence[str],
-) -> Sequence[FederationPolicy]:
-    statement = (
-        select(FederationPolicy)
-        .join(FederationPolicy.organization)
-        .join(FederationPolicy.oauth2_client)
-        .where(
-            ~FederationPolicy.is_deleted,
-            FederationPolicy.organization_id == organization_id,
-            FederationPolicy.issuer == issuer,
-            FederationPolicy.subject == subject,
-            FederationPolicy.audience.in_(audiences),
-            Organization.can_authenticate,
-            ~OAuth2Client.is_deleted,
-        )
-        .options(
-            contains_eager(FederationPolicy.organization),
-            contains_eager(FederationPolicy.oauth2_client),
-        )
-    )
-    return session.execute(statement).unique().scalars().all()
 
 
 def lock_unused_subject_token(session: Session, jti: str) -> bool:

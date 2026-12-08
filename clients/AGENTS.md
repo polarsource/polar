@@ -128,7 +128,9 @@ Box defaults to `display: flex` for block-level elements (~90% of usage is flex)
 bare `<Box>` is a flex row. Set `flexDirection`, `gap`, etc. directly without repeating
 `display="flex"`. Inline elements (`as="span"`, `as="label"`) and `as="li"` keep their
 native display so semantics aren't broken. Pass an explicit `display` (e.g.
-`display="block"`, `display="grid"`) to override.
+`display="block"`, `display="grid"`) to override. In `apps/web`, the
+`polar/no-redundant-box-display-flex` lint rule flags (and autofixes) a redundant
+`display="flex"`.
 
 ```tsx
 <Box flexDirection="column" gap="m">…</Box>   // already flex

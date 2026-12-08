@@ -46,7 +46,6 @@ export const ChatBubble = ({
       transition={ROW_FADE}
     >
       <Box
-        display="flex"
         flexDirection="column"
         alignItems={isSelf ? 'end' : 'start'}
         rowGap="xs"

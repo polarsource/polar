@@ -232,7 +232,7 @@ export const SlackSharedChannelBenefitForm = ({
             render={({ field }) => (
               <FormItem>
                 <FormControl>
-                  <Box display="flex" alignItems="center" columnGap="s">
+                  <Box alignItems="center" columnGap="s">
                     <Checkbox
                       checked={field.value ?? true}
                       onCheckedChange={field.onChange}
@@ -304,7 +304,7 @@ export const SlackSharedChannelBenefitForm = ({
             render={({ field }) => (
               <FormItem>
                 <FormControl>
-                  <Box display="flex" alignItems="center" columnGap="s">
+                  <Box alignItems="center" columnGap="s">
                     <Checkbox
                       checked={field.value ?? true}
                       onCheckedChange={field.onChange}

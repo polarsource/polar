@@ -26,6 +26,7 @@ export const MeterVersionSelect = ({
       versions={versions?.items}
       selectedId={meter.id}
       basePath={`/dashboard/${organization.slug}/products/meters`}
+      iconOnly
     />
   )
 }

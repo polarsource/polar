@@ -56,5 +56,5 @@ class TestBuild:
         assert "$10.00 by Visa ending in 4242" in polar_records
         assert "Access granted: Pro access (Custom), revoked" in polar_records
         assert "Earlier paid orders that were not disputed: 1" in polar_records
-        assert f"RECORDS FROM {organization.name.upper()}\n" in merchant_records
+        assert f"RECORDS FROM {organization.display_name.upper()}\n" in merchant_records
         assert merchant_records.endswith("Signed in on 2026-12-01\n")

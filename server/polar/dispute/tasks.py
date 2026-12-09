@@ -4,7 +4,6 @@ from typing import Annotated
 from polar_currency import format_currency
 from sqlalchemy.orm import joinedload
 
-from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
 from polar.config import settings
 from polar.email.schemas import DisputeOpenedEmail, DisputeOpenedProps
 from polar.email.sender import enqueue_email_template
@@ -143,13 +142,8 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
             None,
         )
 
-    members = await user_organization_service.list_by_org(session, organization.id)
+    members = await user_organization_service.list_managers(session, organization.id)
     for member in members:
-        if (
-            OrganizationPermission.organization_manage
-            not in ROLE_PERMISSIONS[member.role]
-        ):
-            continue
         enqueue_email_template(
             DisputeOpenedEmail(
                 props=DisputeOpenedProps(

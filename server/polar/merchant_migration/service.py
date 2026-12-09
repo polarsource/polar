@@ -13,7 +13,7 @@ import structlog
 from pydantic import MISSING
 
 from polar.auth.models import AuthSubject, Organization, User
-from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
+from polar.auth.permission import OrganizationPermission
 from polar.auth.scope import Scope
 from polar.authz.service import assert_organization_permission
 from polar.benefit.grant.repository import BenefitGrantRepository
@@ -1647,13 +1647,10 @@ class MerchantMigrationService:
         migration_url = settings.generate_frontend_url(
             organization.dashboard_path(f"/settings/migrations/{migration.id}")
         )
-        members = await user_organization_service.list_by_org(session, organization.id)
+        members = await user_organization_service.list_managers(
+            session, organization.id
+        )
         for member in members:
-            if (
-                OrganizationPermission.organization_manage
-                not in ROLE_PERMISSIONS[member.role]
-            ):
-                continue
             enqueue_email_template(
                 MerchantMigrationSwitchReadyEmail(
                     props=MerchantMigrationSwitchReadyProps(

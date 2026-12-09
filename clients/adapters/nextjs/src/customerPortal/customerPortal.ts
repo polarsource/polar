@@ -6,6 +6,9 @@ interface CustomerPortalBaseConfig {
   accessToken: string
   environment?: Environment
   returnUrl?: string
+  /** Member opening the portal. A team customer's session needs one. */
+  getMemberId?: (req: NextRequest) => Promise<string | undefined>
+  getExternalMemberId?: (req: NextRequest) => Promise<string | undefined>
 }
 
 interface CustomerPortalCustomerIdConfig extends CustomerPortalBaseConfig {
@@ -36,6 +39,11 @@ export const CustomerPortal = (config: CustomerPortalConfig) => {
     environment,
   })
 
+  const resolveMember = async (req: NextRequest) => ({
+    member_id: (await config.getMemberId?.(req)) || undefined,
+    external_member_id: (await config.getExternalMemberId?.(req)) || undefined,
+  })
+
   return async (req: NextRequest) => {
     const decodedReturnUrl = returnUrl
       ? decodeURI(new URL(returnUrl).toString())
@@ -51,10 +59,13 @@ export const CustomerPortal = (config: CustomerPortalConfig) => {
         )
       }
 
+      const member = await resolveMember(req)
+
       try {
         const { customer_portal_url } = await createCustomerSessions(polar)({
           return_url: decodedReturnUrl,
           external_customer_id: externalCustomerId,
+          ...member,
         })
 
         return NextResponse.redirect(customer_portal_url)
@@ -73,10 +84,13 @@ export const CustomerPortal = (config: CustomerPortalConfig) => {
       )
     }
 
+    const member = await resolveMember(req)
+
     try {
       const { customer_portal_url } = await createCustomerSessions(polar)({
         return_url: decodedReturnUrl,
         customer_id: customerId,
+        ...member,
       })
 
       return NextResponse.redirect(customer_portal_url)

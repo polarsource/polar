@@ -565,12 +565,53 @@ class TestExtract:
         assert subscription.discount_source_ids == []
         assert not [r for r in requests if r.url.path == "/v1/subscription-invoices"]
 
-    async def test_limited_discount_without_variants_is_left_out(self) -> None:
+    async def test_limited_discount_without_variants_is_unreadable(self) -> None:
         adapter, _ = _adapter({"/v1/discounts/30/variants": _page([])})
 
         records = [record async for record in adapter.extract()]
 
-        assert not [r for r in records if isinstance(r, CanonicalDiscount)]
+        [discount] = [r for r in records if isinstance(r, CanonicalDiscount)]
+        assert discount.products_unreadable
+        assert discount.product_source_ids == []
+
+    async def test_limited_discount_with_forbidden_variants_is_unreadable(
+        self,
+    ) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/discounts/30/variants": [
+                    httpx2.Response(403, json={"errors": [{"detail": "Forbidden"}]})
+                ]
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [discount] = [r for r in records if isinstance(r, CanonicalDiscount)]
+        assert discount.products_unreadable
+        assert [r for r in records if isinstance(r, CanonicalSubscription)]
+
+    async def test_limited_discount_variants_rate_limit_raises(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lemon_squeezy, "RATE_LIMIT_RETRY_DELAYS", ())
+        adapter, _ = _adapter(
+            {"/v1/discounts/30/variants": [httpx2.Response(429, json={})]}
+        )
+
+        with pytest.raises(httpx2.HTTPStatusError):
+            [record async for record in adapter.extract()]
+
+    async def test_limited_discount_variants_server_error_raises(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lemon_squeezy, "SERVER_ERROR_RETRY_DELAYS", ())
+        adapter, _ = _adapter(
+            {"/v1/discounts/30/variants": [httpx2.Response(500, json={})]}
+        )
+
+        with pytest.raises(httpx2.HTTPStatusError):
+            [record async for record in adapter.extract()]
 
 
 @pytest.mark.anyio

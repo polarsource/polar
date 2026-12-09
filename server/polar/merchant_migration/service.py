@@ -2046,6 +2046,15 @@ class MerchantMigrationService:
         *,
         flush: bool = False,
     ) -> None:
+        operation = migration.operation
+        log.warning(
+            "merchant_migration.operation_failed",
+            merchant_migration_id=migration.id,
+            organization_id=migration.organization_id,
+            source_platform=migration.source_platform,
+            kind=operation.kind if operation else None,
+            phase=(operation.cursor or {}).get("phase") if operation else None,
+        )
         await MerchantMigrationRepository.from_session(session).update(
             migration,
             update_dict={"operation": self._failed_operation(migration, error)},

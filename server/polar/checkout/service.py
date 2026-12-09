@@ -283,6 +283,13 @@ class CheckoutCustomerDeleted(CheckoutError):
         super().__init__(message, 409)
 
 
+class CheckoutCustomerStripeUnavailable(CheckoutError):
+    def __init__(self, checkout: Checkout) -> None:
+        self.checkout = checkout
+        message = "This checkout can't be completed right now. Please try again later."
+        super().__init__(message, 409)
+
+
 class CheckoutCustomerExternalIdMismatch(CheckoutError):
     def __init__(self) -> None:
         message = (
@@ -3593,9 +3600,20 @@ class CheckoutService:
                     tax_id = to_stripe_tax_id(checkout.customer_tax_id)
                 except IncompatibleTaxIDFormat:
                     pass
-            await stripe_service.update_customer(
-                stripe_customer_id, tax_id=tax_id, **update_params
-            )
+            try:
+                await stripe_service.update_customer(
+                    stripe_customer_id, tax_id=tax_id, **update_params
+                )
+            except stripe_lib.InvalidRequestError as e:
+                if e.code != "resource_missing":
+                    raise
+                log.warning(
+                    "Checkout customer's Stripe customer is missing",
+                    checkout_id=str(checkout.id),
+                    organization_id=str(checkout.organization_id),
+                    customer_id=str(customer.id),
+                )
+                raise CheckoutCustomerStripeUnavailable(checkout) from e
 
         # Populate customer.name when it's not already set, even for existing
         # customers (linked via customer_id or matched by email). We only avoid

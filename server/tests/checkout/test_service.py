@@ -32,6 +32,7 @@ from polar.checkout.service import (
     AlreadyActiveSubscriptionError,
     CheckoutCustomerDeleted,
     CheckoutCustomerExternalIdMismatch,
+    CheckoutCustomerStripeUnavailable,
     DiscountRedemptionLimitReached,
     EmbedHostNotAllowed,
     ExpiredCheckoutError,
@@ -5645,6 +5646,48 @@ class TestConfirm:
                     }
                 ),
             )
+
+    async def test_stripe_customer_missing(
+        self,
+        save_fixture: SaveFixture,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        checkout_one_time_fixed: Checkout,
+        organization: Organization,
+    ) -> None:
+        customer = await create_customer(
+            save_fixture,
+            organization=organization,
+            stripe_customer_id="cus_NOT_YET_COPIED",
+        )
+        checkout_one_time_fixed.customer = customer
+        await save_fixture(checkout_one_time_fixed)
+
+        stripe_service_mock.update_customer.side_effect = (
+            stripe_lib.InvalidRequestError(
+                "No such customer: 'cus_NOT_YET_COPIED'",
+                param="id",
+                code="resource_missing",
+            )
+        )
+
+        with pytest.raises(CheckoutCustomerStripeUnavailable):
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout_one_time_fixed,
+                CheckoutConfirmStripe.model_validate(
+                    {
+                        "confirmation_token_id": "CONFIRMATION_TOKEN_ID",
+                        "customer_name": "Customer Name",
+                        "customer_email": customer.email,
+                        "customer_billing_address": {"country": "FR"},
+                    }
+                ),
+            )
+
+        stripe_service_mock.create_payment_intent.assert_not_called()
 
     async def test_external_id_mismatch(
         self,

@@ -1,5 +1,6 @@
 'use client'
 
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 import { DiscountEntityLink } from '@/components/Discounts/DiscountEntityLink'
 import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
 import { Field } from '@/components/Events/EventDetailField'
@@ -242,7 +243,7 @@ export const SubscriptionSidePanel = ({
       <Section title="Activity">
         <SubscriptionActivityList
           activity={activity}
-          organizationSlug={organization.slug}
+          organizationSlug={requireOrganizationSlug(organization.slug)}
         />
       </Section>
     </SidePanel>

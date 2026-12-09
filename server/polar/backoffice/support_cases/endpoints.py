@@ -11,10 +11,11 @@ from sqlalchemy.orm import joinedload
 from tagflow import tag, text
 
 from polar.backoffice.routing import BackofficeRouter
+from polar.dispute.evidence import DisputeEvidenceField
 from polar.dispute.repository import DisputeRepository
 from polar.file.service import file as file_service
 from polar.kit.pagination import PaginationParamsQuery, count_subquery
-from polar.models import BackofficeUser, Organization, User
+from polar.models import BackofficeUser, Dispute, Organization, User
 from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.models.support_case import (
     DisputeSupportCase,
@@ -25,8 +26,8 @@ from polar.models.support_case import (
     SupportCaseType,
 )
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
-from polar.support_case.pdf import is_mergeable
 from polar.support_case.repository import (
+    DisputeSupportCaseRepository,
     SupportCaseAttachmentRepository,
     SupportCaseMessageRepository,
     SupportCaseRepository,
@@ -45,11 +46,13 @@ from ..components._tab_nav import Tab, tab_nav
 from ..dependencies import get_admin
 from ..layout import layout
 from ..organizations_v2.views.sections.support_case_section import (
+    CATEGORY_INPUT_PREFIX,
+    EVIDENCE_FILE_CATEGORIES,
     SupportCaseSection,
-    render_merged_pdfs_region,
+    evidence_category_filename,
+    render_prepared_files_region,
 )
 from ..responses import HXRedirectResponse
-from ..toast import add_toast
 from .queries import TYPE_LABELS, Row, cases_statement
 from .urls import case_detail_url, is_safe_return_to
 
@@ -267,7 +270,7 @@ def _render_table(request: Request, rows: Sequence[Row], sort: str) -> None:
                             if unread:
                                 link_classes += " font-semibold"
                             with tag.a(href=case_url, classes=link_classes):
-                                text(organization.name)
+                                text(organization.display_name)
                         with tag.td():
                             support_tier_badge(organization.support_tier)
                         with tag.td():
@@ -425,93 +428,84 @@ async def download_attachment(
 
 
 @router.post(
-    "/{case_id}/attachments/merge",
-    name="support_cases:attachments_merge",
+    "/{case_id}/attachments/prepare",
+    name="support_cases:attachments_prepare",
     response_model=None,
 )
-async def merge_case_attachments(
+async def prepare_case_attachments(
     request: Request,
     case_id: UUID4,
-    session: AsyncSession = Depends(get_db_read_session),
+    session: AsyncSession = Depends(get_db_session),
     user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
-    """Enqueue the merge and respond with the region in its pending,
-    self-polling state."""
+    """Replace the case's prepared files: enqueue one file per category picked
+    for the merchant's files, plus the order's receipt, and respond with the
+    region in its pending, self-polling state."""
     del user_session
-    form_data = await request.form()
-    attachments = await SupportCaseAttachmentRepository.from_session(
-        session
-    ).list_by_case(case_id)
-    merged_files = [a for a in attachments if a.message_id is None]
-
-    try:
-        selected_ids = {
-            uuid.UUID(str(raw)) for raw in form_data.getlist("attachment_ids")
-        }
-    except ValueError:
-        await add_toast(request, "Invalid attachment id.", "error")
-        return render_merged_pdfs_region(request, case_id, merged_files)
-    if not selected_ids:
-        await add_toast(request, "Select at least one attachment.", "error")
-        return render_merged_pdfs_region(request, case_id, merged_files)
-
-    selected = [a for a in attachments if a.id in selected_ids]
-    if len(selected) != len(selected_ids):
-        await add_toast(
-            request,
-            "Attachment not found — reload the page and try again.",
-            "error",
-        )
-        return render_merged_pdfs_region(request, case_id, merged_files)
-    unmergeable = [a.file.name for a in selected if not is_mergeable(a.file.mime_type)]
-    if unmergeable:
-        await add_toast(
-            request,
-            f"Cannot merge into PDF: {', '.join(unmergeable)}",
-            "error",
-        )
-        return render_merged_pdfs_region(request, case_id, merged_files)
-
-    enqueue_job(
-        "support_case.merge_attachments",
-        case_id=case_id,
-        attachment_ids=[attachment.id for attachment in selected],
-    )
-    render_merged_pdfs_region(
-        request,
+    case = await DisputeSupportCaseRepository.from_session(session).get_by_id(
         case_id,
-        merged_files,
-        expected=len(merged_files) + 1,
-        merging=len(selected),
+        options=(joinedload(DisputeSupportCase.dispute).joinedload(Dispute.order),),
+    )
+    if case is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    repository = SupportCaseAttachmentRepository.from_session(session)
+    attachments = await repository.list_by_case(case_id)
+    prepared_files = [
+        attachment for attachment in attachments if attachment.message_id is None
+    ]
+    merchant_files = {
+        str(attachment.id): attachment
+        for attachment in attachments
+        if attachment.message_id is not None
+    }
+
+    groups: dict[DisputeEvidenceField, list[uuid.UUID]] = {}
+    for name, category in (await request.form()).items():
+        attachment = merchant_files.get(name.removeprefix(CATEGORY_INPUT_PREFIX))
+        if attachment is not None and category in EVIDENCE_FILE_CATEGORIES:
+            groups.setdefault(DisputeEvidenceField(category), []).append(attachment.id)
+
+    has_receipt = case.dispute.order.receipt_number is not None
+    for attachment in prepared_files:
+        await repository.soft_delete(attachment)
+    for field, attachment_ids in groups.items():
+        enqueue_job(
+            "support_case.merge_attachments",
+            case_id=case_id,
+            attachment_ids=attachment_ids,
+            filename=evidence_category_filename(field, case.dispute),
+        )
+    if has_receipt:
+        enqueue_job("dispute.attach_receipt", case_id)
+    enqueue_job("dispute.attach_evidence_pack", case_id)
+    render_prepared_files_region(
+        request, case_id, [], expected=len(groups) + int(has_receipt) + 1
     )
 
 
 @router.get(
-    "/{case_id}/attachments/merged",
-    name="support_cases:attachments_merged_partial",
+    "/{case_id}/attachments/prepared",
+    name="support_cases:attachments_prepared_partial",
     response_model=None,
 )
-async def merged_attachments_partial(
+async def prepared_attachments_partial(
     request: Request,
     case_id: UUID4,
     expected: Annotated[int, Query(ge=0)] = 0,
-    merging: Annotated[int, Query(ge=0)] = 0,
     attempts: Annotated[int, Query(ge=0)] = 0,
     session: AsyncSession = Depends(get_db_read_session),
     user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
-    """The "Merged PDFs" region, polled while a merge is running."""
+    """The "Prepared for Stripe" region, polled while files are prepared."""
     del user_session
     attachments = await SupportCaseAttachmentRepository.from_session(
         session
     ).list_by_case(case_id)
-    merged_files = [a for a in attachments if a.message_id is None]
-    render_merged_pdfs_region(
+    render_prepared_files_region(
         request,
         case_id,
-        merged_files,
+        [attachment for attachment in attachments if attachment.message_id is None],
         expected=expected or None,
-        merging=merging or None,
         attempts=attempts,
     )
 
@@ -572,7 +566,7 @@ async def case_detail(
     dispute = None
     if isinstance(case, DisputeSupportCase):
         dispute = await DisputeRepository.from_session(session).get_by_id(
-            case.dispute_id
+            case.dispute_id, options=(joinedload(Dispute.order),)
         )
 
     section = SupportCaseSection(
@@ -596,7 +590,10 @@ async def case_detail(
     with layout(
         request,
         [
-            (organization.name, case_detail_url(request, case.id, return_to=return_to)),
+            (
+                organization.display_name,
+                case_detail_url(request, case.id, return_to=return_to),
+            ),
             ("Cases", str(request.url_for("support_cases:list"))),
         ],
         "support_cases:list",

@@ -840,10 +840,11 @@ async def generate_portal_link_modal(
             status_code=500, detail="Customer organization not properly loaded"
         )
 
+    hosted_portal_url = customer.organization.hosted_portal_url
     token, _ = await customer_session_service.create_customer_session(session, customer)
 
     query_string = urlencode({"customer_session_token": token})
-    portal_url = f"{customer.organization.hosted_portal_url}?{query_string}"
+    portal_url = f"{hosted_portal_url}?{query_string}"
 
     return _render_portal_link_modal(
         title="Customer Portal Link Generated",
@@ -881,10 +882,11 @@ async def generate_member_portal_link_modal(
     if member is None:
         raise HTTPException(status_code=404)
 
+    hosted_portal_url = customer.organization.hosted_portal_url
     token, _ = await member_session_service.create_member_session(session, member)
 
     query_string = urlencode({"member_session_token": token, "email": member.email})
-    portal_url = f"{customer.organization.hosted_portal_url}?{query_string}"
+    portal_url = f"{hosted_portal_url}?{query_string}"
 
     return _render_portal_link_modal(
         title="Member Portal Link Generated",

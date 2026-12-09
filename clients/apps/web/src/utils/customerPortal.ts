@@ -68,7 +68,7 @@ export const getOrganizationOrNotFound = cache(_getOrganizationOrNotFound)
  * this organization's portal, the portal home otherwise.
  */
 export const getPortalSignInRedirect = (
-  organizationSlug: string,
+  organizationSlug: string | null,
   returnTo: string | null | undefined,
 ): string => {
   const portalPath = `${getCustomerPortalPath(organizationSlug)}/`
@@ -84,7 +84,7 @@ export const getPortalSignInRedirect = (
  * comes back to `path` after signing in.
  */
 export const getPortalSignInURL = (
-  organizationSlug: string,
+  organizationSlug: string | null,
   path: string,
   searchParams: Record<string, string> = {},
 ): string => {

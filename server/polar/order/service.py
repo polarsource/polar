@@ -2277,7 +2277,7 @@ class OrderService:
                     "off_session": True,
                     "expand": ["latest_charge"],
                     "statement_descriptor_suffix": order.statement_descriptor_suffix,
-                    "description": f"{order.organization.name} — {order.description}",
+                    "description": f"{order.organization.display_name} — {order.description}",
                     "metadata": metadata,
                     "idempotency_key": idempotency_key,
                 }
@@ -2556,7 +2556,7 @@ class OrderService:
                     },
                     "confirm": True,
                     "customer": customer.stripe_customer_id,
-                    "description": f"{order.organization.name} — {order.description}",
+                    "description": f"{order.organization.display_name} — {order.description}",
                     "metadata": metadata,
                 }
                 if saved_payment_method is not None:
@@ -2918,8 +2918,8 @@ class OrderService:
                     product_image_url=product_image_url,
                     order_id=str(order.id),
                     order_date=order.created_at.isoformat(),
-                    organization_name=organization.name,
-                    organization_slug=organization.slug,
+                    organization_name=organization.display_name,
+                    organization_slug=organization.dashboard_slug,
                     billing_reason=order.billing_reason,
                     currency=order.currency,
                 ),
@@ -2958,7 +2958,7 @@ class OrderService:
                     customer_name=customer.display_name,
                     product_name=product.name,
                     product_price_amount=order.net_amount,
-                    organization_slug=organization.slug,
+                    organization_slug=organization.dashboard_slug,
                     subscription_id=str(subscription.id),
                     recurring_interval=subscription.recurring_interval,
                     recurring_interval_count=subscription.recurring_interval_count,

@@ -178,7 +178,7 @@ export const SlackSharedChannelBenefitForm = ({
               setupNewIntegration ? 'new' : (resolvedIntegration?.id ?? 'new')
             }
             organizationId={organization.id}
-            defaultDisplayName={organization.name}
+            defaultDisplayName={organization.display_name}
             integration={
               setupNewIntegration ? null : (resolvedIntegration ?? null)
             }

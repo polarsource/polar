@@ -3,7 +3,14 @@ import uuid
 import pytest
 from httpx2 import AsyncClient
 
-from polar.models import Customer, Member, Organization, User, UserOrganization
+from polar.models import (
+    Customer,
+    Member,
+    Organization,
+    Platform,
+    User,
+    UserOrganization,
+)
 from polar.models.customer import CustomerType
 from polar.models.member import MemberRole
 from polar.models.member_session import MEMBER_SESSION_TOKEN_PREFIX
@@ -19,6 +26,23 @@ from tests.fixtures.random_objects import (
 
 @pytest.mark.anyio
 class TestCreate:
+    @pytest.mark.auth
+    async def test_hosted_portal_unavailable(
+        self,
+        client: AsyncClient,
+        customer: Customer,
+        organization: Organization,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization.platform = Platform(name="Platform")
+        await save_fixture(organization)
+        response = await client.post(
+            "/v1/customer-sessions/", json={"customer_id": str(customer.id)}
+        )
+        assert response.status_code == 403
+        assert response.json()["error"] == "HostedPortalUnavailable"
+
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.post(
             "/v1/customer-sessions/", json={"customer_id": str(uuid.uuid4())}

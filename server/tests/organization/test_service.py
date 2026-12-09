@@ -167,6 +167,8 @@ class TestCreate:
         session: AsyncSession,
         organization: Organization,
     ) -> None:
+        assert organization.name is not None
+        assert organization.slug is not None
         with pytest.raises(PolarRequestValidationError):
             await organization_service.create(
                 session,
@@ -193,6 +195,8 @@ class TestCreate:
             OrganizationRepository, "slug_exists", new=AsyncMock(return_value=False)
         )
 
+        assert organization.name is not None
+        assert organization.slug is not None
         with pytest.raises(PolarRequestValidationError) as exc_info:
             await organization_service.create(
                 session,
@@ -4750,6 +4754,7 @@ class TestSoftDeleteOrganization:
         repository = OrganizationRepository.from_session(session)
         # Original slug is now free — slug_exists (which still inspects
         # soft-deleted rows defensively) reports it as available.
+        assert original_slug is not None
         assert await repository.slug_exists(original_slug) is False
 
     async def test_appends_to_existing_slug_history(
@@ -4809,6 +4814,8 @@ class TestSoftDeleteOrganization:
         )
 
         assert result.slug != original_slug
+        assert original_slug is not None
+        assert result.slug is not None
         assert original_slug not in result.slug
         assert result.slug_history == []
 

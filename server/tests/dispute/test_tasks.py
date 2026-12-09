@@ -1,13 +1,20 @@
 from datetime import datetime, timedelta
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pytest_mock import MockerFixture
 
 from polar.dispute.dispute_case import DISPUTE_GREETING
-from polar.dispute.tasks import auto_accept, enqueue_auto_accepts, post_dispute_greeting
+from polar.dispute.tasks import (
+    attach_evidence_pack,
+    attach_receipt,
+    auto_accept,
+    enqueue_auto_accepts,
+    post_dispute_greeting,
+)
 from polar.kit.utils import utc_now
 from polar.models import Customer, Dispute, Organization, Product
+from polar.models.file import FileServiceTypes
 from polar.models.support_case import (
     DisputeSupportCase,
     SupportCaseAudience,
@@ -16,7 +23,10 @@ from polar.models.support_case import (
     SupportCaseMessageType,
 )
 from polar.postgres import AsyncSession
-from polar.support_case.repository import SupportCaseMessageRepository
+from polar.support_case.repository import (
+    SupportCaseAttachmentRepository,
+    SupportCaseMessageRepository,
+)
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_dispute,
@@ -28,6 +38,8 @@ from tests.fixtures.random_objects import (
 _post_dispute_greeting = post_dispute_greeting.__wrapped__  # type: ignore[attr-defined]
 _enqueue_auto_accepts = enqueue_auto_accepts.__wrapped__  # type: ignore[attr-defined]
 _auto_accept = auto_accept.__wrapped__  # type: ignore[attr-defined]
+_attach_receipt = attach_receipt.__wrapped__  # type: ignore[attr-defined]
+_attach_evidence_pack = attach_evidence_pack.__wrapped__  # type: ignore[attr-defined]
 
 
 async def _dispute(
@@ -238,3 +250,78 @@ class TestAutoAccept:
         await _auto_accept(dispute.id)
 
         accept_mock.assert_not_awaited()
+
+
+@pytest.mark.anyio
+class TestAttachReceipt:
+    async def test_stores_the_order_receipt_on_the_case(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        case = await create_dispute_case(save_fixture, organization, customer, product)
+        order = case.dispute.order
+        order.receipt_number = "RCPT-1"
+        order.receipt_path = "receipts/receipt.pdf"
+        await save_fixture(order)
+        mocker.patch(
+            "polar.dispute.tasks.receipt_service.download_pdf",
+            return_value=b"%PDF-receipt",
+        )
+        mocker.patch(
+            "polar.support_case.tasks.S3_SERVICES",
+            {FileServiceTypes.support_case_attachment: MagicMock()},
+        )
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _attach_receipt(case.id)
+
+        attachments = await SupportCaseAttachmentRepository.from_session(
+            session
+        ).list_by_case(case.id)
+        assert [attachment.file.name for attachment in attachments] == [
+            f"receipt-{case.dispute.payment_processor_id}.pdf"
+        ]
+        assert attachments[0].message_id is None
+
+
+@pytest.mark.anyio
+class TestAttachEvidencePack:
+    async def test_stores_the_platform_records_on_the_case(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        case = await create_dispute_case(save_fixture, organization, customer, product)
+        mocker.patch(
+            "polar.support_case.tasks.S3_SERVICES",
+            {FileServiceTypes.support_case_attachment: MagicMock()},
+        )
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _attach_evidence_pack(case.id)
+
+        attachments = await SupportCaseAttachmentRepository.from_session(
+            session
+        ).list_by_case(case.id)
+        assert [
+            (attachment.file.name, attachment.file.mime_type)
+            for attachment in attachments
+        ] == [
+            (
+                f"access-activity-log-{case.dispute.payment_processor_id}.txt",
+                "text/plain",
+            )
+        ]

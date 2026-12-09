@@ -212,7 +212,7 @@ const Checkout = ({
         {paymentUnavailableReason !== null && (
           <PaymentNotReadyBanner
             reason={paymentUnavailableReason}
-            organizationName={checkout.organization.name}
+            organizationName={checkout.organization.display_name}
           />
         )}
         {hasProductCheckout(checkout) && (
@@ -303,13 +303,13 @@ const Checkout = ({
       <div className="flex flex-row items-center gap-x-2">
         <Avatar
           avatar_url={getResizedImage(checkout.organization.avatar_url, 24)}
-          name={checkout.organization.name}
+          name={checkout.organization.display_name}
           className="h-6 w-6"
           width={24}
           height={24}
         />
         <span className="text-sm dark:text-white">
-          {checkout.organization.name}
+          {checkout.organization.display_name}
         </span>
       </div>
     </div>
@@ -346,7 +346,7 @@ const Checkout = ({
           {paymentUnavailableReason !== null && (
             <PaymentNotReadyBanner
               reason={paymentUnavailableReason}
-              organizationName={checkout.organization.name}
+              organizationName={checkout.organization.display_name}
             />
           )}
           <CheckoutForm

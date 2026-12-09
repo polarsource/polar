@@ -345,6 +345,48 @@ class TestUpsertFromStripe:
             session, dispute=updated_dispute
         )
 
+    async def test_won_dispute_with_zero_fee(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+        dispute_transaction_service_mock: MagicMock,
+        refund_service_mock: MagicMock,
+    ) -> None:
+        order = await create_order(save_fixture, customer=customer)
+        payment = await create_payment(save_fixture, organization, order=order)
+        dispute = await create_dispute(
+            save_fixture, order, payment, status=DisputeStatus.under_review
+        )
+        assert dispute.payment_processor_id is not None
+        stripe_dispute = build_stripe_dispute(
+            id=dispute.payment_processor_id,
+            charge_id=payment.processor_id,
+            status="won",
+            amount=order.due_amount,
+            balance_transactions=[
+                build_stripe_balance_transaction(
+                    amount=-order.due_amount, reporting_category="dispute", fee=0
+                ),
+                build_stripe_balance_transaction(
+                    amount=order.due_amount,
+                    reporting_category="dispute_reversal",
+                    fee=0,
+                ),
+            ],
+        )
+
+        updated_dispute = await dispute_service.upsert_from_stripe(
+            session, stripe_dispute
+        )
+
+        assert updated_dispute.status == DisputeStatus.won
+        refund_service_mock.create_from_dispute.assert_not_awaited()
+        dispute_transaction_service_mock.create_dispute.assert_awaited_once_with(
+            session, dispute=updated_dispute
+        )
+
     async def test_new_rapid_resolution_dispute(
         self,
         save_fixture: SaveFixture,

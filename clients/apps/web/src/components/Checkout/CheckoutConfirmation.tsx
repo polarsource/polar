@@ -194,7 +194,7 @@ export const CheckoutConfirmation = ({
           <Avatar
             className="h-16 w-16"
             avatar_url={organization.avatar_url}
-            name={organization.name}
+            name={organization.display_name}
           />
           <div className="flex flex-col items-center gap-y-4">
             <h1 className="text-2xl font-medium">

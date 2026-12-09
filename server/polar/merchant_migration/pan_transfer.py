@@ -102,6 +102,48 @@ STEP_CUTOVER = "cutover"
 STEP_MOVE_SUBSCRIPTIONS = "move_subscriptions"
 STRIPE_MIGRATION_REQUEST_ID_INPUT = "stripe_migration_request_id"
 STRIPE_MIGRATION_REQUEST_ID_PATTERN = re.compile(r"^migreq_[A-Za-z0-9_]+$")
+MIGRATION_REQUEST_ID_SEARCH_PATTERN = re.compile(r"migreq_[A-Za-z0-9]+")
+# Stripe gives a copy request one ID on each account, minted together. The
+# leading characters encode when it was created, so both IDs carry the same
+# time, give or take a tick, even though the account part and the tail differ.
+_MIGRATION_REQUEST_ID_TIME_SLICE = slice(len("migreq_"), len("migreq_") + 6)
+_MIGRATION_REQUEST_ID_TIME_TOLERANCE = 2
+_BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def _migration_request_time(request_id: str) -> int | None:
+    encoded = request_id[_MIGRATION_REQUEST_ID_TIME_SLICE]
+    if (
+        not request_id.startswith("migreq_")
+        or len(encoded) < 6
+        or any(char not in _BASE62 for char in encoded)
+    ):
+        return None
+    value = 0
+    for char in encoded:
+        value = value * len(_BASE62) + _BASE62.index(char)
+    return value
+
+
+def matches_migration_request_id(
+    steps: Sequence["PanTransferStep"], request_id: str
+) -> bool:
+    """Whether the merchant's copy request is the one ``request_id`` names, on
+    either Stripe account."""
+    created = _migration_request_time(request_id)
+    if created is None:
+        return False
+    for step in steps:
+        stored = step.inputs.get(STRIPE_MIGRATION_REQUEST_ID_INPUT)
+        if stored is None:
+            continue
+        stored_created = _migration_request_time(stored)
+        if (
+            stored_created is not None
+            and abs(stored_created - created) <= _MIGRATION_REQUEST_ID_TIME_TOLERANCE
+        ):
+            return True
+    return False
 
 
 def stripe_mapping_applied(

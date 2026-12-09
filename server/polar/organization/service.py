@@ -412,7 +412,9 @@ class OrganizationService:
         statement = repository.get_statement_by_org_ids(org_ids)
 
         if slug is not None:
-            statement = statement.where(Organization.slug == slug)
+            statement = statement.where(
+                Organization.platform_id.is_(None), Organization.slug == slug
+            )
 
         statement = repository.apply_sorting(statement, sorting)
 
@@ -573,7 +575,7 @@ class OrganizationService:
         """Make `owner` the owner of a new organization and run its setup."""
         polar_self_service.enqueue_create_customer(
             organization_id=organization.id,
-            name=organization.name,
+            name=organization.display_name,
             slug=organization.slug,
             owner_external_id=str(owner.id),
             owner_email=owner.email,
@@ -1057,7 +1059,7 @@ class OrganizationService:
         update_dict: dict[str, Any] = {}
         pii_fields = ["name", "website", "customer_invoice_prefix"]
 
-        if release_slug:
+        if release_slug and organization.slug:
             now = datetime.now(UTC)
             update_dict["slug_history"] = [
                 *organization.slug_history,

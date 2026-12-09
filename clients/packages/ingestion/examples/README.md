@@ -92,6 +92,8 @@ With a model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) yo
 
 The gateway charges nothing for a call made with your own provider key, so those events have no cost unless you set `cost()`.
 
+TanStack AI adapters that report a cost, like `openRouterText()` from `@tanstack/ai-openrouter`, work the same way.
+
 ### Change the event metadata
 
 The event name is the first argument to `ingest()`. Pass a function as the second argument to send your own metadata instead.
@@ -106,7 +108,7 @@ const llmIngestion = Ingestion(polar)
   }))
 ```
 
-Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or the Vercel AI Gateway reports a cost.
+Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or the Vercel AI Gateway, OpenRouter or a TanStack AI adapter reports a cost.
 
 Both functions receive the token usage of the call in `ctx._llm`: `vendor`, `model`, `inputTokens`, `uncachedInputTokens`, `outputTokens` and `totalTokens`, plus `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens` and `reasoningOutputTokens` when the provider reports them. `inputTokens` includes the cache reads and writes.
 
@@ -135,7 +137,7 @@ Both functions receive the token usage of the call in `ctx._llm`: `vendor`, `mod
 }
 ```
 
-`_cost` is only sent when you set `cost()` or the Vercel AI Gateway reports a cost.
+`_cost` is only sent when you set `cost()` or the Vercel AI Gateway, OpenRouter or a TanStack AI adapter reports a cost.
 
 ## With an access token
 

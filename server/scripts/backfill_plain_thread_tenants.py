@@ -105,7 +105,7 @@ async def _process_thread(
                 fetched = await _find_organizations_by_email(
                     session, email, self_org_id
                 )
-                orgs = [(o.id, o.name) for o in fetched]
+                orgs = [(o.id, o.display_name) for o in fetched]
             org_cache[cache_key] = orgs
 
         if len(orgs) == 0:

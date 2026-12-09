@@ -131,6 +131,19 @@ class LicenseKeyRepository(
             ),
         )
 
+    async def list_by_customer_and_benefits(
+        self, customer_id: UUID, benefit_ids: Sequence[UUID]
+    ) -> Sequence[LicenseKey]:
+        statement = (
+            self.get_base_statement()
+            .where(
+                LicenseKey.customer_id == customer_id,
+                LicenseKey.benefit_id.in_(benefit_ids),
+            )
+            .options(joinedload(LicenseKey.activations))
+        )
+        return await self.get_all(statement)
+
     def get_eager_options(self) -> Options:
         return (
             joinedload(LicenseKey.customer),

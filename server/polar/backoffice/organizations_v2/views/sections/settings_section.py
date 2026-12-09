@@ -49,13 +49,13 @@ class SettingsSection:
                             with tag.div(classes="text-sm text-base-content/60 mb-1"):
                                 text("Name")
                             with tag.div(classes="font-semibold"):
-                                text(self.org.name)
+                                text(self.org.display_name)
 
                         with tag.div():
                             with tag.div(classes="text-sm text-base-content/60 mb-1"):
                                 text("Slug")
                             with tag.div(classes="font-mono text-sm"):
-                                text(self.org.slug)
+                                text(self.org.slug or "—")
 
                     with tag.div():
                         with tag.div(classes="text-sm text-base-content/60 mb-1"):

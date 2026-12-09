@@ -40,10 +40,10 @@ const PayPage = ({
             <Avatar
               className="h-8 w-8 flex-none text-xs"
               avatar_url={organization.avatar_url}
-              name={organization.name}
+              name={organization.display_name}
             />
             <Text variant="heading-xxs" as="span">
-              {organization.name}
+              {organization.display_name}
             </Text>
           </Box>
         </Box>

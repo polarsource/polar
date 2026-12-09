@@ -220,6 +220,46 @@ class TestMergeCaseAttachments:
         content = s3.upload.call_args.args[0]
         assert content.startswith(b"%PDF")
 
+    async def test_stores_a_single_image_unchanged(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        case = await create_dispute_case(save_fixture, organization, customer, product)
+        file = await create_support_case_attachment_file(
+            save_fixture, organization, name="screenshot.png"
+        )
+        file.mime_type = "image/png"
+        await save_fixture(file)
+        attachment = await support_case_service.add_attachment(session, case, file=file)
+        await session.flush()
+
+        s3 = MagicMock()
+        s3.get_object_or_raise.return_value = {"Body": BytesIO(b"png-bytes")}
+        mocker.patch(
+            "polar.support_case.tasks.S3_SERVICES",
+            {FileServiceTypes.support_case_attachment: s3},
+        )
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
+        )
+
+        await _merge(case.id, [attachment.id], "customer-communication.pdf")
+
+        attachments = await SupportCaseAttachmentRepository.from_session(
+            session
+        ).list_by_case(case.id)
+        prepared = [item.file for item in attachments if item.id != attachment.id]
+        assert [(file.name, file.mime_type) for file in prepared] == [
+            ("customer-communication.png", "image/png")
+        ]
+        assert s3.upload.call_args.args[0] == b"png-bytes"
+
     async def test_raises_when_nothing_selected(
         self,
         mocker: MockerFixture,

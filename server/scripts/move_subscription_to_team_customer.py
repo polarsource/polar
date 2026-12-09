@@ -1,11 +1,12 @@
 """Moves a subscription to a new team customer of its own.
 
 A customer holding several subscriptions shares its meter balances between them.
-The new customer takes the given external ID. It shares the Stripe customer and
-the payment method the subscription is charged on with the old one, and gets the
-old customer's owner as its owner member. The subscription's orders, payment
-transactions, refunds, checkouts, benefit grants, billing entries and billing
-intervals follow it.
+The new customer takes the workspace's ID as external ID, read from a metadata
+key of the subscription. It shares the Stripe customer and the payment method
+the subscription is charged on with the old one, and gets the old customer's
+owner as its owner member. The subscription's orders, payment transactions,
+refunds, checkouts, benefit grants, billing entries and billing intervals follow
+it.
 
 Usage events stay on the old customer. They name their workspace in a metadata
 key, so for each meter the script reads what the workspace used since the last
@@ -312,7 +313,7 @@ async def move(
     session: AsyncSession,
     redis: Redis,
     subscription_id: uuid.UUID,
-    external_id: str,
+    subscription_key: str,
     workspace_key: str,
     name: str | None,
 ) -> None:
@@ -340,6 +341,21 @@ async def move(
         f"Stripe customer {source.stripe_customer_id}"
     )
 
+    external_id = subscription.user_metadata.get(subscription_key)
+    if not isinstance(external_id, str):
+        raise MoveRefused(f"the subscription's metadata has no {subscription_key}")
+    if await session.scalar(
+        select(func.count())
+        .select_from(Subscription)
+        .join(Customer, Customer.id == Subscription.customer_id)
+        .where(
+            Customer.organization_id == source.organization_id,
+            Subscription.id != subscription.id,
+            Subscription.status.in_(SubscriptionStatus.billable_statuses()),
+            Subscription.user_metadata[subscription_key].as_string() == external_id,
+        )
+    ):
+        raise MoveRefused(f"another billable subscription names {external_id}")
     if await session.scalar(
         select(func.count())
         .select_from(CustomerSeat)
@@ -535,8 +551,8 @@ async def move(
 @typer_async
 async def run(
     subscription_id: uuid.UUID = typer.Option(..., help="Subscription to move."),
-    external_id: str = typer.Option(
-        ..., help="External ID of the new customer: the workspace's ID."
+    subscription_key: str = typer.Option(
+        ..., help="Metadata key of the subscription holding the workspace's ID."
     ),
     workspace_key: str = typer.Option(
         ..., help="Metadata key of usage events holding the workspace's ID."
@@ -559,7 +575,7 @@ async def run(
                         session,
                         redis,
                         subscription_id,
-                        external_id,
+                        subscription_key,
                         workspace_key,
                         name,
                     )

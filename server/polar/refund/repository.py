@@ -27,6 +27,18 @@ class RefundRepository(
 ):
     model = Refund
 
+    async def get_for_reversal(
+        self, refund_id: UUID, *, options: Options = ()
+    ) -> Refund:
+        statement = (
+            self.get_base_statement()
+            .where(Refund.id == refund_id)
+            .options(*options)
+            .with_for_update(of=Refund)
+            .execution_options(populate_existing=True)
+        )
+        return await self.get_one(statement)
+
     async def get_all_by_order(self, order_id: UUID) -> Sequence[Refund]:
         statement = (
             self.get_base_statement()

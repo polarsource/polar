@@ -9,8 +9,10 @@ from polar.email.schemas import (
 )
 from polar.email.sender import enqueue_email_template
 from polar.models import Order, Refund
+from polar.models.refund import RefundStatus
 from polar.models.user_organization import OrganizationRole
 from polar.observability.task_logging import LoggableField
+from polar.tax.calculation.numeral import numeral_tax_service
 from polar.user_organization.service import (
     user_organization as user_organization_service,
 )
@@ -19,6 +21,21 @@ from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
 from .repository import RefundRepository
 
 _NOTICE_RECIPIENT_ROLES = (OrganizationRole.owner, OrganizationRole.admin)
+
+
+# A timeout can leave the reversal recorded at Numeral. Reconcile before retrying.
+@actor(actor_name="refund.reverse_numeral_tax_refund", max_retries=0)
+async def reverse_numeral_tax_refund(
+    refund_id: Annotated[uuid.UUID, LoggableField], tax_refund_id: str
+) -> None:
+    session = SQLAlchemyMiddleware.get()
+    refund = await RefundRepository.from_session(session).get_for_reversal(refund_id)
+    if (
+        refund.status in (RefundStatus.failed, RefundStatus.canceled)
+        and refund.tax_transaction_processor_id == tax_refund_id
+    ):
+        await numeral_tax_service.reverse_refund(tax_refund_id)
+        refund.tax_transaction_processor_id = None
 
 
 @actor(

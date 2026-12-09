@@ -13,7 +13,7 @@ from polar.authz.service import assert_resource_permission, get_accessible_org_i
 from polar.benefit.grant.service import benefit_grant as benefit_grant_service
 from polar.customer_seat.service import seat_service as customer_seat_service
 from polar.dispute.repository import DisputeRepository
-from polar.enums import PaymentProcessor
+from polar.enums import PaymentProcessor, TaxProcessor
 from polar.event.service import event as event_service
 from polar.event.system import OrderRefundedMetadata, SystemEvent, build_system_event
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
@@ -401,6 +401,11 @@ class RefundService:
     ) -> Refund:
         repository = RefundRepository.from_session(session)
         had_succeeded = refund.succeeded
+        status = (
+            RefundStatus(stripe_refund.status)
+            if stripe_refund.status
+            else refund.status
+        )
 
         # Reference: https://docs.stripe.com/refunds#see-also
         # Only `metadata` and `destination_details` should update according to
@@ -408,9 +413,6 @@ class RefundService:
         refund = await repository.update(
             refund,
             update_dict={
-                "status": RefundStatus(stripe_refund.status)
-                if stripe_refund.status
-                else refund.status,
                 "failure_reason": RefundFailureReason.from_stripe(
                     getattr(stripe_refund, "failure_reason", None)
                 ),
@@ -420,30 +422,75 @@ class RefundService:
                 "processor_receipt_number": stripe_refund.receipt_number,
             },
         )
+        if status in (RefundStatus.canceled, RefundStatus.failed) and had_succeeded:
+            return await self.revert(session, refund.id, status=status)
+
+        refund.status = status
         await self._on_updated(session, refund)
 
         transitioned_to_succeeded = refund.succeeded and not had_succeeded
         if transitioned_to_succeeded:
             await self._on_succeeded(session, refund)
 
-        reverted = had_succeeded and refund.status in {
-            RefundStatus.canceled,
-            RefundStatus.failed,
-        }
-        if reverted:
-            try:
-                await refund_transaction_service.revert(session, refund)
-            except RefundTransactionDoesNotExistError:
-                pass
+        return refund
 
-            order = refund.order
-            if order:
-                await order_service.update_refunds(
-                    session,
-                    order,
-                    refunded_amount=-refund.amount,
-                    refunded_tax_amount=-refund.tax_amount,
-                )
+    async def revert(
+        self,
+        session: AsyncSession,
+        refund_id: UUID,
+        *,
+        status: Literal[
+            RefundStatus.canceled, RefundStatus.failed
+        ] = RefundStatus.canceled,
+    ) -> Refund:
+        """Reverse a succeeded refund in Polar without issuing a processor refund."""
+        repository = RefundRepository.from_session(session)
+        refund = await repository.get_for_reversal(
+            refund_id,
+            options=repository.get_eager_options(
+                order_options=OrderRepository.from_session(session).get_eager_options()
+            ),
+        )
+        if status not in (RefundStatus.failed, RefundStatus.canceled):
+            raise ValueError("A reversed refund must be failed or canceled")
+        if refund.status in (RefundStatus.failed, RefundStatus.canceled):
+            return refund
+        if not refund.succeeded:
+            raise RefundError("Only a succeeded refund can be reversed", 409)
+
+        refund.status = status
+        await self._on_updated(session, refund)
+        try:
+            await refund_transaction_service.revert(session, refund)
+        except RefundTransactionDoesNotExistError:
+            pass
+
+        order = refund.order
+        if order is not None:
+            await session.refresh(
+                order, ["refunded_amount", "refunded_tax_amount"], with_for_update=True
+            )
+            await order_service.update_refunds(
+                session,
+                order,
+                refunded_amount=-refund.amount,
+                refunded_tax_amount=-refund.tax_amount,
+            )
+            if refund.tax_transaction_processor_id:
+                if (
+                    order.tax_processor == TaxProcessor.numeral
+                    and refund.tax_transaction_processor_id.startswith("ref_")
+                ):
+                    enqueue_job(
+                        "refund.reverse_numeral_tax_refund",
+                        refund.id,
+                        refund.tax_transaction_processor_id,
+                    )
+                else:
+                    log.warning(
+                        "Refund tax reversal requires reconciliation",
+                        refund_id=refund.id,
+                    )
 
         return refund
 

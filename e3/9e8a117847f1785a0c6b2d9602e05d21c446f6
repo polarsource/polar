@@ -1,0 +1,23 @@
+server/polar/dispute/service.py
+  s_b6bce599b552c8::t_c02320fa5f2bff 320
+server/tests/dispute/test_service.py
+  s_b6bce599b552c8::t_ed7be7cf42ba43 373-375
+  s_b6bce599b552c8::t_9e76846425c865 348-351,354-356,359-372,376-379,383-389
+  s_b6bce599b552c8::t_b5e69ed1c7da00 352-353,357-358,380-382
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e39e8a117847f1785a0c6b2d9602e05d21c446f6",
+  "prompts": {},
+  "sessions": {
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

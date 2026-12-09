@@ -137,8 +137,6 @@ def matches_migration_request_id(
         stored = step.inputs.get(STRIPE_MIGRATION_REQUEST_ID_INPUT)
         if stored is None:
             continue
-        if stored == request_id:
-            return True
         stored_created = _migration_request_time(stored)
         if (
             stored_created is not None

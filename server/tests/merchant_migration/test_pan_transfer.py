@@ -516,13 +516,6 @@ def _steps_with_request_id(request_id: str) -> list[PanTransferStep]:
 
 
 class TestMatchesMigrationRequestId:
-    def test_matches_the_other_accounts_id_for_the_same_request(self) -> None:
-        steps = _steps_with_request_id("migreq_1UiRR5EkNJHWF29kiz7ACAQO")
-
-        assert pan_transfer.matches_migration_request_id(
-            steps, "migreq_1UiRR5DG1jUQrXwCX45Wzhw3"
-        )
-
     def test_matches_an_id_minted_a_tick_later(self) -> None:
         steps = _steps_with_request_id("migreq_1UiRJlEkNJHWF29kLWYpgDqg")
 

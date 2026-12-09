@@ -66,6 +66,7 @@ from polar.merchant_migration.pan_transfer import (
     STEP_CUTOVER,
     STEP_MOVE_SUBSCRIPTIONS,
     STEP_VERIFY_CARDS,
+    STRIPE_MIGRATION_REQUEST_ID_INPUT,
     PanStepActor,
     PanStepStatus,
     PanTransferMethod,
@@ -4457,7 +4458,9 @@ class TestMatchPaymentMethodMapping:
         named.pan_transfer_steps = [
             step.model_copy(
                 update={
-                    "inputs": {"stripe_migration_request_id": "migreq_1UiRJlEkNJHWF2"}
+                    "inputs": {
+                        STRIPE_MIGRATION_REQUEST_ID_INPUT: "migreq_1UiRJlEkNJHWF2"
+                    }
                 }
             )
             if step.key == "start_copy"

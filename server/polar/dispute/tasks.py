@@ -1,7 +1,7 @@
-import asyncio
 import uuid
 from typing import Annotated
 
+import anyio.to_thread
 from sqlalchemy.orm import joinedload
 
 from polar.kit.utils import utc_now
@@ -156,7 +156,7 @@ async def attach_evidence_pack(case_id: Annotated[uuid.UUID, LoggableField]) -> 
         raise SupportCaseDoesNotExist(case_id)
 
     records = await evidence_pack_service.build(session, case.dispute)
-    pdf = await asyncio.to_thread(
+    pdf = await anyio.to_thread.run_sync(
         merge_attachments, [(EVIDENCE_PACK_TITLE, "text/plain", records.encode())]
     )
     await store_case_file(session, case, "service-documentation.pdf", pdf)

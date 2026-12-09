@@ -5,6 +5,7 @@ import pytest
 from polar.dispute.evidence_pack import evidence_pack as evidence_pack_service
 from polar.kit.utils import utc_now
 from polar.models import Customer, Organization, Product
+from polar.models.order import OrderStatus
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -29,6 +30,7 @@ class TestBuild:
             save_fixture,
             customer=customer,
             product=product,
+            status=OrderStatus.partially_refunded,
             created_at=utc_now() - timedelta(days=30),
         )
         case = await create_dispute_case(save_fixture, organization, customer, product)

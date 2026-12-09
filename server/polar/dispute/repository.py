@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator
 from datetime import datetime
 from uuid import UUID
 
@@ -180,10 +180,6 @@ class DisputeRepository(
         )
         async for dispute in self.stream(statement):
             yield dispute
-
-    async def get_disputed_order_ids(self, order_ids: Sequence[UUID]) -> set[UUID]:
-        statement = select(Dispute.order_id).where(Dispute.order_id.in_(order_ids))
-        return set((await self.session.execute(statement)).scalars())
 
     def get_eager_options(self) -> Options:
         return (

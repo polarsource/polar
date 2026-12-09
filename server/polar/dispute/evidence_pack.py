@@ -14,8 +14,6 @@ from polar.order.repository import OrderRepository
 from polar.postgres import AsyncReadSession
 from polar.refund.repository import RefundRepository
 
-from .repository import DisputeRepository
-
 EVIDENCE_PACK_TITLE = "Purchase and access records"
 EARLIER_ORDERS_LIMIT = 10
 
@@ -143,9 +141,13 @@ class EvidencePackService:
         subscription = order.subscription
         if subscription is None:
             return []
-        invoices = await OrderRepository.from_session(session).get_all_by_subscription(
-            subscription.id, status=OrderStatus.paid
-        )
+        invoices = [
+            invoice
+            for invoice in await OrderRepository.from_session(
+                session
+            ).get_all_by_subscription(subscription.id)
+            if invoice.status in OrderStatus.paid_statuses()
+        ]
         lines = [f"Started {_at(subscription.started_at)}"]
         if invoices:
             latest = max(invoice.created_at for invoice in invoices)
@@ -163,29 +165,17 @@ class EvidencePackService:
         return lines
 
     async def _earlier(self, session: AsyncReadSession, order: Order) -> list[str]:
-        earlier = [
-            other
-            for other in await OrderRepository.from_session(
-                session
-            ).get_all_by_customer(order.customer_id, status=OrderStatus.paid)
-            if other.created_at < order.created_at
-        ]
-        disputed = await DisputeRepository.from_session(session).get_disputed_order_ids(
-            [other.id for other in earlier]
-        )
-        undisputed = sorted(
-            (other for other in earlier if other.id not in disputed),
-            key=lambda other: other.created_at,
-            reverse=True,
-        )
-        if not undisputed:
+        latest, count = await OrderRepository.from_session(
+            session
+        ).get_earlier_undisputed_paid(order, limit=EARLIER_ORDERS_LIMIT)
+        if not latest:
             return []
         return [
-            f"Earlier paid orders that were not disputed: {len(undisputed)}",
+            f"Earlier paid orders that were not disputed: {count}",
             *(
                 f"{_at(other.created_at)}  "
                 f"{format_currency(other.total_amount, other.currency)}"
-                for other in undisputed[:EARLIER_ORDERS_LIMIT]
+                for other in latest
             ),
         ]
 

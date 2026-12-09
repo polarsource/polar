@@ -1201,6 +1201,41 @@ export interface components {
       /** Domain */
       domain: string
     }
+    /** DisputeOpenedEmail */
+    DisputeOpenedEmail: {
+      /**
+       * Template
+       * @default dispute_opened
+       * @constant
+       */
+      template: 'dispute_opened'
+      props: components['schemas']['DisputeOpenedProps']
+    }
+    /** DisputeOpenedProps */
+    DisputeOpenedProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /** Order Number */
+      order_number: string
+      /** Product */
+      product: string
+      /** Customer */
+      customer: string
+      /** Reason */
+      reason: string
+      /** Respond By */
+      respond_by: string | null
+      /** Evidence */
+      evidence: string[]
+      /** Auto Accept At */
+      auto_accept_at: string | null
+      /** Url */
+      url: string
+    }
     /** DomainVerificationLostEmail */
     DomainVerificationLostEmail: {
       /**

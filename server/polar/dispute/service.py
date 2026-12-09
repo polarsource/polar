@@ -49,6 +49,7 @@ from polar.transaction.service.transaction import (
     transaction as transaction_service,
 )
 from polar.webhook.service import webhook as webhook_service
+from polar.worker import enqueue_job
 
 from .repository import DisputeRepository
 from .sorting import DisputeSortProperty
@@ -389,6 +390,9 @@ class DisputeService:
                     session, dispute, organization=dispute.order.organization
                 )
                 await self._announce_auto_accept(session, dispute, case)
+                organization = dispute.order.organization
+                if organization.feature_settings.get("disputes_enabled", False):
+                    enqueue_job("dispute.notify_opened", dispute.id)
             elif not await dispute_case_service.is_open(session, case):
                 # Dispute reopened after we'd closed the case (e.g. a prevented
                 # dispute that Stripe escalated back to needs_response).

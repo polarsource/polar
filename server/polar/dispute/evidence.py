@@ -116,3 +116,59 @@ def get_evidence_requirements(
         )
         for field in (*_REASON_FIELDS.get(reason or "", ()), *_COMMON_FIELDS)
     ]
+
+
+EVIDENCE_FIELD_LABELS: dict[DisputeEvidenceField, str] = {
+    DisputeEvidenceField.access_activity_log: "Access and usage logs",
+    DisputeEvidenceField.cancellation_policy: "Cancellation policy",
+    DisputeEvidenceField.cancellation_policy_disclosure: (
+        "How the customer saw the cancellation policy"
+    ),
+    DisputeEvidenceField.cancellation_rebuttal: (
+        "Why the subscription was still active"
+    ),
+    DisputeEvidenceField.customer_communication: "Communication with the customer",
+    DisputeEvidenceField.customer_email_address: "Customer email",
+    DisputeEvidenceField.customer_name: "Customer name",
+    DisputeEvidenceField.customer_purchase_ip: "IP address at purchase",
+    DisputeEvidenceField.duplicate_charge_documentation: "Proof of the other payment",
+    DisputeEvidenceField.duplicate_charge_explanation: "How the two payments differ",
+    DisputeEvidenceField.product_description: "Product description",
+    DisputeEvidenceField.refund_policy: "Refund policy",
+    DisputeEvidenceField.refund_policy_disclosure: (
+        "How the customer saw the refund policy"
+    ),
+    DisputeEvidenceField.refund_refusal_explanation: (
+        "Why the customer isn't owed a refund"
+    ),
+    DisputeEvidenceField.uncategorized_file: "Other supporting files",
+    DisputeEvidenceField.uncategorized_text: "Merchant's explanation",
+}
+
+_REASON_EXPLANATIONS: dict[str, str] = {
+    "fraudulent": "The cardholder told their bank they didn't authorize this payment.",
+    "unrecognized": (
+        "The account owner doesn't recognize the payment on their account statement."
+    ),
+    "duplicate": (
+        "The customer says they were charged more than once for the same purchase."
+    ),
+    "product_not_received": (
+        "The customer says they never received the product or service."
+    ),
+    "product_unacceptable": (
+        "The customer says the product or service wasn't as described or was defective."
+    ),
+    "subscription_canceled": (
+        "The customer says they were charged after canceling their subscription."
+    ),
+    "credit_not_processed": (
+        "The customer says a refund they were owed was never processed."
+    ),
+}
+
+
+def get_reason_explanation(reason: str | None) -> str:
+    return _REASON_EXPLANATIONS.get(
+        reason or "", "The customer disputed this payment with their bank."
+    )

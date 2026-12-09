@@ -44,6 +44,7 @@ class EmailTemplate(StrEnum):
     organization_access_token_leaked = "organization_access_token_leaked"
     organization_invite = "organization_invite"
     organization_offboarded = "organization_offboarded"
+    dispute_opened = "dispute_opened"
     support_case_organization_new_message = "support_case_organization_new_message"
     payment_method_expiration_reminder = "payment_method_expiration_reminder"
     personal_access_token_leaked = "personal_access_token_leaked"
@@ -252,6 +253,24 @@ class OrganizationInviteEmail(BaseModel):
         EmailTemplate.organization_invite
     )
     props: OrganizationInviteProps
+
+
+class DisputeOpenedProps(EmailProps):
+    organization_name: str
+    amount: str
+    order_number: str
+    product: str
+    customer: str
+    reason: str
+    respond_by: str | None
+    evidence: list[str]
+    auto_accept_at: str | None
+    url: str
+
+
+class DisputeOpenedEmail(BaseModel):
+    template: Literal[EmailTemplate.dispute_opened] = EmailTemplate.dispute_opened
+    props: DisputeOpenedProps
 
 
 class SupportCaseOrganizationNewMessageProps(EmailProps):
@@ -696,6 +715,7 @@ Email = Annotated[
     | OrganizationAccessTokenLeakedEmail
     | OrganizationInviteEmail
     | OrganizationOffboardedEmail
+    | DisputeOpenedEmail
     | SupportCaseOrganizationNewMessageEmail
     | PaymentMethodExpirationReminderEmail
     | PersonalAccessTokenLeakedEmail

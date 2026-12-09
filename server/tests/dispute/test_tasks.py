@@ -302,6 +302,32 @@ class TestNotifyOpened:
             f"/sales/disputes/{dispute.id}?utm_source=email&utm_campaign=dispute_opened"
         )
 
+    async def test_leaves_out_an_auto_accept_date_that_has_passed(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        dispute = await _dispute(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            announced_at=utc_now() - timedelta(hours=25),
+        )
+        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _notify_opened(dispute.id)
+
+        assert enqueue_email.call_args.args[0].props.auto_accept_at is None
+
 
 @pytest.mark.anyio
 class TestAttachReceipt:

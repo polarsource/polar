@@ -22,16 +22,16 @@
     "react-email": "^6.11.16"
   },
   "devDependencies": {
-    "@react-email/ui": "^6.11.16",
-    "@types/node": "^24.19.2",
-    "@types/react": "^19.3.0",
+    "@react-email/ui": "^6.11.18",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@yao-pkg/pkg": "^6.26.0",
+    "@yao-pkg/pkg": "^6.26.1",
     "openapi-typescript": "^7.13.0",
-    "oxfmt": "^0.80.0",
+    "oxfmt": "^0.81.0",
     "tsdown": "0.23.7",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "oxlint": "^1.95.0",
+    "oxlint": "^1.96.0",
     "@typescript/native": "npm:typescript@7.0.2"
   },
   "pkg": {

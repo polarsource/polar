@@ -12,6 +12,7 @@ from polar.dispute.tasks import (
     enqueue_auto_accepts,
     notify_opened,
     post_dispute_greeting,
+    send_response_reminders,
 )
 from polar.kit.utils import utc_now
 from polar.models import (
@@ -31,6 +32,7 @@ from polar.models.support_case import (
 )
 from polar.postgres import AsyncSession
 from polar.support_case.repository import (
+    DisputeSupportCaseRepository,
     SupportCaseAttachmentRepository,
     SupportCaseMessageRepository,
 )
@@ -38,6 +40,7 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_dispute,
     create_dispute_case,
+    create_email_log,
     create_order,
     create_payment,
 )
@@ -47,6 +50,7 @@ _enqueue_auto_accepts = enqueue_auto_accepts.__wrapped__  # type: ignore[attr-de
 _auto_accept = auto_accept.__wrapped__  # type: ignore[attr-defined]
 _attach_receipt = attach_receipt.__wrapped__  # type: ignore[attr-defined]
 _notify_opened = notify_opened.__wrapped__  # type: ignore[attr-defined]
+_send_response_reminders = send_response_reminders.__wrapped__  # type: ignore[attr-defined]
 _attach_evidence_pack = attach_evidence_pack.__wrapped__  # type: ignore[attr-defined]
 
 
@@ -299,6 +303,76 @@ class TestNotifyOpened:
         assert props.respond_by == "2026-12-20T11:53:00+00:00"
         assert props.auto_accept_at == (announced_at + timedelta(hours=24)).isoformat()
         assert props.url.endswith(f"/sales/disputes/{dispute.id}")
+
+
+@pytest.mark.anyio
+class TestSendResponseReminders:
+    async def test_reminds_once_a_week_after_opening_and_before_the_deadline(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.feature_settings = {"disputes_enabled": True}
+        await save_fixture(organization)
+        now = utc_now()
+
+        async def dispute_due_in(
+            days: int, processor_id: str, opened_days_ago: int = 5
+        ) -> Dispute:
+            dispute = await _dispute(
+                save_fixture, organization, customer, product, processor_id=processor_id
+            )
+            dispute.evidence_due_by = now + timedelta(days=days + 3)
+            dispute.created_at = now - timedelta(days=opened_days_ago)
+            await save_fixture(dispute)
+            return dispute
+
+        due_soon = await dispute_due_in(2, "du_due_soon")
+        await dispute_due_in(10, "du_due_later")
+        week_old = await dispute_due_in(10, "du_week_old", opened_days_ago=8)
+        answered = await dispute_due_in(2, "du_answered")
+        case = await DisputeSupportCaseRepository.from_session(session).get_by_dispute(
+            answered.id
+        )
+        assert case is not None
+        await save_fixture(
+            SupportCaseMessage(
+                case=case,
+                type=SupportCaseMessageType.chat,
+                author_kind=SupportCaseMessageAuthorKind.merchant,
+                audience=[SupportCaseAudience.merchant],
+            )
+        )
+        reminded = await dispute_due_in(2, "du_reminded")
+        email_log = await create_email_log(save_fixture, created_at=now)
+        email_log.deduplication_key = (
+            f"dispute_response_reminder:{reminded.id}:before_deadline"
+        )
+        await save_fixture(email_log)
+        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _send_response_reminders()
+
+        assert [
+            call.kwargs["deduplication_key"] for call in enqueue_email.call_args_list
+        ] == [
+            f"dispute_response_reminder:{week_old.id}:week_after_opening",
+            f"dispute_response_reminder:{due_soon.id}:before_deadline",
+        ]
+        assert enqueue_email.call_args.kwargs["to_email_addr"] == (
+            user_organization.user.email
+        )
+        props = enqueue_email.call_args.args[0].props
+        assert props.respond_by == (now + timedelta(days=2)).isoformat()
+        assert props.url.endswith(f"/sales/disputes/{due_soon.id}")
 
 
 @pytest.mark.anyio

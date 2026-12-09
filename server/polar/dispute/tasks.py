@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Callable
 from typing import Annotated
 
 import anyio.to_thread
@@ -7,11 +8,18 @@ from sqlalchemy.orm import joinedload
 
 from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
 from polar.config import settings
-from polar.email.schemas import DisputeOpenedEmail, DisputeOpenedProps
+from polar.email.deduplication import dispute_response_reminder_key
+from polar.email.schemas import (
+    DisputeOpenedEmail,
+    DisputeOpenedProps,
+    DisputeResponseReminderEmail,
+    DisputeResponseReminderProps,
+    Email,
+)
 from polar.email.sender import enqueue_email_template
 from polar.kit.utils import utc_now
 from polar.locker import Locker
-from polar.models import Dispute
+from polar.models import Dispute, Organization
 from polar.models.support_case import (
     DisputeSupportCase,
     SupportCaseAudience,
@@ -20,6 +28,7 @@ from polar.models.support_case import (
 )
 from polar.observability.task_logging import LoggableField
 from polar.order.repository import OrderRepository
+from polar.postgres import AsyncReadSession
 from polar.receipt.service import receipt as receipt_service
 from polar.support_case.pdf import merge_attachments
 from polar.support_case.repository import (
@@ -45,7 +54,7 @@ from .dispute_case import DISPUTE_GREETING
 from .dispute_case import dispute_case as dispute_case_service
 from .evidence_pack import EVIDENCE_PACK_TITLE
 from .evidence_pack import evidence_pack as evidence_pack_service
-from .repository import DisputeRepository
+from .repository import DisputeRepository, DisputeResponseReminder
 from .service import DISPUTE_AUTO_ACCEPT_DELAY
 from .service import dispute as dispute_service
 
@@ -145,6 +154,83 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
             None,
         )
 
+    await _email_managers(
+        session,
+        organization,
+        subject=(
+            f"[Action required] A {amount} payment was disputed · "
+            f"{organization.display_name}"
+        ),
+        build_email=lambda email: DisputeOpenedEmail(
+            props=DisputeOpenedProps(
+                email=email,
+                organization_name=organization.display_name,
+                amount=amount,
+                respond_by=respond_by.isoformat() if respond_by else None,
+                auto_accept_at=(auto_accept_at.isoformat() if auto_accept_at else None),
+                url=_dispute_url(dispute),
+            )
+        ),
+    )
+
+
+@actor(
+    actor_name="dispute.send_response_reminders",
+    cron_trigger=CronTrigger.from_crontab("0 * * * *"),
+    priority=TaskPriority.LOW,
+)
+async def send_response_reminders() -> None:
+    """Remind managers of each unanswered dispute, once per reminder."""
+    session = SQLAlchemyMiddleware.get()
+    repository = DisputeRepository.from_session(session)
+    now = utc_now()
+    for reminder in DisputeResponseReminder:
+        disputes = await repository.get_needing_response_reminder(reminder, now=now)
+        for dispute in disputes:
+            await _send_response_reminder(session, dispute, reminder)
+
+
+async def _send_response_reminder(
+    session: AsyncReadSession, dispute: Dispute, reminder: DisputeResponseReminder
+) -> None:
+    organization = dispute.order.organization
+    amount = format_currency(dispute.amount, dispute.currency)
+    respond_by = dispute.merchant_evidence_due_by
+    assert respond_by is not None
+    await _email_managers(
+        session,
+        organization,
+        subject=(
+            f"[Action required] A {amount} dispute still needs your response · "
+            f"{organization.display_name}"
+        ),
+        build_email=lambda email: DisputeResponseReminderEmail(
+            props=DisputeResponseReminderProps(
+                email=email,
+                organization_name=organization.display_name,
+                amount=amount,
+                respond_by=respond_by.isoformat(),
+                url=_dispute_url(dispute),
+            )
+        ),
+        deduplication_key=dispute_response_reminder_key(dispute.id, reminder),
+    )
+
+
+def _dispute_url(dispute: Dispute) -> str:
+    return settings.generate_frontend_url(
+        dispute.order.organization.dashboard_path(f"/sales/disputes/{dispute.id}")
+    )
+
+
+async def _email_managers(
+    session: AsyncReadSession,
+    organization: Organization,
+    *,
+    subject: str,
+    build_email: Callable[[str], Email],
+    deduplication_key: str | None = None,
+) -> None:
     members = await user_organization_service.list_by_org(session, organization.id)
     for member in members:
         if (
@@ -153,28 +239,13 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
         ):
             continue
         enqueue_email_template(
-            DisputeOpenedEmail(
-                props=DisputeOpenedProps(
-                    email=member.user.email,
-                    organization_name=organization.display_name,
-                    amount=amount,
-                    respond_by=respond_by.isoformat() if respond_by else None,
-                    auto_accept_at=(
-                        auto_accept_at.isoformat() if auto_accept_at else None
-                    ),
-                    url=settings.generate_frontend_url(
-                        organization.dashboard_path(f"/sales/disputes/{dispute.id}")
-                    ),
-                )
-            ),
+            build_email(member.user.email),
             to_email_addr=member.user.email,
-            subject=(
-                f"[Action required] A {amount} payment was disputed · "
-                f"{organization.display_name}"
-            ),
+            subject=subject,
             from_email_addr=f"noreply@{settings.EMAIL_FROM_DOMAIN}",
             reply_to_name=None,
             reply_to_email_addr=None,
+            deduplication_key=deduplication_key,
         )
 
 

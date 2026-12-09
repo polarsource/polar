@@ -1,12 +1,14 @@
-from collections.abc import AsyncGenerator
-from datetime import datetime
+from collections.abc import AsyncGenerator, Sequence
+from datetime import datetime, timedelta
+from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import ColumnElement, Select, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import contains_eager, joinedload
 
 from polar.authz.types import AccessibleOrganizationID
+from polar.email.deduplication import dispute_response_reminder_key_sql
 from polar.enums import PaymentProcessor
 from polar.kit.repository import (
     Options,
@@ -16,15 +18,29 @@ from polar.kit.repository import (
     RepositorySortingMixin,
     SortingClause,
 )
-from polar.models import Dispute, Order, Organization, Payment
-from polar.models.dispute import DisputeAlertProcessor, DisputeStatus
+from polar.models import Dispute, EmailLog, Order, Organization, Payment
+from polar.models.dispute import (
+    EVIDENCE_REVIEW_MARGIN,
+    DisputeAlertProcessor,
+    DisputeStatus,
+)
 from polar.models.support_case import (
     DisputeSupportCase,
     SupportCaseMessage,
+    SupportCaseMessageAuthorKind,
     SupportCaseMessageType,
 )
 
 from .sorting import DisputeSortProperty
+
+
+class DisputeResponseReminder(StrEnum):
+    week_after_opening = "week_after_opening"
+    before_deadline = "before_deadline"
+
+
+RESPONSE_REMINDER_LEAD = timedelta(days=3)
+RESPONSE_REMINDER_MIN_GAP = timedelta(days=1)
 
 
 class DisputeRepository(
@@ -180,6 +196,61 @@ class DisputeRepository(
         )
         async for dispute in self.stream(statement):
             yield dispute
+
+    async def get_needing_response_reminder(
+        self, reminder: DisputeResponseReminder, *, now: datetime
+    ) -> Sequence[Dispute]:
+        """Unanswered disputes due this reminder, on an organization working
+        disputes, that haven't been sent it yet."""
+        merchant_due_from = now + EVIDENCE_REVIEW_MARGIN
+        before_deadline_from = merchant_due_from + RESPONSE_REMINDER_LEAD
+        timing: tuple[ColumnElement[bool], ...]
+        if reminder == DisputeResponseReminder.week_after_opening:
+            timing = (
+                Dispute.created_at <= now - timedelta(days=7),
+                Dispute.evidence_due_by
+                > before_deadline_from + RESPONSE_REMINDER_MIN_GAP,
+            )
+        else:
+            timing = (
+                Dispute.created_at <= now - RESPONSE_REMINDER_MIN_GAP,
+                Dispute.evidence_due_by > merchant_due_from,
+                Dispute.evidence_due_by <= before_deadline_from,
+            )
+        replied = (
+            select(SupportCaseMessage.id)
+            .join(
+                DisputeSupportCase,
+                DisputeSupportCase.id == SupportCaseMessage.case_id,
+            )
+            .where(
+                DisputeSupportCase.dispute_id == Dispute.id,
+                SupportCaseMessage.author_kind == SupportCaseMessageAuthorKind.merchant,
+            )
+            .exists()
+        )
+        reminded = (
+            select(EmailLog.id)
+            .where(
+                EmailLog.deduplication_key
+                == dispute_response_reminder_key_sql(Dispute.id, reminder)
+            )
+            .exists()
+        )
+        statement = (
+            self.get_base_statement()
+            .join(Order, Dispute.order_id == Order.id)
+            .join(Organization, Order.organization_id == Organization.id)
+            .where(
+                Dispute.status == DisputeStatus.needs_response,
+                Organization.feature_settings["disputes_enabled"].as_boolean(),
+                *timing,
+                ~replied,
+                ~reminded,
+            )
+            .options(*self.get_eager_options())
+        )
+        return await self.get_all(statement)
 
     def get_eager_options(self) -> Options:
         return (

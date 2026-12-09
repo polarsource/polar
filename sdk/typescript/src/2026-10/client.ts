@@ -52,7 +52,7 @@ type CustomerSelector =
 
 export type Actor<R extends References = NoConfig> = Omit<
   MeteringActor<MeterSelector<R>, R>,
-  "check"
+  "benefit"
 >;
 
 /** The body of `events.ingest()`: with a config, only its events, with the metadata each event's schema takes. */

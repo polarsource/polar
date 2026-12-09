@@ -22,6 +22,7 @@ from adaptix.provider import CannotProvide, Mediator
 from polar import _httpx_compat
 from polar._errors import PolarError
 from polar.actor import validate_actor
+from polar.benefit import GrantedBenefit
 from polar.logging import get_logger
 from polar.metering.errors import (
     DropReason,
@@ -484,7 +485,7 @@ class PolarAsyncBase:
         result: CustomerMeterList = parse_response_json(response, CustomerMeterList)
         return result.items[0] if result.items else None
 
-    async def _check(
+    async def _benefit(
         self,
         *,
         customer_id: str | None = None,
@@ -493,7 +494,7 @@ class PolarAsyncBase:
         external_member_id: str | None = None,
         benefit_id: str | None = None,
         external_benefit_id: str | None = None,
-    ) -> bool:
+    ) -> GrantedBenefit | None:
         validate_actor(customer_id, member_id, external_customer_id, external_member_id)
         if (benefit_id is None) == (external_benefit_id is None):
             raise ValueError("Provide exactly one benefit_id or external_benefit_id")
@@ -501,7 +502,7 @@ class PolarAsyncBase:
             from polar.outpost.errors import PolarOutpostError
 
             try:
-                return await self.outpost.check(
+                return await self.outpost.benefit(
                     customer_id=customer_id,
                     external_customer_id=external_customer_id,
                     member_id=member_id,
@@ -542,9 +543,14 @@ class PolarAsyncBase:
                         else True
                     )
                 ):
-                    return True
+                    benefit = grant["benefit"]
+                    return GrantedBenefit(
+                        id=benefit["id"],
+                        external_id=benefit["external_id"],
+                        metadata=benefit["metadata"],
+                    )
             if page >= result["pagination"]["max_page"]:
-                return False
+                return None
             page += 1
 
     def _require_event_queue(self) -> EventQueue:

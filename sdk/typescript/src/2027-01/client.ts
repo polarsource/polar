@@ -161,7 +161,7 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     track,
     meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) =>
       events.meter(input),
-    check: (input: ActorInput & BenefitSelector) => events.check(input),
+    benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

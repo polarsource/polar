@@ -45,9 +45,10 @@ async def main() -> None:
                         await outpost.track(event)
                     print(json.dumps({"result": None}), flush=True)
                     continue
-                if operation == "check":
-                    held = await outpost.check(**command["arguments"])
-                    print(json.dumps({"result": held}), flush=True)
+                if operation == "benefit":
+                    held = await outpost.benefit(**command["arguments"])
+                    result = dataclasses.asdict(held) if held is not None else None
+                    print(json.dumps({"result": result}), flush=True)
                     continue
                 methods = {
                     "read": outpost.meter,

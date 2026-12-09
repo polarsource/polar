@@ -1,6 +1,7 @@
 import typing
 
 from {{ module_name }}.actor import ActorBase, validate_actor
+from {{ module_name }}.benefit import GrantedBenefit
 from {{ module_name }}.metering.meter import CustomerMeter
 from {{ module_name }}.base import OutpostOptions, PolarAsyncBase, PolarSyncBase, RequestTimeout, _DefaultEventQueue, resolve_base_url
 from {{ module_name }}.metering.queue import EventQueue, OnAck, OnRejected
@@ -57,17 +58,17 @@ class Actor(ActorBase):
 {% if benefit_checks %}
 
     @typing.overload
-    async def check(self, *, benefit_id: str) -> bool: ...
+    async def benefit(self, *, benefit_id: str) -> GrantedBenefit | None: ...
 
     @typing.overload
-    async def check(self, *, external_benefit_id: str) -> bool: ...
+    async def benefit(self, *, external_benefit_id: str) -> GrantedBenefit | None: ...
 
-    async def check(
+    async def benefit(
         self, *, benefit_id: str | None = None, external_benefit_id: str | None = None
-    ) -> bool:
-        """Check whether this customer holds a benefit. With a member, a grant to that
-        member or to the customer counts."""
-        return await self._check(
+    ) -> GrantedBenefit | None:
+        """The benefit this customer holds, with its metadata, or None. With a member, a
+        grant to that member or to the customer counts."""
+        return await self._benefit(
             benefit_id=benefit_id, external_benefit_id=external_benefit_id
         )
 {% endif %}
@@ -159,16 +160,16 @@ class PolarAsync(PolarAsyncBase):
 {% for benefit in ["benefit_id", "external_benefit_id"] %}
 
     @typing.overload
-    async def check(
+    async def benefit(
         self, *, {{ customer }}: str, {{ member }}: str | None = None, {{ benefit }}: str
-    ) -> bool: ...
+    ) -> GrantedBenefit | None: ...
 {% endfor %}
 {% endfor %}
 
-    async def check(self, **selectors: str | None) -> bool:
-        """Check whether a customer holds a benefit, from Outpost or the Polar API.
-        With a member, a grant to that member or to the customer counts."""
-        return await self._check(**selectors)
+    async def benefit(self, **selectors: str | None) -> GrantedBenefit | None:
+        """The benefit a customer holds, with its metadata, or None, from Outpost or the
+        Polar API. With a member, a grant to that member or to the customer counts."""
+        return await self._benefit(**selectors)
 {% endif %}
 
 __all__ = ["Actor", "Environment", "Polar", "PolarAsync"]

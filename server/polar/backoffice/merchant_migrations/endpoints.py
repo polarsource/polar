@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
 
+import stripe as stripe_lib
 from fastapi import Depends, HTTPException, Query, Request
 from pydantic import UUID4, ValidationError
 from starlette.datastructures import UploadFile
@@ -371,7 +372,11 @@ async def upload_card_mappings(
                 await merchant_migration_service.complete_pan_step_as_ops(
                     session, migration, STEP_STRIPE_COPY, inputs={}
                 )
-        except (PaymentMethodMappingCSVError, MerchantMigrationError) as e:
+        except (
+            PaymentMethodMappingCSVError,
+            MerchantMigrationError,
+            stripe_lib.StripeError,
+        ) as e:
             outcomes.append(
                 bulk_mappings.ImportOutcome(
                     upload.filename, f"{organization_name}: {e}", "error"

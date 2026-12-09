@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import httpx2
 import pytest
+import stripe as stripe_lib
 from pytest_mock import MockerFixture
 
 from polar.backoffice.app import app as backoffice_app
@@ -823,6 +824,47 @@ class TestUploadCardMappings:
                 if step.key == "stripe_copy"
             )
             assert step.status == PanStepStatus.completed
+
+    async def test_a_stripe_error_fails_only_its_file(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        migrations = []
+        for org, customer_id in (
+            (organization, "cus_1"),
+            (organization_second, "cus_2"),
+        ):
+            migration = await _create_migration(
+                save_fixture,
+                org,
+                step=MerchantMigrationStep.copy_cards,
+                steps=_advance_to("stripe_copy"),
+            )
+            await imported_customer(save_fixture, migration, org, source_id=customer_id)
+            migrations.append(migration)
+        mocker.patch(
+            "polar.merchant_migration.cards.stripe_service.get_payment_method",
+            side_effect=stripe_lib.APIConnectionError("Stripe is down"),
+        )
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            data={"apply": "1"},
+            files=_mapping_files(
+                ("failing.csv", b"cus_1,pm_old,cus_1,pm_new\n"),
+                ("fine.csv", b"cus_2,,cus_2,\n"),
+            ),
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert "Stripe is down" in response.text
+        assert response.text.count("Imported for") == 1
 
     async def test_proposes_the_duplicate_file_with_cards(
         self,

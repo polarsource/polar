@@ -7,6 +7,7 @@ import {
 } from '../components/foundation'
 import InfoBox from '../components/InfoBox'
 import type { schemas } from '../types'
+import { formatDate } from '../utils/formatters'
 
 export function DisputeOpened({
   email,
@@ -37,7 +38,7 @@ export function DisputeOpened({
           <>
             by{' '}
             <Text as="span" weight="bold">
-              {respond_by}
+              {formatDate(respond_by)}
             </Text>
           </>
         ) : (
@@ -53,8 +54,8 @@ export function DisputeOpened({
         >
           <Text noMargin>
             It is below the amount you set for small disputes, so Polar accepts
-            it on {auto_accept_at}. To handle it yourself, reply on the dispute
-            page before then.
+            it on {formatDate(auto_accept_at)}. To handle it yourself, reply on
+            the dispute page before then.
           </Text>
         </InfoBox>
       )}
@@ -71,7 +72,7 @@ DisputeOpened.PreviewProps = {
   email: 'merchant@example.com',
   organization_name: 'Acme Inc.',
   amount: '$20.00',
-  respond_by: '20 December 2026 at 11:53 UTC',
+  respond_by: '2026-12-20T11:53:00Z',
   auto_accept_at: null,
   url: 'https://polar.sh/dashboard/acme-inc/sales/disputes/7e259812-3ad3-442f-85de-4834cad286fb',
 }

@@ -296,10 +296,8 @@ class TestNotifyOpened:
             f"[Action required] A $10.00 payment was disputed · {organization.name}"
         )
         props = enqueue_email.call_args.args[0].props
-        assert props.respond_by == "20 December 2026 at 11:53 UTC"
-        assert props.auto_accept_at == (
-            f"{announced_at + timedelta(hours=24):%d %B %Y at %H:%M} UTC"
-        )
+        assert props.respond_by == "2026-12-20T11:53:00+00:00"
+        assert props.auto_accept_at == (announced_at + timedelta(hours=24)).isoformat()
         assert props.url.endswith(f"/sales/disputes/{dispute.id}")
 
 

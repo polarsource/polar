@@ -13705,6 +13705,11 @@ export interface components {
       /** Rollover */
       rollover: boolean
       /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
+      /**
        * Meter Id
        * Format: uuid4
        */
@@ -13719,6 +13724,11 @@ export interface components {
       units: number
       /** Rollover */
       rollover: boolean
+      /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
       /**
        * Meter Id
        * Format: uuid4
@@ -13859,6 +13869,11 @@ export interface components {
       units: number
       /** Rollover */
       rollover: boolean
+      /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
       /**
        * Meter Id
        * Format: uuid4
@@ -18058,6 +18073,12 @@ export interface components {
        * @default false
        */
       rollover: boolean
+      /**
+       * Prorate
+       * @description Whether a plan change in the middle of a cycle credits and claws back units in proportion to the time left in the cycle.
+       * @default false
+       */
+      prorate: boolean
     }
     /** ConfigBenefitMeterCreditPropertiesRead */
     ConfigBenefitMeterCreditPropertiesRead: {
@@ -18067,6 +18088,8 @@ export interface components {
       units: number
       /** Rollover */
       rollover: boolean
+      /** Prorate */
+      prorate: boolean
     }
     /** ConfigBenefitMeterCreditRead */
     ConfigBenefitMeterCreditRead: {

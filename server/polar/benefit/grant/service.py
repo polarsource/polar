@@ -505,6 +505,7 @@ class BenefitGrantService:
                     grant.properties,
                     attempt=attempt,
                     member=member,
+                    **grant.scope,
                 )
                 grant.properties = properties
             except BenefitActionRequiredError:
@@ -925,7 +926,12 @@ class BenefitGrantService:
         benefit_strategy = get_benefit_strategy(benefit.type, session, redis)
         try:
             grant.properties = await benefit_strategy.revoke(
-                benefit, customer, grant.properties, attempt=attempt, member=member
+                benefit,
+                customer,
+                grant.properties,
+                attempt=attempt,
+                member=member,
+                **grant.scope,
             )
         except BenefitRetriableError as e:
             if can_retry():

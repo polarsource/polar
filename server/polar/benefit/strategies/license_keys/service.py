@@ -82,6 +82,7 @@ class BenefitLicenseKeysService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantLicenseKeysProperties:
         license_key_id = grant_properties.get("license_key_id")
         if not license_key_id:

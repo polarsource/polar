@@ -2980,7 +2980,12 @@ class TestRevokeBenefitWithMember:
         assert target.is_revoked
         assert other.is_granted
         benefit_strategy_mock.revoke.assert_awaited_once_with(
-            benefit_organization, customer, {}, attempt=1, member=member_owner
+            benefit_organization,
+            customer,
+            {},
+            attempt=1,
+            member=member_owner,
+            subscription_id=subscription.id,
         )
 
 

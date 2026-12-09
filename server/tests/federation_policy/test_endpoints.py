@@ -216,6 +216,7 @@ class TestCreateFederationPolicy:
             .where(FederationPolicy.id == uuid.UUID(json["id"]))
         )
         assert oauth2_client is not None
+        assert oauth2_client.client_id == f"polar_ci_fpi_{json['id']}"
         assert oauth2_client.client_secret_hash is None
         assert oauth2_client.token_endpoint_auth_method == "none"
         assert oauth2_client.grant_types == [TOKEN_EXCHANGE_GRANT_TYPE]

@@ -8,10 +8,12 @@ from sqlalchemy.exc import IntegrityError
 from polar.auth.models import AuthSubject
 from polar.auth.scope import validate_scopes_within_caller
 from polar.exceptions import PolarError
-from polar.kit.crypto import generate_token
 from polar.kit.pagination import PaginationParams, paginate
 from polar.models import FederationPolicy, OAuth2Client, Organization, User
-from polar.oauth2.constants import CLIENT_ID_PREFIX, TOKEN_EXCHANGE_GRANT_TYPE
+from polar.oauth2.constants import (
+    FEDERATION_POLICY_CLIENT_ID_PREFIX,
+    TOKEN_EXCHANGE_GRANT_TYPE,
+)
 from polar.oauth2.repository import OAuth2TokenRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 
@@ -58,8 +60,9 @@ class FederationPolicyService:
         validate_scopes_within_caller(auth_subject.scopes, create_schema.scopes)
         scope = " ".join(sorted(set(create_schema.scopes)))
         repository = FederationPolicyRepository.from_session(session)
+        id = FederationPolicy.generate_id()
         oauth2_client = OAuth2Client(
-            client_id=generate_token(prefix=CLIENT_ID_PREFIX),
+            client_id=f"{FEDERATION_POLICY_CLIENT_ID_PREFIX}{id}",
             client_id_issued_at=int(time.time()),
         )
         oauth2_client.set_client_metadata(
@@ -75,6 +78,7 @@ class FederationPolicyService:
         try:
             return await repository.create(
                 FederationPolicy(
+                    id=id,
                     issuer=create_schema.issuer,
                     audience=create_schema.audience,
                     subject=create_schema.subject,

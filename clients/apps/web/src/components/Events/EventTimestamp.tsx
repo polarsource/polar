@@ -26,7 +26,10 @@ const RELATIVE_REFRESH = 60_000
 const RelativeLabel = ({ date, muted }: { date: Date; muted: boolean }) => {
   const now = useNow(RELATIVE_REFRESH)
   return (
-    <Text color={muted ? 'muted' : 'default'} tabularNums>
+    <Text
+      color={muted ? 'text-secondary' : 'text-primary'}
+      fontVariantNumeric="tabular-nums"
+    >
       {formatRelativeShort(date, now)}
     </Text>
   )
@@ -42,11 +45,11 @@ const TimestampLabel = ({
   muted: boolean
 }) => {
   const date = new Date(timestamp)
-  const color = muted ? 'muted' : 'default'
+  const color = muted ? 'text-secondary' : 'text-primary'
   if (format === 'relative') return <RelativeLabel date={date} muted={muted} />
   if (format === 'precise') {
     return (
-      <Text color={color} tabularNums>
+      <Text color={color} fontVariantNumeric="tabular-nums">
         {formatEventTimestamp(timestamp)}
       </Text>
     )
@@ -54,17 +57,17 @@ const TimestampLabel = ({
   if (format === 'datetime') {
     return (
       <Box alignItems="baseline" columnGap="s">
-        <Text color={color} tabularNums>
+        <Text color={color} fontVariantNumeric="tabular-nums">
           {formatDay(date)}
         </Text>
-        <Text color="muted" tabularNums>
+        <Text color="text-secondary" fontVariantNumeric="tabular-nums">
           {formatTimeOfDay(date)}
         </Text>
       </Box>
     )
   }
   return (
-    <Text color={color} tabularNums>
+    <Text color={color} fontVariantNumeric="tabular-nums">
       {formatDay(date)}
     </Text>
   )

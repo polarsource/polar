@@ -16,14 +16,20 @@ const PosterBoard = ({ board, offset }: { board: Board; offset: number }) => (
     {board.act ? (
       <Box justifyContent="between" alignItems="baseline" columnGap="l">
         <Box alignItems="baseline" columnGap="m">
-          <Text variant="caption" as="span" color="muted" monospace>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            as="span"
+            color="text-secondary"
+            fontFamily="mono"
+          >
             ACT {board.act.numeral}
           </Text>
-          <Text variant="title" as="h3">
+          <Text fontWeight="medium" as="h3">
             {board.act.title}
           </Text>
         </Box>
-        <Text variant="caption" as="span" color="muted">
+        <Text fontSize={1} lineHeight="snug" as="span" color="text-secondary">
           {board.act.lead}
         </Text>
       </Box>
@@ -36,10 +42,21 @@ const PosterBoard = ({ board, offset }: { board: Board; offset: number }) => (
         <Box key={caption} flexDirection="column" rowGap="m">
           <Poster />
           <Box columnGap="m">
-            <Text variant="caption" as="span" color="muted" tabularNums>
+            <Text
+              fontSize={1}
+              lineHeight="snug"
+              as="span"
+              color="text-secondary"
+              fontVariantNumeric="tabular-nums"
+            >
               {String(offset + index + 1).padStart(2, '0')}
             </Text>
-            <Text variant="caption" as="span" color="muted">
+            <Text
+              fontSize={1}
+              lineHeight="snug"
+              as="span"
+              color="text-secondary"
+            >
               {caption}
             </Text>
           </Box>

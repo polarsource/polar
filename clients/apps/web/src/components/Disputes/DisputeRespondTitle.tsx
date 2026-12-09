@@ -3,14 +3,14 @@ import {
   getDisputeReasonDisplay,
   getDisputeReasonExplanation,
 } from '@/utils/dispute'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 
 export const DisputeRespondTitle = ({ reason }: { reason: string | null }) => (
   <Box flexDirection="column" rowGap="l">
-    <Text variant="heading-xs" as="h2">
+    <Heading level={2} size="xs">
       Counter dispute
-    </Text>
+    </Heading>
     <Box flexDirection="column" rowGap="xs">
       {reason && (
         <StatusLabel
@@ -19,7 +19,7 @@ export const DisputeRespondTitle = ({ reason }: { reason: string | null }) => (
           label={getDisputeReasonDisplay(reason)}
         />
       )}
-      <Text color="muted">{getDisputeReasonExplanation(reason)}</Text>
+      <Text color="text-secondary">{getDisputeReasonExplanation(reason)}</Text>
     </Box>
   </Box>
 )

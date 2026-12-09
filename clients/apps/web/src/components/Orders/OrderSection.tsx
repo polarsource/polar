@@ -1,6 +1,6 @@
 'use client'
 
-import { Grid, Text, Truncated } from '@polar-sh/orbit'
+import { Grid, Text, Truncated, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import type { ReactNode } from 'react'
 
@@ -21,9 +21,9 @@ export const OrderSection = ({
   <Box as="section" id={id} flexDirection="column" rowGap="xl">
     <Box justifyContent="between" alignItems="start" columnGap="m">
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="heading-xs" as="h3">
+        <Heading level={3} size="xs">
           {title}
-        </Text>
+        </Heading>
         {description}
       </Box>
       {action}
@@ -51,7 +51,7 @@ export const DetailItem = ({
     alignItems="baseline"
     columnGap="l"
   >
-    <Text color="muted">{label}</Text>
+    <Text color="text-secondary">{label}</Text>
     <Box
       flex={1}
       minWidth={0}
@@ -61,13 +61,17 @@ export const DetailItem = ({
     >
       {typeof value === 'string' || typeof value === 'number' ? (
         <Truncated>
-          <Text as="span" monospace={monospace} align="right">
+          <Text
+            as="span"
+            fontFamily={monospace ? 'mono' : undefined}
+            textAlign="right"
+          >
             {value}
           </Text>
         </Truncated>
       ) : (
         (value ?? (
-          <Text as="span" color="muted">
+          <Text as="span" color="text-secondary">
             —
           </Text>
         ))
@@ -91,7 +95,7 @@ export const DetailColumn = ({
   items: DetailColumnRow[]
 }) => (
   <Box flexDirection="column" rowGap="l" minWidth={0}>
-    <Text variant="body" as="h3">
+    <Text fontSize={3} textWrap="pretty" as="h3">
       {title}
     </Text>
     <Box flexDirection="column" minWidth={0} flex={1}>
@@ -109,7 +113,7 @@ export const DetailColumn = ({
           padding="5xl"
           borderRadius="s"
         >
-          <Text color="muted">No Data</Text>
+          <Text color="text-secondary">No Data</Text>
         </Box>
       ) : (
         items.map((item, index) => (
@@ -161,13 +165,17 @@ export const DetailCell = ({
     minWidth={0}
     gridColumn={fullWidth ? '1 / -1' : undefined}
   >
-    <Text color="muted">{label}</Text>
+    <Text color="text-secondary">{label}</Text>
     {typeof value === 'string' || typeof value === 'number' ? (
-      <Text variant="body" monospace={monospace} truncate>
+      <Text
+        fontSize={3}
+        fontFamily={monospace ? 'mono' : undefined}
+        lineClamp={1}
+      >
         {value}
       </Text>
     ) : (
-      (value ?? <Text color="muted">—</Text>)
+      (value ?? <Text color="text-secondary">—</Text>)
     )}
   </Box>
 )

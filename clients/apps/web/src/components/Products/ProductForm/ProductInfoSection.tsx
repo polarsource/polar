@@ -58,7 +58,7 @@ export const ProductInfoSection = ({
               </FormControl>
               <FormMessage />
               {flaggedCategory && (
-                <Text variant="caption" color="warning">
+                <Text fontSize={1} lineHeight="snug" color="text-warning">
                   This name suggests{' '}
                   <strong className="font-semibold">{flaggedCategory}</strong>,
                   which is not permitted under our{' '}

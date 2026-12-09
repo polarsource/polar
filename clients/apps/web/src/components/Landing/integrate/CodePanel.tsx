@@ -7,10 +7,9 @@ const isComment = (line: string) => /^\s*(\/\/|#)/.test(line)
 export const CodeLine = ({ line }: { line: string }) => (
   <div className="whitespace-pre">
     <Text
-      variant="default"
       as="span"
-      color={isComment(line) ? 'muted' : 'default'}
-      monospace
+      color={isComment(line) ? 'text-secondary' : 'text-primary'}
+      fontFamily="mono"
     >
       {line || <br />}
     </Text>
@@ -32,7 +31,7 @@ export const CodePanel = ({ caption, lines }: CodePanelProps) => (
     borderRadius="m"
     backgroundColor="background-secondary"
   >
-    <Text variant="default" color="muted" monospace>
+    <Text color="text-secondary" fontFamily="mono">
       {caption}
     </Text>
     <Box flexDirection="column">

@@ -191,7 +191,7 @@ export const MeterListSidebar = ({
           </Box>
         ) : meters.length === 0 ? (
           <Box padding="l">
-            <Text color="muted">
+            <Text color="text-secondary">
               {query || archivedFilter !== 'active'
                 ? 'No meters match'
                 : 'No meters yet'}
@@ -216,14 +216,21 @@ export const MeterListSidebar = ({
                   <Box flexDirection="column" minWidth={0} flexGrow={1}>
                     <Box alignItems="center" justifyContent="between" gap="s">
                       <Text
-                        truncate
-                        color={meter.archived_at ? 'muted' : 'default'}
+                        lineClamp={1}
+                        color={
+                          meter.archived_at ? 'text-secondary' : 'text-primary'
+                        }
                       >
                         {meter.name}
                       </Text>
                       {activity && (
                         <Box flexShrink={0}>
-                          <Text variant="caption" color="muted" tabularNums>
+                          <Text
+                            fontSize={1}
+                            lineHeight="snug"
+                            color="text-secondary"
+                            fontVariantNumeric="tabular-nums"
+                          >
                             {lastEventAt
                               ? formatRelativeShort(lastEventAt, now)
                               : 'No events'}
@@ -231,7 +238,12 @@ export const MeterListSidebar = ({
                         </Box>
                       )}
                     </Box>
-                    <Text variant="caption" color="muted" truncate>
+                    <Text
+                      fontSize={1}
+                      lineHeight="snug"
+                      color="text-secondary"
+                      lineClamp={1}
+                    >
                       {meter.archived_at
                         ? 'Archived'
                         : getAggregationLabel(meter.aggregation)}

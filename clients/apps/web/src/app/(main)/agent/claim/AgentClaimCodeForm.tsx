@@ -50,7 +50,7 @@ const AgentClaimCodeForm = ({
         value={code}
         onChange={(event) => onChange(event.target.value)}
       />
-      {error && <Text color="danger">{error}</Text>}
+      {error && <Text color="text-danger">{error}</Text>}
     </Box>
   )
 }

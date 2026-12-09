@@ -3,7 +3,7 @@
 import { MetricGroup } from '@/components/Metrics/dashboards/MetricGroup'
 import { ParsedMetricsResponse, useMetrics } from '@/hooks/queries'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useMemo } from 'react'
 import { CustomerMetricsRangeControl } from './CustomerMetricsRangeControl'
@@ -104,9 +104,9 @@ export const CustomerMetricsOverview = ({
         justifyContent="between"
         gap="l"
       >
-        <Text as="h2" variant="heading-xxs">
+        <Heading level={2} size="xxs">
           Metrics
-        </Text>
+        </Heading>
         <CustomerMetricsRangeControl customer={customer} />
       </Box>
       <MetricGroup

@@ -1,4 +1,4 @@
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Chapter } from '../Landing/Chapter'
 import { brandSections } from './brand'
@@ -59,7 +59,12 @@ function Guide({ label, units }: { label: string; units: number }) {
       </div>
       <div className="absolute right-0" style={{ bottom: em(units) }}>
         <Box paddingBottom="xs">
-          <Text variant="caption" color="muted" wrap="nowrap">
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            textWrap="nowrap"
+          >
             {label}
           </Text>
         </Box>
@@ -94,7 +99,12 @@ function Cell({ typeface, index }: { typeface: Typeface; index: number }) {
         borderStyle="solid"
         borderColor="border-primary"
       >
-        <Text variant="caption" color="muted" tabularNums>
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          color="text-secondary"
+          fontVariantNumeric="tabular-nums"
+        >
           {advances[index]}
         </Text>
       </Box>
@@ -118,7 +128,7 @@ function Specimen({ typeface }: { typeface: Typeface }) {
     >
       <Box justifyContent="between" alignItems="baseline" columnGap="l">
         <Text as="span">{typeface.name}</Text>
-        <Text as="span" color="muted">
+        <Text as="span" color="text-secondary">
           {typeface.role}
         </Text>
       </Box>
@@ -142,13 +152,14 @@ function Specimen({ typeface }: { typeface: Typeface }) {
         </div>
       </div>
       <div className="wrap-anywhere">
-        <Text
-          variant="heading-xxs"
-          color="muted"
-          monospace={typeface.monospace}
+        <Heading
+          level={6}
+          size="xxs"
+          color="text-secondary"
+          fontFamily={typeface.monospace ? 'mono' : undefined}
         >
           {GLYPH_SET}
-        </Text>
+        </Heading>
       </div>
     </Box>
   )

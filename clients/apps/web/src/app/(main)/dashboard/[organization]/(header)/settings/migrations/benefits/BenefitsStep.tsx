@@ -52,11 +52,11 @@ export function BenefitsStep({
   return (
     <Box flexDirection="column" rowGap="l">
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="title" as="h3">
+        <Text fontWeight="medium" as="h3">
           {BENEFITS_STEP.title}
         </Text>
         {(showForm || running) && (
-          <Text color="muted">{BENEFITS_STEP.description}</Text>
+          <Text color="text-secondary">{BENEFITS_STEP.description}</Text>
         )}
       </Box>
       {running ? (
@@ -150,10 +150,10 @@ function BenefitsReady({
       backgroundColor="background-card"
     >
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="title" as="h3">
+        <Text fontWeight="medium" as="h3">
           {created.length ? 'Benefits created' : 'Benefits skipped'}
         </Text>
-        <Text color="muted">
+        <Text color="text-secondary">
           {created.length
             ? `${plural(created.length, 'benefit')} created.${pastBuyersLine(pastBuyersGranted)}`
             : 'No benefits were created. You can add them later from each product.'}
@@ -165,10 +165,10 @@ function BenefitsReady({
         borderColor="border-secondary"
       />
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="title" as="h3">
+        <Text fontWeight="medium" as="h3">
           {next.title}
         </Text>
-        <Text color="muted">{next.body}</Text>
+        <Text color="text-secondary">{next.body}</Text>
       </Box>
       {next.error && (
         <Alert

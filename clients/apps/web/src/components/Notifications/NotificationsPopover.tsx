@@ -63,7 +63,7 @@ export const NotificationsPopover = () => {
             paddingTop="l"
             paddingBottom="xs"
           >
-            <Text variant="title" as="h2">
+            <Text fontWeight="medium" as="h2">
               Notification Inbox
             </Text>
             {notifications.length > 0 && (
@@ -71,7 +71,12 @@ export const NotificationsPopover = () => {
                 <span
                   className={`size-1.5 rounded-full ${hasUnread ? 'bg-blue-500' : 'dark:bg-polar-600 bg-gray-300'}`}
                 />
-                <Text variant="caption" color="muted" tabularNums>
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="text-secondary"
+                  fontVariantNumeric="tabular-nums"
+                >
                   {unreadCount >= 100 ? '99+' : unreadCount} new
                 </Text>
               </Box>
@@ -86,7 +91,9 @@ export const NotificationsPopover = () => {
           >
             {notifications.length === 0 ? (
               <Box justifyContent="center" paddingVertical="3xl">
-                <Text color="muted">You don&apos;t have any notifications</Text>
+                <Text color="text-secondary">
+                  You don&apos;t have any notifications
+                </Text>
               </Box>
             ) : (
               <Box as="ul" flexDirection="column">

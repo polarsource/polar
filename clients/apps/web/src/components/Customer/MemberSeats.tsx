@@ -26,7 +26,7 @@ export const MemberSeats = ({
   organizationSlug: string
 }) => {
   if (seats.length === 0) {
-    return <Text color="muted">No seats assigned.</Text>
+    return <Text color="text-secondary">No seats assigned.</Text>
   }
 
   return (

@@ -105,10 +105,20 @@ export const EventNameInput = ({
               className={`cursor-pointer rounded-md px-2 py-1.5 ${index === highlighted ? 'dark:bg-polar-700 bg-gray-100' : ''}`}
             >
               <Box alignItems="center" justifyContent="between" gap="m">
-                <Text monospace variant="caption" truncate>
+                <Text
+                  fontFamily="mono"
+                  fontSize={1}
+                  lineHeight="snug"
+                  lineClamp={1}
+                >
                   {item.name}
                 </Text>
-                <Text variant="caption" color="muted" tabularNums>
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="text-secondary"
+                  fontVariantNumeric="tabular-nums"
+                >
                   {formatCount.format(item.occurrences)}
                 </Text>
               </Box>

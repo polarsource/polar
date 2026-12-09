@@ -5,7 +5,7 @@ import { describeMeter } from './meterDefinition'
 
 const Code = ({ children }: { children: string }) => (
   <span className="dark:bg-polar-800 rounded bg-gray-100 px-1 py-px">
-    <Text as="span" monospace variant="caption" color="default">
+    <Text as="span" fontFamily="mono" fontSize={1} lineHeight="snug">
       {children}
     </Text>
   </span>
@@ -25,14 +25,14 @@ export const MeterSentence = ({
     describeMeter(meter)
   if (matchesNoEvents) {
     return (
-      <Text as="p" color="muted" wrap="pretty">
+      <Text as="p" color="text-secondary" textWrap="pretty">
         Matches no events: each event has one name, and this filter requires
         several. Combine the names in a single OR group instead.
       </Text>
     )
   }
   return (
-    <Text as="p" color="muted" wrap="pretty">
+    <Text as="p" color="text-secondary" textWrap="pretty">
       {verb}{' '}
       {property ? (
         <>

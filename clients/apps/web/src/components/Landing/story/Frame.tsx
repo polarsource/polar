@@ -1,5 +1,5 @@
 import LogoType from '@/components/Brand/logos/LogoType'
-import { Text } from '@polar-sh/orbit'
+import { Heading, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import type { ReactNode, Ref } from 'react'
 
@@ -23,16 +23,25 @@ export const Sheet = ({
     <Box flexDirection="column" rowGap="l" padding="xl" height="100%">
       <Box justifyContent="between" alignItems="baseline" columnGap="l">
         <Box alignItems="baseline" columnGap="m" flexWrap="wrap">
-          <Text
-            as={large ? 'h3' : 'p'}
-            variant={large ? 'heading-xxs' : 'body'}
-          >
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text as="p" variant={large ? 'heading-xxs' : 'body'} color="muted">
-              {subtitle}
+          {large ? (
+            <Heading level={3} size="xxs">
+              {title}
+            </Heading>
+          ) : (
+            <Text fontSize={3} textWrap="pretty">
+              {title}
             </Text>
+          )}
+          {subtitle ? (
+            large ? (
+              <Heading as="p" size="xxs" color="text-secondary">
+                {subtitle}
+              </Heading>
+            ) : (
+              <Text fontSize={3} textWrap="pretty" color="text-secondary">
+                {subtitle}
+              </Text>
+            )
           ) : null}
         </Box>
         {aside}
@@ -75,7 +84,7 @@ export const WindowFrame = ({
     >
       <LogoType height={14} />
       {typeof aside === 'string' ? (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           {aside}
         </Text>
       ) : (

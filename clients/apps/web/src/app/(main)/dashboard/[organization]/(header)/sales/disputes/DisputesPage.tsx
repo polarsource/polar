@@ -92,7 +92,9 @@ const DisputesPage = ({ organization }: Props) => {
         <DataTableColumnHeader column={column} title="Reason" />
       ),
       cell: ({ row: { original: dispute } }) => (
-        <Text color="muted">{getDisputeReasonDisplay(dispute.reason)}</Text>
+        <Text color="text-secondary">
+          {getDisputeReasonDisplay(dispute.reason)}
+        </Text>
       ),
     },
     {
@@ -115,10 +117,10 @@ const DisputesPage = ({ organization }: Props) => {
       ),
       cell: ({ row: { original: dispute } }) => {
         if (!dispute.evidence_due_by) {
-          return <Text color="muted">—</Text>
+          return <Text color="text-secondary">—</Text>
         }
         if (dispute.past_due) {
-          return <Text color="danger">Overdue</Text>
+          return <Text color="text-danger">Overdue</Text>
         }
         return <FormattedDateTime datetime={dispute.evidence_due_by} />
       },

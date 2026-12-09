@@ -38,8 +38,10 @@ const DisputeRespondPage = ({ organization, disputeId }: Props) => {
           rowGap="s"
           textAlign="center"
         >
-          <Text variant="label">Dispute not found</Text>
-          <Text color="muted">
+          <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+            Dispute not found
+          </Text>
+          <Text color="text-secondary">
             This dispute does not exist or you do not have access to it.
           </Text>
         </Box>
@@ -59,8 +61,10 @@ const DisputeRespondPage = ({ organization, disputeId }: Props) => {
           textAlign="center"
         >
           <Box flexDirection="column" rowGap="s">
-            <Text variant="label">This dispute is no longer open</Text>
-            <Text color="muted">
+            <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+              This dispute is no longer open
+            </Text>
+            <Text color="text-secondary">
               It is not awaiting a response, so it can no longer be countered.
             </Text>
           </Box>

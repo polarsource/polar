@@ -70,7 +70,7 @@ export function buildReviewColumns({
       size: 140,
       header: () => (
         <Box width="100%" justifyContent="end">
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Amount
           </Text>
         </Box>
@@ -83,7 +83,10 @@ export function buildReviewColumns({
 function NameCell({ row }: { row: ReviewRow }) {
   return (
     <Box minWidth={0}>
-      <Text truncate color={row.status === 'skipped' ? 'muted' : 'default'}>
+      <Text
+        lineClamp={1}
+        color={row.status === 'skipped' ? 'text-secondary' : 'text-primary'}
+      >
         {row.customer_email || row.title}
       </Text>
     </Box>
@@ -92,11 +95,14 @@ function NameCell({ row }: { row: ReviewRow }) {
 
 function ProductCell({ row }: { row: ReviewRow }) {
   if (!row.product_name) {
-    return <Text color="muted">—</Text>
+    return <Text color="text-secondary">—</Text>
   }
   return (
     <Box minWidth={0}>
-      <Text truncate color={row.status === 'skipped' ? 'muted' : 'default'}>
+      <Text
+        lineClamp={1}
+        color={row.status === 'skipped' ? 'text-secondary' : 'text-primary'}
+      >
         {row.product_name}
       </Text>
     </Box>
@@ -106,9 +112,9 @@ function ProductCell({ row }: { row: ReviewRow }) {
 function RenewsCell({ row }: { row: ReviewRow }) {
   const label = renewsLabel(row)
   if (!label) {
-    return <Text color="muted">—</Text>
+    return <Text color="text-secondary">—</Text>
   }
-  return <Text color="muted">{label}</Text>
+  return <Text color="text-secondary">{label}</Text>
 }
 
 function AmountCell({ row }: { row: ReviewRow }) {
@@ -118,11 +124,20 @@ function AmountCell({ row }: { row: ReviewRow }) {
   }
   return (
     <Box width="100%" justifyContent="end" alignItems="baseline" columnGap="xs">
-      <Text monospace tabularNums align="right">
+      <Text
+        fontFamily="mono"
+        fontVariantNumeric="tabular-nums"
+        textAlign="right"
+      >
         {amount.money}
       </Text>
       {amount.interval && (
-        <Text variant="caption" monospace color="muted">
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          fontFamily="mono"
+          color="text-secondary"
+        >
           {amount.interval}
         </Text>
       )}

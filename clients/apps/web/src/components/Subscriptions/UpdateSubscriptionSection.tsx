@@ -25,11 +25,11 @@ export const UpdateSubscriptionSection = ({
   >
     {title && (
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="title" as="h3">
+        <Text fontWeight="medium" as="h3">
           {title}
         </Text>
         {description && (
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {description}
           </Text>
         )}

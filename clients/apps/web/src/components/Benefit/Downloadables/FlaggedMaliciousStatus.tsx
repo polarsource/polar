@@ -19,7 +19,7 @@ export const FlaggedMaliciousStatus = () => (
     </TooltipTrigger>
     <TooltipContent side="bottom" align="start">
       <Box flexDirection="column" rowGap="xs" maxWidth={280}>
-        <Text variant="caption">
+        <Text fontSize={1} lineHeight="snug">
           Our malware scanning flagged this file. Customers can no longer
           download it.
         </Text>

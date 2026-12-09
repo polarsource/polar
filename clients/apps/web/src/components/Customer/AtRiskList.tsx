@@ -81,7 +81,9 @@ export const AtRiskList = ({ organization }: AtRiskListProps) => {
                 ? 'Past due'
                 : `Cancels ${cancelDate(subscription)}`
             }
-            captionColor={reason === 'past_due' ? 'danger' : 'warning'}
+            captionColor={
+              reason === 'past_due' ? 'text-danger' : 'text-warning'
+            }
           />
         </ToplistItem>
       ))}

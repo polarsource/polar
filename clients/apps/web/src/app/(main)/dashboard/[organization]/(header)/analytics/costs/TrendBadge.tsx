@@ -56,20 +56,27 @@ export function TrendBadge({
           ) : (
             <Minus className="size-3" />
           )}
-          <Text as="span" variant="label" color="inherit" tabularNums>
+          <Text
+            as="span"
+            fontSize={1}
+            lineHeight="snug"
+            fontWeight="medium"
+            color="inherit"
+            fontVariantNumeric="tabular-nums"
+          >
             {fmtPct(pct)}
           </Text>
         </Box>
       </TooltipTrigger>
       <TooltipContent className="flex flex-col gap-1">
-        <Text as="span" variant="default">
+        <Text as="span">
           <FormattedInterval
             startDatetime={currentStart}
             endDatetime={currentEnd}
             hideCurrentYear={false}
           />
         </Text>
-        <Text as="span" variant="default" color="muted">
+        <Text as="span" color="text-secondary">
           vs{' '}
           <FormattedInterval
             startDatetime={prevStart}

@@ -1,5 +1,5 @@
 import { Box } from '@polar-sh/orbit/Box'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { type ReactNode } from 'react'
 import { CodeBlock } from './CodeBlock'
 
@@ -22,12 +22,12 @@ export function Example({
       {(title || description) && (
         <Box flexDirection="column" rowGap="xs">
           {title && (
-            <Text variant="heading-xxs" as="h3">
+            <Heading level={3} size="xxs">
               {title}
-            </Text>
+            </Heading>
           )}
           {description && (
-            <Text variant="body" color="default">
+            <Text fontSize={3} textWrap="pretty">
               {description}
             </Text>
           )}

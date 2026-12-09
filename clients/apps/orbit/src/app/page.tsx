@@ -1,5 +1,5 @@
 import { Box } from '@polar-sh/orbit/Box'
-import { Grid, GridItem, Text } from '@polar-sh/orbit'
+import { Grid, GridItem, Text, Heading } from '@polar-sh/orbit'
 import { ArrowUpRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { OrbitingSpheres } from '@/components/OrbitingSpheres'
@@ -54,7 +54,7 @@ function LinkCard({
         cursor="pointer"
       >
         <Box alignItems="center" justifyContent="between">
-          <Text monospace color="muted">
+          <Text fontFamily="mono" color="text-secondary">
             {index}
           </Text>
           <Box
@@ -68,10 +68,10 @@ function LinkCard({
           </Box>
         </Box>
         <Box flexDirection="column" rowGap="s">
-          <Text variant="heading-xxs" as="h3">
+          <Heading level={3} size="xxs">
             {title}
-          </Text>
-          <Text variant="body" color="muted">
+          </Heading>
+          <Text fontSize={3} textWrap="pretty" color="text-secondary">
             {description}
           </Text>
         </Box>
@@ -89,9 +89,9 @@ function Catalog({
 }) {
   return (
     <Box as="section" flexDirection="column" rowGap="l">
-      <Text variant="heading-xs" as="h2">
+      <Heading level={2} size="xs">
         {title}
-      </Text>
+      </Heading>
       <Grid
         templateColumns={{
           base: '1fr',
@@ -125,26 +125,26 @@ export default function HomePage() {
           <OrbitingSpheres />
         </Box>
         <Box flexDirection="column" alignItems="center" rowGap="xs">
-          <Text variant="heading-l" as="h1">
+          <Heading level={1} size="l">
             Orbit
-          </Text>
+          </Heading>
         </Box>
         <Box maxWidth={560}>
-          <Text variant="heading-xxs">
+          <Heading level={6} size="xxs">
             The foundation behind every Polar surface
-          </Text>
+          </Heading>
         </Box>
       </Box>
 
       <Box as="section" flexDirection="column">
         <Box flexDirection="column" rowGap="s" paddingBottom="xl">
-          <Text variant="heading-xs" as="h2">
+          <Heading level={2} size="xs">
             Principles
-          </Text>
-          <Text variant="heading-xxs" color="muted">
+          </Heading>
+          <Heading level={6} size="xxs" color="text-secondary">
             Three rules govern every decision in the system. They are why Orbit
             looks the way it does, and the bar each component is held to.
-          </Text>
+          </Heading>
         </Box>
 
         {PRINCIPLES.map((principle, i) => (
@@ -159,20 +159,20 @@ export default function HomePage() {
           >
             <GridItem>
               <Box flexDirection="column" rowGap="m">
-                <Text monospace color="muted">
+                <Text fontFamily="mono" color="text-secondary">
                   {String(i + 1).padStart(2, '0')}
                 </Text>
-                <Text variant="heading-s" as="h3">
+                <Heading level={3} size="s">
                   {principle.title}
-                </Text>
+                </Heading>
               </Box>
             </GridItem>
             <GridItem colSpan={{ base: 1, md: 2 }}>
               <Box flexDirection="column" rowGap="l" maxWidth={640}>
-                <Text variant="heading-xxs" color="default" wrap="balance">
+                <Heading level={6} size="xxs" textWrap="balance">
                   {principle.lead}
-                </Text>
-                <Text variant="body" color="muted">
+                </Heading>
+                <Text fontSize={3} textWrap="pretty" color="text-secondary">
                   {principle.body}
                 </Text>
               </Box>

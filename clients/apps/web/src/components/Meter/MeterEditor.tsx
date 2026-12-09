@@ -3,7 +3,7 @@
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { SidePanel } from '@/components/Shared/SidePanel'
 import { schemas } from '@polar-sh/client'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ChevronRight } from '@polar-sh/orbit/icons'
 import { Form } from '@polar-sh/ui/components/ui/form'
@@ -55,16 +55,16 @@ export const MeterEditor = ({
       title={
         <Box alignItems="center" gap="s" minWidth={0}>
           <Link href={backHref}>
-            <Text variant="heading-xxs" color="muted">
+            <Heading level={6} size="xxs" color="text-secondary">
               Meters
-            </Text>
+            </Heading>
           </Link>
           <Box color="text-tertiary">
             <ChevronRight className="size-4" />
           </Box>
-          <Text variant="heading-xxs" as="h1" truncate>
+          <Heading level={1} size="xxs" lineClamp={1}>
             {title}
-          </Text>
+          </Heading>
         </Box>
       }
       header={
@@ -88,7 +88,9 @@ export const MeterEditor = ({
         <Form {...form}>
           <form onSubmit={submit} className="flex flex-col gap-y-8">
             <MeterForm organizationId={organization.id} readOnly={locked} />
-            {errors.root && <Text color="danger">{errors.root.message}</Text>}
+            {errors.root && (
+              <Text color="text-danger">{errors.root.message}</Text>
+            )}
           </form>
         </Form>
         {/* Wide screens show the preview in its own panel. */}

@@ -92,7 +92,7 @@ export default function MotionPage() {
         description="Combine a transition property, a duration, and an easing with a hover value. The transition runs from pure CSS, no JavaScript required."
       >
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Hover the surface below to see fast plus decelerate, the recommended
             pairing for elements entering toward the pointer.
           </Text>
@@ -110,7 +110,7 @@ export default function MotionPage() {
             ease="decelerate"
             cursor="pointer"
           >
-            <Text color="inverse">Hover me</Text>
+            <Text color="text-inverse">Hover me</Text>
           </Box>
         </Example>
       </Section>

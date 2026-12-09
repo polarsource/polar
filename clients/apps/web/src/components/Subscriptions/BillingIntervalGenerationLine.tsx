@@ -40,7 +40,9 @@ export const BillingIntervalGenerationLine = ({
       />
     </CondensedTableExpanderCell>
     <CondensedTableCell column={PERIOD_COLUMN}>
-      <Text color="muted">{describeGeneration(generation.generation)}</Text>
+      <Text color="text-secondary">
+        {describeGeneration(generation.generation)}
+      </Text>
     </CondensedTableCell>
     <CondensedTableCell column={PRICE_COLUMN} />
     <CondensedTableCell column={STATUS_COLUMN}>
@@ -53,7 +55,7 @@ export const BillingIntervalGenerationLine = ({
       <UsageUnits units={generation.units} />
     </CondensedTableCell>
     <CondensedTableCell column={AMOUNT_COLUMN}>
-      <Text color="muted" tabularNums>
+      <Text color="text-secondary" fontVariantNumeric="tabular-nums">
         {formatAmount(generation.amount, currency)}
       </Text>
     </CondensedTableCell>

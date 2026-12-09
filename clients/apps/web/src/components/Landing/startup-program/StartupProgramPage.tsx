@@ -1,6 +1,6 @@
 'use client'
 
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Section } from '../Section'
 import { StartupProgramFAQ } from './StartupProgramFAQ'
@@ -20,12 +20,12 @@ export const StartupProgramPage = () => {
         <Box width="16rem" aspectRatio="1 / 1">
           <VolumetricSlices />
         </Box>
-        <Text as="h1" variant="heading-l">
+        <Heading level={1} size="l">
           Startup Program
-        </Text>
-        <Text as="p" variant="heading-xxs" align="center" color="muted">
+        </Heading>
+        <Heading as="p" size="xxs" textAlign="center" color="text-secondary">
           An entire year on our most generous plan. For free.
-        </Text>
+        </Heading>
       </Box>
 
       <Box width="4rem" marginTop="2xl" />

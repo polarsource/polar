@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading, Text } from '@polar-sh/orbit'
 import { StaticImage } from '@/components/Image/StaticImage'
 import { Box } from '@polar-sh/orbit/Box'
 import type { CSSProperties, PropsWithChildren } from 'react'
@@ -140,7 +140,13 @@ export const PosterMono = ({
   dim,
   children,
 }: PropsWithChildren<{ dim?: boolean }>) => (
-  <Text variant="caption" as="span" color="inherit" monospace>
+  <Text
+    fontSize={1}
+    lineHeight="snug"
+    as="span"
+    color="inherit"
+    fontFamily="mono"
+  >
     {dim ? (
       <Box as="span" opacity={0.5}>
         {children}
@@ -155,28 +161,34 @@ export const PosterMono = ({
 export const PosterHeadline = ({
   primary,
   secondary,
-  size = 'heading-s',
+  size = 's',
 }: {
   primary: string
   secondary?: string
-  size?: 'heading-xxs' | 'heading-xs' | 'heading-s'
+  size?: 'xxs' | 'xs' | 's'
 }) => (
   <Box flexDirection="column">
-    <Text variant={size} as="p" color="inherit" wrap="balance" leading="tight">
+    <Heading
+      as="p"
+      size={size}
+      color="inherit"
+      textWrap="balance"
+      lineHeight="tight"
+    >
       {primary}
-    </Text>
+    </Heading>
     {secondary ? (
-      <Text
-        variant={size}
+      <Heading
         as="p"
+        size={size}
         color="inherit"
-        wrap="balance"
-        leading="tight"
+        textWrap="balance"
+        lineHeight="tight"
       >
         <Box as="span" opacity={0.5}>
           {secondary}
         </Box>
-      </Text>
+      </Heading>
     ) : null}
   </Box>
 )

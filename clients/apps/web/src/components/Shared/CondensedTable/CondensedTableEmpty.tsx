@@ -48,7 +48,7 @@ export const CondensedTableEmpty = ({
     )}
     <Box flexDirection="column" alignItems="center" rowGap="xs">
       <Text>{title}</Text>
-      {description && <Text color="muted">{description}</Text>}
+      {description && <Text color="text-secondary">{description}</Text>}
     </Box>
     {action}
   </Box>

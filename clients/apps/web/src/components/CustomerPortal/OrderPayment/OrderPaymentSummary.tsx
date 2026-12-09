@@ -1,7 +1,7 @@
 import { isReactivationOrder } from '@/utils/order'
 import { type schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { hasCompleteBillingAddress } from '../BillingDetailsFields'
 import {
@@ -31,9 +31,9 @@ export const OrderPaymentSummary = ({
   return (
     <OrderPaymentCard rowGap="2xl">
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="heading-l" as="h1">
+        <Heading level={1} size="l">
           {format(order.due_amount)}
-        </Text>
+        </Heading>
         <PortalText tone="secondary">{caption}</PortalText>
       </Box>
 

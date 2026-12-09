@@ -29,7 +29,7 @@ export function StartCopyStep({
 
   return (
     <Box flexDirection="column" rowGap="l" maxWidth={720}>
-      <Text color="muted">{copy.description}</Text>
+      <Text color="text-secondary">{copy.description}</Text>
 
       <Box
         as="ol"
@@ -138,9 +138,11 @@ export function TaskRow({
       borderColor="border-secondary"
     >
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="caption">{title}</Text>
+        <Text fontSize={1} lineHeight="snug">
+          {title}
+        </Text>
         {description && (
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {description}
           </Text>
         )}

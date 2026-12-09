@@ -68,10 +68,14 @@ export function CatalogEmptyPanel({
       textAlign="center"
     >
       <Box flexDirection="column" rowGap="xs" alignItems="center">
-        <Text variant="title" as="h3" color={failed ? 'danger' : 'default'}>
+        <Text
+          fontWeight="medium"
+          as="h3"
+          color={failed ? 'text-danger' : 'text-primary'}
+        >
           {title}
         </Text>
-        <Text color="muted">{description}</Text>
+        <Text color="text-secondary">{description}</Text>
       </Box>
       <Box alignItems="center" columnGap="s" rowGap="s" flexWrap="wrap">
         {onRerunPrecheck && (

@@ -3,7 +3,7 @@
 import { MasterDetailLayoutContent } from '@/components/Layout/MasterDetailLayout'
 import { CHART_RANGES, ChartRange } from '@/utils/metrics'
 import { schemas } from '@polar-sh/client'
-import { SegmentedControl, Text } from '@polar-sh/orbit'
+import { SegmentedControl, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PropsWithChildren } from 'react'
 import { CustomersSubnav } from './CustomersSubnav'
@@ -30,9 +30,9 @@ export const CustomersPageShell = ({
         rowGap="xl"
         width="100%"
       >
-        <Text variant="heading-xs" as="h1">
+        <Heading level={1} size="xs">
           Customers
-        </Text>
+        </Heading>
         {range && onRangeChange ? (
           <SegmentedControl
             options={(

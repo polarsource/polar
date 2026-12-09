@@ -50,7 +50,7 @@ export const MeterUsedBy = ({
         </div>
       ) : isUnused ? (
         <Box flexDirection="column" rowGap="s" alignItems="start">
-          <Text color="muted">No product bills for it yet.</Text>
+          <Text color="text-secondary">No product bills for it yet.</Text>
           <Link
             href={`/dashboard/${organization.slug}/products/new`}
             className="dark:hover:bg-polar-800 -mx-1.5 flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-gray-100"

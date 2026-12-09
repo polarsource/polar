@@ -56,11 +56,16 @@ export const ToolbarFilterChips = ({ filters }: { filters: Filter[] }) => {
           flexShrink={0}
         >
           <Box alignItems="center" gap="s" pl="s" minWidth={0}>
-            <Text variant="caption" color="muted" wrap="nowrap">
+            <Text
+              fontSize={1}
+              lineHeight="snug"
+              color="text-secondary"
+              textWrap="nowrap"
+            >
               {filter.label}
             </Text>
             {getValueIcons(filter)}
-            <Text variant="caption" truncate>
+            <Text fontSize={1} lineHeight="snug" lineClamp={1}>
               {getValueLabel(filter)}
             </Text>
           </Box>

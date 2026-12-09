@@ -18,11 +18,11 @@ export function BenefitSection({
   return (
     <Box as="section" flexDirection="column" rowGap="s">
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="label" as="h4">
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium" as="h4">
           {title}
         </Text>
         {description && (
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {description}
           </Text>
         )}
@@ -76,7 +76,7 @@ export function BenefitRow({
       )}
       <Box flex={1} minWidth={0} flexDirection="column" rowGap="xs">
         <Text>{benefit.description}</Text>
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           {[benefitDetail(benefit), where].filter(Boolean).join(' · ')}
         </Text>
       </Box>

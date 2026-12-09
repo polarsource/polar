@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import type { ReactNode } from 'react'
 
 /** A ruled band of the page, as the usage billing page sets its sections. */
@@ -20,14 +20,14 @@ export const SectionHead = ({
   <div
     className={`flex flex-col gap-6 ${center ? 'items-center text-center' : ''}`}
   >
-    <Text variant="heading-m" as="h2" wrap="balance">
+    <Heading level={2} size="m" textWrap="balance">
       {title}
-    </Text>
+    </Heading>
     {description ? (
       <div className="max-w-xl">
-        <Text variant="heading-xxs" as="p" color="muted" wrap="pretty">
+        <Heading as="p" size="xxs" color="text-secondary" textWrap="pretty">
           {description}
-        </Text>
+        </Heading>
       </div>
     ) : null}
   </div>

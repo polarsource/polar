@@ -88,7 +88,7 @@ export const CatalogVersionSelect = ({
               columnGap="xs"
             >
               <span>{selected.name}</span>
-              <Text as="span" color="muted">
+              <Text as="span" color="text-secondary">
                 ·{' '}
                 {selected.isCurrent
                   ? 'Current'
@@ -127,13 +127,13 @@ export const CatalogVersionSelect = ({
                 }}
                 className="dark:data-[selected=true]:bg-polar-800 h-9 gap-3 rounded-lg px-2.5 data-[selected=true]:bg-gray-100 data-[selected=true]:text-inherit"
               >
-                <Text truncate>{version.name}</Text>
+                <Text lineClamp={1}>{version.name}</Text>
                 {version.isCurrent ? (
-                  <Text variant="caption" color="muted">
+                  <Text fontSize={1} lineHeight="snug" color="text-secondary">
                     Current
                   </Text>
                 ) : version.isDraft ? (
-                  <Text variant="caption" color="muted">
+                  <Text fontSize={1} lineHeight="snug" color="text-secondary">
                     Draft
                   </Text>
                 ) : null}
@@ -141,7 +141,13 @@ export const CatalogVersionSelect = ({
                 {version.id === selected.id ? (
                   <Check className="size-3.5!" />
                 ) : null}
-                <Text variant="caption" color="muted" wrap="nowrap" tabularNums>
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="text-secondary"
+                  textWrap="nowrap"
+                  fontVariantNumeric="tabular-nums"
+                >
                   {version.date}
                 </Text>
               </CommandItem>

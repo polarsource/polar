@@ -41,15 +41,16 @@ export const FileAttachmentPill = ({
     >
       <AttachmentIcon name={name} mimeType={mimeType} preview={preview} />
       <Text
-        variant="caption"
+        fontSize={1}
+        lineHeight="snug"
         color={
           status === 'error'
-            ? 'danger'
+            ? 'text-danger'
             : status === 'uploading'
-              ? 'muted'
-              : 'default'
+              ? 'text-secondary'
+              : 'text-primary'
         }
-        wrap="nowrap"
+        textWrap="nowrap"
       >
         {status === 'error'
           ? `${truncateFilename(name)} — upload failed`

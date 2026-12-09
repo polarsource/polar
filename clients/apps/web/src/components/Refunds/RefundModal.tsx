@@ -2,7 +2,7 @@ import { useCreateRefund } from '@/hooks/queries'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { enums, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Button, InlineModalHeader, Text } from '@polar-sh/orbit'
+import { Button, InlineModalHeader, Heading } from '@polar-sh/orbit'
 import MoneyInput from '@polar-sh/ui/components/atoms/MoneyInput'
 import {
   Select,
@@ -91,9 +91,9 @@ export const RefundModal = ({ order, hide }: RefundModalProps) => {
   return (
     <div className="flex flex-col overflow-y-auto">
       <InlineModalHeader hide={hide}>
-        <Text variant="heading-xxs" as="h2">
+        <Heading level={2} size="xxs">
           Refund Order
-        </Text>
+        </Heading>
       </InlineModalHeader>
       <div className="flex flex-col gap-8 px-8 pb-12">
         <p className="dark:text-polar-500 text-gray-500">

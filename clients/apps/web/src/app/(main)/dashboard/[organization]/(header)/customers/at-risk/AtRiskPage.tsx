@@ -62,7 +62,9 @@ const columns: DataTableColumnDef<AtRiskItem>[] = [
     enableSorting: false,
     header: 'Status',
     cell: ({ row: { original } }) => (
-      <Text color={original.reason === 'past_due' ? 'danger' : 'warning'}>
+      <Text
+        color={original.reason === 'past_due' ? 'text-danger' : 'text-warning'}
+      >
         {original.reason === 'past_due'
           ? 'Past due'
           : `Cancels ${cancelDate(original.subscription)}`}

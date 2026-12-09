@@ -126,10 +126,10 @@ export function ImportedHandoff({
     >
       {/* No success icon: the stepper above already marks Assessment done. */}
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="title" as="h3">
+        <Text fontWeight="medium" as="h3">
           {benefitsOnly ? 'Nothing imported' : 'Catalog imported'}
         </Text>
-        <Text color="muted">
+        <Text color="text-secondary">
           {benefitsOnly
             ? NO_SUBSCRIPTIONS_IMPORTED
             : receipt(outcome, nothingLanded, landed.readyToSwitch)}
@@ -143,16 +143,16 @@ export function ImportedHandoff({
       />
 
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="title" as="h3">
+        <Text fontWeight="medium" as="h3">
           {next.title}
         </Text>
-        <Text color="muted">
+        <Text color="text-secondary">
           {nothingLanded && !benefitsOnly ? NOTHING_TO_MOVE : next.body}
         </Text>
       </Box>
 
       {start.error && (
-        <Text variant="caption" color="danger" role="alert">
+        <Text fontSize={1} lineHeight="snug" color="text-danger" role="alert">
           {start.error.message}
         </Text>
       )}
@@ -168,7 +168,7 @@ export function ImportedHandoff({
       {/* Suppressed when nothing landed: "before you start" would point at a
           disabled CTA, while the copy above sends them back to import. */}
       {remaining && !nothingLanded && (
-        <Text color="muted">
+        <Text color="text-secondary">
           {remaining} {outcome.selectableTotal === 1 ? 'was' : 'were'} not
           prepared. You can still prepare{' '}
           {outcome.selectableTotal === 1 ? 'it' : 'them'} before you start.

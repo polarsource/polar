@@ -77,8 +77,8 @@ const Token = ({
       minWidth={0}
     >
       {colon ? (
-        <Text as="span" truncate>
-          <Text as="span" color="muted">
+        <Text as="span" lineClamp={1}>
+          <Text as="span" color="text-secondary">
             {field}
             {separator >= 0 ? ':' : ''}
           </Text>
@@ -86,11 +86,11 @@ const Token = ({
         </Text>
       ) : (
         <>
-          <Text as="span" color="muted">
+          <Text as="span" color="text-secondary">
             {field}
           </Text>
           {value && (
-            <Text as="span" truncate>
+            <Text as="span" lineClamp={1}>
               {value}
             </Text>
           )}
@@ -545,7 +545,7 @@ export const EventSearch = ({
               <Box key={suggestion.token} flexDirection="column">
                 {suggestion.section !== suggestions[index - 1]?.section && (
                   <Box paddingHorizontal="m" paddingVertical="xs">
-                    <Text variant="caption" color="muted">
+                    <Text fontSize={1} lineHeight="snug" color="text-secondary">
                       {suggestion.section}
                     </Text>
                   </Box>
@@ -569,7 +569,12 @@ export const EventSearch = ({
                   >
                     <Token colon>{suggestion.token}</Token>
                     {suggestion.hint && (
-                      <Text variant="caption" color="muted" truncate>
+                      <Text
+                        fontSize={1}
+                        lineHeight="snug"
+                        color="text-secondary"
+                        lineClamp={1}
+                      >
                         {suggestion.hint}
                       </Text>
                     )}

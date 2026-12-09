@@ -6,7 +6,7 @@ import { benefitsDisplayNames } from '@/components/Benefit/utils'
 import { useHasPermission } from '@/hooks/permissions'
 import { useBenefitGrants } from '@/hooks/queries'
 import { schemas } from '@polar-sh/client'
-import { Button, DataTable, Text, Truncated } from '@polar-sh/orbit'
+import { Button, DataTable, Text, Truncated, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import Link from 'next/link'
@@ -37,9 +37,9 @@ export const CustomerBenefitGrantsTable = ({
   return (
     <Box flexDirection="column" rowGap="l">
       <Box alignItems="center" justifyContent="between" columnGap="m">
-        <Text variant="heading-xxs" as="h3">
+        <Heading level={3} size="xxs">
           Benefit Grants
-        </Text>
+        </Heading>
         {canManageCustomers && <GrantBenefitModal customer={customer} />}
       </Box>
       <DataTable
@@ -53,7 +53,12 @@ export const CustomerBenefitGrantsTable = ({
                 <Truncated>
                   <Text as="span">{original.benefit.description}</Text>
                 </Truncated>
-                <Text as="span" variant="caption" color="muted">
+                <Text
+                  as="span"
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="text-secondary"
+                >
                   {benefitsDisplayNames[original.benefit.type]}
                 </Text>
               </Box>
@@ -100,7 +105,7 @@ export const CustomerBenefitGrantsTable = ({
               return revokedAt ? (
                 <FormattedDateTime datetime={revokedAt} />
               ) : (
-                <Text as="span" color="disabled">
+                <Text as="span" color="text-disabled">
                   —
                 </Text>
               )

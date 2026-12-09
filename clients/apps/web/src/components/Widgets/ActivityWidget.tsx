@@ -4,7 +4,7 @@ import { resolveTimelineEntry } from '@/components/Timeline/renderers'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
 import { useEvents, useEventTypeStats } from '@/hooks/queries/events'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { addDays, startOfDay } from 'date-fns'
 import { useEffect, useState } from 'react'
@@ -75,10 +75,10 @@ const ActivityWidgetContent = ({ className }: ActivityWidgetProps) => {
       title={WIDGET_TITLE}
       headline={
         <Box alignItems="baseline" columnGap="m">
-          <Text variant="heading-m" weight="book">
+          <Heading level={4} fontWeight="book">
             {todaysCount?.toLocaleString() ?? '–'}
-          </Text>
-          <Text color="muted">events today</Text>
+          </Heading>
+          <Text color="text-secondary">events today</Text>
         </Box>
       }
       action={
@@ -99,7 +99,7 @@ const ActivityWidgetContent = ({ className }: ActivityWidgetProps) => {
           paddingBottom="xl"
         >
           <Text>No activity yet</Text>
-          <Text color="muted">
+          <Text color="text-secondary">
             Orders, subscriptions and customers will show up here.
           </Text>
         </Box>
@@ -119,9 +119,9 @@ const ActivityWidgetContent = ({ className }: ActivityWidgetProps) => {
               }
             >
               <Box alignItems="baseline" columnGap="s" minWidth={0}>
-                <Text truncate>{entry?.title}</Text>
+                <Text lineClamp={1}>{entry?.title}</Text>
                 <Box minWidth={0} flexShrink={100}>
-                  <Text color="muted" truncate>
+                  <Text color="text-secondary" lineClamp={1}>
                     {eventCustomerLabel(event) ?? entry?.summary}
                   </Text>
                 </Box>

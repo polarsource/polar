@@ -16,7 +16,7 @@ import { SubscriptionSecondaryDetails } from '@/components/Subscriptions/Subscri
 import UpdateSubscriptionModal from '@/components/Subscriptions/UpdateSubscriptionModal'
 import { useProduct, useSubscription } from '@/hooks/queries'
 import { schemas } from '@polar-sh/client'
-import { Button, InlineModal, Text } from '@polar-sh/orbit'
+import { Button, InlineModal, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import React from 'react'
 
@@ -48,9 +48,9 @@ const ClientPage: React.FC<ClientPageProps> = ({
     <DashboardBody
       title={
         <Box alignItems="center" columnGap="l">
-          <Text variant="heading-xs" as="h2">
+          <Heading level={2} size="xs">
             Subscription
-          </Text>
+          </Heading>
         </Box>
       }
       className="gap-y-16"
@@ -108,9 +108,9 @@ const ClientPage: React.FC<ClientPageProps> = ({
         rowGap="l"
         display={{ base: 'flex', lg: 'none' }}
       >
-        <Text variant="heading-xs" as="h3">
+        <Heading level={3} size="xs">
           Customer
-        </Text>
+        </Heading>
         <CustomerContextView
           organization={organization}
           customer={subscription.customer}

@@ -27,7 +27,7 @@ import {
   SearchFilled as Search,
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Text, Heading } from '@polar-sh/orbit'
 import { Input } from '@polar-sh/orbit'
 import { List } from '@polar-sh/orbit'
 import {
@@ -318,11 +318,13 @@ export default function ClientPage({
                 rowGap="s"
                 textAlign="center"
               >
-                <Text as="h3" variant="heading-xs">
+                <Heading level={3} size="xs">
                   Your products are in a draft
-                </Text>
+                </Heading>
                 <DraftContents organization={org} draft={draft} />
-                <Text color="muted">Publish the draft to make them live.</Text>
+                <Text color="text-secondary">
+                  Publish the draft to make them live.
+                </Text>
               </Box>
               <Link href={versionsHref(org, draft)}>
                 <Button role="link" variant="secondary">

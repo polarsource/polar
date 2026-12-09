@@ -117,9 +117,16 @@ export const AccountPageDetailsRequired = ({ organization }: Props) => {
         </TooltipTrigger>
         <TooltipContent>
           <Box flexDirection="column" rowGap="xs">
-            <Text variant="caption">Still needed before you submit:</Text>
+            <Text fontSize={1} lineHeight="snug">
+              Still needed before you submit:
+            </Text>
             {remainingSteps.map((step) => (
-              <Text key={step.key} variant="caption" color="muted">
+              <Text
+                key={step.key}
+                fontSize={1}
+                lineHeight="snug"
+                color="text-secondary"
+              >
                 {STEP_LABELS[step.key]}
               </Text>
             ))}
@@ -134,7 +141,7 @@ export const AccountPageDetailsRequired = ({ organization }: Props) => {
       title="Account Review"
     >
       <Box flexDirection="column" rowGap="xl" paddingBottom="3xl">
-        <Text variant="body" color="muted">
+        <Text fontSize={3} textWrap="pretty" color="text-secondary">
           Verify your business so customers can buy from you. After you submit,
           our team will review your details and get back to you shortly.
         </Text>

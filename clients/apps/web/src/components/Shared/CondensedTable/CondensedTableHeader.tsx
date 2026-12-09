@@ -39,7 +39,7 @@ export const CondensedTableHeader = <T extends RowData>({
       const Icon =
         (sorted || column.getNextSortingOrder()) === 'desc' ? MoveDown : MoveUp
       const label = (
-        <Text color={sorted ? undefined : 'muted'} truncate>
+        <Text color={sorted ? undefined : 'text-secondary'} lineClamp={1}>
           {flexRender(column.columnDef.header, header.getContext())}
         </Text>
       )

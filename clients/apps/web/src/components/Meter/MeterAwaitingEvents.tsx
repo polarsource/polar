@@ -6,7 +6,7 @@ import {
   SyntaxHighlighterProvider,
 } from '@/components/SyntaxHighlighterShiki/SyntaxHighlighterClient'
 import { schemas } from '@polar-sh/client'
-import { SegmentedControl, Text } from '@polar-sh/orbit'
+import { SegmentedControl, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowUpRight } from '@polar-sh/orbit/icons'
 import { useState } from 'react'
@@ -33,18 +33,18 @@ export const MeterAwaitingEvents = ({ meter }: { meter: schemas['Meter'] }) => {
       overflow="hidden"
     >
       <Box flexDirection="column" rowGap="s" padding="xl">
-        <Text variant="heading-xxs" as="h2">
+        <Heading level={2} size="xxs">
           Send your first{' '}
           {eventName ? (
-            <Text as="span" monospace variant="heading-xxs">
+            <Heading fontFamily="mono" as="span" size="xxs">
               {eventName}
-            </Text>
+            </Heading>
           ) : (
             'matching'
           )}{' '}
           event
-        </Text>
-        <Text color="muted" wrap="pretty">
+        </Heading>
+        <Text color="text-secondary" textWrap="pretty">
           Report usage from your backend as it happens. Usage, customers and
           events show up here as they arrive.
         </Text>
@@ -86,7 +86,7 @@ export const MeterAwaitingEvents = ({ meter }: { meter: schemas['Meter'] }) => {
         borderStyle="solid"
         borderColor="border-primary"
       >
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Events are matched on their name and metadata, so send what the filter
           expects.
         </Text>
@@ -96,7 +96,9 @@ export const MeterAwaitingEvents = ({ meter }: { meter: schemas['Meter'] }) => {
           rel="noopener noreferrer"
           className="flex shrink-0 items-center gap-1"
         >
-          <Text variant="caption">Ingestion guide</Text>
+          <Text fontSize={1} lineHeight="snug">
+            Ingestion guide
+          </Text>
           <ArrowUpRight className="size-3" />
         </a>
       </Box>

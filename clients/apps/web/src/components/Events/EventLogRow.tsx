@@ -58,9 +58,9 @@ export const eventLogColumns: CondensedTableColumn<schemas['Event']>[] = [
     },
     cell: ({ row: { original: event } }) => (
       <>
-        <Text truncate>{event.label}</Text>
+        <Text lineClamp={1}>{event.label}</Text>
         {event.child_count > 0 && (
-          <Text color="muted" tabularNums>
+          <Text color="text-secondary" fontVariantNumeric="tabular-nums">
             +{event.child_count}
           </Text>
         )}
@@ -74,7 +74,7 @@ export const eventLogColumns: CondensedTableColumn<schemas['Event']>[] = [
       skeleton: [90, 70, 100, 80, 60],
     },
     cell: ({ row: { original: event } }) => (
-      <Text color="muted" truncate>
+      <Text color="text-secondary" lineClamp={1}>
         {eventCustomerLabel(event) ?? '—'}
       </Text>
     ),
@@ -89,7 +89,7 @@ export const eventLogColumns: CondensedTableColumn<schemas['Event']>[] = [
     cell: ({ row: { original: event } }) => {
       const llm = eventLLM(event)
       return (
-        <Text color="muted" tabularNums>
+        <Text color="text-secondary" fontVariantNumeric="tabular-nums">
           {llm ? formatTokens(llm.total_tokens) : ''}
         </Text>
       )
@@ -103,7 +103,7 @@ export const eventLogColumns: CondensedTableColumn<schemas['Event']>[] = [
       align: 'end',
     },
     cell: ({ row: { original: event } }) => (
-      <Text color="muted" tabularNums>
+      <Text color="text-secondary" fontVariantNumeric="tabular-nums">
         {eventCost(event) ?? ''}
       </Text>
     ),
@@ -117,16 +117,16 @@ export const EventLogCompactRow = ({ event }: { event: schemas['Event'] }) => {
     <>
       <Box alignItems="center" justifyContent="between" gap="m">
         <Box alignItems="center" gap="s" minWidth={0}>
-          <Text truncate>{event.label}</Text>
+          <Text lineClamp={1}>{event.label}</Text>
           {event.child_count > 0 && (
-            <Text color="muted" tabularNums>
+            <Text color="text-secondary" fontVariantNumeric="tabular-nums">
               +{event.child_count}
             </Text>
           )}
         </Box>
         {cost && (
           <Box flexShrink={0}>
-            <Text color="muted" tabularNums>
+            <Text color="text-secondary" fontVariantNumeric="tabular-nums">
               {cost}
             </Text>
           </Box>
@@ -134,12 +134,22 @@ export const EventLogCompactRow = ({ event }: { event: schemas['Event'] }) => {
       </Box>
       <Box alignItems="center" gap="s" minWidth={0}>
         <Box flexShrink={0}>
-          <Text variant="caption" color="muted" tabularNums>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            fontVariantNumeric="tabular-nums"
+          >
             {formatEventTimestamp(event.timestamp)}
           </Text>
         </Box>
         {customer && (
-          <Text variant="caption" color="muted" truncate>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            lineClamp={1}
+          >
             · {customer}
           </Text>
         )}

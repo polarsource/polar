@@ -55,7 +55,12 @@ function Segment({ label, state }: { label: string; state: StepState }) {
     >
       <Box alignItems="center" columnGap="xs">
         <StepMarker state={state} />
-        <Text variant="caption" color={STATE_COLORS[state]} truncate>
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          color={STATE_COLORS[state]}
+          lineClamp={1}
+        >
           {label}
         </Text>
       </Box>

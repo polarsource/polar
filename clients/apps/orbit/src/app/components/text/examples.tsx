@@ -48,9 +48,7 @@ export function VariantSamples() {
           borderStyle="solid"
           borderColor="border-secondary"
         >
-          <Text monospace color="default">
-            {variant}
-          </Text>
+          <Text fontFamily="mono">{variant}</Text>
           <Text variant={variant}>The quick brown fox</Text>
         </Box>
       ))}
@@ -71,7 +69,7 @@ export function MonospaceSamples() {
           borderStyle="solid"
           borderColor="border-secondary"
         >
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             variant=&quot;{variant}&quot; monospace
           </Text>
           <Text variant={variant} monospace>
@@ -99,7 +97,12 @@ export function NumberSamples() {
           borderStyle="solid"
           borderColor="border-secondary"
         >
-          <Text variant="caption" color="muted" monospace>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            fontFamily="mono"
+          >
             {value}
           </Text>
           <Box alignItems="baseline" columnGap="xl">
@@ -123,18 +126,18 @@ export function TruncateSamples() {
   return (
     <Box flexDirection="column" rowGap="xl" width="100%" maxWidth={360}>
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           truncate
         </Text>
-        <Text variant="body" truncate>
+        <Text fontSize={3} lineClamp={1}>
           {truncateSentence}
         </Text>
       </Box>
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           truncate={'{2}'}
         </Text>
-        <Text variant="body" truncate={2}>
+        <Text fontSize={3} lineClamp={2}>
           {truncateSentence}
         </Text>
       </Box>
@@ -148,9 +151,7 @@ export function ColorSamples() {
       {colors.map((color) => (
         <Box key={color} alignItems="baseline" columnGap="m">
           <Box width={96} flexShrink={0}>
-            <Text monospace color="default">
-              {color}
-            </Text>
+            <Text fontFamily="mono">{color}</Text>
           </Box>
           {color === 'inverse' ? (
             <Box
@@ -174,24 +175,16 @@ export function StateSamples() {
   return (
     <Box flexDirection="column" rowGap="xl" width="100%" maxWidth={360}>
       <Box flexDirection="column" rowGap="xs">
-        <Text monospace color="default">
-          loading
-        </Text>
+        <Text fontFamily="mono">loading</Text>
         <Text loading placeholderText="Loading a single line of text" />
       </Box>
       <Box flexDirection="column" rowGap="xs">
-        <Text monospace color="default">
-          loading, placeholderNumberOfLines=3
-        </Text>
+        <Text fontFamily="mono">loading, placeholderNumberOfLines=3</Text>
         <Text loading placeholderNumberOfLines={3} />
       </Box>
       <Box flexDirection="column" rowGap="xs">
-        <Text monospace color="default">
-          lineThrough
-        </Text>
-        <Text lineThrough color="default">
-          Previous price
-        </Text>
+        <Text fontFamily="mono">lineThrough</Text>
+        <Text textDecoration="line-through">Previous price</Text>
       </Box>
     </Box>
   )

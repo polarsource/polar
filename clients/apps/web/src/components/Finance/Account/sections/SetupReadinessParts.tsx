@@ -49,11 +49,13 @@ export const Todo = ({
     <StatusIcon status={status} />
     <Box flexDirection="column" rowGap="none">
       <Box alignItems="center" columnGap="s">
-        <Text variant="label">{title}</Text>
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+          {title}
+        </Text>
         {hint && hintColor && <Pill color={hintColor}>{hint}</Pill>}
       </Box>
       {description && (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           {description}
         </Text>
       )}
@@ -95,10 +97,12 @@ const DeliveryRadio = ({
     >
       <Box alignItems="center" columnGap="s">
         <RadioGroupItem value={value} id={id} />
-        <Text variant="label">{label}</Text>
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+          {label}
+        </Text>
       </Box>
       <Box marginLeft="xl">
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           {description}
         </Text>
       </Box>
@@ -125,7 +129,9 @@ export const DeliveryRadioGroup = ({
   const [method, setMethod] = useState<DeliveryMethod>('benefit')
   return (
     <Box flexDirection="column" rowGap="m">
-      <Text variant="label">How will customers get what they bought?</Text>
+      <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+        How will customers get what they bought?
+      </Text>
       <RadioGroup
         value={method}
         onValueChange={(value) => setMethod(value as DeliveryMethod)}
@@ -139,7 +145,7 @@ export const DeliveryRadioGroup = ({
         >
           {method === 'benefit' &&
             (productsMissingBenefit.length > 0 ? (
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 Missing a benefit:{' '}
                 {productsMissingBenefit.map((product, index) => (
                   <Fragment key={product.id}>

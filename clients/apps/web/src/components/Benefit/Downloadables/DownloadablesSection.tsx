@@ -10,6 +10,7 @@ import { schemas } from '@polar-sh/client'
 import {
   Button,
   DataTable,
+  formatNumber,
   Text,
   type DataTableColumnDef,
   type DataTablePaginationState,
@@ -67,7 +68,7 @@ const columns: DataTableColumnDef<schemas['BenefitDownloadableFile']>[] = [
     header: 'File',
     cell: ({ row: { original } }) => (
       <Box flexDirection="column" alignItems="start" rowGap="xs" minWidth={0}>
-        <Text truncate>{original.name}</Text>
+        <Text lineClamp={1}>{original.name}</Text>
         {original.flagged_malicious_at !== null && <FlaggedMaliciousStatus />}
       </Box>
     ),
@@ -76,7 +77,7 @@ const columns: DataTableColumnDef<schemas['BenefitDownloadableFile']>[] = [
     accessorKey: 'downloaders',
     header: () => (
       <Box width="100%" justifyContent="end">
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Downloaders
         </Text>
       </Box>
@@ -84,8 +85,8 @@ const columns: DataTableColumnDef<schemas['BenefitDownloadableFile']>[] = [
     size: 120,
     cell: ({ row: { original } }) => (
       <Box justifyContent="end">
-        <Text color="muted" formatter="number" tabularNums>
-          {original.downloaders}
+        <Text color="text-secondary" fontVariantNumeric="tabular-nums">
+          {formatNumber(original.downloaders)}
         </Text>
       </Box>
     ),
@@ -94,7 +95,7 @@ const columns: DataTableColumnDef<schemas['BenefitDownloadableFile']>[] = [
     accessorKey: 'downloads',
     header: () => (
       <Box width="100%" justifyContent="end">
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Downloads
         </Text>
       </Box>
@@ -102,8 +103,8 @@ const columns: DataTableColumnDef<schemas['BenefitDownloadableFile']>[] = [
     size: 120,
     cell: ({ row: { original } }) => (
       <Box justifyContent="end">
-        <Text color="muted" formatter="number" tabularNums>
-          {original.downloads}
+        <Text color="text-secondary" fontVariantNumeric="tabular-nums">
+          {formatNumber(original.downloads)}
         </Text>
       </Box>
     ),
@@ -112,7 +113,7 @@ const columns: DataTableColumnDef<schemas['BenefitDownloadableFile']>[] = [
     accessorKey: 'size_readable',
     header: () => (
       <Box width="100%" justifyContent="end">
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Size
         </Text>
       </Box>
@@ -120,7 +121,7 @@ const columns: DataTableColumnDef<schemas['BenefitDownloadableFile']>[] = [
     size: 100,
     cell: ({ row: { original } }) => (
       <Box justifyContent="end">
-        <Text color="muted" tabularNums>
+        <Text color="text-secondary" fontVariantNumeric="tabular-nums">
           {original.size_readable}
         </Text>
       </Box>
@@ -164,14 +165,14 @@ export const DownloadablesSection = ({
     <OrderSection
       title="Files"
       description={
-        <Text color="muted">
+        <Text color="text-secondary">
           {activeCount} active
           {archivedCount > 0 ? `, ${archivedCount} archived` : ''}
         </Text>
       }
     >
       {activeFileIds.length === 0 ? (
-        <Text color="muted">No files uploaded yet</Text>
+        <Text color="text-secondary">No files uploaded yet</Text>
       ) : (
         <DataTable
           columns={columns}

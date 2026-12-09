@@ -64,7 +64,7 @@ const SSOAuthorizationParamsFields = ({
                   placeholder="acme.com (optional)"
                 />
               </FormControl>
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 {field.value
                   ? `Appended to the sign-in URL as ?…&${WORKSPACE_DOMAIN_PARAMETER}=${field.value}`
                   : `Preselects accounts from this domain on Google's sign-in screen, via the ${WORKSPACE_DOMAIN_PARAMETER} parameter.`}
@@ -75,7 +75,9 @@ const SSOAuthorizationParamsFields = ({
         />
       )}
       <Box flexDirection="column" gap="s">
-        <Text variant="label">Additional authorization parameters</Text>
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+          Additional authorization parameters
+        </Text>
         {fields.map((entry, index) =>
           showWorkspaceDomain && index === workspaceDomainIndex ? null : (
             <Box key={entry.id} gap="s" alignItems="start">

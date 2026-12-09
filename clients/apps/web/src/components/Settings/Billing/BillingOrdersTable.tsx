@@ -158,7 +158,7 @@ export const BillingOrdersTable = ({
         borderColor="border-primary"
         paddingVertical="3xl"
       >
-        <Text color="muted">No orders yet</Text>
+        <Text color="text-secondary">No orders yet</Text>
       </Box>
     )
   }

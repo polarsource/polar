@@ -1,4 +1,4 @@
-import { Avatar, Grid, Text } from '@polar-sh/orbit'
+import { Avatar, Grid, Text, Heading as OrbitHeading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { ReactNode } from 'react'
@@ -88,10 +88,15 @@ const Attribution = ({ testimonial }: { testimonial: Testimonial }) => (
         width={40}
       />
       <Box flexDirection="column">
-        <Text variant="body" leading="tight">
+        <Text fontSize={3} textWrap="pretty" lineHeight="tight">
           {testimonial.name}
         </Text>
-        <Text variant="body" color="muted" leading="tight">
+        <Text
+          fontSize={3}
+          textWrap="pretty"
+          color="text-secondary"
+          lineHeight="tight"
+        >
           {testimonial.company}
         </Text>
       </Box>
@@ -131,9 +136,9 @@ export const Testimonials = () => (
               transitionDuration="base"
             >
               <blockquote>
-                <Text variant="heading-xxs" as="p" wrap="pretty">
+                <OrbitHeading as="p" size="xxs" textWrap="pretty">
                   “{testimonial.quote.join(' ')}”
-                </Text>
+                </OrbitHeading>
               </blockquote>
               <Attribution testimonial={testimonial} />
             </Box>

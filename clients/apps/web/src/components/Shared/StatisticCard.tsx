@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PropsWithChildren } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -28,16 +28,12 @@ export const StatisticCard = ({
       borderStyle="solid"
       borderColor="border-primary"
     >
-      <Text color="muted" truncate>
+      <Text color="text-secondary" lineClamp={1}>
         {title}
       </Text>
-      <Text
-        as="div"
-        variant={size === 'lg' ? 'heading-s' : 'heading-xxs'}
-        truncate
-      >
+      <Heading as="div" size={size === 'lg' ? 's' : 'xxs'} lineClamp={1}>
         {children}
-      </Text>
+      </Heading>
     </Box>
   </div>
 )

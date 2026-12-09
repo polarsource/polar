@@ -13,7 +13,7 @@ import { useOrder } from '@/hooks/queries/orders'
 import { buildCustomerDashboardPath } from '@/utils/customer'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import ShadowBox from '@polar-sh/ui/components/atoms/ShadowBox'
 import { LoaderCircle as Loader2 } from '@polar-sh/orbit/icons'
@@ -81,8 +81,10 @@ const DisputeDetailPage = ({ organization, disputeId }: Props) => {
           rowGap="s"
           textAlign="center"
         >
-          <Text variant="label">Dispute not found</Text>
-          <Text color="muted">
+          <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+            Dispute not found
+          </Text>
+          <Text color="text-secondary">
             This dispute does not exist or you do not have access to it.
           </Text>
         </Box>
@@ -108,7 +110,9 @@ const DisputeDetailPage = ({ organization, disputeId }: Props) => {
       <Box flexDirection="column" rowGap="xl">
         <ShadowBox className="flex flex-col gap-2">
           <h2 className="text-lg">{resolution?.title ?? 'Dispute closed'}</h2>
-          {resolution && <Text color="muted">{resolution.description}</Text>}
+          {resolution && (
+            <Text color="text-secondary">{resolution.description}</Text>
+          )}
         </ShadowBox>
         {dispute.case_id && hasResponded && (
           <DisputeConversation
@@ -151,14 +155,14 @@ const DisputeDetailPage = ({ organization, disputeId }: Props) => {
         >
           <Box flexDirection="column" rowGap="xs">
             <Box alignItems="center" columnGap="s">
-              <Text variant="heading-xs" as="h2">
+              <Heading level={2} size="xs">
                 {formatCurrency('standard')(dispute.amount, dispute.currency)}{' '}
                 {dispute.currency.toUpperCase()}
-              </Text>
+              </Heading>
               <DisputeCountdownBadge dispute={dispute} />
             </Box>
             {order && (
-              <Text color="muted">
+              <Text color="text-secondary">
                 Charged to{' '}
                 <Link
                   href={buildCustomerDashboardPath(

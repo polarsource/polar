@@ -1,6 +1,6 @@
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   PortalCard,
@@ -30,9 +30,9 @@ export const CustomerPortalWallet = ({
           <PortalText tone="secondary" className="text-sm">
             Available balance
           </PortalText>
-          <Text variant="heading-m" as="p" tabularNums>
+          <Heading as="p" size="m" fontVariantNumeric="tabular-nums">
             {formatCurrency('compact')(wallet.balance, wallet.currency)}
-          </Text>
+          </Heading>
         </Box>
         <PortalRows>
           <PortalRow label="Currency" value={wallet.currency.toUpperCase()} />

@@ -5,7 +5,7 @@ import { useUpdateSSOConnection } from '@/hooks/queries'
 import { extractApiErrorMessage, setValidationErrors } from '@/utils/api/errors'
 import { getSSOCallbackURL } from '@/utils/auth'
 import { schemas } from '@polar-sh/client'
-import { Button, InlineModalHeader, Text } from '@polar-sh/orbit'
+import { Button, InlineModalHeader, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Form } from '@polar-sh/ui/components/ui/form'
 import { useCallback } from 'react'
@@ -79,9 +79,9 @@ export default function EditSSOConnectionModal({
   return (
     <>
       <InlineModalHeader hide={hide}>
-        <Text variant="heading-xs" as="h2">
+        <Heading level={2} size="xs">
           Edit SSO connection
-        </Text>
+        </Heading>
       </InlineModalHeader>
       <Box flexDirection="column" gap="xl" padding="2xl">
         <Form {...form}>

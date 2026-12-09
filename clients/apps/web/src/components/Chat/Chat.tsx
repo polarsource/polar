@@ -106,7 +106,7 @@ export const Chat = ({
         <Box flexDirection="column" rowGap="xs">
           <h4 className="font-medium">{title}</h4>
           {description && (
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               {description}
             </Text>
           )}
@@ -141,7 +141,12 @@ export const Chat = ({
             }}
           />
         ) : (
-          <Text variant="caption" color="muted" align="center">
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            textAlign="center"
+          >
             {closedNotice}
           </Text>
         )}

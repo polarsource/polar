@@ -1,4 +1,4 @@
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import { withOffsets } from '@/utils/lines'
@@ -133,7 +133,7 @@ export const QuickstartFigure = ({
               backgroundColor="background-secondary"
             >
               <Box alignItems="center" justifyContent="between">
-                <Text variant="default" color="muted" monospace>
+                <Text color="text-secondary" fontFamily="mono">
                   {`${k + 1}  ${step.surface}`}
                 </Text>
                 <Box
@@ -145,10 +145,10 @@ export const QuickstartFigure = ({
                 </Box>
               </Box>
               <Box flexDirection="column" rowGap="s">
-                <Text variant="heading-xxs" as="h3">
+                <Heading level={3} size="xxs">
                   {step.title}
-                </Text>
-                <Text variant="body" color="muted" wrap="pretty">
+                </Heading>
+                <Text fontSize={3} color="text-secondary" textWrap="pretty">
                   {step.desc}
                 </Text>
               </Box>

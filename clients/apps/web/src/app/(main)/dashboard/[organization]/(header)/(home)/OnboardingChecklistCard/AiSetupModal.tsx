@@ -4,7 +4,7 @@ import { toast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
 import { usePostHog } from '@/hooks/posthog'
 import { schemas } from '@polar-sh/client'
-import { Alert, Button, Text } from '@polar-sh/orbit'
+import { Alert, Button, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { buildAiSetupPrompt } from './aiSetupPrompt'
 
@@ -37,10 +37,12 @@ export const AiSetupModalContent = ({
   return (
     <Box flexDirection="column">
       <Box paddingTop="xl" paddingHorizontal="xl">
-        <Text variant="heading-xxs">Set up Polar with your coding agent</Text>
+        <Heading level={6} size="xxs">
+          Set up Polar with your coding agent
+        </Heading>
       </Box>
       <Box flexDirection="column" rowGap="l" padding="xl">
-        <Text color="muted">
+        <Text color="text-secondary">
           Run this prompt in your project with any coding agent. It points the
           agent at the Polar setup skill, which installs the Polar CLI, adds
           checkout and webhooks to your app and creates a first product to test

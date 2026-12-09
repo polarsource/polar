@@ -118,10 +118,12 @@ export default function CLITokenPage() {
       footer={
         currentUser && (
           <Box flexDirection="column">
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               Signed in as
             </Text>
-            <Text variant="label">{currentUser.email}</Text>
+            <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+              {currentUser.email}
+            </Text>
           </Box>
         )
       }

@@ -26,9 +26,7 @@ export const AnnouncementBanner = () => {
         transitionProperty="colors"
         transitionDuration="fast"
       >
-        <Text variant="default" color="inherit">
-          Introducing Pricing as Code
-        </Text>
+        <Text color="inherit">Introducing Pricing as Code</Text>
         <ArrowRight size={14} />
       </Box>
     </Link>

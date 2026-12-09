@@ -1,5 +1,5 @@
 import { Box } from '@polar-sh/orbit/Box'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import type {
   BackgroundColorToken,
   TextColorToken,
@@ -48,10 +48,10 @@ function SwatchFrame({
     <Box flexDirection="column" rowGap="s">
       {children}
       <Box flexDirection="column" rowGap="xs">
-        <Text monospace color="inherit">
+        <Text fontFamily="mono" color="inherit">
           {token}
         </Text>
-        <Text variant="caption" color="default">
+        <Text fontSize={1} lineHeight="snug">
           {note}
         </Text>
       </Box>
@@ -101,9 +101,9 @@ export function TextSwatch({
         borderColor="border-primary"
         color={token}
       >
-        <Text variant="heading-xxs" as="span" color="inherit">
+        <Heading as="span" size="xxs" color="inherit">
           Ag
-        </Text>
+        </Heading>
       </Box>
     </SwatchFrame>
   )

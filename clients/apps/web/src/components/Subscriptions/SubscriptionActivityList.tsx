@@ -71,7 +71,10 @@ export const SubscriptionActivityList = ({
         ? `/dashboard/${organizationSlug}/sales/${orderId}${isPayment ? `#${ORDER_PAYMENTS_SECTION_ID}` : ''}`
         : undefined
       const name = (
-        <Text color={upcoming ? 'muted' : 'default'} truncate>
+        <Text
+          color={upcoming ? 'text-secondary' : 'text-primary'}
+          lineClamp={1}
+        >
           {label}
         </Text>
       )
@@ -115,7 +118,7 @@ export const SubscriptionActivityList = ({
             {detail && (
               <div className="-mt-2 min-w-0 pb-2">
                 <Truncated>
-                  <Text as="span" color="muted">
+                  <Text as="span" color="text-secondary">
                     {detail}
                   </Text>
                 </Truncated>

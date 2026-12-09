@@ -2,7 +2,7 @@
 
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Button } from '@polar-sh/orbit'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
@@ -22,7 +22,7 @@ const Detail = ({
   children: React.ReactNode
 }) => (
   <Box flexDirection="column" rowGap="xs">
-    <Text color="muted">{label}</Text>
+    <Text color="text-secondary">{label}</Text>
     <Text>{children}</Text>
   </Box>
 )
@@ -104,9 +104,9 @@ export const BillingSubscriptionCard = ({
       >
         <Box flexDirection="column" rowGap="s">
           <Box alignItems="center" columnGap="m">
-            <Text variant="heading-xxs" as="h3">
+            <Heading level={3} size="xxs">
               {plan.name}
-            </Text>
+            </Heading>
             <StatusLabel
               {...getSubscriptionStatusIcon(
                 status,
@@ -123,7 +123,9 @@ export const BillingSubscriptionCard = ({
               <Pill color="yellow">Cancels at period end</Pill>
             )}
           </Box>
-          {plan.description && <Text color="muted">{plan.description}</Text>}
+          {plan.description && (
+            <Text color="text-secondary">{plan.description}</Text>
+          )}
         </Box>
         <Box
           flexDirection="column"
@@ -131,19 +133,19 @@ export const BillingSubscriptionCard = ({
           alignItems={{ base: 'start', md: 'end' }}
         >
           <Box alignItems="baseline" columnGap="xs">
-            <Text variant="heading-xs" as="span">
+            <Heading as="span" size="xs">
               {subscription.amount === 0
                 ? 'Free'
                 : formatPrice(subscription.amount, subscription.currency)}
-            </Text>
+            </Heading>
             {subscription.amount > 0 && (
-              <Text color="muted" as="span">
+              <Text color="text-secondary" as="span">
                 / {intervalLabel}
               </Text>
             )}
           </Box>
           {plan.transaction_fee && (
-            <Text color="muted" align="right">
+            <Text color="text-secondary" textAlign="right">
               {formatFee(plan.transaction_fee)} per transaction
             </Text>
           )}
@@ -187,14 +189,14 @@ export const BillingSubscriptionCard = ({
           padding="l"
         >
           <Box alignItems="center" columnGap="l">
-            <Text variant="body" as="h3">
+            <Text fontSize={3} textWrap="pretty" as="h3">
               {subscription.discount.name}
             </Text>
             <Pill color="green">
               {formatDiscountAmount(subscription.discount)}
             </Pill>
           </Box>
-          <Text color="muted">
+          <Text color="text-secondary">
             {formatDiscountDuration(subscription.discount)}
             {subscription.discount.ends_at && (
               <>
@@ -217,10 +219,10 @@ export const BillingSubscriptionCard = ({
           padding="l"
         >
           <Box flexDirection="column" columnGap="s">
-            <Text variant="body" as="h3">
+            <Text fontSize={3} textWrap="pretty" as="h3">
               Plan change scheduled
             </Text>
-            <Text color="muted">
+            <Text color="text-secondary">
               Your plan will switch from {plan.name} to {scheduledPlan.name} on{' '}
               <FormattedDateTime datetime={pendingChange.applies_at} />.
             </Text>

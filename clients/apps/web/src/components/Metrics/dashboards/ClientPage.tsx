@@ -3,7 +3,7 @@
 import { useMetricDashboards, useMetrics } from '@/hooks/queries/metrics'
 import { METRIC_GROUPS, metricGroupSlug } from '@/utils/metrics'
 import { type schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ReactNode, Ref, useMemo } from 'react'
 import { CancellationsContent } from './CancellationsContent'
@@ -43,9 +43,9 @@ const DashboardSection = ({
 }) => (
   <Box as="section" ref={ref} id={id} flexDirection="column" rowGap="l">
     <Box alignItems="center" justifyContent="between" columnGap="m">
-      <Text as="h2" variant="heading-xs">
+      <Heading level={2} size="xs">
         {title}
-      </Text>
+      </Heading>
       {actions}
     </Box>
     {children}
@@ -169,8 +169,10 @@ const CustomDashboardSection = ({
           borderStyle="solid"
           borderColor="border-primary"
         >
-          <Text variant="title">No metrics in this dashboard</Text>
-          <Text color="muted">Edit this dashboard to add metrics.</Text>
+          <Text fontWeight="medium">No metrics in this dashboard</Text>
+          <Text color="text-secondary">
+            Edit this dashboard to add metrics.
+          </Text>
         </Box>
       ) : (
         <MetricGroup

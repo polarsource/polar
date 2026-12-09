@@ -48,13 +48,13 @@ const Footer = () => {
                 columnGap="s"
                 color="text-primary"
               >
-                <Text as="span" variant="body" color="inherit">
+                <Text as="span" fontSize={3} textWrap="pretty" color="inherit">
                   Get Started
                 </Text>
                 <ArrowOutwardOutlined fontSize="inherit" />
               </Box>
             </Link>
-            <Text variant="body" color="muted">
+            <Text fontSize={3} textWrap="pretty" color="text-secondary">
               &copy; Polar Software, Inc. {new Date().getFullYear()}
             </Text>
           </Box>
@@ -129,7 +129,7 @@ const FooterSection = ({
   children,
 }: PropsWithChildren<{ title: string }>) => (
   <Box flexDirection="column" rowGap="m">
-    <Text as="h3" variant="body" color="muted">
+    <Text as="h3" fontSize={3} textWrap="pretty" color="text-secondary">
       {title}
     </Text>
     <Box flexDirection="column" rowGap="xs">
@@ -152,7 +152,7 @@ const FooterLink = ({
       transitionProperty="colors"
       transitionDuration="fast"
     >
-      <Text as="span" variant="body" color="inherit">
+      <Text as="span" fontSize={3} textWrap="pretty" color="inherit">
         {children}
       </Text>
     </Box>

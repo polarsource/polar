@@ -1,7 +1,7 @@
 import { useMetrics, useTopCustomers } from '@/hooks/queries'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { startOfMonth, subMonths } from 'date-fns'
 import Link from 'next/link'
@@ -69,10 +69,10 @@ const TopCustomersWidgetContent = ({ className }: TopCustomersWidgetProps) => {
       title={WIDGET_TITLE}
       headline={
         <Box alignItems="baseline" columnGap="m">
-          <Text variant="heading-m" weight="book">
+          <Heading level={4} fontWeight="book">
             {share != null && !isError ? `${share}%` : '–'}
-          </Text>
-          <Text color="muted">of revenue</Text>
+          </Heading>
+          <Text color="text-secondary">of revenue</Text>
         </Box>
       }
       action={<WidgetLink href={basePath} />}
@@ -92,7 +92,9 @@ const TopCustomersWidgetContent = ({ className }: TopCustomersWidgetProps) => {
           paddingBottom="xl"
         >
           <Text>No revenue yet</Text>
-          <Text color="muted">No paid orders in the last 12 months.</Text>
+          <Text color="text-secondary">
+            No paid orders in the last 12 months.
+          </Text>
         </Box>
       ) : (
         <Box flexDirection="column" paddingBottom="m">
@@ -112,13 +114,15 @@ const TopCustomersWidgetContent = ({ className }: TopCustomersWidgetProps) => {
                 borderColor="border-secondary"
               >
                 <Box alignItems="baseline" columnGap="s" minWidth={0}>
-                  <Text truncate>{customer.name ?? customer.email ?? '-'}</Text>
-                  <Text color="muted" wrap="nowrap">
+                  <Text lineClamp={1}>
+                    {customer.name ?? customer.email ?? '-'}
+                  </Text>
+                  <Text color="text-secondary" textWrap="nowrap">
                     {customer.order_count}{' '}
                     {customer.order_count === 1 ? 'order' : 'orders'}
                   </Text>
                 </Box>
-                <Text tabularNums>
+                <Text fontVariantNumeric="tabular-nums">
                   {formatCurrency('statistics')(customer.net_revenue, 'usd')}
                 </Text>
               </Box>

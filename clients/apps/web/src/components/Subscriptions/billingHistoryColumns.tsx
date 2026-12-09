@@ -80,7 +80,7 @@ export const BILLING_HISTORY_COLUMNS: CondensedTableColumn<BillingHistoryRow>[] 
       header: 'Type',
       meta: TYPE_COLUMN,
       cell: ({ row: { original } }) => (
-        <Text color="muted" truncate>
+        <Text color="text-secondary" lineClamp={1}>
           {getBillingHistoryType(original)}
         </Text>
       ),
@@ -97,9 +97,9 @@ export const BILLING_HISTORY_COLUMNS: CondensedTableColumn<BillingHistoryRow>[] 
       meta: AMOUNT_COLUMN,
       cell: ({ row: { original } }) => (
         <Text
-          color={isUpcoming(original) ? 'muted' : 'default'}
-          tabularNums
-          align="right"
+          color={isUpcoming(original) ? 'text-secondary' : 'text-primary'}
+          fontVariantNumeric="tabular-nums"
+          textAlign="right"
         >
           {getBillingHistoryAmount(original)}
         </Text>

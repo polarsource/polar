@@ -1,6 +1,6 @@
 'use client'
 
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading as OrbitHeading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowRight, ChevronLeft, ChevronRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -132,14 +132,16 @@ const Cell = ({
       </div>
     </div>
     <Box flexDirection="column" rowGap="s" paddingRight="xl">
-      <Text variant="heading-xs" as="h3">
+      <OrbitHeading level={3} size="xs">
         {title}
-      </Text>
-      <Text variant="heading-xxs" color="muted" as="p" wrap="pretty">
+      </OrbitHeading>
+      <OrbitHeading as="p" size="xxs" color="text-secondary" textWrap="pretty">
         {desc}
-      </Text>
+      </OrbitHeading>
       <Box alignItems="center" columnGap="xs" paddingTop="xs">
-        <Text variant="body">Read more</Text>
+        <Text fontSize={3} textWrap="pretty">
+          Read more
+        </Text>
         <ArrowRight size={16} />
       </Box>
     </Box>

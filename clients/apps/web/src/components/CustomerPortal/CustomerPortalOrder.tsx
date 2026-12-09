@@ -4,7 +4,7 @@ import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { canRetryOrderPayment } from '@/utils/order'
 import { Client, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Button, Status, Text, type StatusColor } from '@polar-sh/orbit'
+import { Button, Status, type StatusColor, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { useParams, useSearchParams } from 'next/navigation'
@@ -71,9 +71,9 @@ const CustomerPortalOrder = ({
         >
           <Box flexDirection="column" rowGap="xs" minWidth={0}>
             <Box alignItems="center" columnGap="m" flexWrap="wrap">
-              <Text variant="heading-xxs" as="h2">
+              <Heading level={2} size="xxs">
                 {order.description}
-              </Text>
+              </Heading>
               <Status
                 size="small"
                 status={OrderStatusDisplayTitle[order.status]}

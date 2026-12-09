@@ -21,7 +21,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  Text,
+  Heading,
 } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
@@ -118,9 +118,9 @@ export const LicenseKeysPage = ({
       <TabsContent value="license-keys">
         <Box flexDirection="column" rowGap="xl">
           <Box alignItems="center" justifyContent="between" gap="l">
-            <Text variant="heading-xxs" as="h2">
+            <Heading level={2} size="xxs">
               License Keys
-            </Text>
+            </Heading>
             <Box width="auto">
               <LicenseKeyStatusSelect
                 statuses={['granted', 'disabled', 'revoked']}

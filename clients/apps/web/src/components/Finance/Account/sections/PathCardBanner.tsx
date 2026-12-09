@@ -35,12 +35,17 @@ export const PathCardBanner = ({
         <Box color={iconColor} display="inline-flex">
           <Icon className="h-3.5 w-3.5" />
         </Box>
-        <Text variant="label" color={tone}>
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          fontWeight="medium"
+          color={iconColor}
+        >
           {title}
         </Text>
       </Box>
       {description && (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           {description}
         </Text>
       )}

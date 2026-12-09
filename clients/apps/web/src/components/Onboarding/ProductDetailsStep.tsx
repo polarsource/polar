@@ -281,9 +281,9 @@ export function ProductDetailsStep() {
     !aup.isValidating
 
   const counterColor = useMemo(() => {
-    if (charCount > MAX_LENGTH) return 'danger'
-    if (charCount > 0 && charCount < MIN_LENGTH) return 'warning'
-    return 'muted'
+    if (charCount > MAX_LENGTH) return 'text-danger'
+    if (charCount > 0 && charCount < MIN_LENGTH) return 'text-warning'
+    return 'text-secondary'
   }, [charCount])
 
   return (
@@ -376,7 +376,7 @@ export function ProductDetailsStep() {
                 </FormControl>
                 <Box alignItems="center" justifyContent="between" columnGap="s">
                   <FormMessage />
-                  <Text variant="caption" color={counterColor}>
+                  <Text fontSize={1} lineHeight="snug" color={counterColor}>
                     {charCount}/{MAX_LENGTH} (min {MIN_LENGTH})
                   </Text>
                 </Box>
@@ -397,7 +397,7 @@ export function ProductDetailsStep() {
           )}
 
           {canContinueAnyway && (
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               You can continue setting up your account, but it may require
               manual review before you can accept payments.
             </Text>

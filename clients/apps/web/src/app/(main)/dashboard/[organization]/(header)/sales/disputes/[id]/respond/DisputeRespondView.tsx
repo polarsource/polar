@@ -169,7 +169,7 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
                   maxLength={5000}
                 />
                 <Box justifyContent="end">
-                  <Text variant="caption" color="muted">
+                  <Text fontSize={1} lineHeight="snug" color="text-secondary">
                     {explanation.trim().length} / 5000
                   </Text>
                 </Box>

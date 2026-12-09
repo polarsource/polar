@@ -2,7 +2,7 @@ import LogoType from '@/components/Brand/logos/LogoType'
 import { StaticImage } from '@/components/Image/StaticImage'
 import { Chapter } from '@/components/Landing/Chapter'
 import { TextRings } from '@/components/Landing/graphics/TextRings'
-import { Button, Grid, Text } from '@polar-sh/orbit'
+import { Button, Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { HowWeWork } from './HowWeWork'
@@ -38,12 +38,17 @@ export default function CompanyPage() {
             rowGap="3xl"
           >
             <Box display="block" maxWidth="34rem">
-              <Text variant="heading-m" as="h1" wrap="balance">
+              <Heading level={1} size="m" textWrap="balance">
                 The people behind Polar
-              </Text>
-              <Text variant="heading-m" as="p" color="muted" wrap="balance">
+              </Heading>
+              <Heading
+                as="p"
+                size="m"
+                color="text-secondary"
+                textWrap="balance"
+              >
                 Building payments for the intelligence era
-              </Text>
+              </Heading>
             </Box>
             <a href="#open-roles">
               <Button size="lg">Join us</Button>
@@ -70,15 +75,15 @@ export default function CompanyPage() {
             <Box display={{ base: 'none', lg: 'flex' }} />
             <Box flexDirection="column" rowGap="xl">
               {MISSION.map((paragraph) => (
-                <Text
+                <Heading
                   key={paragraph}
-                  variant="heading-xs"
                   as="p"
-                  color="muted"
-                  wrap="pretty"
+                  size="xs"
+                  color="text-secondary"
+                  textWrap="pretty"
                 >
                   {paragraph}
-                </Text>
+                </Heading>
               ))}
             </Box>
           </Box>
@@ -167,10 +172,15 @@ export default function CompanyPage() {
         >
           {investors.map((investor) => (
             <Box key={investor.name} flexDirection="column">
-              <Text variant="body" as="span">
+              <Text fontSize={3} textWrap="pretty" as="span">
                 {investor.name}
               </Text>
-              <Text variant="body" as="span" color="muted">
+              <Text
+                fontSize={3}
+                textWrap="pretty"
+                as="span"
+                color="text-secondary"
+              >
                 {investor.company}
               </Text>
             </Box>

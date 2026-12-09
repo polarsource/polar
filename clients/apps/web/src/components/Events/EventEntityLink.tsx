@@ -71,7 +71,11 @@ const EventPreview = ({
             <EntityPreviewTitle
               title={event.label}
               aside={
-                <Text as="span" color="muted" tabularNums>
+                <Text
+                  as="span"
+                  color="text-secondary"
+                  fontVariantNumeric="tabular-nums"
+                >
                   {new Date(event.timestamp).toLocaleString('en-US', {
                     dateStyle: 'medium',
                     timeStyle: 'short',
@@ -89,12 +93,12 @@ const EventPreview = ({
                 className="group/customer flex w-fit min-w-0 items-center gap-1.5"
               >
                 <CircleUserRound className="dark:text-polar-500 size-3.5 shrink-0 text-gray-400 group-hover/customer:text-blue-500" />
-                <Text color="muted" truncate>
+                <Text color="text-secondary" lineClamp={1}>
                   {getCustomerLabel(event.customer)}
                 </Text>
               </Link>
             ) : (
-              <Text color="muted" truncate>
+              <Text color="text-secondary" lineClamp={1}>
                 {event.external_customer_id ?? 'No customer'}
               </Text>
             )}
@@ -110,17 +114,24 @@ const EventPreview = ({
                   minWidth={0}
                 >
                   <Box flexShrink={0}>
-                    <Text color="muted">{formatKey(key)}</Text>
+                    <Text color="text-secondary">{formatKey(key)}</Text>
                   </Box>
                   <Box minWidth={0}>
-                    <Text monospace variant="caption" truncate>
+                    <Text
+                      fontFamily="mono"
+                      fontSize={1}
+                      lineHeight="snug"
+                      lineClamp={1}
+                    >
                       {formatValue(value)}
                     </Text>
                   </Box>
                 </Box>
               ))}
               {metadata.length > MAX_METADATA && (
-                <Text color="muted">{metadata.length - MAX_METADATA} more</Text>
+                <Text color="text-secondary">
+                  {metadata.length - MAX_METADATA} more
+                </Text>
               )}
             </EntityPreviewSection>
           )}

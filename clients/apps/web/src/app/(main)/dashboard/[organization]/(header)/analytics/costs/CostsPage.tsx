@@ -350,7 +350,7 @@ export default function ClientPage({
                       onSelect={() => router.push(spanHref(s))}
                       label={
                         <Box flex={1} minWidth={0}>
-                          <Text variant="title" truncate>
+                          <Text fontWeight="medium" lineClamp={1}>
                             {s.label}
                           </Text>
                         </Box>
@@ -369,17 +369,19 @@ export default function ClientPage({
                           )}
                           <Text
                             as="span"
-                            variant="caption"
-                            color="muted"
-                            tabularNums
+                            fontSize={1}
+                            lineHeight="snug"
+                            color="text-secondary"
+                            fontVariantNumeric="tabular-nums"
                           >
                             {s.occurrences.toLocaleString()} events
                           </Text>
                           <Text
                             as="span"
-                            variant="caption"
-                            color="muted"
-                            tabularNums
+                            fontSize={1}
+                            lineHeight="snug"
+                            color="text-secondary"
+                            fontVariantNumeric="tabular-nums"
                           >
                             Avg {fmtSub(s.avg, 'usd')}
                           </Text>
@@ -387,7 +389,7 @@ export default function ClientPage({
                       }
                       value={
                         <Box width={96} justifyContent="end">
-                          <Text as="span" variant="default" tabularNums>
+                          <Text as="span" fontVariantNumeric="tabular-nums">
                             {fmt(s.total, 'usd')}
                           </Text>
                         </Box>
@@ -501,11 +503,16 @@ export default function ClientPage({
                               className="h-9 w-9 shrink-0 text-xs"
                             />
                             <Box flexDirection="column" flex={1} minWidth={0}>
-                              <Text variant="title" truncate>
+                              <Text fontWeight="medium" lineClamp={1}>
                                 {r.label}
                               </Text>
                               {r.email && r.email !== r.label && (
-                                <Text variant="caption" color="muted" truncate>
+                                <Text
+                                  fontSize={1}
+                                  lineHeight="snug"
+                                  color="text-secondary"
+                                  lineClamp={1}
+                                >
                                   {r.email}
                                 </Text>
                               )}
@@ -515,16 +522,17 @@ export default function ClientPage({
                         stats={
                           <Text
                             as="span"
-                            variant="caption"
-                            color="muted"
-                            tabularNums
+                            fontSize={1}
+                            lineHeight="snug"
+                            color="text-secondary"
+                            fontVariantNumeric="tabular-nums"
                           >
                             {r.occurrences.toLocaleString()} events
                           </Text>
                         }
                         value={
                           <Box width={96} justifyContent="end">
-                            <Text as="span" variant="default" tabularNums>
+                            <Text as="span" fontVariantNumeric="tabular-nums">
                               {fmt(r.total, 'usd')}
                             </Text>
                           </Box>
@@ -650,7 +658,7 @@ export default function ClientPage({
                     share={r.share}
                     label={
                       <Box flex={1} minWidth={0}>
-                        <Text variant="title" truncate>
+                        <Text fontWeight="medium" lineClamp={1}>
                           {r.value}
                         </Text>
                       </Box>
@@ -669,17 +677,19 @@ export default function ClientPage({
                         )}
                         <Text
                           as="span"
-                          variant="caption"
-                          color="muted"
-                          tabularNums
+                          fontSize={1}
+                          lineHeight="snug"
+                          color="text-secondary"
+                          fontVariantNumeric="tabular-nums"
                         >
                           {r.occurrences.toLocaleString()} events
                         </Text>
                         <Text
                           as="span"
-                          variant="caption"
-                          color="muted"
-                          tabularNums
+                          fontSize={1}
+                          lineHeight="snug"
+                          color="text-secondary"
+                          fontVariantNumeric="tabular-nums"
                         >
                           {r.customers.toLocaleString()} customers
                         </Text>
@@ -687,7 +697,12 @@ export default function ClientPage({
                     }
                     value={
                       <Box width={96} justifyContent="end">
-                        <Text as="span" variant="title" monospace tabularNums>
+                        <Text
+                          as="span"
+                          fontWeight="medium"
+                          fontFamily="mono"
+                          fontVariantNumeric="tabular-nums"
+                        >
                           {fmtSub(r.total, 'usd')}
                         </Text>
                       </Box>
@@ -719,7 +734,7 @@ export default function ClientPage({
                     share={r.share}
                     label={
                       <Box flex={1} minWidth={0}>
-                        <Text variant="title" truncate>
+                        <Text fontWeight="medium" lineClamp={1}>
                           {r.value}
                         </Text>
                       </Box>
@@ -738,17 +753,19 @@ export default function ClientPage({
                         )}
                         <Text
                           as="span"
-                          variant="caption"
-                          color="muted"
-                          tabularNums
+                          fontSize={1}
+                          lineHeight="snug"
+                          color="text-secondary"
+                          fontVariantNumeric="tabular-nums"
                         >
                           {r.occurrences.toLocaleString()} events
                         </Text>
                         <Text
                           as="span"
-                          variant="caption"
-                          color="muted"
-                          tabularNums
+                          fontSize={1}
+                          lineHeight="snug"
+                          color="text-secondary"
+                          fontVariantNumeric="tabular-nums"
                         >
                           {r.customers.toLocaleString()} customers
                         </Text>
@@ -756,7 +773,12 @@ export default function ClientPage({
                     }
                     value={
                       <Box width={96} justifyContent="end">
-                        <Text as="span" variant="title" monospace tabularNums>
+                        <Text
+                          as="span"
+                          fontWeight="medium"
+                          fontFamily="mono"
+                          fontVariantNumeric="tabular-nums"
+                        >
                           {fmtSub(r.total, 'usd')}
                         </Text>
                       </Box>
@@ -803,11 +825,16 @@ export default function ClientPage({
                             className="h-9 w-9 shrink-0 text-xs"
                           />
                           <Box flexDirection="column" flex={1} minWidth={0}>
-                            <Text variant="title" truncate>
+                            <Text fontWeight="medium" lineClamp={1}>
                               {r.label}
                             </Text>
                             {r.email && r.email !== r.label && (
-                              <Text variant="caption" color="muted" truncate>
+                              <Text
+                                fontSize={1}
+                                lineHeight="snug"
+                                color="text-secondary"
+                                lineClamp={1}
+                              >
                                 {r.email}
                               </Text>
                             )}
@@ -817,16 +844,22 @@ export default function ClientPage({
                       stats={
                         <Text
                           as="span"
-                          variant="caption"
-                          color="muted"
-                          tabularNums
+                          fontSize={1}
+                          lineHeight="snug"
+                          color="text-secondary"
+                          fontVariantNumeric="tabular-nums"
                         >
                           {r.occurrences.toLocaleString()} events
                         </Text>
                       }
                       value={
                         <Box width={96} justifyContent="end">
-                          <Text as="span" variant="title" monospace tabularNums>
+                          <Text
+                            as="span"
+                            fontWeight="medium"
+                            fontFamily="mono"
+                            fontVariantNumeric="tabular-nums"
+                          >
                             {fmt(r.total, 'usd')}
                           </Text>
                         </Box>

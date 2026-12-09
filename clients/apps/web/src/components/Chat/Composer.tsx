@@ -186,12 +186,22 @@ export const Composer = ({
         </div>
       </div>
       {attachmentError && (
-        <Text variant="caption" color="danger" align="center">
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          color="text-danger"
+          textAlign="center"
+        >
           {attachmentError}
         </Text>
       )}
       {sendFailed && (
-        <Text variant="caption" color="danger" align="center">
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          color="text-danger"
+          textAlign="center"
+        >
           Couldn&rsquo;t send your message — please try again.
         </Text>
       )}
@@ -199,10 +209,10 @@ export const Composer = ({
         <div className="flex gap-2">
           {allowAttachments && <div className="ml-[-10px] w-8 shrink-0" />}
           <Box flexGrow={1} justifyContent="between">
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               Minimum {minTextLength} characters
             </Text>
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               {length}/{MAX_LENGTH}
             </Text>
           </Box>

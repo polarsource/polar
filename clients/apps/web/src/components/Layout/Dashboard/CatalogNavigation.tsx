@@ -53,7 +53,13 @@ const CatalogVersionChip = ({
           transitionDuration="fast"
         >
           {!live && draft ? <DraftGlyph size={10} /> : null}
-          <Text as="span" variant="caption" color="inherit" truncate>
+          <Text
+            as="span"
+            fontSize={1}
+            lineHeight="snug"
+            color="inherit"
+            lineClamp={1}
+          >
             {(live ?? draft)?.name ?? 'Untitled'}
           </Text>
           {live && draft ? <DraftGlyph size={10} /> : null}
@@ -92,7 +98,13 @@ const CatalogLabel = ({
     userSelect="none"
     minWidth={0}
   >
-    <Text as="span" variant="label" color="inherit">
+    <Text
+      as="span"
+      fontSize={1}
+      lineHeight="snug"
+      fontWeight="medium"
+      color="inherit"
+    >
       Catalog
     </Text>
     {live || draft ? (

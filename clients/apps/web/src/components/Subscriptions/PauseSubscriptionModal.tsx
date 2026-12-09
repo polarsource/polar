@@ -4,7 +4,7 @@ import { toast } from '@/components/Toast/use-toast'
 import { usePauseSubscription } from '@/hooks/queries'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
-import { Button, InlineModalHeader, Text } from '@polar-sh/orbit'
+import { Button, InlineModalHeader, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import DatePicker from '@polar-sh/ui/components/atoms/DateTimePicker'
 import {
@@ -56,9 +56,9 @@ const PauseSubscriptionModal = ({
   return (
     <Box flexDirection="column" height="100%" overflowY="auto">
       <InlineModalHeader hide={hide}>
-        <Text variant="heading-xs" as="h2">
+        <Heading level={2} size="xs">
           Pause Subscription
-        </Text>
+        </Heading>
       </InlineModalHeader>
       <Box
         flexDirection="column"
@@ -66,7 +66,7 @@ const PauseSubscriptionModal = ({
         paddingHorizontal="2xl"
         paddingBottom="2xl"
       >
-        <Text color="muted">
+        <Text color="text-secondary">
           The subscription stays active until the end of the current period. At
           the next renewal it is paused — no charge is made and benefits are
           revoked until it resumes.

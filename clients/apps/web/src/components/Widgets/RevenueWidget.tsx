@@ -1,7 +1,7 @@
 import { useMetrics } from '@/hooks/queries'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { endOfMonth, format, min, startOfMonth, subMonths } from 'date-fns'
 import { toISODate } from '@/utils/metrics'
@@ -63,11 +63,13 @@ const RevenueWidgetContent = ({ className }: RevenueWidgetProps) => {
       title={WIDGET_TITLE}
       headline={
         <Box alignItems="baseline" columnGap="m">
-          <Text variant="heading-m" weight="book">
+          <Heading level={4} fontWeight="book">
             {formatCurrency('statistics')(current, 'usd')}
-          </Text>
+          </Heading>
           {currentMonth && (
-            <Text color="muted">{format(currentMonth.timestamp, 'MMMM')}</Text>
+            <Text color="text-secondary">
+              {format(currentMonth.timestamp, 'MMMM')}
+            </Text>
           )}
         </Box>
       }

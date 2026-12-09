@@ -60,7 +60,13 @@ export const CopyButton = ({
         ) : (
           <Box flexDirection="column" minWidth={0}>
             <Text>{label}</Text>
-            <Text monospace color="muted" variant="caption" truncate>
+            <Text
+              fontFamily="mono"
+              color="text-secondary"
+              fontSize={1}
+              lineHeight="snug"
+              lineClamp={1}
+            >
               {value}
             </Text>
           </Box>

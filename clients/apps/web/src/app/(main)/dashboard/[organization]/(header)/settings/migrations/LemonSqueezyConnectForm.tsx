@@ -49,7 +49,7 @@ export function LemonSqueezyConnectForm({
 
   return (
     <Box as="form" onSubmit={handleSubmit} flexDirection="column" rowGap="xl">
-      <Text color="muted">
+      <Text color="text-secondary">
         Connect Lemon Squeezy with an API key so Polar can read your products,
         discounts, customers and subscriptions. Nothing in Lemon Squeezy changes
         until you approve each step.
@@ -88,7 +88,7 @@ export function LemonSqueezyConnectForm({
               setError(null)
             }}
           />
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Only needed when the key can read more than one store.
           </Text>
         </Box>

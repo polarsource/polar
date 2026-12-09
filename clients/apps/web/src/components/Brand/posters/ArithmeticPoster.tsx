@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   PosterBody,
@@ -22,18 +22,28 @@ export const ArithmeticPoster = () => (
       <Box flexDirection="column" rowGap="l">
         {LINES.map(({ value, label, dim }) => (
           <Box key={label} flexDirection="column">
-            <Text variant="heading-s" as="p" color="inherit" tabularNums>
+            <Heading
+              as="p"
+              size="s"
+              color="inherit"
+              fontVariantNumeric="tabular-nums"
+            >
               <Box as="span" opacity={dim ? 0.5 : 1}>
                 {value}
               </Box>
-            </Text>
+            </Heading>
             <PosterMono dim>{label}</PosterMono>
           </Box>
         ))}
         <PosterRule />
-        <Text variant="heading-m" as="p" color="inherit" tabularNums>
+        <Heading
+          as="p"
+          size="m"
+          color="inherit"
+          fontVariantNumeric="tabular-nums"
+        >
           $2,408.64
-        </Text>
+        </Heading>
       </Box>
       <PosterHeadline primary="Usage in" secondary="invoice out" />
     </PosterBody>

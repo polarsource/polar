@@ -21,11 +21,11 @@ const HeldBalanceNote = ({
   caption?: string
 }) => (
   <Box flexDirection="column" rowGap="xs">
-    <Text color="muted">
+    <Text color="text-secondary">
       {label}: {formatCurrency('accounting')(amount, currency)}
     </Text>
     {caption ? (
-      <Text variant="caption" color="muted">
+      <Text fontSize={1} lineHeight="snug" color="text-secondary">
         {caption}
       </Text>
     ) : null}

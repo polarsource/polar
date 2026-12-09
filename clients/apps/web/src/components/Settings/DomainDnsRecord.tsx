@@ -10,18 +10,22 @@ export const DomainDnsRecord = ({
   domain: schemas['OrganizationDomain']
 }) => (
   <Box flexDirection="column" rowGap="s">
-    <Text variant="label">Name</Text>
+    <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+      Name
+    </Text>
     <CopyToClipboardInput
       value={domain.verification_record_name}
       ariaLabel="TXT record name"
       onCopy={() => toast({ title: 'Copied to clipboard' })}
       variant="mono"
     />
-    <Text variant="caption" color="muted">
+    <Text fontSize={1} lineHeight="snug" color="text-secondary">
       The record must resolve at exactly this name. Be aware: some DNS providers
       automatically add your domain to the name. If yours does, leave it out.
     </Text>
-    <Text variant="label">Value</Text>
+    <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+      Value
+    </Text>
     <CopyToClipboardInput
       value={domain.verification_record_value ?? ''}
       ariaLabel="TXT record value"

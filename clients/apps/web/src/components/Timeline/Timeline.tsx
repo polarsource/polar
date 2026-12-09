@@ -119,10 +119,12 @@ export const Timeline = ({
         rowGap="s"
         textAlign="center"
       >
-        <Text variant="body" as="h3">
+        <Text fontSize={3} textWrap="pretty" as="h3">
           Couldn&apos;t load events
         </Text>
-        <Text color="muted">Something went wrong. Please try again.</Text>
+        <Text color="text-secondary">
+          Something went wrong. Please try again.
+        </Text>
         <Button
           variant="secondary"
           size="sm"
@@ -148,10 +150,10 @@ export const Timeline = ({
         rowGap="s"
         textAlign="center"
       >
-        <Text variant="body" as="h3">
+        <Text fontSize={3} textWrap="pretty" as="h3">
           No events yet
         </Text>
-        <Text color="muted">{emptyMessage}</Text>
+        <Text color="text-secondary">{emptyMessage}</Text>
       </Box>
     )
   }
@@ -169,7 +171,7 @@ export const Timeline = ({
             borderRadius="s"
             backgroundColor="background-warning"
           >
-            <Text variant="caption" color="warning">
+            <Text fontSize={1} lineHeight="snug" color="text-warning">
               Couldn&apos;t refresh events. Showing older data.
             </Text>
             <Button
@@ -234,7 +236,7 @@ export const Timeline = ({
               transitionProperty="colors"
               transitionDuration="fast"
             >
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 View all events
               </Text>
             </Box>

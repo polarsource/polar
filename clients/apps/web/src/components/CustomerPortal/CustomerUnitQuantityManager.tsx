@@ -186,7 +186,7 @@ export const CustomerUnitQuantityManager = ({
       borderRadius="l"
     >
       <Box alignItems="center" justifyContent="between">
-        <Text variant="label">
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium">
           {unitNoun.charAt(0).toUpperCase() + unitNoun.slice(1)}
         </Text>
         <Box alignItems="center" columnGap="xs">
@@ -225,7 +225,7 @@ export const CustomerUnitQuantityManager = ({
       {hasChanges && (
         <Box flexDirection="column" rowGap="m">
           {invoicingMessage && (
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               {invoicingMessage}
             </Text>
           )}

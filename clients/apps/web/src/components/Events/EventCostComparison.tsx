@@ -43,7 +43,7 @@ const Verdict = ({ cost, average }: { cost: number; average: number }) => {
           above ? 'text-red-500' : 'text-emerald-500',
         )}
       />
-      <Text tabularNums>
+      <Text fontVariantNumeric="tabular-nums">
         {above
           ? `${ratio.toFixed(ratio < 10 ? 1 : 0)}× average`
           : `${Math.round((1 - ratio) * 100)}% below average`}
@@ -108,7 +108,7 @@ export const EventCostComparison = ({
     <Box flexDirection="column" gap="m">
       <Box alignItems="center" justifyContent="between" gap="s">
         <Verdict cost={cost} average={average} />
-        {anomalous && <Text color="danger">Above p99</Text>}
+        {anomalous && <Text color="text-danger">Above p99</Text>}
       </Box>
       <div className="relative h-7">
         <div className="dark:bg-polar-700 absolute inset-x-0 top-1.5 h-px bg-gray-200" />
@@ -126,7 +126,9 @@ export const EventCostComparison = ({
           style={{ left: `${position(cost)}%` }}
         />
       </div>
-      <Text color="muted">Compared with the last {costs.length} events</Text>
+      <Text color="text-secondary">
+        Compared with the last {costs.length} events
+      </Text>
     </Box>
   )
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import GetStartedButton from '@/components/Auth/GetStartedButton'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { TextRings } from './graphics/TextRings'
 
@@ -27,12 +27,12 @@ export const ClosingCta = () => (
       rowGap="xs"
       textAlign="center"
     >
-      <Text variant="heading-l" as="h2" wrap="balance">
+      <Heading level={2} size="l" textWrap="balance">
         From usage to revenue
-      </Text>
-      <Text variant="heading-l" as="p" color="muted" wrap="balance">
+      </Heading>
+      <Heading as="p" size="l" color="text-secondary" textWrap="balance">
         Integrate in an afternoon
-      </Text>
+      </Heading>
     </Box>
     <GetStartedButton size="lg" text="Get Started" />
   </Box>

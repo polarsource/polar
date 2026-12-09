@@ -15,7 +15,7 @@ export const Delta = ({
 }) => {
   if (previous === 0) {
     return (
-      <Text color="muted">
+      <Text color="text-secondary">
         {current === 0 ? 'No usage' : 'New'} vs {label}
       </Text>
     )
@@ -35,13 +35,13 @@ export const Delta = ({
       >
         <Icon className="size-4" />
       </span>
-      <Text tabularNums>
+      <Text fontVariantNumeric="tabular-nums">
         {Math.abs(change * 100).toFixed(
           change !== 0 && Math.abs(change) < 0.1 ? 1 : 0,
         )}
         %
       </Text>
-      <Text color="muted">vs {label}</Text>
+      <Text color="text-secondary">vs {label}</Text>
     </Box>
   )
 }

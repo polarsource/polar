@@ -6,7 +6,7 @@ import { toast } from '@/components/Toast/use-toast'
 import { useAcceptDispute } from '@/hooks/queries/disputes'
 import { getDisputeReasonExplanation } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 
@@ -36,12 +36,14 @@ export const DisputeBanner = ({
       overflow="hidden"
     >
       <Box flexDirection="column" rowGap="m" padding="xl">
-        <Text variant="heading-xxs" as="h3">
+        <Heading level={3} size="xxs">
           The customer disputed this payment
+        </Heading>
+        <Text color="text-secondary">
+          {getDisputeReasonExplanation(dispute.reason)}
         </Text>
-        <Text color="muted">{getDisputeReasonExplanation(dispute.reason)}</Text>
         {needsResponse && (
-          <Text color="muted">
+          <Text color="text-secondary">
             Counter it with evidence to contest the chargeback, or accept it to
             refund the customer and close it.
           </Text>

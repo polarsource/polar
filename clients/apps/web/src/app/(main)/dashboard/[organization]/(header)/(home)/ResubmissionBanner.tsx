@@ -29,16 +29,16 @@ export const ResubmissionBanner = ({
       <Box flexDirection="column" rowGap="s">
         <Box alignItems="center" columnGap="s">
           <ClipboardCheckIcon className="h-4 w-4 shrink-0" />
-          <Text variant="title">Review your organization information</Text>
+          <Text fontWeight="medium">Review your organization information</Text>
         </Box>
         <Box maxWidth={720} flexDirection="column" rowGap="xs">
-          <Text color="muted">
+          <Text color="text-secondary">
             Since your last visit, our onboarding requirements have changed.
             {canManageOrganization
               ? ' Please review and resubmit your organization information to continue using Polar.'
               : ' An admin needs to review and resubmit the organization information to continue using Polar.'}
           </Text>
-          <Text color="muted">
+          <Text color="text-secondary">
             Payments are unavailable until your organization is approved again.
           </Text>
         </Box>

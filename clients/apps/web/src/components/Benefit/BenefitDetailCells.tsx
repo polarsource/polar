@@ -5,7 +5,7 @@ import { useDiscordGuild, useSlackIntegration } from '@/hooks/queries'
 import { useMeter } from '@/hooks/queries/meters'
 import { OpenInNew } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Skeleton, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { githubRepositoryPermissionDisplayNames } from './utils'
@@ -28,7 +28,9 @@ export const DiscordCells = ({
         label="Discord server"
         value={
           isLoading ? (
-            <Text loading placeholderText="Server name" />
+            <Text>
+              <Skeleton>Server name</Skeleton>
+            </Text>
           ) : (
             guild?.name
           )
@@ -38,7 +40,9 @@ export const DiscordCells = ({
         label="Granted role"
         value={
           isLoading ? (
-            <Text loading placeholderText="Role name" />
+            <Text>
+              <Skeleton>Role name</Skeleton>
+            </Text>
           ) : (
             (role?.name ?? role_id)
           )
@@ -79,7 +83,9 @@ export const SlackSharedChannelCells = ({
         label="Slack app"
         value={
           isLoading ? (
-            <Text loading placeholderText="Slack app" />
+            <Text>
+              <Skeleton>Slack app</Skeleton>
+            </Text>
           ) : integration ? (
             [integration.display_name, integration.team_name]
               .filter(Boolean)
@@ -149,7 +155,7 @@ export const GitHubRepositoryCells = ({
             rel="noopener noreferrer"
           >
             <Box alignItems="center" columnGap="xs" minWidth={0}>
-              <Text variant="body" monospace truncate>
+              <Text fontSize={3} fontFamily="mono" lineClamp={1}>
                 {repository}
               </Text>
               <Box as="span" flexShrink={0} color="text-secondary">
@@ -230,7 +236,7 @@ export const MeterCreditCells = ({
             <Link
               href={`/dashboard/${organization.slug}/products/meters/${meter.id}`}
             >
-              <Text variant="body" truncate>
+              <Text fontSize={3} lineClamp={1}>
                 {meter.name}
               </Text>
             </Link>

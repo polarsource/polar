@@ -21,10 +21,10 @@ export const OffboardedBanner = ({ organization }: OffboardedBannerProps) => {
       <Box flexDirection="column" rowGap="s">
         <Box alignItems="center" columnGap="s">
           <AlertTriangleIcon className="h-4 w-4 shrink-0" />
-          <Text variant="title">Your organization has been offboarded</Text>
+          <Text fontWeight="medium">Your organization has been offboarded</Text>
         </Box>
         <Box maxWidth="45rem">
-          <Text color="muted">
+          <Text color="text-secondary">
             New payments are disabled. Your remaining balance is available to
             withdraw from your account page.
           </Text>

@@ -8,6 +8,7 @@ import {
   Input,
   SegmentedControl,
   Text,
+  Heading,
 } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
@@ -80,9 +81,9 @@ export function CreateMigrationModal({
   return (
     <>
       <InlineModalHeader hide={onClose}>
-        <Text variant="heading-xxs" as="h2">
+        <Heading level={2} size="xxs">
           New migration
-        </Text>
+        </Heading>
       </InlineModalHeader>
 
       <Box paddingHorizontal="2xl" paddingBottom="xl">
@@ -104,7 +105,7 @@ export function CreateMigrationModal({
         paddingBottom="xl"
       >
         <SourceMark source={source} size={28} />
-        <Text variant="title" as="h3">
+        <Text fontWeight="medium" as="h3">
           {SOURCE_LABELS[source]}
         </Text>
       </Box>
@@ -125,7 +126,7 @@ export function CreateMigrationModal({
           paddingHorizontal="2xl"
           paddingBottom="2xl"
         >
-          <Text color="muted">
+          <Text color="text-secondary">
             Connect Stripe with a restricted API key so Polar can read your
             billing. Nothing in Stripe changes until you approve each step.
           </Text>
@@ -145,7 +146,12 @@ export function CreateMigrationModal({
               }}
             />
             {keyError ? (
-              <Text variant="caption" color="danger" role="alert">
+              <Text
+                fontSize={1}
+                lineHeight="snug"
+                color="text-danger"
+                role="alert"
+              >
                 {keyError}
               </Text>
             ) : null}

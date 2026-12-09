@@ -1,5 +1,5 @@
 import GetStartedButton from '@/components/Auth/GetStartedButton'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ConnectWith } from './ConnectWith'
 import { HeroPanels } from './HeroPanels'
@@ -16,12 +16,12 @@ export const Hero = () => (
   >
     <Box flexDirection="column" alignItems="start" rowGap="3xl">
       <Box flexDirection="column">
-        <Text variant="heading-m" as="h1" wrap="balance">
+        <Heading level={1} size="m" textWrap="balance">
           Meet Polar
-        </Text>
-        <Text variant="heading-m" as="p" color="muted" wrap="balance">
+        </Heading>
+        <Heading as="p" size="m" color="text-secondary" textWrap="balance">
           Billing for the intelligence era
-        </Text>
+        </Heading>
       </Box>
       <Box alignItems="center" columnGap="2xl" rowGap="l" flexWrap="wrap">
         <GetStartedButton size="lg" text="Get Started" />

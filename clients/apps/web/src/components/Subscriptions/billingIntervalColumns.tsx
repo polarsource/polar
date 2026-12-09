@@ -105,16 +105,16 @@ export const UsageUnits = ({
   late?: number
 }) => (
   <Box flexDirection="column" alignItems="end">
-    <Text tabularNums>
+    <Text fontVariantNumeric="tabular-nums">
       <FormattedUnits value={units} />
     </Text>
     {credits > 0 && (
-      <Text color="muted" tabularNums>
+      <Text color="text-secondary" fontVariantNumeric="tabular-nums">
         −<FormattedUnits value={credits} /> credits
       </Text>
     )}
     {late > 0 && (
-      <Text color="muted" tabularNums>
+      <Text color="text-secondary" fontVariantNumeric="tabular-nums">
         <FormattedUnits value={late} /> arrived late
       </Text>
     )}
@@ -200,10 +200,12 @@ export const getBillingIntervalColumns = (
             product={{ ...product, recurring_interval: 'recurring' }}
           />
           {isMeteredPrice(product_price) && (
-            <Text color="muted">{renderMeteredPrice(product_price)}</Text>
+            <Text color="text-secondary">
+              {renderMeteredPrice(product_price)}
+            </Text>
           )}
           {POLICY_LABELS[usage_policy] && (
-            <Text color="muted">{POLICY_LABELS[usage_policy]}</Text>
+            <Text color="text-secondary">{POLICY_LABELS[usage_policy]}</Text>
           )}
         </Box>
       )
@@ -244,7 +246,7 @@ export const getBillingIntervalColumns = (
             .reduce((total, { units }) => total + units, 0)}
         />
       ) : (
-        <Text color="muted">No usage</Text>
+        <Text color="text-secondary">No usage</Text>
       ),
   },
   {
@@ -253,7 +255,7 @@ export const getBillingIntervalColumns = (
     meta: AMOUNT_COLUMN,
     cell: ({ row: { original } }) =>
       original.group ? (
-        <Text tabularNums>
+        <Text fontVariantNumeric="tabular-nums">
           {formatAmount(
             original.group.amount,
             original.interval.product_price.price_currency,

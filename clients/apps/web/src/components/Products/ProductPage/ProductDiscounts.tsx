@@ -7,7 +7,7 @@ import { useDiscounts } from '@/hooks/queries'
 import { useSelectedProducts } from '@/hooks/queries/products'
 import { getDiscountDisplay } from '@/utils/discount'
 import { schemas } from '@polar-sh/client'
-import { List, ListItem, Pill, Text } from '@polar-sh/orbit'
+import { List, ListItem, Pill, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ChevronRight, DiscountOutlined } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -69,11 +69,11 @@ export const ProductDiscounts = ({
   return (
     <Box flexDirection="column" gap="xl" minWidth={0}>
       <Box flexDirection="column" gap="xs" minWidth={0}>
-        <Text variant="heading-xxs" as="h2">
+        <Heading level={2} size="xxs">
           Applicable Discounts
-        </Text>
+        </Heading>
         <Box alignItems="center" justifyContent="between" gap="l">
-          <Text color="muted">
+          <Text color="text-secondary">
             {discountsLoading
               ? `Discounts valid for ${product.name}`
               : `${discountCount} ${discountCount === 1 ? 'discount' : 'discounts'} valid for ${product.name}`}
@@ -87,7 +87,7 @@ export const ProductDiscounts = ({
               columnGap="xs"
               flexShrink={0}
             >
-              <Text variant="caption" color="inherit">
+              <Text fontSize={1} lineHeight="snug" color="inherit">
                 View all
               </Text>
               <ChevronRight size={14} />
@@ -129,10 +129,15 @@ export const ProductDiscounts = ({
                     <DiscountOutlined fontSize="small" />
                   </Box>
                   <Box flexDirection="column" minWidth={0}>
-                    <Text truncate>{discount.name}</Text>
+                    <Text lineClamp={1}>{discount.name}</Text>
                     {discount.code ? (
                       <Box alignItems="center" columnGap="s">
-                        <Text as="span" variant="caption" color="muted">
+                        <Text
+                          as="span"
+                          fontSize={1}
+                          lineHeight="snug"
+                          color="text-secondary"
+                        >
                           Code:
                         </Text>
                         <Pill
@@ -143,7 +148,11 @@ export const ProductDiscounts = ({
                         </Pill>
                       </Box>
                     ) : (
-                      <Text variant="caption" color="muted">
+                      <Text
+                        fontSize={1}
+                        lineHeight="snug"
+                        color="text-secondary"
+                      >
                         No code
                       </Text>
                     )}

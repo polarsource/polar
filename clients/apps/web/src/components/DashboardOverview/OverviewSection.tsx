@@ -14,7 +14,7 @@ import {
   getChartRangeParams,
 } from '@/utils/metrics'
 import { schemas } from '@polar-sh/client'
-import { SegmentedControl, Text } from '@polar-sh/orbit'
+import { SegmentedControl, Heading } from '@polar-sh/orbit'
 import { Button } from '@polar-sh/orbit'
 import { Settings2 } from '@polar-sh/orbit/icons'
 import React from 'react'
@@ -63,9 +63,9 @@ export function OverviewSection({ organization }: OverviewSectionProps) {
   return (
     <div className="flex flex-col gap-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <Text as="h2" variant="heading-xxs">
+        <Heading level={2} size="xxs">
           Metrics
-        </Text>
+        </Heading>
         {canReadAnalytics ? (
           <div className="flex items-center justify-between gap-x-4">
             <SegmentedControl

@@ -163,7 +163,7 @@ const SubscriptionInvoicePreview = ({
       appliedBalanceAmount={preview.applied_balance_amount}
       dueAmount={preview.due_amount}
     />
-    {note && <Text color="muted">{note}</Text>}
+    {note && <Text color="text-secondary">{note}</Text>}
   </Box>
 )
 

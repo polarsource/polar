@@ -36,19 +36,26 @@ const Row = ({
     <Box alignItems="center" columnGap="s" minWidth={0}>
       {customer ? (
         <Box width={80} flexShrink={0}>
-          <Text variant="caption">{customer}</Text>
+          <Text fontSize={1} lineHeight="snug">
+            {customer}
+          </Text>
         </Box>
       ) : null}
-      <Text variant="caption" monospace>
+      <Text fontSize={1} lineHeight="snug" fontFamily="mono">
         {event.name}
       </Text>
     </Box>
     <Box alignItems="baseline" columnGap="l" flexShrink={0}>
-      <Text variant="caption" color="muted" tabularNums>
+      <Text
+        fontSize={1}
+        lineHeight="snug"
+        color="text-secondary"
+        fontVariantNumeric="tabular-nums"
+      >
         {count(event.quantity)}
       </Text>
       <Box minWidth={64} justifyContent="end">
-        <Text variant="caption" tabularNums>
+        <Text fontSize={1} lineHeight="snug" fontVariantNumeric="tabular-nums">
           {dollars(event.revenue, 2)}
         </Text>
       </Box>

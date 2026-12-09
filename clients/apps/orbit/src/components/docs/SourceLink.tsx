@@ -71,9 +71,7 @@ export function SourceLink() {
         transitionDuration="fast"
       >
         <Github size={14} aria-hidden />
-        <Text variant="default" color="inherit">
-          Source
-        </Text>
+        <Text color="inherit">Source</Text>
       </Box>
     </a>
   )

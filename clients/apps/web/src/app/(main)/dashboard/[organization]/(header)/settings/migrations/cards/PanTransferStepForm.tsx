@@ -69,8 +69,9 @@ export function PanTransferStepForm({
             <Text
               as="label"
               htmlFor={field.name}
-              variant="caption"
-              color="muted"
+              fontSize={1}
+              lineHeight="snug"
+              color="text-secondary"
             >
               {field.label}
               {field.required ? '' : ' (optional)'}
@@ -97,15 +98,21 @@ export function PanTransferStepForm({
             {fieldError ? (
               <Text
                 id={`${field.name}-error`}
-                variant="caption"
-                color="danger"
+                fontSize={1}
+                lineHeight="snug"
+                color="text-danger"
                 role="alert"
               >
                 {fieldError}
               </Text>
             ) : (
               field.hint && (
-                <Text id={`${field.name}-hint`} variant="caption" color="muted">
+                <Text
+                  id={`${field.name}-hint`}
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="text-secondary"
+                >
                   {field.hint}
                 </Text>
               )
@@ -130,7 +137,7 @@ export function PanTransferStepForm({
 
       {complete.error && (
         <Box gridColumn={compact ? '1 / -1' : undefined}>
-          <Text variant="caption" color="danger" role="alert">
+          <Text fontSize={1} lineHeight="snug" color="text-danger" role="alert">
             {complete.error.message}
           </Text>
         </Box>

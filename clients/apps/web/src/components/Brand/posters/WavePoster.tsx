@@ -32,11 +32,12 @@ export const WavePoster = () => (
           justifyContent="center"
         >
           <Text
-            variant="caption"
+            fontSize={1}
+            lineHeight="snug"
             as="span"
             color="inherit"
-            monospace
-            wrap="nowrap"
+            fontFamily="mono"
+            textWrap="nowrap"
           >
             {PHRASE}
           </Text>

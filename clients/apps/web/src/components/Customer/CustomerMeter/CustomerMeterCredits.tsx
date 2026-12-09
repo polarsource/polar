@@ -67,9 +67,9 @@ const columns: CondensedTableColumn<Row>[] = [
     meta: { grow: 2, minWidth: 140, skeleton: [120, 160] },
     cell: ({ row: { original } }) => (
       <Box gap="s" alignItems="baseline" minWidth={0}>
-        <Text truncate>{describe(original.event)}</Text>
+        <Text lineClamp={1}>{describe(original.event)}</Text>
         {original.reversedUnits !== undefined && (
-          <Text color="muted" wrap="nowrap">
+          <Text color="text-secondary" textWrap="nowrap">
             Reversed
           </Text>
         )}
@@ -83,18 +83,18 @@ const columns: CondensedTableColumn<Row>[] = [
     cell: ({ row: { original } }) =>
       isCredit(original.event) ? (
         <Text
-          tabularNums
+          fontVariantNumeric="tabular-nums"
           color={
             original.event.metadata.units < 0 ||
             original.reversedUnits !== undefined
-              ? 'muted'
-              : 'default'
+              ? 'text-secondary'
+              : 'text-primary'
           }
         >
           {formatUnits(original.event.metadata.units)}
         </Text>
       ) : (
-        <Text color="muted">—</Text>
+        <Text color="text-secondary">—</Text>
       ),
   },
   {
@@ -169,7 +169,7 @@ export const CustomerMeterCredits = ({
   return (
     <Box flexDirection="column" rowGap="m">
       <Box alignItems="center" justifyContent="between" gap="m">
-        <Text variant="body" as="h2">
+        <Text fontSize={3} textWrap="pretty" as="h2">
           Activity
         </Text>
         {onAddCredits && (

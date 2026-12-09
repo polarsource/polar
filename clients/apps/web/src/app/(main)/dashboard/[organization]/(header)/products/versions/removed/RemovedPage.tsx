@@ -1,7 +1,7 @@
 'use client'
 
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { RemovedTab } from '../RemovedTab'
 import { VersionsPageFrame } from '../VersionsPageFrame'
 
@@ -13,9 +13,9 @@ export const RemovedPage = ({
   <VersionsPageFrame
     organization={organization}
     title={
-      <Text variant="heading-xxs" as="h1">
+      <Heading level={1} size="xxs">
         Removed
-      </Text>
+      </Heading>
     }
   >
     <RemovedTab organization={organization} />

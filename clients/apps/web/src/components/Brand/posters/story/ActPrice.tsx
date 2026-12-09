@@ -1,4 +1,4 @@
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   PosterBody,
@@ -14,9 +14,14 @@ export const RatePoster = () => (
   <PosterFrame surface="snow" signed>
     <PosterBody>
       <PosterHeader>RATE PER TOKEN</PosterHeader>
-      <Text variant="heading-m" as="p" color="inherit" tabularNums>
+      <Heading
+        as="p"
+        size="m"
+        color="inherit"
+        fontVariantNumeric="tabular-nums"
+      >
         $0.000002
-      </Text>
+      </Heading>
       <PosterHeadline primary="Every unit" secondary="has a price" />
     </PosterBody>
   </PosterFrame>

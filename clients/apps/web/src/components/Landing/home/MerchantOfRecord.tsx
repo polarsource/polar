@@ -1,4 +1,4 @@
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading as OrbitHeading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   InvoiceMark,
@@ -63,10 +63,10 @@ export const MerchantOfRecord = () => (
             </Box>
           </Box>
           <Box flexDirection="column" rowGap="xs">
-            <Text variant="heading-xxs" as="h3">
+            <OrbitHeading level={3} size="xxs">
               {title}
-            </Text>
-            <Text variant="body" color="muted" as="p" wrap="pretty">
+            </OrbitHeading>
+            <Text fontSize={3} color="text-secondary" as="p" textWrap="pretty">
               {desc}
             </Text>
           </Box>

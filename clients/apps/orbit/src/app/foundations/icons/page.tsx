@@ -56,16 +56,16 @@ function IconTile({ name, original, files, Icon }: (typeof ICONS)[number]) {
       </Box>
       <Box flexDirection="column" rowGap="xs">
         <Truncated>
-          <Text monospace color="inherit">
+          <Text fontFamily="mono" color="inherit">
             {name}
           </Text>
         </Truncated>
         {original !== name && (
-          <Text variant="caption" color="default">
+          <Text fontSize={1} lineHeight="snug">
             {original}
           </Text>
         )}
-        <Text variant="caption" color="default">
+        <Text fontSize={1} lineHeight="snug">
           {files.length} {files.length === 1 ? 'file' : 'files'}
         </Text>
       </Box>
@@ -85,13 +85,13 @@ export default function IconsPage() {
 
       <Section>
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Import icons from @polar-sh/orbit/icons, never from lucide-react or
             @mui/icons-material directly. {ICONS.length} icons are in use across{' '}
             {totalImports} imports. Hover an icon to see the files that import
             it, and run pnpm gen:icons to refresh the counts.
           </Text>
-          <Text monospace color="inherit">
+          <Text fontFamily="mono" color="inherit">
             {IMPORT_CODE}
           </Text>
         </Prose>

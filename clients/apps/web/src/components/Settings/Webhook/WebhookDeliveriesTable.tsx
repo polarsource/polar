@@ -173,7 +173,7 @@ const DeliveriesTable: React.FC<DeliveriesTableProps> = ({
         }
         return (
           <Truncated>
-            <Text as="span" monospace>
+            <Text as="span" fontFamily="mono">
               {delivery.webhook_event.type}
             </Text>
           </Truncated>

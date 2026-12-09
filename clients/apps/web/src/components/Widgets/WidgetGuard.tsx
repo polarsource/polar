@@ -36,12 +36,10 @@ export const WidgetRestricted = ({
         className="dark:text-polar-500 size-5 shrink-0 text-gray-500"
         strokeWidth={1.5}
       />
-      <Text variant="body" as="h3">
+      <Text fontSize={3} textWrap="pretty" as="h3">
         Restricted access
       </Text>
-      <Text variant="default" color="muted">
-        {permissionDeniedMessage(permission)}
-      </Text>
+      <Text color="text-secondary">{permissionDeniedMessage(permission)}</Text>
     </Box>
   </WidgetContainer>
 )

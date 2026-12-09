@@ -73,7 +73,12 @@ const HumanReviewCase = ({ organization }: Props) => {
       }
       if (message.type !== 'chat') {
         return (
-          <Text variant="caption" color="muted" align="center">
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            textAlign="center"
+          >
             {EVENT_LABELS[message.type] ?? message.type}
             {message.body ? ` — ${message.body}` : ''}
           </Text>
@@ -94,7 +99,7 @@ const HumanReviewCase = ({ organization }: Props) => {
 
   if (!hasCase && !started) {
     return (
-      <Text color="muted">
+      <Text color="text-secondary">
         Still believe this is wrong?{' '}
         <button
           type="button"
@@ -122,8 +127,13 @@ const HumanReviewCase = ({ organization }: Props) => {
       emptyState={
         <div className="flex max-w-xs flex-col items-center gap-2 text-center">
           <MessageCircle className="dark:text-polar-600 h-8 w-8 text-gray-300" />
-          <Text color="muted">Start the conversation</Text>
-          <Text variant="caption" color="muted" align="center">
+          <Text color="text-secondary">Start the conversation</Text>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            textAlign="center"
+          >
             Share any details you think we should take into account. Our team
             will take a look.
           </Text>

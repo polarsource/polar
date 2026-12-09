@@ -22,12 +22,12 @@ export const DeniedBanner = ({ organization }: DeniedBannerProps) => {
       <Box flexDirection="column" rowGap="s">
         <Box alignItems="center" columnGap="s">
           <AlertCircleIcon className="h-4 w-4 shrink-0" />
-          <Text variant="title">
+          <Text fontWeight="medium">
             Payments are unavailable for your organization
           </Text>
         </Box>
         <Box maxWidth={720}>
-          <Text color="muted">
+          <Text color="text-secondary">
             Your organization has been denied access to payments.
           </Text>
         </Box>

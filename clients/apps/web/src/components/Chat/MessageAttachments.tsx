@@ -25,11 +25,19 @@ const Row = ({
         className={inverse ? 'dark:text-polar-600 text-white' : undefined}
       />
       <span className="group-hover:underline">
-        <Text variant="caption" color={inverse ? 'inverse' : 'default'}>
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          color={inverse ? 'text-inverse' : 'text-primary'}
+        >
           {truncateFilename(attachment.name)}
         </Text>
       </span>
-      <Text variant="caption" color={inverse ? 'inverse' : 'muted'}>
+      <Text
+        fontSize={1}
+        lineHeight="snug"
+        color={inverse ? 'text-inverse' : 'text-secondary'}
+      >
         {formatFileSize(attachment.size)}
       </Text>
     </>

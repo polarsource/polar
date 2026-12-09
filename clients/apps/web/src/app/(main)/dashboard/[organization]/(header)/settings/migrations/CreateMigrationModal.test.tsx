@@ -81,6 +81,7 @@ vi.mock('@polar-sh/orbit', () => ({
       ))}
     </div>
   ),
+  Heading: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }))
 

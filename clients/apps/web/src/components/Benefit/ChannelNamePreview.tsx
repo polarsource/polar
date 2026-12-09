@@ -35,11 +35,11 @@ export const ChannelNamePreview = ({ template, organizationId }: Props) => {
   return (
     <Box marginTop="xs">
       {error ? (
-        <Text variant="caption" color="danger">
+        <Text fontSize={1} lineHeight="snug" color="text-danger">
           {error}
         </Text>
       ) : rendered ? (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Preview: <code>#{rendered}</code> (metadata placeholders shown as
           their key name; real customers will use their actual values)
         </Text>

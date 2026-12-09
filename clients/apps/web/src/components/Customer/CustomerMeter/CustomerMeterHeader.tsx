@@ -9,7 +9,7 @@ import { useToast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
 import { buildCustomerDashboardPath } from '@/utils/customer'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   ChevronRight,
@@ -100,16 +100,16 @@ export const CustomerMeterHeader = ({
             href={`/dashboard/${organization.slug}/products/meters/${meter.id}`}
             className="min-w-0"
           >
-            <Text variant="heading-xxs" color="muted" truncate>
+            <Heading level={6} size="xxs" color="text-secondary" lineClamp={1}>
               {meter.name}
-            </Text>
+            </Heading>
           </Link>
           <Box color="text-tertiary" flexShrink={0}>
             <ChevronRight className="size-4" />
           </Box>
-          <Text variant="heading-xxs" as="h1" truncate>
+          <Heading level={1} size="xxs" lineClamp={1}>
             {getCustomerLabel(customer)}
-          </Text>
+          </Heading>
         </Box>
         <Box alignItems="center" columnGap="l" rowGap="xs" flexWrap="wrap">
           {subscription ? (
@@ -127,12 +127,14 @@ export const CustomerMeterHeader = ({
                     end={period.end.toISOString()}
                     customerId={customer.id}
                   />
-                  <Text color="muted">Resets {formatDay(period.end)}</Text>
+                  <Text color="text-secondary">
+                    Resets {formatDay(period.end)}
+                  </Text>
                 </>
               )}
             </>
           ) : isLoading ? null : (
-            <Text color="muted">No metered plan</Text>
+            <Text color="text-secondary">No metered plan</Text>
           )}
         </Box>
       </Box>

@@ -55,7 +55,7 @@ const DescriptionCell = ({
   )
 }
 
-const Empty = () => <Text color="muted">—</Text>
+const Empty = () => <Text color="text-secondary">—</Text>
 
 // The id of the date column is the key the list endpoint sorts by.
 export const getIncomeColumns = (
@@ -121,7 +121,7 @@ export const getIncomeColumns = (
     header: 'Fees',
     meta: { width: 96, align: 'end', skeleton: [48, 56, 40] },
     cell: ({ row: { original: transaction } }) => (
-      <Text tabularNums wrap="nowrap">
+      <Text fontVariantNumeric="tabular-nums" textWrap="nowrap">
         {format(transaction.incurred_amount, transaction.currency)}
       </Text>
     ),
@@ -149,7 +149,7 @@ export const getIncomeColumns = (
     header: 'Net',
     meta: { width: 104, align: 'end', skeleton: [64, 72, 56] },
     cell: ({ row }) => (
-      <Text tabularNums wrap="nowrap">
+      <Text fontVariantNumeric="tabular-nums" textWrap="nowrap">
         {formatIncomeNet(row.original)}
       </Text>
     ),

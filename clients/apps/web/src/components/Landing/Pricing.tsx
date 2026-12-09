@@ -1,7 +1,7 @@
 'use client'
 
 import { CheckOutlined } from '@polar-sh/orbit/icons'
-import { Button, Grid, Text } from '@polar-sh/orbit'
+import { Button, Grid, Text, Heading as OrbitHeading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import GetStartedButton from '../Auth/GetStartedButton'
@@ -95,18 +95,14 @@ export const TierSheet = ({ tier }: { tier: Tier }) => (
   <Sheet
     large
     title={tier.name}
-    aside={
-      <Text variant="default" color="muted">
-        {tier.desc.replace(/\.$/, '')}
-      </Text>
-    }
+    aside={<Text color="text-secondary">{tier.desc.replace(/\.$/, '')}</Text>}
   >
     <Box alignItems="baseline" columnGap="s">
-      <Text variant="heading-s" as="p" tabularNums>
+      <OrbitHeading as="p" size="s" fontVariantNumeric="tabular-nums">
         {tier.free ? 'Free' : tier.price}
-      </Text>
+      </OrbitHeading>
       {tier.period ? (
-        <Text variant="body" color="muted">
+        <Text fontSize={3} textWrap="pretty" color="text-secondary">
           {tier.period}
         </Text>
       ) : null}
@@ -119,10 +115,14 @@ export const TierSheet = ({ tier }: { tier: Tier }) => (
           alignItems="baseline"
           columnGap="l"
         >
-          <Text variant="body" color="muted">
+          <Text fontSize={3} textWrap="pretty" color="text-secondary">
             Transaction fee
           </Text>
-          <Text variant="body" tabularNums>
+          <Text
+            fontSize={3}
+            textWrap="pretty"
+            fontVariantNumeric="tabular-nums"
+          >
             {fee.replace(' per transaction', '')}
           </Text>
         </Box>
@@ -147,7 +147,9 @@ export const TierSheet = ({ tier }: { tier: Tier }) => (
           columnGap="s"
         >
           <CheckOutlined fontSize="inherit" />
-          <Text variant="body">{feature}</Text>
+          <Text fontSize={3} textWrap="pretty">
+            {feature}
+          </Text>
         </Box>
       ))}
     </Box>

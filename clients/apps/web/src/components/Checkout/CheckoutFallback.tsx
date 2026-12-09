@@ -1,5 +1,5 @@
 import { Box } from '@polar-sh/orbit/Box'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 
 const CheckoutFallback = ({
   title,
@@ -20,14 +20,19 @@ const CheckoutFallback = ({
     padding="xl"
     backgroundColor="background-primary"
   >
-    <Text variant="heading-xs" as="h1" align="center">
+    <Heading level={1} size="xs" textAlign="center">
       {title}
-    </Text>
-    <Text color="muted" align="center">
+    </Heading>
+    <Text color="text-secondary" textAlign="center">
       {description}
     </Text>
     {digest && (
-      <Text variant="caption" color="muted" align="center">
+      <Text
+        fontSize={1}
+        lineHeight="snug"
+        color="text-secondary"
+        textAlign="center"
+      >
         {digest}
       </Text>
     )}

@@ -1,4 +1,4 @@
-import { Button, Grid, Text } from '@polar-sh/orbit'
+import { Button, Grid, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import LogoReveal from './logos/LogoReveal'
 
@@ -20,12 +20,12 @@ export const BrandHero = () => (
         rowGap="3xl"
       >
         <Box flexDirection="column">
-          <Text variant="heading-m" as="h1" wrap="balance">
+          <Heading level={1} size="m" textWrap="balance">
             Identity for the intelligence era
-          </Text>
-          <Text variant="heading-m" as="p" color="muted" wrap="balance">
+          </Heading>
+          <Heading as="p" size="m" color="text-secondary" textWrap="balance">
             A monochrome system built to stay legible at any scale
-          </Text>
+          </Heading>
         </Box>
         <Button size="lg" asChild>
           <a href="/assets/brand/polar_brand.zip" download>

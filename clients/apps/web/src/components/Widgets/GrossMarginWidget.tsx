@@ -1,6 +1,6 @@
 import { useMetrics } from '@/hooks/queries'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { endOfMonth, format, startOfMonth, subDays, subMonths } from 'date-fns'
 import { toISODate } from '@/utils/metrics'
@@ -65,10 +65,10 @@ const GrossMarginWidgetContent = ({ className }: GrossMarginWidgetProps) => {
       title={WIDGET_TITLE}
       headline={
         <Box alignItems="baseline" columnGap="m">
-          <Text variant="heading-m" weight="book">
+          <Heading level={4} fontWeight="book">
             {trailingMargin != null ? `${trailingMargin}%` : '–'}
-          </Text>
-          <Text color="muted">Last {TRAILING_DAYS} days</Text>
+          </Heading>
+          <Text color="text-secondary">Last {TRAILING_DAYS} days</Text>
         </Box>
       }
       action={

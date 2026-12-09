@@ -10,7 +10,7 @@ import { fromISODate, toISODate, parseAsISODateString } from '@/utils/metrics'
 import { CloseOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Status } from '@polar-sh/orbit'
 import {
@@ -35,7 +35,7 @@ const columns: DataTableColumnDef<schemas['TaxJurisdiction']>[] = [
     cell: ({ row: { original } }) => (
       <Box flexDirection="column" rowGap="xs">
         <Text>{original.state_name ?? original.country_name}</Text>
-        <Text color="muted">
+        <Text color="text-secondary">
           {original.state_name
             ? `${original.country_name} · ${original.country}`
             : original.country}
@@ -103,12 +103,14 @@ const SummaryCard = ({
     flexDirection="column"
     rowGap="l"
   >
-    <Text variant="body">{label}</Text>
-    <Text variant="heading-s" as="span">
-      {value}
+    <Text fontSize={3} textWrap="pretty">
+      {label}
     </Text>
+    <Heading as="span" size="s">
+      {value}
+    </Heading>
     {hint && (
-      <Text variant="body" color="muted">
+      <Text fontSize={3} textWrap="pretty" color="text-secondary">
         {hint}
       </Text>
     )}
@@ -183,10 +185,10 @@ export default function TaxesPage({
             padding="xl"
           >
             <Box flexDirection="column" rowGap="xs">
-              <Text variant="body" as="h2">
+              <Text fontSize={3} textWrap="pretty" as="h2">
                 Merchant of Record
               </Text>
-              <Text variant="body" color="muted">
+              <Text fontSize={3} textWrap="pretty" color="text-secondary">
                 Polar collects and remits sales taxes for you automatically. No
                 need for you to register or file in any jurisdictions.
               </Text>
@@ -235,9 +237,9 @@ export default function TaxesPage({
         <Box flexDirection="column" rowGap="xl">
           <Box flexDirection="column" rowGap="l">
             <Box justifyContent="between" alignItems="center">
-              <Text variant="heading-xs" as="h2">
+              <Heading level={2} size="xs">
                 Breakdown
-              </Text>
+              </Heading>
               <DateRangePicker
                 date={dateRange}
                 onDateChange={(range) => {

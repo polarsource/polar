@@ -476,7 +476,7 @@ const OrganizationAccessTokensSettings = ({
           })
         ) : (
           <Box paddingHorizontal="xl" paddingVertical="l">
-            <Text color="muted">
+            <Text color="text-secondary">
               You don&rsquo;t have any active organization access tokens.
             </Text>
           </Box>

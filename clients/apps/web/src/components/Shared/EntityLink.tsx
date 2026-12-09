@@ -164,12 +164,16 @@ export const EntityLink = ({
       className={`${LINK_CLASS} ${hasMenu ? 'pr-1' : 'pr-1.5'}`}
     >
       {!minimal && <Icon className={`${ICON_CLASS} ${hover}`} aria-hidden />}
-      <Text as="span" color={muted ? 'muted' : 'default'} truncate>
+      <Text
+        as="span"
+        color={muted ? 'text-secondary' : 'text-primary'}
+        lineClamp={1}
+      >
         {children}
       </Text>
       {secondary && (
         <span className="flex min-w-0 shrink-[4]">
-          <Text as="span" color="muted" truncate>
+          <Text as="span" color="text-secondary" lineClamp={1}>
             {secondary}
           </Text>
         </span>
@@ -239,7 +243,11 @@ export const CombinedEntityLink = ({
       onClick={(event) => event.stopPropagation()}
     >
       <Link href={first.href} className="flex min-w-0 py-0.5">
-        <Text as="span" color={first.muted ? 'muted' : 'default'} truncate>
+        <Text
+          as="span"
+          color={first.muted ? 'text-secondary' : 'text-primary'}
+          lineClamp={1}
+        >
           {first.name}
         </Text>
       </Link>
@@ -247,7 +255,11 @@ export const CombinedEntityLink = ({
         href={second.href}
         className="flex max-w-[45%] min-w-0 shrink-0 py-0.5"
       >
-        <Text as="span" color={second.muted ? 'muted' : 'default'} truncate>
+        <Text
+          as="span"
+          color={second.muted ? 'text-secondary' : 'text-primary'}
+          lineClamp={1}
+        >
           {second.name}
         </Text>
       </Link>

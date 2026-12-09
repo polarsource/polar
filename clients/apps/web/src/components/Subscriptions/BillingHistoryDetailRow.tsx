@@ -37,7 +37,7 @@ export const BillingHistoryDetailRow = ({
     >
       <Box alignItems="center" justifyContent="between" gap="l">
         <BillingHistoryDate at={at} muted />
-        <Text color="muted" tabularNums>
+        <Text color="text-secondary" fontVariantNumeric="tabular-nums">
           {amount}
         </Text>
       </Box>
@@ -65,7 +65,11 @@ export const BillingHistoryDetailRow = ({
       <CondensedTableCell column={TYPE_COLUMN}>{children}</CondensedTableCell>
       <CondensedTableCell column={STATUS_COLUMN}>{status}</CondensedTableCell>
       <CondensedTableCell column={AMOUNT_COLUMN}>
-        <Text color="muted" tabularNums align="right">
+        <Text
+          color="text-secondary"
+          fontVariantNumeric="tabular-nums"
+          textAlign="right"
+        >
           {amount}
         </Text>
       </CondensedTableCell>

@@ -46,19 +46,29 @@ const Conditions = ({ filter }: { filter: schemas['Filter'] }) => (
     {filter.clauses.map((clause, index) => (
       <Box key={index} alignItems="center" gap="s" maxWidth="100%">
         {index > 0 && (
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {filter.conjunction}
           </Text>
         )}
         {'property' in clause ? (
           <span className="dark:bg-polar-800 dark:border-polar-700 inline-flex min-w-0 items-center gap-1.5 rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5">
-            <Text monospace variant="caption" color="muted">
+            <Text
+              fontFamily="mono"
+              fontSize={1}
+              lineHeight="snug"
+              color="text-secondary"
+            >
               {formatProperty(clause.property).toLowerCase()}
             </Text>
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               {OPERATOR_SYMBOLS[clause.operator]}
             </Text>
-            <Text monospace variant="caption" truncate>
+            <Text
+              fontFamily="mono"
+              fontSize={1}
+              lineHeight="snug"
+              lineClamp={1}
+            >
               {String(clause.value)}
             </Text>
           </span>
@@ -99,7 +109,7 @@ export const MeterProperties = ({
         paddingRight="m"
         paddingTop="m"
       >
-        <Text variant="body" truncate>
+        <Text fontSize={3} lineClamp={1}>
           {meter.name}
         </Text>
         <CopyButton value={meter.id} label="Copy meter ID" />
@@ -107,7 +117,7 @@ export const MeterProperties = ({
       <Box flexDirection="column" paddingHorizontal="l" paddingVertical="m">
         {meter.archived_at && (
           <Field label="Status">
-            <Text color="muted">Archived</Text>
+            <Text color="text-secondary">Archived</Text>
           </Field>
         )}
         <Field label="Last event">
@@ -118,7 +128,9 @@ export const MeterProperties = ({
               timestamp={lastEvent.at}
             />
           ) : (
-            <Text color="muted">{lastEvent === null ? 'Never' : '—'}</Text>
+            <Text color="text-secondary">
+              {lastEvent === null ? 'Never' : '—'}
+            </Text>
           )}
         </Field>
         {lastEvent && (
@@ -144,7 +156,9 @@ export const MeterProperties = ({
                 <Box color="text-tertiary" flexShrink={0}>
                   <AggregationIcon className="size-3.5" />
                 </Box>
-                <Text truncate>{getAggregationLabel(meter.aggregation)}</Text>
+                <Text lineClamp={1}>
+                  {getAggregationLabel(meter.aggregation)}
+                </Text>
               </Box>
             </TooltipTrigger>
             <TooltipContent
@@ -163,7 +177,7 @@ export const MeterProperties = ({
                 <Box color="text-tertiary" flexShrink={0}>
                   <UnitIcon className="size-3.5" />
                 </Box>
-                <Text truncate>{unit}</Text>
+                <Text lineClamp={1}>{unit}</Text>
               </Box>
             </TooltipTrigger>
             <TooltipContent
@@ -180,7 +194,7 @@ export const MeterProperties = ({
         </Field>
         {meter.external_id && (
           <Field label="External ID" copyValue={meter.external_id}>
-            <Text monospace truncate>
+            <Text fontFamily="mono" lineClamp={1}>
               {meter.external_id}
             </Text>
           </Field>

@@ -1,4 +1,4 @@
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Chapter } from '../Chapter'
 import { DocsLink } from './DocsLink'
@@ -63,12 +63,12 @@ const Lead = ({
     templateColumns={{ base: '1fr', lg: 'repeat(2, 1fr)' }}
     gap={{ base: 's', lg: 'l' }}
   >
-    <Text variant="heading-xs" as="h3">
+    <Heading level={3} size="xs">
       {title}
-    </Text>
-    <Text variant="heading-xxs" as="p" color="muted" wrap="pretty">
+    </Heading>
+    <Heading as="p" size="xxs" color="text-secondary" textWrap="pretty">
       {description}
-    </Text>
+    </Heading>
   </Grid>
 )
 
@@ -102,12 +102,17 @@ export const Sdk = () => (
           >
             <Box flexDirection="column" rowGap="l" maxWidth="32rem">
               <Box flexDirection="column" rowGap="s">
-                <Text variant="heading-xs" as="h3">
+                <Heading level={3} size="xs">
                   {client.name}
-                </Text>
-                <Text variant="heading-xxs" as="p" color="muted" wrap="pretty">
+                </Heading>
+                <Heading
+                  as="p"
+                  size="xxs"
+                  color="text-secondary"
+                  textWrap="pretty"
+                >
                   {client.desc}
-                </Text>
+                </Heading>
               </Box>
               <Box
                 alignSelf="start"
@@ -116,9 +121,7 @@ export const Sdk = () => (
                 borderRadius="s"
                 backgroundColor="background-secondary"
               >
-                <Text variant="default" monospace>
-                  {client.install}
-                </Text>
+                <Text fontFamily="mono">{client.install}</Text>
               </Box>
             </Box>
             <CodePanel caption={client.caption} lines={client.lines} />

@@ -2,7 +2,7 @@ import { useTransactionsSummary } from '@/hooks/queries'
 import { usePayoutAccountSetup } from '@/hooks/usePayoutAccountSetup'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Heading, Skeleton, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 
 import React, { useCallback } from 'react'
@@ -73,17 +73,17 @@ const AccountBalance: React.FC<AccountBalanceProps> = ({
     <Box flexDirection={{ base: 'column', md: 'row' }} gap="2xl">
       <Well className="flex-1 justify-start rounded-2xl bg-gray-50 p-6">
         <WellHeader className="flex flex-row items-center justify-between gap-x-6">
-          <Text variant="heading-xxs" as="h2">
+          <Heading level={2} size="xxs">
             Available Balance
-          </Text>
+          </Heading>
           <Button className="self-start" onClick={showPayoutConfirmModal}>
             Withdraw
           </Button>
         </WellHeader>
         <WellContent>
-          <Text variant="heading-s" loading={isLoading}>
-            {availableBalance}
-          </Text>
+          <Heading level={5}>
+            {isLoading ? <Skeleton /> : availableBalance}
+          </Heading>
         </WellContent>
         <WellFooter>
           <HeldBalanceSummary heldBalance={summary?.held_balance} />
@@ -91,9 +91,9 @@ const AccountBalance: React.FC<AccountBalanceProps> = ({
       </Well>
       <Well className="flex-1 justify-start rounded-2xl bg-gray-50 p-6">
         <WellHeader className="flex flex-row items-center justify-between gap-x-6">
-          <Text variant="heading-xxs" as="h2">
+          <Heading level={2} size="xxs">
             Fee Credits
-          </Text>
+          </Heading>
           <Button
             className="self-start"
             variant="secondary"
@@ -103,22 +103,26 @@ const AccountBalance: React.FC<AccountBalanceProps> = ({
           </Button>
         </WellHeader>
         <WellContent>
-          <Text variant="heading-s" loading={isLoading}>
-            {summary &&
-              formatCurrency('accounting')(account.credit_balance, 'usd')}
-          </Text>
+          <Heading level={5}>
+            {isLoading ? (
+              <Skeleton />
+            ) : (
+              summary &&
+              formatCurrency('accounting')(account.credit_balance, 'usd')
+            )}
+          </Heading>
         </WellContent>
         <WellFooter className="mt-auto">
-          <Text color="muted">
+          <Text color="text-secondary">
             Fees are first deducted from available credits.
           </Text>
         </WellFooter>
       </Well>
       <Well className="flex-1 justify-start rounded-2xl bg-gray-50 p-6">
         <WellHeader className="flex flex-row items-center justify-between gap-x-6">
-          <Text variant="heading-xxs" as="h2">
+          <Heading level={2} size="xxs">
             Payout Account
-          </Text>
+          </Heading>
           {payoutAccount || managedByAnotherMember ? (
             <Button
               className="self-start"
@@ -134,25 +138,25 @@ const AccountBalance: React.FC<AccountBalanceProps> = ({
           )}
         </WellHeader>
         <WellContent>
-          <Text
-            variant="heading-s"
-            color={payoutAccount ? 'default' : 'disabled'}
-            loading={
-              !payoutAccount &&
-              !managedByAnotherMember &&
-              organization.payout_account_id != null
-            }
+          <Heading
+            level={5}
+            color={payoutAccount ? 'text-primary' : 'text-disabled'}
           >
-            {payoutAccount
-              ? payoutAccount.type[0].toUpperCase() +
-                payoutAccount.type.slice(1)
-              : '—'}
-          </Text>
+            {!payoutAccount &&
+            !managedByAnotherMember &&
+            organization.payout_account_id != null ? (
+              <Skeleton>—</Skeleton>
+            ) : payoutAccount ? (
+              payoutAccount.type[0].toUpperCase() + payoutAccount.type.slice(1)
+            ) : (
+              '—'
+            )}
+          </Heading>
         </WellContent>
         <WellFooter className="mt-auto">
           {payoutAccount ? (
             <Box alignItems="center" columnGap="m">
-              <Text color="muted">
+              <Text color="text-secondary">
                 {payoutAccount.country.toUpperCase()} ·{' '}
                 {payoutAccount.currency.toUpperCase()}
               </Text>
@@ -169,15 +173,20 @@ const AccountBalance: React.FC<AccountBalanceProps> = ({
                   }
                 />
                 <Text
-                  variant="caption"
-                  color={payoutAccount.is_payout_ready ? 'success' : 'warning'}
+                  fontSize={1}
+                  lineHeight="snug"
+                  color={
+                    payoutAccount.is_payout_ready
+                      ? 'text-success'
+                      : 'text-warning'
+                  }
                 >
                   {payoutAccount.is_payout_ready ? 'Ready' : 'Setup required'}
                 </Text>
               </Box>
             </Box>
           ) : (
-            <Text color="muted">
+            <Text color="text-secondary">
               {managedByAnotherMember
                 ? 'Connected by another member.'
                 : 'No payout account configured.'}

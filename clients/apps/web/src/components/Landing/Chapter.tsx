@@ -1,4 +1,4 @@
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import type { PropsWithChildren, ReactNode } from 'react'
 
@@ -17,18 +17,18 @@ const ChapterMarker = ({ name, note }: ChapterMarkerProps) => {
       alignItems="start"
       display={{ md: 'flex', base: 'none' }}
     >
-      <Text variant="heading-s" as="p">
+      <Heading as="p" size="s">
         {number ? (
-          <Text as="span" variant="heading-s" color="muted">
+          <Heading as="span" size="s" color="text-secondary">
             <span className="mr-4">{number}</span>
-          </Text>
+          </Heading>
         ) : null}
         {label}
-      </Text>
+      </Heading>
       {note ? (
-        <Text variant="heading-s" as="p" color="muted">
+        <Heading as="p" size="s" color="text-secondary">
           {note}
-        </Text>
+        </Heading>
       ) : null}
     </Box>
   )
@@ -41,12 +41,12 @@ interface ChapterHeadlineProps {
 
 export const ChapterHeadline = ({ title, subtitle }: ChapterHeadlineProps) => (
   <Box flexDirection="column">
-    <Text variant="heading-s" as="h2" wrap="balance">
+    <Heading level={2} size="s" textWrap="balance">
       {title}
-    </Text>
-    <Text variant="heading-s" as="p" color="muted" wrap="balance">
+    </Heading>
+    <Heading as="p" size="s" color="text-secondary" textWrap="balance">
       {subtitle}
-    </Text>
+    </Heading>
   </Box>
 )
 
@@ -108,9 +108,9 @@ export const Chapter = ({
         <ChapterHeadline title={title} subtitle={subtitle} />
         {description ? (
           <Box display="block" width="100%">
-            <Text variant="heading-xs" as="p" color="muted" wrap="pretty">
+            <Heading as="p" size="xs" color="text-secondary" textWrap="pretty">
               {description}
-            </Text>
+            </Heading>
           </Box>
         ) : null}
         {cta ? (

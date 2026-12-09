@@ -4,7 +4,7 @@ import { useCustomerPortalSession } from '@/hooks/queries/customerPortal'
 import { createClientSideAPI } from '@/utils/client'
 import { ArrowBackOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Avatar, Text } from '@polar-sh/orbit'
+import { Avatar, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PortalText } from '@/components/CustomerPortal/PortalPrimitives'
 import LogoType from '@/components/Brand/logos/LogoType'
@@ -197,9 +197,9 @@ export const PortalAuthHeader = ({
   description?: ReactNode
 }) => (
   <Box flexDirection="column" rowGap="s">
-    <Text variant="heading-xs" as="h1">
+    <Heading level={1} size="xs">
       {title}
-    </Text>
+    </Heading>
     {description ? (
       <PortalText tone="secondary" className="text-sm">
         {description}

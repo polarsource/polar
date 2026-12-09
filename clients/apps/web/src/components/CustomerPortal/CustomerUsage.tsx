@@ -3,7 +3,7 @@
 import { useCustomerCustomerMeters } from '@/hooks/queries/customerPortal'
 import { SearchFilled as Search } from '@polar-sh/orbit/icons'
 import { Client, schemas } from '@polar-sh/client'
-import { Grid, Input, Text } from '@polar-sh/orbit'
+import { Grid, Input, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useMemo, useState } from 'react'
 import FormattedUnits from '../Meter/FormattedUnits'
@@ -35,9 +35,9 @@ const MeterCard = ({
         <PortalText tone="secondary" block className="truncate text-sm">
           {meter.name}
         </PortalText>
-        <Text variant="heading-xs" as="p" tabularNums>
+        <Heading as="p" size="xs" fontVariantNumeric="tabular-nums">
           <FormattedUnits value={balance} />
-        </Text>
+        </Heading>
         <PortalText tone="tertiary" className="text-xs">
           Remaining balance
         </PortalText>

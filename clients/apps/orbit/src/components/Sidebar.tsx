@@ -21,10 +21,8 @@ function Wordmark() {
     <Link href="/">
       <Box alignItems="center" columnGap="s">
         <Box flexDirection="column">
-          <Text variant="default" color="default">
-            Orbit
-          </Text>
-          <Text variant="caption" color="muted">
+          <Text>Orbit</Text>
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Polar Design System
           </Text>
         </Box>

@@ -64,7 +64,7 @@ export function CodeBlock({
         {highlighted ? (
           <div dangerouslySetInnerHTML={{ __html: highlighted }} />
         ) : (
-          <Text as="code" monospace color="inherit">
+          <Text as="code" fontFamily="mono" color="inherit">
             <pre className="m-0">{code}</pre>
           </Text>
         )}

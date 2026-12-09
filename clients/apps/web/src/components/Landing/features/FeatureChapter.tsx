@@ -1,13 +1,13 @@
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PropsWithChildren, ReactNode } from 'react'
 
 export const EmptyCell = () => <Box display={{ base: 'none', lg: 'flex' }} />
 
 export const SectionTitle = ({ children }: PropsWithChildren) => (
-  <Text variant="heading-s" as="h2" wrap="balance">
+  <Heading level={2} size="s" textWrap="balance">
     {children}
-  </Text>
+  </Heading>
 )
 
 type FeatureChapterProps = PropsWithChildren<{

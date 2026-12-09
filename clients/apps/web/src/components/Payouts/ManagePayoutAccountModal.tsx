@@ -177,7 +177,7 @@ const ManagePayoutAccountModal: React.FC<ManagePayoutAccountModalProps> = ({
   return (
     <div className="flex flex-col gap-y-6 p-6 sm:p-8">
       <h3 className="text-xl font-medium">Manage Payout Accounts</h3>
-      <Text color="muted">
+      <Text color="text-secondary">
         Make Active sets the payout account for {_organization.name}.
       </Text>
       {isLoading ? (

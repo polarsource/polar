@@ -70,9 +70,7 @@ export const SnippetPicker = ({
                       transitionProperty="colors"
                       transitionDuration="fast"
                     >
-                      <Text variant="default" color="inherit">
-                        {s.name}
-                      </Text>
+                      <Text color="inherit">{s.name}</Text>
                     </Box>
                   </button>
                 </Box>

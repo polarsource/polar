@@ -17,13 +17,17 @@ export const MeterQuantity = ({
   <Tooltip delayDuration={300}>
     <TooltipTrigger asChild>
       <span tabIndex={0}>
-        <Text tabularNums wrap="nowrap" color={danger ? 'danger' : 'default'}>
+        <Text
+          fontVariantNumeric="tabular-nums"
+          textWrap="nowrap"
+          color={danger ? 'text-danger' : 'text-primary'}
+        >
           {formatQuantity(value, { compact: Math.abs(value) >= COMPACT_FROM })}
         </Text>
       </span>
     </TooltipTrigger>
     <TooltipContent side="top">
-      <Text tabularNums>
+      <Text fontVariantNumeric="tabular-nums">
         {formatQuantity(value, { exact: true })} {unit}
       </Text>
     </TooltipContent>

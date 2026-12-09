@@ -23,7 +23,7 @@ export const IncomeAmount = ({
 }) => {
   const presentmentCurrency = payment.presentment_currency ?? payment.currency
   const value = (
-    <Text as="span" tabularNums wrap="nowrap">
+    <Text as="span" fontVariantNumeric="tabular-nums" textWrap="nowrap">
       {format(amount, currency)}
     </Text>
   )
@@ -40,16 +40,18 @@ export const IncomeAmount = ({
       <TooltipContent>
         <Box flexDirection="column" gap="xs">
           <Box justifyContent="between" gap="xl">
-            <Text color="muted">Paid</Text>
-            <Text tabularNums>
+            <Text color="text-secondary">Paid</Text>
+            <Text fontVariantNumeric="tabular-nums">
               {format(presentmentAmount, presentmentCurrency)}
             </Text>
           </Box>
           <Box justifyContent="between" gap="xl">
-            <Text color="muted">
+            <Text color="text-secondary">
               {presentmentCurrency.toUpperCase()} → {currency.toUpperCase()}
             </Text>
-            <Text tabularNums>{payment.exchange_rate}</Text>
+            <Text fontVariantNumeric="tabular-nums">
+              {payment.exchange_rate}
+            </Text>
           </Box>
         </Box>
       </TooltipContent>

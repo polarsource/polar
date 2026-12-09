@@ -5,7 +5,7 @@ import { PortalBackLink } from '@/components/CustomerPortal/PortalPrimitives'
 import { OrderPayment } from '@/components/CustomerPortal/OrderPayment/OrderPayment'
 import { createClientSideAPI } from '@/utils/client'
 import { schemas } from '@polar-sh/client'
-import { Avatar, Text } from '@polar-sh/orbit'
+import { Avatar, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useSearchParams } from 'next/navigation'
 import { PoweredByPolar } from '../../../PortalShell'
@@ -42,9 +42,9 @@ const PayPage = ({
               avatar_url={organization.avatar_url}
               name={organization.name}
             />
-            <Text variant="heading-xxs" as="span">
+            <Heading as="span" size="xxs">
               {organization.name}
-            </Text>
+            </Heading>
           </Box>
         </Box>
         <OrderPayment api={api} order={order} doneHref={backHref} />

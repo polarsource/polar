@@ -4,7 +4,7 @@ import MetricChart from '@/components/Metrics/MetricChart'
 import { ParsedMetricPeriod, useCustomerGrowth } from '@/hooks/queries'
 import { formatHumanFriendlyScalar } from '@/utils/formatters'
 import { schemas } from '@polar-sh/client'
-import { SegmentedControl, Text } from '@polar-sh/orbit'
+import { SegmentedControl, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useMemo, useState } from 'react'
 
@@ -78,10 +78,12 @@ export const CustomerGrowthChart = ({
         gap="l"
       >
         <Box flexDirection="column" rowGap="xs">
-          <Text color="muted">{GROWTH_METRICS[view].display_name}</Text>
-          <Text variant="heading-xs" as="p">
-            {formatHumanFriendlyScalar(headlineValue)}
+          <Text color="text-secondary">
+            {GROWTH_METRICS[view].display_name}
           </Text>
+          <Heading as="p" size="xs">
+            {formatHumanFriendlyScalar(headlineValue)}
+          </Heading>
         </Box>
         <Box alignItems="start">
           <SegmentedControl<GrowthView>

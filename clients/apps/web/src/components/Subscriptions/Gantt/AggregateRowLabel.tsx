@@ -38,19 +38,27 @@ export const AggregateRowLabel = ({
       onClick={onSelect}
     >
       <Box flexDirection="column" flex={1} minWidth={0}>
-        <Text truncate>{row.label}</Text>
-        <Text color="muted" truncate>
+        <Text lineClamp={1}>{row.label}</Text>
+        <Text color="text-secondary" lineClamp={1}>
           {periodLabel ??
             `${plural(row.subscriptions, 'subscription')} · ${format(row.monthlyAmount)} MRR`}
         </Text>
         {bucket && (
-          <Text color="muted" truncate tabularNums>
+          <Text
+            color="text-secondary"
+            lineClamp={1}
+            fontVariantNumeric="tabular-nums"
+          >
             {plural(bucket.renewals, 'renewal')} ·{' '}
             {format(bucket.renewingAmount)}
           </Text>
         )}
         {bucket && bucket.atRisk > 0 && (
-          <Text color="muted" truncate tabularNums>
+          <Text
+            color="text-secondary"
+            lineClamp={1}
+            fontVariantNumeric="tabular-nums"
+          >
             {bucket.atRisk.toLocaleString('en-US')} lost or at risk ·{' '}
             {format(bucket.atRiskAmount)}
           </Text>

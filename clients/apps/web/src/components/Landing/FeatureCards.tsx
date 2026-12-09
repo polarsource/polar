@@ -1,4 +1,4 @@
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -23,10 +23,10 @@ export const GraphicCard = ({
       <Graphic />
     </div>
     <Box flexDirection="column" rowGap="xs">
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         {title}
-      </Text>
-      <Text variant="body" color="muted" as="p" wrap="pretty">
+      </Heading>
+      <Text fontSize={3} color="text-secondary" as="p" textWrap="pretty">
         {desc}
       </Text>
       {href ? (
@@ -39,7 +39,7 @@ export const GraphicCard = ({
             transitionProperty="colors"
             transitionDuration="fast"
           >
-            <Text variant="body" color="inherit">
+            <Text fontSize={3} textWrap="pretty" color="inherit">
               Learn more
             </Text>
             <ArrowRight size={16} />

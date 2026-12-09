@@ -57,14 +57,10 @@ const BenefitVisibilityOption = ({
   >
     <Box alignItems="center" columnGap="s">
       <RadioGroupItem value={value} id={id} />
-      <Text variant="default" color={selected ? 'default' : 'muted'}>
-        {label}
-      </Text>
+      <Text color={selected ? 'text-primary' : 'text-secondary'}>{label}</Text>
     </Box>
     <Box>
-      <Text variant="default" color="muted">
-        {description}
-      </Text>
+      <Text color="text-secondary">{description}</Text>
     </Box>
   </Box>
 )

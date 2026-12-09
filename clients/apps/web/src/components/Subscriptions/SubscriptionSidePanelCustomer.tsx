@@ -40,12 +40,12 @@ export const SubscriptionSidePanelCustomer = ({
 
       <Box flexDirection="column" paddingHorizontal="l" paddingBottom="m">
         <Field label="Revenue">
-          <Text tabularNums>
+          <Text fontVariantNumeric="tabular-nums">
             {revenue == null ? '—' : formatCurrency('compact')(revenue, 'usd')}
           </Text>
         </Field>
         <Field label="Orders">
-          <Text tabularNums>{orders ?? '—'}</Text>
+          <Text fontVariantNumeric="tabular-nums">{orders ?? '—'}</Text>
         </Field>
         <Field label="First seen">
           <EventTimestamp timestamp={customer.created_at} format="datetime" />
@@ -57,33 +57,33 @@ export const SubscriptionSidePanelCustomer = ({
         )}
         {customer.email && (
           <Field label="Email" copyValue={customer.email}>
-            <Text truncate>{customer.email}</Text>
+            <Text lineClamp={1}>{customer.email}</Text>
           </Field>
         )}
         {billingName && (
           <Field label="Billed to" copyValue={billingName}>
-            <Text truncate>{billingName}</Text>
+            <Text lineClamp={1}>{billingName}</Text>
           </Field>
         )}
         {country && (
           <Field label="Country">
-            <Text truncate>{formatCountry(country)}</Text>
+            <Text lineClamp={1}>{formatCountry(country)}</Text>
           </Field>
         )}
         {customer.tax_id && (
           <Field label="Tax ID" copyValue={customer.tax_id[0]}>
-            <Text truncate>{customer.tax_id[0]}</Text>
+            <Text lineClamp={1}>{customer.tax_id[0]}</Text>
           </Field>
         )}
         {customer.external_id && (
           <Field label="External ID" copyValue={customer.external_id}>
-            <Text truncate monospace>
+            <Text lineClamp={1} fontFamily="mono">
               {customer.external_id}
             </Text>
           </Field>
         )}
         <Field label="ID" copyValue={customer.id}>
-          <Text truncate monospace>
+          <Text lineClamp={1} fontFamily="mono">
             {customer.id}
           </Text>
         </Field>

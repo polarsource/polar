@@ -14,7 +14,7 @@ const SSODomains = ({ domains }: { domains: VerifiedDomain[] }) => (
     {domains.map((domain) => (
       <Box key={domain.id} alignItems="center" justifyContent="between">
         <Text>{domain.domain}</Text>
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Verified on{' '}
           <FormattedDateTime datetime={domain.verified_at} dateStyle="long" />
         </Text>

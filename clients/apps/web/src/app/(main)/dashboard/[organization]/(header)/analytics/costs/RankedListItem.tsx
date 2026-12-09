@@ -44,7 +44,13 @@ export const RankedListItem = ({
         rowGap="s"
       >
         <GridItem area="rank">
-          <Text as="span" variant="caption" color="muted" tabularNums>
+          <Text
+            as="span"
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            fontVariantNumeric="tabular-nums"
+          >
             {rank}
           </Text>
         </GridItem>
@@ -86,7 +92,13 @@ export const RankedListItem = ({
           />
         </Box>
         <Box width={36} flexShrink={0} justifyContent="end">
-          <Text as="span" variant="caption" color="muted" tabularNums>
+          <Text
+            as="span"
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            fontVariantNumeric="tabular-nums"
+          >
             {sharePct}%
           </Text>
         </Box>

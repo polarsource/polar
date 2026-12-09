@@ -116,7 +116,9 @@ const GrantBenefitForm = ({
           )
         }}
       >
-        <Text color="muted">Choose a benefit to grant without a purchase.</Text>
+        <Text color="text-secondary">
+          Choose a benefit to grant without a purchase.
+        </Text>
         <Box flexDirection="column" rowGap="s">
           <Text as="span">Benefit</Text>
           <Combobox
@@ -141,7 +143,7 @@ const GrantBenefitForm = ({
             disabled={grant.isPending}
           />
           {benefits.isError && (
-            <Text variant="caption" role="alert">
+            <Text fontSize={1} lineHeight="snug" role="alert">
               Could not load benefits.
             </Text>
           )}
@@ -166,14 +168,14 @@ const GrantBenefitForm = ({
               disabled={grant.isPending}
             />
             {members.isError && (
-              <Text variant="caption" role="alert">
+              <Text fontSize={1} lineHeight="snug" role="alert">
                 Could not load members.
               </Text>
             )}
           </Box>
         )}
         {error && (
-          <Text variant="caption" role="alert">
+          <Text fontSize={1} lineHeight="snug" role="alert">
             {error}
           </Text>
         )}

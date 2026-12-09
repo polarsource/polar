@@ -1,4 +1,4 @@
-import { Grid, GridItem, Text } from '@polar-sh/orbit'
+import { Grid, GridItem, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -63,7 +63,7 @@ export const Trusted = () => (
             >
               <ArrowRight size={16} />
             </Box>
-            <Text variant="body" color="inherit">
+            <Text fontSize={3} textWrap="pretty" color="inherit">
               {STORY.label}
             </Text>
           </Box>
@@ -74,12 +74,12 @@ export const Trusted = () => (
           <Box flexDirection="column" alignItems="start" rowGap="xl">
             <StillaAI size={32} />
             <blockquote>
-              <Text variant="heading-xs" as="p" wrap="pretty">
+              <Heading as="p" size="xs" textWrap="pretty">
                 “{STORY.quote}”
-              </Text>
+              </Heading>
             </blockquote>
             <figcaption>
-              <Text color="muted">
+              <Text color="text-secondary">
                 {STORY.name}, {STORY.company}
               </Text>
             </figcaption>

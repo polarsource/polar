@@ -207,7 +207,7 @@ export const CurrentPeriodOverview = ({
       borderColor="border-primary"
     >
       <Box justifyContent="between" alignItems="baseline" columnGap="l">
-        <Text variant="body" as="h4">
+        <Text fontSize={3} textWrap="pretty" as="h4">
           {headerTitle}
         </Text>
         <PortalText tone="secondary" className="text-sm">

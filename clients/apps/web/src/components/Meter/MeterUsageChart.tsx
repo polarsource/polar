@@ -4,7 +4,7 @@ import MetricChart from '@/components/Metrics/MetricChart'
 import { useMeterQuantities } from '@/hooks/queries/meters'
 import { ParsedMetricPeriod } from '@/hooks/queries/metrics'
 import { schemas } from '@polar-sh/client'
-import { SegmentedControl, Text } from '@polar-sh/orbit'
+import { SegmentedControl, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { subDays, subHours, subMonths } from 'date-fns'
 import { parseAsStringLiteral, useQueryState } from 'nuqs'
@@ -119,12 +119,12 @@ export const MeterUsageChart = ({
     <Box flexDirection="column" rowGap="xl">
       <Box justifyContent="between" alignItems="start" gap="l" flexWrap="wrap">
         <Box flexDirection="column" rowGap="xs" minWidth={0}>
-          <Text color="muted">Usage</Text>
+          <Text color="text-secondary">Usage</Text>
           <Box alignItems="baseline" gap="s">
-            <Text variant="heading-xs" as="p" tabularNums>
+            <Heading as="p" size="xs" fontVariantNumeric="tabular-nums">
               {current ? formatQuantity(current.total) : '—'}
-            </Text>
-            <Text color="muted">{getUnitLabel(meter)}</Text>
+            </Heading>
+            <Text color="text-secondary">{getUnitLabel(meter)}</Text>
           </Box>
           {range === 'period' && periodSummary ? (
             periodSummary

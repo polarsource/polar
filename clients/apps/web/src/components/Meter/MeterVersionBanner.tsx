@@ -97,13 +97,10 @@ const NonCurrentMeterBanner = ({
       borderColor="border-primary"
     >
       <Box flexDirection="column" rowGap="xs" minWidth={0}>
-        <Text variant="title">You&apos;re viewing an older version</Text>
-        <Text color="muted">
+        <Text fontWeight="medium">You&apos;re viewing an older version</Text>
+        <Text color="text-secondary">
           New checkouts use{' '}
-          <Text as="span" color="default">
-            {liveCatalog?.name ?? 'the current version'}
-          </Text>
-          .
+          <Text as="span">{liveCatalog?.name ?? 'the current version'}</Text>.
         </Text>
       </Box>
       <Box
@@ -114,10 +111,10 @@ const NonCurrentMeterBanner = ({
         flexShrink={0}
       >
         <Box flexDirection="column" rowGap="xs">
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Published
           </Text>
-          <Text tabularNums wrap="nowrap">
+          <Text fontVariantNumeric="tabular-nums" textWrap="nowrap">
             {formatPublishedAt(catalog.published_at)}
           </Text>
         </Box>

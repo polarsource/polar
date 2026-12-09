@@ -1,6 +1,6 @@
 import CustomFieldTypeIcon from '@/components/CustomFields/CustomFieldTypeIcon'
 import { schemas } from '@polar-sh/client'
-import { List, ListItem, Text } from '@polar-sh/orbit'
+import { List, ListItem, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ChevronRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -21,10 +21,12 @@ export const ProductCustomFields = ({
   return (
     <Box flexDirection="column" gap="xl" minWidth={0}>
       <Box flexDirection="column" gap="xs" minWidth={0}>
-        <Text variant="heading-xxs" as="h2">
+        <Heading level={2} size="xxs">
           Checkout Fields
+        </Heading>
+        <Text color="text-secondary">
+          Collected at checkout for {product.name}
         </Text>
-        <Text color="muted">Collected at checkout for {product.name}</Text>
       </Box>
       <List size="small">
         {product.attached_custom_fields.map(({ custom_field, required }) => (
@@ -46,10 +48,12 @@ export const ProductCustomFields = ({
                 >
                   <CustomFieldTypeIcon type={custom_field.type} />
                 </Box>
-                <Text truncate>{custom_field.name}</Text>
+                <Text lineClamp={1}>{custom_field.name}</Text>
               </Box>
               <Box flexShrink={0} alignItems="center" columnGap="m">
-                <Text color="muted">{required ? 'Required' : 'Optional'}</Text>
+                <Text color="text-secondary">
+                  {required ? 'Required' : 'Optional'}
+                </Text>
                 <Box color="text-tertiary" alignItems="center">
                   <ChevronRight size={16} />
                 </Box>

@@ -101,7 +101,12 @@ const OrganizationSelector = ({
               />
             </Box>
           </Box>
-          <Text variant="caption" color="muted" align="center">
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            textAlign="center"
+          >
             or select specific organizations
           </Text>
         </>

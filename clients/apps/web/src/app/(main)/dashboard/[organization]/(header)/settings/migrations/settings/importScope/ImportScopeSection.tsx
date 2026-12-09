@@ -88,7 +88,7 @@ export function ImportScopeSection({ migrationId }: { migrationId: string }) {
           </Button>
         </Box>
       ) : (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Your catalog is already imported, so this can&apos;t change anymore.
         </Text>
       )}

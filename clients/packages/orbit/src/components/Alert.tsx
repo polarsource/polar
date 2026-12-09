@@ -12,7 +12,8 @@ import { Box } from './Box'
 import { ButtonGroup, type ButtonGroupActions } from './ButtonGroup'
 import { Grid } from './Grid'
 import { GridItem } from './GridItem'
-import { Text, type TextColor } from './Text'
+import type { TextColorToken } from '../tokens/semantics.stylex'
+import { Text } from './Text'
 
 export type AlertVariant = 'info' | 'warning' | 'danger' | 'success'
 
@@ -24,24 +25,24 @@ const variantStyles: Record<
   AlertVariant,
   {
     icon: LucideIcon
-    accentColor: TextColor
+    accentColor: TextColorToken
   }
 > = {
   info: {
     icon: Info,
-    accentColor: 'default',
+    accentColor: 'text-primary',
   },
   warning: {
     icon: TriangleAlert,
-    accentColor: 'warning',
+    accentColor: 'text-warning',
   },
   danger: {
     icon: CircleAlert,
-    accentColor: 'danger',
+    accentColor: 'text-danger',
   },
   success: {
     icon: CircleCheck,
-    accentColor: 'success',
+    accentColor: 'text-success',
   },
 }
 
@@ -135,7 +136,7 @@ export const Alert = ({
           className={loading ? 'animate-spin' : undefined}
         />
       </Text>
-      <Text variant="title" wrap="pretty">
+      <Text fontWeight="medium" textWrap="pretty">
         {title}
       </Text>
       {onDismiss && (
@@ -152,7 +153,7 @@ export const Alert = ({
             transitionProperty="opacity"
             transitionDuration="fast"
           >
-            <Text as="span" color="muted" style={iconBoxStyle}>
+            <Text as="span" color="text-secondary" style={iconBoxStyle}>
               <X size={16} aria-hidden />
             </Text>
           </Box>
@@ -160,7 +161,7 @@ export const Alert = ({
       )}
       {description && (
         <GridItem colStart={2}>
-          <Text color="muted">{description}</Text>
+          <Text color="text-secondary">{description}</Text>
         </GridItem>
       )}
       {actions && (

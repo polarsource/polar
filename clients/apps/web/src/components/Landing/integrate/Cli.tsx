@@ -1,4 +1,4 @@
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { withOffsets } from '@/utils/lines'
 import { Chapter } from '../Chapter'
@@ -105,14 +105,14 @@ export const Cli = () => (
             borderRadius="m"
             backgroundColor="background-secondary"
           >
-            <Text variant="default" color="muted" monospace>
+            <Text color="text-secondary" fontFamily="mono">
               {feature.name}
             </Text>
             <Box flexDirection="column" rowGap="s">
-              <Text variant="heading-xxs" as="h3">
+              <Heading level={3} size="xxs">
                 {feature.title}
-              </Text>
-              <Text variant="body" color="muted" wrap="pretty">
+              </Heading>
+              <Text fontSize={3} color="text-secondary" textWrap="pretty">
                 {feature.desc}
               </Text>
             </Box>

@@ -1,5 +1,5 @@
 import GetStartedButton from '@/components/Auth/GetStartedButton'
-import { Button, Grid, Text } from '@polar-sh/orbit'
+import { Button, Grid, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { BackdropPanel } from './Backdrop'
 import { McpSession } from './McpSession'
@@ -25,12 +25,12 @@ export const IntegrateHero = () => (
         rowGap="3xl"
       >
         <Box flexDirection="column" rowGap="s">
-          <Text variant="heading-m" as="h1" wrap="balance">
+          <Heading level={1} size="m" textWrap="balance">
             Integrate Polar
-          </Text>
-          <Text variant="heading-m" as="p" color="muted" wrap="balance">
+          </Heading>
+          <Heading as="p" size="m" color="text-secondary" textWrap="balance">
             From one prompt to production billing
-          </Text>
+          </Heading>
         </Box>
         <Box alignItems="center" columnGap="m">
           <GetStartedButton size="lg" text="Get Started" />

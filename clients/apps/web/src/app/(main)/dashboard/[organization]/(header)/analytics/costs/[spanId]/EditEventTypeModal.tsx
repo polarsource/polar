@@ -8,7 +8,7 @@ import {
 import { useToast } from '@/components/Toast/use-toast'
 import { useUpdateEventType } from '@/hooks/queries/event_types'
 import { apiErrorToast, setValidationErrors } from '@/utils/api/errors'
-import { Button, InlineModalHeader, Input, Text } from '@polar-sh/orbit'
+import { Button, InlineModalHeader, Input, Heading } from '@polar-sh/orbit'
 import {
   Form,
   FormControl,
@@ -82,9 +82,9 @@ export const EditEventTypeModal = ({
       <div className="flex flex-col overflow-y-auto">
         <InlineModalHeader hide={hide}>
           <div className="flex flex-col gap-1">
-            <Text variant="heading-xxs" as="h2">
+            <Heading level={2} size="xxs">
               Edit Event Type
-            </Text>
+            </Heading>
             <p className="dark:text-polar-500 text-sm font-normal text-gray-500">
               {/* oxlint-disable-next-line react/no-unescaped-entities */}
               Update the display label for event type "{eventName}"

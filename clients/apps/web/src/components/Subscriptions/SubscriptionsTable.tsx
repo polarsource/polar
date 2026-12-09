@@ -62,7 +62,7 @@ const StatusCell = ({ subscription }: { subscription: Subscription }) => (
   <StatusTooltip description={getSubscriptionStatusDescription(subscription)}>
     <Box alignItems="center" gap="s" minWidth={0}>
       <SubscriptionStatusIcon subscription={subscription} />
-      <Text truncate>{getSubscriptionStatusLabel(subscription)}</Text>
+      <Text lineClamp={1}>{getSubscriptionStatusLabel(subscription)}</Text>
     </Box>
   </StatusTooltip>
 )
@@ -117,7 +117,7 @@ const getColumns = (
           focusable={false}
         />
       ) : (
-        <Text color="muted">—</Text>
+        <Text color="text-secondary">—</Text>
       ),
   },
   {
@@ -154,7 +154,11 @@ const getColumns = (
     sortDescFirst: false,
     meta: { width: 152, skeleton: [130, 110, 140] },
     cell: ({ row }) => (
-      <Text color="muted" tabularNums truncate>
+      <Text
+        color="text-secondary"
+        fontVariantNumeric="tabular-nums"
+        lineClamp={1}
+      >
         {getNextStep(row.original)}
       </Text>
     ),
@@ -165,13 +169,15 @@ const CompactRow = ({ subscription }: { subscription: Subscription }) => (
   <>
     <Box alignItems="center" justifyContent="between" gap="m">
       <Box minWidth={0}>
-        <Text truncate>{getCustomerLabel(subscription)}</Text>
+        <Text lineClamp={1}>{getCustomerLabel(subscription)}</Text>
       </Box>
       <Box flexShrink={0}>
-        <Text tabularNums>{formatSubscriptionPrice(subscription)}</Text>
+        <Text fontVariantNumeric="tabular-nums">
+          {formatSubscriptionPrice(subscription)}
+        </Text>
       </Box>
     </Box>
-    <Text variant="caption" color="muted" truncate>
+    <Text fontSize={1} lineHeight="snug" color="text-secondary" lineClamp={1}>
       {[
         subscription.product.name,
         getSubscriptionStatusLabel(subscription),
@@ -229,7 +235,7 @@ export const SubscriptionsTable = ({
           <CondensedTableSkeleton table={table} inset="l" compact />
         ) : subscriptions.length === 0 ? (
           <Box px="l" py="l">
-            <Text color="muted">No subscriptions found</Text>
+            <Text color="text-secondary">No subscriptions found</Text>
           </Box>
         ) : (
           <CondensedTable
@@ -260,7 +266,11 @@ export const SubscriptionsTable = ({
         borderColor="border-primary"
       >
         {footerLabel && (
-          <Text color="muted" truncate tabularNums>
+          <Text
+            color="text-secondary"
+            lineClamp={1}
+            fontVariantNumeric="tabular-nums"
+          >
             {footerLabel}
           </Text>
         )}

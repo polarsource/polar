@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import LogoType from '../logos/LogoType'
 import {
@@ -58,26 +58,26 @@ const EthosSheet = ({
           <PosterMono dim>ETHOS / PRINCIPLE {numeral}</PosterMono>
         </Box>
         <Box flexDirection="column">
-          <Text
-            variant="heading-s"
+          <Heading
             as="p"
+            size="s"
             color="inherit"
-            wrap="balance"
-            leading="tight"
+            textWrap="balance"
+            lineHeight="tight"
           >
             {primary}
-          </Text>
-          <Text
-            variant="heading-s"
+          </Heading>
+          <Heading
             as="p"
+            size="s"
             color="inherit"
-            wrap="balance"
-            leading="tight"
+            textWrap="balance"
+            lineHeight="tight"
           >
             <Box as="span" opacity={0.5}>
               {secondary}
             </Box>
-          </Text>
+          </Heading>
         </Box>
       </Box>
     </PosterBody>

@@ -67,10 +67,11 @@ export const AggregateCells = ({
               {amount > 0 && width >= MIN_LABEL_WIDTH && (
                 <Box height={LABEL_HEIGHT} flexShrink={0} px="xs">
                   <Text
-                    variant="caption"
-                    color="muted"
-                    wrap="nowrap"
-                    tabularNums
+                    fontSize={1}
+                    lineHeight="snug"
+                    color="text-secondary"
+                    textWrap="nowrap"
+                    fontVariantNumeric="tabular-nums"
                   >
                     {formatCurrency('compact')(amount, row.currency)}
                   </Text>

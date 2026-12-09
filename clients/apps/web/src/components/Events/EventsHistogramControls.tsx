@@ -123,12 +123,22 @@ export const EventsHistogramControls = ({
         backgroundColor="background-card"
       >
         <Box flexGrow={1} minWidth={0}>
-          <Text variant="caption" tabularNums truncate>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            fontVariantNumeric="tabular-nums"
+            lineClamp={1}
+          >
             {formatTimeRange(range, hourly)}
           </Text>
         </Box>
         <Box flexShrink={0}>
-          <Text variant="caption" color="muted" tabularNums>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            fontVariantNumeric="tabular-nums"
+          >
             {formatEventCount(count)} {count === 1 ? 'event' : 'events'}
           </Text>
         </Box>

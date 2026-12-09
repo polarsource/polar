@@ -163,7 +163,7 @@ export function ReviewTableView({
       />
 
       <Box flexDirection="column" rowGap="m">
-        <Text color="muted">
+        <Text color="text-secondary">
           {primaryAction === 'continue'
             ? 'Every subscription that can move is already prepared. Continue to switch them to Polar.'
             : 'Preparing a subscription brings its customer and product to Polar. Polar starts billing only when you switch.'}
@@ -210,7 +210,7 @@ export function ReviewTableView({
             paddingVertical="2xl"
             justifyContent="center"
           >
-            <Text color="muted">{EMPTY_MESSAGES[filter]}</Text>
+            <Text color="text-secondary">{EMPTY_MESSAGES[filter]}</Text>
           </Box>
         ) : (
           <DataTable

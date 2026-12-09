@@ -40,13 +40,16 @@ const PeriodSummary = ({
             style={{ width: `${Math.min(100, (used / credited) * 100)}%` }}
           />
         </div>
-        <Text color={left < 0 ? 'danger' : 'muted'} tabularNums>
+        <Text
+          color={left < 0 ? 'text-danger' : 'text-secondary'}
+          fontVariantNumeric="tabular-nums"
+        >
           {left >= 0
             ? `${formatQuantity(left)} of ${formatQuantity(credited)} credits left`
             : `${formatQuantity(-left)} over ${formatQuantity(credited)} credits`}
         </Text>
         {overage && (
-          <Text color="muted" tabularNums>
+          <Text color="text-secondary" fontVariantNumeric="tabular-nums">
             {formatCurrency('compact')(overage.amount, overage.currency)} in
             overage this period
           </Text>
@@ -56,7 +59,7 @@ const PeriodSummary = ({
   }
   if (unitPrice) {
     return (
-      <Text color="muted" tabularNums>
+      <Text color="text-secondary" fontVariantNumeric="tabular-nums">
         {formatCurrency('compact')(
           estimateMeteredCost(unitPrice, used),
           unitPrice.price_currency,
@@ -65,7 +68,7 @@ const PeriodSummary = ({
       </Text>
     )
   }
-  return <Text color="muted">This period</Text>
+  return <Text color="text-secondary">This period</Text>
 }
 
 export default function CustomerMeterPage({

@@ -40,7 +40,7 @@ const DetailRow = ({
   <div className="group">
     <Box alignItems="center" gap="l" minHeight={26}>
       <Box width={128} flexShrink={0}>
-        <Text color="muted" truncate>
+        <Text color="text-secondary" lineClamp={1}>
           {label}
         </Text>
       </Box>
@@ -80,13 +80,13 @@ const EventDetails = ({
               customer={event.customer}
             />
           ) : (
-            <Text monospace truncate>
+            <Text fontFamily="mono" lineClamp={1}>
               {event.external_customer_id ?? '—'}
             </Text>
           )}
         </DetailRow>
         <DetailRow label="Event ID" copyValue={event.id}>
-          <Text monospace truncate>
+          <Text fontFamily="mono" lineClamp={1}>
             {event.id}
           </Text>
         </DetailRow>
@@ -96,7 +96,7 @@ const EventDetails = ({
             label={formatKey(key)}
             copyValue={formatValue(value)}
           >
-            <Text monospace truncate>
+            <Text fontFamily="mono" lineClamp={1}>
               {formatValue(value)}
             </Text>
           </DetailRow>
@@ -154,7 +154,7 @@ const columns = (
                 customer={event.customer}
               />
             ) : (
-              <Text color="muted" monospace truncate>
+              <Text color="text-secondary" fontFamily="mono" lineClamp={1}>
                 {event.external_customer_id ?? '—'}
               </Text>
             ),

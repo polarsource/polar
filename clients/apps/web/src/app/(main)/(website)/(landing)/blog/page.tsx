@@ -1,6 +1,6 @@
 import { StaticImage } from '@/components/Image/StaticImage'
 import { ContentPost, getAllContent } from '@/utils/blog'
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 
@@ -40,11 +40,11 @@ const Cover = ({ post, sizes }: { post: ContentPost; sizes: string }) => (
 
 const Meta = ({ post }: { post: ContentPost }) => (
   <Box columnGap="s" alignItems="baseline">
-    <Text color="muted">{TYPE_LABEL[post.type]}</Text>
+    <Text color="text-secondary">{TYPE_LABEL[post.type]}</Text>
     {post.date ? (
       <>
-        <Text color="muted">·</Text>
-        <Text color="muted">{formatDate(post.date)}</Text>
+        <Text color="text-secondary">·</Text>
+        <Text color="text-secondary">{formatDate(post.date)}</Text>
       </>
     ) : null}
   </Box>
@@ -58,14 +58,19 @@ const FeaturedPost = ({ post }: { post: ContentPost }) => (
     >
       <Box flexDirection="column" justifyContent="end" rowGap="xl">
         <Box flexDirection="column" rowGap="s" maxWidth="32rem">
-          <Text variant="heading-s" as="h2" wrap="pretty">
+          <Heading level={2} size="s" textWrap="pretty">
             {post.title}
-          </Text>
+          </Heading>
           {post.description ? (
             <Box display="block">
-              <Text variant="heading-xs" as="p" color="muted" wrap="pretty">
+              <Heading
+                as="p"
+                size="xs"
+                color="text-secondary"
+                textWrap="pretty"
+              >
                 {post.description}
-              </Text>
+              </Heading>
             </Box>
           ) : null}
         </Box>
@@ -84,7 +89,7 @@ const PostCard = ({ post }: { post: ContentPost }) => (
         sizes="(min-width: 1280px) 25vw, (min-width: 768px) 50vw, 100vw"
       />
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="body" as="h3" wrap="balance">
+        <Text fontSize={3} as="h3" textWrap="balance">
           {post.title}
         </Text>
         <Meta post={post} />
@@ -111,12 +116,12 @@ export default function BlogPage() {
           gap={{ base: '2xl', lg: 'l' }}
         >
           <Box flexDirection="column">
-            <Text variant="heading-s" as="h1">
+            <Heading level={1} size="s">
               Blog
-            </Text>
-            <Text variant="heading-s" as="p" color="muted" wrap="balance">
+            </Heading>
+            <Heading as="p" size="s" color="text-secondary" textWrap="balance">
               Thinking out loud
-            </Text>
+            </Heading>
           </Box>
         </Grid>
         {featured ? <FeaturedPost post={featured} /> : null}

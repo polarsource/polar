@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
   Text,
+  Heading,
 } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
@@ -109,9 +110,9 @@ export const AddCreditsModal = ({
   return (
     <Box flexDirection="column" overflowY="auto">
       <InlineModalHeader hide={onClose}>
-        <Text variant="heading-xs" as="h2">
+        <Heading level={2} size="xs">
           Add credits
-        </Text>
+        </Heading>
       </InlineModalHeader>
       <Form {...form}>
         <Box
@@ -204,16 +205,9 @@ export const AddCreditsModal = ({
             <AddCreditsSummary option={option} units={units ?? 0} />
           )}
           <Box flexDirection="column" rowGap="l">
-            <Text color="muted">
-              Grant{' '}
-              <Text as="span" color="default">
-                {formatCredits(units ?? 0)}
-              </Text>{' '}
-              to{' '}
-              <Text as="span" color="default">
-                {customerLabel}
-              </Text>
-              .{' '}
+            <Text color="text-secondary">
+              Grant <Text as="span">{formatCredits(units ?? 0)}</Text> to{' '}
+              <Text as="span">{customerLabel}</Text>.{' '}
               {values.rollover
                 ? "Credits don't expire."
                 : 'Unused credits expire at the end of the billing period.'}{' '}

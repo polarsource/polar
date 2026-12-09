@@ -1,6 +1,6 @@
 'use client'
 
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useMemo } from 'react'
 import { MarginChart } from '../chapters/MarginChart'
@@ -29,20 +29,20 @@ export const UnderstandFigure = () => {
         <Sheet title="Unit economics">
           <Box justifyContent="between" alignItems="start" columnGap="l">
             <Box flexDirection="column" rowGap="xs">
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 Gross margin
               </Text>
-              <Text variant="heading-xs" as="p" tabularNums>
+              <Heading as="p" size="xs" fontVariantNumeric="tabular-nums">
                 {percent(marginShown)}
-              </Text>
+              </Heading>
             </Box>
             <Box flexDirection="column" rowGap="xs" alignItems="end">
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 Inference cost
               </Text>
-              <Text variant="heading-xs" as="p" tabularNums>
+              <Heading as="p" size="xs" fontVariantNumeric="tabular-nums">
                 {dollars(cost, 2)}
-              </Text>
+              </Heading>
             </Box>
           </Box>
           <Box flexDirection="column" height="18rem">
@@ -59,16 +59,13 @@ export const UnderstandFigure = () => {
                 columnGap="l"
               >
                 <Box alignItems="baseline" columnGap="s">
-                  <Text variant="default">{c.name}</Text>
-                  <Text variant="default" color="muted">
-                    {c.plan}
-                  </Text>
+                  <Text>{c.name}</Text>
+                  <Text color="text-secondary">{c.plan}</Text>
                 </Box>
                 <Box alignItems="center" columnGap="xs">
                   <Text
-                    variant="default"
-                    color={c.margin < 0 ? 'danger' : 'default'}
-                    tabularNums
+                    color={c.margin < 0 ? 'text-danger' : 'text-primary'}
+                    fontVariantNumeric="tabular-nums"
                   >
                     {percent(c.margin)}
                   </Text>

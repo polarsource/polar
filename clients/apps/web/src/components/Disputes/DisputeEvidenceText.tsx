@@ -40,7 +40,9 @@ export const DisputeEvidenceText = ({
           onClick={() => setIsModalOpen(true)}
           className="cursor-pointer self-start underline"
         >
-          <Text variant="caption">Show more</Text>
+          <Text fontSize={1} lineHeight="snug">
+            Show more
+          </Text>
         </button>
       )}
       <Modal

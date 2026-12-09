@@ -91,7 +91,7 @@ export const UnitLabelFields = ({ index }: UnitLabelFieldsProps) => {
                   autoComplete="off"
                   className="pr-20"
                   postSlot={
-                    <Text variant="caption" color="muted">
+                    <Text fontSize={1} lineHeight="snug" color="text-secondary">
                       singular
                     </Text>
                   }
@@ -105,7 +105,7 @@ export const UnitLabelFields = ({ index }: UnitLabelFieldsProps) => {
                 autoComplete="off"
                 className="pr-16"
                 postSlot={
-                  <Text variant="caption" color="muted">
+                  <Text fontSize={1} lineHeight="snug" color="text-secondary">
                     plural
                   </Text>
                 }

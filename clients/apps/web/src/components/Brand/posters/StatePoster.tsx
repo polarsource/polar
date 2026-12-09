@@ -25,10 +25,11 @@ export const StatePoster = () => (
         {STATE.map((line) => (
           <Text
             key={line}
-            variant="caption"
+            fontSize={1}
+            lineHeight="snug"
             as="span"
             color="inherit"
-            monospace
+            fontFamily="mono"
           >
             <span className="whitespace-pre">{line}</span>
           </Text>

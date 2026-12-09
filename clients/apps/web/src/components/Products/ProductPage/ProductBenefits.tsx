@@ -7,7 +7,7 @@ import {
 import { Pagination } from '@/components/Products/Benefits/components/Pagination'
 import { EmptyState } from '@/components/Shared/EmptyState'
 import { schemas } from '@polar-sh/client'
-import { List, ListItem, Pill, Text } from '@polar-sh/orbit'
+import { List, ListItem, Pill, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ChevronRight, Gift } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -36,11 +36,11 @@ export const ProductBenefits = ({
   return (
     <Box flexDirection="column" gap="xl" minWidth={0}>
       <Box flexDirection="column" gap="xs" minWidth={0}>
-        <Text variant="heading-xxs" as="h2">
+        <Heading level={2} size="xxs">
           Automated Benefits
-        </Text>
+        </Heading>
         <Box alignItems="center" justifyContent="between" gap="l">
-          <Text color="muted">
+          <Text color="text-secondary">
             {benefitCount} {benefitCount === 1 ? 'benefit' : 'benefits'} granted
             by {product.name}
           </Text>
@@ -53,7 +53,7 @@ export const ProductBenefits = ({
               columnGap="xs"
               flexShrink={0}
             >
-              <Text variant="caption" color="inherit">
+              <Text fontSize={1} lineHeight="snug" color="inherit">
                 View all
               </Text>
               <ChevronRight size={14} />
@@ -97,9 +97,14 @@ export const ProductBenefits = ({
                       {resolveBenefitIcon(benefit.type, 'h-4 w-4')}
                     </Box>
                     <Box flexDirection="column" minWidth={0}>
-                      <Text truncate>{benefit.description}</Text>
+                      <Text lineClamp={1}>{benefit.description}</Text>
                       <Box alignItems="center" columnGap="s" minWidth={0}>
-                        <Text variant="caption" color="muted" truncate>
+                        <Text
+                          fontSize={1}
+                          lineHeight="snug"
+                          color="text-secondary"
+                          lineClamp={1}
+                        >
                           {benefitsDisplayNames[benefit.type]}
                         </Text>
                         {benefit.visibility !== 'public' ? (

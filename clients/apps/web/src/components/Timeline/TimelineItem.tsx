@@ -69,12 +69,17 @@ export const TimelineItem = ({
       </Box>
       <Box flexDirection="column" flexGrow={1} minWidth={0}>
         <Box alignItems="baseline" justifyContent="between" columnGap="m">
-          <Text variant="title" truncate>
+          <Text fontWeight="medium" lineClamp={1}>
             {entry.title}
           </Text>
           <Tooltip>
             <TooltipTrigger>
-              <Text variant="caption" color="muted" wrap="nowrap">
+              <Text
+                fontSize={1}
+                lineHeight="snug"
+                color="text-secondary"
+                textWrap="nowrap"
+              >
                 {formatRelativeTime(event.timestamp)}
               </Text>
             </TooltipTrigger>
@@ -87,7 +92,12 @@ export const TimelineItem = ({
           </Tooltip>
         </Box>
         {entry.summary ? (
-          <Text variant="caption" color="muted" truncate>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            lineClamp={1}
+          >
             {entry.summary}
           </Text>
         ) : null}
@@ -129,7 +139,7 @@ export const TimelineFold = ({
         fontSize="inherit"
       />
     </span>
-    <Text color="muted">
+    <Text color="text-secondary">
       {expanded
         ? 'Hide collapsed events'
         : `${count} collapsed ${count === 1 ? 'event' : 'events'}`}

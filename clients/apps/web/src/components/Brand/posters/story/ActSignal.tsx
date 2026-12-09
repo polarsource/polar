@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   PosterBody,
@@ -30,10 +30,11 @@ export const EventPoster = () => (
           {COMMAND.map((line) => (
             <Text
               key={line}
-              variant="caption"
+              fontSize={1}
+              lineHeight="snug"
               as="span"
               color="inherit"
-              monospace
+              fontFamily="mono"
             >
               <span className="whitespace-pre">{line}</span>
             </Text>
@@ -102,9 +103,14 @@ export const MeterPoster = () => (
           <PosterRule />
           <Box justifyContent="between" alignItems="baseline" columnGap="l">
             <PosterMono dim>VALUE</PosterMono>
-            <Text variant="heading-s" as="span" color="inherit" tabularNums>
+            <Heading
+              as="span"
+              size="s"
+              color="inherit"
+              fontVariantNumeric="tabular-nums"
+            >
               1,204,318
-            </Text>
+            </Heading>
           </Box>
         </Box>
       </Box>

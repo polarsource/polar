@@ -1,6 +1,6 @@
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
 import { SubscriptionStatus } from './SubscriptionStatus'
@@ -37,16 +37,16 @@ export const SubscriptionSummary = ({
     >
       <Box flexDirection="column" gap="xs" minWidth={0}>
         <Box alignItems="baseline" gap="s">
-          <Text variant="heading-xs" tabularNums>
+          <Heading level={6} fontVariantNumeric="tabular-nums">
             {formatCurrency('compact')(amount, currency)}
-          </Text>
-          <Text color="muted" wrap="nowrap">
+          </Heading>
+          <Text color="text-secondary" textWrap="nowrap">
             per {count > 1 ? `${count} ${interval}s` : interval}
           </Text>
         </Box>
         {showProduct && (
           <Box alignItems="center" gap="s" minWidth={0}>
-            <Text color="muted" truncate>
+            <Text color="text-secondary" lineClamp={1}>
               {product.name}
             </Text>
             <CatalogVersionLabel

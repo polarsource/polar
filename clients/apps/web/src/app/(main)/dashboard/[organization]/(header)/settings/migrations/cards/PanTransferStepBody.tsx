@@ -61,17 +61,17 @@ export function PanTransferStepBody({
 
   return (
     <Box flexDirection="column" rowGap="l">
-      <Text color="muted">{copy.description}</Text>
+      <Text color="text-secondary">{copy.description}</Text>
 
       {copy.guidance && (
         <Box as="ol" flexDirection="column" rowGap="xs">
           {copy.guidance.map((line, index) => (
             <Box as="li" key={line} display="flex" columnGap="s">
               {/* The list marker is reset away, so spell the order out. */}
-              <Text color="muted" tabularNums>
+              <Text color="text-secondary" fontVariantNumeric="tabular-nums">
                 {index + 1}.
               </Text>
-              <Text color="muted">{line}</Text>
+              <Text color="text-secondary">{line}</Text>
             </Box>
           ))}
         </Box>
@@ -83,7 +83,7 @@ export function PanTransferStepBody({
 
       {submittable &&
         (fieldsUnknown || !copy.action ? (
-          <Text color="muted">
+          <Text color="text-secondary">
             This step needs a newer version of this page. Please refresh.
           </Text>
         ) : (

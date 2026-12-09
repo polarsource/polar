@@ -12,7 +12,7 @@ import { permissionDeniedMessage } from '@/utils/permissions'
 import { usePushRouteWithoutCache } from '@/utils/router'
 import { MoreVertOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Button, Text, Truncated } from '@polar-sh/orbit'
+import { Button, Truncated, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   DropdownMenu,
@@ -71,11 +71,11 @@ const ClientPage: React.FC<ClientPageProps> = ({
       header={
         <Box width="100%" alignItems="center" justifyContent="between" gap="l">
           <Truncated>
-            <Text variant="heading-xs" as="p">
+            <Heading as="p" size="xs">
               {(checkoutLink.label?.length ?? 0) > 0
                 ? checkoutLink.label
                 : 'Untitled'}
-            </Text>
+            </Heading>
           </Truncated>
 
           <Box flexShrink={0} alignItems="center" gap="s">

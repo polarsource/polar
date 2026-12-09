@@ -53,7 +53,7 @@ const Version = ({
   const catalog = labels?.get(catalogId)
   return (
     <Box alignItems="center" columnGap="s" minWidth={0}>
-      <Text truncate>
+      <Text lineClamp={1}>
         <Link
           href={`/dashboard/${organization.slug}/products/versions/${catalogId}`}
           onClick={(event) => event.stopPropagation()}
@@ -64,7 +64,7 @@ const Version = ({
       </Text>
       {catalog?.status === 'live' ? (
         <Box flexShrink={0}>
-          <Text color="muted">Current</Text>
+          <Text color="text-secondary">Current</Text>
         </Box>
       ) : null}
     </Box>
@@ -99,7 +99,7 @@ const DetailLine = ({
   <Box alignItems="baseline" gap="l" paddingHorizontal="m" paddingVertical="xs">
     <CondensedTableExpanderCell />
     <CondensedTableCell column={LABEL_COLUMN}>
-      <Text color="muted">{label}</Text>
+      <Text color="text-secondary">{label}</Text>
     </CondensedTableCell>
     <CondensedTableCell>{children}</CondensedTableCell>
   </Box>
@@ -112,7 +112,7 @@ const Details = ({ migration }: { migration: Migration }) => {
     <Box flexDirection="column" paddingBottom="s">
       {migration.subscriptions_count ? (
         <DetailLine label="Next renewal">
-          <Text tabularNums>
+          <Text fontVariantNumeric="tabular-nums">
             {plural(
               migration.subscriptions_count,
               'subscription',
@@ -126,7 +126,7 @@ const Details = ({ migration }: { migration: Migration }) => {
       ) : null}
       {migration.customers_count ? (
         <DetailLine label="Immediately">
-          <Text tabularNums>
+          <Text fontVariantNumeric="tabular-nums">
             {plural(migration.customers_count, 'customer', 'customers')} with a
             meter balance not tied to a subscription moved
           </Text>
@@ -135,16 +135,16 @@ const Details = ({ migration }: { migration: Migration }) => {
       <DetailLine label="Finished">
         {migration.completed_at && minutes !== null ? (
           <Box alignItems="baseline" columnGap="s">
-            <Text tabularNums>
+            <Text fontVariantNumeric="tabular-nums">
               {formatDay(new Date(migration.completed_at))}
             </Text>
-            <Text color="muted" tabularNums>
+            <Text color="text-secondary" fontVariantNumeric="tabular-nums">
               {formatTimeOfDay(new Date(migration.completed_at))} after{' '}
               {plural(minutes, 'minute', 'minutes')}
             </Text>
           </Box>
         ) : (
-          <Text color="muted">Still running</Text>
+          <Text color="text-secondary">Still running</Text>
         )}
       </DetailLine>
     </Box>
@@ -182,7 +182,10 @@ const columns = (
     header: 'Customers',
     meta: { grow: 1, minWidth: 112 },
     cell: ({ row }) => (
-      <Text color={row.original.customer_ids ? 'default' : 'muted'} truncate>
+      <Text
+        color={row.original.customer_ids ? 'text-primary' : 'text-secondary'}
+        lineClamp={1}
+      >
         {scope(row.original)}
       </Text>
     ),
@@ -209,7 +212,7 @@ const CompactRow = ({
         <MigrationStatus migration={migration} />
       </Box>
     </Box>
-    <Text variant="caption" color="muted" truncate>
+    <Text fontSize={1} lineHeight="snug" color="text-secondary" lineClamp={1}>
       {scope(migration)} ·{' '}
       <FormattedDateTime datetime={migration.created_at} resolution="time" />
     </Text>

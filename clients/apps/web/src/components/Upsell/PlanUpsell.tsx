@@ -24,7 +24,7 @@ import {
 import { CheckOutlined, CloseOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Button } from '@polar-sh/orbit'
 import { subDays } from 'date-fns'
@@ -215,13 +215,13 @@ export const PlanUpsell = ({ organization }: PlanUpsellProps) => {
         borderColor="border-primary"
       >
         <Box flexDirection="column" rowGap="l">
-          <Text color="accent" variant="body">
+          <Text color="text-accent" fontSize={3} textWrap="pretty">
             Lower your transaction fees
           </Text>
-          <Text variant="heading-xxs" as="h3">
+          <Heading level={3} size="xxs">
             Save {formatStandard(savings, 'usd')} per month
-          </Text>
-          <Text variant="body" color="muted">
+          </Heading>
+          <Text fontSize={3} textWrap="pretty" color="text-secondary">
             Based on {formatCompact(monthlyRevenue, 'usd')} in revenue over the
             last 30 days, {plan.name}&apos;s lower per-transaction fee would
             save you about {formatCompact(annualSavings, 'usd')} a year.
@@ -260,24 +260,31 @@ export const PlanUpsell = ({ organization }: PlanUpsellProps) => {
         justifyContent="between"
       >
         <Box flexDirection="column" rowGap="xs">
-          <Text variant="heading-xs" as="h4">
+          <Heading level={4} size="xs">
             {plan.name}
-          </Text>
-          {plan.description && <Text color="muted">{plan.description}</Text>}
+          </Heading>
+          {plan.description && (
+            <Text color="text-secondary">{plan.description}</Text>
+          )}
         </Box>
         <Box flexDirection="column" rowGap="s">
           <Box alignItems="baseline" columnGap="m">
-            <Text variant="heading-s" as="span">
+            <Heading as="span" size="s">
               {formatStandard(planPrice, planCurrency)}
-            </Text>
+            </Heading>
             {plan.recurring_interval && (
-              <Text color="muted" as="span" variant="body">
+              <Text
+                color="text-secondary"
+                as="span"
+                fontSize={3}
+                textWrap="pretty"
+              >
                 / {plan.recurring_interval}
               </Text>
             )}
           </Box>
           {feeLabel && (
-            <Text color="muted" variant="body">
+            <Text color="text-secondary" fontSize={3} textWrap="pretty">
               {feeLabel}
             </Text>
           )}

@@ -44,7 +44,7 @@ export const CustomerPreview = ({
           <EntityPreviewSection>
             <EntityPreviewTitle title={getCustomerLabel(customer)} />
             {customer.name && customer.email && (
-              <Text color="muted" truncate>
+              <Text color="text-secondary" lineClamp={1}>
                 {customer.email}
               </Text>
             )}

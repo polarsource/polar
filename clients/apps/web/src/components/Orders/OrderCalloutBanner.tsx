@@ -7,7 +7,7 @@ import {
 } from '@/utils/order'
 import { getPaymentDeclineMessage } from '@/utils/payment'
 import { schemas } from '@polar-sh/client'
-import { Pill, Text } from '@polar-sh/orbit'
+import { Pill, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { addDays, isPast, min, parseISO } from 'date-fns'
@@ -27,7 +27,9 @@ const BannerFrame = ({
   children: ReactNode
 }) => (
   <Box flexDirection="column" rowGap="l">
-    <Text variant="heading-xxs">{heading}</Text>
+    <Heading level={6} size="xxs">
+      {heading}
+    </Heading>
 
     <Box
       display="grid"
@@ -76,9 +78,9 @@ const ColumnHeading = ({
   resolution?: 'time' | 'day'
 }) => (
   <Box flexDirection="column" rowGap="xs">
-    <Text color="muted">{label}</Text>
+    <Text color="text-secondary">{label}</Text>
     {datetime ? (
-      <Text variant="body">
+      <Text fontSize={3} textWrap="pretty">
         <FormattedDateTime resolution={resolution} datetime={datetime} />
       </Text>
     ) : null}
@@ -100,14 +102,14 @@ const DeclineReasonBox = ({
     padding="l"
   >
     <Box alignItems="center" justifyContent="between" columnGap="s">
-      <Text variant="caption" color="muted">
+      <Text fontSize={1} lineHeight="snug" color="text-secondary">
         Decline Reason
       </Text>
       {unrecoverable ? <Pill color="red">Unrecoverable</Pill> : null}
     </Box>
     <Text>{declineMessage}</Text>
     {unrecoverable ? (
-      <Text variant="caption" color="muted">
+      <Text fontSize={1} lineHeight="snug" color="text-secondary">
         This decline reason is unrecoverable. Every retry will fail the same
         way, so we won&apos;t charge the card again.
       </Text>

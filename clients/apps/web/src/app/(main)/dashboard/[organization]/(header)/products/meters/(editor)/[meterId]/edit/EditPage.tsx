@@ -103,11 +103,11 @@ export default function EditPage({
             </Box>
             <Box flexDirection="column" rowGap="xs">
               <Text>What this meter measures is locked</Text>
-              <Text color="muted" wrap="pretty">
+              <Text color="text-secondary" textWrap="pretty">
                 It has counted events, so its filter and aggregation stay as
                 they are. To measure something else,{' '}
                 <Link href={`${metersPath}/create?from=${meter.id}`}>
-                  <Text as="span" color="accent">
+                  <Text as="span" color="text-accent">
                     start a new meter from this one
                   </Text>
                 </Link>

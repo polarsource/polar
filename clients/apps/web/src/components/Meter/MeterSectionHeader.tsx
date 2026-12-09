@@ -16,7 +16,7 @@ export const MeterSectionHeader = ({
 }) => (
   <Box alignItems="baseline" justifyContent="between" gap="m">
     {title ? (
-      <Text variant="body" as="h2">
+      <Text fontSize={3} textWrap="pretty" as="h2">
         {title}
       </Text>
     ) : (
@@ -26,7 +26,7 @@ export const MeterSectionHeader = ({
       {aside}
       {viewAll && (
         <Link href={viewAll.href} className="flex items-center gap-1">
-          <Text color="muted">{viewAll.label}</Text>
+          <Text color="text-secondary">{viewAll.label}</Text>
           <Box color="text-secondary">
             <ArrowRight className="size-3.5" />
           </Box>

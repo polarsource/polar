@@ -84,7 +84,7 @@ export default function SpinnerPage() {
         <Example>
           <Box alignItems="center">
             <Spinner />
-            <Text color="default">Loading</Text>
+            <Text>Loading</Text>
           </Box>
         </Example>
       </Section>

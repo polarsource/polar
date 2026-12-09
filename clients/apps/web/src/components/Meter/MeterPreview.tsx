@@ -5,7 +5,7 @@ import { EventTimestamp } from '@/components/Events/EventTimestamp'
 import { useEvents } from '@/hooks/queries/events'
 import useDebounce from '@/utils/useDebounce'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
 import { MeterSentence } from './MeterSentence'
@@ -97,7 +97,7 @@ export const MeterPreview = ({
   return (
     <Box flexDirection="column">
       <Box flexDirection="column" rowGap="s" padding="l">
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Preview
         </Text>
         <MeterSentence meter={{ filter, aggregation }} />
@@ -111,25 +111,27 @@ export const MeterPreview = ({
         borderColor="border-secondary"
       >
         {!complete ? (
-          <Text color="muted">Finish the filter to see matching events.</Text>
+          <Text color="text-secondary">
+            Finish the filter to see matching events.
+          </Text>
         ) : isError ? (
-          <Text color="muted">Matching events failed to load.</Text>
+          <Text color="text-secondary">Matching events failed to load.</Text>
         ) : !data ? (
-          <Text color="muted">Looking for matching events…</Text>
+          <Text color="text-secondary">Looking for matching events…</Text>
         ) : (
           <>
             <Box alignItems="baseline" gap="s">
-              <Text variant="heading-xxs" tabularNums>
+              <Heading level={6} size="xxs" fontVariantNumeric="tabular-nums">
                 {matched.toLocaleString('en-US')}
                 {hasMore ? '+' : ''}
-              </Text>
-              <Text color="muted">
+              </Heading>
+              <Text color="text-secondary">
                 {matched === 1 ? 'event' : 'events'} in the last {WINDOW_DAYS}{' '}
                 days {isFetching ? '…' : ''}
               </Text>
             </Box>
             {sampleValue !== null && aggregation.func !== 'count' && (
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 {formatQuantity(sampleValue)} across the latest{' '}
                 {events.length.toLocaleString('en-US')}
               </Text>
@@ -164,7 +166,11 @@ export const MeterPreview = ({
                   />
                 </Box>
                 {value !== null && (
-                  <Text variant="caption" tabularNums>
+                  <Text
+                    fontSize={1}
+                    lineHeight="snug"
+                    fontVariantNumeric="tabular-nums"
+                  >
                     {formatQuantity(value)}
                   </Text>
                 )}
@@ -186,7 +192,7 @@ export const MeterPreview = ({
           borderStyle="solid"
           borderColor="border-secondary"
         >
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {matchesNoEvents
               ? 'No event will ever match: each event has one name, and this filter requires several. Combine the names in a single OR group instead.'
               : 'No recent events match yet. That’s fine for a new meter: it counts events from when they arrive.'}

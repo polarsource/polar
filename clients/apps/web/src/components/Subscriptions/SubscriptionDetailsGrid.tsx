@@ -145,7 +145,7 @@ export const SubscriptionDetailsGrid = ({
                   alignItems="center"
                   columnGap="s"
                 >
-                  <Text as="span" variant="body" truncate>
+                  <Text as="span" fontSize={3} lineClamp={1}>
                     {productName}
                   </Text>
                   <Box as="span" display="inline-flex">
@@ -183,11 +183,16 @@ export const SubscriptionDetailsGrid = ({
               label={label}
               value={
                 datetime ? (
-                  <Text variant="body" as="span">
+                  <Text fontSize={3} textWrap="pretty" as="span">
                     <FormattedDateTime datetime={datetime} />
                   </Text>
                 ) : (
-                  <Text variant="body" as="span" color="muted">
+                  <Text
+                    fontSize={3}
+                    textWrap="pretty"
+                    as="span"
+                    color="text-secondary"
+                  >
                     Until resumed
                   </Text>
                 )
@@ -207,7 +212,7 @@ export const SubscriptionDetailsGrid = ({
                     alignItems="center"
                     columnGap="s"
                   >
-                    <Text as="span" variant="body" truncate>
+                    <Text as="span" fontSize={3} lineClamp={1}>
                       {subscription.discount.name}
                     </Text>
                     <Box as="span" display="inline-flex">
@@ -239,7 +244,7 @@ export const SubscriptionDetailsGrid = ({
             <DetailCell
               label="Cancellation comment"
               value={
-                <Text variant="body" wrap="pretty">
+                <Text fontSize={3} textWrap="pretty">
                   {cancellationComment}
                 </Text>
               }

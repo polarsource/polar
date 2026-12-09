@@ -38,7 +38,7 @@ export function ScopePicker<T extends string>({
   return (
     <Box flexDirection="column" rowGap="m">
       <Box alignItems="center" justifyContent="between">
-        <Text variant="title">Scopes</Text>
+        <Text fontWeight="medium">Scopes</Text>
         <Button
           type="button"
           variant="ghost"
@@ -132,7 +132,11 @@ const ScopeToggle = ({
       transitionProperty="colors"
       transitionDuration="fast"
     >
-      <Text variant="caption" color={on ? 'inverse' : 'inherit'}>
+      <Text
+        fontSize={1}
+        lineHeight="snug"
+        color={on ? 'text-inverse' : 'inherit'}
+      >
         {label}
       </Text>
     </Box>

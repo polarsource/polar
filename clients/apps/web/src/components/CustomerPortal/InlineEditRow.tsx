@@ -56,7 +56,7 @@ export const InlineEditRow = ({
           }}
         />
         {error && (
-          <Text variant="caption" color="danger">
+          <Text fontSize={1} lineHeight="snug" color="text-danger">
             {error}
           </Text>
         )}

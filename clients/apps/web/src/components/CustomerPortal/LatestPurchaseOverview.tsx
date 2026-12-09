@@ -1,6 +1,6 @@
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { OrderStatus } from '../Orders/OrderStatus'
 import {
@@ -23,9 +23,9 @@ export const LatestPurchaseOverview = ({
       <PortalCard>
         <Box justifyContent="between" alignItems="start" columnGap="l">
           <Box flexDirection="column" rowGap="xs" minWidth={0}>
-            <Text variant="heading-xxs" as="h3">
+            <Heading level={3} size="xxs">
               {order.product?.name ?? order.description}
-            </Text>
+            </Heading>
             <PortalText tone="secondary" className="text-sm">
               Purchased{' '}
               {new Date(order.created_at).toLocaleDateString('en-US', {

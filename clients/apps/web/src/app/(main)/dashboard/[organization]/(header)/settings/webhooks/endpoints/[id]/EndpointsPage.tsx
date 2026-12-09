@@ -183,11 +183,13 @@ export default function ClientPage({
             ) : (
               <h3 className="text-lg break-words">{endpoint.url}</h3>
             )}
-            <Text color="muted">API version {endpoint.api_version}</Text>
+            <Text color="text-secondary">
+              API version {endpoint.api_version}
+            </Text>
             {isMCPSubscription && (
               <>
                 <Status size="small" color="blue" status="MCP subscription" />
-                <Text color="muted">
+                <Text color="text-secondary">
                   Created by an MCP client subscribing to{' '}
                   {endpoint.events.join(', ')}. The client manages it, so you
                   can only disable or delete it here.

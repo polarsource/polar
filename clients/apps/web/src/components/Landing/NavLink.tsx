@@ -95,7 +95,7 @@ export const NavLink = ({
         transitionDuration="fast"
         {...(pill ? navPill(false) : {})}
       >
-        <Text variant="body" color="inherit">
+        <Text fontSize={3} textWrap="pretty" color="inherit">
           {children}
         </Text>
       </Box>

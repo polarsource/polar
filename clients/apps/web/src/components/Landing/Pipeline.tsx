@@ -1,7 +1,7 @@
 'use client'
 
 import { useInView } from '@/hooks/useInView'
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Check, Circle, LoaderCircle } from '@polar-sh/orbit/icons'
 import { useEffect, useState } from 'react'
@@ -119,10 +119,8 @@ const StepIcon = ({ state }: { state: 'done' | 'active' | 'pending' }) => (
 
 const Line = ({ label, value }: { label: string; value: string }) => (
   <Box justifyContent="between" columnGap="l">
-    <Text variant="default" color="muted">
-      {label}
-    </Text>
-    <Text variant="default" color="muted" tabularNums>
+    <Text color="text-secondary">{label}</Text>
+    <Text color="text-secondary" fontVariantNumeric="tabular-nums">
       {value}
     </Text>
   </Box>
@@ -140,7 +138,7 @@ export const Pipeline = () => {
         <Sheet
           title="Order"
           aside={
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               Acme Inc in {market.city}
             </Text>
           }
@@ -149,9 +147,9 @@ export const Pipeline = () => {
             key={marketIndex}
             className="flex flex-1 [animation:appear_360ms_cubic-bezier(0.2,0.8,0.2,1)_both] flex-col gap-6"
           >
-            <Text variant="heading-xs" as="p" tabularNums>
+            <Heading as="p" size="xs" fontVariantNumeric="tabular-nums">
               {market.total}
-            </Text>
+            </Heading>
             <Box flexDirection="column" rowGap="s">
               <Line label="Business plan" value={market.plan} />
               <Line label={market.taxLabel} value={market.tax} />
@@ -165,23 +163,21 @@ export const Pipeline = () => {
             borderStyle="solid"
             borderColor="border-primary"
           >
-            <Text variant="default" color="muted">
-              Your payout
-            </Text>
-            <Text
-              variant="heading-xxs"
+            <Text color="text-secondary">Your payout</Text>
+            <Heading
               as="p"
-              color={settled ? 'default' : 'muted'}
-              tabularNums
+              size="xxs"
+              color={settled ? 'text-primary' : 'text-secondary'}
+              fontVariantNumeric="tabular-nums"
             >
               {market.payout}
-            </Text>
+            </Heading>
           </Box>
         </Sheet>
         <Sheet
           title="Polar"
           aside={
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               100+ markets
             </Text>
           }
@@ -206,7 +202,7 @@ export const Pipeline = () => {
                   transitionDuration="base"
                 >
                   <StepIcon state={state} />
-                  <Text variant="default" color="inherit">
+                  <Text color="inherit">
                     {state === 'active' ? (
                       <Shimmer active>{label}</Shimmer>
                     ) : (
@@ -218,7 +214,7 @@ export const Pipeline = () => {
             })}
           </Box>
           <Box marginTop="auto" paddingTop="l">
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               We take on tax, fraud, refunds and chargebacks
             </Text>
           </Box>

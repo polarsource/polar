@@ -82,7 +82,7 @@ const OrganizationEmbedSettings: React.FC<OrganizationEmbedSettingsProps> = ({
           ) : (
             <Box as="span" display="inline-flex" alignItems="center" gap="s">
               Embed hosts
-              <Text variant="caption" color="warning">
+              <Text fontSize={1} lineHeight="snug" color="text-warning">
                 {shared.length === 1
                   ? '1 host is too broad'
                   : `${shared.length} hosts are too broad`}
@@ -117,7 +117,9 @@ const OrganizationEmbedSettings: React.FC<OrganizationEmbedSettingsProps> = ({
                 >
                   <Box flexDirection="column">
                     <Box alignItems="center" gap="s">
-                      <Text variant="body">{host}</Text>
+                      <Text fontSize={3} textWrap="pretty">
+                        {host}
+                      </Text>
                       {embedStatus ? (
                         <EmbedHostWalletStatus
                           host={host}
@@ -129,7 +131,7 @@ const OrganizationEmbedSettings: React.FC<OrganizationEmbedSettingsProps> = ({
                       ) : null}
                     </Box>
                     {sharedHosts.has(host) ? (
-                      <Text variant="caption" color="warning">
+                      <Text fontSize={1} lineHeight="snug" color="text-warning">
                         {`${host.replace('*.', '')} hosts other people's sites. Any of them can embed your checkout.`}
                       </Text>
                     ) : null}
@@ -177,12 +179,12 @@ const OrganizationEmbedSettings: React.FC<OrganizationEmbedSettingsProps> = ({
           )}
 
           {error === null ? null : (
-            <Text variant="caption" color="danger">
+            <Text fontSize={1} lineHeight="snug" color="text-danger">
               {error}
             </Text>
           )}
 
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Add every host at once, separated by commas or spaces. Write each
             host on its own, without a scheme: example.com, *.example.com for
             any subdomain, or localhost:3000 with a port. HTTPS is always

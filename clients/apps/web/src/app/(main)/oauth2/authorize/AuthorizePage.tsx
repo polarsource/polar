@@ -144,7 +144,7 @@ const AuthorizePage = ({
         step === 'create' ? createOrganizationActionsRef : undefined
       }
       introduction={
-        <Text variant="body">
+        <Text fontSize={3} textWrap="pretty">
           <span className="font-semibold text-gray-900 dark:text-white">
             {clientName}
           </span>{' '}
@@ -160,10 +160,12 @@ const AuthorizePage = ({
               name={sub.email}
             />
             <Box flexDirection="column">
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 Signed in as
               </Text>
-              <Text variant="label">{sub.email}</Text>
+              <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+                {sub.email}
+              </Text>
             </Box>
           </Box>
         )
@@ -224,7 +226,7 @@ const AuthorizePage = ({
                     borderStyle="solid"
                     borderColor="border-primary"
                   >
-                    <Text as="span" variant="title">
+                    <Text as="span" fontWeight="medium">
                       {key === 'openid'
                         ? 'OpenID'
                         : key
@@ -235,7 +237,7 @@ const AuthorizePage = ({
                             )
                             .join(' ')}
                     </Text>
-                    <Text as="span" variant="default" color="muted">
+                    <Text as="span" color="text-secondary">
                       {scopes.some((scope) => scope.endsWith(':write'))
                         ? 'Write'
                         : 'Read'}

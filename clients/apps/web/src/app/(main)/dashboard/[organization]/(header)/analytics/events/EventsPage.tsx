@@ -30,7 +30,7 @@ import { useInViewport } from '@/hooks/utils'
 import { buildEventsFilter, formatEventCount } from '@/utils/event'
 import useDebounce from '@/utils/useDebounce'
 import { schemas } from '@polar-sh/client'
-import { Spinner, Text } from '@polar-sh/orbit'
+import { Spinner, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Search } from '@polar-sh/orbit/icons'
 import {
@@ -328,13 +328,18 @@ const ClientPage = ({
           justifyContent="between"
           gap="s"
         >
-          <Text as="h1" variant="heading-xxs">
+          <Heading level={1} size="xxs">
             Events
-          </Text>
+          </Heading>
           {totalCount !== null && (
-            <Text variant="heading-xxs" color="muted" tabularNums>
+            <Heading
+              level={6}
+              size="xxs"
+              color="text-secondary"
+              fontVariantNumeric="tabular-nums"
+            >
               {formatEventCount(totalCount)}
-            </Text>
+            </Heading>
           )}
         </Box>
       }

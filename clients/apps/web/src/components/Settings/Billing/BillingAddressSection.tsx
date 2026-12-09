@@ -66,15 +66,18 @@ export const BillingAddressSection = ({
         ) : hasAddress ? (
           <Box flexDirection="column" rowGap="xs">
             {lines.map((line, idx) => (
-              <Text key={line.field} color={idx === 0 ? 'default' : 'muted'}>
+              <Text
+                key={line.field}
+                color={idx === 0 ? 'text-primary' : 'text-secondary'}
+              >
                 {line.text}
               </Text>
             ))}
-            {taxId && <Text color="muted">Tax ID: {taxId}</Text>}
+            {taxId && <Text color="text-secondary">Tax ID: {taxId}</Text>}
           </Box>
         ) : (
           <Box display="block" paddingVertical="l" textAlign="center">
-            <Text color="muted">No billing address on file</Text>
+            <Text color="text-secondary">No billing address on file</Text>
           </Box>
         )}
       </Box>

@@ -236,7 +236,7 @@ const DownloadablesEditForm = ({
       )
     }
 
-    return <Text color="muted">Loading...</Text>
+    return <Text color="text-secondary">Loading...</Text>
   }
 
   return (

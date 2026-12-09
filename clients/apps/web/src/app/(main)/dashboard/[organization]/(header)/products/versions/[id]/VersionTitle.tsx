@@ -6,7 +6,7 @@ import { useHasPermission } from '@/hooks/permissions'
 import { useUpdateCatalog } from '@/hooks/queries/catalogs'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
-import { Button, Input, Modal, Text } from '@polar-sh/orbit'
+import { Button, Input, Modal, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Pencil } from '@polar-sh/orbit/icons'
 import { useState } from 'react'
@@ -44,10 +44,10 @@ const RenameForm = ({
       }}
     >
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="heading-xxs" as="h3">
+        <Heading level={3} size="xxs">
           Rename version
-        </Text>
-        <Text color="muted">
+        </Heading>
+        <Text color="text-secondary">
           {isDraft
             ? 'Leave empty to name it when it’s published.'
             : 'Only the label changes. Products and customers are unaffected.'}
@@ -86,9 +86,9 @@ export const VersionTitle = ({ catalog }: { catalog: Catalog }) => {
 
   if (!canManageProducts) {
     return (
-      <Text variant="heading-xxs" as="h1" truncate>
+      <Heading level={1} size="xxs" lineClamp={1}>
         {catalog.name ?? 'Untitled'}
-      </Text>
+      </Heading>
     )
   }
 
@@ -101,9 +101,9 @@ export const VersionTitle = ({ catalog }: { catalog: Catalog }) => {
         className="group min-w-0 cursor-pointer text-left"
       >
         <Box as="span" display="inline-flex" alignItems="center" columnGap="s">
-          <Text variant="heading-xxs" as="h1" truncate>
+          <Heading level={1} size="xxs" lineClamp={1}>
             {catalog.name ?? 'Untitled'}
-          </Text>
+          </Heading>
           <span className="inline-flex opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
             <Box as="span" display="inline-flex" color="text-secondary">
               <Pencil className="h-3.5 w-3.5" />

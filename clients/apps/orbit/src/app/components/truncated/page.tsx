@@ -103,7 +103,7 @@ export default function TruncatedPage() {
                   paddingVertical="s"
                   maxWidth={320}
                 >
-                  <Text color="inverse">{longText}</Text>
+                  <Text color="text-inverse">{longText}</Text>
                 </Box>
               }
             >

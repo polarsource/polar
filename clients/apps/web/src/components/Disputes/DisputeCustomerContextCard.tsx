@@ -3,7 +3,7 @@ import { ContextCard } from '@/components/Shared/ContextCard'
 import { DetailRow } from '@/components/Shared/DetailRow'
 import { buildCustomerDashboardPath } from '@/utils/customer'
 import { schemas } from '@polar-sh/client'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import Link from 'next/link'
@@ -16,9 +16,9 @@ export const DisputeCustomerContextCard = ({
   customer: schemas['OrderCustomer']
 }) => (
   <ContextCard>
-    <Text variant="heading-xxs" as="h3">
+    <Heading level={3} size="xxs">
       Customer
-    </Text>
+    </Heading>
     <Box flexDirection="column">
       <DetailRow label="Name" value={copyable(customer.name)} />
       <DetailRow label="Email" value={copyable(customer.email)} />

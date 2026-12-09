@@ -31,7 +31,7 @@ export default function SpacingPage() {
 
       <Section>
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             The scale is intentionally small so layouts stay consistent. Prefer
             a token over an arbitrary pixel value. Spacing props accept these
             tokens directly, and margin props additionally accept the value
@@ -48,12 +48,12 @@ export default function SpacingPage() {
           {SCALE.map(({ token, px }) => (
             <Box key={token} alignItems="center" columnGap="l">
               <Box width={64} flexShrink={0}>
-                <Text monospace color="inherit">
+                <Text fontFamily="mono" color="inherit">
                   {token}
                 </Text>
               </Box>
               <Box width={56} flexShrink={0}>
-                <Text variant="caption" color="default">
+                <Text fontSize={1} lineHeight="snug">
                   {px}px
                 </Text>
               </Box>

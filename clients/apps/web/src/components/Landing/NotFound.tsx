@@ -1,4 +1,4 @@
-import { Button, Grid, Text } from '@polar-sh/orbit'
+import { Button, Grid, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import type { ComponentType } from 'react'
@@ -65,12 +65,12 @@ const DestinationCard = ({ title, href, Graphic }: Destination) => (
         </div>
       </Box>
       <Box alignItems="center" justifyContent="between" columnGap="l">
-        <Text variant="heading-xxs" as="h2">
+        <Heading level={2} size="xxs">
           {title}
-        </Text>
-        <Text variant="heading-xs" as="span">
+        </Heading>
+        <Heading as="span" size="xs">
           <OutwardArrow />
-        </Text>
+        </Heading>
       </Box>
     </Box>
   </Link>
@@ -91,18 +91,18 @@ export const NotFound = () => {
         gap={{ base: '2xl', lg: 'l' }}
       >
         <Box alignItems="start" display={{ base: 'none', lg: 'flex' }}>
-          <Text variant="heading-s" as="p">
+          <Heading as="p" size="s">
             404
-          </Text>
+          </Heading>
         </Box>
         <Box flexDirection="column" alignItems="start" rowGap="3xl">
           <Box flexDirection="column">
-            <Text variant="heading-s" as="p" color="muted">
+            <Heading as="p" size="s" color="text-secondary">
               Sorry
-            </Text>
-            <Text variant="heading-s" as="h1" wrap="balance">
+            </Heading>
+            <Heading level={1} size="s" textWrap="balance">
               We can&apos;t find the page you&apos;re looking for.
-            </Text>
+            </Heading>
           </Box>
           <Link href="/">
             <Button size="lg">Go to homepage</Button>

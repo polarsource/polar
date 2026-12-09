@@ -17,8 +17,8 @@ export const BenefitListFilterEmptyState = ({
       textAlign="center"
     >
       <Box flexDirection="column" gap="xs">
-        <Text variant="default">No benefits found</Text>
-        <Text variant="caption" color="muted">
+        <Text>No benefits found</Text>
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           No benefits match your search or filter.
         </Text>
       </Box>

@@ -136,11 +136,13 @@ export const ChecklistRow = ({ step, isLoading }: Props) => {
           />
           <Box flexDirection="column" rowGap="none">
             <Box alignItems="center" columnGap="s">
-              <Text variant="label">{label}</Text>
+              <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+                {label}
+              </Text>
               {isOptional && <Pill color="gray">Optional</Pill>}
             </Box>
             {subtitle && (
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 {subtitle}
               </Text>
             )}

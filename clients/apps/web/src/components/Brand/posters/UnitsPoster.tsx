@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   PosterBody,
@@ -24,9 +24,9 @@ export const UnitsPoster = () => (
       <Box flexDirection="column" rowGap="s">
         {UNITS.map(([unit, rate]) => (
           <Box key={unit} justifyContent="between" alignItems="baseline">
-            <Text variant="heading-xxs" as="span" color="inherit">
+            <Heading as="span" size="xxs" color="inherit">
               {unit}
-            </Text>
+            </Heading>
             <PosterMono dim>{rate}</PosterMono>
           </Box>
         ))}

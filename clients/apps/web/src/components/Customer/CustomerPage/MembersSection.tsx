@@ -15,6 +15,7 @@ import {
   type StatusColor,
   Text,
   Truncated,
+  Heading,
 } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
@@ -113,9 +114,9 @@ export const MembersSection = ({
 
   return (
     <Box flexDirection="column" gap="l">
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         Members
-      </Text>
+      </Heading>
       <DataTable
         data={members}
         columns={[
@@ -136,7 +137,7 @@ export const MembersSection = ({
                   </Truncated>
                   {original.name && (
                     <Truncated>
-                      <Text as="span" color="muted">
+                      <Text as="span" color="text-secondary">
                         {original.email}
                       </Text>
                     </Truncated>
@@ -172,7 +173,7 @@ export const MembersSection = ({
                 <Box alignItems="center" gap="s">
                   <Status color={color} status={label} size="small" />
                   {memberSeats.length > 1 && (
-                    <Text variant="caption" color="muted">
+                    <Text fontSize={1} lineHeight="snug" color="text-secondary">
                       {memberSeats.length} seats
                     </Text>
                   )}

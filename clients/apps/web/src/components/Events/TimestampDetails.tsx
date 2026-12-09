@@ -28,10 +28,10 @@ const ZoneRow = ({
   timeZone?: string
 }) => (
   <>
-    <Text color="muted">{label}</Text>
+    <Text color="text-secondary">{label}</Text>
     <Box alignItems="baseline" columnGap="s">
       <Text>{formatDate(date, timeZone)}</Text>
-      <Text color="muted" tabularNums>
+      <Text color="text-secondary" fontVariantNumeric="tabular-nums">
         {formatTime(date, timeZone)}
       </Text>
     </Box>
@@ -46,7 +46,7 @@ export const TimestampDetails = ({ date }: { date: Date }) => {
 
   return (
     <Grid templateColumns="auto auto" columnGap="l" rowGap="xs">
-      <Text color="muted">Relative</Text>
+      <Text color="text-secondary">Relative</Text>
       <Text>{formatRelative(date, now)}</Text>
       <ZoneRow label="UTC" date={date} timeZone="UTC" />
       {!isUtc && <ZoneRow label={local} date={date} />}

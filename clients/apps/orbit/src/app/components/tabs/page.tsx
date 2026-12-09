@@ -112,15 +112,13 @@ function BasicTabs() {
       </TabsList>
       <Box paddingTop="l">
         <TabsContent value="overview">
-          <Text color="default">
-            A summary of recent revenue and customers.
-          </Text>
+          <Text>A summary of recent revenue and customers.</Text>
         </TabsContent>
         <TabsContent value="activity">
-          <Text color="default">The latest events across your account.</Text>
+          <Text>The latest events across your account.</Text>
         </TabsContent>
         <TabsContent value="settings">
-          <Text color="default">Configure billing, members and webhooks.</Text>
+          <Text>Configure billing, members and webhooks.</Text>
         </TabsContent>
       </Box>
     </Tabs>
@@ -138,14 +136,14 @@ function ControlledTabs() {
         </TabsList>
         <Box paddingTop="l">
           <TabsContent value="monthly">
-            <Text color="default">Billed every month, cancel anytime.</Text>
+            <Text>Billed every month, cancel anytime.</Text>
           </TabsContent>
           <TabsContent value="yearly">
-            <Text color="default">Billed once a year at a discount.</Text>
+            <Text>Billed once a year at a discount.</Text>
           </TabsContent>
         </Box>
       </Tabs>
-      <Text variant="caption" color="default">
+      <Text fontSize={1} lineHeight="snug">
         Selected value: {tab}
       </Text>
     </Box>
@@ -165,7 +163,7 @@ export default function TabsPage() {
         description="Each TabsTrigger is linked to a TabsContent by a shared value. Tabs can be uncontrolled with defaultValue or controlled with value and onValueChange."
       >
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Tabs is built on Radix primitives, so keyboard navigation, focus
             management and ARIA roles are handled for you. Wrap content in Box
             and Text to lay out each panel.

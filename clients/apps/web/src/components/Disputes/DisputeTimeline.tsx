@@ -3,7 +3,7 @@
 import { getDisputeReasonExplanation } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import type { BackgroundColorToken } from '@polar-sh/orbit/theme'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
@@ -154,9 +154,9 @@ export const DisputeTimeline = ({
 
   return (
     <Box flexDirection="column" rowGap="l">
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         Timeline
-      </Text>
+      </Heading>
       <Box flexDirection="column">
         {steps.map((step, index) => {
           const isLast = index === steps.length - 1
@@ -189,13 +189,22 @@ export const DisputeTimeline = ({
                 paddingBottom={isLast ? 'none' : 'xl'}
               >
                 <Text
-                  variant="title"
-                  color={step.state === 'upcoming' ? 'muted' : 'default'}
+                  fontWeight="medium"
+                  color={
+                    step.state === 'upcoming'
+                      ? 'text-secondary'
+                      : 'text-primary'
+                  }
                 >
                   {step.title}
                 </Text>
                 {step.date && (
-                  <Text variant="label" color="muted">
+                  <Text
+                    fontSize={1}
+                    lineHeight="snug"
+                    fontWeight="medium"
+                    color="text-secondary"
+                  >
                     <FormattedDateTime
                       datetime={step.date}
                       resolution="time"
@@ -205,8 +214,14 @@ export const DisputeTimeline = ({
                 )}
                 {step.description && (
                   <Text
-                    variant="label"
-                    color={step.state === 'overdue' ? 'danger' : 'muted'}
+                    fontSize={1}
+                    lineHeight="snug"
+                    fontWeight="medium"
+                    color={
+                      step.state === 'overdue'
+                        ? 'text-danger'
+                        : 'text-secondary'
+                    }
                   >
                     {step.description}
                   </Text>

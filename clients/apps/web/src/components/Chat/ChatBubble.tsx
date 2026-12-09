@@ -83,7 +83,7 @@ export const ChatBubble = ({
               )}
             >
               {message.body && (
-                <Text color={isSelf ? 'inverse' : 'default'}>
+                <Text color={isSelf ? 'text-inverse' : 'text-primary'}>
                   {message.body}
                 </Text>
               )}
@@ -96,7 +96,7 @@ export const ChatBubble = ({
             className={isSelf ? 'mr-9' : 'ml-9'}
             title={exactTime(message.createdAt)}
           >
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               {relativeTime(message.createdAt)}
             </Text>
           </div>

@@ -14,12 +14,12 @@ export const SettingsSection: React.FC<
     {(title || description) && (
       <Box flexDirection="column" rowGap="xs">
         {title && (
-          <Text as="h2" variant="body">
+          <Text as="h2" fontSize={3} textWrap="pretty">
             {title}
           </Text>
         )}
         {description && (
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {description}
           </Text>
         )}
@@ -108,10 +108,10 @@ export const SettingsGroupItem: React.FC<
   return (
     <Box paddingHorizontal="xl" paddingVertical="l" rowGap="l" {...row}>
       <Box flexDirection="column" rowGap="xs" {...label}>
-        <Text as="h3" variant="title">
+        <Text as="h3" fontWeight="medium">
           {title}
         </Text>
-        {description && <Text color="muted">{description}</Text>}
+        {description && <Text color="text-secondary">{description}</Text>}
       </Box>
       {children && (
         <Box flexDirection="row" rowGap="s" {...control}>

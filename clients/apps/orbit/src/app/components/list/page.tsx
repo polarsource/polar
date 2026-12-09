@@ -136,7 +136,7 @@ export default function ListPage() {
         description="List wraps a column of ListItem rows with a border and dividers. Each ListItem lays its children out as a space-between row, so a label and a trailing control align to each edge."
       >
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Build row content with Box and Text. Make rows interactive by
             passing onSelect and toggling selected. ListGroup is a separate
             primitive for stacking titled sections such as a settings page.
@@ -198,14 +198,18 @@ export default function ListPage() {
             <ListGroup>
               <ListGroup.Item>
                 <Box flexDirection="column" rowGap="xs">
-                  <Text variant="label">Profile</Text>
-                  <Text color="default">Name, avatar and contact details.</Text>
+                  <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+                    Profile
+                  </Text>
+                  <Text>Name, avatar and contact details.</Text>
                 </Box>
               </ListGroup.Item>
               <ListGroup.Item>
                 <Box flexDirection="column" rowGap="xs">
-                  <Text variant="label">Billing</Text>
-                  <Text color="default">Payment methods and invoices.</Text>
+                  <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+                    Billing
+                  </Text>
+                  <Text>Payment methods and invoices.</Text>
                 </Box>
               </ListGroup.Item>
             </ListGroup>

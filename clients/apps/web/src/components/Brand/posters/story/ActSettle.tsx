@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   PosterBody,
@@ -22,9 +22,14 @@ export const PayoutPoster = () => (
     <PosterBody>
       <Box flexDirection="column" rowGap="l">
         <PosterHeader>PAYOUT 0193</PosterHeader>
-        <Text variant="heading-m" as="p" color="inherit" tabularNums>
+        <Heading
+          as="p"
+          size="m"
+          color="inherit"
+          fontVariantNumeric="tabular-nums"
+        >
           2,418.20
-        </Text>
+        </Heading>
         <Box flexDirection="column" rowGap="s">
           {SUMMARY.map(([label, value]) => (
             <Box key={label} justifyContent="between">
@@ -99,18 +104,28 @@ export const BalancePoster = () => (
       <Box flexDirection="column" rowGap="l">
         <PosterHeader>YOUR BOOKS, OCTOBER</PosterHeader>
         <Box flexDirection="column">
-          <Text variant="heading-m" as="p" color="inherit" tabularNums>
+          <Heading
+            as="p"
+            size="m"
+            color="inherit"
+            fontVariantNumeric="tabular-nums"
+          >
             <Box as="span" opacity={0.5}>
               4,812
             </Box>
-          </Text>
+          </Heading>
           <PosterMono dim>ORDERS, REFUNDS, TAX, DISPUTES</PosterMono>
         </Box>
         <PosterRule />
         <Box flexDirection="column">
-          <Text variant="heading-m" as="p" color="inherit" tabularNums>
+          <Heading
+            as="p"
+            size="m"
+            color="inherit"
+            fontVariantNumeric="tabular-nums"
+          >
             1
-          </Text>
+          </Heading>
           <PosterMono dim>INVOICE, FROM POLAR</PosterMono>
         </Box>
       </Box>

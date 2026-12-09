@@ -63,7 +63,9 @@ const ProductItem = ({
     onSelect={onSelect}
   >
     <Box alignItems="center" columnGap="s">
-      <Text color={removed ? 'muted' : 'default'}>{product.name}</Text>
+      <Text color={removed ? 'text-secondary' : 'text-primary'}>
+        {product.name}
+      </Text>
       <CatalogVersionLabel organization={organization} version={product} />
     </Box>
     <CheckIcon
@@ -331,8 +333,12 @@ const ProductSelect: React.FC<ProductSelectProps> = ({
                           showRemoved && 'rotate-90',
                         )}
                       />
-                      <Text color="muted">Removed products</Text>
-                      <Text variant="caption" color="muted">
+                      <Text color="text-secondary">Removed products</Text>
+                      <Text
+                        fontSize={1}
+                        lineHeight="snug"
+                        color="text-secondary"
+                      >
                         {removedProducts.length}
                       </Text>
                     </CommandItem>

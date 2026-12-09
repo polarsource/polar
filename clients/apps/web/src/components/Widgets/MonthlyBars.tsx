@@ -91,7 +91,7 @@ export const MonthlyBars = ({
       {bars.toReversed().map((bar, index) => {
         const value = loading ? 0 : (bar.value ?? 0)
         const highlighted = bar.highlighted ?? false
-        const labelColor = highlighted ? 'default' : 'muted'
+        const labelColor = highlighted ? 'text-primary' : 'text-secondary'
 
         return (
           <MonthRow key={bar.key} href={bar.href}>
@@ -131,8 +131,8 @@ export const MonthlyBars = ({
             </Row>
             <Row justifyContent="end">
               <Text
-                color={(bar.value ?? 0) < 0 ? 'danger' : labelColor}
-                tabularNums
+                color={(bar.value ?? 0) < 0 ? 'text-danger' : labelColor}
+                fontVariantNumeric="tabular-nums"
               >
                 {loading ? '–' : bar.formatted}
               </Text>

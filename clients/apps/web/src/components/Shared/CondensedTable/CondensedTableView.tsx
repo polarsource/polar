@@ -87,7 +87,7 @@ export const CondensedTableView = <T extends RowData>({
         <div ref={endRef} />
         {onRetry && !isLoadingMore && (
           <Box alignItems="center" gap="s" padding="l">
-            <Text color="muted">Could not load more.</Text>
+            <Text color="text-secondary">Could not load more.</Text>
             <button type="button" className="cursor-pointer" onClick={onRetry}>
               <Text>Try again</Text>
             </button>
@@ -109,7 +109,11 @@ export const CondensedTableView = <T extends RowData>({
         borderColor="border-primary"
       >
         {footerLabel && (
-          <Text color="muted" truncate tabularNums>
+          <Text
+            color="text-secondary"
+            lineClamp={1}
+            fontVariantNumeric="tabular-nums"
+          >
             {footerLabel}
           </Text>
         )}

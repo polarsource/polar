@@ -1,5 +1,5 @@
 import GetStartedButton from '@/components/Auth/GetStartedButton'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Text, Heading } from '@polar-sh/orbit'
 import { StaticImage } from '@/components/Image/StaticImage'
 import { ReactNode } from 'react'
 import { Defined, Printed, Read } from '../usage/plates'
@@ -40,7 +40,7 @@ const Note = ({ k, v, n }: { k: string; v: string; n?: number }) => (
       ) : null}
       {k}
     </span>
-    <Text variant="body" color="muted">
+    <Text fontSize={3} textWrap="pretty" color="text-secondary">
       {v}
     </Text>
   </div>
@@ -81,12 +81,12 @@ export const UsageBillingPage = () => {
       <section className="flex w-full flex-col gap-12 pt-4 pb-16 md:gap-16 md:pt-16 md:pb-32">
         <div className="flex flex-col gap-8">
           <div className="flex flex-col">
-            <Text variant="heading-m" as="h1" wrap="balance">
+            <Heading level={1} size="m" textWrap="balance">
               Usage-based billing on events
-            </Text>
-            <Text variant="heading-m" as="p" color="muted" wrap="balance">
+            </Heading>
+            <Heading as="p" size="m" color="text-secondary" textWrap="balance">
               Bill on what your customers use.
-            </Text>
+            </Heading>
           </div>
           <div className="flex items-center gap-3">
             <GetStartedButton size="lg" text="Get Started" />
@@ -105,13 +105,18 @@ export const UsageBillingPage = () => {
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-8">
           <div className="flex flex-col gap-12 lg:col-span-5 lg:justify-between">
             <div className="flex flex-col gap-6">
-              <Text variant="heading-m" as="h2" wrap="balance">
+              <Heading level={2} size="m" textWrap="balance">
                 Send one event per thing that happened
-              </Text>
-              <Text variant="heading-xxs" color="muted" wrap="pretty">
+              </Heading>
+              <Heading
+                level={6}
+                size="xxs"
+                color="text-secondary"
+                textWrap="pretty"
+              >
                 A name, a customer, and whatever you want to count. Meters do
                 the rest.
-              </Text>
+              </Heading>
             </div>
 
             {/* the call, ruled like a listing, its read lines marked */}
@@ -158,9 +163,9 @@ export const UsageBillingPage = () => {
       <Section id="meters">
         <div className="flex flex-col items-center gap-16">
           <div className="flex flex-col items-center gap-6 text-center">
-            <Text variant="heading-m" as="h2" wrap="balance">
+            <Heading level={2} size="m" textWrap="balance">
               One number per customer, from the whole stream
-            </Text>
+            </Heading>
           </div>
           <div className="grid w-full grid-cols-1 items-center gap-10 md:grid-cols-[1fr_minmax(0,36rem)_1fr]">
             <div className="flex flex-col gap-8 md:order-1">
@@ -193,13 +198,18 @@ export const UsageBillingPage = () => {
       <Section>
         <div className="flex flex-col gap-16">
           <div className="flex flex-col gap-6">
-            <Text variant="heading-m" as="h2" wrap="balance">
+            <Heading level={2} size="m" textWrap="balance">
               Five ways to read the same stream
-            </Text>
-            <Text variant="heading-xxs" color="muted" wrap="pretty">
+            </Heading>
+            <Heading
+              level={6}
+              size="xxs"
+              color="text-secondary"
+              textWrap="pretty"
+            >
               A meter&apos;s aggregation decides what its number means. The same
               thirty-one events, read five ways.
-            </Text>
+            </Heading>
           </div>
           <Aggregations />
         </div>
@@ -213,13 +223,18 @@ export const UsageBillingPage = () => {
           </div>
           <div className="order-1 flex flex-col gap-12 lg:order-2 lg:col-span-5 lg:col-start-8 lg:self-center">
             <div className="flex flex-col gap-6">
-              <Text variant="heading-m" as="h2" wrap="balance">
+              <Heading level={2} size="m" textWrap="balance">
                 Priced per unit, billed on the next invoice
-              </Text>
-              <Text variant="heading-xxs" color="muted" wrap="pretty">
+              </Heading>
+              <Heading
+                level={6}
+                size="xxs"
+                color="text-secondary"
+                textWrap="pretty"
+              >
                 Renewals, proration, tax and discounts work as they do for fixed
                 prices.
-              </Text>
+              </Heading>
             </div>
           </div>
         </div>
@@ -230,13 +245,18 @@ export const UsageBillingPage = () => {
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-8">
           <div className="flex flex-col gap-12 lg:col-span-5 lg:justify-between">
             <div className="flex flex-col gap-6">
-              <Text variant="heading-m" as="h2" wrap="balance">
+              <Heading level={2} size="m" textWrap="balance">
                 Every customer&apos;s balance, as it happens
-              </Text>
-              <Text variant="heading-xxs" color="muted" wrap="pretty">
+              </Heading>
+              <Heading
+                level={6}
+                size="xxs"
+                color="text-secondary"
+                textWrap="pretty"
+              >
                 What they have used, what they were granted, and what is left,
                 as each event lands.
-              </Text>
+              </Heading>
             </div>
             {/* where the balance comes from, and where it can be read */}
             <dl className="flex flex-col">

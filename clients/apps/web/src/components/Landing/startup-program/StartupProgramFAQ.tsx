@@ -1,6 +1,6 @@
 'use client'
 
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   Accordion,
@@ -84,11 +84,11 @@ export const StartupProgramFAQ = () => {
         gridTemplateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }}
         gap={{ base: 'xl', md: '3xl' }}
       >
-        <Text as="h2" variant="heading-l" wrap="balance">
+        <Heading level={2} size="l" textWrap="balance">
           Questions and
           <br />
           answers
-        </Text>
+        </Heading>
         <Box flexDirection="column">
           <Accordion type="multiple" className="flex flex-col">
             {FAQS.map((faq, i) => (
@@ -102,7 +102,7 @@ export const StartupProgramFAQ = () => {
                 </AccordionTrigger>
                 <AccordionContent>
                   <Box display="block" paddingBottom="m" maxWidth="42rem">
-                    <Text variant="body" color="muted">
+                    <Text fontSize={3} textWrap="pretty" color="text-secondary">
                       {faq.answer}
                     </Text>
                   </Box>

@@ -26,7 +26,7 @@ export default function RadiusPage() {
 
       <Section>
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Match the radius to the size of the surface: smaller controls take
             s, cards take m, and large surfaces take l or xl. Use full for any
             element that should read as a pill or circle.
@@ -53,13 +53,13 @@ export default function RadiusPage() {
                 backgroundColor="background-inverse"
               />
               <Box flexDirection="column" rowGap="xs">
-                <Text monospace color="inherit">
+                <Text fontFamily="mono" color="inherit">
                   {token}
                 </Text>
-                <Text variant="caption" color="default">
+                <Text fontSize={1} lineHeight="snug">
                   {px}
                 </Text>
-                <Text variant="caption" color="default">
+                <Text fontSize={1} lineHeight="snug">
                   {note}
                 </Text>
               </Box>

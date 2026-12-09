@@ -14,7 +14,7 @@ import {
 } from '@/components/Benefit/utils'
 import { MasterDetailLayoutContent } from '@/components/Layout/MasterDetailLayout'
 import { ConfirmModal } from '@/components/Modal/ConfirmModal'
-import { Button, InlineModal, Status, Text } from '@polar-sh/orbit'
+import { Button, InlineModal, Status, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useModal } from '@/components/Modal/useModal'
 import { useToast } from '@/components/Toast/use-toast'
@@ -156,11 +156,11 @@ const ClientPage: React.FC<ClientPageProps> = ({
                 alignItems={{ base: 'start', sm: 'center' }}
                 gap={{ base: 'xs', sm: 'l' }}
               >
-                <Text variant="heading-xxs" as="h2" truncate>
+                <Heading level={2} size="xxs" lineClamp={1}>
                   {(benefit.description?.length ?? 0) > 0
                     ? benefit.description
                     : '—'}
-                </Text>
+                </Heading>
                 <Box flexShrink={0}>
                   <Status
                     color="gray"
@@ -170,7 +170,9 @@ const ClientPage: React.FC<ClientPageProps> = ({
                   />
                 </Box>
               </Box>
-              <Text color="muted">{benefitsDisplayNames[benefit.type]}</Text>
+              <Text color="text-secondary">
+                {benefitsDisplayNames[benefit.type]}
+              </Text>
             </Box>
           </Box>
 

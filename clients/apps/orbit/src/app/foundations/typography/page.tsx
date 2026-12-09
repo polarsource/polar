@@ -141,9 +141,7 @@ export default function TypographyPage() {
               <Text variant={variant} as="span">
                 The quick brown fox
               </Text>
-              <Text monospace color="default">
-                {variant}
-              </Text>
+              <Text fontFamily="mono">{variant}</Text>
             </Box>
           ))}
         </Box>
@@ -157,11 +155,9 @@ export default function TypographyPage() {
           {COLORS.map((color) => (
             <Box key={color} alignItems="baseline" columnGap="l">
               <Box minWidth={96}>
-                <Text monospace color="default">
-                  {color}
-                </Text>
+                <Text fontFamily="mono">{color}</Text>
               </Box>
-              <Text variant="body" color={color}>
+              <Text fontSize={3} textWrap="pretty" color={color}>
                 The quick brown fox jumps over the lazy dog
               </Text>
             </Box>
@@ -174,14 +170,14 @@ export default function TypographyPage() {
         description="Control flow with align and wrap. Use balance for short headings and pretty for long paragraphs."
       >
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             The wrap prop maps to CSS text-wrap. Use balance to even out short,
             multi-line headings and pretty to avoid orphans in body copy.
           </Text>
         </Prose>
         <Example align="stretch" code={ALIGN_CODE}>
           <Box maxWidth={280} marginHorizontal="auto">
-            <Text variant="body" wrap="balance" align="center">
+            <Text fontSize={3} textWrap="balance" textAlign="center">
               Balanced, centered copy that wraps evenly across its lines
             </Text>
           </Box>

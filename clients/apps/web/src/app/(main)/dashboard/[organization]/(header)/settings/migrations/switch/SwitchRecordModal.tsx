@@ -35,7 +35,7 @@ export function SwitchRecordModal({
   return (
     <Box flexDirection="column" height="100%">
       <InlineModalHeader hide={onClose}>
-        <Text variant="title" as="h2">
+        <Text fontWeight="medium" as="h2">
           {row.customer_email || row.title}
         </Text>
       </InlineModalHeader>
@@ -58,7 +58,7 @@ export function SwitchRecordModal({
           borderColor="border-primary"
         >
           <Box alignItems="center" justifyContent="between" columnGap="m">
-            <Text variant="title" as="h3">
+            <Text fontWeight="medium" as="h3">
               Before switch
             </Text>
             <SwitchStatusIndicator row={row} />

@@ -37,7 +37,11 @@ export function PanTransferPanel({
   }
 
   if (!checklist.started) {
-    return <Text color="muted">The card transfer hasn&apos;t started yet.</Text>
+    return (
+      <Text color="text-secondary">
+        The card transfer hasn&apos;t started yet.
+      </Text>
+    )
   }
 
   const steps = cardMovementSteps(checklist.steps)
@@ -49,9 +53,9 @@ export function PanTransferPanel({
   return (
     <Box flexDirection="column" rowGap="l">
       {finished ? (
-        <Text color="muted">Every step is complete.</Text>
+        <Text color="text-secondary">Every step is complete.</Text>
       ) : (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           {done} of {steps.length} complete
         </Text>
       )}

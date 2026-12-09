@@ -24,7 +24,7 @@ export function LemonSqueezyRequestCopyStep({
 }: Props) {
   return (
     <Box flexDirection="column" rowGap="l" maxWidth={720}>
-      <Text color="muted">{copy.description}</Text>
+      <Text color="text-secondary">{copy.description}</Text>
 
       <Box
         as="ol"

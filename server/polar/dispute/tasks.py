@@ -1,19 +1,28 @@
 import uuid
 from typing import Annotated
 
+from sqlalchemy.orm import joinedload
+
 from polar.kit.utils import utc_now
+from polar.locker import Locker
 from polar.models.support_case import (
+    DisputeSupportCase,
     SupportCaseAudience,
     SupportCaseMessageAuthorKind,
 )
 from polar.observability.task_logging import LoggableField
+from polar.order.repository import OrderRepository
+from polar.receipt.service import receipt as receipt_service
 from polar.support_case.repository import (
+    DisputeSupportCaseRepository,
     SupportCaseMessageRepository,
     SupportCaseRepository,
 )
 from polar.support_case.service import support_case as support_case_service
+from polar.support_case.tasks import SupportCaseDoesNotExist, store_case_file
 from polar.worker import (
     CronTrigger,
+    RedisMiddleware,
     SQLAlchemyMiddleware,
     TaskPriority,
     actor,
@@ -86,3 +95,37 @@ async def auto_accept(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None:
         return
 
     await dispute_service.accept(session, dispute, automatic=True)
+
+
+@actor(
+    actor_name="dispute.attach_receipt",
+    priority=TaskPriority.LOW,
+)
+async def attach_receipt(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
+    """Attach the disputed order's receipt to the case, as its own file for
+    the processor's "Receipt" evidence category."""
+    session = SQLAlchemyMiddleware.get()
+    case = await DisputeSupportCaseRepository.from_session(session).get_by_id(
+        case_id,
+        options=(
+            joinedload(DisputeSupportCase.organization),
+            joinedload(DisputeSupportCase.dispute),
+        ),
+    )
+    if case is None:
+        raise SupportCaseDoesNotExist(case_id)
+
+    order_repository = OrderRepository.from_session(session)
+    order = await order_repository.get_by_id(
+        case.dispute.order_id, options=order_repository.get_eager_options()
+    )
+    if order is None or order.receipt_number is None:
+        return
+
+    if order.receipt_path is None:
+        order = await receipt_service.generate_order_receipt(
+            session, Locker(RedisMiddleware.get()), order
+        )
+
+    content = await receipt_service.download_pdf(order)
+    await store_case_file(session, case, "receipt.pdf", content)

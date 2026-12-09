@@ -1003,6 +1003,10 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return f"/dashboard/{self.dashboard_slug}{path}"
 
     @property
+    def dashboard_url(self) -> str:
+        return settings.generate_frontend_url(self.dashboard_path())
+
+    @property
     def has_hosted_portal(self) -> bool:
         return self.platform_id is None and bool(self.slug)
 

@@ -18,7 +18,7 @@ from polar.auth.service import auth as auth_service
 from polar.backoffice.routing import BackofficeRouter
 from polar.config import settings
 from polar.exceptions import BadRequest
-from polar.kit.http import get_safe_return_url, is_localhost
+from polar.kit.http import is_localhost
 from polar.models import (
     User,
 )
@@ -86,9 +86,7 @@ async def start_impersonation(
             session, request, cookie=original_cookie
         )
 
-    response = HXRedirectResponse(
-        request, get_safe_return_url(target_org.dashboard_path()), 303
-    )
+    response = HXRedirectResponse(request, target_org.dashboard_url, 303)
     if dashboard_session is not None:
         response.set_cookie(
             settings.IMPERSONATION_COOKIE_KEY,

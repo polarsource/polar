@@ -14,7 +14,6 @@ from tagflow import attr, classes, tag, text
 
 from polar.dispute.dispute_case import EVIDENCE_FILES_MAX_SIZE
 from polar.dispute.evidence import (
-    EVIDENCE_FIELD_LABELS,
     DisputeEvidenceField,
     DisputeEvidenceKind,
     DisputeEvidenceSource,
@@ -56,6 +55,33 @@ _WIN_REASON_LABELS: dict[DisputeWinReason, str] = {
         "The purchase was made by the rightful cardholder"
     ),
     DisputeWinReason.other: "Other",
+}
+
+_EVIDENCE_FIELD_LABELS: dict[DisputeEvidenceField, str] = {
+    DisputeEvidenceField.access_activity_log: "Access and usage logs",
+    DisputeEvidenceField.cancellation_policy: "Cancellation policy",
+    DisputeEvidenceField.cancellation_policy_disclosure: (
+        "How the customer saw the cancellation policy"
+    ),
+    DisputeEvidenceField.cancellation_rebuttal: (
+        "Why the subscription was still active"
+    ),
+    DisputeEvidenceField.customer_communication: "Communication with the customer",
+    DisputeEvidenceField.customer_email_address: "Customer email",
+    DisputeEvidenceField.customer_name: "Customer name",
+    DisputeEvidenceField.customer_purchase_ip: "IP address at purchase",
+    DisputeEvidenceField.duplicate_charge_documentation: "Proof of the other payment",
+    DisputeEvidenceField.duplicate_charge_explanation: "How the two payments differ",
+    DisputeEvidenceField.product_description: "Product description",
+    DisputeEvidenceField.refund_policy: "Refund policy",
+    DisputeEvidenceField.refund_policy_disclosure: (
+        "How the customer saw the refund policy"
+    ),
+    DisputeEvidenceField.refund_refusal_explanation: (
+        "Why the customer isn't owed a refund"
+    ),
+    DisputeEvidenceField.uncategorized_file: "Other supporting files",
+    DisputeEvidenceField.uncategorized_text: "Merchant's explanation",
 }
 
 _EVIDENCE_IN_OTHER_FILES = frozenset(
@@ -626,7 +652,7 @@ class SupportCaseSection:
         missing_files: list[str] = []
         from_the_order: list[str] = []
         for requirement in dispute.evidence_requirements:
-            label = EVIDENCE_FIELD_LABELS[requirement.field]
+            label = _EVIDENCE_FIELD_LABELS[requirement.field]
             entry: dict[str, Any] = evidence.get(requirement.field, {})
             text_value = entry.get("text")
             if (

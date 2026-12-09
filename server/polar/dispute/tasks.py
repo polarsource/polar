@@ -44,12 +44,7 @@ from polar.worker import (
 
 from .dispute_case import DISPUTE_GREETING
 from .dispute_case import dispute_case as dispute_case_service
-from .evidence import (
-    EVIDENCE_FIELD_LABELS,
-    DisputeEvidenceField,
-    DisputeEvidenceSource,
-    get_reason_explanation,
-)
+from .evidence import get_reason_explanation
 from .evidence_pack import EVIDENCE_PACK_TITLE
 from .evidence_pack import evidence_pack as evidence_pack_service
 from .repository import DisputeRepository
@@ -119,14 +114,6 @@ async def auto_accept(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None:
     await dispute_service.accept(session, dispute, automatic=True)
 
 
-_UNCATEGORIZED_EVIDENCE = frozenset(
-    {
-        DisputeEvidenceField.uncategorized_file,
-        DisputeEvidenceField.uncategorized_text,
-    }
-)
-
-
 def _email_date(value: datetime) -> str:
     return f"{value:%d %B %Y at %H:%M} UTC"
 
@@ -145,10 +132,7 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
     if dispute is None:
         return
 
-    order = dispute.order
-    organization = order.organization
-    customer = order.customer
-    customer_name = order.billing_name or customer.name
+    organization = dispute.order.organization
     amount = format_currency(dispute.amount, dispute.currency)
     respond_by = dispute.merchant_evidence_due_by
 
@@ -180,17 +164,8 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
                     email=member.user.email,
                     organization_name=organization.display_name,
                     amount=amount,
-                    order_number=order.invoice_number or str(order.id),
-                    product=order.description,
-                    customer=" · ".join(filter(None, [customer_name, customer.email])),
                     reason=get_reason_explanation(dispute.reason),
                     respond_by=_email_date(respond_by) if respond_by else None,
-                    evidence=[
-                        EVIDENCE_FIELD_LABELS[requirement.field]
-                        for requirement in dispute.evidence_requirements
-                        if requirement.source == DisputeEvidenceSource.merchant
-                        and requirement.field not in _UNCATEGORIZED_EVIDENCE
-                    ],
                     auto_accept_at=(
                         _email_date(auto_accept_at) if auto_accept_at else None
                     ),
@@ -200,7 +175,10 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
                 )
             ),
             to_email_addr=member.user.email,
-            subject=f"A {amount} payment was disputed · {organization.display_name}",
+            subject=(
+                f"[Action required] A {amount} payment was disputed · "
+                f"{organization.display_name}"
+            ),
             from_email_addr=f"noreply@{settings.EMAIL_FROM_DOMAIN}",
             reply_to_name=None,
             reply_to_email_addr=None,

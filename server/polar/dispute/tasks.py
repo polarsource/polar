@@ -2,6 +2,7 @@ import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Annotated
+from urllib.parse import urlencode
 
 import anyio.to_thread
 from polar_currency import format_currency
@@ -15,6 +16,7 @@ from polar.email.schemas import (
     DisputeResponseReminderEmail,
     DisputeResponseReminderProps,
     Email,
+    EmailTemplate,
 )
 from polar.email.sender import enqueue_email_template
 from polar.kit.utils import utc_now
@@ -174,7 +176,7 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
                 amount=amount,
                 respond_by=respond_by.isoformat() if respond_by else None,
                 auto_accept_at=(auto_accept_at.isoformat() if auto_accept_at else None),
-                url=_dispute_url(dispute),
+                url=_dispute_url(dispute, campaign=EmailTemplate.dispute_opened),
             )
         ),
     )
@@ -252,17 +254,27 @@ async def send_response_reminder(
                 organization_name=organization.display_name,
                 amount=amount,
                 respond_by=respond_by.isoformat(),
-                url=_dispute_url(dispute),
+                url=_dispute_url(
+                    dispute,
+                    campaign=EmailTemplate.dispute_response_reminder,
+                    content=reminder,
+                ),
             )
         ),
         deduplication_key=dispute_response_reminder_key(dispute.id, reminder),
     )
 
 
-def _dispute_url(dispute: Dispute) -> str:
-    return settings.generate_frontend_url(
+def _dispute_url(
+    dispute: Dispute, *, campaign: EmailTemplate, content: str | None = None
+) -> str:
+    url = settings.generate_frontend_url(
         dispute.order.organization.dashboard_path(f"/sales/disputes/{dispute.id}")
     )
+    query = {"utm_source": "email", "utm_campaign": campaign}
+    if content is not None:
+        query["utm_content"] = content
+    return f"{url}?{urlencode(query)}"
 
 
 async def _email_managers(

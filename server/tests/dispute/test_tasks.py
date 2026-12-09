@@ -304,7 +304,9 @@ class TestNotifyOpened:
         props = enqueue_email.call_args.args[0].props
         assert props.respond_by == "2026-12-20T11:53:00+00:00"
         assert props.auto_accept_at == (announced_at + timedelta(hours=24)).isoformat()
-        assert props.url.endswith(f"/sales/disputes/{dispute.id}")
+        assert props.url.endswith(
+            f"/sales/disputes/{dispute.id}?utm_source=email&utm_campaign=dispute_opened"
+        )
 
 
 @pytest.mark.anyio
@@ -409,7 +411,10 @@ class TestSendResponseReminder:
         )
         props = enqueue_email.call_args.args[0].props
         assert props.respond_by == "2026-12-20T11:53:00+00:00"
-        assert props.url.endswith(f"/sales/disputes/{dispute.id}")
+        assert props.url.endswith(
+            f"/sales/disputes/{dispute.id}?utm_source=email"
+            "&utm_campaign=dispute_response_reminder&utm_content=before_deadline"
+        )
 
 
 @pytest.mark.anyio

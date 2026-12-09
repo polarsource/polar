@@ -1,6 +1,6 @@
 import hashlib
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, TypedDict, cast
 
 import structlog
@@ -8,8 +8,10 @@ from pydantic import TypeAdapter, ValidationError
 from redis.exceptions import RedisError
 
 from polar.config import settings
+from polar.integrations.slack.client import SlackClientResponseError
 from polar.integrations.slack.client import client as slack_client
 from polar.integrations.slack.payload import SlackPayload, get_branded_slack_payload
+from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.postgres import AsyncReadSession
 from polar.redis import Redis
@@ -19,6 +21,8 @@ from .rules import Invariant, InvariantError
 log: Logger = structlog.get_logger()
 
 REALERT_INTERVAL = timedelta(hours=24)
+ALERT_STATE_TTL = timedelta(days=7)
+_UNREACHABLE_MESSAGE_ERRORS = {"message_not_found", "channel_not_found", "is_archived"}
 
 
 def _alert_key(invariant_cls: type[Invariant]) -> str:
@@ -86,6 +90,7 @@ class _SlackMessage(TypedDict):
 
 class _AlertState(TypedDict):
     fingerprint: str
+    notified_at: datetime
     messages: list[_SlackMessage]
 
 
@@ -99,7 +104,19 @@ async def _get_alert_state(redis: Redis, key: str) -> _AlertState | None:
     try:
         return _alert_state_adapter.validate_json(value)
     except ValidationError:
-        return {"fingerprint": value, "messages": []}
+        return {"fingerprint": value, "notified_at": utc_now(), "messages": []}
+
+
+async def _store_alert_state(redis: Redis, key: str, state: _AlertState) -> None:
+    await redis.set(key, _alert_state_adapter.dump_json(state), ex=ALERT_STATE_TTL)
+
+
+def _should_notify(state: _AlertState | None, fingerprint: str) -> bool:
+    return (
+        state is None
+        or state["fingerprint"] != fingerprint
+        or utc_now() - state["notified_at"] >= REALERT_INTERVAL
+    )
 
 
 class InvariantService:
@@ -141,7 +158,7 @@ class InvariantService:
                     "Failed to read invariant alert state, notifying anyway",
                     invariant=invariant_cls.__name__,
                 )
-            if state is not None and state["fingerprint"] == fingerprint:
+            if not _should_notify(state, fingerprint):
                 log.debug(
                     "Invariant failure already notified",
                     invariant=invariant_cls.__name__,
@@ -150,12 +167,16 @@ class InvariantService:
             message = await self._notify(_format_invariant_failure_payload(e))
             if message is None:
                 return
-            new_state: _AlertState = {
-                "fingerprint": fingerprint,
-                "messages": [*(state["messages"] if state else []), message],
-            }
             try:
-                await redis.set(alert_key, json.dumps(new_state), ex=REALERT_INTERVAL)
+                await _store_alert_state(
+                    redis,
+                    alert_key,
+                    {
+                        "fingerprint": fingerprint,
+                        "notified_at": utc_now(),
+                        "messages": [*(state["messages"] if state else []), message],
+                    },
+                )
             except RedisError:
                 log.exception(
                     "Failed to store invariant alert state",
@@ -173,12 +194,17 @@ class InvariantService:
                 return
             if state is None:
                 return
-            await self._mark_resolved(state["messages"])
+            unmarked = await self._mark_resolved(state["messages"])
             try:
-                await redis.delete(alert_key)
+                if unmarked:
+                    await _store_alert_state(
+                        redis, alert_key, {**state, "messages": unmarked}
+                    )
+                else:
+                    await redis.delete(alert_key)
             except RedisError:
                 log.exception(
-                    "Failed to clear invariant alert state",
+                    "Failed to update invariant alert state",
                     invariant=invariant_cls.__name__,
                 )
 
@@ -196,16 +222,31 @@ class InvariantService:
         )
         return {"channel": response["channel"], "ts": response["ts"]}
 
-    async def _mark_resolved(self, messages: list[_SlackMessage]) -> None:
+    async def _mark_resolved(
+        self, messages: list[_SlackMessage]
+    ) -> list[_SlackMessage]:
         if not settings.SLACK_BOT_TOKEN:
-            return
-        for message in messages:
-            await slack_client.reactions_add(
-                bot_token=settings.SLACK_BOT_TOKEN,
-                channel=message["channel"],
-                timestamp=message["ts"],
-                name="white_check_mark",
+            log.warning(
+                "Slack bot token not configured, cannot mark invariant resolved"
             )
+            return messages
+        unmarked: list[_SlackMessage] = []
+        for message in messages:
+            try:
+                await slack_client.reactions_add(
+                    bot_token=settings.SLACK_BOT_TOKEN,
+                    channel=message["channel"],
+                    timestamp=message["ts"],
+                    name="white_check_mark",
+                )
+            except SlackClientResponseError as e:
+                if e.payload.get("error") not in _UNREACHABLE_MESSAGE_ERRORS:
+                    log.exception("Failed to mark invariant alert resolved")
+                    unmarked.append(message)
+            except Exception:
+                log.exception("Failed to mark invariant alert resolved")
+                unmarked.append(message)
+        return unmarked
 
 
 invariant = InvariantService()

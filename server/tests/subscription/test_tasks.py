@@ -496,8 +496,10 @@ class TestSubscriptionCycle:
             period_start=ANY,
         )
 
+    @pytest.mark.parametrize("with_discount", [False, True])
     async def test_trial_end_with_pending_version_switch(
         self,
+        with_discount: bool,
         mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -529,6 +531,17 @@ class TestSubscriptionCycle:
             subscription,
             SubscriptionProrationBehavior.next_period,
             product=current_version,
+            discount=(
+                await create_discount(
+                    save_fixture,
+                    organization=organization,
+                    type=DiscountType.percentage,
+                    duration=DiscountDuration.once,
+                    basis_points=2500,
+                )
+                if with_discount
+                else None
+            ),
         )
         await save_fixture(subscription_update)
         session.expunge_all()
@@ -538,12 +551,18 @@ class TestSubscriptionCycle:
 
         updated_subscription = await session.get(Subscription, subscription.id)
         assert updated_subscription is not None
-        assert updated_subscription.status == SubscriptionStatus.trial_ended
-        assert updated_subscription.product_id == previous_version.id
-        assert all(
-            call.args[0] != "order.create_subscription_order"
+        order_enqueued = any(
+            call.args[0] == "order.create_subscription_order"
             for call in enqueue_job_mock.call_args_list
         )
+        if with_discount:
+            assert updated_subscription.status == SubscriptionStatus.active
+            assert updated_subscription.product_id == current_version.id
+            assert order_enqueued
+        else:
+            assert updated_subscription.status == SubscriptionStatus.trial_ended
+            assert updated_subscription.product_id == previous_version.id
+            assert not order_enqueued
 
     @pytest.mark.parametrize(
         "billing_address",

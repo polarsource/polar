@@ -357,6 +357,14 @@ class DisputeService:
 
         dispute = await repository.update(dispute)
         await self._sync_support_case(session, dispute, previous_status=previous_status)
+        if (
+            dispute.status == DisputeStatus.needs_response
+            and dispute.status != previous_status
+            and dispute.order.organization.feature_settings.get(
+                "disputes_enabled", False
+            )
+        ):
+            enqueue_job("dispute.notify_opened", dispute.id)
         if created:
             await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
         elif dispute.status != previous_status:
@@ -400,9 +408,6 @@ class DisputeService:
                     session, dispute, organization=dispute.order.organization
                 )
                 await self._announce_auto_accept(session, dispute, case)
-                organization = dispute.order.organization
-                if organization.feature_settings.get("disputes_enabled", False):
-                    enqueue_job("dispute.notify_opened", dispute.id)
             elif not await dispute_case_service.is_open(session, case):
                 # Dispute reopened after we'd closed the case (e.g. a prevented
                 # dispute that Stripe escalated back to needs_response).

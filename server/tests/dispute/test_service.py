@@ -915,7 +915,7 @@ class TestUpsertFromStripeDisputeCase:
         assert await dispute_case_service.is_open(session, case)
 
     @pytest.mark.parametrize("disputes_enabled", [True, False])
-    async def test_emails_the_merchant_only_with_disputes_enabled(
+    async def test_emails_the_merchant_once_only_with_disputes_enabled(
         self,
         disputes_enabled: bool,
         mocker: MockerFixture,
@@ -940,6 +940,7 @@ class TestUpsertFromStripeDisputeCase:
         enqueue_job_mock = mocker.patch("polar.dispute.service.enqueue_job")
 
         dispute = await dispute_service.upsert_from_stripe(session, stripe_dispute)
+        await dispute_service.upsert_from_stripe(session, stripe_dispute)
 
         expected = [call("dispute.notify_opened", dispute.id)]
         assert enqueue_job_mock.call_args_list == (expected if disputes_enabled else [])

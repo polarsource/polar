@@ -257,7 +257,11 @@ def _instance(
     }
 
 
-FILTERED_ROUTES = {"/v1/products": "store_id", "/v1/variants": "product_id"}
+FILTERED_ROUTES = {
+    "/v1/products": "store_id",
+    "/v1/variants": "product_id",
+    "/v1/files": "variant_id",
+}
 
 
 def _filtered(
@@ -1136,14 +1140,13 @@ class TestListBenefits:
         assert not subscription_only.for_one_time
 
     async def test_files_are_listed_in_small_pages(self) -> None:
-        adapter, requests = _adapter(
-            {"/v1/variants": _page([]), "/v1/files": _page([])}, store_id="1"
-        )
+        adapter, requests = _adapter(store_id="1")
 
         await adapter.list_benefits()
 
         [files_request] = [r for r in requests if r.url.path == "/v1/files"]
         assert files_request.url.params["page[size]"] == "10"
+        assert files_request.url.params["filter[variant_id]"] == "10"
 
     async def test_files_pages_are_all_read(self) -> None:
         adapter, requests = _adapter(
@@ -1157,11 +1160,11 @@ class TestListBenefits:
                         }
                     ]
                 ),
-                "/v1/variants": _page([_variant("10", 5), _variant("11", 5)]),
+                "/v1/variants": _page([_variant("10", 5)]),
                 "/v1/files": [
                     httpx2.Response(200, json=_page([_file("1", 10)], last_page=3)),
                     httpx2.Response(200, json=_page([_file("2", 10)], last_page=3)),
-                    httpx2.Response(200, json=_page([_file("3", 11)], last_page=3)),
+                    httpx2.Response(200, json=_page([_file("3", 10)], last_page=3)),
                 ],
             },
             store_id="1",

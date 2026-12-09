@@ -216,25 +216,6 @@ class LemonSqueezyAdapter:
         has_more = page < _last_page(body, page)
         return body["data"], has_more, body.get("included", [])
 
-    async def _list_all_concurrently(
-        self, path: str, *, page_size: int, concurrency: int
-    ) -> list[dict[str, Any]]:
-        first = await self._get_page(path, 1, page_size=page_size)
-        last_page = _last_page(first, 1)
-        pages: list[list[dict[str, Any]]] = [first["data"], *([[]] * (last_page - 1))]
-        semaphore = asyncio.Semaphore(concurrency)
-
-        async def read(page: int) -> None:
-            async with semaphore:
-                body = await self._get_page(path, page, page_size=page_size)
-                pages[page - 1] = body["data"]
-
-        # A failed page stops the others, so they don't keep using the rate limit.
-        async with create_task_group() as task_group:
-            for page in range(2, last_page + 1):
-                task_group.start_soon(read, page)
-        return [item for data in pages for item in data]
-
     async def _get_page(
         self,
         path: str,
@@ -861,23 +842,40 @@ class LemonSqueezyAdapter:
     async def _load_files(
         self, variant_ids: set[str]
     ) -> dict[str, list[CanonicalBenefitFile]]:
-        """Published files of this store's variants. `/files` has no store
-        filter; other stores' files are left out by their variant."""
+        """Published files of this store's variants, read per variant: listing
+        `/files` unfiltered reads every store the API key can see."""
         files: dict[str, list[CanonicalBenefitFile]] = {}
-        for file in await self._list_all_concurrently(
-            "/files", page_size=FILES_PAGE_SIZE, concurrency=FILES_CONCURRENCY
-        ):
-            attributes = file["attributes"]
-            variant_id = str(attributes["variant_id"])
-            if variant_id not in variant_ids or attributes.get("status") != "published":
-                continue
-            files.setdefault(variant_id, []).append(
-                CanonicalBenefitFile(
-                    source_id=file["id"],
-                    name=attributes["name"],
-                    size=int(attributes.get("size") or 0),
-                )
-            )
+        semaphore = asyncio.Semaphore(FILES_CONCURRENCY)
+
+        async def read(variant_id: str) -> None:
+            async with semaphore:
+                page = 1
+                while True:
+                    batch, has_more, _ = await self._list(
+                        "/files",
+                        page,
+                        {"filter[variant_id]": variant_id},
+                        page_size=FILES_PAGE_SIZE,
+                    )
+                    for file in batch:
+                        attributes = file["attributes"]
+                        if attributes.get("status") != "published":
+                            continue
+                        files.setdefault(variant_id, []).append(
+                            CanonicalBenefitFile(
+                                source_id=file["id"],
+                                name=attributes["name"],
+                                size=int(attributes.get("size") or 0),
+                            )
+                        )
+                    if not has_more:
+                        return
+                    page += 1
+
+        # A failed read stops the others, so they don't keep using the rate limit.
+        async with create_task_group() as task_group:
+            for variant_id in sorted(variant_ids):
+                task_group.start_soon(read, variant_id)
         return files
 
     async def file_download_url(self, file_source_id: str) -> str:

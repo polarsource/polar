@@ -41,6 +41,7 @@ def _meter_credit_properties(
         meter_id=meter_ids[properties.meter],
         units=properties.units,
         rollover=properties.rollover,
+        prorate=properties.prorate,
     )
 
 

@@ -3449,8 +3449,18 @@ class TestPlan:
         ] == [
             (
                 "properties",
-                {"meter": "sdk-tool-calls", "units": 10, "rollover": False},
-                {"meter": "sdk-tool-calls", "units": 1000, "rollover": False},
+                {
+                    "meter": "sdk-tool-calls",
+                    "units": 10,
+                    "rollover": False,
+                    "prorate": False,
+                },
+                {
+                    "meter": "sdk-tool-calls",
+                    "units": 1000,
+                    "rollover": False,
+                    "prorate": False,
+                },
             )
         ]
 

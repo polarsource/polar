@@ -263,9 +263,7 @@ FILTERED_ROUTES = {"/v1/products": "store_id", "/v1/variants": "product_id"}
 def _filtered(
     body: dict[str, Any], request: httpx2.Request, attribute: str
 ) -> dict[str, Any]:
-    value = request.url.params.get(f"filter[{attribute}]")
-    if value is None:
-        return body
+    value = request.url.params[f"filter[{attribute}]"]
     data = [
         item for item in body["data"] if str(item["attributes"][attribute]) == value
     ]
@@ -283,10 +281,10 @@ def _adapter(
         body = table.get(request.url.path)
         if isinstance(body, list):
             return body.pop(0)
-        if request.url.path in FILTERED_ROUTES and body is not None:
-            body = _filtered(body, request, FILTERED_ROUTES[request.url.path])
         if body is None:
             return httpx2.Response(404, json={"errors": []})
+        if request.url.path in FILTERED_ROUTES:
+            body = _filtered(body, request, FILTERED_ROUTES[request.url.path])
         return httpx2.Response(200, json=body)
 
     client = httpx2.AsyncClient(

@@ -17,6 +17,8 @@ import { toast } from '../Toast/use-toast'
 
 type Integration = schemas['SlackIntegration']
 
+const MAX_DISPLAY_NAME_LENGTH = 35
+
 export const SlackIntegrationSetupPanel = ({
   organizationId,
   defaultDisplayName,
@@ -29,7 +31,8 @@ export const SlackIntegrationSetupPanel = ({
   returnTo: string
 }) => {
   const [displayName, setDisplayName] = useState(
-    integration?.display_name ?? defaultDisplayName,
+    integration?.display_name ??
+      defaultDisplayName.slice(0, MAX_DISPLAY_NAME_LENGTH),
   )
   const [slackAppId, setSlackAppId] = useState(integration?.slack_app_id ?? '')
   const [clientId, setClientId] = useState(integration?.client_id ?? '')
@@ -102,7 +105,7 @@ export const SlackIntegrationSetupPanel = ({
               id="slack-display-name"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={35}
+              maxLength={MAX_DISPLAY_NAME_LENGTH}
             />
             <Text color="muted" variant="caption">
               Shown on the bot user inside your Slack workspace.

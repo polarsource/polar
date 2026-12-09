@@ -39,15 +39,20 @@ class LicenseKeyUser(FastHttpUser):
 
     organization_id: str
     license_keys: list[str]
+    headers: dict[str, str]
 
     def on_start(self) -> None:
         self.organization_id, self.license_keys = _require_seed()
+        self.headers = (
+            {"Polar-Version": config.api_version} if config.api_version else {}
+        )
 
     def validate(self, key: str, name: str, **extra: str) -> None:
         with self.client.post(
             VALIDATE_PATH,
             json={"key": key, "organization_id": self.organization_id, **extra},
             name=name,
+            headers=self.headers,
             catch_response=True,
         ) as response:
             if response.status_code == 200:
@@ -95,6 +100,7 @@ class LicenseKeyActivateDeactivateUser(LicenseKeyUser):
             ACTIVATE_PATH,
             json={**payload, "label": "loadtest"},
             name="[License Keys] Activate",
+            headers=self.headers,
             catch_response=True,
         ) as response:
             if response.status_code != 200:
@@ -107,6 +113,7 @@ class LicenseKeyActivateDeactivateUser(LicenseKeyUser):
             DEACTIVATE_PATH,
             json={**payload, "activation_id": activation_id},
             name="[License Keys] Deactivate",
+            headers=self.headers,
             catch_response=True,
         ) as response:
             if response.status_code == 204:

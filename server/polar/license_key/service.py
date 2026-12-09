@@ -7,6 +7,7 @@ import structlog
 from pydantic import MISSING
 from sqlalchemy import Select, func, inspect, select
 from sqlalchemy.orm import joinedload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from polar.auth.models import AuthSubject, Customer, Member
 from polar.auth.permission import OrganizationPermission
@@ -20,6 +21,7 @@ from polar.benefit.strategies.license_keys.properties import (
 from polar.exceptions import BadRequest, NotPermitted, PolarError, ResourceNotFound
 from polar.kit.pagination import PaginationParams, paginate
 from polar.kit.utils import utc_now
+from polar.kit.versioning import is_active_api_version_from
 from polar.models import (
     Benefit,
     BenefitGrant,
@@ -31,6 +33,7 @@ from polar.models import (
 from polar.models.license_key import LicenseKeyStatus
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.postgres import AsyncReadSession, AsyncSession
+from polar.version import V2027_01
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job
 
@@ -64,10 +67,23 @@ def _validation_recently_recorded(license_key: LicenseKey) -> bool:
     )
 
 
+# The subscription or order granting a key is only part of responses from this version.
+GRANT_SOURCE_API_VERSION = V2027_01
+
+
+def _grant_source_in_response() -> bool:
+    return is_active_api_version_from(GRANT_SOURCE_API_VERSION)
+
+
 async def _load_grant_source(session: AsyncSession, license_key: LicenseKey) -> None:
     unloaded = inspect(license_key).unloaded & {"subscription", "order"}
-    if unloaded:
+    if not unloaded:
+        return
+    if _grant_source_in_response():
         await session.refresh(license_key, attribute_names=list(unloaded))
+    else:
+        for attribute in unloaded:
+            set_committed_value(license_key, attribute, None)
 
 
 class LicenseKeyError(PolarError): ...
@@ -144,7 +160,11 @@ class LicenseKeyService:
     ) -> LicenseKey:
         repository = LicenseKeyRepository.from_session(session)
         lk = await repository.get_by_organization_and_key(
-            organization_id, key, options=repository.get_validation_options()
+            organization_id,
+            key,
+            options=repository.get_validation_options(
+                grant_source=_grant_source_in_response()
+            ),
         )
         if lk is None:
             raise ResourceNotFound()

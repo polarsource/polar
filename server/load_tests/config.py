@@ -11,6 +11,7 @@ Environment variables:
 - LOAD_TEST_ORGANIZATION_ID: Organization of the seeded license keys
 - LOAD_TEST_LICENSE_KEYS: Comma-separated list of seeded license keys
 - LOAD_TEST_LICENSE_KEY_ACTIVATION_ID: Activation of the first seeded license key
+- LOAD_TEST_API_VERSION: Polar-Version header for license key requests (default: none)
 """
 
 import os
@@ -59,6 +60,7 @@ class LoadTestConfig:
     license_key_activation_id: str | None = os.getenv(
         "LOAD_TEST_LICENSE_KEY_ACTIVATION_ID"
     )
+    api_version: str | None = os.getenv("LOAD_TEST_API_VERSION")
 
     # Performance Thresholds (milliseconds)
     max_checkout_creation_time_ms: int = int(

@@ -126,6 +126,14 @@ async def carry_meters(
         if is_metered_price(price)
     }
     meters = {meter_id: price.meter for meter_id, price in prices.items()}
+    subscription_repository = SubscriptionRepository.from_session(session)
+    # The earliest billable subscription pricing a meter bills it for the customer.
+    billers = sorted(
+        await subscription_repository.list_billable_by_customer(
+            source.id, options=subscription_repository.get_eager_options()
+        ),
+        key=lambda biller: (biller.started_at or biller.created_at, biller.id),
+    )
     grants_by_meter: dict[uuid.UUID, list[BenefitGrant]] = {}
     for grant in grants:
         properties = cast(BenefitMeterCreditProperties, grant.benefit.properties)
@@ -310,18 +318,32 @@ async def carry_meters(
             f"old customer credited {source_units}"
         )
         if meter.id in prices:
-            # ponytail: the old customer is priced with the moved subscription's
-            # price. Read its owner subscription's price if plans price a meter
-            # differently.
             price = prices[meter.id]
-            before, old, new = (
-                price.get_amount_and_label(float(units), credits)[0]
-                for units, credits in (
-                    (pool_usage, pool_credits),
-                    (pool_usage, pool_credits + source_units),
-                    (carried, credited),
-                )
+            owners = [
+                (biller, biller_price)
+                for biller in billers
+                for biller_price in biller.prices
+                if is_metered_price(biller_price) and biller_price.meter_id == meter.id
+            ]
+            owner_left = next(
+                (
+                    biller_price
+                    for biller, biller_price in owners
+                    if biller.id != subscription.id
+                ),
+                None,
             )
+            before = owners[0][1].get_amount_and_label(float(pool_usage), pool_credits)[
+                0
+            ]
+            old = (
+                owner_left.get_amount_and_label(
+                    float(pool_usage), pool_credits + source_units
+                )[0]
+                if owner_left is not None
+                else 0
+            )
+            new = price.get_amount_and_label(float(carried), credited)[0]
             typer.echo(
                 f"meter {meter.name} bills "
                 f"{format_currency(before, price.price_currency)} before the move, "
@@ -365,7 +387,15 @@ async def move(
 
     external_id = subscription.user_metadata.get(subscription_key)
     if not isinstance(external_id, str):
-        raise MoveRefused(f"the subscription's metadata has no {subscription_key}")
+        raise MoveRefused(
+            f"the subscription's metadata has no string {subscription_key}"
+        )
+    if await CustomerRepository.from_session(
+        session
+    ).get_all_by_organization_and_ids_or_external_ids(
+        source.organization_id, [], [external_id]
+    ):
+        raise MoveRefused(f"a customer already has {external_id} as external ID")
     if await session.scalar(
         select(func.count())
         .select_from(Subscription)

@@ -279,12 +279,12 @@ async def list_migrations(
 async def upload_card_mappings(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-) -> HXRedirectResponse | None:
+) -> None:
     """Match each of Stripe's mapping CSVs to the migration waiting on its copy,
     by the customers in it. A first POST previews the matches; the operator
     confirms or corrects them, and the same files are posted again to apply."""
     if request.method == "GET":
-        with modal("Upload card mappings", open=True):
+        with modal("Upload card mappings", open=True, wide=True):
             with tag.form(
                 hx_post=str(
                     request.url_for("merchant_migrations:upload_card_mappings")
@@ -323,29 +323,32 @@ async def upload_card_mappings(
                         type="submit", variant="primary", name="apply", value="1"
                     ):
                         text("Import matched files")
-        return None
+        return
 
     form = await request.form()
     uploads = await bulk_mappings.match_uploads(session, form)
     if not form.get("apply"):
         bulk_mappings.render_preview(uploads)
-        return None
+        return
 
-    imported: list[str] = []
+    outcomes: list[bulk_mappings.ImportOutcome] = []
     proposals = bulk_mappings.proposals(uploads)
     for index, upload in enumerate(uploads):
         selected = form.get(bulk_mappings.selection_field(index), proposals[index])
         if not selected:
+            outcomes.append(bulk_mappings.ImportOutcome(upload.filename, "Skipped."))
             continue
         try:
             candidate = upload.candidate(UUID(str(selected)))
         except ValueError:
             candidate = None
         if candidate is None:
-            await add_toast(
-                request,
-                f"{upload.filename}: the chosen migration no longer matches it.",
-                variant="error",
+            outcomes.append(
+                bulk_mappings.ImportOutcome(
+                    upload.filename,
+                    "The chosen migration no longer matches it.",
+                    "error",
+                )
             )
             continue
         organization_name = candidate.migration.organization.name
@@ -369,27 +372,27 @@ async def upload_card_mappings(
                     session, migration, STEP_STRIPE_COPY, inputs={}
                 )
         except (PaymentMethodMappingCSVError, MerchantMigrationError) as e:
-            await add_toast(request, f"{upload.filename}: {e}", variant="error")
-            continue
-        imported.append(organization_name)
-        if unknown_customers:
-            await add_toast(
-                request,
-                f"{organization_name}: {unknown_customers} customers in the "
-                "mapping don't match any of its customers; their cards were skipped.",
-                variant="warning",
+            outcomes.append(
+                bulk_mappings.ImportOutcome(
+                    upload.filename, f"{organization_name}: {e}", "error"
+                )
             )
-    if imported:
-        await add_toast(
-            request,
-            f"Imported card mappings for {', '.join(imported)}",
-            variant="success",
+            continue
+        message = f"Imported for {organization_name}."
+        if unknown_customers:
+            message += (
+                f" {unknown_customers} customers don't match any of its customers;"
+                " their cards were skipped."
+            )
+        outcomes.append(
+            bulk_mappings.ImportOutcome(
+                upload.filename, message, "warning" if unknown_customers else "success"
+            )
         )
-    else:
-        await add_toast(request, "No card mappings were imported", variant="warning")
-    return HXRedirectResponse(
-        request, str(request.url_for("merchant_migrations:list")), 303
+    bulk_mappings.render_outcomes(
+        outcomes, str(request.url_for("merchant_migrations:list"))
     )
+    return
 
 
 async def _get_migration(

@@ -7,6 +7,7 @@ from tagflow import tag, text
 
 from polar.config import settings
 from polar.merchant_migration.cards import PaymentMethodMappingCSVError
+from polar.merchant_migration.pan_transfer import MIGRATION_REQUEST_ID_SEARCH_PATTERN
 from polar.merchant_migration.service import (
     PaymentMethodMappingCandidate,
     PaymentMethodMappingMatch,
@@ -108,8 +109,23 @@ def proposals(uploads: Sequence[MappingUpload]) -> list[UUID | None]:
     ]
 
 
+@dataclass(frozen=True)
+class ImportOutcome:
+    filename: str
+    message: str
+    variant: str = "info"
+
+
 def selection_field(index: int) -> str:
     return f"migration_{index}"
+
+
+_STATUS_CLASSES = {
+    "info": "text-base-content/60",
+    "success": "text-success",
+    "warning": "text-warning",
+    "error": "text-error",
+}
 
 
 def _status(upload: MappingUpload, proposal: UUID | None) -> tuple[str, str]:
@@ -155,10 +171,20 @@ def render_preview(uploads: Sequence[MappingUpload]) -> None:
             ):
                 variant, message = _status(upload, proposal)
                 with tag.tr():
-                    with tag.td(classes="font-mono text-xs break-all"):
-                        text(upload.filename)
+                    with tag.td(classes="max-w-xs"):
+                        request_id = MIGRATION_REQUEST_ID_SEARCH_PATTERN.search(
+                            upload.filename
+                        )
+                        if request_id is not None:
+                            with tag.div(classes="font-mono text-sm"):
+                                text(request_id.group())
+                        with tag.div(
+                            classes="truncate text-xs text-base-content/60",
+                            title=upload.filename,
+                        ):
+                            text(upload.filename)
                     with tag.td():
-                        with tag.span(classes=f"badge badge-soft badge-{variant}"):
+                        with tag.span(classes=f"text-sm {_STATUS_CLASSES[variant]}"):
                             text(message)
                     with tag.td():
                         if not upload.candidates:
@@ -181,3 +207,18 @@ def render_preview(uploads: Sequence[MappingUpload]) -> None:
                                             candidate, upload.match.customers
                                         )
                                     )
+
+
+def render_outcomes(outcomes: Sequence[ImportOutcome], list_url: str) -> None:
+    with tag.table(classes="table table-sm"):
+        with tag.tbody():
+            for outcome in outcomes:
+                with tag.tr():
+                    with tag.td(
+                        classes="max-w-xs truncate text-xs", title=outcome.filename
+                    ):
+                        text(outcome.filename)
+                    with tag.td(classes=f"text-sm {_STATUS_CLASSES[outcome.variant]}"):
+                        text(outcome.message)
+    with tag.a(href=list_url, classes="btn btn-sm"):
+        text("Back to migrations")

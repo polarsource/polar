@@ -26,7 +26,10 @@ from polar.merchant_migration.pan_transfer import (
     PanTransferMethod,
     PanTransferStep,
 )
-from polar.merchant_migration.repository import MerchantMigrationRecordRepository
+from polar.merchant_migration.repository import (
+    MerchantMigrationRecordRepository,
+    MerchantMigrationRepository,
+)
 from polar.models import MerchantMigration, Organization
 from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.models.merchant_migration import (
@@ -795,6 +798,9 @@ class TestUploadCardMappings:
             await imported_customer(save_fixture, migration, org, source_id=customer_id)
             migrations.append(migration)
 
+        migration_ids = [migration.id for migration in migrations]
+        session.expunge_all()
+
         response = await backoffice_client.post(
             "/merchant-migrations/card-mappings",
             data={"apply": "1"},
@@ -806,12 +812,14 @@ class TestUploadCardMappings:
         )
 
         assert response.status_code == 200
-        assert "merchant-migrations" in response.headers["HX-Redirect"]
-        for migration in migrations:
-            await _reload(session, migration)
+        assert response.text.count("Imported for") == 2
+        repository = MerchantMigrationRepository.from_session(session)
+        for migration_id in migration_ids:
+            reloaded = await repository.get_by_id(migration_id)
+            assert reloaded is not None
             step = next(
                 step
-                for step in migration.pan_transfer_steps
+                for step in reloaded.pan_transfer_steps
                 if step.key == "stripe_copy"
             )
             assert step.status == PanStepStatus.completed
@@ -841,7 +849,7 @@ class TestUploadCardMappings:
             headers={"HX-Request": "true"},
         )
 
-        empty, filled = response.text.split("filled.csv")
+        empty, filled = response.text.split('title="filled.csv"')
         assert f'value="{migration.id}" selected' not in empty
         assert f'value="{migration.id}" selected' in filled
 
@@ -879,7 +887,7 @@ class TestUploadCardMappings:
 
         assert "Several migrations match" in preview.text
         assert '<option value="" selected' in preview.text
-        assert "HX-Redirect" in applied.headers
+        assert "Skipped." in applied.text
         for migration in migrations:
             await _reload(session, migration)
             step = next(

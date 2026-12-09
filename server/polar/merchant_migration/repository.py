@@ -170,7 +170,7 @@ class MerchantMigrationRepository(
         """Re-read under a row lock, so a background write can't overwrite what
         ops changed while it was working. Not `get_by_id(for_update=True)`: that
         takes the lock but keeps the stale attributes already in the session."""
-        await self.session.refresh(migration, with_for_update=True)
+        await self.session.refresh(migration, with_for_update={"of": MerchantMigration})
 
     async def list_idle_ids(self, idle_since: datetime) -> Sequence[UUID]:
         statement = (

@@ -281,19 +281,23 @@ class TestSumMeter:
 @pytest.mark.anyio
 class TestMaxMeter:
     @auth_subject_fixture
-    async def test_each_workspace_carries_its_peak(self, owner: Owner) -> None:
+    async def test_each_workspace_carries_its_peak(
+        self, owner: Owner, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         await owner.given_two_workspaces_on_a_meter(max_of("tokens"))
         await owner.when_a_workspace_uses("workspace_1", 12, at=JAN_20)
         await owner.when_a_workspace_uses("workspace_2", 5, at=JAN_20)
 
         await owner.when_a_workspace_moves("workspace_2", at=JAN_25)
 
+        assert "bills $0.00 before the move, $2.00 after" in capsys.readouterr().out
         # The owner is left with workspace_1's peak against its own units.
         assert await owner.then_the_meter_of("workspace_2") == (5, 10)
         assert await owner.then_the_meter_of("owner") == (12, 10)
 
         await owner.when_a_workspace_moves("workspace_1", at=JAN_25)
 
+        assert "bills $2.00 before the move, $2.00 after" in capsys.readouterr().out
         assert await owner.then_the_meter_of("workspace_1") == (12, 10)
         assert await owner.then_the_meter_of("owner") == (12, 12)
 

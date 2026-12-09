@@ -1,4 +1,5 @@
 ---
+'@polar-sh/adapter-utils': minor
 '@polar-sh/nextjs': minor
 '@polar-sh/nuxt': minor
 '@polar-sh/tanstack-start': minor

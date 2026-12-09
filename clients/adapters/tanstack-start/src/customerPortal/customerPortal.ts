@@ -1,16 +1,14 @@
 import { createCustomerSessions } from '@polar-sh/sdk/2026-10/services/customer_sessions'
+import type { MemberOption } from '@polar-sh/adapter-utils'
 import { createPolarCore, type Environment } from '@polar-sh/sdk/2026-10'
 import type { StartRouteHandler } from '../types'
 
-export interface CustomerPortalConfig {
+export type CustomerPortalConfig = {
   accessToken: string
   getCustomerId: (req: Request) => Promise<string>
-  /** Member opening the portal. A team customer's session needs one. */
-  getMemberId?: (req: Request) => Promise<string | undefined>
-  getExternalMemberId?: (req: Request) => Promise<string | undefined>
   environment?: Environment
   returnUrl?: string
-}
+} & MemberOption<Request>
 
 export const CustomerPortal = <TPath extends string = string>({
   accessToken,

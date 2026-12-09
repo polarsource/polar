@@ -1,17 +1,15 @@
 import { createCustomerSessions } from '@polar-sh/sdk/2026-10/services/customer_sessions'
+import type { MemberOption } from '@polar-sh/adapter-utils'
 import { createPolarCore, type Environment } from '@polar-sh/sdk/2026-10'
 import { createError, sendRedirect } from 'h3'
 import type { H3Event } from 'h3'
 
-export interface CustomerPortalConfig {
+export type CustomerPortalConfig = {
   accessToken: string
   environment?: Environment
   getCustomerId: (event: H3Event) => Promise<string>
-  /** Member opening the portal. A team customer's session needs one. */
-  getMemberId?: (event: H3Event) => Promise<string | undefined>
-  getExternalMemberId?: (event: H3Event) => Promise<string | undefined>
   returnUrl?: string
-}
+} & MemberOption<H3Event>
 
 export const CustomerPortal = ({
   accessToken,

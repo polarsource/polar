@@ -1,4 +1,5 @@
 import { createCustomerSessions } from '@polar-sh/sdk/2026-10/services/customer_sessions'
+import type { MemberOption } from '@polar-sh/adapter-utils'
 import { createPolarCore, type Environment } from '@polar-sh/sdk/2026-10'
 import { type NextRequest, NextResponse } from 'next/server'
 
@@ -6,9 +7,6 @@ interface CustomerPortalBaseConfig {
   accessToken: string
   environment?: Environment
   returnUrl?: string
-  /** Member opening the portal. A team customer's session needs one. */
-  getMemberId?: (req: NextRequest) => Promise<string | undefined>
-  getExternalMemberId?: (req: NextRequest) => Promise<string | undefined>
 }
 
 interface CustomerPortalCustomerIdConfig extends CustomerPortalBaseConfig {
@@ -27,9 +25,11 @@ function configIsExternalCustomerIdConfig(
   return typeof config.getExternalCustomerId === 'function'
 }
 
-export type CustomerPortalConfig =
+export type CustomerPortalConfig = (
   | CustomerPortalCustomerIdConfig
   | CustomerPortalExternalCustomerIdConfig
+) &
+  MemberOption<NextRequest>
 
 export const CustomerPortal = (config: CustomerPortalConfig) => {
   const { accessToken, environment, returnUrl } = config

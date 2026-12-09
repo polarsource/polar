@@ -66,8 +66,7 @@ Look for mismatches between stated business and actual content, signs of prohibi
 pricing discrepancies between website and Polar listings.
 
 ### 3. Identity, Trust & History
-Evaluate the identity verification status, account completeness, and social presence. \
-Social link should be linked to the user's profile on the platform, and not the organization's social media accounts. \
+Evaluate the identity verification status and account completeness. \
 Unverified identity is a red flag.
 Countries with high risk of fraud or money laundering are yellow flags that requires \
 human reviews.
@@ -828,9 +827,6 @@ class ReviewAnalyzer:
             parts.append(f"Product Description: {org.product_description}")
         if org.switching_from:
             parts.append(f"Switching From: {org.switching_from}")
-        if org.socials:
-            socials_str = ", ".join(f"{s['platform']}: {s['url']}" for s in org.socials)
-            parts.append(f"Social Links: {socials_str}")
 
         # Products
         parts.append("\n## Products on Polar")

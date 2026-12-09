@@ -2665,7 +2665,6 @@ class TestGetAIReview:
                 "name": organization.name,
                 "website": organization.website,
                 "details": organization.details,
-                "socials": organization.socials,
             },
             model_used="test-model",
         )

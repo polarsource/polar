@@ -184,6 +184,36 @@ describe('CustomerChangePlanModal', () => {
     },
   )
 
+  it('hides other versions of the subscribed product', () => {
+    mockPreview(undefined)
+    const previousVersion = { ...currentProduct, external_id: 'monthly' }
+    const nextVersion = {
+      ...previousVersion,
+      id: 'product-monthly-v2',
+      name: 'Monthly v2',
+    }
+
+    render(
+      <CustomerChangePlanModal
+        isShown
+        api={{} as Client}
+        organization={organization}
+        products={[nextVersion, seatOnlyYearlyProduct]}
+        subscription={
+          {
+            ...subscription,
+            product: previousVersion,
+          } as unknown as schemas['CustomerSubscription']
+        }
+        hide={vi.fn()}
+        onUserSubscriptionUpdate={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByText('Monthly v2')).toBeNull()
+    expect(screen.getByText('Team Yearly')).toBeTruthy()
+  })
+
   it('selects a plan with the keyboard', () => {
     mockPreview(undefined)
 

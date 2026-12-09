@@ -331,7 +331,12 @@ const ChangePlanDialog = ({
   const availableProducts = useMemo(
     () =>
       products
-        .filter((product) => product.id !== subscription.product_id)
+        .filter(
+          (product) =>
+            product.id !== subscription.product_id &&
+            (!product.external_id ||
+              product.external_id !== subscription.product.external_id),
+        )
         .sort((a, b) =>
           a.name.localeCompare(b.name, 'en-US', { numeric: true }),
         ),

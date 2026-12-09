@@ -136,28 +136,6 @@ locust -f load_tests/locustfile.py --host=http://127.0.0.1:8000 \
 ```
 
 
-### 3. License Keys (`scenarios/license_keys.py`)
-
-Unauthenticated customer portal license key endpoints, as apps call them from every process that needs a license.
-
-| User class | Traffic |
-|---|---|
-| `LicenseKeySharedKeyUser` | Every user validates the same key, like many pods sharing one license |
-| `LicenseKeyManyKeysUser` | Users validate random keys from the seeded set |
-| `LicenseKeyActivationUser` | Validates the seeded activation of the first key |
-| `LicenseKeyActivateDeactivateUser` | Activates, then deactivates, a device |
-
-Rate limits only apply in production and sandbox, so a local run measures the API and database alone.
-
-```bash
-# Seed an organization, a license key benefit and 100 keys into the configured database
-uv run python -m load_tests.seed_license_keys --keys 100 > /tmp/license_keys.env
-source /tmp/license_keys.env
-
-locust -f load_tests/locustfile.py --host=http://127.0.0.1:8000 --headless \
-       --users 10 --spawn-rate 10 --run-time 30s LicenseKeySharedKeyUser
-```
-
 ## Configuration
 
 ### Environment Variables

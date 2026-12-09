@@ -39,7 +39,7 @@ from .schemas import (
     ValidationBadRequestResponse,
     ValidationNotFoundResponse,
 )
-from .service import ROTATABLE_STATUSES, RotateNotPermitted
+from .service import ROTATABLE_STATUSES, RotateNotPermitted, grant_source_in_response
 from .service import license_key as license_key_service
 
 router = APIRouter(prefix="/license-keys", tags=["license_keys", APITag.public])
@@ -249,7 +249,9 @@ async def validate(
         validate.key,
         validate.organization_id,
         org_ids,
-        options=repository.get_eager_options(),
+        options=repository.get_validation_options(
+            grant_source=grant_source_in_response()
+        ),
     )
 
     if license_key is None:

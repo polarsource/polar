@@ -67,7 +67,7 @@ def _validation_recently_recorded(license_key: LicenseKey) -> bool:
     )
 
 
-def _grant_source_in_response() -> bool:
+def grant_source_in_response() -> bool:
     # Responses include the subscription or order granting a key from 2027-01.
     return is_active_api_version_from(V2027_01)
 
@@ -76,7 +76,7 @@ async def _load_grant_source(session: AsyncSession, license_key: LicenseKey) -> 
     unloaded = inspect(license_key).unloaded & {"subscription", "order"}
     if not unloaded:
         return
-    if _grant_source_in_response():
+    if grant_source_in_response():
         await session.refresh(license_key, attribute_names=list(unloaded))
     else:
         for attribute in unloaded:
@@ -160,7 +160,7 @@ class LicenseKeyService:
             organization_id,
             key,
             options=repository.get_validation_options(
-                grant_source=_grant_source_in_response()
+                grant_source=grant_source_in_response()
             ),
         )
         if lk is None:

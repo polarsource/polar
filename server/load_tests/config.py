@@ -8,19 +8,18 @@ Environment variables:
 - LOAD_TEST_PRODUCT_ID: Product ID for checkout tests
 - LOAD_TEST_EVENT_EXTERNAL_CUSTOMER_IDS: Comma-separated list of external customer IDs
 - LOAD_TEST_EVENT_BATCH_SIZE: Number of events per batch (default: 10)
-- LOAD_TEST_ORGANIZATION_ID: Organization of the seeded license keys
-- LOAD_TEST_LICENSE_KEYS: Comma-separated list of seeded license keys
-- LOAD_TEST_LICENSE_KEY_ACTIVATION_ID: Activation of the first seeded license key
-- LOAD_TEST_API_VERSION: Polar-Version header for license key requests (default: none)
 """
 
 import os
 from dataclasses import dataclass, field
 
 
-def _parse_list(name: str) -> list[str]:
-    raw = os.getenv(name, "")
-    return [value.strip() for value in raw.split(",") if value.strip()]
+def _parse_external_customer_ids() -> list[str]:
+    """Parse comma-separated external customer IDs from environment."""
+    raw = os.getenv("LOAD_TEST_EVENT_EXTERNAL_CUSTOMER_IDS", "")
+    if not raw:
+        return []
+    return [cid.strip() for cid in raw.split(",") if cid.strip()]
 
 
 @dataclass
@@ -38,22 +37,12 @@ class LoadTestConfig:
     # Event Ingestion Configuration
     # Based on Mycheli.AI: 18k events/hour with 2.7k requests/hour = ~7 events/request
     event_external_customer_ids: list[str] = field(
-        default_factory=lambda: _parse_list("LOAD_TEST_EVENT_EXTERNAL_CUSTOMER_IDS")
+        default_factory=_parse_external_customer_ids
     )
     event_batch_size: int = int(os.getenv("LOAD_TEST_EVENT_BATCH_SIZE", "7"))
     event_ingestion_url: str = os.getenv(
         "LOAD_TEST_EVENT_INGESTION_URL", f"{host}/v1/events/ingest"
     )
-
-    # License Key Configuration
-    organization_id: str | None = os.getenv("LOAD_TEST_ORGANIZATION_ID")
-    license_keys: list[str] = field(
-        default_factory=lambda: _parse_list("LOAD_TEST_LICENSE_KEYS")
-    )
-    license_key_activation_id: str | None = os.getenv(
-        "LOAD_TEST_LICENSE_KEY_ACTIVATION_ID"
-    )
-    api_version: str | None = os.getenv("LOAD_TEST_API_VERSION")
 
     # Performance Thresholds (milliseconds)
     max_checkout_creation_time_ms: int = int(

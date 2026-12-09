@@ -26,18 +26,6 @@ from load_tests.scenarios import (
     CheckoutUser,
     EventIngestionStressUser,
     EventIngestionUser,
-    LicenseKeyActivateDeactivateUser,
-    LicenseKeyActivationUser,
-    LicenseKeyManyKeysUser,
-    LicenseKeySharedKeyUser,
 )
 
-__all__ = [
-    "CheckoutUser",
-    "EventIngestionStressUser",
-    "EventIngestionUser",
-    "LicenseKeyActivateDeactivateUser",
-    "LicenseKeyActivationUser",
-    "LicenseKeyManyKeysUser",
-    "LicenseKeySharedKeyUser",
-]
+__all__ = ["CheckoutUser", "EventIngestionStressUser", "EventIngestionUser"]

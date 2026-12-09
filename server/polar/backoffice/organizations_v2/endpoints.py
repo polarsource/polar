@@ -46,8 +46,8 @@ from polar.kit.pagination import count_subquery
 from polar.kit.sorting import Sorting
 from polar.models import (
     AccountCredit,
+    BackofficeNote,
     Organization,
-    OrganizationNote,
     OrganizationRiskSignal,
     PayoutAccount,
     User,
@@ -71,10 +71,7 @@ from polar.models.support_case import (
     SupportCaseType,
 )
 from polar.models.transaction import TransactionType
-from polar.organization.repository import (
-    OrganizationNoteRepository,
-    OrganizationRepository,
-)
+from polar.organization.repository import OrganizationRepository
 from polar.organization.schemas import OrganizationFeatureSettings
 from polar.organization.service import (
     SNOOZE_MAX_DAYS,
@@ -128,6 +125,7 @@ from polar.worker import enqueue_job
 from ..components import button, input, modal
 from ..dependencies import get_admin
 from ..layout import layout
+from ..notes.repository import BackofficeNoteRepository
 from ..responses import HXRedirectResponse
 from ..search import organization_ilike
 from ..support_cases.queries import cases_statement, open_case_organization_ids
@@ -1014,9 +1012,9 @@ async def get_organization_detail(
         has_open_case=has_open_case,
         has_risk_signals=has_risk_signals,
         has_flagged_names=bool(flagged_names),
-        notes=await OrganizationNoteRepository.from_session(
-            session
-        ).list_by_organization(organization_id),
+        notes=await BackofficeNoteRepository.from_session(session).list_by_organization(
+            organization_id
+        ),
     )
 
     parsed_agent_report = None
@@ -4157,8 +4155,8 @@ async def add_note(
         try:
             data = await request.form()
             form = AddOrganizationInternalNoteForm.model_validate_form(data)
-            await OrganizationNoteRepository.from_session(session).create(
-                OrganizationNote(
+            await BackofficeNoteRepository.from_session(session).create(
+                BackofficeNote(
                     organization=organization,
                     author=user_session.user,
                     body=form.note,

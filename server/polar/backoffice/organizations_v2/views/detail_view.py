@@ -10,7 +10,7 @@ from fastapi import Request
 from tagflow import classes, tag, text
 
 from polar.config import settings
-from polar.models import Organization, OrganizationNote, User
+from polar.models import BackofficeNote, Organization, User
 from polar.models.organization import OrganizationStatus, SnoozeType
 from polar.organization_review.schemas import ReviewVerdict
 from polar.startup_program.service import StartupProgramStatus
@@ -23,7 +23,7 @@ from ...components import (
     tab_nav,
 )
 from ...components._clipboard_button import clipboard_button
-from .internal_notes import render_internal_notes
+from ...notes.views import render_notes
 
 
 def _get_logfire_url(organization_id: UUID) -> str:
@@ -49,7 +49,7 @@ class OrganizationDetailView:
         has_open_case: bool = False,
         has_risk_signals: bool = False,
         has_flagged_names: bool = False,
-        notes: Sequence[OrganizationNote] = (),
+        notes: Sequence[BackofficeNote] = (),
     ):
         self.org = organization
         self.ai_verdict = ai_verdict
@@ -368,7 +368,11 @@ class OrganizationDetailView:
             with card(bordered=True, classes="mb-4"):
                 with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
                     text("Internal Notes")
-                render_internal_notes(self.notes, self.org.internal_notes)
+                render_notes(
+                    self.notes,
+                    self.org.internal_notes,
+                    earlier_label="Earlier notes and system log",
+                )
                 with tag.div(classes="mt-3 pt-3 border-t border-base-300"):
                     with button(
                         variant="secondary",

@@ -1,27 +1,16 @@
 import { useUpdateOrganization } from '@/hooks/queries'
 import { useAutoSave } from '@/hooks/useAutoSave'
-import { useListKeys } from '@/hooks/useListKeys'
 import { useURLValidation } from '@/hooks/useURLValidation'
 import { setValidationErrors } from '@/utils/api/errors'
 import { containsBlockedWord } from '@/utils/blocked-words'
 import {
-  AddOutlined,
   AddPhotoAlternateOutlined,
   CircleCheckBig as CheckCircle,
-  CloseOutlined,
-  Facebook,
-  GitHub,
-  Instagram,
-  LinkedIn,
   LoaderCircle as Loader2,
-  Public,
   TriangleAlert as AlertTriangle,
-  XLogo as X,
-  YouTube,
 } from '@polar-sh/orbit/icons'
 import { enums, isValidationError, schemas } from '@polar-sh/client'
 import { Avatar } from '@polar-sh/orbit'
-import { Button } from '@polar-sh/orbit'
 import CopyToClipboardInput from '@polar-sh/ui/components/atoms/CopyToClipboardInput'
 import CountryPicker from '@polar-sh/ui/components/atoms/CountryPicker'
 import { Input } from '@polar-sh/orbit'
@@ -47,163 +36,6 @@ import { SettingsGroup, SettingsGroupItem } from './SettingsGroup'
 interface OrganizationDetailsFormProps {
   organization: schemas['Organization']
   readOnly: boolean
-}
-
-const SOCIAL_PLATFORM_DOMAINS: Record<string, string> = {
-  'x.com': 'x',
-  'twitter.com': 'x',
-  'instagram.com': 'instagram',
-  'facebook.com': 'facebook',
-  'fb.com': 'facebook',
-  'youtube.com': 'youtube',
-  'youtu.be': 'youtube',
-  'linkedin.com': 'linkedin',
-  'github.com': 'github',
-  'threads.net': 'threads',
-  'tiktok.com': 'tiktok',
-  'discord.gg': 'discord',
-  'discord.com': 'discord',
-}
-
-interface OrganizationSocialLinksProps {
-  readOnly: boolean
-}
-
-const OrganizationSocialLinks = ({
-  readOnly,
-}: OrganizationSocialLinksProps) => {
-  const { control } = useFormContext<schemas['OrganizationUpdate']>()
-  const socialKeys = useListKeys(
-    useWatch({ control, name: 'socials' })?.length ?? 0,
-  )
-
-  const getIcon = (platform: string, className: string) => {
-    switch (platform) {
-      case 'x':
-        return <X className={className} />
-      case 'instagram':
-        return <Instagram className={className} />
-      case 'facebook':
-        return <Facebook className={className} />
-      case 'github':
-        return <GitHub className={className} />
-      case 'youtube':
-        return <YouTube className={className} />
-      case 'linkedin':
-        return <LinkedIn className={className} />
-      default:
-        return <Public className={className} />
-    }
-  }
-
-  const handleChange = (
-    index: number,
-    value: string,
-    socials: schemas['OrganizationSocialLink'][],
-    updateField: (value: schemas['OrganizationSocialLink'][]) => void,
-  ) => {
-    if (value.startsWith('http://')) {
-      value = value.replace('http://', 'https://')
-    }
-    const hasProtocol = value.startsWith('https://')
-    const isTypingProtocol =
-      'https://'.startsWith(value) || 'http://'.startsWith(value)
-    if (!hasProtocol && !isTypingProtocol) {
-      value = 'https://' + value
-    }
-
-    // Infer the platform from the URL
-    let newPlatform: schemas['OrganizationSocialPlatforms'] = 'other'
-    try {
-      const url = new URL(value)
-      let hostname = url.hostname
-      if (hostname.startsWith('www.')) {
-        hostname = hostname.slice(4)
-      }
-      newPlatform = (SOCIAL_PLATFORM_DOMAINS[hostname] ??
-        'other') as schemas['OrganizationSocialPlatforms']
-      // oxlint-disable-next-line no-empty
-    } catch {}
-
-    // Update the socials array
-    const updatedSocials = [...socials]
-    updatedSocials[index] = { platform: newPlatform, url: value }
-    updateField(updatedSocials)
-  }
-
-  return (
-    <FormField
-      control={control}
-      name="socials"
-      render={({ field }) => {
-        const socials = field.value || []
-
-        return (
-          <div className="space-y-3">
-            {socials.map((social, index) => (
-              <div
-                key={socialKeys.keys[index]}
-                className="flex items-center gap-3"
-              >
-                <div className="flex w-5 justify-center">
-                  {getIcon(social.platform, 'text-gray-400 h-4 w-4')}
-                </div>
-                <Input
-                  type="url"
-                  value={social.url || ''}
-                  onChange={(e) =>
-                    handleChange(index, e.target.value, socials, field.onChange)
-                  }
-                  placeholder="https://"
-                  className="flex-1"
-                  disabled={readOnly}
-                />
-                <span
-                  className={twMerge(
-                    'inline-flex',
-                    readOnly && 'cursor-not-allowed',
-                  )}
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={readOnly}
-                    onClick={() => {
-                      socialKeys.remove(index)
-                      field.onChange(socials.filter((_, i) => i !== index))
-                    }}
-                    className="dark:text-polar-400 text-gray-400 hover:text-gray-600"
-                  >
-                    <CloseOutlined fontSize="small" />
-                  </Button>
-                </span>
-              </div>
-            ))}
-            <span
-              className={twMerge(
-                'inline-block',
-                readOnly && 'cursor-not-allowed',
-              )}
-            >
-              <Button
-                type="button"
-                disabled={readOnly}
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  field.onChange([...socials, { platform: 'other', url: '' }])
-                }}
-              >
-                <AddOutlined fontSize="small" className="mr-1" />
-                Add Social
-              </Button>
-            </span>
-          </div>
-        )
-      }}
-    />
-  )
 }
 
 const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
@@ -471,18 +303,6 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
             )}
           </div>
         </div>
-
-        {/* Social Links - Progressive Disclosure */}
-        <div>
-          <div className="mb-4 flex flex-col items-start">
-            <p className="block text-sm font-medium">Social Media</p>
-            <p className="dark:text-polar-400 mt-2 text-xs text-gray-600">
-              Your personal social media links are used for identity
-              verification. They will never be shown publicly.
-            </p>
-          </div>
-          <OrganizationSocialLinks readOnly={readOnly} />
-        </div>
       </div>
     </div>
   )
@@ -512,15 +332,8 @@ const OrganizationProfileSettings: React.FC<
   const updateOrganization = useUpdateOrganization()
 
   const onSave = async (body: schemas['OrganizationUpdate']) => {
-    const emptySocials =
-      body.socials?.filter(
-        (social) => !social.url || social.url.trim() === '',
-      ) || []
     const cleanedBody = {
       ...body,
-      socials: body.socials?.filter(
-        (social) => social.url && social.url.trim() !== '',
-      ),
       details: body.details
         ? {
             ...body.details,
@@ -563,7 +376,6 @@ const OrganizationProfileSettings: React.FC<
       default_presentment_currency:
         data.default_presentment_currency as schemas['PresentmentCurrency'],
       country: data.country as schemas['CountryAlpha2Input'] | undefined,
-      socials: [...(data.socials || []), ...emptySocials],
     }
   }
 

@@ -57,6 +57,7 @@ from polar.merchant_migration.canonical import (
 from polar.merchant_migration.card_status import MerchantMigrationCardStatus
 from polar.merchant_migration.cards import (
     AmbiguousCopiedCard,
+    PaymentMethodMappingCSVError,
 )
 from polar.merchant_migration.cutover import CutoverOutcome, SubscriptionCutover
 from polar.merchant_migration.errors import MerchantMigrationError
@@ -161,6 +162,7 @@ from tests.merchant_migration._helpers import (
     canonical_discount,
     canonical_subscription,
     copied_cards,
+    imported_customer,
     pan_steps_until,
 )
 
@@ -4506,7 +4508,28 @@ class TestImportPaymentMethodMappings:
         ).payment_method_coverage(migration.id, exact=True)
         assert coverage == {mapped.id, uncovered.id}
 
-    async def test_skips_a_mapping_for_another_migration(
+    async def test_rejects_a_mapping_for_another_migration(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await build_connected_migration(save_fixture, organization)
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+
+        with pytest.raises(PaymentMethodMappingCSVError, match="None of the 1"):
+            await service.import_payment_method_mappings(
+                session,
+                migration,
+                (
+                    b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                    b"cus_unknown,pm_old,cus_unknown,pm_new\n"
+                ),
+            )
+
+    async def test_rejects_a_mapping_without_customers(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -4514,14 +4537,99 @@ class TestImportPaymentMethodMappings:
     ) -> None:
         migration = await build_connected_migration(save_fixture, organization)
 
-        await service.import_payment_method_mappings(
+        with pytest.raises(PaymentMethodMappingCSVError, match="no customers"):
+            await service.import_payment_method_mappings(
+                session,
+                migration,
+                b"customer_id_old,source_id_old,customer_id_new,source_id_new\n",
+            )
+
+    async def test_counts_customers_from_outside_this_migration(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        earlier = await build_connected_migration(save_fixture, organization)
+        await imported_customer(save_fixture, earlier, organization, source_id="cus_1")
+        migration = await build_connected_migration(save_fixture, organization)
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_2"
+        )
+
+        unknown = await service.import_payment_method_mappings(
             session,
             migration,
             (
                 b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
-                b"cus_unknown,pm_old,cus_unknown,pm_new\n"
+                b"cus_1,,cus_1,\n"
+                b"cus_2,,cus_2,\n"
+                b"cus_later,,cus_later,\n"
             ),
         )
+
+        assert unknown == 1
+
+    async def test_lemon_squeezy_accepts_customers_it_did_not_import(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = MerchantMigration(
+            organization=organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            step=MerchantMigrationStep.copy_cards,
+        )
+        await save_fixture(migration)
+        await create_customer(
+            save_fixture,
+            organization=organization,
+            email="ls@example.com",
+            stripe_customer_id="cus_ls_1",
+        )
+
+        unknown = await service.import_payment_method_mappings(
+            session,
+            migration,
+            (
+                b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                b"cus_ls_1,,cus_ls_1,\n"
+                b"cus_not_imported,,cus_not_imported,\n"
+            ),
+        )
+
+        assert unknown == 1
+
+    async def test_rejects_a_lemon_squeezy_mapping_for_another_merchant(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        migration = MerchantMigration(
+            organization=organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            step=MerchantMigrationStep.copy_cards,
+        )
+        await save_fixture(migration)
+        await create_customer(
+            save_fixture,
+            organization=organization_second,
+            email="ls@example.com",
+            stripe_customer_id="cus_ls_1",
+        )
+
+        with pytest.raises(PaymentMethodMappingCSVError, match="None of the 1"):
+            await service.import_payment_method_mappings(
+                session,
+                migration,
+                (
+                    b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                    b"cus_ls_1,pm_old,cus_ls_1,pm_new\n"
+                ),
+            )
 
     async def test_all_customers_without_payment_method(
         self,
@@ -4550,7 +4658,6 @@ class TestImportPaymentMethodMappings:
             (
                 b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
                 b"cus_sub_1,,cus_sub_1,\n"
-                b"cus_other,,cus_other,\n"
             ),
         )
 

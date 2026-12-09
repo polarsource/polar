@@ -5,10 +5,14 @@ from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import (
+    ARRAY,
     ColumnElement,
     CursorResult,
     Select,
+    String,
     and_,
+    any_,
+    bindparam,
     delete,
     distinct,
     exists,
@@ -552,6 +556,24 @@ class MerchantMigrationRecordRepository(
             .limit(limit)
         )
         return await self.get_all(statement)
+
+    async def get_imported_customer_source_ids(
+        self, organization_id: UUID, source_ids: Collection[str]
+    ) -> set[str]:
+        statement = (
+            self.get_base_statement()
+            .with_only_columns(MerchantMigrationRecord.source_id)
+            .where(
+                MerchantMigrationRecord.organization_id == organization_id,
+                MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
+                MerchantMigrationRecord.status
+                == MerchantMigrationRecordStatus.imported,
+                MerchantMigrationRecord.target_id.is_not(None),
+                MerchantMigrationRecord.source_id
+                == any_(bindparam("source_ids", list(source_ids), type_=ARRAY(String))),
+            )
+        )
+        return set(await self.session.scalars(statement))
 
     async def get_imported_customer_dependency(
         self, organization_id: UUID, customer_source_id: str

@@ -6173,7 +6173,12 @@ ROUND_TRIP_CONFIG: dict[str, Any] = {
     "benefits": [
         {
             **CREDITS_BENEFIT,
-            "properties": {"meter": "sdk-tool-calls", "units": 1000, "rollover": True},
+            "properties": {
+                "meter": "sdk-tool-calls",
+                "units": 1000,
+                "rollover": True,
+                "prorate": True,
+            },
         },
         {**BETA_BENEFIT, "visibility": "private", "metadata": {"tier": 1}},
         CUSTOM_SUPPORT_BENEFIT,

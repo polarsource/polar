@@ -224,6 +224,64 @@ export const usePublishCatalog = () =>
     },
   })
 
+export const useLatestCatalogMigration = (organizationId: string) =>
+  useQuery({
+    queryKey: ['catalogs', 'migrations', 'latest', { organizationId }],
+    queryFn: async () => {
+      const data = await unwrap(
+        api.GET('/v1/catalogs/migrations/', {
+          params: { query: { organization_id: organizationId, limit: 1 } },
+        }),
+      )
+      return data.items[0] ?? null
+    },
+    retry: defaultRetry,
+    staleTime: 0,
+    refetchInterval: ({ state }) =>
+      state.data?.status === 'running' ? 2000 : false,
+  })
+
+export const useOutdatedCatalogSummary = (
+  organizationId: string,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: ['catalogs', 'outdated', { organizationId }],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/outdated', {
+          params: { query: { organization_id: organizationId } },
+        }),
+      ),
+    retry: defaultRetry,
+    staleTime: 0,
+    enabled,
+  })
+
+export const useStartCatalogMigration = (organizationId: string) =>
+  useMutation({
+    mutationFn: () =>
+      api.POST('/v1/catalogs/migrations/', {
+        body: { organization_id: organizationId, dry_run: false },
+      }),
+    onSuccess: (result) => {
+      const queryClient = getQueryClient()
+      const latestKey = ['catalogs', 'migrations', 'latest', { organizationId }]
+      if (result.error) {
+        // Most likely one is already running, e.g. started from the CLI
+        queryClient.invalidateQueries({ queryKey: latestKey })
+        return
+      }
+      if (!('dry_run' in result.data)) {
+        queryClient.setQueryData(latestKey, result.data)
+      }
+      queryClient.removeQueries({
+        queryKey: ['catalogs', 'outdated', { organizationId }],
+      })
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] })
+    },
+  })
+
 export const useUpdateCatalog = (id: string) =>
   useMutation({
     mutationFn: (body: schemas['CatalogUpdate']) =>

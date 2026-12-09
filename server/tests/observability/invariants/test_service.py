@@ -73,8 +73,7 @@ async def test_runs_invariant_within_its_environments(
 ) -> None:
     mocker.patch.object(settings, "ENV", Environment.production)
     mocker.patch(
-        "polar.observability.invariants.service.slack_client.chat_post_message",
-        return_value=SLACK_RESPONSE,
+        "polar.observability.invariants.service.slack_client.chat_post_message"
     )
     check_spy = mocker.spy(_ProductionOnlyInvariant, "check")
 
@@ -89,8 +88,7 @@ async def test_runs_invariant_with_no_environment_restriction(
 ) -> None:
     mocker.patch.object(settings, "ENV", Environment.sandbox)
     mocker.patch(
-        "polar.observability.invariants.service.slack_client.chat_post_message",
-        return_value=SLACK_RESPONSE,
+        "polar.observability.invariants.service.slack_client.chat_post_message"
     )
     check_spy = mocker.spy(_AllEnvironmentsInvariant, "check")
 
@@ -218,8 +216,7 @@ class TestCheck:
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
     ) -> None:
         post_message_mock = mocker.patch(
-            "polar.observability.invariants.service.slack_client.chat_post_message",
-            return_value=SLACK_RESPONSE,
+            "polar.observability.invariants.service.slack_client.chat_post_message"
         )
 
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)

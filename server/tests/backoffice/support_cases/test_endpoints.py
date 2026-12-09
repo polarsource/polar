@@ -112,7 +112,8 @@ class TestPrepareCaseAttachments:
                 case_id=case.id,
                 attachment_ids=[emails.id, chat.id],
                 filename="customer-communication.pdf",
-            )
+            ),
+            call("dispute.attach_evidence_pack", case.id),
         ]
         remaining = await SupportCaseAttachmentRepository.from_session(
             session

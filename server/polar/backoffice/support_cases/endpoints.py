@@ -477,8 +477,9 @@ async def prepare_case_attachments(
         )
     if has_receipt:
         enqueue_job("dispute.attach_receipt", case_id)
+    enqueue_job("dispute.attach_evidence_pack", case_id)
     render_prepared_files_region(
-        request, case_id, [], expected=len(groups) + int(has_receipt)
+        request, case_id, [], expected=len(groups) + int(has_receipt) + 1
     )
 
 

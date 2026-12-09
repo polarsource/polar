@@ -722,6 +722,11 @@ class SupportCaseSection:
                         self._render_placeholder_row(
                             "icon-receipt", "Receipt", "Added from the order"
                         )
+                    self._render_placeholder_row(
+                        "icon-file-text",
+                        "Service documentation",
+                        "Purchase and access records",
+                    )
                     for label in missing_files:
                         self._render_placeholder_row("icon-file-x", label)
                     for attachment, category in sorted(

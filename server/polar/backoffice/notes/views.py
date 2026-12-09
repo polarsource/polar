@@ -3,9 +3,9 @@ from collections.abc import Sequence
 
 from tagflow import tag, text
 
-from polar.models import OrganizationNote
+from polar.models import BackofficeNote
 
-from ... import formatters
+from .. import formatters
 
 _URL = re.compile(r"(https?://[^\s<>\"']+)")
 
@@ -36,8 +36,10 @@ def _render_entry(heading: str, detail: str | None, body: str) -> None:
             _render_body(body)
 
 
-def render_internal_notes(
-    notes: Sequence[OrganizationNote], earlier_notes: str | None
+def render_notes(
+    notes: Sequence[BackofficeNote],
+    earlier_notes: str | None,
+    earlier_label: str = "Earlier notes",
 ) -> None:
     if not notes and not earlier_notes:
         with tag.div(classes="text-sm text-base-content/60"):
@@ -51,7 +53,7 @@ def render_internal_notes(
                 note.body,
             )
         if earlier_notes:
-            _render_entry("Earlier notes and system log", None, earlier_notes)
+            _render_entry(earlier_label, None, earlier_notes)
 
 
-__all__ = ["render_internal_notes"]
+__all__ = ["render_notes"]

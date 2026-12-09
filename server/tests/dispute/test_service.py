@@ -915,7 +915,7 @@ class TestUpsertFromStripeDisputeCase:
         assert await dispute_case_service.is_open(session, case)
 
     @pytest.mark.parametrize("disputes_enabled", [True, False])
-    async def test_emails_the_merchant_once_only_with_disputes_enabled(
+    async def test_emails_the_merchant_once_per_status_only_with_disputes_enabled(
         self,
         disputes_enabled: bool,
         mocker: MockerFixture,
@@ -941,8 +941,14 @@ class TestUpsertFromStripeDisputeCase:
 
         dispute = await dispute_service.upsert_from_stripe(session, stripe_dispute)
         await dispute_service.upsert_from_stripe(session, stripe_dispute)
+        stripe_dispute.status = "under_review"
+        await dispute_service.upsert_from_stripe(session, stripe_dispute)
+        await dispute_service.upsert_from_stripe(session, stripe_dispute)
 
-        expected = [call("dispute.notify_opened", dispute.id)]
+        expected = [
+            call("dispute.notify_opened", dispute.id),
+            call("dispute.notify_status_changed", dispute.id),
+        ]
         assert enqueue_job_mock.call_args_list == (expected if disputes_enabled else [])
 
     async def test_open_is_idempotent_on_repeated_webhook(

@@ -358,13 +358,19 @@ class DisputeService:
         dispute = await repository.update(dispute)
         await self._sync_support_case(session, dispute, previous_status=previous_status)
         if (
-            dispute.status == DisputeStatus.needs_response
-            and dispute.status != previous_status
+            dispute.status != previous_status
             and dispute.order.organization.feature_settings.get(
                 "disputes_enabled", False
             )
         ):
-            enqueue_job("dispute.notify_opened", dispute.id)
+            if dispute.status == DisputeStatus.needs_response:
+                enqueue_job("dispute.notify_opened", dispute.id)
+            elif dispute.status in {
+                DisputeStatus.under_review,
+                DisputeStatus.won,
+                DisputeStatus.lost,
+            }:
+                enqueue_job("dispute.notify_status_changed", dispute.id)
         if created:
             await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
         elif dispute.status != previous_status:

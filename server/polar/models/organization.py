@@ -621,8 +621,8 @@ class Organization(RateLimitGroupMixin, RecordModel):
         ),
     )
 
-    name: Mapped[str] = mapped_column(String, nullable=True, index=True)
-    slug: Mapped[str] = mapped_column(CITEXT, nullable=True)
+    name: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    slug: Mapped[str | None] = mapped_column(CITEXT, nullable=True)
     slug_history: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
     )

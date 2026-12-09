@@ -49,6 +49,7 @@ from polar.transaction.service.transaction import (
     transaction as transaction_service,
 )
 from polar.webhook.service import webhook as webhook_service
+from polar.worker import enqueue_job
 
 from .repository import DisputeRepository
 from .sorting import DisputeSortProperty
@@ -346,6 +347,14 @@ class DisputeService:
 
         dispute = await repository.update(dispute)
         await self._sync_support_case(session, dispute, previous_status=previous_status)
+        if (
+            dispute.status == DisputeStatus.needs_response
+            and dispute.status != previous_status
+            and dispute.order.organization.feature_settings.get(
+                "disputes_enabled", False
+            )
+        ):
+            enqueue_job("dispute.notify_opened", dispute.id)
         if created:
             await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
         elif dispute.status != previous_status:

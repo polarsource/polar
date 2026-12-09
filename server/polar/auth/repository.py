@@ -51,12 +51,3 @@ class UserSessionRepository(
         if user_session is None:
             return None
         return await self.rehash_token(user_session, candidates)
-
-    async def get_latest_by_user(self, user_id: UUID) -> UserSession | None:
-        statement = (
-            self.get_base_statement()
-            .where(UserSession.user_id == user_id)
-            .order_by(UserSession.created_at.desc())
-            .limit(1)
-        )
-        return await self.get_one_or_none(statement)

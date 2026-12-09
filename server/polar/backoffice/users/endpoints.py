@@ -14,7 +14,6 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 from tagflow import classes, tag, text
 
-from polar.auth.repository import UserSessionRepository
 from polar.backoffice.routing import BackofficeRouter
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.pagination import PaginationParamsQuery
@@ -453,10 +452,6 @@ async def get(
     )
     deleted_oauth_accounts = deleted_oauth_result.scalars().all()
 
-    latest_session = await UserSessionRepository.from_session(
-        session
-    ).get_latest_by_user(user.id)
-
     memberships = sorted(
         user_orgs,
         key=lambda m: (
@@ -544,14 +539,8 @@ async def get(
                     description_list.DescriptionListDateTimeItem(
                         "created_at", "Joined"
                     ),
-                    columns="grid-cols-2 sm:grid-cols-4",
+                    columns="grid-cols-1 sm:grid-cols-3",
                 ).render(request, user):
-                    with description_list.grid_item("Last sign-in"):
-                        text(
-                            formatters.datetime(latest_session.created_at)
-                            if latest_session is not None
-                            else "—"
-                        )
                     with description_list.grid_item("Signs in with"):
                         text(
                             ", ".join(

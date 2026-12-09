@@ -25,14 +25,14 @@ class CreditNoteDownloadAction(datatable.DatatableActionLink[Refund]):
 @contextlib.contextmanager
 def refunds_datatable(request: Request, items: Sequence[Refund]) -> Generator[None]:
     d = datatable.Datatable[Refund, RefundSortProperty](
-        datatable.DatatableAttrColumn("id", "ID", clipboard=True),
         datatable.DatatableDateTimeColumn("created_at", "Created"),
         datatable.DatatableAttrColumn("status", "Status"),
-        datatable.DatatableAttrColumn("reason", "Reason"),
+        datatable.DatatableCurrencyColumn("total_amount", "Total"),
         datatable.DatatableCurrencyColumn("amount", "Net amount"),
         datatable.DatatableCurrencyColumn("tax_amount", "Tax amount"),
-        datatable.DatatableCurrencyColumn("total_amount", "Total"),
+        datatable.DatatableAttrColumn("reason", "Reason"),
         datatable.DatatableAttrColumn("comment", "Comment"),
+        datatable.DatatableAttrColumn("id", "ID", clipboard=True),
         datatable.DatatableActionsColumn(
             "Actions",
             datatable.DatatableActionHTMX(
@@ -187,20 +187,20 @@ def payments_datatable(
     items: Sequence[Payment],
 ) -> Generator[None]:
     d = datatable.Datatable[Payment, PaymentSortProperty](
-        datatable.DatatableAttrColumn("id", "ID", clipboard=True),
         datatable.DatatableDateTimeColumn(
             "created_at", "Created", sorting=PaymentSortProperty.created_at
         ),
         PaymentStatusColumn("Status"),
-        datatable.DatatableAttrColumn("trigger", "Trigger"),
-        datatable.DatatableAttrColumn("processor", "Processor"),
-        PaymentProcessorIdColumn(),
         datatable.DatatableCurrencyColumn(
             "amount", "Amount", sorting=PaymentSortProperty.amount
         ),
         datatable.DatatableAttrColumn(
             "method", "Method", sorting=PaymentSortProperty.method
         ),
+        datatable.DatatableAttrColumn("trigger", "Trigger"),
+        datatable.DatatableAttrColumn("processor", "Processor"),
+        PaymentProcessorIdColumn(),
+        datatable.DatatableAttrColumn("id", "ID", clipboard=True),
     )
 
     with d.render(request, items):

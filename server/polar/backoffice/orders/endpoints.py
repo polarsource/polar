@@ -45,7 +45,17 @@ from polar.tax.calculation.base import TaxabilityReason, round_tax_breakdown
 from polar.worker import enqueue_job
 
 from .. import formatters
-from ..components import button, datatable, description_list, input, modal
+from ..components import (
+    alert,
+    button,
+    datatable,
+    description_list,
+    input,
+    modal,
+    section,
+)
+from ..components._button import Variant
+from ..components._clipboard_button import clipboard_button
 from ..layout import layout
 from ..responses import HXRedirectResponse
 from ..search import organization_ilike
@@ -67,26 +77,6 @@ logger = structlog.get_logger()
 
 
 # Description List Items
-class StatusDescriptionListItem(description_list.DescriptionListItem[Order]):
-    def __init__(self, label: str) -> None:
-        super().__init__(label)
-
-    def render(self, request: Request, item: Order) -> Generator[None] | None:
-        with order_status_badge(item.status):
-            pass
-        return None
-
-
-class DunningRetriesItem(description_list.DescriptionListItem[Order]):
-    def __init__(self, retries_remaining: int) -> None:
-        super().__init__("Automatic retries remaining")
-        self.retries_remaining = retries_remaining
-
-    def render(self, request: Request, item: Order) -> Generator[None] | None:
-        text(str(self.retries_remaining))
-        return None
-
-
 class InvoicePDFItem(description_list.DescriptionListItem[Order]):
     def __init__(self, url: str | None):
         super().__init__("Invoice PDF")
@@ -128,6 +118,291 @@ class ReceiptPDFItem(description_list.DescriptionListItem[Order]):
                 with tag.span(classes="text-gray-500"):
                     text("Not generated")
         return None
+
+
+class BillingReasonItem(description_list.DescriptionListItem[Order]):
+    def render(self, request: Request, item: Order) -> Generator[None] | None:
+        text(_billing_reason_label(item.billing_reason))
+        return None
+
+
+def _billing_reason_label(billing_reason: str) -> str:
+    return billing_reason.replace("_", " ").capitalize()
+
+
+class CustomerItem(description_list.DescriptionListItem[Order]):
+    def render(self, request: Request, item: Order) -> Generator[None] | None:
+        customer = item.customer
+        with tag.div(classes="flex items-center gap-1"):
+            with tag.a(
+                href=str(request.url_for("customers:get", id=customer.id)),
+                classes="link break-all",
+            ):
+                text(customer.email or customer.name or str(customer.id))
+            if customer.email:
+                with clipboard_button(customer.email):
+                    pass
+        if customer.email and customer.name:
+            with tag.div(classes="text-base-content/60"):
+                text(customer.name)
+        return None
+
+
+def _render_actions(request: Request, order: Order) -> None:
+    def modal_button(
+        label: str,
+        route: str,
+        *,
+        variant: Variant | None = None,
+        outline: bool = False,
+    ) -> None:
+        with button(
+            variant=variant,
+            hx_get=str(request.url_for(route, id=order.id)),
+            hx_target="#modal",
+            outline=outline,
+        ):
+            text(label)
+
+    if order.paid and not order.refunds_blocked and order.remaining_balance > 0:
+        modal_button("Refund", "orders:refund", variant="warning")
+    if order.status == OrderStatus.pending:
+        modal_button("Retry Payment", "orders:retry_payment")
+        modal_button("Void", "orders:void", variant="error")
+    elif order.status == OrderStatus.void:
+        modal_button("Unvoid", "orders:unvoid")
+    if order.invoice_path is not None:
+        modal_button("Regenerate Invoice", "orders:regenerate_invoice", outline=True)
+    with tag.form(
+        method="POST",
+        action=str(
+            request.url_for(
+                "orders:unblock_refunds"
+                if order.refunds_blocked
+                else "orders:block_refunds",
+                id=order.id,
+            )
+        ),
+    ):
+        with button(
+            variant=None if order.refunds_blocked else "warning",
+            type="submit",
+            outline=True,
+        ):
+            text("Unblock Refunds" if order.refunds_blocked else "Block Refunds")
+
+
+def _render_invoice(order: Order) -> None:
+    with section("Invoice"):
+        # Billing Information (above table, left-aligned)
+        if order.billing_name or order.billing_address:
+            with tag.div(classes="text-sm text-base-content/70"):
+                if order.billing_name:
+                    with tag.div():
+                        text(order.billing_name)
+                if order.billing_address:
+                    if order.billing_address.line1:
+                        with tag.div():
+                            text(order.billing_address.line1)
+                    if order.billing_address.line2:
+                        with tag.div():
+                            text(order.billing_address.line2)
+                    with tag.div():
+                        address_parts = []
+                        if order.billing_address.city:
+                            address_parts.append(order.billing_address.city)
+                        if order.billing_address.state:
+                            address_parts.append(order.billing_address.state)
+                        if order.billing_address.postal_code:
+                            address_parts.append(order.billing_address.postal_code)
+                        if address_parts:
+                            text(", ".join(address_parts))
+                    if order.billing_address.country:
+                        with tag.div():
+                            text(order.billing_address.country)
+
+        with tag.div(classes="overflow-x-auto"):
+            with tag.table(classes="table w-full"):
+                with tag.thead():
+                    with tag.tr():
+                        with tag.th():
+                            text("Description")
+                        with tag.th(classes="text-right"):
+                            text("Amount")
+                with tag.tbody():
+                    for item in order.items:
+                        with tag.tr():
+                            with tag.td():
+                                text(item.label)
+                            with tag.td(classes="text-right"):
+                                text(formatters.currency(item.amount, order.currency))
+
+                    # Financial summary rows
+                    with tag.tr(classes="border-t-2"):
+                        with tag.td(
+                            classes="text-right font-semibold",
+                        ):
+                            text("Subtotal")
+                        with tag.td(classes="text-right font-semibold"):
+                            text(
+                                formatters.currency(
+                                    order.subtotal_amount,
+                                    order.currency,
+                                )
+                            )
+
+                    if order.discount_amount > 0:
+                        with tag.tr():
+                            with tag.td(classes="text-right"):
+                                text("Discount")
+                            with tag.td(classes="text-right"):
+                                text(
+                                    f"-{
+                                        formatters.currency(
+                                            order.discount_amount,
+                                            order.currency,
+                                        )
+                                    }"
+                                )
+
+                    if order.tax_amount > 0:
+                        for tax_item in round_tax_breakdown(
+                            order.tax_breakdown or [],
+                            order.tax_amount,
+                        ):
+                            with tag.tr():
+                                with tag.td(
+                                    classes="text-right",
+                                ):
+                                    label = tax_item["display_name"]
+
+                                    if (
+                                        tax_item["taxability_reason"]
+                                        == TaxabilityReason.reverse_charge
+                                    ):
+                                        label += " (0% Reverse Charge)"
+                                    else:
+                                        if tax_item["country"]:
+                                            country = pycountry.countries.get(
+                                                alpha_2=tax_item["country"]
+                                            )
+                                            if country is not None:
+                                                parts = [country.name]
+
+                                                if tax_item["state"]:
+                                                    state: Any = pycountry.subdivisions.get(
+                                                        code=f"{tax_item['country']}-{tax_item['state']}"
+                                                    )
+                                                    if state is not None:
+                                                        parts = [state.name] + parts
+
+                                                if tax_item["subdivision"] is not None:
+                                                    parts = [
+                                                        tax_item["subdivision"]
+                                                    ] + parts
+
+                                                label += f" — {', '.join(parts)}"
+
+                                        rate = tax_item.get("rate")
+                                        if rate is not None:
+                                            label += f" ({format_percent(rate, decimal_quantization=False)})"
+
+                                    text(label)
+                                with tag.td(classes="text-right"):
+                                    text(
+                                        formatters.currency(
+                                            tax_item.get("amount", 0),
+                                            order.currency,
+                                        )
+                                    )
+
+                        # Show total tax row if multiple items
+                        if order.tax_breakdown and len(order.tax_breakdown) > 1:
+                            with tag.tr():
+                                with tag.td(
+                                    classes="text-right",
+                                ):
+                                    label = "Total tax"
+                                    if order.tax_id:
+                                        formatted_tax_id = formatters.tax_id(
+                                            order.tax_id
+                                        )
+                                        label += f" • {formatted_tax_id}"
+                                    text(label)
+                                with tag.td(classes="text-right"):
+                                    text(
+                                        formatters.currency(
+                                            order.tax_amount,
+                                            order.currency,
+                                        )
+                                    )
+
+                    with tag.tr(classes="border-t-2"):
+                        with tag.td(
+                            classes="text-right font-bold",
+                        ):
+                            text("Total")
+                        with tag.td(classes="text-right font-bold"):
+                            text(
+                                formatters.currency(
+                                    order.total_amount,
+                                    order.currency,
+                                )
+                            )
+
+                    if order.applied_balance_amount != 0:
+                        with tag.tr():
+                            with tag.td(classes="text-right"):
+                                text("Applied balance")
+                            with tag.td(classes="text-right"):
+                                text(
+                                    formatters.currency(
+                                        order.applied_balance_amount,
+                                        order.currency,
+                                    )
+                                )
+
+                    if order.due_amount != order.total_amount:
+                        with tag.tr():
+                            with tag.td(
+                                classes="text-right font-bold",
+                            ):
+                                text("To be paid")
+                            with tag.td(classes="text-right font-bold"):
+                                text(
+                                    formatters.currency(
+                                        order.due_amount,
+                                        order.currency,
+                                    )
+                                )
+
+                    if order.refunded_amount and order.refunded_amount > 0:
+                        with tag.tr():
+                            with tag.td(
+                                classes="text-right text-error",
+                            ):
+                                text("Refunded Amount")
+                            with tag.td(classes="text-right text-error"):
+                                text(
+                                    f"-{
+                                        formatters.currency(
+                                            order.refunded_amount,
+                                            order.currency,
+                                        )
+                                    }"
+                                )
+
+                    if order.platform_fee_amount > 0:
+                        with tag.tr():
+                            with tag.td(classes="text-right"):
+                                text("Platform Fee")
+                            with tag.td(classes="text-right"):
+                                text(
+                                    formatters.currency(
+                                        order.platform_fee_amount,
+                                        order.platform_fee_currency or order.currency,
+                                    )
+                                )
 
 
 @router.get("/", name="orders:list")
@@ -321,6 +596,11 @@ async def get(
         session, order
     )
 
+    show_dunning = order.subscription is not None and (
+        order.status == OrderStatus.pending or order.next_payment_attempt_at is not None
+    )
+    refunded_total = order.refunded_amount + order.refunded_tax_amount
+
     with layout(
         request,
         [
@@ -329,99 +609,93 @@ async def get(
         ],
         "orders:get",
     ):
-        with tag.div(classes="flex flex-col gap-4"):
-            with tag.div(classes="flex justify-between items-center"):
-                with tag.div(classes="flex items-center gap-2"):
-                    with tag.h1(classes="text-4xl"):
-                        text(f"Order {order.invoice_number or order.id}")
-                    if order.refunds_blocked:
-                        with tag.div(classes="badge badge-warning"):
-                            text("Refunds Blocked")
-                with tag.div(classes="flex gap-2"):
-                    # Block/Unblock Refunds button
-                    if order.refunds_blocked:
-                        with tag.form(
-                            method="POST",
-                            action=str(
-                                request.url_for("orders:unblock_refunds", id=order.id)
-                            ),
-                        ):
-                            with button(type="submit", outline=True):
-                                text("Unblock Refunds")
-                    else:
-                        with tag.form(
-                            method="POST",
-                            action=str(
-                                request.url_for("orders:block_refunds", id=order.id)
-                            ),
-                        ):
-                            with button(variant="warning", type="submit", outline=True):
-                                text("Block Refunds")
-                    # Add Refund button if order is paid, can be refunded, and refunds are not blocked
-                    if (
-                        order.paid
-                        and not order.refunds_blocked
-                        and order.remaining_balance > 0
+        with tag.div(classes="flex flex-col gap-8"):
+            with tag.header(classes="flex flex-wrap items-start justify-between gap-6"):
+                with tag.div(classes="flex flex-col gap-2 min-w-0"):
+                    with tag.div(
+                        classes="flex items-center gap-1 text-sm text-base-content/60"
                     ):
-                        with button(
-                            variant="warning",
-                            hx_get=str(request.url_for("orders:refund", id=order.id)),
-                            hx_target="#modal",
-                        ):
-                            text("Refund")
+                        with tag.span():
+                            text("Order")
+                        with tag.span(classes="font-mono break-all"):
+                            text(order.invoice_number or str(order.id))
+                        with clipboard_button(order.invoice_number or str(order.id)):
+                            pass
+                    with tag.div(classes="flex flex-wrap items-center gap-3"):
+                        with tag.h1(classes="text-4xl font-semibold tabular-nums"):
+                            text(
+                                formatters.currency(order.total_amount, order.currency)
+                            )
+                        with order_status_badge(order.status):
+                            pass
+                        if order.refunds_blocked:
+                            with tag.div(classes="badge badge-warning"):
+                                text("Refunds Blocked")
+                    if refunded_total > 0:
+                        with tag.p(classes="text-sm text-base-content/60"):
+                            text(
+                                f"{formatters.currency(refunded_total, order.currency)}"
+                                " refunded"
+                            )
+                with tag.div(classes="flex flex-wrap gap-2"):
+                    _render_actions(request, order)
 
-                    if order.status == OrderStatus.pending:
-                        with button(
-                            hx_get=str(
-                                request.url_for("orders:retry_payment", id=order.id)
-                            ),
-                            hx_target="#modal",
-                        ):
-                            text("Retry Payment")
-                        with button(
-                            variant="error",
-                            hx_get=str(request.url_for("orders:void", id=order.id)),
-                            hx_target="#modal",
-                        ):
-                            text("Void")
-                    elif order.status == OrderStatus.void:
-                        with button(
-                            hx_get=str(request.url_for("orders:unvoid", id=order.id)),
-                            hx_target="#modal",
-                        ):
-                            text("Unvoid")
+            if show_dunning:
+                with alert("warning", soft=True):
+                    with tag.div():
+                        with tag.div(classes="font-medium"):
+                            text(
+                                "Next automatic retry "
+                                f"{formatters.datetime(order.next_payment_attempt_at)} UTC"
+                                if order.next_payment_attempt_at is not None
+                                else "No automatic retry scheduled"
+                            )
+                        with tag.div(classes="text-sm"):
+                            text(
+                                f"Automatic retries remaining: {retries_remaining}. "
+                                "Includes the next scheduled retry. "
+                                "Manual retries do not count toward this limit."
+                            )
 
-                    if order.invoice_path is not None:
-                        with button(
-                            hx_get=str(
-                                request.url_for(
-                                    "orders:regenerate_invoice", id=order.id
-                                )
-                            ),
-                            hx_target="#modal",
-                            outline=True,
-                        ):
-                            text("Regenerate Invoice")
+            with tag.div(classes="border-y border-base-200 py-5"):
+                with description_list.DescriptionGrid[Order](
+                    CustomerItem("Customer"),
+                    description_list.DescriptionListLinkItem[Order](
+                        "product.name",
+                        "Product",
+                        href_getter=lambda r, i: (
+                            str(r.url_for("products:get", id=i.product.id))
+                            if i.product is not None
+                            else None
+                        ),
+                    ),
+                    description_list.DescriptionListLinkItem[Order](
+                        "organization.name",
+                        "Organization",
+                        href_getter=lambda r, i: str(
+                            r.url_for(
+                                "organizations:detail",
+                                organization_id=i.organization.id,
+                            )
+                        ),
+                    ),
+                    BillingReasonItem("Billing Reason"),
+                    description_list.DescriptionListDateTimeItem(
+                        "created_at", "Created"
+                    ),
+                    columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-5",
+                ).render(request, order):
+                    pass
 
-            with tag.div(classes="grid grid-cols-1 lg:grid-cols-2 gap-4"):
-                # Order Details
-                with tag.div(classes="card card-border w-full shadow-sm"):
-                    with tag.div(classes="card-body"):
-                        with tag.h2(classes="card-title"):
-                            text("Order Details")
-                        with description_list.DescriptionList[Order](
+            with tag.div(classes="grid grid-cols-1 xl:grid-cols-5 gap-x-12 gap-y-8"):
+                with tag.div(classes="xl:col-span-3 min-w-0"):
+                    if order.items:
+                        _render_invoice(order)
+                with tag.div(classes="xl:col-span-2 min-w-0"):
+                    with section("Details"):
+                        with description_list.DescriptionGrid[Order](
                             description_list.DescriptionListAttrItem(
-                                "id", "ID", clipboard=True
-                            ),
-                            description_list.DescriptionListDateTimeItem(
-                                "created_at", "Created"
-                            ),
-                            description_list.DescriptionListAttrItem(
-                                "invoice_number", "Invoice Number"
-                            ),
-                            StatusDescriptionListItem("Status"),
-                            description_list.DescriptionListAttrItem(
-                                "billing_reason", "Billing Reason"
+                                "id", "Order ID", clipboard=True
                             ),
                             description_list.DescriptionListLinkItem[Order](
                                 "subscription_id",
@@ -430,6 +704,13 @@ async def get(
                                     r.url_for("subscriptions:get", id=i.subscription_id)
                                 ),
                             ),
+                            description_list.DescriptionListAttrItem(
+                                "customer.id", "Customer ID", clipboard=True
+                            ),
+                            description_list.DescriptionListAttrItem(
+                                "product.id", "Product ID", clipboard=True
+                            ),
+                            InvoicePDFItem(invoice_url),
                             description_list.DescriptionListLinkItem[Order](
                                 "stripe_invoice_id",
                                 "Stripe Invoice",
@@ -438,398 +719,29 @@ async def get(
                                 ),
                                 external=True,
                             ),
-                            InvoicePDFItem(invoice_url),
+                            ReceiptPDFItem(receipt_url),
                             description_list.DescriptionListAttrItem(
                                 "receipt_number", "Receipt Number"
                             ),
-                            ReceiptPDFItem(receipt_url),
+                            inline=True,
                         ).render(request, order):
                             pass
 
-                if order.subscription is not None:
-                    with tag.div(classes="card card-border w-full shadow-sm"):
-                        with tag.div(classes="card-body"):
-                            with tag.h2(classes="card-title"):
-                                text("Dunning")
-                            with description_list.DescriptionList[Order](
-                                description_list.DescriptionListDateTimeItem(
-                                    "next_payment_attempt_at", "Next retry (UTC)"
-                                ),
-                                DunningRetriesItem(retries_remaining),
-                            ).render(request, order):
-                                pass
-                            with tag.p(classes="text-sm text-base-content/60"):
-                                text(
-                                    "Includes the next scheduled retry. "
-                                    "Manual retries do not count toward this limit."
-                                    if order.next_payment_attempt_at is not None
-                                    else "No automatic retry scheduled."
-                                )
-
-                # Customer Details
-                with tag.div(classes="card card-border w-full shadow-sm"):
-                    with tag.div(classes="card-body"):
-                        with tag.h2(classes="card-title"):
-                            text("Customer")
-                        with description_list.DescriptionList[Order](
-                            description_list.DescriptionListLinkItem[Order](
-                                "customer.id",
-                                "ID",
-                                clipboard=True,
-                                href_getter=lambda r, i: str(
-                                    r.url_for("customers:get", id=i.customer.id)
-                                ),
-                            ),
-                            description_list.DescriptionListAttrItem(
-                                "customer.email", "Email", clipboard=True
-                            ),
-                            description_list.DescriptionListAttrItem(
-                                "customer.name", "Name"
-                            ),
-                        ).render(request, order):
-                            pass
-
-                # Product Details
-                with tag.div(classes="card card-border w-full shadow-sm"):
-                    with tag.div(classes="card-body"):
-                        with tag.h2(classes="card-title"):
-                            text("Product")
-                        with description_list.DescriptionList[Order](
-                            description_list.DescriptionListLinkItem[Order](
-                                "product.id",
-                                "ID",
-                                clipboard=True,
-                                href_getter=lambda r, i: (
-                                    str(r.url_for("products:get", id=i.product.id))
-                                    if i.product is not None
-                                    else None
-                                ),
-                            ),
-                            description_list.DescriptionListAttrItem(
-                                "product.name", "Name"
-                            ),
-                            description_list.DescriptionListLinkItem[Order](
-                                "organization.name",
-                                "Organization",
-                                href_getter=lambda r, i: str(
-                                    r.url_for(
-                                        "organizations:detail",
-                                        organization_id=i.organization.id,
-                                    )
-                                ),
-                            ),
-                        ).render(request, order):
-                            pass
-
-            # Additional sections below the main grid
-            with tag.div(classes="flex flex-col gap-4 mt-6"):
-                # Invoice section
-                if order.items:
-                    with tag.div(classes="card card-border w-full shadow-sm"):
-                        with tag.div(classes="card-body"):
-                            with tag.h2(classes="card-title"):
-                                text("Invoice")
-
-                            # Billing Information (above table, left-aligned)
-                            if order.billing_name or order.billing_address:
-                                with tag.div(classes="text-sm mb-4 mt-4"):
-                                    if order.billing_name:
-                                        with tag.div():
-                                            text(order.billing_name)
-                                    if order.billing_address:
-                                        if order.billing_address.line1:
-                                            with tag.div():
-                                                text(order.billing_address.line1)
-                                        if order.billing_address.line2:
-                                            with tag.div():
-                                                text(order.billing_address.line2)
-                                        with tag.div():
-                                            address_parts = []
-                                            if order.billing_address.city:
-                                                address_parts.append(
-                                                    order.billing_address.city
-                                                )
-                                            if order.billing_address.state:
-                                                address_parts.append(
-                                                    order.billing_address.state
-                                                )
-                                            if order.billing_address.postal_code:
-                                                address_parts.append(
-                                                    order.billing_address.postal_code
-                                                )
-                                            if address_parts:
-                                                text(", ".join(address_parts))
-                                        if order.billing_address.country:
-                                            with tag.div():
-                                                text(order.billing_address.country)
-
-                            with tag.div(classes="overflow-x-auto"):
-                                with tag.table(classes="table w-full"):
-                                    with tag.thead():
-                                        with tag.tr():
-                                            with tag.th():
-                                                text("Description")
-                                            with tag.th(classes="text-right"):
-                                                text("Quantity")
-                                            with tag.th(classes="text-right"):
-                                                text("Unit Price")
-                                            with tag.th(classes="text-right"):
-                                                text("Amount")
-                                    with tag.tbody():
-                                        for item in order.items:
-                                            with tag.tr():
-                                                with tag.td():
-                                                    text(item.label)
-                                                with tag.td(classes="text-right"):
-                                                    text("1")
-                                                with tag.td(classes="text-right"):
-                                                    text(
-                                                        formatters.currency(
-                                                            item.amount, order.currency
-                                                        )
-                                                    )
-                                                with tag.td(classes="text-right"):
-                                                    text(
-                                                        formatters.currency(
-                                                            item.amount, order.currency
-                                                        )
-                                                    )
-
-                                        # Financial summary rows
-                                        with tag.tr(classes="border-t-2"):
-                                            with tag.td(
-                                                colspan="3",
-                                                classes="text-right font-semibold",
-                                            ):
-                                                text("Subtotal")
-                                            with tag.td(
-                                                classes="text-right font-semibold"
-                                            ):
-                                                text(
-                                                    formatters.currency(
-                                                        order.subtotal_amount,
-                                                        order.currency,
-                                                    )
-                                                )
-
-                                        if order.discount_amount > 0:
-                                            with tag.tr():
-                                                with tag.td(
-                                                    colspan="3", classes="text-right"
-                                                ):
-                                                    text("Discount")
-                                                with tag.td(classes="text-right"):
-                                                    text(
-                                                        f"-{
-                                                            formatters.currency(
-                                                                order.discount_amount,
-                                                                order.currency,
-                                                            )
-                                                        }"
-                                                    )
-
-                                        if order.tax_amount > 0:
-                                            for tax_item in round_tax_breakdown(
-                                                order.tax_breakdown or [],
-                                                order.tax_amount,
-                                            ):
-                                                with tag.tr():
-                                                    with tag.td(
-                                                        colspan="3",
-                                                        classes="text-right",
-                                                    ):
-                                                        label = tax_item["display_name"]
-
-                                                        if (
-                                                            tax_item[
-                                                                "taxability_reason"
-                                                            ]
-                                                            == TaxabilityReason.reverse_charge
-                                                        ):
-                                                            label += (
-                                                                " (0% Reverse Charge)"
-                                                            )
-                                                        else:
-                                                            if tax_item["country"]:
-                                                                country = pycountry.countries.get(
-                                                                    alpha_2=tax_item[
-                                                                        "country"
-                                                                    ]
-                                                                )
-                                                                if country is not None:
-                                                                    parts = [
-                                                                        country.name
-                                                                    ]
-
-                                                                    if tax_item[
-                                                                        "state"
-                                                                    ]:
-                                                                        state: Any = pycountry.subdivisions.get(
-                                                                            code=f"{tax_item['country']}-{tax_item['state']}"
-                                                                        )
-                                                                        if (
-                                                                            state
-                                                                            is not None
-                                                                        ):
-                                                                            parts = [
-                                                                                state.name
-                                                                            ] + parts
-
-                                                                    if (
-                                                                        tax_item[
-                                                                            "subdivision"
-                                                                        ]
-                                                                        is not None
-                                                                    ):
-                                                                        parts = [
-                                                                            tax_item[
-                                                                                "subdivision"
-                                                                            ]
-                                                                        ] + parts
-
-                                                                    label += f" — {', '.join(parts)}"
-
-                                                            rate = tax_item.get("rate")
-                                                            if rate is not None:
-                                                                label += f" ({format_percent(rate, decimal_quantization=False)})"
-
-                                                        text(label)
-                                                    with tag.td(classes="text-right"):
-                                                        text(
-                                                            formatters.currency(
-                                                                tax_item.get(
-                                                                    "amount", 0
-                                                                ),
-                                                                order.currency,
-                                                            )
-                                                        )
-
-                                            # Show total tax row if multiple items
-                                            if (
-                                                order.tax_breakdown
-                                                and len(order.tax_breakdown) > 1
-                                            ):
-                                                with tag.tr():
-                                                    with tag.td(
-                                                        colspan="3",
-                                                        classes="text-right",
-                                                    ):
-                                                        label = "Total tax"
-                                                        if order.tax_id:
-                                                            formatted_tax_id = (
-                                                                formatters.tax_id(
-                                                                    order.tax_id
-                                                                )
-                                                            )
-                                                            label += (
-                                                                f" • {formatted_tax_id}"
-                                                            )
-                                                        text(label)
-                                                    with tag.td(classes="text-right"):
-                                                        text(
-                                                            formatters.currency(
-                                                                order.tax_amount,
-                                                                order.currency,
-                                                            )
-                                                        )
-
-                                        with tag.tr(classes="border-t-2"):
-                                            with tag.td(
-                                                colspan="3",
-                                                classes="text-right font-bold",
-                                            ):
-                                                text("Total")
-                                            with tag.td(classes="text-right font-bold"):
-                                                text(
-                                                    formatters.currency(
-                                                        order.total_amount,
-                                                        order.currency,
-                                                    )
-                                                )
-
-                                        if order.applied_balance_amount != 0:
-                                            with tag.tr():
-                                                with tag.td(
-                                                    colspan="3", classes="text-right"
-                                                ):
-                                                    text("Applied balance")
-                                                with tag.td(classes="text-right"):
-                                                    text(
-                                                        formatters.currency(
-                                                            order.applied_balance_amount,
-                                                            order.currency,
-                                                        )
-                                                    )
-
-                                        if order.due_amount != order.total_amount:
-                                            with tag.tr():
-                                                with tag.td(
-                                                    colspan="3",
-                                                    classes="text-right font-bold",
-                                                ):
-                                                    text("To be paid")
-                                                with tag.td(
-                                                    classes="text-right font-bold"
-                                                ):
-                                                    text(
-                                                        formatters.currency(
-                                                            order.due_amount,
-                                                            order.currency,
-                                                        )
-                                                    )
-
-                                        if (
-                                            order.refunded_amount
-                                            and order.refunded_amount > 0
-                                        ):
-                                            with tag.tr():
-                                                with tag.td(
-                                                    colspan="3",
-                                                    classes="text-right text-error",
-                                                ):
-                                                    text("Refunded Amount")
-                                                with tag.td(
-                                                    classes="text-right text-error"
-                                                ):
-                                                    text(
-                                                        f"-{
-                                                            formatters.currency(
-                                                                order.refunded_amount,
-                                                                order.currency,
-                                                            )
-                                                        }"
-                                                    )
-
-                                        if order.platform_fee_amount > 0:
-                                            with tag.tr():
-                                                with tag.td(
-                                                    colspan="3", classes="text-right"
-                                                ):
-                                                    text("Platform Fee")
-                                                with tag.td(classes="text-right"):
-                                                    text(
-                                                        formatters.currency(
-                                                            order.platform_fee_amount,
-                                                            order.platform_fee_currency
-                                                            or order.currency,
-                                                        )
-                                                    )
-
-                # Payments section
+            with section("Payments"):
                 if payments:
-                    with tag.div(classes="card card-border w-full shadow-sm"):
-                        with tag.div(classes="card-body"):
-                            with tag.h2(classes="card-title"):
-                                text("Payments")
-                            with payments_datatable(request, payments):
-                                pass
-
-                    with tag.div(classes="card card-border w-full shadow-sm"):
-                        with tag.div(classes="card-body"):
-                            with tag.h2(classes="card-title"):
-                                text("Refunds")
-                            with refunds_datatable(request, refunds):
-                                pass
+                    with payments_datatable(request, payments):
+                        pass
+                else:
+                    with tag.p(classes="text-sm text-base-content/60"):
+                        text("No payment attempts")
+            if payments:
+                with section("Refunds"):
+                    if refunds:
+                        with refunds_datatable(request, refunds):
+                            pass
+                    else:
+                        with tag.p(classes="text-sm text-base-content/60"):
+                            text("No refunds")
 
 
 @router.api_route("/{id}/refund", name="orders:refund", methods=["GET", "POST"])

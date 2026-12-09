@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from types import SimpleNamespace
 
 import httpx2
 import pytest
@@ -7,11 +8,12 @@ from sqlalchemy import select
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
-from polar.models import User
+from polar.models import Organization, User, UserOrganization
 from polar.models.backoffice_user_session import BackofficeUserSession
-from polar.models.user import IdentityVerificationStatus
+from polar.models.user import IdentityVerificationStatus, OAuthPlatform
 from polar.postgres import AsyncSession, get_db_session
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.random_objects import create_oauth_account
 
 
 @pytest.fixture
@@ -29,6 +31,41 @@ async def backoffice_client(
     finally:
         backoffice_app.dependency_overrides.pop(get_db_session, None)
         backoffice_app.dependency_overrides.pop(get_admin, None)
+
+
+@pytest.mark.anyio
+class TestGet:
+    async def test_shows_organizations_accounts_and_identity_comparison(
+        self,
+        mocker: MockerFixture,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        user.first_name = "Ada"
+        user.identity_verification_id = "vs_backoffice_get"
+        await save_fixture(user)
+        await create_oauth_account(save_fixture, user, OAuthPlatform.github)
+        mocker.patch(
+            "polar.backoffice.users.endpoints.stripe_service.get_verification_session",
+            new_callable=mocker.AsyncMock,
+            return_value=SimpleNamespace(
+                verified_outputs=SimpleNamespace(
+                    first_name="Ada", last_name="Lovelace", address=None, dob=None
+                )
+            ),
+        )
+
+        response = await backoffice_client.get(f"/users/{user.id}")
+
+        assert response.status_code == 200
+        assert str(organization.id) in response.text
+        assert "100% match with Stripe" in response.text
+        assert "Lovelace" in response.text
+        assert "Github" in response.text
+        assert "foo@bar.com" in response.text
 
 
 @pytest.mark.anyio

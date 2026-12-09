@@ -321,10 +321,56 @@ class DescriptionList[M]:
         return f"{self.__class__.__name__}(items={self.items!r})"
 
 
+@contextlib.contextmanager
+def grid_item(label: str, *, inline: bool = False) -> Generator[None]:
+    with tag.div(classes="min-w-0"):
+        if inline:
+            classes(
+                "flex items-baseline justify-between gap-6 "
+                "border-b border-base-200 py-2 last:border-b-0"
+            )
+        with tag.dt(
+            classes="text-xs font-medium uppercase tracking-wide text-base-content/50"
+        ):
+            text(label)
+        with tag.dd(classes="text-sm break-words"):
+            if not inline:
+                classes("mt-1")
+            yield
+
+
+class DescriptionGrid[M](DescriptionList[M]):
+    def __init__(
+        self,
+        *items: DescriptionListItem[M],
+        columns: str = "grid-cols-2",
+        inline: bool = False,
+    ) -> None:
+        super().__init__(*items)
+        self.columns = columns
+        self.inline = inline
+
+    @contextlib.contextmanager
+    def render(self, request: Request, data: M) -> Generator[None]:
+        with tag.dl():
+            classes(
+                "flex flex-col"
+                if self.inline
+                else f"grid gap-x-8 gap-y-5 {self.columns}"
+            )
+            for item in self.items:
+                with grid_item(item.label, inline=self.inline):
+                    with item._do_render(request, data):
+                        pass
+            yield
+
+
 __all__ = [
+    "DescriptionGrid",
     "DescriptionList",
     "DescriptionListAttrItem",
     "DescriptionListDateTimeItem",
     "DescriptionListItem",
     "DescriptionListLinkItem",
+    "grid_item",
 ]

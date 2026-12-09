@@ -42,9 +42,6 @@ from polar.worker import (
 
 from .dispute_case import DISPUTE_GREETING
 from .dispute_case import dispute_case as dispute_case_service
-from .evidence import (
-    get_reason_explanation,
-)
 from .evidence_pack import evidence_filename
 from .evidence_pack import evidence_pack as evidence_pack_service
 from .repository import DisputeRepository
@@ -164,7 +161,6 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
                     email=member.user.email,
                     organization_name=organization.display_name,
                     amount=amount,
-                    reason=get_reason_explanation(dispute.reason),
                     respond_by=_email_date(respond_by) if respond_by else None,
                     auto_accept_at=(
                         _email_date(auto_accept_at) if auto_accept_at else None

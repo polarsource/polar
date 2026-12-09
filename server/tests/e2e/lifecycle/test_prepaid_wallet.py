@@ -413,9 +413,24 @@ class TestRenewal:
         assert await wallet.then_the_balance(at=FEB_15) == PLAN_CREDITS + 1499.5
 
     @auth_subject_fixture
-    async def test_an_overdraft_is_forgiven_at_renewal(self, wallet: Wallet) -> None:
+    async def test_an_overdraft_carries_over_at_renewal(self, wallet: Wallet) -> None:
         await wallet.when_credits_are_used(PLAN_CREDITS + 2.2, at=JAN_20)
 
         await wallet.when_the_subscription_renews(at=FEB_15)
 
-        assert await wallet.then_the_balance(at=FEB_15) == PLAN_CREDITS
+        assert await wallet.then_the_balance(at=FEB_15) == pytest.approx(
+            PLAN_CREDITS - 2.2, abs=1e-9
+        )
+
+    @auth_subject_fixture
+    async def test_a_top_up_after_renewal_adds_to_the_carried_overdraft(
+        self, wallet: Wallet
+    ) -> None:
+        await wallet.when_credits_are_used(PLAN_CREDITS + 2.2, at=JAN_20)
+        await wallet.when_the_subscription_renews(at=FEB_15)
+
+        await wallet.when_the_customer_tops_up(5000, at=FEB_15 + timedelta(hours=1))
+
+        assert await wallet.then_the_balance(
+            at=FEB_15 + timedelta(hours=1)
+        ) == pytest.approx(PLAN_CREDITS - 2.2 + 5000, abs=1e-9)

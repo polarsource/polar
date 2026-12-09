@@ -5,7 +5,6 @@ from uuid import UUID
 
 from sqlalchemy import (
     TIMESTAMP,
-    Boolean,
     ColumnElement,
     ForeignKey,
     Integer,
@@ -14,7 +13,6 @@ from sqlalchemy import (
     Uuid,
     and_,
     cast,
-    text,
 )
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
@@ -125,9 +123,6 @@ class LicenseKey(RecordModel):
     )
 
     limit_activations: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    limit_activations_overridden: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
 
     @declared_attr
     def all_activations(cls) -> Mapped[list["LicenseKeyActivation"]]:

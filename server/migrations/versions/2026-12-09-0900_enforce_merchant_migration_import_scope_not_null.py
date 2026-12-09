@@ -1,8 +1,8 @@
 """enforce merchant_migrations.import_scope NOT NULL
 
 Revision ID: 9b4e1d7c2a58
-Revises: 3f8d2c6a1e47
-Create Date: 2026-12-04 16:00:00.000000
+Revises: 0cc077acc120
+Create Date: 2026-12-09 09:00:00.000000
 
 """
 
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "9b4e1d7c2a58"
-down_revision = "3f8d2c6a1e47"
+down_revision = "0cc077acc120"
 branch_labels: tuple[str] | None = None
 depends_on: tuple[str] | None = None
 

@@ -1,5 +1,4 @@
 import uuid
-from datetime import datetime
 from typing import Annotated
 
 from polar_currency import format_currency
@@ -111,10 +110,6 @@ async def auto_accept(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None:
     await dispute_service.accept(session, dispute, automatic=True)
 
 
-def _email_date(value: datetime) -> str:
-    return f"{value:%d %B %Y at %H:%M} UTC"
-
-
 @actor(
     actor_name="dispute.notify_opened",
     priority=TaskPriority.LOW,
@@ -161,9 +156,9 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
                     email=member.user.email,
                     organization_name=organization.display_name,
                     amount=amount,
-                    respond_by=_email_date(respond_by) if respond_by else None,
+                    respond_by=respond_by.isoformat() if respond_by else None,
                     auto_accept_at=(
-                        _email_date(auto_accept_at) if auto_accept_at else None
+                        auto_accept_at.isoformat() if auto_accept_at else None
                     ),
                     url=settings.generate_frontend_url(
                         organization.dashboard_path(f"/sales/disputes/{dispute.id}")

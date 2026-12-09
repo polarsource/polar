@@ -20,6 +20,7 @@ from polar.credit_note.repository import CreditNoteRepository
 from polar.credit_note.service import credit_note as credit_note_service
 from polar.customer.schemas.customer import CustomerUpdate
 from polar.customer.service import customer as customer_service
+from polar.dispute.repository import DisputeRepository
 from polar.exceptions import PolarRequestValidationError
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.address import AddressInput
@@ -61,6 +62,7 @@ from ..responses import HXRedirectResponse
 from ..search import organization_ilike
 from ..toast import add_toast
 from .components import (
+    disputes_datatable,
     order_status_badge,
     orders_datatable,
     payments_datatable,
@@ -592,6 +594,7 @@ async def get(
     payment_repository = PaymentRepository.from_session(session)
     payments = await payment_repository.get_all_by_order(order.id)
     refunds = await RefundRepository.from_session(session).get_all_by_order(order.id)
+    disputes = await DisputeRepository.from_session(session).get_all_by_order(order.id)
     retries_remaining = await order_service.get_dunning_retries_remaining(
         session, order
     )
@@ -622,12 +625,15 @@ async def get(
                         with clipboard_button(order.invoice_number or str(order.id)):
                             pass
                     with tag.div(classes="flex flex-wrap items-center gap-3"):
-                        with tag.h1(classes="text-4xl font-semibold tabular-nums"):
+                        with tag.div(classes="text-4xl font-semibold tabular-nums"):
                             text(
                                 formatters.currency(order.total_amount, order.currency)
                             )
                         with order_status_badge(order.status):
                             pass
+                        if disputes:
+                            with tag.div(classes="badge badge-error"):
+                                text("Disputed")
                         if order.refunds_blocked:
                             with tag.div(classes="badge badge-warning"):
                                 text("Refunds Blocked")
@@ -686,6 +692,11 @@ async def get(
                     columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-5",
                 ).render(request, order):
                     pass
+
+            if disputes:
+                with section("Disputes"):
+                    with disputes_datatable(request, disputes):
+                        pass
 
             with tag.div(classes="grid grid-cols-1 xl:grid-cols-5 gap-x-12 gap-y-8"):
                 with tag.div(classes="xl:col-span-3 min-w-0"):

@@ -1,6 +1,7 @@
 import builtins
 import contextlib
 import uuid
+from collections import Counter
 from collections.abc import Generator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -283,14 +284,13 @@ class OrganizationStatusColumn(datatable.DatatableColumn[UserOrganization]):
         return None
 
 
-class MembershipColumn(datatable.DatatableColumn[UserOrganization]):
+class RoleColumn(datatable.DatatableColumn[UserOrganization]):
     def render(
         self, request: Request, item: UserOrganization
     ) -> Generator[None] | None:
-        if item.deleted_at is None:
-            text("Active")
-        else:
-            with tag.span(classes="text-base-content/60"):
+        text(item.role.capitalize())
+        if item.deleted_at is not None:
+            with tag.div(classes="text-xs text-base-content/60"):
                 text(f"Removed {item.deleted_at.strftime('%Y-%m-%d')}")
         return None
 
@@ -460,9 +460,12 @@ async def get(
             -m.organization.created_at.timestamp(),
         ),
     )
-    active_membership_count = sum(
-        1 for m in memberships if m.deleted_at is None and not m.organization.is_deleted
+    organization_statuses = Counter(
+        m.organization.status
+        for m in memberships
+        if m.deleted_at is None and not m.organization.is_deleted
     )
+    active_membership_count = organization_statuses.total()
     has_verified_details = any(
         (verified_first_name, verified_last_name, verified_country, verified_dob)
     )
@@ -478,12 +481,11 @@ async def get(
         with tag.div(classes="flex flex-col gap-8"):
             with tag.header(classes="flex flex-wrap items-start justify-between gap-6"):
                 with tag.div(classes="flex items-center gap-4 min-w-0"):
-                    with tag.div(classes="avatar avatar-placeholder"):
-                        with tag.div(
-                            classes="bg-neutral text-neutral-content w-14 rounded-full"
-                        ):
-                            with tag.span(classes="text-xl"):
-                                text((user.full_name or user.email)[0].upper())
+                    with tag.div(
+                        classes="flex size-14 shrink-0 items-center justify-center "
+                        "rounded-full bg-neutral text-xl text-neutral-content"
+                    ):
+                        text((user.full_name or user.email)[0].upper())
                     with tag.div(classes="flex flex-col gap-1 min-w-0"):
                         with tag.div(classes="flex flex-wrap items-center gap-3"):
                             with tag.h1(classes="text-3xl font-semibold break-all"):
@@ -548,12 +550,18 @@ async def get(
                     columns="grid-cols-1 sm:grid-cols-3",
                 ).render(request, user):
                     with description_list.grid_item("Organizations"):
-                        text(
-                            f"{active_membership_count} active"
-                            f" · {len(memberships) - active_membership_count} former"
-                            if len(memberships) > active_membership_count
-                            else f"{active_membership_count} active"
-                        )
+                        with tag.div(classes="flex flex-wrap items-center gap-2"):
+                            text(
+                                f"{active_membership_count}"
+                                f" · {len(memberships) - active_membership_count} former"
+                                if len(memberships) > active_membership_count
+                                else str(active_membership_count)
+                            )
+                            for organization_status, count in sorted(
+                                organization_statuses.items()
+                            ):
+                                with status_badge(organization_status):
+                                    text(f" · {count}")
                     with description_list.grid_item("Signs in with"):
                         text(
                             ", ".join(
@@ -575,7 +583,7 @@ async def get(
                                 datatable.DatatableDateTimeColumn(
                                     "organization.created_at", "Created"
                                 ),
-                                MembershipColumn("Membership"),
+                                RoleColumn("Role"),
                                 datatable.DatatableActionsColumn(
                                     "",
                                     datatable.DatatableActionHTMX[UserOrganization](

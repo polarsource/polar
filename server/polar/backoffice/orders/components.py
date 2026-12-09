@@ -4,9 +4,10 @@ from collections.abc import Generator, Sequence
 from fastapi import Request
 from tagflow import attr, classes, tag, text
 
+from polar.dispute.sorting import DisputeSortProperty
 from polar.enums import PaymentProcessor
 from polar.kit.sorting import Sorting
-from polar.models import Order, Payment, Refund
+from polar.models import Dispute, Order, Payment, Refund
 from polar.models.order import OrderStatus
 from polar.models.payment import PaymentStatus
 from polar.models.refund import RefundStatus
@@ -14,7 +15,7 @@ from polar.order.sorting import OrderSortProperty
 from polar.payment.sorting import PaymentSortProperty
 from polar.refund.sorting import RefundSortProperty
 
-from ..components import datatable
+from ..components import datatable, dispute_status_badge, evidence_due_label
 
 
 class CreditNoteDownloadAction(datatable.DatatableActionLink[Refund]):
@@ -120,6 +121,26 @@ class PaymentStatusColumn(
     def render(self, request: Request, item: Payment) -> Generator[None] | None:
         with payment_status_badge(item.status):
             pass
+        decline = item.decline_message or item.decline_reason
+        if decline:
+            with tag.div(classes="mt-1 text-xs text-error"):
+                text(decline)
+        return None
+
+
+class PaymentRiskColumn(datatable.DatatableColumn[Payment]):
+    def render(self, request: Request, item: Payment) -> Generator[None] | None:
+        if item.risk_level is None:
+            text("—")
+            return None
+        with tag.span(classes="whitespace-nowrap"):
+            if item.risk_level != "normal":
+                classes("font-medium text-error")
+            text(
+                item.risk_level.replace("_", " ").capitalize()
+                if item.risk_score is None
+                else f"{item.risk_level.replace('_', ' ').capitalize()} · {item.risk_score}"
+            )
         return None
 
 
@@ -197,12 +218,67 @@ def payments_datatable(
         datatable.DatatableAttrColumn(
             "method", "Method", sorting=PaymentSortProperty.method
         ),
+        PaymentRiskColumn("Risk"),
         datatable.DatatableAttrColumn("trigger", "Trigger"),
-        datatable.DatatableAttrColumn("processor", "Processor"),
         PaymentProcessorIdColumn(),
         datatable.DatatableAttrColumn("id", "ID", clipboard=True),
     )
 
+    with d.render(request, items):
+        pass
+    yield
+
+
+class DisputeStatusColumn(datatable.DatatableColumn[Dispute]):
+    def render(self, request: Request, item: Dispute) -> Generator[None] | None:
+        dispute_status_badge(item.status)
+        return None
+
+
+class DisputeEvidenceDueColumn(datatable.DatatableColumn[Dispute]):
+    def render(self, request: Request, item: Dispute) -> Generator[None] | None:
+        evidence_due_label(item.evidence_due_by, item.past_due, item.status)
+        return None
+
+
+class DisputeLinksColumn(datatable.DatatableColumn[Dispute]):
+    def render(self, request: Request, item: Dispute) -> Generator[None] | None:
+        with tag.div(classes="flex items-center gap-4"):
+            if item.case_id is not None:
+                with tag.a(
+                    href=str(
+                        request.url_for("support_cases:detail", case_id=item.case_id)
+                    ),
+                    classes="link",
+                ):
+                    text("Case")
+            if (
+                item.payment_processor == PaymentProcessor.stripe
+                and item.payment_processor_id is not None
+            ):
+                with tag.a(
+                    href=f"https://dashboard.stripe.com/disputes/{item.payment_processor_id}",
+                    classes="link flex flex-row gap-1 items-center",
+                    target="_blank",
+                    rel="noopener noreferrer",
+                ):
+                    text("Stripe")
+                    with tag.div(classes="icon-external-link"):
+                        pass
+        return None
+
+
+@contextlib.contextmanager
+def disputes_datatable(request: Request, items: Sequence[Dispute]) -> Generator[None]:
+    d = datatable.Datatable[Dispute, DisputeSortProperty](
+        datatable.DatatableDateTimeColumn("created_at", "Opened"),
+        DisputeStatusColumn("Status"),
+        datatable.DatatableCurrencyColumn("amount", "Amount"),
+        datatable.DatatableCurrencyColumn("tax_amount", "Tax amount"),
+        datatable.DatatableAttrColumn("reason", "Reason"),
+        DisputeEvidenceDueColumn("Evidence due"),
+        DisputeLinksColumn("Open in"),
+    )
     with d.render(request, items):
         pass
     yield

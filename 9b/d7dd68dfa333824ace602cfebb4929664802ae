@@ -1,0 +1,19 @@
+server/polar/models/organization.py
+  s_84002954cd4742::t_fc042320f8fd67 619-620
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bd7dd68dfa333824ace602cfebb4929664802ae",
+  "prompts": {},
+  "sessions": {
+    "s_84002954cd4742": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255ea-9242-7fd0-9933-50c6520578f9",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

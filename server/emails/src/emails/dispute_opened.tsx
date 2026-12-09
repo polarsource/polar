@@ -49,13 +49,13 @@ export function DisputeOpened({
       </Text>
       {auto_accept_at && (
         <InfoBox
-          title="Polar will accept this dispute for you"
+          title="This dispute will be accepted automatically"
           variant="warning"
         >
           <Text noMargin>
-            It is below the amount you set for small disputes, so Polar accepts
-            it on {formatDate(auto_accept_at)}. To handle it yourself, reply on
-            the dispute page before then.
+            It is below the amount you set for small disputes, so it is accepted
+            for you on {formatDate(auto_accept_at)}. To handle it yourself,
+            reply on the dispute page before then.
           </Text>
         </InfoBox>
       )}

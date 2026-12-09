@@ -459,11 +459,13 @@ def _ensure_no_active_operation(migration: MerchantMigration) -> None:
 class PaymentMethodMappingCandidate:
     migration: MerchantMigration
     matched_customers: int
+    request_id_matches: bool
 
 
 @dataclass(frozen=True)
 class PaymentMethodMappingMatch:
     customers: int
+    cards: int
     candidates: Sequence[PaymentMethodMappingCandidate]
 
 
@@ -1735,7 +1737,7 @@ class MerchantMigrationService:
 
     async def _known_mapping_customers(
         self,
-        session: AsyncSession | AsyncReadSession,
+        session: AsyncReadSession,
         migration: MerchantMigration,
         customer_ids: frozenset[str],
     ) -> set[str]:
@@ -1751,14 +1753,17 @@ class MerchantMigrationService:
         return known
 
     async def match_payment_method_mapping(
-        self, session: AsyncReadSession, contents: bytes
+        self, session: AsyncReadSession, contents: bytes, *, filename: str = ""
     ) -> PaymentMethodMappingMatch:
         """The migrations waiting on their Stripe copy that this mapping can
-        belong to, most matched customers first. Stripe customer IDs are unique
-        across accounts, so a migration with any of them is a real candidate."""
+        belong to, best first. Stripe customer IDs are unique across accounts, so
+        a migration with any of them is a real candidate. Stripe names the file
+        after the copy request, which tells apart migrations sharing customers,
+        like a second Lemon Squeezy migration in the same organization."""
         mapping_file = parse_payment_method_mapping_csv(contents)
         if not mapping_file.customer_ids:
             raise PaymentMethodMappingCSVError("The mapping has no customers.")
+        request_id = pan_transfer.MIGRATION_REQUEST_ID_SEARCH_PATTERN.search(filename)
         repository = MerchantMigrationRepository.from_session(session)
         candidates: list[PaymentMethodMappingCandidate] = []
         for migration in await repository.list_awaiting_stripe_copy():
@@ -1769,9 +1774,25 @@ class MerchantMigrationService:
                 session, migration, mapping_file.customer_ids
             )
             if known:
-                candidates.append(PaymentMethodMappingCandidate(migration, len(known)))
-        candidates.sort(key=lambda candidate: -candidate.matched_customers)
-        return PaymentMethodMappingMatch(len(mapping_file.customer_ids), candidates)
+                candidates.append(
+                    PaymentMethodMappingCandidate(
+                        migration,
+                        len(known),
+                        request_id is not None
+                        and pan_transfer.matches_migration_request_id(
+                            migration.pan_transfer_steps, request_id.group()
+                        ),
+                    )
+                )
+        candidates.sort(
+            key=lambda candidate: (
+                not candidate.request_id_matches,
+                -candidate.matched_customers,
+            )
+        )
+        return PaymentMethodMappingMatch(
+            len(mapping_file.customer_ids), len(mapping_file.mappings), candidates
+        )
 
     async def _link_mapped_payment_methods(
         self,

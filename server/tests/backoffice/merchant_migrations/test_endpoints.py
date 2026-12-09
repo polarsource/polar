@@ -38,6 +38,7 @@ from polar.postgres import AsyncSession, get_db_read_session, get_db_session
 from polar.redis import Redis, get_redis
 from tests.fixtures.database import SaveFixture
 from tests.merchant_migration._helpers import (
+    MAPPING_CSV_HEADER,
     imported_customer,
     pan_step_required_inputs,
 )
@@ -729,14 +730,11 @@ class TestCompleteStep:
         assert response.status_code == 404
 
 
-_MAPPING_HEADER = b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
-
-
 def _mapping_files(
     *files: tuple[str, bytes],
 ) -> list[tuple[str, tuple[str, bytes, str]]]:
     return [
-        ("payment_method_mappings", (name, _MAPPING_HEADER + rows, "text/csv"))
+        ("payment_method_mappings", (name, MAPPING_CSV_HEADER + rows, "text/csv"))
         for name, rows in files
     ]
 
@@ -777,7 +775,6 @@ class TestUploadCardMappings:
 
     async def test_imports_the_matched_files(
         self,
-        mocker: MockerFixture,
         session: AsyncSession,
         backoffice_client: httpx2.AsyncClient,
         save_fixture: SaveFixture,
@@ -797,7 +794,6 @@ class TestUploadCardMappings:
             )
             await imported_customer(save_fixture, migration, org, source_id=customer_id)
             migrations.append(migration)
-        mocker.patch("polar.merchant_migration.cards.stripe_service.get_payment_method")
 
         response = await backoffice_client.post(
             "/merchant-migrations/card-mappings",
@@ -819,6 +815,35 @@ class TestUploadCardMappings:
                 if step.key == "stripe_copy"
             )
             assert step.status == PanStepStatus.completed
+
+    async def test_proposes_the_duplicate_file_with_cards(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            files=_mapping_files(
+                ("empty.csv", b"cus_1,,cus_1,\n"),
+                ("filled.csv", b"cus_1,pm_old,cus_1,pm_new\n"),
+            ),
+            headers={"HX-Request": "true"},
+        )
+
+        empty, filled = response.text.split("filled.csv")
+        assert f'value="{migration.id}" selected' not in empty
+        assert f'value="{migration.id}" selected' in filled
 
     async def test_leaves_an_ambiguous_file_for_the_operator(
         self,

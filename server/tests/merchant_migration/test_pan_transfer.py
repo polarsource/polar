@@ -499,3 +499,40 @@ class TestKinds:
         for template in pan_transfer.templates_for(method):
             if template.kind == PanStepKind.auto:
                 assert template.owner != PanStepOwner.merchant
+
+
+def _steps_with_request_id(request_id: str) -> list[PanTransferStep]:
+    steps = pan_transfer.build(PanTransferMethod.pan_copy)
+    return [
+        step.model_copy(
+            update={
+                "inputs": {pan_transfer.STRIPE_MIGRATION_REQUEST_ID_INPUT: request_id}
+            }
+        )
+        if step.key == "start_copy"
+        else step
+        for step in steps
+    ]
+
+
+class TestMatchesMigrationRequestId:
+    def test_matches_the_other_accounts_id_for_the_same_request(self) -> None:
+        steps = _steps_with_request_id("migreq_1UiRR5EkNJHWF29kiz7ACAQO")
+
+        assert pan_transfer.matches_migration_request_id(
+            steps, "migreq_1UiRR5DG1jUQrXwCX45Wzhw3"
+        )
+
+    def test_matches_an_id_minted_a_tick_later(self) -> None:
+        steps = _steps_with_request_id("migreq_1UiRJlEkNJHWF29kLWYpgDqg")
+
+        assert pan_transfer.matches_migration_request_id(
+            steps, "migreq_1UiRJmDG1jUQrXwCOJVsTurX"
+        )
+
+    def test_does_not_match_a_request_created_at_another_time(self) -> None:
+        steps = _steps_with_request_id("migreq_1UiRR5EkNJHWF29kiz7ACAQO")
+
+        assert not pan_transfer.matches_migration_request_id(
+            steps, "migreq_1UjAB2DG1jUQrXwCX45Wzhw3"
+        )

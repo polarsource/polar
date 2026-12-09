@@ -1,4 +1,3 @@
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
@@ -15,7 +14,7 @@ from polar.merchant_migration.service import (
 from polar.merchant_migration.service import (
     merchant_migration as merchant_migration_service,
 )
-from polar.postgres import AsyncSession
+from polar.postgres import AsyncReadSession
 
 from ..components import alert
 
@@ -50,8 +49,22 @@ class MappingUpload:
                 return candidate
         return None
 
+    def proposal(self) -> UUID | None:
+        candidates = self.candidates
+        if len(candidates) > 1:
+            candidates = [
+                candidate for candidate in candidates if candidate.request_id_matches
+            ]
+        return candidates[0].migration.id if len(candidates) == 1 else None
 
-async def match_uploads(session: AsyncSession, form: FormData) -> list[MappingUpload]:
+    @property
+    def cards(self) -> int:
+        return self.match.cards if self.match is not None else 0
+
+
+async def match_uploads(
+    session: AsyncReadSession, form: FormData
+) -> list[MappingUpload]:
     uploads: list[MappingUpload] = []
     for file in form.getlist(FILES_FIELD):
         if not isinstance(file, UploadFile):
@@ -60,7 +73,7 @@ async def match_uploads(session: AsyncSession, form: FormData) -> list[MappingUp
         try:
             contents = await read_payment_method_mapping(file)
             match = await merchant_migration_service.match_payment_method_mapping(
-                session, contents
+                session, contents, filename=filename
             )
         except PaymentMethodMappingCSVError as e:
             uploads.append(MappingUpload(filename, error=str(e)))
@@ -70,16 +83,28 @@ async def match_uploads(session: AsyncSession, form: FormData) -> list[MappingUp
 
 
 def proposals(uploads: Sequence[MappingUpload]) -> list[UUID | None]:
-    """The migration each file most likely belongs to: its only candidate. Two
-    files claiming the same migration are left for the operator to pick."""
-    proposed = [
-        upload.candidates[0].migration.id if len(upload.candidates) == 1 else None
-        for upload in uploads
-    ]
-    counts = Counter(migration_id for migration_id in proposed if migration_id)
+    """The migration each file most likely belongs to: its only candidate, or the
+    only one its request ID names. When several files claim one migration, the
+    one with the most cards wins, since Stripe also exports a copy's mapping
+    before the cards are filled in; a tie is left for the operator."""
+    proposed = [upload.proposal() for upload in uploads]
+    best: dict[UUID, int] = {}
+    tied: set[UUID] = set()
+    for upload, migration_id in zip(uploads, proposed, strict=True):
+        if migration_id is None:
+            continue
+        if migration_id not in best or upload.cards > best[migration_id]:
+            best[migration_id] = upload.cards
+            tied.discard(migration_id)
+        elif upload.cards == best[migration_id]:
+            tied.add(migration_id)
     return [
-        migration_id if migration_id is not None and counts[migration_id] == 1 else None
-        for migration_id in proposed
+        migration_id
+        if migration_id is not None
+        and migration_id not in tied
+        and upload.cards == best[migration_id]
+        else None
+        for upload, migration_id in zip(uploads, proposed, strict=True)
     ]
 
 
@@ -104,10 +129,13 @@ def _status(upload: MappingUpload, proposal: UUID | None) -> tuple[str, str]:
 
 def _candidate_label(candidate: PaymentMethodMappingCandidate, customers: int) -> str:
     migration = candidate.migration
-    return (
+    label = (
         f"{migration.organization.name} · {migration.source_platform.label} · "
         f"{candidate.matched_customers}/{customers} customers"
     )
+    if candidate.request_id_matches:
+        label += " · request ID matches"
+    return label
 
 
 def render_preview(uploads: Sequence[MappingUpload]) -> None:

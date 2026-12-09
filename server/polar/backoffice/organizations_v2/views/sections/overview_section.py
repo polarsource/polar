@@ -695,36 +695,7 @@ class OverviewSection(ChecklistMixin):
                         ):
                             text(details["intended_use"])
 
-            # Social media links
-            socials = self.org.socials or []
-            if socials:
-                has_content = True
-                with tag.div(
-                    classes="pt-4 mt-4 border-t border-base-200" if has_content else ""
-                ):
-                    with tag.div(classes="text-sm font-semibold mb-3"):
-                        text("Social Media Links")
-                    with tag.div(classes="space-y-2"):
-                        for social in socials:
-                            platform = social.get("platform", "").title()
-                            url = social.get("url", "")
-                            if platform and url:
-                                with tag.div(
-                                    classes="flex items-center justify-between py-1.5"
-                                ):
-                                    with tag.span(
-                                        classes="text-sm font-medium capitalize"
-                                    ):
-                                        text(platform)
-                                    with tag.a(
-                                        href=url,
-                                        target="_blank",
-                                        rel="noopener noreferrer",
-                                        classes="text-sm link link-primary truncate max-w-xs",
-                                    ):
-                                        text(url)
-
-            if not has_content and not socials:
+            if not has_content:
                 with tag.p(classes="text-sm text-base-content/60"):
                     text("No profile information available.")
 
@@ -764,16 +735,6 @@ class OverviewSection(ChecklistMixin):
                     self.org.website if self.has_website else None,
                     self._website_domain_badge() if self.has_website else None,
                 )
-
-                if self.has_socials:
-                    social_count = len(self.org.socials)
-                    render_checklist_row(
-                        "Social Media",
-                        True,
-                        f"{social_count} link{'s' if social_count != 1 else ''}",
-                    )
-                else:
-                    render_checklist_row("Social Media", False, None)
 
                 # Test Sales — dot color based on unrefunded orders
                 # Green: no orders, or all refunded

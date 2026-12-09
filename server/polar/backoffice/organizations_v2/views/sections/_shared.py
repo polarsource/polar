@@ -153,18 +153,10 @@ class ChecklistMixin:
         return bool(self.org.website)
 
     @property
-    def has_socials(self) -> bool:
-        return bool(self.org.socials and len(self.org.socials) >= 1)
-
-    @property
     def missing_items(self) -> list[str]:
         items = []
         if not self.has_email:
             items.append("Add a support email in your organization settings")
         if not self.has_website:
             items.append("Add your website URL in your organization settings")
-        if not self.has_socials:
-            items.append(
-                "Add at least one social media link in your organization settings"
-            )
         return items

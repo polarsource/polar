@@ -1,7 +1,6 @@
 import builtins
 import contextlib
 import uuid
-from collections import Counter
 from collections.abc import Generator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -15,6 +14,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
 from tagflow import classes, tag, text
 
+from polar.auth.repository import UserSessionRepository
 from polar.backoffice.routing import BackofficeRouter
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.pagination import PaginationParamsQuery
@@ -453,6 +453,10 @@ async def get(
     )
     deleted_oauth_accounts = deleted_oauth_result.scalars().all()
 
+    latest_session = await UserSessionRepository.from_session(
+        session
+    ).get_latest_by_user(user.id)
+
     memberships = sorted(
         user_orgs,
         key=lambda m: (
@@ -460,12 +464,6 @@ async def get(
             -m.organization.created_at.timestamp(),
         ),
     )
-    organization_statuses = Counter(
-        m.organization.status
-        for m in memberships
-        if m.deleted_at is None and not m.organization.is_deleted
-    )
-    active_membership_count = organization_statuses.total()
     has_verified_details = any(
         (verified_first_name, verified_last_name, verified_country, verified_dob)
     )
@@ -480,44 +478,43 @@ async def get(
     ):
         with tag.div(classes="flex flex-col gap-8"):
             with tag.header(classes="flex flex-wrap items-start justify-between gap-6"):
-                with tag.div(classes="flex items-center gap-4 min-w-0"):
+                with tag.div(classes="flex flex-col gap-2 min-w-0"):
                     with tag.div(
-                        classes="flex size-14 shrink-0 items-center justify-center "
-                        "rounded-full bg-neutral text-xl text-neutral-content"
+                        classes="flex items-center gap-1 text-sm text-base-content/60"
                     ):
-                        text((user.full_name or user.email)[0].upper())
-                    with tag.div(classes="flex flex-col gap-1 min-w-0"):
-                        with tag.div(classes="flex flex-wrap items-center gap-3"):
-                            with tag.h1(classes="text-3xl font-semibold break-all"):
-                                text(user.full_name or user.email)
-                            status = user.identity_verification_status
-                            if user.identity_verification_id is not None:
-                                with tag.a(
-                                    href=f"https://dashboard.stripe.com/identity/verification-sessions/{user.identity_verification_id}",
-                                    target="_blank",
-                                    rel="noopener noreferrer",
-                                ):
-                                    with identity_verification_status_badge(status):
-                                        pass
-                            else:
+                        with tag.span(classes="font-mono break-all"):
+                            text(str(user.id))
+                        with clipboard_button(str(user.id)):
+                            pass
+                    with tag.div(classes="flex flex-wrap items-center gap-3"):
+                        with tag.h1(classes="text-3xl font-semibold break-all"):
+                            text(user.full_name or user.email)
+                        if not user.full_name:
+                            with clipboard_button(user.email):
+                                pass
+                        status = user.identity_verification_status
+                        if user.identity_verification_id is not None:
+                            with tag.a(
+                                href=f"https://dashboard.stripe.com/identity/verification-sessions/{user.identity_verification_id}",
+                                target="_blank",
+                                rel="noopener noreferrer",
+                            ):
                                 with identity_verification_status_badge(status):
                                     pass
-                            if user.blocked_at is not None:
-                                with tag.div(classes="badge badge-error"):
-                                    text("Blocked")
+                        else:
+                            with identity_verification_status_badge(status):
+                                pass
+                        if user.blocked_at is not None:
+                            with tag.div(classes="badge badge-error"):
+                                text("Blocked")
+                    if user.full_name:
                         with tag.div(
-                            classes="flex flex-wrap items-center gap-x-4 gap-y-1 "
-                            "text-sm text-base-content/60"
+                            classes="flex items-center gap-1 text-sm text-base-content/60"
                         ):
-                            for value, value_classes in (
-                                (user.email, "break-all"),
-                                (str(user.id), "font-mono text-xs break-all"),
-                            ):
-                                with tag.div(classes="flex items-center gap-1"):
-                                    with tag.span(classes=value_classes):
-                                        text(value)
-                                    with clipboard_button(value):
-                                        pass
+                            with tag.span(classes="break-all"):
+                                text(user.email)
+                            with clipboard_button(user.email):
+                                pass
                 with tag.div(classes="flex flex-wrap gap-2"):
                     if user.identity_verification_id is not None:
                         with button(
@@ -547,21 +544,14 @@ async def get(
                     description_list.DescriptionListDateTimeItem(
                         "created_at", "Joined"
                     ),
-                    columns="grid-cols-1 sm:grid-cols-3",
+                    columns="grid-cols-2 sm:grid-cols-4",
                 ).render(request, user):
-                    with description_list.grid_item("Organizations"):
-                        with tag.div(classes="flex flex-wrap items-center gap-2"):
-                            text(
-                                f"{active_membership_count}"
-                                f" · {len(memberships) - active_membership_count} former"
-                                if len(memberships) > active_membership_count
-                                else str(active_membership_count)
-                            )
-                            for organization_status, count in sorted(
-                                organization_statuses.items()
-                            ):
-                                with status_badge(organization_status):
-                                    text(f" · {count}")
+                    with description_list.grid_item("Last sign-in"):
+                        text(
+                            formatters.datetime(latest_session.created_at)
+                            if latest_session is not None
+                            else "—"
+                        )
                     with description_list.grid_item("Signs in with"):
                         text(
                             ", ".join(
@@ -569,6 +559,12 @@ async def get(
                                 for account in active_oauth_accounts
                             )
                             or "Email code"
+                        )
+                    with description_list.grid_item("Terms accepted"):
+                        text(
+                            formatters.datetime(user.accepted_terms_of_service_at)
+                            if user.accepted_terms_of_service_at is not None
+                            else "Not accepted"
                         )
 
             with tag.div(classes="grid grid-cols-1 xl:grid-cols-5 gap-x-12 gap-y-8"):

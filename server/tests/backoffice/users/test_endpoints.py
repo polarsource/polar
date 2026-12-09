@@ -64,7 +64,6 @@ class TestGet:
         assert str(organization.id) in response.text
         assert "100% match with Stripe" in response.text
         assert "Owner" in response.text
-        assert "Active · 1" in response.text
         assert "Lovelace" in response.text
         assert "Github" in response.text
         assert "foo@bar.com" in response.text

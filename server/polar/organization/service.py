@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 
 from polar.account.service import account as account_service
 from polar.agent.repository import AgentRepository
-from polar.auth.models import AuthSubject, is_agent, is_user
+from polar.auth.models import AuthSubject, is_agent, is_platform, is_user
 from polar.authz.service import get_accessible_org_ids
 from polar.catalog.service import catalog as catalog_service
 from polar.checkout_link.repository import CheckoutLinkRepository
@@ -410,7 +410,9 @@ class OrganizationService:
     ) -> tuple[Sequence[Organization], int]:
         repository = OrganizationRepository.from_session(session)
         org_ids = await get_accessible_org_ids(session, auth_subject)
-        statement = repository.get_statement_by_org_ids(org_ids)
+        statement = repository.get_statement_by_org_ids(
+            org_ids, include_blocked=is_platform(auth_subject)
+        )
 
         if slug is not None:
             statement = statement.where(
@@ -434,7 +436,9 @@ class OrganizationService:
         repository = OrganizationRepository.from_session(session)
         org_ids = await get_accessible_org_ids(session, auth_subject)
         statement = (
-            repository.get_statement_by_org_ids(org_ids)
+            repository.get_statement_by_org_ids(
+                org_ids, include_blocked=is_platform(auth_subject)
+            )
             .where(Organization.id == id)
             .options(*options)
         )

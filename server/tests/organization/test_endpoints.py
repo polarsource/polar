@@ -63,6 +63,28 @@ from tests.fixtures.random_objects import (
 
 @pytest.mark.anyio
 class TestListOrganizations:
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_can_list_and_get_owned_blocked_organization(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        organization.set_status(OrganizationStatus.BLOCKED)
+        await save_fixture(organization)
+
+        response = await client.get("/v1/organizations/")
+        assert response.status_code == 200
+        assert [item["id"] for item in response.json()["items"]] == [
+            str(organization.id)
+        ]
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+        assert response.status_code == 200
+        response = await client.get(f"/v1/organizations/{organization_second.id}")
+        assert response.status_code == 404
+
     @pytest.mark.auth
     async def test_slug_filter_excludes_platform_organizations(
         self,

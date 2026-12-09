@@ -25,6 +25,7 @@ from ...components import (
 )
 from ...components._clipboard_button import clipboard_button
 from ...components._icon import icon
+from .internal_notes import render_internal_notes
 
 
 def _get_logfire_url(organization_id: UUID) -> str:
@@ -795,53 +796,17 @@ class OrganizationDetailView:
                                     pass
 
             # Internal Notes
-            if self.org.internal_notes:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(classes="font-bold text-sm mb-3"):
-                        text("Internal Note")
-                    with tag.button(
-                        type="button",
-                        classes="w-full text-left text-sm whitespace-pre-wrap wrap-anywhere text-base-content/90 leading-relaxed line-clamp-4 hover:text-base-content",
-                        title="Show full note",
-                        _="on click call (next <dialog/>).showModal()",
-                    ):
-                        text(self.org.internal_notes)
-                    with modal("Internal Note"):
-                        with tag.div(
-                            classes="text-sm whitespace-pre-wrap wrap-anywhere leading-relaxed"
-                        ):
-                            text(self.org.internal_notes)
-                    with tag.div(
-                        classes="mt-3 pt-3 border-t border-base-300 flex flex-wrap gap-2"
-                    ):
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            outline=True,
-                            type="button",
-                            _="on click call (previous <dialog/>).showModal()",
-                        ):
-                            icon("maximize-2")
-                            text("Show full note")
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            ghost=True,
-                            hx_get=str(
-                                request.url_for(
-                                    "organizations:edit_note",
-                                    organization_id=self.org.id,
-                                )
-                            ),
-                            hx_target="#modal",
-                        ):
-                            text("Edit Note")
-            else:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(classes="font-bold text-sm mb-3"):
-                        text("Internal Note")
-                    with tag.div(classes="text-sm text-base-content/60 mb-3"):
+            with card(bordered=True, classes="mb-4"):
+                with tag.h3(classes="font-bold text-sm mb-3"):
+                    text("Internal Notes")
+                if self.org.internal_notes:
+                    render_internal_notes(self.org.internal_notes)
+                else:
+                    with tag.div(classes="text-sm text-base-content/60"):
                         text("No internal notes")
+                with tag.div(
+                    classes="mt-3 pt-3 border-t border-base-300 flex flex-wrap gap-2"
+                ):
                     with button(
                         variant="secondary",
                         size="sm",
@@ -854,6 +819,20 @@ class OrganizationDetailView:
                         hx_target="#modal",
                     ):
                         text("Add Note")
+                    if self.org.internal_notes:
+                        with button(
+                            variant="secondary",
+                            size="sm",
+                            ghost=True,
+                            hx_get=str(
+                                request.url_for(
+                                    "organizations:edit_note",
+                                    organization_id=self.org.id,
+                                )
+                            ),
+                            hx_target="#modal",
+                        ):
+                            text("Edit All")
 
             yield
 

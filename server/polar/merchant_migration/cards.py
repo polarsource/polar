@@ -217,13 +217,37 @@ def _preferred(
             if _is_copy_of(payment_method, source_method)
         ]
         if len(copies) > 1:
-            raise AmbiguousCopiedCard(customer.id, len(copies))
+            return _pick_duplicate_copy(copies, customer)
         if copies:
             return copies[0]
-    for payment_method in payment_methods:
-        if payment_method.id == customer.default_payment_method_id:
-            return payment_method
-    return payment_methods[0]
+    return _customer_default(payment_methods, customer) or payment_methods[0]
+
+
+def _pick_duplicate_copy(
+    copies: Sequence[PaymentMethod], customer: Customer
+) -> PaymentMethod:
+    """A card copied more than once lands as several methods with one fingerprint
+    on our account. Any of them charges the same card, so pick a stable one:
+    the customer's default, else the lowest Stripe id."""
+    fingerprints = {payment_method.fingerprint for payment_method in copies}
+    if len(fingerprints) != 1 or None in fingerprints:
+        raise AmbiguousCopiedCard(customer.id, len(copies))
+    return _customer_default(copies, customer) or min(
+        copies, key=lambda payment_method: payment_method.processor_id
+    )
+
+
+def _customer_default(
+    payment_methods: Sequence[PaymentMethod], customer: Customer
+) -> PaymentMethod | None:
+    return next(
+        (
+            payment_method
+            for payment_method in payment_methods
+            if payment_method.id == customer.default_payment_method_id
+        ),
+        None,
+    )
 
 
 def _is_copy_of(

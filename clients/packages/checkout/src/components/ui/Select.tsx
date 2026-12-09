@@ -79,6 +79,14 @@ const SelectTrigger = ({
 )
 SelectTrigger.displayName = 'SelectTrigger'
 
+const applyTriggerDarkScope = (content: HTMLDivElement | null) => {
+  if (!content) {
+    return
+  }
+  const trigger = document.querySelector(`[aria-controls="${content.id}"]`)
+  content.classList.toggle('dark', trigger?.closest('.dark') != null)
+}
+
 const SelectContent = ({
   className,
   children,
@@ -87,11 +95,12 @@ const SelectContent = ({
 }: React.ComponentProps<typeof SelectPrimitive.Content>) => (
   <SelectPrimitive.Portal>
     <SelectPrimitive.Content
+      ref={applyTriggerDarkScope}
       className={cn(
         'bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 relative z-50 max-h-96 min-w-32 overflow-hidden rounded-md border shadow-md',
         position === 'popper' &&
           'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
-        'dark:bg-polar-800 rounded-xl border-none',
+        'dark:bg-polar-800 dark:text-polar-50 rounded-xl border-none',
         className,
       )}
       position={position}
@@ -125,7 +134,7 @@ const SelectItem = ({
 }: React.ComponentProps<typeof SelectPrimitive.Item>) => (
   <SelectPrimitive.Item
     className={cn(
-      'focus:bg-accent focus:text-accent-foreground relative flex w-full items-center py-1.5 ps-8 pe-2 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50',
+      'focus:bg-accent focus:text-accent-foreground dark:focus:text-polar-50 relative flex w-full items-center py-1.5 ps-8 pe-2 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50',
       className,
       'cursor-pointer rounded-lg',
     )}

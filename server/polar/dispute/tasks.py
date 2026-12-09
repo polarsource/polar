@@ -282,14 +282,16 @@ _STATUS_UPDATE_SUBJECTS: dict[DisputeStatusUpdate, str] = {
 )
 async def notify_status_changed(
     dispute_id: Annotated[uuid.UUID, LoggableField],
+    status: Annotated[str, LoggableField],
 ) -> None:
-    """Email the organization's managers the dispute's new status."""
+    """Email the organization's managers the dispute's new status, unless it
+    has changed again since."""
     session = SQLAlchemyMiddleware.get()
     repository = DisputeRepository.from_session(session)
     dispute = await repository.get_by_id(
         dispute_id, options=repository.get_eager_options()
     )
-    if dispute is None:
+    if dispute is None or dispute.status != status:
         return
     update = await _get_status_update(session, dispute)
     if update is None:

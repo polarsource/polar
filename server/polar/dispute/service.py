@@ -370,7 +370,7 @@ class DisputeService:
                 DisputeStatus.won,
                 DisputeStatus.lost,
             }:
-                enqueue_job("dispute.notify_status_changed", dispute.id)
+                enqueue_job("dispute.notify_status_changed", dispute.id, dispute.status)
         if created:
             await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
         elif dispute.status != previous_status:

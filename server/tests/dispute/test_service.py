@@ -947,7 +947,11 @@ class TestUpsertFromStripeDisputeCase:
 
         expected = [
             call("dispute.notify_opened", dispute.id),
-            call("dispute.notify_status_changed", dispute.id),
+            call(
+                "dispute.notify_status_changed",
+                dispute.id,
+                DisputeStatus.under_review,
+            ),
         ]
         assert enqueue_job_mock.call_args_list == (expected if disputes_enabled else [])
 

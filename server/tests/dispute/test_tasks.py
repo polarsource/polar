@@ -493,7 +493,7 @@ class TestNotifyStatusChanged:
             "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
         )
 
-        await _notify_status_changed(case.dispute.id)
+        await _notify_status_changed(case.dispute.id, status)
 
         enqueue_email.assert_called_once()
         assert enqueue_email.call_args.kwargs["to_email_addr"] == (
@@ -507,6 +507,32 @@ class TestNotifyStatusChanged:
         assert props.url.endswith(
             f"?utm_source=email&utm_campaign=dispute_status_changed&utm_content={update}"
         )
+
+    async def test_skips_a_status_the_dispute_has_already_left(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        case = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            dispute_status=DisputeStatus.won,
+        )
+        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _notify_status_changed(case.dispute.id, DisputeStatus.under_review)
+
+        enqueue_email.assert_not_called()
 
 
 @pytest.mark.anyio

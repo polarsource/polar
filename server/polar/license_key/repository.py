@@ -3,6 +3,7 @@ from uuid import UUID
 
 from sqlalchemy import Select, or_, select, update
 from sqlalchemy.orm import joinedload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from polar.auth.models import (
     AuthSubject,
@@ -39,16 +40,19 @@ class LicenseKeyRepository(
                 or_(LicenseKey.expires_at.is_(None), LicenseKey.expires_at > now),
             )
             .values(validations=LicenseKey.validations + 1, last_validated_at=now)
-            .returning(LicenseKey.id)
+            .returning(
+                LicenseKey.validations,
+                LicenseKey.last_validated_at,
+                LicenseKey.modified_at,
+            )
             .execution_options(synchronize_session=False)
         )
         result = await self.session.execute(statement)
-        if result.scalar_one_or_none() is None:
+        row = result.one_or_none()
+        if row is None:
             return False
-        await self.session.refresh(
-            license_key,
-            attribute_names=["validations", "last_validated_at", "modified_at"],
-        )
+        for attribute, value in row._mapping.items():
+            set_committed_value(license_key, attribute, value)
         return True
 
     async def get_by_organization_and_key(
@@ -103,6 +107,13 @@ class LicenseKeyRepository(
             .options(*options)
         )
         return await self.get_one_or_none(statement)
+
+    def get_validation_options(self) -> Options:
+        return (
+            joinedload(LicenseKey.customer),
+            joinedload(LicenseKey.member),
+            joinedload(LicenseKey.benefit),
+        )
 
     def get_eager_options(self) -> Options:
         return (

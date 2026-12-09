@@ -1,6 +1,10 @@
 """
 Seed license keys for the license key load test scenarios.
 
+Each key belongs to its own customer and is granted like in production: half
+through an active subscription, half through a paid one-time order, each with
+its benefit grant. The first key also gets one activation.
+
 Writes to the database configured for this environment, so only point it at a
 local or staging database. Prints the environment variables the scenarios need.
 
@@ -12,18 +16,24 @@ import argparse
 import asyncio
 import sys
 
+from polar.enums import SubscriptionRecurringInterval
 from polar.kit.db.postgres import create_async_sessionmaker
 from polar.license_key.schemas import LicenseKeyCreate
 from polar.models import LicenseKey, LicenseKeyActivation
 from polar.models.benefit import BenefitType
 from polar.models.license_key import LicenseKeyStatus
+from polar.models.subscription import SubscriptionStatus
 from polar.postgres import create_async_engine
 from tests.fixtures.database import save_fixture_factory
 from tests.fixtures.random_objects import (
     create_account,
     create_benefit,
+    create_benefit_grant,
     create_customer,
+    create_order,
     create_organization,
+    create_product,
+    create_subscription,
     create_user,
 )
 
@@ -38,7 +48,14 @@ async def seed(keys: int, limit_activations: int) -> dict[str, str]:
         organization = await create_organization(
             save_fixture, account, name_prefix="loadtest"
         )
-        customer = await create_customer(save_fixture, organization=organization)
+        recurring_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+        )
+        one_time_product = await create_product(
+            save_fixture, organization=organization, recurring_interval=None
+        )
         benefit = await create_benefit(
             save_fixture,
             organization=organization,
@@ -54,8 +71,14 @@ async def seed(keys: int, limit_activations: int) -> dict[str, str]:
             },
         )
 
-        license_keys = [
-            LicenseKey(
+        license_keys: list[LicenseKey] = []
+        for index in range(keys):
+            customer = await create_customer(
+                save_fixture,
+                organization=organization,
+                email=f"loadtest+{index}@example.com",
+            )
+            license_key = LicenseKey(
                 organization=organization,
                 customer=customer,
                 benefit=benefit,
@@ -63,10 +86,39 @@ async def seed(keys: int, limit_activations: int) -> dict[str, str]:
                 status=LicenseKeyStatus.granted,
                 limit_activations=limit_activations,
             )
-            for _ in range(keys)
-        ]
-        session.add_all(license_keys)
-        await session.flush()
+            await save_fixture(license_key)
+            properties = {
+                "license_key_id": str(license_key.id),
+                "display_key": license_key.display_key,
+            }
+            if index % 2 == 0:
+                subscription = await create_subscription(
+                    save_fixture,
+                    product=recurring_product,
+                    customer=customer,
+                    status=SubscriptionStatus.active,
+                )
+                await create_benefit_grant(
+                    save_fixture,
+                    customer,
+                    benefit,
+                    granted=True,
+                    properties=properties,
+                    subscription=subscription,
+                )
+            else:
+                order = await create_order(
+                    save_fixture, customer=customer, product=one_time_product
+                )
+                await create_benefit_grant(
+                    save_fixture,
+                    customer,
+                    benefit,
+                    granted=True,
+                    properties=properties,
+                    order=order,
+                )
+            license_keys.append(license_key)
 
         activation = LicenseKeyActivation(
             license_key=license_keys[0], label="loadtest", conditions={}, meta={}

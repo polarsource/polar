@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import cast
 from uuid import UUID
 
@@ -50,6 +51,17 @@ ROTATABLE_STATUSES: frozenset[LicenseKeyStatus] = frozenset(
         LicenseKeyStatus.disabled,
     }
 )
+
+# Validations are counted at most once per interval per key, so the apps validating
+# a key from every process at startup don't each write to its row.
+VALIDATION_RECORD_INTERVAL = timedelta(minutes=1)
+
+
+def _validation_recently_recorded(license_key: LicenseKey) -> bool:
+    return (
+        license_key.last_validated_at is not None
+        and utc_now() - license_key.last_validated_at < VALIDATION_RECORD_INTERVAL
+    )
 
 
 class LicenseKeyError(PolarError): ...
@@ -126,7 +138,7 @@ class LicenseKeyService:
     ) -> LicenseKey:
         repository = LicenseKeyRepository.from_session(session)
         lk = await repository.get_by_organization_and_key(
-            organization_id, key, options=repository.get_eager_options()
+            organization_id, key, options=repository.get_validation_options()
         )
         if lk is None:
             raise ResourceNotFound()
@@ -391,11 +403,11 @@ class LicenseKeyService:
         if increment_usage:
             license_key.mark_validated(increment_usage=increment_usage)
             session.add(license_key)
-        elif not await LicenseKeyRepository.from_session(session).record_validation(
-            license_key
-        ):
-            bound_logger.info("license_key.validate.invalid_status")
-            raise ResourceNotFound("License key is no longer active.")
+        elif not _validation_recently_recorded(license_key):
+            repository = LicenseKeyRepository.from_session(session)
+            if not await repository.record_validation(license_key):
+                bound_logger.info("license_key.validate.invalid_status")
+                raise ResourceNotFound("License key is no longer active.")
         bound_logger.info("license_key.validate")
         return license_key
 

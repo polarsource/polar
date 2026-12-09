@@ -5,6 +5,9 @@ import type { StartRouteHandler } from '../types'
 export interface CustomerPortalConfig {
   accessToken: string
   getCustomerId: (req: Request) => Promise<string>
+  /** Member opening the portal. A team customer's session needs one. */
+  getMemberId?: (req: Request) => Promise<string | undefined>
+  getExternalMemberId?: (req: Request) => Promise<string | undefined>
   environment?: Environment
   returnUrl?: string
 }
@@ -13,6 +16,8 @@ export const CustomerPortal = <TPath extends string = string>({
   accessToken,
   environment,
   getCustomerId,
+  getMemberId,
+  getExternalMemberId,
   returnUrl,
 }: CustomerPortalConfig): StartRouteHandler<TPath> => {
   const polar = createPolarCore({
@@ -29,9 +34,14 @@ export const CustomerPortal = <TPath extends string = string>({
       return Response.json({ error: 'customerId not defined' }, { status: 400 })
     }
 
+    const memberId = await getMemberId?.(request)
+    const externalMemberId = await getExternalMemberId?.(request)
+
     try {
       const result = await createCustomerSessions(polar)({
         customer_id: customerId,
+        member_id: memberId || undefined,
+        external_member_id: externalMemberId || undefined,
         return_url: retUrl ? decodeURI(retUrl.toString()) : undefined,
       })
 

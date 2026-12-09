@@ -7,6 +7,9 @@ export interface CustomerPortalConfig {
   accessToken: string
   environment?: Environment
   getCustomerId: (event: H3Event) => Promise<string>
+  /** Member opening the portal. A team customer's session needs one. */
+  getMemberId?: (event: H3Event) => Promise<string | undefined>
+  getExternalMemberId?: (event: H3Event) => Promise<string | undefined>
   returnUrl?: string
 }
 
@@ -14,6 +17,8 @@ export const CustomerPortal = ({
   accessToken,
   environment,
   getCustomerId,
+  getMemberId,
+  getExternalMemberId,
   returnUrl,
 }: CustomerPortalConfig) => {
   const polar = createPolarCore({ accessToken, environment })
@@ -33,9 +38,14 @@ export const CustomerPortal = ({
       })
     }
 
+    const memberId = await getMemberId?.(event)
+    const externalMemberId = await getExternalMemberId?.(event)
+
     try {
       const result = await createCustomerSessions(polar)({
         customer_id: customerId,
+        member_id: memberId || undefined,
+        external_member_id: externalMemberId || undefined,
         return_url: retUrl ? decodeURI(retUrl.toString()) : undefined,
       })
 

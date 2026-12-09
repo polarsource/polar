@@ -2,6 +2,7 @@
 
 import { DetailCell, DetailGrid } from '@/components/Orders/OrderSection'
 import { useProduct } from '@/hooks/queries'
+import { useCatalog } from '@/hooks/queries/catalogs'
 import { useClearPendingSubscriptionUpdate } from '@/hooks/queries/subscriptions'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { schemas } from '@polar-sh/client'
@@ -24,6 +25,17 @@ export const ScheduledUpdateSection = ({
   const { data: newProduct } = useProduct(pendingUpdate.product_id ?? undefined)
   const clearPendingUpdate = useClearPendingSubscriptionUpdate(subscription.id)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const currentProduct = subscription.product
+  const isVersionChange =
+    !!newProduct?.external_id &&
+    newProduct.id !== currentProduct.id &&
+    newProduct.external_id === currentProduct.external_id
+  const { data: currentVersion } = useCatalog(
+    isVersionChange ? currentProduct.catalog_id : null,
+  )
+  const { data: newVersion } = useCatalog(
+    isVersionChange ? newProduct.catalog_id : null,
+  )
 
   return (
     <Box flexDirection="column" rowGap="l">
@@ -41,7 +53,38 @@ export const ScheduledUpdateSection = ({
       </Box>
 
       <DetailGrid>
-        {newProduct && (
+        {isVersionChange && newVersion && (
+          <DetailCell
+            label="New version"
+            value={
+              <Box flexDirection="column" rowGap="xs" minWidth={0}>
+                <Link
+                  href={`/dashboard/${organization.slug}/products/versions/${newVersion.id}`}
+                >
+                  <Box
+                    as="span"
+                    display="inline-flex"
+                    alignItems="center"
+                    columnGap="s"
+                  >
+                    <Text as="span" variant="body" truncate>
+                      {newVersion.name ?? 'Untitled'}
+                    </Text>
+                    <Box as="span" display="inline-flex">
+                      <ArrowUpRightIcon size={16} />
+                    </Box>
+                  </Box>
+                </Link>
+                {currentVersion && (
+                  <Text color="muted" variant="caption">
+                    from {currentVersion.name ?? 'Untitled'}
+                  </Text>
+                )}
+              </Box>
+            }
+          />
+        )}
+        {newProduct && !isVersionChange && (
           <DetailCell
             label="New product"
             value={

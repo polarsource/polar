@@ -16,8 +16,7 @@ const STAGES: Stage[] = [
     state: 'Nothing changed',
     dot: 'dark:bg-polar-600 bg-gray-300',
     title: 'Validate',
-    description:
-      'Compares the file with what is live and lists every change. It changes nothing.',
+    description: "Compares your file with what's live and shows every change.",
   },
   {
     command: 'polar config draft',
@@ -45,8 +44,7 @@ const STAGES: Stage[] = [
     state: 'v3 is live',
     dot: 'bg-emerald-500',
     title: 'Publish',
-    description:
-      'Makes the draft the current version. New checkouts sell it from then on.',
+    description: 'Puts the draft live. New checkouts will get the new price.',
   },
 ]
 

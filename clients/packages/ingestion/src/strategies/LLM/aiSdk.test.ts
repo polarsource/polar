@@ -86,7 +86,7 @@ const track = <TModel extends LLMStrategyAISDK>(model: TModel) => {
   const llm = new LLMStrategy(model)
   const execute = vi.spyOn(llm, 'execute').mockResolvedValue()
 
-  return { model: llm.client({ customerId }), execute }
+  return { model: llm.client({ customer_id: customerId }), execute }
 }
 
 describe.each([
@@ -106,19 +106,20 @@ describe.each([
     vendor: 'mock-provider',
     model: 'mock-model-id',
     inputTokens: 10,
-    cachedInputTokens: 4,
     outputTokens: 5,
     totalTokens: 15,
   }
 
-  const context = { ...usage, strategy: 'LLM', _llm: { ...usage, ...reported } }
+  const context = { strategy: 'LLM', _llm: { ...usage, ...reported } }
 
   it('should ingest the usage of generateText', async () => {
     const { model, execute } = track(create())
 
     await generateText({ model, prompt })
 
-    expect(execute).toHaveBeenCalledExactlyOnceWith(context, { customerId })
+    expect(execute).toHaveBeenCalledExactlyOnceWith(context, {
+      customer_id: customerId,
+    })
   })
 
   it('should ingest the usage of streamText', async () => {
@@ -126,7 +127,9 @@ describe.each([
 
     await streamText({ model, prompt }).consumeStream()
 
-    expect(execute).toHaveBeenCalledExactlyOnceWith(context, { customerId })
+    expect(execute).toHaveBeenCalledExactlyOnceWith(context, {
+      customer_id: customerId,
+    })
   })
 })
 
@@ -170,7 +173,9 @@ describe('LLMStrategy with a Vercel AI Gateway model', () => {
 
     await generateText({ model, prompt })
 
-    expect(execute).toHaveBeenCalledExactlyOnceWith(costs, { customerId })
+    expect(execute).toHaveBeenCalledExactlyOnceWith(costs, {
+      customer_id: customerId,
+    })
   })
 
   it('should ingest the costs of streamText in cents', async () => {
@@ -178,7 +183,9 @@ describe('LLMStrategy with a Vercel AI Gateway model', () => {
 
     await streamText({ model, prompt }).consumeStream()
 
-    expect(execute).toHaveBeenCalledExactlyOnceWith(costs, { customerId })
+    expect(execute).toHaveBeenCalledExactlyOnceWith(costs, {
+      customer_id: customerId,
+    })
   })
 
   it.each<Record<string, string>>([
@@ -241,7 +248,7 @@ describe('LLMStrategy with an OpenRouter model', () => {
     await streamText({ model, prompt }).consumeStream()
 
     expect(execute).toHaveBeenCalledExactlyOnceWith(costs(amount), {
-      customerId,
+      customer_id: customerId,
     })
   })
 
@@ -277,7 +284,7 @@ describe('LLMStrategy with an OpenRouter model', () => {
     await generateText({ model, prompt })
 
     expect(execute).toHaveBeenCalledExactlyOnceWith(costs(0.007), {
-      customerId,
+      customer_id: customerId,
     })
   })
 

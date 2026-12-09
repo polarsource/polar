@@ -1,3 +1,45 @@
+export const APPLY_GRANTS_SCRIPT = `
+-- Replaces a customer's grants with Polar's snapshot, in one command. KEYS are the grants and the
+-- missing marker; ARGV[1] is '1' for a pulled snapshot, ARGV[2] its version, ARGV[3] the pull's
+-- reset count when Polar answered, '' for none, then each field the grants hold and the benefit it
+-- grants. Returns 0 and writes nothing for a pulled snapshot of grants Redis does not hold, or an
+-- older snapshot.
+if ARGV[1] == '1' and redis.call('EXISTS', KEYS[1]) == 0 then
+    return 0
+end
+local stored = redis.call('HGET', KEYS[1], 'version')
+if stored and tonumber(stored) > tonumber(ARGV[2]) then
+    return 0
+end
+redis.call('DEL', KEYS[1], KEYS[2])
+redis.call('HSET', KEYS[1], 'version', ARGV[2])
+if ARGV[3] ~= '' then
+    redis.call('HSET', KEYS[1], 'reset', ARGV[3])
+end
+for i = 4, #ARGV, 2000 do
+    redis.call('HSET', KEYS[1], unpack(ARGV, i, math.min(i + 1999, #ARGV)))
+end
+redis.call('EXPIRE', KEYS[1], 86400)
+return 1
+`;
+
+export const READ_GRANTS_SCRIPT = `
+-- A customer's grants check in one command. KEYS are the grants, the missing marker and the pull;
+-- ARGV the fields any of which answers yes. Returns the marker's retry_at, the grants' version and
+-- reset count, the benefit of the first field held, then the pull's reset and fetch counts.
+redis.call('EXPIRE', KEYS[1], 86400)
+local held = false
+for i = 1, #ARGV do
+    held = redis.call('HGET', KEYS[1], ARGV[i])
+    if held then
+        break
+    end
+end
+local grants = redis.call('HMGET', KEYS[1], 'version', 'reset')
+local pull = redis.call('HMGET', KEYS[3], 'reset', 'fetched')
+return {redis.call('HGET', KEYS[2], 'retry_at'), grants[1], grants[2], held, pull[1], pull[2]}
+`;
+
 export const READ_STATES_SCRIPT = `
 -- A customer's read in one command: for each reducer, KEYS holds its state and its missing marker,
 -- and the last key is the pull, whose reset and fetch count go back after the reads. ARGV names, per reducer, the statistics the reader adds up,

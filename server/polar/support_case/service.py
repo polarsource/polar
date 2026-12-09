@@ -64,8 +64,10 @@ class SupportCaseService:
     ) -> SupportCase | None:
         """A case the subject is allowed to read, by id. Org-manage scoped."""
         repository = SupportCaseRepository.from_session(session)
-        statement = repository.get_readable_statement(auth_subject).where(
-            SupportCase.id == case_id
+        statement = (
+            repository.get_readable_statement(auth_subject)
+            .where(SupportCase.id == case_id)
+            .options(joinedload(DisputeSupportCase.dispute))
         )
         return await repository.get_one_or_none(statement)
 

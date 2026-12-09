@@ -157,15 +157,26 @@ const range = (bound: unknown, previous: number, usage: boolean) => {
     : `${count(previous + 1)}+`
 }
 
-export const tiered = (item: Record<string, unknown>) => {
+const tiersOf = (item: Record<string, unknown>) => {
   const tiers = record(item['tiers'])
-  const list = (Array.isArray(tiers?.['tiers']) ? tiers['tiers'] : []).map(
-    record,
-  )
+  return (Array.isArray(tiers?.['tiers']) ? tiers['tiers'] : []).map(record)
+}
+
+const unitAmounts = (item: Record<string, unknown>): unknown[] =>
+  item['amount_type'] === 'metered_unit'
+    ? [item['unit_amount']]
+    : tiersOf(item).map((tier) => tier?.['unit_amount'])
+
+export const tiered = (
+  item: Record<string, unknown>,
+  peers: ReadonlyArray<unknown> = [],
+) => {
+  const tiers = record(item['tiers'])
+  const list = tiersOf(item)
   const known = list.filter((tier) => tier !== undefined)
   if (known.length === 0 || known.length !== list.length) return undefined
   const usage = item['amount_type'] === 'metered_tiers'
-  const scale = unitScale(known.map((tier) => tier['unit_amount']))
+  const scale = unitScale([...unitAmounts(item), ...peers])
   const steps = known.map((tier, index) => {
     const previous = known[index - 1]?.['bound']
     const amount = money(
@@ -198,11 +209,33 @@ const UNITS: Record<string, (item: Record<string, unknown>) => string> = {
 export const tierUnit = (item: Record<string, unknown>) =>
   UNITS[String(item['amount_type'])]?.(item)
 
-const price = (item: Record<string, unknown>): PriceGroup | undefined => {
+const priceLabel = (item: Record<string, unknown>) => {
   const currency = String(item['price_currency']).toUpperCase()
+  if (item['amount_type'] === 'fixed') return currency
+  const unit = UNITS[String(item['amount_type'])]
+  return `${currency} per ${unit === undefined ? name(item['meter']) : unit(item)}`
+}
+
+// A price is shown in the unit its counterpart on the other side of a diff uses
+const peerAmounts = (
+  item: Record<string, unknown>,
+  others: ReadonlyArray<unknown>,
+) =>
+  others.flatMap((other) => {
+    const peer = record(other)
+    return peer !== undefined && priceLabel(peer) === priceLabel(item)
+      ? unitAmounts(peer).filter(isSet)
+      : []
+  })
+
+const price = (
+  item: Record<string, unknown>,
+  others: ReadonlyArray<unknown>,
+): PriceGroup | undefined => {
+  const peers = peerAmounts(item, others)
   if (item['amount_type'] === 'fixed') {
     return {
-      label: currency,
+      label: priceLabel(item),
       text: new Rendered(
         [
           money(item['price_amount'], item['price_currency']),
@@ -213,22 +246,22 @@ const price = (item: Record<string, unknown>): PriceGroup | undefined => {
   }
   const unit = UNITS[String(item['amount_type'])]
   if (unit !== undefined) {
-    const lines = tiered(item)
+    const lines = tiered(item, peers)
     return lines === undefined
       ? undefined
       : {
-          label: `${currency} per ${unit(item)}`,
+          label: priceLabel(item),
           text: new Rendered([...lines, ...taxOf(item)].join('\n')),
         }
   }
   if (item['amount_type'] !== 'metered_unit') return undefined
-  const scale = unitScale([item['unit_amount']])
+  const scale = unitScale([item['unit_amount'], ...peers])
   const amount = money(
     scaled(item['unit_amount'], scale),
     item['price_currency'],
   )
   return {
-    label: `${currency} per ${name(item['meter'])}`,
+    label: priceLabel(item),
     text: new Rendered(
       [
         `${amount}${scale === 1 ? '' : ` per ${count(scale)}`}`,
@@ -239,12 +272,16 @@ const price = (item: Record<string, unknown>): PriceGroup | undefined => {
   }
 }
 
-export const priceGroups = (input: unknown): PriceGroup[] | undefined => {
+export const priceGroups = (
+  input: unknown,
+  other: unknown = undefined,
+): PriceGroup[] | undefined => {
   if (!Array.isArray(input) || input.length === 0) return undefined
+  const others = Array.isArray(other) ? other : []
   const groups = new Map<string, string[]>()
   for (const item of input) {
     const value = record(item)
-    const group = value === undefined ? undefined : price(value)
+    const group = value === undefined ? undefined : price(value, others)
     if (group === undefined) return undefined
     groups.set(group.label, [
       ...(groups.get(group.label) ?? []),

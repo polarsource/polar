@@ -251,6 +251,12 @@
   --animate-bar-grow-x: bar-grow-x 0.3s cubic-bezier(0, 0, 0, 1) both;
 }
 
+@keyframes glint {
+  to {
+    rotate: 360deg;
+  }
+}
+
 @layer base {
   html {
     color-scheme: light dark;
@@ -391,7 +397,7 @@
     --radius: 0.6rem;
   }
 
-  :root.dark {
+  .dark {
     --background: var(--color-polar-800);
     --foreground: var(--color-polar-500);
 
@@ -441,15 +447,15 @@ pre.shiki {
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  .shiki,
-  .shiki span {
-    color: var(--shiki-dark) !important;
-    font-style: var(--shiki-dark-font-style) !important;
-    font-weight: var(--shiki-dark-font-weight) !important;
-    text-decoration: var(--shiki-dark-text-decoration) !important;
-  }
+.dark .shiki,
+.dark .shiki span {
+  color: var(--shiki-dark) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+  text-decoration: var(--shiki-dark-text-decoration) !important;
+}
 
+@media (prefers-color-scheme: dark) {
   iframe[src*='stripe.com'] {
     color-scheme: normal;
   }

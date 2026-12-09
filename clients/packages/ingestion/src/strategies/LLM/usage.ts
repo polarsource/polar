@@ -2,7 +2,7 @@ export type Usage = {
   inputTokens?: number | undefined
   outputTokens?: number | undefined
   totalTokens?: number | undefined
-  cachedInputTokens?: number | undefined
+  cacheReadInputTokens?: number | undefined
   cacheWriteInputTokens?: number | undefined
   cacheWrite1hInputTokens?: number | undefined
   reasoningOutputTokens?: number | undefined

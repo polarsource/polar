@@ -1,7 +1,14 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import { Schema } from 'effect'
 import { runtimeConfig } from './runtime'
-import { BenefitConfig, flag, credits, slackChannel, custom } from './benefit'
+import {
+  BenefitConfig,
+  flag,
+  credits,
+  slackChannel,
+  custom,
+  licenseKey,
+} from './benefit'
 import {
   metadataKey,
   type DeclaredMetadata,
@@ -213,7 +220,10 @@ const assertKnown = (
 ) => {
   const unknown = references.find((reference) => !ids.has(reference))
   if (unknown !== undefined) {
-    throw new Error(`${owner} references unknown ${kind} "${unknown}".`)
+    throw Object.assign(
+      new Error(`${owner} references unknown ${kind} "${unknown}".`),
+      { reference: unknown, known: [...ids] },
+    )
   }
 }
 
@@ -573,7 +583,13 @@ export const defineConfig = <
       definition[deprecatedKey] ? [external_id] : [],
     ),
   )
-  const benefits = input.benefits?.({ flag, credits, slackChannel, custom })
+  const benefits = input.benefits?.({
+    flag,
+    credits,
+    slackChannel,
+    custom,
+    licenseKey,
+  })
   const benefitEntries = Object.entries<BenefitDefinition>(benefits ?? {})
   const benefitIds = new Set(benefitEntries.map(([external_id]) => external_id))
   const deprecatedBenefitIds = new Set(

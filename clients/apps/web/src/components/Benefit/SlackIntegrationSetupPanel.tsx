@@ -17,6 +17,8 @@ import { toast } from '../Toast/use-toast'
 
 type Integration = schemas['SlackIntegration']
 
+const MAX_DISPLAY_NAME_LENGTH = 35
+
 export const SlackIntegrationSetupPanel = ({
   organizationId,
   defaultDisplayName,
@@ -29,7 +31,8 @@ export const SlackIntegrationSetupPanel = ({
   returnTo: string
 }) => {
   const [displayName, setDisplayName] = useState(
-    integration?.display_name ?? defaultDisplayName,
+    integration?.display_name ??
+      defaultDisplayName.slice(0, MAX_DISPLAY_NAME_LENGTH),
   )
   const [slackAppId, setSlackAppId] = useState(integration?.slack_app_id ?? '')
   const [clientId, setClientId] = useState(integration?.client_id ?? '')
@@ -90,19 +93,19 @@ export const SlackIntegrationSetupPanel = ({
   }
 
   return (
-    <Box display="flex" flexDirection="column" rowGap="xl">
+    <Box flexDirection="column" rowGap="xl">
       <SetupSection
         title="1. Create your Slack app"
         description="Create a Slack app from this manifest, then paste the credentials below."
       >
-        <Box display="flex" flexDirection="column" rowGap="l">
-          <Box display="flex" flexDirection="column" rowGap="s">
+        <Box flexDirection="column" rowGap="l">
+          <Box flexDirection="column" rowGap="s">
             <Label htmlFor="slack-display-name">Display name</Label>
             <Input
               id="slack-display-name"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={35}
+              maxLength={MAX_DISPLAY_NAME_LENGTH}
             />
             <Text color="muted" variant="caption">
               Shown on the bot user inside your Slack workspace.
@@ -117,7 +120,7 @@ export const SlackIntegrationSetupPanel = ({
               Create app on api.slack.com
             </a>
           </Button>
-          <Box display="flex" flexDirection="column" rowGap="s">
+          <Box flexDirection="column" rowGap="s">
             <Text color="muted">
               Choose &ldquo;From an app manifest&rdquo;, pick your workspace,
               and paste the manifest above.
@@ -131,7 +134,7 @@ export const SlackIntegrationSetupPanel = ({
         title="2. Paste credentials and connect"
         description="Find these on the Basic Information page of the app you just created. Saving sends you to Slack to authorize the workspace."
       >
-        <Box display="flex" flexDirection="column" rowGap="l">
+        <Box flexDirection="column" rowGap="l">
           <LabeledInput
             id="slack-app-id"
             label="App ID"
@@ -202,8 +205,8 @@ const SetupSection = ({
   children: React.ReactNode
 }) => {
   return (
-    <Box display="flex" flexDirection="column" rowGap="m">
-      <Box display="flex" flexDirection="column" rowGap="s">
+    <Box flexDirection="column" rowGap="m">
+      <Box flexDirection="column" rowGap="s">
         <h3 className="text-sm leading-none font-medium">{title}</h3>
         <p className="text-muted-foreground text-sm">{description}</p>
       </Box>
@@ -220,8 +223,8 @@ const ManifestBlock = ({ manifest }: { manifest: string }) => {
   }, [manifest])
 
   return (
-    <Box display="flex" flexDirection="column" rowGap="m">
-      <Box display="flex" alignItems="center" justifyContent="between">
+    <Box flexDirection="column" rowGap="m">
+      <Box alignItems="center" justifyContent="between">
         <Label>App manifest</Label>
         <Button
           type="button"
@@ -263,7 +266,7 @@ const LabeledInput = ({
   onChange: (v: string) => void
   required?: boolean
 }) => (
-  <Box display="flex" flexDirection="column" rowGap="s">
+  <Box flexDirection="column" rowGap="s">
     <Label htmlFor={id}>{label}</Label>
     <Input
       id={id}

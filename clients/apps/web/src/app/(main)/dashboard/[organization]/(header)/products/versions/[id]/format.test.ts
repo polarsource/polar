@@ -1,6 +1,7 @@
 import { schemas } from '@polar-sh/client'
 import { expect, it } from 'vitest'
 import {
+  benefitFields,
   customerEmailSettings,
   customFieldFields,
   meterFields,
@@ -223,5 +224,34 @@ it('folds each settings group to a one-line summary', () => {
     field: 'send_order_confirmation',
     label: 'Order confirmation',
     value: 'No',
+  })
+})
+
+it('reads a license key expiry and activation limit as one field each', () => {
+  const benefit = {
+    type: 'license_keys' as const,
+    external_id: 'license',
+    description: 'License key',
+    visibility: 'public' as const,
+    metadata: {},
+  }
+  expect(
+    benefitFields({
+      ...benefit,
+      properties: {
+        prefix: 'ACME',
+        expires: { ttl: 1, timeframe: 'year' },
+        activations: { limit: 3, enable_customer_admin: false },
+        limit_usage: null,
+      },
+    }),
+  ).toEqual({
+    ...benefit,
+    properties: {
+      prefix: 'ACME',
+      expires: '1 year after grant',
+      activations: "3 activations, customers can't deactivate",
+      usage_limit: null,
+    },
   })
 })

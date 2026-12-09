@@ -85,6 +85,20 @@ const importedSummary = ({ imported }: Pick<InitWritten, 'imported'>) =>
     plural(imported.products, 'product'),
   ].join(', ')
 
+const liveLines = (result: Finished) => {
+  if (result.live === undefined) return []
+  if (result.live === null) return [['Live', 'nothing published yet'] as const]
+  const version = ui.printable(result.live.name ?? result.live.id)
+  return [
+    [
+      'Live',
+      result.already_enabled
+        ? version
+        : `${version}, your catalog as it was before`,
+    ] as const,
+  ]
+}
+
 const keyedLines = (keyed: InitWritten['keyed']) =>
   keyed.length === 0
     ? []
@@ -256,6 +270,7 @@ const renderWritten = (result: Finished) => [
             `${plural(result.drafted.length, 'entry', 'entries')} (${tally(result.drafted)})`,
           ]
         : ['Imported', importedSummary(result)],
+      ...liveLines(result),
       ...installLines(result.install),
     ]),
   ),

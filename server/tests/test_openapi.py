@@ -13,6 +13,7 @@ from pydantic import Field
 from polar.kit.schemas import Schema
 from polar.kit.versioning import APIVersion
 from polar.openapi import (
+    CLI_API_VERSION,
     VERSIONING_POLICY_URL,
     APITag,
     add_destructive_tool_annotations,
@@ -22,7 +23,7 @@ from polar.openapi import (
     open_world,
 )
 from polar.routing import APIRouter
-from polar.version import V2026_10, V2027_01, VERSIONS
+from polar.version import NEXT_API_VERSION, V2026_10, V2027_01, VERSIONS
 
 OPENAPI_VERSION_PARAMS = {
     version: pytest.param(
@@ -369,3 +370,22 @@ async def test_legacy_recurring_product_price_schema(
 
     schemas = response.json()["components"]["schemas"]
     assert ("LegacyRecurringProductPrice" in schemas) is included
+
+
+@pytest.mark.anyio
+@pytest.mark.xdist_group(name=f"openapi_{NEXT_API_VERSION}")
+async def test_cli_api_version_markers_target_next(client: AsyncClient) -> None:
+    response = await client.get(f"{NEXT_API_VERSION}/openapi.json")
+    assert response.status_code == 200
+
+    stale = {
+        operation["operationId"]
+        for path_item in response.json()["paths"].values()
+        for operation in path_item.values()
+        if operation.get(CLI_API_VERSION, str(NEXT_API_VERSION))
+        != str(NEXT_API_VERSION)
+    }
+    assert not stale, (
+        f"{', '.join(sorted(stale))} still have a cli_api_version() marker for a "
+        "version that isn't Next anymore. Remove it."
+    )

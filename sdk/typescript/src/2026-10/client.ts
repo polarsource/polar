@@ -50,7 +50,10 @@ type CustomerSelector =
   | { customer_id: string; external_customer_id?: never }
   | { external_customer_id: string; customer_id?: never };
 
-export type Actor<R extends References = NoConfig> = MeteringActor<MeterSelector<R>, R>;
+export type Actor<R extends References = NoConfig> = Omit<
+  MeteringActor<MeterSelector<R>, R>,
+  "benefit"
+>;
 
 /** The body of `events.ingest()`: with a config, only its events, with the metadata each event's schema takes. */
 type IngestBody<

@@ -2277,7 +2277,7 @@ class OrderService:
                     "off_session": True,
                     "expand": ["latest_charge"],
                     "statement_descriptor_suffix": order.statement_descriptor_suffix,
-                    "description": f"{order.organization.name} — {order.description}",
+                    "description": f"{order.organization.display_name} — {order.description}",
                     "metadata": metadata,
                     "idempotency_key": idempotency_key,
                 }
@@ -2556,7 +2556,7 @@ class OrderService:
                     },
                     "confirm": True,
                     "customer": customer.stripe_customer_id,
-                    "description": f"{order.organization.name} — {order.description}",
+                    "description": f"{order.organization.display_name} — {order.description}",
                     "metadata": metadata,
                 }
                 if saved_payment_method is not None:
@@ -2918,8 +2918,8 @@ class OrderService:
                     product_image_url=product_image_url,
                     order_id=str(order.id),
                     order_date=order.created_at.isoformat(),
-                    organization_name=organization.name,
-                    organization_slug=organization.slug,
+                    organization_name=organization.display_name,
+                    organization_slug=organization.dashboard_slug,
                     billing_reason=order.billing_reason,
                     currency=order.currency,
                 ),
@@ -2958,7 +2958,7 @@ class OrderService:
                     customer_name=customer.display_name,
                     product_name=product.name,
                     product_price_amount=order.net_amount,
-                    organization_slug=organization.slug,
+                    organization_slug=organization.dashboard_slug,
                     subscription_id=str(subscription.id),
                     recurring_interval=subscription.recurring_interval,
                     recurring_interval_count=subscription.recurring_interval_count,
@@ -2983,13 +2983,11 @@ class OrderService:
             "subscription_usage_invoice",
         ]
         subject_template: str
-        url_path_template: str
 
         match order.billing_reason:
             case OrderBillingReasonInternal.purchase:
                 template_name = "order_confirmation"
                 subject_template = "Your {description} order confirmation"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{order}",
@@ -2998,7 +2996,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_create:
                 template_name = "subscription_confirmation"
                 subject_template = "Your {description} subscription"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3007,7 +3004,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_cycle:
                 template_name = "subscription_cycled"
                 subject_template = "Your {description} subscription has been renewed"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3016,7 +3012,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_cycle_after_trial:
                 template_name = "subscription_cycled_after_trial"
                 subject_template = "Your {description} subscription is now active"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3025,7 +3020,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_cancel:
                 template_name = "subscription_final_invoice"
                 subject_template = "Your {description} final invoice"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3034,7 +3028,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_update:
                 template_name = "subscription_updated"
                 subject_template = "Your subscription has changed to {description}"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3043,7 +3036,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_meter_cycle:
                 template_name = "subscription_usage_invoice"
                 subject_template = "Your {description} usage invoice"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3146,8 +3138,7 @@ class OrderService:
                 url = f"{override_url}?{urlencode({'email': recipient_email})}"
             else:
                 query_string = urlencode(params)
-                url_path = url_path_template.format(organization=organization.slug)
-                url = settings.generate_frontend_url(f"{url_path}?{query_string}")
+                url = f"{organization.hosted_portal_url}?{query_string}"
             props: dict[str, Any] = {
                 "email": recipient_email,
                 "organization": organization,

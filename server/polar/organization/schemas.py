@@ -11,6 +11,7 @@ from pydantic import (
     AfterValidator,
     BeforeValidator,
     Field,
+    PlainSerializer,
     StringConstraints,
     computed_field,
     model_validator,
@@ -32,7 +33,13 @@ from polar.kit.schemas import (
     SlugValidator,
     TimestampedSchema,
 )
-from polar.kit.versioning import Omissible, QuerySchema, Version
+from polar.kit.versioning import (
+    _ACTIVE_API_VERSION,
+    Omissible,
+    QuerySchema,
+    Version,
+    VersionedJsonSchema,
+)
 from polar.models.organization import (
     OrganizationCustomerEmailSettings,
     OrganizationCustomerPortalSettings,
@@ -458,13 +465,44 @@ CustomerEmailSettings = Annotated[
 ]
 
 
+def _serialize_organization_identifier(value: str | None) -> str | None:
+    version = _ACTIVE_API_VERSION.get()
+    if value is None and version is not None and version <= V2026_10:
+        return ""
+    return value
+
+
+OrganizationIdentifier = Annotated[
+    str | None,
+    PlainSerializer(_serialize_organization_identifier),
+    VersionedJsonSchema(lambda _: {"type": "string"}, up_to=V2026_10),
+]
+
+
 class OrganizationBase(IDSchema, TimestampedSchema):
-    name: str = Field(
+    display_name: Annotated[str, Version(starting_from=V2027_01)] = Field(
+        description="Organization name for display, falling back to the slug and then the ID."
+    )
+    name: OrganizationIdentifier = Field(
         description="Organization name shown in checkout, customer portal, emails etc.",
     )
-    slug: str = Field(
-        description="Unique organization slug in checkout, customer portal and credit card statements.",
-    )
+    slug: Annotated[
+        OrganizationIdentifier,
+        VersionedJsonSchema(
+            lambda schema: {
+                **schema,
+                "description": "Organization slug used in checkout, the customer portal and card statements.",
+            },
+            starting_from=V2027_01,
+        ),
+        VersionedJsonSchema(
+            lambda schema: {
+                **schema,
+                "description": "Unique organization slug in checkout, customer portal and credit card statements.",
+            },
+            up_to=V2026_10,
+        ),
+    ]
     avatar_url: str | None = Field(
         description="Avatar URL shown in checkout, customer portal, emails etc."
     )
@@ -653,6 +691,7 @@ class OrganizationWithRole(Organization):
     includes the user's role on the organization."""
 
     role: OrganizationRole = Field(description="The user's role on this organization.")
+    platform_id: UUID4 | None
     permissions: list[OrganizationPermission] = Field(
         description="The permissions the user's role grants on this organization."
     )
@@ -902,7 +941,6 @@ class OrganizationReviewCheckKey(StrEnum):
     """Stable identifiers for each check. Adding a new key is a coordinated FE+BE change."""
 
     IDENTITY_EMAIL = "identity.email"
-    IDENTITY_SOCIAL_LINKS = "identity.social_links"
     IDENTITY_STRIPE_VERIFICATION = "identity.stripe_identity_verification"
     PRODUCT_DESCRIPTION = "product_description"
     PRODUCT_URL = "product_url"

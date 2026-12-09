@@ -18,7 +18,7 @@ def generate_user_info(sub: SubTypeValue, scope: str) -> UserInfo:
             claims.update({"email": user.email, "email_verified": user.email_verified})
     elif is_sub_organization(sub):
         _, organization = sub
-        if scopes and Scope.openid in scopes:
+        if scopes and Scope.openid in scopes and organization.slug is not None:
             claims.update({"name": organization.slug})
     elif not is_sub_agent(sub):
         raise NotImplementedError()

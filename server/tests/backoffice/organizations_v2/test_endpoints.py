@@ -563,8 +563,8 @@ class TestFlaggedProductNames:
         response = await backoffice_client.get("/organizations/?flagged_names=true")
 
         assert response.status_code == 200
-        assert organization.name in response.text
-        assert organization_second.name not in response.text
+        assert organization.display_name in response.text
+        assert organization_second.display_name not in response.text
 
 
 @pytest.mark.anyio
@@ -970,7 +970,7 @@ class TestListSearch:
         )
 
         assert response.status_code == 200
-        assert organization.name in response.text
+        assert organization.display_name in response.text
 
     async def test_search_shorter_than_minimum_matches_nothing(
         self,
@@ -978,12 +978,12 @@ class TestListSearch:
         organization: Organization,
     ) -> None:
         response = await backoffice_client.get(
-            "/organizations/", params={"q": organization.name[:2]}
+            "/organizations/", params={"q": organization.display_name[:2]}
         )
 
         assert response.status_code == 200
         assert "Enter at least 3 characters to search." in response.text
-        assert organization.name not in response.text
+        assert organization.display_name not in response.text
 
     async def test_ranks_exact_then_prefix_then_substring(
         self,

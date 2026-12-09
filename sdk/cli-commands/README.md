@@ -31,6 +31,15 @@ call the Next SDK, and are labelled `(preview, API 2027-01)` since Next can stil
 change. At each rotation, update the specs in `pnpm generate` and the version map
 in `clients/packages/cli/src/services/polar.ts`.
 
+To expose an operation's new Next inputs before the rotation, mark its route with
+`openapi_extra=cli_api_version(V2027_01)`, using the Next version's constant from
+`server/polar/version.py`. The helper is in `server/polar/openapi.py`. The
+command then calls the Next SDK and takes its flags from Next, without the
+preview label. Generation fails if Next drops one of its flags, newly requires one or
+narrows the values one accepts, since existing invocations would break. Check JSON
+flags by hand: their shape isn't compared. Remove the markers at the rotation; the
+server's OpenAPI tests fail until you do.
+
 The generator lives in `sdk/generator/cli_commands/`. Change the emitter or its
 runtime/input templates, not generated files. The package never imports the CLI.
 

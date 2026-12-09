@@ -682,6 +682,28 @@ class TestClassifyRecords:
         assert items[0].status == PrecheckRecordStatus.skipped
         assert items[0].reason_code == "no_importable_price"
 
+    def test_unreadable_discount_and_its_subscriptions_skipped(self) -> None:
+        records: list[CanonicalRecord] = [
+            build_product(
+                product_source_id="prod_1", prices=[build_price(source_id="price_1")]
+            ),
+            build_customer(source_id="cus_1", email="a@example.com"),
+            canonical_discount(products_unreadable=True),
+            build_subscription(
+                source_id="sub_1",
+                has_discount=True,
+                discount_source_ids=["coupon_1"],
+            ),
+        ]
+
+        [discount] = classify_records(records, PrecheckEntity.discounts, "usd")
+        [subscription] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+
+        assert discount.status == PrecheckRecordStatus.skipped
+        assert discount.reason_code == "discount_products_unreadable"
+        assert subscription.status == PrecheckRecordStatus.skipped
+        assert subscription.reason_code == "subscription_discount_not_importable"
+
     def test_subscription_with_importable_discount_imports(self) -> None:
         records: list[CanonicalRecord] = [
             build_product(

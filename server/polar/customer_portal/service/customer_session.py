@@ -134,16 +134,14 @@ class CustomerSessionService:
                         "organization": organization,
                         "code": code,
                         "code_lifetime_minutes": code_lifetime_minutes,
-                        "url": settings.generate_frontend_url(
-                            f"/{organization.slug}/portal/authenticate"
-                        ),
+                        "url": f"{organization.hosted_portal_url}/authenticate",
                         "domain": domain,
                     }
                 )
             ),
             **organization.email_from_reply,
             to_email_addr=email,
-            subject=f"Access your {organization.name} purchases",
+            subject=f"Access your {organization.display_name} purchases",
             unsuppress=True,
         )
 

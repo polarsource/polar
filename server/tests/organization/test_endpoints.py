@@ -18,6 +18,7 @@ from polar.models import (
     OAuth2Token,
     OrganizationDomain,
     OrganizationSSOConnection,
+    Platform,
     Product,
     User,
 )
@@ -62,6 +63,26 @@ from tests.fixtures.random_objects import (
 
 @pytest.mark.anyio
 class TestListOrganizations:
+    @pytest.mark.auth
+    async def test_slug_filter_excludes_platform_organizations(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.platform = Platform(name="Partner")
+        await save_fixture(organization)
+
+        response = await client.get(
+            "/v1/organizations/", params={"slug": organization.slug}
+        )
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+        assert response.status_code == 200
+
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.get("/v1/organizations/")
 
@@ -140,6 +161,33 @@ class TestListRoles:
 
 @pytest.mark.anyio
 class TestGetOrganization:
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    async def test_nullable_identity(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.platform = Platform(name="Platform")
+        organization.name = None
+        organization.slug = None
+        await save_fixture(organization)
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+
+        assert response.status_code == 200
+        data = response.json()
+        if api_version == V2026_10:
+            assert "display_name" not in data
+            assert data["name"] == data["slug"] == ""
+        else:
+            assert data["display_name"] == str(organization.id)
+            assert data["name"] is None
+            assert data["slug"] is None
+
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization
     ) -> None:
@@ -1989,7 +2037,6 @@ class TestGetReview:
             "product_description",
             "product_url",
             "identity.email",
-            "identity.social_links",
         ]
 
     @pytest.mark.auth

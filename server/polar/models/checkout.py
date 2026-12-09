@@ -582,7 +582,7 @@ class Checkout(
     @property
     def description(self) -> str:
         if self.product is not None:
-            return f"{self.organization.name} — {self.product.name}"
+            return f"{self.organization.display_name} — {self.product.name}"
         raise NotImplementedError()
 
     @property

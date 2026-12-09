@@ -55,7 +55,7 @@ export const MessageAttachments = ({ attachments, inverse }: Props) => {
   if (attachments.length === 0) return null
 
   return (
-    <Box display="flex" flexDirection="column" rowGap="xs">
+    <Box flexDirection="column" rowGap="xs">
       {attachments.map((attachment) => (
         <Row key={attachment.id} attachment={attachment} inverse={inverse} />
       ))}

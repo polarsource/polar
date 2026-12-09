@@ -31,7 +31,6 @@ from polar.meter.aggregation import AggregationFunction
 from polar.models import (
     BillingEntry,
     Meter,
-    Organization,
     ProductPrice,
     Subscription,
     SubscriptionProductPrice,
@@ -126,29 +125,30 @@ async def backfill(
         async with sessionmaker() as session:
             statement = (
                 candidate_statement(cutoff)
-                .join(Organization, Organization.id == Subscription.organization_id)
                 .with_only_columns(
-                    Organization.slug,
+                    Subscription.organization_id,
                     Subscription.id,
                     Subscription.current_period_start,
                     func.count(),
                 )
                 .group_by(
-                    Organization.slug,
+                    Subscription.organization_id,
                     Subscription.id,
                     Subscription.current_period_start,
                 )
-                .order_by(Organization.slug, Subscription.id)
+                .order_by(Subscription.organization_id, Subscription.id)
             )
             subscriptions = (await session.execute(statement)).all()
 
-        summaries: dict[str, tuple[int, int]] = {}
-        for slug, _, _, count in subscriptions:
-            subscription_count, entry_count = summaries.get(slug, (0, 0))
-            summaries[slug] = (subscription_count + 1, entry_count + count)
+        summaries: dict[UUID, tuple[int, int]] = {}
+        for organization_id, _, _, count in subscriptions:
+            subscription_count, entry_count = summaries.get(organization_id, (0, 0))
+            summaries[organization_id] = (subscription_count + 1, entry_count + count)
         table = Table("Organization", "Subscriptions", "Billing entries")
-        for slug, (subscription_count, entry_count) in summaries.items():
-            table.add_row(slug, str(subscription_count), str(entry_count))
+        for organization_id, (subscription_count, entry_count) in summaries.items():
+            table.add_row(
+                str(organization_id), str(subscription_count), str(entry_count)
+            )
         console.print(table)
         total = sum(count for _, _, _, count in subscriptions)
         typer.echo(

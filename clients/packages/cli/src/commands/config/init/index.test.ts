@@ -59,6 +59,7 @@ interface Setup {
   catalog?: ConfigExport
   alreadyEnabled?: boolean
   drafted?: AppliedEntry[]
+  live?: { id: string; name: string | null } | null
 }
 
 const drafted: AppliedEntry[] = [
@@ -103,8 +104,12 @@ const run = async (
           apply: () => Effect.die('unused'),
           deprecations: () => Effect.die('unused'),
           prune: () => Effect.die('unused'),
-          catalogs: () => Effect.die('unused'),
+          catalogs: () =>
+            Effect.succeed({ live: setup.live ?? null, draft: null }),
           publish: () => Effect.die('unused'),
+          previewMigration: () => Effect.die('unused'),
+          migrate: () => Effect.die('unused'),
+          migrations: () => Effect.die('unused'),
           init: (organization, target, name) =>
             Effect.gen(function* () {
               calls.push({ organization, target })
@@ -483,7 +488,9 @@ describe('polar config init', () => {
       imported: { meters: 0, benefits: 0, products: 0 },
       keyed: [],
       skipped: [],
+      enabled: true,
       already_enabled: false,
+      live: null,
       install: { command: 'pnpm add @polar-sh/config', status: 'installed' },
       organization: acme,
       next: [
@@ -492,6 +499,24 @@ describe('polar config init', () => {
         'polar config draft',
       ],
     })
+  })
+
+  test('says which catalog version init left live', async () => {
+    const live = { id: 'catalog-1', name: 'v1' }
+    const json = await run(['--json'], {}, { live })
+    expect(JSON.parse(json.output)).toMatchObject({
+      enabled: true,
+      already_enabled: false,
+      live,
+    })
+
+    const first = await run([], {}, { live })
+    expect(first.output).toMatch(/Live {10}v1, your catalog as it was before/)
+    const again = await run([], {}, { live, alreadyEnabled: true })
+    expect(again.output).toMatch(/Live {10}v1 /)
+    expect(again.output).not.toContain('as it was before')
+    const empty = await run([])
+    expect(empty.output).toMatch(/Live {10}nothing published yet/)
   })
 
   test('gives a person two ways to continue', async () => {

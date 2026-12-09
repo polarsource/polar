@@ -126,12 +126,19 @@ class EmitterBase(abc.ABC):
         return {
             "ir": self.ir,
             "api": api,
-            "customer_selectors": api.customer_meter_selectors(
-                ("customer_id", "external_customer_id")
+            "customer_selectors": api.query_selectors(
+                "customer_meters:list", ("customer_id", "external_customer_id")
             ),
-            "meter_selectors": api.customer_meter_selectors(
-                ("meter_id", "external_meter_id")
+            "meter_selectors": api.query_selectors(
+                "customer_meters:list", ("meter_id", "external_meter_id")
             ),
+            # The fallback without Outpost filters grants by benefit ID or external ID.
+            "benefit_checks": len(
+                api.query_selectors(
+                    "benefit-grants:list", ("benefit_id", "external_benefit_id")
+                )
+            )
+            == 2,
             "version": self.get_version_string(api),
             "webhook_event_types": self._get_webhook_event_types(api),
         }

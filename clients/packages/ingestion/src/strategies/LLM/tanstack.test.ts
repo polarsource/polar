@@ -116,7 +116,7 @@ const track = (turns: Turn[], Adapter = MockAdapter) => {
   const llm = new LLMStrategy(new Adapter(turns) as unknown as AnyTextAdapter)
   const execute = vi.spyOn(llm, 'execute').mockResolvedValue()
 
-  return { adapter: llm.client({ customerId }), execute }
+  return { adapter: llm.client({ customer_id: customerId }), execute }
 }
 
 const event = (cacheWrite1hInputTokens?: number) => {
@@ -124,14 +124,12 @@ const event = (cacheWrite1hInputTokens?: number) => {
     vendor: 'mock-provider',
     model: 'mock-model-id',
     inputTokens: 10,
-    cachedInputTokens: 4,
     outputTokens: 5,
     totalTokens: 15,
   }
 
   return [
     {
-      ...llm,
       strategy: 'LLM',
       _llm: {
         ...llm,
@@ -144,7 +142,7 @@ const event = (cacheWrite1hInputTokens?: number) => {
         reasoningOutputTokens: 3,
       },
     },
-    { customerId },
+    { customer_id: customerId },
   ]
 }
 
@@ -295,5 +293,52 @@ describe('LLMStrategy with a TanStack AI adapter', () => {
     await chat({ adapter, threadId, messages, stream: false })
 
     expect(execute).not.toHaveBeenCalled()
+  })
+})
+
+describe('LLMStrategy with a TanStack AI adapter that reports a cost', () => {
+  const byok = { cost: 0.0001, providerUsageDetails: { isByok: true } }
+
+  const costs = (amount: number) =>
+    expect.objectContaining({ _cost: { amount, currency: 'usd' } })
+
+  it.each([
+    [{ cost: 0.0042 }, 0.42],
+    [{ cost: 0.0042, providerUsageDetails: { isByok: false } }, 0.42],
+    [{ ...byok, costDetails: { upstreamCost: 0.002 } }, 0.21],
+    [
+      {
+        ...byok,
+        costDetails: { upstreamInputCost: 0.0015, upstreamOutputCost: 0.0005 },
+      },
+      0.21,
+    ],
+  ])('should ingest the cost of %o in cents', async (cost, amount) => {
+    const { adapter, execute } = track([
+      { text: 'Hi', usage: { ...tanStackUsage, ...cost } },
+    ])
+
+    await chat({ adapter, threadId, messages, stream: false })
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(costs(amount), {
+      customer_id: customerId,
+    })
+  })
+
+  it.each([
+    byok,
+    { ...byok, costDetails: { upstreamCost: null } },
+    { cost: 0 },
+    { cost: 'free' },
+    { ...byok, costDetails: 'free' },
+    { cost: 0.0042, providerUsageDetails: { isByok: 'yes' } },
+  ])('should not report a cost for %o', async (cost) => {
+    const { adapter, execute } = track([
+      { text: 'Hi', usage: { ...tanStackUsage, ...cost } },
+    ])
+
+    await chat({ adapter, threadId, messages, stream: false })
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(...tenTokens)
   })
 })

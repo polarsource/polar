@@ -160,7 +160,7 @@ async def drive_to_callback(
     oauth_http_mocks: dict[tuple[str, str], Mock],
     idp_key: rsa.RSAPrivateKey,
     *,
-    slug: str,
+    slug: str | None,
     connection_id: object,
     email: str,
     email_verified: bool = True,
@@ -175,6 +175,7 @@ async def drive_to_callback(
         return_value=httpx.Response(200, json=_public_jwks(idp_key))
     )
 
+    assert slug is not None
     start = await client.post(f"/v1/auth/{slug}/start", json={})
     assert start.status_code == 201
 

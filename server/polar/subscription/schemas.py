@@ -43,6 +43,7 @@ from polar.kit.schemas import (
     TimestampedSchema,
 )
 from polar.kit.versioning import (
+    IntegerUpTo,
     Omissible,
     QuerySchema,
     Version,
@@ -218,7 +219,7 @@ class SubscriptionMeterBase(IDSchema, TimestampedSchema):
         description="The number of consumed units so far in this billing period.",
         examples=[25.0],
     )
-    credited_units: int = Field(
+    credited_units: Annotated[float, IntegerUpTo(up_to=V2026_10)] = Field(
         description="The number of credited units so far in this billing period.",
         examples=[100],
     )

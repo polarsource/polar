@@ -101,6 +101,7 @@ export default function VersionPage({
           <PublishDraftButton
             organizationId={organization.id}
             catalogId={catalog.id}
+            draftName={catalog.name}
           />
         ) : null
       }

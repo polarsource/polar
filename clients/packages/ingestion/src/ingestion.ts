@@ -8,10 +8,9 @@ import type { EventInput } from '@polar-sh/sdk/metering'
 import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
 import type {
+  IngestionCustomer,
   IngestionStrategy,
   IngestionStrategyContext,
-  IngestionStrategyCustomer,
-  IngestionStrategyExternalCustomer,
 } from './strategy'
 
 export type IngestionMetadataValue =
@@ -29,7 +28,7 @@ export type IngestionContext<
 
 type Transformer<TContext extends IngestionContext> = (
   ctx: TContext,
-  customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
+  customer: IngestionCustomer,
 ) => Promise<void>
 
 export type Span = {
@@ -41,18 +40,6 @@ export type Span = {
 export type IngestionEvent =
   | models.EventCreateCustomer
   | models.EventCreateExternalCustomer
-
-export type IngestionCamelCaseEvent = {
-  name: string
-  timestamp?: Date | string
-  organizationId?: string | null
-  externalId?: string | null
-  parentId?: string | null
-  metadata?: models.EventCreateCustomer['metadata']
-} & (
-  | { customerId: string; memberId?: string | null }
-  | { externalCustomerId: string; externalMemberId?: string | null }
-)
 
 // The options of the old SDK that 0.4 users pass, mapped onto the new one
 export type IngestionTokenConfig = {
@@ -68,18 +55,13 @@ export const createTokenClient = (config?: IngestionTokenConfig): Polar =>
     baseUrl: config?.serverURL,
   })
 
-export const LLMTotals = Schema.Struct({
+// inputTokens = uncached + cache read + cache write
+export const LLMUsage = Schema.Struct({
+  vendor: Schema.String,
+  model: Schema.String,
   inputTokens: Schema.Finite,
   outputTokens: Schema.Finite,
   totalTokens: Schema.Finite,
-  cachedInputTokens: Schema.Finite,
-  vendor: Schema.String,
-  model: Schema.String,
-})
-
-// The token breakdown goes in _llm only, inputTokens = uncached + cache read + cache write
-export const LLMUsage = Schema.Struct({
-  ...LLMTotals.fields,
   uncachedInputTokens: Schema.optionalKey(Schema.Finite),
   cacheReadInputTokens: Schema.optionalKey(Schema.Finite),
   cacheWriteInputTokens: Schema.optionalKey(Schema.Finite),
@@ -94,7 +76,6 @@ const encodeLLMUsage = Schema.encodeUnknownOption(
       inputTokens: 'input_tokens',
       outputTokens: 'output_tokens',
       totalTokens: 'total_tokens',
-      cachedInputTokens: 'cached_input_tokens',
       uncachedInputTokens: 'uncached_input_tokens',
       cacheReadInputTokens: 'cache_read_input_tokens',
       cacheWriteInputTokens: 'cache_write_input_tokens',
@@ -104,61 +85,15 @@ const encodeLLMUsage = Schema.encodeUnknownOption(
   ),
 )
 
-const encodeCustomer = Schema.encodeSync(
-  Schema.Union([
-    Schema.Struct({ customerId: Schema.String }).pipe(
-      Schema.encodeKeys({ customerId: 'customer_id' }),
-    ),
-    Schema.Struct({ externalCustomerId: Schema.String }).pipe(
-      Schema.encodeKeys({ externalCustomerId: 'external_customer_id' }),
-    ),
-    Schema.Struct({ customer_id: Schema.String }),
-    Schema.Struct({ external_customer_id: Schema.String }),
-  ]),
-)
-
 const optionalString = Schema.optional(Schema.NullOr(Schema.String))
 
-const eventFields = {
-  name: Schema.String,
-  timestamp: Schema.optional(Schema.Unknown),
-  organizationId: optionalString,
-  externalId: optionalString,
-  parentId: optionalString,
-  metadata: Schema.optional(Schema.Unknown),
-}
-
-const eventKeys = {
-  organizationId: 'organization_id',
-  externalId: 'external_id',
-  parentId: 'parent_id',
-} as const
-
-const encodeEvent = Schema.encodeUnknownSync(
+const encodeCustomer = Schema.encodeSync(
   Schema.Union([
+    Schema.Struct({ customer_id: Schema.String, member_id: optionalString }),
     Schema.Struct({
-      ...eventFields,
-      customerId: Schema.String,
-      memberId: optionalString,
-    }).pipe(
-      Schema.encodeKeys({
-        ...eventKeys,
-        customerId: 'customer_id',
-        memberId: 'member_id',
-      }),
-    ),
-    Schema.Struct({
-      ...eventFields,
-      externalCustomerId: Schema.String,
-      externalMemberId: optionalString,
-    }).pipe(
-      Schema.encodeKeys({
-        ...eventKeys,
-        externalCustomerId: 'external_customer_id',
-        externalMemberId: 'external_member_id',
-      }),
-    ),
-    Schema.Record(Schema.String, Schema.Unknown),
+      external_customer_id: Schema.String,
+      external_member_id: optionalString,
+    }),
   ]),
 )
 
@@ -169,6 +104,49 @@ const toEventMetadata = (
   const _llm = Option.getOrUndefined(encodeLLMUsage(metadata._llm))
 
   return _llm ? { ...eventMetadata, _llm } : eventMetadata
+}
+
+const MAX_COST_CENTS = 100_000
+
+const toCostDecimals = (amount: number) => {
+  const rounded = Number(amount.toFixed(12))
+
+  return rounded === amount ? amount : rounded
+}
+
+const significantDecimals = (amount: string) =>
+  (amount.split('.')[1] ?? '').replace(/0+$/, '').length
+
+// Polar rejects an event whose cost has more than 12 decimals, is 100,000
+// cents or more, or isn't in usd, so a cost it would reject is left out
+const acceptedCost = ({
+  amount,
+  currency,
+}: models.CostMetadataInput): models.CostMetadataInput | undefined => {
+  if (currency.toLowerCase() !== 'usd') {
+    return undefined
+  }
+
+  const decimal =
+    typeof amount === 'string' && /^\s*[+-]?(\d+\.?\d*|\.\d+)\s*$/.test(amount)
+  const value = typeof amount === 'number' || decimal ? Number(amount) : NaN
+  const accepted =
+    decimal && significantDecimals(amount.trim()) <= 12
+      ? amount
+      : toCostDecimals(value)
+
+  return Math.abs(Number(accepted)) < MAX_COST_CENTS
+    ? { amount: accepted, currency: 'usd' }
+    : undefined
+}
+
+const withCost = (
+  { _cost: _replaced, ...metadata }: Record<string, IngestionMetadataValue>,
+  cost: models.CostMetadataInput,
+) => {
+  const accepted = acceptedCost(cost)
+
+  return accepted ? { ...metadata, _cost: accepted } : metadata
 }
 
 type EventTracker = { track(event: EventInput): Promise<void> }
@@ -186,10 +164,7 @@ export class PolarIngestion<TContext extends IngestionContext> {
     return this
   }
 
-  public async execute(
-    ctx: TContext,
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ) {
+  public async execute(ctx: TContext, customer: IngestionCustomer) {
     await Promise.all(
       this.transformers.map((transformer) => transformer(ctx, customer)),
     )
@@ -203,16 +178,28 @@ export class PolarIngestion<TContext extends IngestionContext> {
   ) {
     return this.pipe(async (ctx, customer) => {
       // A strategy can report the cost itself, a cost resolver overrides it
-      const cost = this.costResolver ? this.costResolver(ctx) : ctx._cost
+      const resolved = this.costResolver?.(ctx)
+      const metadata = metadataResolver ? metadataResolver(ctx) : ctx
+      const reported = !this.costResolver && ctx._cost
 
-      const event: EventInput = {
-        ...encodeCustomer(customer),
+      const tracked = {
         name: meter,
-        metadata: toEventMetadata({
-          ...(metadataResolver ? metadataResolver(ctx) : ctx),
-          ...(cost ? { _cost: cost } : {}),
-        }),
+        metadata: toEventMetadata(
+          resolved
+            ? withCost(metadata, resolved)
+            : reported
+              ? { ...metadata, _cost: reported }
+              : metadata,
+        ),
       }
+
+      if ('track' in customer) {
+        await customer.track(tracked)
+
+        return
+      }
+
+      const event: EventInput = { ...encodeCustomer(customer), ...tracked }
 
       if (this.eventTracker) {
         await this.eventTracker.track(event)
@@ -244,9 +231,7 @@ export function Ingestion(client: EventTracker): {
 }
 export function Ingestion(config?: IngestionTokenConfig): {
   strategy: IngestionStrategyAttacher
-  ingest: (
-    events: (IngestionEvent | IngestionCamelCaseEvent)[],
-  ) => Promise<models.EventsIngestResponse>
+  ingest: (events: IngestionEvent[]) => Promise<models.EventsIngestResponse>
 }
 export function Ingestion(config?: IngestionTokenConfig | EventTracker) {
   if (config && 'track' in config) {
@@ -268,9 +253,7 @@ export function Ingestion(config?: IngestionTokenConfig | EventTracker) {
 
       return strategy
     }) satisfies IngestionStrategyAttacher,
-    ingest: async (events: (IngestionEvent | IngestionCamelCaseEvent)[]) =>
-      createTokenClient(config).events.ingest({
-        events: events.map((event) => encodeEvent(event) as IngestionEvent),
-      }),
+    ingest: async (events: IngestionEvent[]) =>
+      createTokenClient(config).events.ingest({ events }),
   }
 }

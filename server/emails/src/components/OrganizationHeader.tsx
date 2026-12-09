@@ -41,7 +41,7 @@ const Header = ({ organization }: HeaderProps) => (
         {organization.avatar_url && (
           <Column className="w-10">
             <Img
-              alt={organization.name}
+              alt={organization.display_name}
               src={getResizedAvatarUrl(organization.avatar_url)}
               className="size-8 overflow-hidden rounded-full object-cover"
             />
@@ -49,7 +49,7 @@ const Header = ({ organization }: HeaderProps) => (
         )}
         <Column className="text-gray-900">
           <Text variant="lead" weight="bold" noMargin>
-            {organization.name}
+            {organization.display_name}
           </Text>
         </Column>
       </Row>

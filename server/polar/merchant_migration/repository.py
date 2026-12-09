@@ -5,10 +5,14 @@ from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import (
+    ARRAY,
     ColumnElement,
     CursorResult,
     Select,
+    String,
     and_,
+    any_,
+    bindparam,
     delete,
     distinct,
     exists,
@@ -166,7 +170,7 @@ class MerchantMigrationRepository(
         """Re-read under a row lock, so a background write can't overwrite what
         ops changed while it was working. Not `get_by_id(for_update=True)`: that
         takes the lock but keeps the stale attributes already in the session."""
-        await self.session.refresh(migration, with_for_update=True)
+        await self.session.refresh(migration, with_for_update={"of": MerchantMigration})
 
     async def list_idle_ids(self, idle_since: datetime) -> Sequence[UUID]:
         statement = (
@@ -194,6 +198,21 @@ class MerchantMigrationRepository(
             .options(joinedload(MerchantMigration.organization))
             .order_by(MerchantMigration.created_at.desc())
         )
+
+    async def list_awaiting_stripe_copy(self) -> Sequence[MerchantMigration]:
+        """Open migrations whose Stripe copy step hasn't completed yet, newest
+        first. The step may not be the current one yet: callers check that."""
+        steps = type_coerce(MerchantMigration.pan_transfer_steps, JSONB)
+        statement = self.get_ops_statement().where(
+            MerchantMigration.step.not_in(MERCHANT_MIGRATION_FINISHED_STEPS),
+            or_(
+                *(
+                    steps.contains([{"key": STEP_STRIPE_COPY, "status": status}])
+                    for status in (PanStepStatus.pending, PanStepStatus.in_progress)
+                )
+            ),
+        )
+        return await self.get_all(statement)
 
     async def get_ops_by_id(
         self, id: UUID, *, for_update: bool = False
@@ -552,6 +571,24 @@ class MerchantMigrationRecordRepository(
             .limit(limit)
         )
         return await self.get_all(statement)
+
+    async def get_imported_customer_source_ids(
+        self, organization_id: UUID, source_ids: Collection[str]
+    ) -> set[str]:
+        statement = (
+            self.get_base_statement()
+            .with_only_columns(MerchantMigrationRecord.source_id)
+            .where(
+                MerchantMigrationRecord.organization_id == organization_id,
+                MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
+                MerchantMigrationRecord.status
+                == MerchantMigrationRecordStatus.imported,
+                MerchantMigrationRecord.target_id.is_not(None),
+                MerchantMigrationRecord.source_id
+                == any_(bindparam("source_ids", list(source_ids), type_=ARRAY(String))),
+            )
+        )
+        return set(await self.session.scalars(statement))
 
     async def get_imported_customer_dependency(
         self, organization_id: UUID, customer_source_id: str

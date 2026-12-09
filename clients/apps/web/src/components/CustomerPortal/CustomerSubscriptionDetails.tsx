@@ -1,5 +1,6 @@
 'use client'
 
+import { useCustomerPortalContext } from './CustomerPortalProvider'
 import revalidate from '@/app/actions'
 import { toast } from '@/components/Toast/use-toast'
 import {
@@ -80,6 +81,7 @@ const CustomerSubscriptionDetails = ({
   const showMeteredUsage =
     subscription.meters.length > 0 && (isPastDue || isPausingIndefinitely)
 
+  const { organizationSlug } = useCustomerPortalContext()
   const organization = subscription.product.organization
 
   const hasOtherPlans = products.some(
@@ -106,7 +108,7 @@ const CustomerSubscriptionDetails = ({
 
   const trialManageSubscriptionButton = (
     <ManageSubscriptionButton
-      organizationSlug={organization.slug}
+      organizationSlug={organizationSlug}
       subscriptionId={subscription.id}
       variant="secondary"
       onClick={showBenefitGrantsModal}
@@ -230,7 +232,7 @@ const CustomerSubscriptionDetails = ({
               )}
 
             <ManageSubscriptionButton
-              organizationSlug={organization.slug}
+              organizationSlug={organizationSlug}
               subscriptionId={subscription.id}
               variant={canUncancel || isPastDue ? 'secondary' : 'default'}
               onClick={showBenefitGrantsModal}

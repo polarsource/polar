@@ -44,12 +44,12 @@ const SidebarHeader = ({
         <Avatar
           className="h-9 w-9 flex-none text-xs"
           avatar_url={organization.avatar_url}
-          name={organization.name}
+          name={organization.display_name}
         />
       </Box>
       <Box flexDirection="column" minWidth={0}>
         <PortalText block className="truncate text-base md:text-lg">
-          {organization.name}
+          {organization.display_name}
         </PortalText>
         {session?.return_url ? (
           <Link href={session.return_url} className="min-w-0 text-sm">
@@ -64,7 +64,9 @@ const SidebarHeader = ({
               transitionDuration="fast"
             >
               <ArrowBackOutlined fontSize="inherit" className="flex-none" />
-              <span className="truncate">Back to {organization.name}</span>
+              <span className="truncate">
+                Back to {organization.display_name}
+              </span>
             </Box>
           </Link>
         ) : null}

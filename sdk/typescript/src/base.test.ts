@@ -32,6 +32,142 @@ test("reads a meter by external ID", async () => {
   }
 });
 
+const grant = (
+  benefitId: string,
+  externalBenefitId: string | null,
+  member: { id: string; external_id: string } | null,
+  manuallyRevokedAt: string | null = null,
+  metadata: Record<string, string | number | boolean> = {},
+) => ({
+  benefit_id: benefitId,
+  benefit: { id: benefitId, external_id: externalBenefitId, metadata },
+  member_id: member?.id ?? null,
+  member,
+  manually_revoked_at: manuallyRevokedAt,
+});
+const grantsPage = (items: unknown[], maxPage = 1) =>
+  new Response(
+    JSON.stringify({ items, pagination: { total_count: items.length, max_page: maxPage } }),
+  );
+const filteredGrantsPage = (grants: ReturnType<typeof grant>[], url: unknown) => {
+  const params = new URL(String(url)).searchParams;
+  return grantsPage(
+    grants.filter(
+      (item) =>
+        (params.get("benefit_id") ?? item.benefit_id) === item.benefit_id &&
+        (params.get("external_benefit_id") ?? item.benefit.external_id) ===
+          item.benefit.external_id,
+    ),
+  );
+};
+const grantsQuery = (fetch: { mock: { calls: unknown[][] } }, index = 0) =>
+  Object.fromEntries(new URL(String(fetch.mock.calls[index][0])).searchParams);
+
+test("checks a benefit with Polar's grants when Outpost is off", async () => {
+  const grants = [
+    grant("seat", null, { id: "member-bob", external_id: "bob" }),
+    grant("team", "team-plan", null, null, { seats: 5 }),
+    // Still granted until Polar's revoke job runs.
+    grant("trial", null, null, "2026-12-07T00:00:00Z"),
+  ];
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url) => filteredGrantsPage(grants, url));
+  const polar = createJanuaryClient({ accessToken: "token" });
+  try {
+    const bob = polar.actor({ external_customer_id: "alice", external_member_id: "bob" });
+    const carol = polar.actor({ external_customer_id: "alice", external_member_id: "carol" });
+    await expect(bob.benefit({ benefit_id: "seat" })).resolves.toEqual({
+      id: "seat",
+      external_id: null,
+      metadata: {},
+    });
+    expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe("/v1/benefit-grants/");
+    expect(grantsQuery(fetch)).toEqual({
+      external_customer_id: "alice",
+      benefit_id: "seat",
+      is_granted: "true",
+      limit: "100",
+    });
+    await expect(carol.benefit({ benefit_id: "seat" })).resolves.toBeNull();
+    await expect(carol.benefit({ external_benefit_id: "team-plan" })).resolves.toEqual({
+      id: "team",
+      external_id: "team-plan",
+      metadata: { seats: 5 },
+    });
+    expect(grantsQuery(fetch, 2)).toEqual({
+      external_customer_id: "alice",
+      external_benefit_id: "team-plan",
+      is_granted: "true",
+      limit: "100",
+    });
+    await expect(
+      polar.benefit({ external_customer_id: "alice", benefit_id: "seat" }),
+    ).resolves.not.toBeNull();
+    await expect(
+      polar.benefit({ external_customer_id: "alice", benefit_id: "trial" }),
+    ).resolves.toBeNull();
+  } finally {
+    await polar.close();
+  }
+});
+
+test("looks through every page of the customer's grants", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(grantsPage([grant("pro", null, null, "2026-12-07T00:00:00Z")], 2))
+    .mockResolvedValueOnce(grantsPage([grant("pro", null, null)], 2));
+  const polar = createJanuaryClient({ accessToken: "token" });
+  try {
+    await expect(polar.benefit({ customer_id: "customer", benefit_id: "pro" })).resolves.toEqual({
+      id: "pro",
+      external_id: null,
+      metadata: {},
+    });
+    expect(grantsQuery(fetch, 1)).toEqual({
+      customer_id: "customer",
+      benefit_id: "pro",
+      is_granted: "true",
+      limit: "100",
+      page: "2",
+    });
+  } finally {
+    await polar.close();
+  }
+});
+
+test("checks a benefit from Outpost, and with Polar's grants while Outpost is not ready", async () => {
+  const seat = { id: "seat", external_id: null, metadata: { tier: "gold" } };
+  vi.spyOn(Outpost.prototype, "start").mockImplementation(async function (this: Outpost) {
+    return this;
+  });
+  vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
+  const check = vi
+    .spyOn(Outpost.prototype, "benefit")
+    .mockResolvedValueOnce(seat)
+    .mockRejectedValueOnce(new NotReadyError("pending snapshot"));
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => grantsPage([]));
+  const polar = createJanuaryClient({
+    accessToken: "token",
+    eventQueue: null,
+    outpost: outpost({ redis: "redis://localhost" }),
+  });
+  try {
+    const actor = polar.actor({ external_customer_id: "alice", external_member_id: "bob" });
+    await expect(actor.benefit({ benefit_id: "seat" })).resolves.toEqual(seat);
+    expect(check).toHaveBeenCalledWith({
+      external_customer_id: "alice",
+      external_member_id: "bob",
+      benefit_id: "seat",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(actor.benefit({ benefit_id: "seat" })).resolves.toBeNull();
+    expect(fetch).toHaveBeenCalledOnce();
+  } finally {
+    await polar.close();
+  }
+});
+
 import { createPolar as createOctoberClient } from "./2026-10";
 
 test.skip("type-checks meter selectors by API version", () => {
@@ -48,6 +184,14 @@ test.skip("type-checks meter selectors by API version", () => {
   const actor = january.actor({ customer_id: "customer" });
   // @ts-expect-error Only one meter identifier can be supplied.
   actor.meter({ meter_id: "meter", external_meter_id: "requests" });
+  // @ts-expect-error Benefit checks need API 2027-01.
+  october.actor({ customer_id: "customer" }).benefit({ benefit_id: "benefit" });
+  // @ts-expect-error Benefit checks need API 2027-01.
+  october.benefit({ customer_id: "customer", benefit_id: "benefit" });
+  // @ts-expect-error Only one benefit identifier can be supplied.
+  actor.benefit({ benefit_id: "benefit", external_benefit_id: "pro" });
+  // @ts-expect-error A member must match the customer's identifier kind.
+  january.benefit({ customer_id: "customer", external_member_id: "bob", benefit_id: "benefit" });
 });
 
 const servers = {

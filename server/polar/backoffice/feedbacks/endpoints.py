@@ -231,7 +231,7 @@ def _render_row(request: Request, feedback: Feedback) -> None:
                 ),
                 classes="link",
             ):
-                text(feedback.organization.name)
+                text(feedback.organization.display_name)
         with tag.td():
             support_tier_badge(feedback.organization.support_tier)
         with tag.td():

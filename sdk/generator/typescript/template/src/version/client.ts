@@ -1,5 +1,5 @@
 import { ClientBase, ClientOptions, resolveBaseUrl, type RequestOptions } from "../base";
-import type { ActorInput, Actor as MeteringActor } from "../metering/actor";
+import type { ActorInput,{% if benefit_checks %} BenefitSelector,{% endif %} Actor as MeteringActor } from "../metering/actor";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
 import { parseEventMetadata, type EventInput, type TrackedEventInput } from "../metering/event";
 import type { CatalogReferences, HasCatalogReferences, NoConfig,{% if meter_selectors.values() | selectattr("catalog_reference") | first %} CatalogReference,{% endif %} References, CatalogReferencesOf } from "../references";
@@ -26,7 +26,7 @@ type {{ type_name }} =
 ;
 
 {% endfor %}
-export type Actor<R extends References = NoConfig> = MeteringActor<MeterSelector<R>, R>;
+export type Actor<R extends References = NoConfig> = {% if benefit_checks %}MeteringActor<MeterSelector<R>, R>{% else %}Omit<MeteringActor<MeterSelector<R>, R>, "benefit">{% endif %};
 
 /** The body of `events.ingest()`: with a config, only its events, with the metadata each event's schema takes. */
 type IngestBody<R extends References, Body extends { events: unknown[] }> = R extends CatalogReferences
@@ -109,6 +109,9 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     actor,
     track,
     meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) => events.meter(input),
+{% if benefit_checks %}
+    benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
+{% endif %}
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

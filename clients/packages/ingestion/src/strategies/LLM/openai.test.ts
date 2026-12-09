@@ -89,7 +89,7 @@ const track = (reply: () => Response) => {
   )
   const execute = vi.spyOn(llm, 'execute').mockResolvedValue()
 
-  return { client: llm.client({ customerId }), execute, fetch }
+  return { client: llm.client({ customer_id: customerId }), execute, fetch }
 }
 
 const sent = (fetch: ReturnType<typeof track>['fetch']) =>
@@ -99,14 +99,12 @@ const llm = {
   vendor: 'openai',
   model,
   inputTokens: 10,
-  cachedInputTokens: 4,
   outputTokens: 5,
   totalTokens: 15,
 }
 
 const tenTokens = [
   {
-    ...llm,
     strategy: 'LLM',
     _llm: {
       ...llm,
@@ -116,7 +114,7 @@ const tenTokens = [
       reasoningOutputTokens: 3,
     },
   },
-  { customerId },
+  { customer_id: customerId },
 ]
 
 describe('LLMStrategy with an OpenAI client', () => {
@@ -255,15 +253,12 @@ describe('LLMStrategy with an OpenAI client', () => {
 
     await client.chat.completions.create({ model, messages })
 
-    const uncached = { ...llm, cachedInputTokens: 0 }
-
     expect(execute).toHaveBeenCalledExactlyOnceWith(
       {
-        ...uncached,
         strategy: 'LLM',
-        _llm: { ...uncached, uncachedInputTokens: 10 },
+        _llm: { ...llm, uncachedInputTokens: 10 },
       },
-      { customerId },
+      { customer_id: customerId },
     )
   })
 
@@ -348,7 +343,7 @@ describe('LLMStrategy with OpenRouter through an OpenAI client', () => {
 
     expect(execute).toHaveBeenCalledExactlyOnceWith(
       { ...tenTokens[0], _cost: { amount, currency: 'usd' } },
-      { customerId },
+      { customer_id: customerId },
     )
   })
 
@@ -383,7 +378,7 @@ describe('LLMStrategy with OpenRouter through an OpenAI client', () => {
 
     expect(execute).toHaveBeenCalledExactlyOnceWith(
       { ...tenTokens[0], _cost: { amount: 0.42, currency: 'usd' } },
-      { customerId },
+      { customer_id: customerId },
     )
   })
 
@@ -410,7 +405,7 @@ describe('LLMStrategy with OpenRouter through an OpenAI client', () => {
 
     expect(execute).toHaveBeenCalledExactlyOnceWith(
       { ...tenTokens[0], _cost: { amount: 0.21, currency: 'usd' } },
-      { customerId },
+      { customer_id: customerId },
     )
   })
 })

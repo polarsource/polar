@@ -8,9 +8,8 @@ An **ingestion strategy** wraps a client you already use, like an S3 client or a
 | Strategy | Wraps | Sends |
 | --- | --- | --- |
 | [S3](#s3) | An AWS SDK v3 `S3Client` | Bytes uploaded |
-| [Stream](#stream) | A Node.js stream | Bytes read |
-| [Delta time](#delta-time) | A clock function | Elapsed time |
-| [LLM](/features/usage-based-billing/ingestion-strategies/llm-strategy) | An AI SDK model | Input, output and total tokens |
+| [Stream](#stream) | A web stream, or a Node.js stream through `pipeline()` | Bytes that pass through |
+| [LLM](/features/usage-based-billing/ingestion-strategies/llm-strategy) | An AI SDK model, a TanStack AI adapter, or an OpenAI or Anthropic client | Input, output and total tokens |
 
 For Python, or for events no strategy covers, send events with the SDK. See [Send events](/features/usage-based-billing/event-ingestion).
 
@@ -20,7 +19,7 @@ For Python, or for events no strategy covers, send events with the SDK. See [Sen
 pnpm add @polar-sh/ingestion @polar-sh/sdk
 ```
 
-The package requires Node.js 24 or later.
+The package requires Node.js 24 or later and `@polar-sh/sdk` 1.4.0 or later.
 
 ## Set up a strategy
 
@@ -29,9 +28,9 @@ Every strategy follows the same pattern:
 1. `Ingestion(...)` connects to Polar.
 2. `.strategy(...)` picks what to measure.
 3. `.ingest("event_name")` names the events it sends.
-4. `.client({ externalCustomerId: "user_123" })` returns the wrapped client for one customer. Use it like the original.
+4. `.client({ external_customer_id: "user_123" })` returns the wrapped client for one customer. Use it like the original.
 
-Pass `customerId` instead of `externalCustomerId` to identify the customer by Polar's ID.
+Pass `customer_id` instead of `external_customer_id` to identify the customer by Polar's ID. When the customer is a team, add `external_member_id` or `member_id` to attribute the usage to one member. Keys are snake_case, as in the Polar API.
 
 Connect with an access token:
 
@@ -79,7 +78,7 @@ const s3Ingestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, ser
   .ingest("s3_upload");
 
 export async function uploadReport(userId: string, body: string) {
-  const s3 = s3Ingestion.client({ externalCustomerId: userId });
+  const s3 = s3Ingestion.client({ external_customer_id: userId });
 
   await s3.send(
     new PutObjectCommand({
@@ -114,24 +113,44 @@ Each request with a body sends one event. Requests with a `Content-Length` of ze
 
 ## Stream
 
-Wrap a Node.js stream to send the bytes that pass through it. The event is sent when the stream ends.
+Pipe a stream through a meter to send the bytes that pass through it. The meter is a web `TransformStream`, so it works with `fetch` and `Response` bodies on Node.js, Bun, Deno and Cloudflare Workers.
 
 ```typescript
-import { createReadStream } from "node:fs";
 import { Ingestion } from "@polar-sh/ingestion";
 import { StreamStrategy } from "@polar-sh/ingestion/strategies/Stream";
 
-export function streamFile(userId: string, path: string) {
-  const stream = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
-    .strategy(new StreamStrategy(createReadStream(path)))
-    .ingest("file_streamed")
-    .client({ externalCustomerId: userId });
+const streamIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
+  .strategy(new StreamStrategy())
+  .ingest("file_streamed");
 
-  return stream;
+export async function GET() {
+  const file = await fetch("https://storage.example.com/report.pdf");
+
+  if (!file.ok || !file.body) {
+    await file.body?.cancel();
+    return new Response(null, { status: 502 });
+  }
+
+  const meter = streamIngestion.client({ external_customer_id: "user_123" });
+
+  return new Response(file.body.pipeThrough(meter), {
+    headers: { "Content-Type": "application/pdf" },
+  });
 }
 ```
 
-Create one strategy per stream. A stream can only be read once, so it's tracked for the first customer you pass to `.client()`.
+Set up the strategy once and call `.client()` for each stream. Each stream sends one event when it ends, also when it's cut short. A stream with no bytes sends nothing.
+
+The event is sent after your handler returns. `meter.done` resolves once it has been handed to Polar, so on serverless platforms keep the function alive until then, for example with `after(() => meter.done)` in Next.js or `ctx.waitUntil(meter.done)` on Cloudflare Workers.
+
+For a Node.js stream, pass the meter to `pipeline()`. A chain of `.pipe()` calls doesn't notice a client disconnect.
+
+```typescript
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+
+await pipeline(createReadStream("./report.pdf"), meter, res);
+```
 
 ```json Event
 {
@@ -145,43 +164,6 @@ Create one strategy per stream. A stream can only be read once, so it's tracked 
 ```
 
 **Meter:** filter `name` equals `file_streamed`, **Sum** over `bytes`.
-
-## Delta time
-
-Measure how long something takes. You provide the clock, so you choose the unit.
-
-```typescript
-import { Ingestion } from "@polar-sh/ingestion";
-import { DeltaTimeStrategy } from "@polar-sh/ingestion/strategies/DeltaTime";
-
-const timer = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
-  .strategy(new DeltaTimeStrategy(() => performance.now()))
-  .ingest("execution_time");
-
-export async function runJob(userId: string, job: () => Promise<void>) {
-  const start = timer.client({ externalCustomerId: userId });
-  const stop = start();
-
-  await job();
-
-  return stop();
-}
-```
-
-`start()` reads the clock. `stop()` reads it again, sends the difference as `deltaTime` and returns it. With `performance.now()` or `Date.now()`, `deltaTime` is in milliseconds.
-
-```json Event
-{
-  "name": "execution_time",
-  "external_customer_id": "user_123",
-  "metadata": {
-    "deltaTime": 1250.4,
-    "strategy": "DeltaTime"
-  }
-}
-```
-
-**Meter:** filter `name` equals `execution_time`, **Sum** over `deltaTime`.
 
 ## OpenTelemetry
 
@@ -234,7 +216,7 @@ Attribute names with dots, like `gen_ai.usage.input_tokens`, are stored as they 
 
 | Resource | Description |
 | --- | --- |
-| [Track LLM tokens](/features/usage-based-billing/ingestion-strategies/llm-strategy) | The LLM strategy for AI SDK models, and Python |
+| [Track LLM tokens](/features/usage-based-billing/ingestion-strategies/llm-strategy) | The LLM strategy for the AI SDK, TanStack AI, OpenAI and Anthropic, and Python |
 | [Send events](/features/usage-based-billing/event-ingestion) | Send events with the SDK, batching and field limits |
 | [Meters](/features/usage-based-billing/meters) | Filter and aggregate the events a strategy sends |
 | [Cost insights](/features/cost-insights/introduction) | Track what each event costs you |

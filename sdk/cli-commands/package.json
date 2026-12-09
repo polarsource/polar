@@ -13,7 +13,7 @@
     "generate": "uv run --directory ../generator -m cli generate openapi/2026-10.openapi.json openapi/2027-01.openapi.json ../cli-commands --language cli --version \"$(node -p \"require('../../clients/packages/cli/package.json').dependencies['@polar-sh/sdk']\")\""
   },
   "peerDependencies": {
-    "@polar-sh/sdk": "1.4.0",
+    "@polar-sh/sdk": "1.6.0",
     "effect": "4.2.0"
   }
 }

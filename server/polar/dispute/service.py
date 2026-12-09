@@ -317,7 +317,7 @@ class DisputeService:
         # ⚠️ If the dispute is handled via Verifi RDR network, Stripe will see
         # it as a "lost" dispute, even if we issued a refund through ChargebackStop.
         # Detect this case, keep the dispute as "prevented", and create a refund.
-        elif new_status in DisputeStatus.closed_statuses() and (
+        elif new_status in {DisputeStatus.lost, DisputeStatus.prevented} and (
             dispute.status == DisputeStatus.prevented
             or is_rapid_resolution_dispute(stripe_dispute)
         ):

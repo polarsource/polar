@@ -29,8 +29,13 @@ from polar.exceptions import (
     ResourceNotFound,
 )
 from polar.integrations.polar.exceptions import (
+    PolarSelfCustomerNotFound,
+    PolarSelfNoActiveSubscription,
+    PolarSelfNotApproved,
+    PolarSelfNotConfigured,
     PolarSelfPaidSubscriptionAlreadyExists,
     PolarSelfPaymentMethodInUse,
+    PolarSelfUncancelConflict,
 )
 from polar.integrations.polar.schemas import (
     OrganizationBenefitGrant,
@@ -746,15 +751,13 @@ async def invite_member(
         OrganizationInviteEmail(
             props=OrganizationInviteProps(
                 email=email,
-                organization_name=organization.name,
+                organization_name=organization.display_name,
                 inviter_email=inviter_email or "",
-                invite_url=settings.generate_frontend_url(
-                    f"/dashboard/{organization.slug}"
-                ),
+                invite_url=organization.dashboard_url,
             )
         ),
         to_email_addr=email,
-        subject=f"You've been invited to {organization.name} on Polar",
+        subject=f"You've been invited to {organization.display_name} on Polar",
     )
 
     # Get the user organization relationship to return
@@ -1255,6 +1258,33 @@ async def cancel_subscription_endpoint(
     return await _enrich_subscription(
         OrganizationSubscription.from_sdk(subscription),
         organization_id=authz.organization.id,
+    )
+
+
+@router.post(
+    "/{id}/subscription/uncancel",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Uncancel Organization Subscription",
+    responses={
+        403: {"model": PolarSelfNotApproved.schema()},
+        404: {
+            "model": ResourceNotFound.schema()
+            | PolarSelfCustomerNotFound.schema()
+            | PolarSelfNoActiveSubscription.schema()
+            | PolarSelfNotConfigured.schema()
+        },
+        409: {"model": PolarSelfUncancelConflict.schema()},
+    },
+    tags=[APITag.private],
+)
+async def uncancel_subscription_endpoint(
+    authz: AuthorizeOrgManageUser,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> None:
+    await polar_self_service.uncancel_subscription(
+        session=session,
+        organization_id=authz.organization.id,
+        external_member_id=str(authz.auth_subject.subject.id),
     )
 
 

@@ -198,11 +198,18 @@ export const init = Command.make('init', {
             yield* progress.finish(
               caller === undefined ? 'A human' : `An agent, ${caller}`,
             )
+            const live = yield* billing.catalogs(organization).pipe(
+              Effect.map((catalogs) => catalogs.live),
+              Effect.option,
+              Effect.map(Option.getOrUndefined),
+            )
             const shared = {
               file: prepared.file,
               format: prepared.format,
               skipped: prepared.skipped,
+              enabled: true as const,
               already_enabled: prepared.already_enabled,
+              ...(live === undefined ? {} : { live }),
               ...(install ? { install } : {}),
               ...(active ? {} : { org: organization.id }),
               ...(caller ? { caller } : {}),

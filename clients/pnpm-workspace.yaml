@@ -87,9 +87,12 @@ catalog:
 
 overrides:
   'glob@>=9 <14.0.6': '^14.0.6'
-  'minimatch@>=7.4.0 <11.0.8': '^11.0.8'
+  'minimatch@>=7.4.0 <11.0.10': '^11.0.10'
+  'babel-plugin-istanbul>test-exclude@6': '^7.0.2'
+  '@jest/reporters@29.7.0>glob': '^14.0.6'
+  'jest-config@29.7.0>glob': '^14.0.6'
+  'jest-runtime@29.7.0>glob': '^14.0.6'
   'postcss-selector-parser@>=6 <6.1.5': '^6.1.5'
-  'tinypool@<2.1.2': '2.1.2'
   '@types/react': 19.3.3
   'decode-uri-component@<=0.4.2': '>=0.5.0'
   'uuid@<11.1.1': '>=11.1.1'
@@ -105,3 +108,6 @@ packageExtensions:
   posthog-js:
     peerDependencies:
       react: '*'
+patchedDependencies:
+  '@jest/reporters@29.7.0': patches/@jest__reporters@29.7.0.patch
+  jest-runtime@29.7.0: patches/jest-runtime@29.7.0.patch

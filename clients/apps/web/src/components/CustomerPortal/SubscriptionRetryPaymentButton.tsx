@@ -1,5 +1,7 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
+import { useCustomerPortalContext } from './CustomerPortalProvider'
 import { useCustomerOrders } from '@/hooks/queries/customerPortal'
 import { canRetryOrderPayment } from '@/utils/order'
 import { Client, schemas } from '@polar-sh/client'
@@ -14,6 +16,7 @@ export const SubscriptionRetryPaymentButton = ({
   api: Client
   subscription: schemas['CustomerSubscription']
 }) => {
+  const { organizationSlug } = useCustomerPortalContext()
   const searchParams = useSearchParams()
   const { data: orders } = useCustomerOrders(api, {
     subscription_id: subscription.id,
@@ -30,7 +33,7 @@ export const SubscriptionRetryPaymentButton = ({
 
   return (
     <Link
-      href={`/${subscription.product.organization.slug}/portal/orders/${retryableOrder.id}/pay?${searchParams.toString()}`}
+      href={`${getCustomerPortalPath(organizationSlug)}/orders/${retryableOrder.id}/pay?${searchParams.toString()}`}
     >
       <Button>Retry payment</Button>
     </Link>

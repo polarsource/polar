@@ -5,13 +5,17 @@ from typing import Any, NamedTuple
 from uuid import UUID
 
 from sqlalchemy import (
+    ARRAY,
     TIMESTAMP,
     Case,
     ColumnElement,
     NotNullable,
     Select,
+    String,
     Uuid,
     and_,
+    any_,
+    bindparam,
     case,
     column,
     func,
@@ -333,6 +337,26 @@ class CustomerRepository(
             Customer.organization_id == organization_id,
         )
         return await self.get_one_or_none(statement)
+
+    async def get_stripe_customer_ids_by_organization(
+        self, organization_id: UUID, stripe_customer_ids: Collection[str]
+    ) -> set[str]:
+        statement = (
+            self.get_base_statement()
+            .with_only_columns(NotNullable(Customer.stripe_customer_id))
+            .where(
+                Customer.organization_id == organization_id,
+                Customer.stripe_customer_id
+                == any_(
+                    bindparam(
+                        "stripe_customer_ids",
+                        list(stripe_customer_ids),
+                        type_=ARRAY(String),
+                    )
+                ),
+            )
+        )
+        return set(await self.session.scalars(statement))
 
     async def stream_by_organization(
         self,

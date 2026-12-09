@@ -16,6 +16,7 @@ from polar_sdk.base import (
 from polar_sdk.v2026_04 import PolarAsync as PolarSDK
 from polar_sdk.v2026_04.errors import (
     AlreadyCanceledSubscription,
+    CustomerPortalSubscriptionsUpdate409Error,
     HTTPValidationError,
     OrderNotEligibleForInvoice,
     ResourceNotFound,
@@ -63,6 +64,7 @@ from .exceptions import (
     PolarSelfOrderNotEligible,
     PolarSelfPaymentMethodInUse,
     PolarSelfPaymentMethodNotFound,
+    PolarSelfUncancelConflict,
 )
 
 
@@ -167,7 +169,7 @@ class PolarSelfClient:
         *,
         external_id: str,
         name: str,
-        slug: str,
+        slug: str | None,
         owner_external_id: str,
         owner_email: str,
         owner_name: str,
@@ -189,7 +191,7 @@ class PolarSelfClient:
                     type="team",
                     name=name,
                     external_id=external_id,
-                    metadata={"slug": slug},
+                    metadata={"slug": slug} if slug else {},
                     owner={
                         "email": owner_email,
                         "name": owner_name,
@@ -960,6 +962,32 @@ class PolarSelfClient:
                 _raise_error(span, e, "polar.portal.get_customer")
             except PolarNetworkError as e:
                 _raise_network_error(span, e, "polar.portal.get_customer")
+
+    async def portal_uncancel_subscription(
+        self,
+        *,
+        external_customer_id: str,
+        external_member_id: str,
+        subscription_id: str,
+    ) -> None:
+        with logfire.span(
+            "polar.portal.uncancel_subscription", subscription_id=subscription_id
+        ) as span:
+            try:
+                portal_sdk = await self._create_portal_sdk(
+                    external_customer_id=external_customer_id,
+                    external_member_id=external_member_id,
+                )
+                async with portal_sdk:
+                    await portal_sdk.customer_portal.subscriptions.update(
+                        subscription_id, cancel_at_period_end=False
+                    )
+            except CustomerPortalSubscriptionsUpdate409Error as e:
+                raise PolarSelfUncancelConflict(e.error.detail) from e
+            except (PolarClientError, PolarServerError) as e:
+                _raise_error(span, e, "polar.portal.uncancel_subscription")
+            except PolarNetworkError as e:
+                _raise_network_error(span, e, "polar.portal.uncancel_subscription")
 
     async def portal_list_payment_methods(
         self,

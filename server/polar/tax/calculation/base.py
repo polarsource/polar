@@ -211,6 +211,10 @@ class TaxServiceProtocol(Protocol):
 
     async def record(self, calculation_id: str, reference: str) -> str: ...
 
+    async def reinstate(self, refund_id: str) -> bool:
+        """Return whether the processor reinstated the refunded tax."""
+        ...
+
     @overload
     async def revert(
         self,

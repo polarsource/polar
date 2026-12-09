@@ -12,7 +12,7 @@ const AUTO_CLOSE_SECONDS = 5
 
 type ClaimedOrganization = Pick<
   schemas['AgentClaimOrganization'],
-  'id' | 'name' | 'slug'
+  'id' | 'display_name' | 'slug'
 >
 
 const AgentClaimSuccess = ({
@@ -28,7 +28,7 @@ const AgentClaimSuccess = ({
   const { secondsLeft, stop } = useAutoClose(
     autoClose ? AUTO_CLOSE_SECONDS : null,
   )
-  const dashboardPath = organization
+  const dashboardPath = organization?.slug
     ? `/dashboard/${organization.slug}`
     : '/dashboard'
 
@@ -43,7 +43,11 @@ const AgentClaimSuccess = ({
   return (
     <AgentClaimLayout
       currentStepIndex={CLAIM_STEPS.length}
-      title={organization ? `${organization.name} is yours` : 'Setup complete'}
+      title={
+        organization
+          ? `${organization.display_name} is yours`
+          : 'Setup complete'
+      }
       subtitle={`Switch back to ${agentName || 'your agent'} to continue. It will pick up where it left off.`}
     >
       {/* Nothing left to do here: the way on, and when the page goes. */}

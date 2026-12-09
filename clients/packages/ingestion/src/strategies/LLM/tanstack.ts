@@ -1,4 +1,5 @@
 import * as Schema from 'effect/Schema'
+import { reportedCost } from './cost'
 import type { Ingest, Usage } from './usage'
 
 type TanStackChunk = { type: string; usage?: unknown }
@@ -16,23 +17,27 @@ export type LLMStrategyTanStackAI = {
 export const isTanStackAI = (model: object): model is LLMStrategyTanStackAI =>
   'chatStream' in model
 
-const isTanStackAIUsage = Schema.is(
-  Schema.Struct({
-    promptTokens: Schema.Number,
-    completionTokens: Schema.Number,
-    totalTokens: Schema.optional(Schema.Number),
-    promptTokensDetails: Schema.optional(
-      Schema.Struct({
-        cachedTokens: Schema.optional(Schema.Number),
-        cacheWriteTokens: Schema.optional(Schema.Number),
-        cacheWrite1hTokens: Schema.optional(Schema.Number),
-      }),
-    ),
-    completionTokensDetails: Schema.optional(
-      Schema.Struct({ reasoningTokens: Schema.optional(Schema.Number) }),
-    ),
-  }),
-)
+const TanStackAIUsage = Schema.Struct({
+  promptTokens: Schema.Number,
+  completionTokens: Schema.Number,
+  totalTokens: Schema.optional(Schema.Number),
+  promptTokensDetails: Schema.optional(
+    Schema.Struct({
+      cachedTokens: Schema.optional(Schema.Number),
+      cacheWriteTokens: Schema.optional(Schema.Number),
+      cacheWrite1hTokens: Schema.optional(Schema.Number),
+    }),
+  ),
+  completionTokensDetails: Schema.optional(
+    Schema.Struct({ reasoningTokens: Schema.optional(Schema.Number) }),
+  ),
+  // Checked by reportedCost, so a malformed cost doesn't drop the tokens
+  cost: Schema.optional(Schema.Unknown),
+  costDetails: Schema.optional(Schema.Unknown),
+  providerUsageDetails: Schema.optional(Schema.Unknown),
+})
+
+const isTanStackAIUsage = Schema.is(TanStackAIUsage)
 
 // The AG-UI form of usage, one entry per model, which a run event may carry instead
 const isAgUiUsage = Schema.is(
@@ -48,16 +53,38 @@ const isAgUiUsage = Schema.is(
   ),
 )
 
+const field = (value: unknown, key: string) =>
+  typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)[key]
+    : undefined
+
+// The cost an adapter like OpenRouter's reports in USD, in OpenRouter's own fields
+const tanStackAICost = ({
+  cost,
+  costDetails,
+  providerUsageDetails,
+}: typeof TanStackAIUsage.Type) =>
+  reportedCost({
+    cost,
+    is_byok: field(providerUsageDetails, 'isByok'),
+    cost_details: costDetails && {
+      upstream_inference_cost: field(costDetails, 'upstreamCost'),
+      upstream_inference_input_cost: field(costDetails, 'upstreamInputCost'),
+      upstream_inference_output_cost: field(costDetails, 'upstreamOutputCost'),
+    },
+  })
+
 const tanStackAIUsage = (usage: unknown): Usage | undefined => {
   if (isTanStackAIUsage(usage)) {
     return {
       inputTokens: usage.promptTokens,
       outputTokens: usage.completionTokens,
       totalTokens: usage.totalTokens,
-      cachedInputTokens: usage.promptTokensDetails?.cachedTokens,
+      cacheReadInputTokens: usage.promptTokensDetails?.cachedTokens,
       cacheWriteInputTokens: usage.promptTokensDetails?.cacheWriteTokens,
       cacheWrite1hInputTokens: usage.promptTokensDetails?.cacheWrite1hTokens,
       reasoningOutputTokens: usage.completionTokensDetails?.reasoningTokens,
+      cost: tanStackAICost(usage),
     }
   }
 
@@ -71,7 +98,7 @@ const tanStackAIUsage = (usage: unknown): Usage | undefined => {
       inputTokens: sum('inputTokens'),
       outputTokens: sum('outputTokens'),
       totalTokens: sum('totalTokens'),
-      cachedInputTokens: sum('cachedInputTokens'),
+      cacheReadInputTokens: sum('cachedInputTokens'),
       cacheWriteInputTokens: sum('cacheWriteInputTokens'),
       reasoningOutputTokens: sum('reasoningTokens'),
     }

@@ -29,9 +29,9 @@ export function SubscriptionRevoked({
         subscription has ended. If you&rsquo;d like to resubscribe, you can do
         so anytime.
       </Intro>
-      {previous_billing_provider && organization.name && (
+      {previous_billing_provider && (
         <BillingMigrationNotice
-          organizationName={organization.name}
+          organizationName={organization.display_name}
           previousBillingProvider={previous_billing_provider}
         />
       )}

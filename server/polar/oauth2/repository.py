@@ -1,9 +1,10 @@
 import time
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, delete, false, func, or_, select, update
-from sqlalchemy.orm import Session, aliased, joinedload
+from sqlalchemy.orm import Session, aliased, contains_eager, joinedload
 
 from polar.config import settings
 from polar.enums import TokenType
@@ -11,10 +12,12 @@ from polar.kit.crypto import get_token_hash_candidates
 from polar.kit.repository import RepositoryBase, RepositoryTokenHashMixin
 from polar.kit.utils import utc_now
 from polar.models import (
+    FederationPolicy,
     OAuth2AuthorizationCode,
     OAuth2Client,
     OAuth2Token,
     OAuth2TokenOrganization,
+    Organization,
 )
 
 
@@ -28,6 +31,11 @@ def stale_oauth2_client(cutoff: datetime) -> ColumnElement[bool]:
         .where(OAuth2Token.client_id == OAuth2Client.client_id)
         .exists()
     )
+    has_federation_policy = (
+        select(FederationPolicy.id)
+        .where(FederationPolicy.oauth2_client_id == OAuth2Client.id)
+        .exists()
+    )
     return and_(
         OAuth2Client.user_id.is_(None),
         OAuth2Client.agent_id.is_(None),
@@ -35,6 +43,7 @@ def stale_oauth2_client(cutoff: datetime) -> ColumnElement[bool]:
         OAuth2Client.first_party.is_(False),
         OAuth2Client.client_id.not_in(protected_client_ids),
         ~has_tokens,
+        ~has_federation_policy,
     )
 
 
@@ -100,6 +109,46 @@ def revoke_refresh_token_family(
     )
 
 
+def get_matching_federation_policies(
+    session: Session,
+    *,
+    organization_id: UUID,
+    issuer: str,
+    subject: str,
+    audiences: Sequence[str],
+) -> Sequence[FederationPolicy]:
+    statement = (
+        select(FederationPolicy)
+        .join(FederationPolicy.organization)
+        .join(FederationPolicy.oauth2_client)
+        .where(
+            ~FederationPolicy.is_deleted,
+            FederationPolicy.organization_id == organization_id,
+            FederationPolicy.issuer == issuer,
+            FederationPolicy.subject == subject,
+            FederationPolicy.audience.in_(audiences),
+            Organization.can_authenticate,
+            ~OAuth2Client.is_deleted,
+        )
+        .options(
+            contains_eager(FederationPolicy.organization),
+            contains_eager(FederationPolicy.oauth2_client),
+        )
+    )
+    return session.execute(statement).unique().scalars().all()
+
+
+def lock_unused_subject_token(session: Session, jti: str) -> bool:
+    """Tell whether no token was issued yet for this subject token.
+
+    Concurrent exchanges of the same subject token wait for each other.
+    """
+    lock_key = func.hashtextextended(f"oauth2.subject_token:{jti}", 0)
+    session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+    statement = select(OAuth2Token.id).where(OAuth2Token.nonce == jti).limit(1)
+    return session.execute(statement).first() is None
+
+
 class OAuth2TokenRepository(
     RepositoryTokenHashMixin[OAuth2Token],
     RepositoryBase[OAuth2Token],
@@ -125,6 +174,10 @@ class OAuth2TokenRepository(
         )
         return and_(
             OAuth2Token.issued_at + OAuth2Token.expires_in < timestamp,
+            or_(
+                OAuth2Token.subject_token_expires_at.is_(None),
+                OAuth2Token.subject_token_expires_at < timestamp,
+            ),
             or_(
                 OAuth2Token.refresh_token.is_(None),
                 and_(

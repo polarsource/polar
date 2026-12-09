@@ -28,7 +28,7 @@ const AgentClaimSuccess = ({
   const { secondsLeft, stop } = useAutoClose(
     autoClose ? AUTO_CLOSE_SECONDS : null,
   )
-  const dashboardPath = organization
+  const dashboardPath = organization?.slug
     ? `/dashboard/${organization.slug}`
     : '/dashboard'
 

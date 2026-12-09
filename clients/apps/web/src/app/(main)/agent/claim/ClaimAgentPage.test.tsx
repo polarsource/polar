@@ -343,6 +343,17 @@ describe('ClaimAgentPage', () => {
 })
 
 describe('AgentClaimSuccess', () => {
+  it('links to the dashboard root when the organization has no slug', () => {
+    renderWithProviders(
+      <AgentClaimSuccess
+        organization={{ id: 'org_1', display_name: 'Acme', slug: null }}
+      />,
+    )
+    expect(
+      screen.getByRole('link', { name: 'Go to dashboard' }),
+    ).toHaveAttribute('href', '/dashboard')
+  })
+
   it('sends the human back to their agent after a reload', async () => {
     const { posthog } = renderWithProviders(
       <AgentClaimSuccess organization={claim.organization} />,

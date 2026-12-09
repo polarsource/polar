@@ -55,9 +55,46 @@ Without access, a disputed order still lists its disputes in the **Disputes** se
 With access, disputes appear under **Sales → Disputes**. Filter them by status. Each dispute shows the amount, the network's reason, a **Respond by** deadline and the related order and customer.
 
 - Click **Accept dispute** to concede it.
-- Click **Counter dispute** to contest it. Pick why you should win (**The cardholder withdrew the dispute**, **The cardholder was refunded**, **The purchase was made by the rightful cardholder** or **Other**), explain why the payment is legitimate in at least 20 characters, and upload supporting evidence such as messages with the customer.
+- Click **Counter dispute** to contest it with evidence.
 
-Polar submits your evidence to the card network and the dispute moves to **Under Review** (`under_review`). The dispute page keeps a timeline and a support chat with Polar.
+The dispute page keeps a timeline and a support chat with Polar.
+
+### Counter with evidence
+
+<Note>
+  Dashboard only. Countering isn't available from the API, CLI or MCP server.
+</Note>
+
+The counter form has two parts. **Your response** is required:
+
+- **Why should you win this dispute?** Pick **The cardholder withdrew the dispute**, **The cardholder was refunded**, **The purchase was made by the rightful cardholder** or **Other**.
+- **Explain your case.** Describe what happened and why the customer's claim is incorrect, in up to 5,000 characters. Include dates and specifics.
+
+**Evidence** is optional, but each item strengthens your case. The form asks for what the card network expects for the dispute's `reason`:
+
+| Reason | The form asks for |
+| --- | --- |
+| **Fraudulent**, **Unrecognized**, **Product not received** | **Access and usage logs** |
+| **Product unacceptable** | **Refund policy**, **How the customer saw the refund policy**, **Access and usage logs** |
+| **Subscription canceled** | **Cancellation policy**, **How the customer saw the cancellation policy**, **Why the subscription was still active** |
+| **Credit not processed** | **Refund policy**, **How the customer saw the refund policy**, **Why the customer isn't owed a refund** |
+| **Duplicate** | **How the two payments differ**, **Proof of the other payment** |
+
+Every form also takes **Other supporting files**, such as emails or messages with the customer. A dispute with any other reason gets only that field.
+
+- A policy or a proof of payment is one PDF, JPEG or PNG of up to 4.5 MB.
+- The other fields are text. For **Access and usage logs**, paste records from your own application that show the customer signed in to or used the product after paying, with dates, times and IP addresses.
+- **Other supporting files** takes up to 10 PDFs, images or documents of up to 50 MB each.
+
+<Note>
+  Available from API version 2027-01: a dispute carries `evidence_requirements`, the list the form is built from. Each entry has a `field` such as `refund_policy`, a `kind` (`text` or `file`) and a `source`: `merchant` for evidence you provide, `platform` for evidence Polar fills in from the order. See [Get Dispute](/api-reference/next/disputes/get-dispute).
+</Note>
+
+### What Polar adds
+
+You don't need to send what Polar already has. Polar adds the order's receipt and its own records of the purchase and the customer's access, such as benefit grants, file downloads and license key use.
+
+Polar then submits everything to the card network and the dispute moves to **Under Review** (`under_review`). What you sent stays on the dispute page under **Your evidence**.
 
 ### Accept small disputes automatically
 

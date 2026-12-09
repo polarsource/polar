@@ -2685,7 +2685,6 @@ async def _setup_passing_org(
     user: User,
 ) -> Product:
     organization.website = "https://example.com"
-    organization.socials = [{"platform": "x", "url": "https://x.com/polar"}]
     organization.details = {
         "product_description": "Subscription SaaS for software teams and agencies."
     }
@@ -2989,20 +2988,6 @@ class TestGetReviewState:
         assert (
             OrganizationReviewCheckReason.IDENTITY_DOMAIN_MISMATCH not in step.reasons
         )
-
-    async def test_socials_present_passes(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-    ) -> None:
-        organization.socials = [{"platform": "x", "url": "https://x.com/polar"}]
-        await save_fixture(organization)
-
-        state = await organization_service.get_review_state(session, organization)
-        step = _step(state, OrganizationReviewCheckKey.IDENTITY_SOCIAL_LINKS)
-
-        assert step.status == OrganizationReviewCheckStatus.PASSED
 
     @pytest.mark.parametrize(
         ("identity_status", "expected_status", "expected_reason"),
@@ -3655,23 +3640,6 @@ class TestGetReviewState:
             step.status == OrganizationReviewCheckStatus.PASSED
             for step in state.preliminary_steps
         )
-
-    async def test_missing_socials_does_not_block_submission(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-        user: User,
-    ) -> None:
-        await _setup_passing_org(save_fixture, organization, user)
-        organization.socials = []
-        await save_fixture(organization)
-
-        state = await organization_service.get_review_state(session, organization)
-
-        socials_step = _step(state, OrganizationReviewCheckKey.IDENTITY_SOCIAL_LINKS)
-        assert socials_step.status == OrganizationReviewCheckStatus.PENDING
-        assert state.can_submit is True
 
     async def test_unfulfillable_checkout_link_blocks_submission(
         self,

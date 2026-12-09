@@ -902,7 +902,6 @@ class OrganizationReviewCheckKey(StrEnum):
     """Stable identifiers for each check. Adding a new key is a coordinated FE+BE change."""
 
     IDENTITY_EMAIL = "identity.email"
-    IDENTITY_SOCIAL_LINKS = "identity.social_links"
     IDENTITY_STRIPE_VERIFICATION = "identity.stripe_identity_verification"
     PRODUCT_DESCRIPTION = "product_description"
     PRODUCT_URL = "product_url"

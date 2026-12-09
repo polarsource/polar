@@ -427,6 +427,10 @@ class Checkout(
         )
 
     @property
+    def has_trial_charge(self) -> bool:
+        return self.trial_end is not None and self.has_future_charges
+
+    @property
     def is_payment_setup_required(self) -> bool:
         if self.product is None or not self.has_future_charges:
             return False
@@ -444,7 +448,9 @@ class Checkout(
     def ucp(self) -> UCP:
         return UCP(
             version=UCP_VERSION,
-            payment_handlers=get_payment_handlers() if self.is_payment_required else {},
+            payment_handlers=get_payment_handlers()
+            if self.is_payment_required or self.has_trial_charge
+            else {},
         )
 
     @property

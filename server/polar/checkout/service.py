@@ -1566,7 +1566,7 @@ class CheckoutService:
     async def _validate_shared_payment_token(
         self, session: AsyncSession, checkout: Checkout, shared_payment_token_id: str
     ) -> None:
-        is_trial = checkout.trial_end is not None and checkout.has_future_charges
+        is_trial = checkout.has_trial_charge
         if not checkout.is_payment_required and not is_trial:
             raise SharedPaymentTokenError(
                 checkout,

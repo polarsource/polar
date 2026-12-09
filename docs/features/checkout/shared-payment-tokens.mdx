@@ -124,12 +124,36 @@ The response is the confirmed checkout. Read these fields:
 
 Polar rejects the confirmation with a `400` when:
 
-- The checkout is free or starts with a trial. A token only pays an amount due now.
+- The checkout is free: nothing is due now and nothing is due after a trial.
+- The checkout starts with a trial and the token can't pay the [first charge](#trials).
 - The product is a subscription and the token's limits don't match it. `usage_limits.currency` must be the checkout currency. `usage_limits.recurring.interval` and `usage_limits.recurring.interval_count` must match the product's billing interval.
 - A key in `shared_metadata` is malformed, or the callback URL fails its [challenge](#answer-the-challenge).
 - Stripe doesn't know the token or refuses the charge.
 
-Stripe enforces the token's `max_amount` and `expires_at` on every charge. Polar doesn't repeat those checks.
+Stripe enforces the token's `max_amount` and `expires_at` on every charge. Polar checks them only on a trial, where confirmation charges nothing.
+
+## Trials
+
+Confirm a checkout that starts with a [trial](/features/subscriptions/trials) the same way. Polar doesn't charge the token. It keeps the token as the subscription's payment method and charges it for the first time when the trial ends.
+
+The response has `status` `confirmed` and no `intent_status`: there is no payment yet.
+
+Read `trial_end` and `total_amount` from the checkout, then size the token:
+
+| Limit | Rule |
+| --- | --- |
+| `usage_limits.expires_at` | After `trial_end`, or unset |
+| `usage_limits.max_amount` | At least `total_amount`, or unset |
+
+Polar rejects the confirmation when the token breaks either rule.
+
+- **Set the billing address first.** `total_amount` includes tax, and tax depends on the address. `customer_billing_address` is required with a token on a trial.
+- **`total_amount` is the first charge only.** A later renewal is higher when a discount ends or the product bills usage.
+- **Leave room after `trial_end`.** Polar [retries](/features/subscriptions/failed-payments) a failed charge for up to 21 days. A token that expired by then fails the retry.
+
+**Send a token on every trial.** A merchant can offer a trial without a payment method, and the confirmation then succeeds with no token. Polar has no callback URL and no public key for that subscription, so it can't call you when the [trial ends without a payment method](/features/subscriptions/trials).
+
+When the first charge fails, Polar handles it as a failed renewal: the subscription becomes `past_due` and you get a [callback](#get-a-callback).
 
 ## Renewals
 
@@ -290,9 +314,9 @@ To replace a token without `polar_public_key`, call the Customer Portal API: `PA
 <Visibility for="agents">
   To pay a Polar subscription with a shared payment token:
 
-  1. Generate an Ed25519 key pair. Issue the token on Stripe with `usage_limits.currency` set to the checkout currency and `usage_limits.recurring` set to the product's billing interval. In `shared_metadata`, set `polar_public_key` (the public JWK), `polar_callback_url` and `polar_callback_secret`.
+  1. Generate an Ed25519 key pair. Issue the token on Stripe with `usage_limits.currency` set to the checkout currency and `usage_limits.recurring` set to the product's billing interval. When the checkout has a `trial_end`, set `usage_limits.expires_at` after it and `usage_limits.max_amount` to at least the checkout's `total_amount`. In `shared_metadata`, set `polar_public_key` (the public JWK), `polar_callback_url` and `polar_callback_secret`.
   2. Answer Polar's `{"type": "verification"}` challenge with the same `challenge` value.
-  3. Get the user's confirmation, then call `POST /v1/checkouts/client/{client_secret}/confirm` once. It charges the buyer.
+  3. Get the user's confirmation, then call `POST /v1/checkouts/client/{client_secret}/confirm` once, with `customer_billing_address`. It charges the buyer. On a trial it charges nothing: Polar charges the token when the trial ends. Send the token even when the trial asks for no payment method.
   4. On a `subscription.shared_payment_token_required` callback, verify the signature. When `order_id` is set, issue a new token with a new key pair, sign the proof, a JWT, with the old private key (claims `order_id`, `shared_payment_token_id`, `iat`, `exp` at most 5 minutes later), and send it as `proof` with the new `shared_payment_token_id` to `POST /v1/shared-payment-tokens/orders/{order_id}/pay`. Keep both private keys until the order is paid, then drop the old one.
 
   Use the sandbox until the user says otherwise.

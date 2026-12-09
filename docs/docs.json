@@ -257,7 +257,8 @@
                 ]
               },
               "features/refunds",
-              "features/disputes"
+              "features/disputes",
+              "features/respond-to-disputes"
             ]
           },
           {

@@ -1,0 +1,83 @@
+---
+title: "Respond to a dispute"
+description: "What to do when a customer disputes a payment: check your deadline, decide whether to accept or counter, and send the evidence that wins."
+---
+
+A customer asked their bank to reverse a payment. This is a **dispute**, or chargeback. As your [Merchant of Record](/merchant-of-record/introduction), Polar received it from the payment processor. Now you decide: accept it, or counter it with evidence.
+
+Every dispute costs a \$15 [dispute fee](/merchant-of-record/fees#dispute-fees). A lost one costs the payment too, and your dispute rate counts toward your [account review](/merchant-of-record/account-reviews#chargeback-management).
+
+## Check your deadline
+
+Open the dispute under **Sales → Disputes**. Its **Respond by** date is the last day to accept or counter, and it's in the email Polar sent you. Some payment methods give only a few days, so check it first.
+
+{/* TO CONFIRM with Sebastian (ENG-147): reminder timing. */}
+Polar emails you again 5 days and 1 day before the date if you haven't responded.
+
+<Warning>
+  If you don't respond by the **Respond by** date, the dispute is lost. The amount and the fee are deducted from your balance.
+</Warning>
+
+## Accept or counter
+
+The \$15 dispute fee is the same whether you accept or counter, win or lose. Countering decides only whether you get the payment back.
+
+| If | Do this | Why |
+| --- | --- | --- |
+| You already refunded the customer | Counter | The customer was paid twice. Show the refund |
+| The customer used the product after paying | Counter | Sign-ins, downloads or usage after the payment are strong evidence |
+| The payment really was fraudulent, the customer is right, or you can't show they got what they paid for | Accept | You'll most likely lose, and countering only delays it |
+
+{/* TO CONFIRM with Sebastian (ENG-179): a fixed $15 threshold for every organization. */}
+Disputes of \$15 or less are accepted for you. The dispute fee is still deducted.
+
+To accept, click **Accept dispute**. To counter, click **Counter dispute** and fill in the form.
+
+<Warning>
+  Accepting can't be undone. You can't [refund](/features/refunds) an order while its payment is disputed, so accepting is the refund.
+</Warning>
+
+## What wins a dispute
+
+- **Answer the customer's claim.** If they say they never received the product, show that they did.
+- **Be specific.** "The customer signed in from 203.0.113.7 on July 29 and downloaded the file twice" beats "the customer used the product".
+- **Show your policy and where the customer saw it,** for example on your checkout or pricing page.
+- **Keep it short and factual.** No links, since the bank doesn't open them. Only the relevant excerpts of your terms and messages.
+
+## Evidence by reason
+
+The bank picks a **reason** from the customer's claim, shown on the dispute page. The counter form asks for the evidence that answers it.
+
+| Reason | What the bank needs | What to add |
+| --- | --- | --- |
+| **Fraudulent**, **Unrecognized** | Proof the cardholder made the purchase | **Access and usage logs** after the payment, with dates and IP addresses. Activity from the same IP address as the checkout is the strongest proof |
+| **Product not received** | Proof the customer got access | **Access and usage logs** showing they signed in, downloaded or used the product |
+| **Product unacceptable** | Proof the product matched what you promised | Your **refund policy**, where the customer saw it before paying, and usage after the purchase |
+| **Subscription canceled** | Proof this payment came before any cancellation, under terms they saw | Your **cancellation policy**, where the customer saw it, and why the subscription was still active |
+| **Credit not processed** | Proof no refund was owed, or that it was issued | Your **refund policy**, where the customer saw it, and why no refund was owed |
+| **Duplicate** | Proof the two payments were separate purchases | How the payments differ, and the receipt for the other one |
+
+On any dispute, add your messages with the customer under **Other supporting files**. Policy and proof files must be PDF, JPEG or PNG, up to 4.5 MB combined.
+
+## What Polar adds for you
+
+Polar attaches what it knows to every dispute you counter: the receipt when the order has one, the customer's name, email and IP address at checkout, the product description, benefits granted, file downloads, license key activations, the subscription history, earlier undisputed orders and refunds.
+
+Add what only you have: sign-ins and usage in your application, and messages with the customer. For a digital product, that's usually what wins.
+
+## After you respond
+
+Polar reviews your evidence and submits it to the card network. A dispute takes one response, so it can't be changed afterwards.
+
+The dispute shows **Under review by the bank** while the customer's bank decides, usually in 60 to 75 days. If you win, the payment returns to your balance. See [Disputes](/features/disputes) for what each outcome does to the customer's access.
+
+To keep disputes rare, answer customers quickly and [refund](/features/refunds) when you can't help. A refund costs less than a dispute.
+
+## Learn more
+
+| Resource | Description |
+| --- | --- |
+| [Disputes](/features/disputes) | Statuses, the counter form and the disputes API |
+| [Refunds](/features/refunds) | Refund an order before it turns into a dispute |
+| [Fees](/merchant-of-record/fees#dispute-fees) | Dispute fees |
+| [Account reviews](/merchant-of-record/account-reviews#chargeback-management) | Why your dispute rate matters |

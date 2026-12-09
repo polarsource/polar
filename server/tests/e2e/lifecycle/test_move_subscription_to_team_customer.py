@@ -50,6 +50,7 @@ FEB_16 = datetime.fromisoformat("2024-02-16T12:00:00+00:00")
 
 INCLUDED_UNITS = 10
 WORKSPACE_KEY = "workspace"
+SUBSCRIPTION_KEY = "workspace_id"
 
 auth_subject_fixture = pytest.mark.auth(
     AuthSubjectFixture(
@@ -123,7 +124,17 @@ class Owner(Scenario):
         for workspace, at in (("workspace_1", JAN_15), ("workspace_2", JAN_16)):
             await self.when_the_customer_subscribes(plan, at=at)
             self.subscriptions[workspace] = self.subscription_id
+            await self.given_the_subscription_names(workspace, workspace)
         self.customers["owner"] = self.customer_id
+
+    async def given_the_subscription_names(
+        self, subscription: str, workspace: str | None
+    ) -> None:
+        model = await self.session.get_one(
+            Subscription, self.subscriptions[subscription]
+        )
+        model.user_metadata = {} if workspace is None else {SUBSCRIPTION_KEY: workspace}
+        await self.session.flush()
 
     async def when_a_workspace_uses(
         self, workspace: str, value: int, *, at: datetime
@@ -157,7 +168,7 @@ class Owner(Scenario):
                 self.session,
                 self.redis,
                 self.subscriptions[workspace],  # type: ignore[arg-type]
-                workspace,
+                SUBSCRIPTION_KEY,
                 WORKSPACE_KEY,
                 None,
             )
@@ -319,6 +330,26 @@ class TestRefusal:
     @auth_subject_fixture
     async def test_an_average_meter_is_refused(self, owner: Owner) -> None:
         await owner.given_two_workspaces_on_a_meter(average_of("tokens"))
+
+        with pytest.raises(MoveRefused):
+            await owner.when_a_workspace_moves("workspace_1", at=JAN_25)
+
+    @auth_subject_fixture
+    async def test_a_subscription_that_names_no_workspace_is_refused(
+        self, owner: Owner
+    ) -> None:
+        await owner.given_two_workspaces_on_a_meter(sum_of("tokens"))
+        await owner.given_the_subscription_names("workspace_1", None)
+
+        with pytest.raises(MoveRefused):
+            await owner.when_a_workspace_moves("workspace_1", at=JAN_25)
+
+    @auth_subject_fixture
+    async def test_a_workspace_with_two_subscriptions_is_refused(
+        self, owner: Owner
+    ) -> None:
+        await owner.given_two_workspaces_on_a_meter(sum_of("tokens"))
+        await owner.given_the_subscription_names("workspace_2", "workspace_1")
 
         with pytest.raises(MoveRefused):
             await owner.when_a_workspace_moves("workspace_1", at=JAN_25)

@@ -1,7 +1,8 @@
 import hashlib
 import json
+import typing
 from datetime import timedelta
-from typing import Any
+from typing import Any, TypedDict
 
 import structlog
 from redis.exceptions import RedisError
@@ -78,36 +79,29 @@ def _format_invariant_failure_payload(error: InvariantError) -> SlackPayload:
     )
 
 
-def _format_invariant_resolved_payload(invariant_cls: type[Invariant]) -> SlackPayload:
-    invariant_name = invariant_cls.__name__
-    return get_branded_slack_payload(
-        {
-            "text": f":white_check_mark: Invariant check `{invariant_name}` resolved",
-            "blocks": [
-                {
-                    "type": "header",
-                    "text": {
-                        "type": "plain_text",
-                        "text": ":white_check_mark: Invariant Check Resolved",
-                        "emoji": True,
-                    },
-                },
-                {
-                    "type": "section",
-                    "fields": [
-                        {
-                            "type": "mrkdwn",
-                            "text": f"*Invariant*\n`{invariant_name}`",
-                        },
-                        {
-                            "type": "mrkdwn",
-                            "text": f"*Environment*\n`{settings.ENV.value}`",
-                        },
-                    ],
-                },
-            ],
-        }
-    )
+class _SlackMessage(TypedDict):
+    channel: str
+    ts: str
+
+
+class _AlertState(TypedDict):
+    fingerprint: str
+    messages: list[_SlackMessage]
+
+
+async def _get_alert_state(redis: Redis, key: str) -> _AlertState | None:
+    value = await redis.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        value = value.decode()
+    try:
+        state = json.loads(value)
+    except json.JSONDecodeError:
+        state = None
+    if not isinstance(state, dict):
+        return {"fingerprint": value, "messages": []}
+    return typing.cast(_AlertState, state)
 
 
 class InvariantService:
@@ -141,39 +135,47 @@ class InvariantService:
                 context=e.context,
             )
             fingerprint = _fingerprint(e)
+            state: _AlertState | None = None
             try:
-                if await redis.get(alert_key) == fingerprint:
-                    log.debug(
-                        "Invariant failure already notified",
-                        invariant=invariant_cls.__name__,
-                    )
-                    return
+                state = await _get_alert_state(redis, alert_key)
             except RedisError:
                 log.exception(
                     "Failed to read invariant alert state, notifying anyway",
                     invariant=invariant_cls.__name__,
                 )
-            if await self._notify(_format_invariant_failure_payload(e)):
-                try:
-                    await redis.set(alert_key, fingerprint, ex=REALERT_INTERVAL)
-                except RedisError:
-                    log.exception(
-                        "Failed to store invariant alert state",
-                        invariant=invariant_cls.__name__,
-                    )
+            if state is not None and state["fingerprint"] == fingerprint:
+                log.debug(
+                    "Invariant failure already notified",
+                    invariant=invariant_cls.__name__,
+                )
+                return
+            message = await self._notify(_format_invariant_failure_payload(e))
+            if message is None:
+                return
+            new_state: _AlertState = {
+                "fingerprint": fingerprint,
+                "messages": [*(state["messages"] if state else []), message],
+            }
+            try:
+                await redis.set(alert_key, json.dumps(new_state), ex=REALERT_INTERVAL)
+            except RedisError:
+                log.exception(
+                    "Failed to store invariant alert state",
+                    invariant=invariant_cls.__name__,
+                )
         else:
             log.debug("Invariant check passed", invariant=invariant_cls.__name__)
             try:
-                was_alerting = await redis.exists(alert_key)
+                state = await _get_alert_state(redis, alert_key)
             except RedisError:
                 log.exception(
                     "Failed to read invariant alert state",
                     invariant=invariant_cls.__name__,
                 )
                 return
-            if not was_alerting:
+            if state is None:
                 return
-            await self._notify(_format_invariant_resolved_payload(invariant_cls))
+            await self._mark_resolved(state["messages"])
             try:
                 await redis.delete(alert_key)
             except RedisError:
@@ -182,19 +184,30 @@ class InvariantService:
                     invariant=invariant_cls.__name__,
                 )
 
-    async def _notify(self, payload: SlackPayload) -> bool:
+    async def _notify(self, payload: SlackPayload) -> _SlackMessage | None:
         if not settings.SLACK_BOT_TOKEN or not settings.SLACK_CHANNEL:
             log.warning(
                 "Slack bot token or channel not configured, "
                 "cannot send invariant notification"
             )
-            return False
-        await slack_client.chat_post_message(
+            return None
+        response = await slack_client.chat_post_message(
             bot_token=settings.SLACK_BOT_TOKEN,
             channel=settings.SLACK_CHANNEL,
             **payload,
         )
-        return True
+        return {"channel": response["channel"], "ts": response["ts"]}
+
+    async def _mark_resolved(self, messages: list[_SlackMessage]) -> None:
+        if not settings.SLACK_BOT_TOKEN:
+            return
+        for message in messages:
+            await slack_client.reactions_add(
+                bot_token=settings.SLACK_BOT_TOKEN,
+                channel=message["channel"],
+                timestamp=message["ts"],
+                name="white_check_mark",
+            )
 
 
 invariant = InvariantService()

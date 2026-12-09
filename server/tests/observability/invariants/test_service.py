@@ -16,6 +16,8 @@ from polar.observability.invariants.service import invariant as invariant_servic
 from polar.postgres import AsyncSession
 from polar.redis import Redis
 
+SLACK_RESPONSE = {"ok": True, "channel": "C123", "ts": "1700000000.000100"}
+
 
 @pytest.fixture
 def decoding_redis() -> Redis:
@@ -71,7 +73,8 @@ async def test_runs_invariant_within_its_environments(
 ) -> None:
     mocker.patch.object(settings, "ENV", Environment.production)
     mocker.patch(
-        "polar.observability.invariants.service.slack_client.chat_post_message"
+        "polar.observability.invariants.service.slack_client.chat_post_message",
+        return_value=SLACK_RESPONSE,
     )
     check_spy = mocker.spy(_ProductionOnlyInvariant, "check")
 
@@ -86,7 +89,8 @@ async def test_runs_invariant_with_no_environment_restriction(
 ) -> None:
     mocker.patch.object(settings, "ENV", Environment.sandbox)
     mocker.patch(
-        "polar.observability.invariants.service.slack_client.chat_post_message"
+        "polar.observability.invariants.service.slack_client.chat_post_message",
+        return_value=SLACK_RESPONSE,
     )
     check_spy = mocker.spy(_AllEnvironmentsInvariant, "check")
 
@@ -101,7 +105,8 @@ async def test_notifies_when_context_is_not_natively_serializable(
     session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
 ) -> None:
     post_message_mock = mocker.patch(
-        "polar.observability.invariants.service.slack_client.chat_post_message"
+        "polar.observability.invariants.service.slack_client.chat_post_message",
+        return_value=SLACK_RESPONSE,
     )
 
     await invariant_service.check(session, decoding_redis, _DecimalContextInvariant)
@@ -127,7 +132,8 @@ class TestCheck:
     ) -> None:
         mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
         post_message_mock = mocker.patch(
-            "polar.observability.invariants.service.slack_client.chat_post_message"
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            return_value=SLACK_RESPONSE,
         )
 
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
@@ -145,7 +151,8 @@ class TestCheck:
     ) -> None:
         mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
         post_message_mock = mocker.patch(
-            "polar.observability.invariants.service.slack_client.chat_post_message"
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            return_value=SLACK_RESPONSE,
         )
 
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
@@ -154,47 +161,65 @@ class TestCheck:
 
         assert post_message_mock.call_count == 2
 
-    async def test_notifies_resolution_once(
+    async def test_reacts_to_failure_messages_on_resolution(
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
     ) -> None:
         mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
         post_message_mock = mocker.patch(
-            "polar.observability.invariants.service.slack_client.chat_post_message"
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            side_effect=[
+                {"ok": True, "channel": "C123", "ts": "1.1"},
+                {"ok": True, "channel": "C123", "ts": "2.2"},
+            ],
+        )
+        reactions_add_mock = mocker.patch(
+            "polar.observability.invariants.service.slack_client.reactions_add"
         )
 
+        await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+        mocker.patch.object(_TogglingInvariant, "failing_ids", ["a", "b"])
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
         mocker.patch.object(_TogglingInvariant, "failing_ids", [])
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
 
         assert post_message_mock.call_count == 2
-        assert "resolved" in post_message_mock.call_args.kwargs["text"]
+        assert [
+            (call.kwargs["channel"], call.kwargs["timestamp"], call.kwargs["name"])
+            for call in reactions_add_mock.call_args_list
+        ] == [("C123", "1.1", "white_check_mark"), ("C123", "2.2", "white_check_mark")]
+        assert not await decoding_redis.exists(_alert_key(_TogglingInvariant))
 
     async def test_retries_resolution_when_slack_fails(
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
     ) -> None:
         mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
-        post_message_mock = mocker.patch(
-            "polar.observability.invariants.service.slack_client.chat_post_message"
+        mocker.patch(
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            return_value=SLACK_RESPONSE,
+        )
+        reactions_add_mock = mocker.patch(
+            "polar.observability.invariants.service.slack_client.reactions_add",
+            side_effect=Exception("Slack is down"),
         )
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
 
         mocker.patch.object(_TogglingInvariant, "failing_ids", [])
-        post_message_mock.side_effect = Exception("Slack is down")
         with pytest.raises(Exception, match="Slack is down"):
             await invariant_service.check(session, decoding_redis, _TogglingInvariant)
 
-        post_message_mock.side_effect = None
+        reactions_add_mock.side_effect = None
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
 
-        assert post_message_mock.call_count == 3
-        assert "resolved" in post_message_mock.call_args.kwargs["text"]
+        assert reactions_add_mock.call_count == 2
+        assert not await decoding_redis.exists(_alert_key(_TogglingInvariant))
 
     async def test_does_not_notify_resolution_without_prior_failure(
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
     ) -> None:
         post_message_mock = mocker.patch(
-            "polar.observability.invariants.service.slack_client.chat_post_message"
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            return_value=SLACK_RESPONSE,
         )
 
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
@@ -208,7 +233,8 @@ class TestCheck:
         mocker.patch.object(decoding_redis, "get", side_effect=RedisError)
         mocker.patch.object(decoding_redis, "set", side_effect=RedisError)
         post_message_mock = mocker.patch(
-            "polar.observability.invariants.service.slack_client.chat_post_message"
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            return_value=SLACK_RESPONSE,
         )
 
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
@@ -220,7 +246,8 @@ class TestCheck:
     ) -> None:
         mocker.patch.object(decoding_redis, "exists", side_effect=RedisError)
         post_message_mock = mocker.patch(
-            "polar.observability.invariants.service.slack_client.chat_post_message"
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            return_value=SLACK_RESPONSE,
         )
 
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)

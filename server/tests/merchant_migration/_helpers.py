@@ -364,3 +364,6 @@ def copied_cards(mocker: MockerFixture, *cards: Any) -> None:
         "polar.merchant_migration.cards.stripe_service.list_payment_methods",
         new=listed,
     )
+
+
+MAPPING_CSV_HEADER = b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"

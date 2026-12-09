@@ -67,12 +67,9 @@ def _validation_recently_recorded(license_key: LicenseKey) -> bool:
     )
 
 
-# The subscription or order granting a key is only part of responses from this version.
-GRANT_SOURCE_API_VERSION = V2027_01
-
-
 def _grant_source_in_response() -> bool:
-    return is_active_api_version_from(GRANT_SOURCE_API_VERSION)
+    # Responses include the subscription or order granting a key from 2027-01.
+    return is_active_api_version_from(V2027_01)
 
 
 async def _load_grant_source(session: AsyncSession, license_key: LicenseKey) -> None:

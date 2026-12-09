@@ -23,15 +23,6 @@ def _parse_list(name: str) -> list[str]:
     return [value.strip() for value in raw.split(",") if value.strip()]
 
 
-def _parse_external_customer_ids() -> list[str]:
-    """Parse comma-separated external customer IDs from environment."""
-    return _parse_list("LOAD_TEST_EVENT_EXTERNAL_CUSTOMER_IDS")
-
-
-def _parse_license_keys() -> list[str]:
-    return _parse_list("LOAD_TEST_LICENSE_KEYS")
-
-
 @dataclass
 class LoadTestConfig:
     """Configuration for load tests."""
@@ -47,7 +38,7 @@ class LoadTestConfig:
     # Event Ingestion Configuration
     # Based on Mycheli.AI: 18k events/hour with 2.7k requests/hour = ~7 events/request
     event_external_customer_ids: list[str] = field(
-        default_factory=_parse_external_customer_ids
+        default_factory=lambda: _parse_list("LOAD_TEST_EVENT_EXTERNAL_CUSTOMER_IDS")
     )
     event_batch_size: int = int(os.getenv("LOAD_TEST_EVENT_BATCH_SIZE", "7"))
     event_ingestion_url: str = os.getenv(
@@ -56,7 +47,9 @@ class LoadTestConfig:
 
     # License Key Configuration
     organization_id: str | None = os.getenv("LOAD_TEST_ORGANIZATION_ID")
-    license_keys: list[str] = field(default_factory=_parse_license_keys)
+    license_keys: list[str] = field(
+        default_factory=lambda: _parse_list("LOAD_TEST_LICENSE_KEYS")
+    )
     license_key_activation_id: str | None = os.getenv(
         "LOAD_TEST_LICENSE_KEY_ACTIVATION_ID"
     )

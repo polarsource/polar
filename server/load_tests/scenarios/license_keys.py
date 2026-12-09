@@ -3,13 +3,8 @@ License key load test scenarios.
 
 The customer portal license key endpoints take no credentials, so apps call them
 straight from every process that needs a license: one pod per tunnel, scaled
-gateways, spot instances. These scenarios reproduce that traffic.
-
-- LicenseKeySharedKeyUser: every user validates the same key, like many pods
-  sharing one license. Shows contention on the license key row.
-- LicenseKeyManyKeysUser: users validate random keys from the seeded set.
-- LicenseKeyActivationUser: validates the seeded activation of the first key.
-- LicenseKeyActivateDeactivateUser: activates then deactivates a device.
+gateways, spot instances. These scenarios reproduce that traffic. See the
+README for what each user class does.
 
 Seed data first with `uv run python -m load_tests.seed_license_keys`.
 """
@@ -76,18 +71,20 @@ class LicenseKeyManyKeysUser(LicenseKeyUser):
 
 
 class LicenseKeyActivationUser(LicenseKeyUser):
+    activation_id: str
+
     def on_start(self) -> None:
         super().on_start()
         if not config.license_key_activation_id:
             raise ValueError("LOAD_TEST_LICENSE_KEY_ACTIVATION_ID is required.")
+        self.activation_id = config.license_key_activation_id
 
     @task
     def validate_activation(self) -> None:
-        assert config.license_key_activation_id is not None
         self.validate(
             self.license_keys[0],
             "[License Keys] Validate with activation",
-            activation_id=config.license_key_activation_id,
+            activation_id=self.activation_id,
         )
 
 

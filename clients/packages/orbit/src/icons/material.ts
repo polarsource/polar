@@ -1,7 +1,6 @@
 export { default as AddOutlined } from '@mui/icons-material/AddOutlined'
 export { default as AddPhotoAlternateOutlined } from '@mui/icons-material/AddPhotoAlternateOutlined'
 export { default as AllInclusiveOutlined } from '@mui/icons-material/AllInclusiveOutlined'
-export { default as AlternateEmailOutlined } from '@mui/icons-material/AlternateEmailOutlined'
 export { default as Apple } from '@mui/icons-material/Apple'
 export { default as ArrowBack } from '@mui/icons-material/ArrowBack'
 export { default as ArrowBackOutlined } from '@mui/icons-material/ArrowBackOutlined'

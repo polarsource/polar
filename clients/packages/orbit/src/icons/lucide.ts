@@ -8,6 +8,7 @@ export {
   ArrowUp,
   ArrowUpRight,
   ArrowUpToLine,
+  AtSign,
   BadgeCheck,
   Banknote,
   Bell,

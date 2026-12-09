@@ -11,7 +11,7 @@ import {
   getGitHubAuthorizeLinkURL,
   getGoogleAuthorizeLinkURL,
 } from '@/utils/auth'
-import { AlternateEmailOutlined, GitHub, Google } from '@polar-sh/orbit/icons'
+import { AtSign, GitHub, Google } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
 import { usePathname, useSearchParams } from 'next/navigation'
@@ -270,7 +270,7 @@ const AuthenticationSettings = () => {
 
         <SettingsGroupRow>
           <AuthenticationMethod
-            icon={<AlternateEmailOutlined />}
+            icon={<AtSign />}
             title={currentUser?.email}
             subtitle="You can sign in with OTP codes sent to your email."
             action={updateEmailContent[updateEmailStage]}

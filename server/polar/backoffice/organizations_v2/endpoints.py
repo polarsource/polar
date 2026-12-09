@@ -47,6 +47,7 @@ from polar.models import (
     AccountCredit,
     BackofficeUser,
     Organization,
+    OrganizationNote,
     OrganizationReviewFeedback,
     OrganizationRiskSignal,
     PayoutAccount,
@@ -71,7 +72,10 @@ from polar.models.support_case import (
     SupportCaseType,
 )
 from polar.models.transaction import TransactionType
-from polar.organization.repository import OrganizationRepository
+from polar.organization.repository import (
+    OrganizationNoteRepository,
+    OrganizationRepository,
+)
 from polar.organization.schemas import OrganizationFeatureSettings
 from polar.organization.service import (
     SNOOZE_MAX_DAYS,
@@ -143,7 +147,6 @@ from .forms import (
     UpdateCatalogLimitsForm,
     UpdateOrganizationBasicForm,
     UpdateOrganizationDetailsForm,
-    UpdateOrganizationInternalNotesForm,
     UpdateRateLimitGroupForm,
 )
 from .orders_import import orders_import_sse
@@ -1119,6 +1122,9 @@ async def get_organization_detail(
         has_open_case=has_open_case,
         has_risk_signals=has_risk_signals,
         has_flagged_names=bool(flagged_names),
+        notes=await OrganizationNoteRepository.from_session(
+            session
+        ).list_by_organization(organization_id),
     )
 
     parsed_agent_report = None
@@ -4272,7 +4278,6 @@ async def add_note(
     """Add internal notes to an organization."""
     repository = OrganizationRepository(session)
 
-    # Fetch organization
     organization = await repository.get_by_id(organization_id, include_blocked=True)
     if not organization:
         raise HTTPException(status_code=404, detail="Organization not found")
@@ -4283,8 +4288,12 @@ async def add_note(
         try:
             data = await request.form()
             form = AddOrganizationInternalNoteForm.model_validate_form(data)
-            await organization_service.add_internal_note(
-                session, organization, form.note, author=user_session.user.email
+            await OrganizationNoteRepository.from_session(session).create(
+                OrganizationNote(
+                    organization=organization,
+                    author=user_session.user,
+                    body=form.note,
+                )
             )
             return HXRedirectResponse(
                 request,
@@ -4323,76 +4332,6 @@ async def add_note(
                     variant="primary",
                 ):
                     text("Add Note")
-
-    return None
-
-
-@router.api_route(
-    "/{organization_id}/edit-note",
-    name="organizations:edit_note",
-    methods=["GET", "POST"],
-    response_model=None,
-)
-async def edit_note(
-    request: Request,
-    organization_id: UUID4,
-    session: AsyncSession = Depends(get_db_session),
-) -> HXRedirectResponse | None:
-    """Edit internal notes for an organization."""
-    repository = OrganizationRepository(session)
-
-    # Fetch organization
-    organization = await repository.get_by_id(organization_id, include_blocked=True)
-    if not organization:
-        raise HTTPException(status_code=404, detail="Organization not found")
-
-    validation_error = None
-
-    if request.method == "POST":
-        try:
-            data = await request.form()
-            form = UpdateOrganizationInternalNotesForm.model_validate_form(data)
-            organization = await repository.update(
-                organization, update_dict=form.model_dump(exclude_none=True)
-            )
-            return HXRedirectResponse(
-                request,
-                str(
-                    request.url_for(
-                        "organizations:detail", organization_id=organization_id
-                    )
-                ),
-                303,
-            )
-
-        except ValidationError as e:
-            validation_error = e
-
-    with modal("Edit Internal Notes", open=True):
-        with tag.p(classes="text-sm text-base-content/60 mb-4"):
-            text("Update internal notes about this organization (admin only)")
-
-        with UpdateOrganizationInternalNotesForm.render(
-            data=organization,
-            validation_error=validation_error,
-            hx_post=str(
-                request.url_for(
-                    "organizations:edit_note", organization_id=organization_id
-                )
-            ),
-            hx_target="#modal",
-            classes="space-y-4",
-        ):
-            # Action buttons
-            with tag.div(classes="modal-action pt-6 border-t border-base-200"):
-                with tag.form(method="dialog"):
-                    with button(ghost=True):
-                        text("Cancel")
-                with button(
-                    type="submit",
-                    variant="primary",
-                ):
-                    text("Save Notes")
 
     return None
 

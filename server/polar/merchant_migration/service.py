@@ -92,6 +92,7 @@ from .importer import CatalogImporter
 from .pan_transfer import (
     STEP_CUTOVER,
     STEP_MOVE_SUBSCRIPTIONS,
+    STEP_STRIPE_COPY,
     STEP_VERIFY_CARDS,
     PanStepActor,
     PanStepStatus,
@@ -452,6 +453,18 @@ def _ensure_no_active_operation(migration: MerchantMigration) -> None:
             if operation.is_stalled()
             else MigrationOperationInProgress()
         )
+
+
+@dataclass(frozen=True)
+class PaymentMethodMappingCandidate:
+    migration: MerchantMigration
+    matched_customers: int
+
+
+@dataclass(frozen=True)
+class PaymentMethodMappingMatch:
+    customers: int
+    candidates: Sequence[PaymentMethodMappingCandidate]
 
 
 @dataclass(frozen=True)
@@ -1712,6 +1725,20 @@ class MerchantMigrationService:
         cover customers the merchant left out or will move in a later migration."""
         if not customer_ids:
             raise PaymentMethodMappingCSVError("The mapping has no customers.")
+        known = await self._known_mapping_customers(session, migration, customer_ids)
+        if not known:
+            raise PaymentMethodMappingCSVError(
+                f"None of the {len(customer_ids)} customers in this mapping belong "
+                "to this organization. Check that it is this merchant's file."
+            )
+        return customer_ids - known
+
+    async def _known_mapping_customers(
+        self,
+        session: AsyncSession | AsyncReadSession,
+        migration: MerchantMigration,
+        customer_ids: frozenset[str],
+    ) -> set[str]:
         known = await MerchantMigrationRecordRepository.from_session(
             session
         ).get_imported_customer_source_ids(migration.organization_id, customer_ids)
@@ -1721,12 +1748,30 @@ class MerchantMigrationService:
             ).get_stripe_customer_ids_by_organization(
                 migration.organization_id, customer_ids - known
             )
-        if not known:
-            raise PaymentMethodMappingCSVError(
-                f"None of the {len(customer_ids)} customers in this mapping belong "
-                "to this organization. Check that it is this merchant's file."
+        return known
+
+    async def match_payment_method_mapping(
+        self, session: AsyncReadSession, contents: bytes
+    ) -> PaymentMethodMappingMatch:
+        """The migrations waiting on their Stripe copy that this mapping can
+        belong to, most matched customers first. Stripe customer IDs are unique
+        across accounts, so a migration with any of them is a real candidate."""
+        mapping_file = parse_payment_method_mapping_csv(contents)
+        if not mapping_file.customer_ids:
+            raise PaymentMethodMappingCSVError("The mapping has no customers.")
+        repository = MerchantMigrationRepository.from_session(session)
+        candidates: list[PaymentMethodMappingCandidate] = []
+        for migration in await repository.list_awaiting_stripe_copy():
+            current = pan_transfer.current(migration.pan_transfer_steps)
+            if current is None or current.key != STEP_STRIPE_COPY:
+                continue
+            known = await self._known_mapping_customers(
+                session, migration, mapping_file.customer_ids
             )
-        return customer_ids - known
+            if known:
+                candidates.append(PaymentMethodMappingCandidate(migration, len(known)))
+        candidates.sort(key=lambda candidate: -candidate.matched_customers)
+        return PaymentMethodMappingMatch(len(mapping_file.customer_ids), candidates)
 
     async def _link_mapped_payment_methods(
         self,

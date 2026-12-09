@@ -1,5 +1,3 @@
-import * as stylex from '@stylexjs/stylex'
-import type React from 'react'
 import type {
   BackgroundColorToken,
   BorderColorToken,
@@ -7,7 +5,6 @@ import type {
 } from '../tokens/semantics.stylex'
 import type {
   BorderRadiusToken,
-  BreakpointKey,
   DurationToken,
   EasingToken,
   NegativeSpacingToken,
@@ -22,7 +19,6 @@ import {
 } from '../tokens/semantics.stylex'
 import {
   borderRadii,
-  breakpoints,
   durations,
   easings,
   shadows,
@@ -79,101 +75,11 @@ import {
   visibilityStyles,
 } from './box-styles'
 import { textAlignStyles } from './text-styles'
-import type {
-  BoxStyleProps,
-  OffsetValue,
-  PseudoState,
-  ResponsiveValue,
-} from './types'
+import type { ResolvedStyles } from './style-collector'
+import { createStyleCollector } from './style-collector'
+import type { BoxStyleProps, OffsetValue } from './types'
 
-const PSEUDO_SELECTOR_MAP: Record<PseudoState, string> = {
-  hover: ':hover',
-  focus: ':focus',
-  active: ':active',
-  focusVisible: ':focus-visible',
-  focusWithin: ':focus-within',
-}
-
-function isPseudoState(key: string): key is PseudoState {
-  return key in PSEUDO_SELECTOR_MAP
-}
-
-// --- Helpers ---
-
-function isResponsive<T>(
-  value: ResponsiveValue<T>,
-): value is Partial<Record<string, T>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function toKebab(str: string): string {
-  return str.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)
-}
-
-const DECLARATION_ORDER: readonly string[] = [
-  'padding',
-  'margin',
-  'gap',
-  'padding-inline',
-  'margin-inline',
-  'padding-block',
-  'margin-block',
-  'row-gap',
-  'column-gap',
-  'padding-top',
-  'padding-right',
-  'padding-bottom',
-  'padding-left',
-  'margin-top',
-  'margin-right',
-  'margin-bottom',
-  'margin-left',
-  'border-width',
-  'border-style',
-  'border-color',
-  'border-radius',
-  'border-top-left-radius',
-  'border-top-right-radius',
-  'border-bottom-left-radius',
-  'border-bottom-right-radius',
-  'border-top-width',
-  'border-right-width',
-  'border-bottom-width',
-  'border-left-width',
-  'overflow',
-  'overflow-x',
-  'overflow-y',
-  'flex',
-  'flex-direction',
-  'flex-wrap',
-  'flex-grow',
-  'flex-shrink',
-  'flex-basis',
-  'inset',
-  'top',
-  'right',
-  'bottom',
-  'left',
-]
-
-function normalizedCssKey(key: string): string {
-  return key.includes('-') ? key : toKebab(key)
-}
-
-function sortedDeclarationEntries(
-  record: Record<string, string | number>,
-): [string, string | number][] {
-  return Object.entries(record).sort(([a], [b]) => {
-    const ka = normalizedCssKey(a)
-    const kb = normalizedCssKey(b)
-    const ia = DECLARATION_ORDER.indexOf(ka)
-    const ib = DECLARATION_ORDER.indexOf(kb)
-    const pa = ia === -1 ? 10_000 : ia
-    const pb = ib === -1 ? 10_000 : ib
-    if (pa !== pb) return pa - pb
-    return ka.localeCompare(kb)
-  })
-}
+export type { ResolvedStyles } from './style-collector'
 
 function px(v: number): string {
   return v === 0 ? '0' : `${v}px`
@@ -362,91 +268,11 @@ export const BOX_STYLE_PROP_KEYS = new Set<string>(
   Object.keys(BOX_STYLE_PROP_MAP),
 )
 
-// --- Main resolver ---
-
-// oxlint-disable-next-line typescript/no-explicit-any
-type StyleMap = Readonly<Record<string, any>>
-
-export interface ResolvedStyles {
-  stylexStyles: stylex.StyleXStyles[]
-  inlineStyle: React.CSSProperties
-  responsiveCSS: string | null
-}
-
 export function resolveBoxStyles(
   props: BoxStyleProps,
   scopeClass: string,
 ): ResolvedStyles {
-  const sxStyles: stylex.StyleXStyles[] = []
-  const inlineStyle: Record<string, string | number> = {}
-  const breakpointStyles: Record<number, Record<string, string | number>> = {}
-  const pseudoStyles: Record<string, Record<string, string | number>> = {}
-
-  function addTokenProp<T extends string>(
-    styleMap: StyleMap,
-    cssProp: string,
-    value: ResponsiveValue<T> | undefined,
-    transform: (v: T) => string,
-  ) {
-    if (value === undefined) return
-
-    if (isResponsive(value)) {
-      for (const [bp, v] of Object.entries(value)) {
-        if (v === undefined) continue
-        if (bp === 'base') {
-          const style = styleMap[v as string]
-          if (style) sxStyles.push(style)
-        } else if (isPseudoState(bp)) {
-          const selector = PSEUDO_SELECTOR_MAP[bp]
-          if (!pseudoStyles[selector]) pseudoStyles[selector] = {}
-          pseudoStyles[selector][cssProp] = transform(v as T)
-        } else {
-          const bpPx = breakpoints[bp as BreakpointKey]
-          if (bpPx !== undefined) {
-            if (!breakpointStyles[bpPx]) breakpointStyles[bpPx] = {}
-            breakpointStyles[bpPx][cssProp] = transform(v as T)
-          }
-        }
-      }
-    } else {
-      const style = styleMap[value as string]
-      if (style) sxStyles.push(style)
-    }
-  }
-
-  function addArbitraryProp<T>(
-    cssProp: string,
-    value: ResponsiveValue<T> | undefined,
-    transform: (v: T) => string | number,
-  ) {
-    if (value === undefined) return
-
-    if (isResponsive(value)) {
-      for (const [bp, v] of Object.entries(value)) {
-        if (v === undefined) continue
-        const cssValue = transform(v as T)
-        if (bp === 'base') {
-          // Use scoped <style> tag (breakpoint 0) instead of inline style so that
-          // media-query overrides at higher breakpoints can cascade over it.
-          // Inline styles have infinite specificity and would block any override.
-          if (!breakpointStyles[0]) breakpointStyles[0] = {}
-          breakpointStyles[0][cssProp] = cssValue
-        } else if (isPseudoState(bp)) {
-          const selector = PSEUDO_SELECTOR_MAP[bp]
-          if (!pseudoStyles[selector]) pseudoStyles[selector] = {}
-          pseudoStyles[selector][cssProp] = cssValue
-        } else {
-          const bpPx = breakpoints[bp as BreakpointKey]
-          if (bpPx !== undefined) {
-            if (!breakpointStyles[bpPx]) breakpointStyles[bpPx] = {}
-            breakpointStyles[bpPx][cssProp] = cssValue
-          }
-        }
-      }
-    } else {
-      inlineStyle[cssProp] = transform(value as T)
-    }
-  }
+  const { addTokenProp, addArbitraryProp, build } = createStyleCollector()
 
   // --- Spacing (token-based) ---
   addTokenProp(paddingStyles, 'padding', props.padding ?? props.p, spacingCss)
@@ -704,45 +530,5 @@ export function resolveBoxStyles(
   addTokenProp(userSelectStyles, 'user-select', props.userSelect, (v) => v)
   addTokenProp(textAlignStyles, 'text-align', props.textAlign, (v) => v)
 
-  // --- Build scoped CSS for breakpoint + pseudo-state values ---
-  const bpKeys = Object.keys(breakpointStyles)
-    .map(Number)
-    .sort((a, b) => a - b)
-  const pseudoKeys = Object.keys(pseudoStyles)
-  let responsiveCSS: string | null = null
-
-  if (bpKeys.length > 0 || pseudoKeys.length > 0) {
-    // StyleX uses :not(#\#) x3 for specificity (3,1,0). We use x4 to ensure
-    // scoped overrides always win over the base StyleX atomic classes.
-    const selector = `.${scopeClass}:not(#\\#):not(#\\#):not(#\\#):not(#\\#)`
-    const parts: string[] = []
-
-    for (const bp of bpKeys) {
-      const entries = sortedDeclarationEntries(breakpointStyles[bp])
-        .map(([k, v]) => `${normalizedCssKey(k)}: ${v}`)
-        .join('; ')
-      // Breakpoint 0 = base styles for responsive arbitrary props (no media query).
-      // Higher breakpoints are wrapped in @media so they cascade over the base.
-      if (bp === 0) {
-        parts.push(`${selector} { ${entries} }`)
-      } else {
-        parts.push(`@media (min-width: ${bp}px) { ${selector} { ${entries} } }`)
-      }
-    }
-
-    for (const pseudo of pseudoKeys) {
-      const entries = sortedDeclarationEntries(pseudoStyles[pseudo])
-        .map(([k, v]) => `${normalizedCssKey(k)}: ${v}`)
-        .join('; ')
-      parts.push(`${selector}${pseudo} { ${entries} }`)
-    }
-
-    responsiveCSS = parts.join(' ')
-  }
-
-  return {
-    stylexStyles: sxStyles,
-    inlineStyle: inlineStyle as React.CSSProperties,
-    responsiveCSS,
-  }
+  return build(scopeClass)
 }

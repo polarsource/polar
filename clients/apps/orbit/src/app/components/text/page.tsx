@@ -16,6 +16,11 @@ import {
   TruncateSamples,
   VariantSamples,
 } from './examples'
+import {
+  TypographySamples,
+  typographyCode,
+  typographyProps,
+} from './typography'
 
 const variantCode = `<Text variant="heading-l">Page title</Text>
 <Text variant="body">Comfortable reading copy.</Text>
@@ -153,6 +158,16 @@ export default function TextPage() {
             rather than reaching for utility classes.
           </Text>
         </Prose>
+      </Section>
+
+      <Section
+        title="Typography props"
+        description="Text also takes CSS-named typography props with token values, each responsive like Box's props. They override variant and the legacy modifiers when both are set. Use Heading for headings and Skeleton for loading states."
+      >
+        <Example code={typographyCode} align="stretch">
+          <TypographySamples />
+        </Example>
+        <PropsTable rows={typographyProps} slug="text" />
       </Section>
 
       <Section

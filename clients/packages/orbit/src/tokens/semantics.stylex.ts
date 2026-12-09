@@ -42,6 +42,7 @@ export const textColors = stylex.defineVars({
   'text-danger': `light-dark(${palette.red500}, ${palette.red500})`,
   'text-warning': `light-dark(${palette.amber500}, ${palette.amber500})`,
   'text-accent': `light-dark(${palette.indigo500}, ${palette.indigo500})`,
+  'text-inverse': `light-dark(${palette.white}, ${palette.black})`,
 } as const)
 
 export const borderColors = stylex.defineVars({
@@ -143,7 +144,7 @@ export const textColorStyles = stylex.create({
   error: { color: textColors['text-danger'] },
   warning: { color: textColors['text-warning'] },
   success: { color: textColors['text-success'] },
-  inverse: { color: `light-dark(${palette.white}, ${palette.black})` },
+  inverse: { color: textColors['text-inverse'] },
   white: { color: palette.white },
   black: { color: palette.black },
   inherit: {},

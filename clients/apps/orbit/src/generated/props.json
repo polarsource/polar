@@ -5,7 +5,7 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"end\" | \"stretch\" | \"between\" | \"around\" | \"evenly\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 129
+        "line": 137
       }
     },
     {
@@ -13,7 +13,7 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"end\" | \"baseline\" | \"stretch\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 120
+        "line": 128
       }
     },
     {
@@ -21,7 +21,7 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"auto\" | \"end\" | \"baseline\" | \"stretch\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 123
+        "line": 131
       }
     },
     {
@@ -37,7 +37,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 108
+        "line": 116
       }
     },
     {
@@ -45,7 +45,7 @@
       "type": "ResponsiveValue<BackgroundColorToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 64
+        "line": 72
       }
     },
     {
@@ -53,7 +53,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 73
+        "line": 81
       }
     },
     {
@@ -61,7 +61,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 74
+        "line": 82
       }
     },
     {
@@ -69,7 +69,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 78
+        "line": 86
       }
     },
     {
@@ -77,7 +77,7 @@
       "type": "ResponsiveValue<BorderColorToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 66
+        "line": 74
       }
     },
     {
@@ -85,7 +85,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 79
+        "line": 87
       }
     },
     {
@@ -93,7 +93,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 70
+        "line": 78
       }
     },
     {
@@ -101,7 +101,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 77
+        "line": 85
       }
     },
     {
@@ -109,7 +109,7 @@
       "type": "ResponsiveValue<\"none\" | \"solid\" | \"dashed\" | \"dotted\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 80
+        "line": 88
       }
     },
     {
@@ -117,7 +117,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 71
+        "line": 79
       }
     },
     {
@@ -125,7 +125,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 72
+        "line": 80
       }
     },
     {
@@ -133,7 +133,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 76
+        "line": 84
       }
     },
     {
@@ -141,15 +141,15 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 75
+        "line": 83
       }
     },
     {
       "name": "bottom",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 158
+        "line": 166
       }
     },
     {
@@ -157,7 +157,7 @@
       "type": "ResponsiveValue<ShadowToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 84
+        "line": 92
       }
     },
     {
@@ -181,15 +181,15 @@
       "type": "ResponsiveValue<TextColorToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 65
+        "line": 73
       }
     },
     {
       "name": "columnGap",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 59
+        "line": 67
       }
     },
     {
@@ -197,7 +197,7 @@
       "type": "ResponsiveValue<\"text\" | \"move\" | \"default\" | \"pointer\" | \"not-allowed\" | \"grab\" | \"grabbing\" | \"wait\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 192
+        "line": 200
       }
     },
     {
@@ -205,7 +205,7 @@
       "type": "ResponsiveValue<\"flex\" | \"none\" | \"grid\" | \"inline\" | \"block\" | \"inline-flex\" | \"inline-grid\" | \"inline-block\" | \"contents\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 88
+        "line": 96
       }
     },
     {
@@ -214,7 +214,7 @@
       "description": "Alias for `transitionTimingFunction`.",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 183
+        "line": 191
       }
     },
     {
@@ -222,7 +222,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 112
+        "line": 120
       }
     },
     {
@@ -230,7 +230,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 119
+        "line": 127
       }
     },
     {
@@ -238,7 +238,7 @@
       "type": "ResponsiveValue<\"row\" | \"column\" | \"row-reverse\" | \"column-reverse\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 113
+        "line": 121
       }
     },
     {
@@ -246,7 +246,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 117
+        "line": 125
       }
     },
     {
@@ -254,7 +254,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 118
+        "line": 126
       }
     },
     {
@@ -262,23 +262,23 @@
       "type": "ResponsiveValue<\"wrap\" | \"nowrap\" | \"wrap-reverse\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 116
+        "line": 124
       }
     },
     {
       "name": "g",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 60
+        "line": 68
       }
     },
     {
       "name": "gap",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 57
+        "line": 65
       }
     },
     {
@@ -286,7 +286,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 140
+        "line": 148
       }
     },
     {
@@ -294,7 +294,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 148
+        "line": 156
       }
     },
     {
@@ -302,7 +302,7 @@
       "type": "ResponsiveValue<\"row\" | \"column\" | \"dense\" | \"row-dense\" | \"column-dense\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 145
+        "line": 153
       }
     },
     {
@@ -310,7 +310,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 149
+        "line": 157
       }
     },
     {
@@ -318,7 +318,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 138
+        "line": 146
       }
     },
     {
@@ -326,7 +326,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 142
+        "line": 150
       }
     },
     {
@@ -334,7 +334,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 141
+        "line": 149
       }
     },
     {
@@ -342,7 +342,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 139
+        "line": 147
       }
     },
     {
@@ -350,7 +350,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 144
+        "line": 152
       }
     },
     {
@@ -358,7 +358,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 143
+        "line": 151
       }
     },
     {
@@ -366,7 +366,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 137
+        "line": 145
       }
     },
     {
@@ -374,7 +374,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 135
+        "line": 143
       }
     },
     {
@@ -382,7 +382,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 136
+        "line": 144
       }
     },
     {
@@ -390,15 +390,15 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 103
+        "line": 111
       }
     },
     {
       "name": "inset",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 160
+        "line": 168
       }
     },
     {
@@ -406,15 +406,15 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"end\" | \"between\" | \"around\" | \"evenly\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 126
+        "line": 134
       }
     },
     {
       "name": "left",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 159
+        "line": 167
       }
     },
     {
@@ -422,7 +422,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 49
+        "line": 57
       }
     },
     {
@@ -430,7 +430,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 42
+        "line": 50
       }
     },
     {
@@ -438,7 +438,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 45
+        "line": 53
       }
     },
     {
@@ -446,7 +446,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 47
+        "line": 55
       }
     },
     {
@@ -454,7 +454,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 46
+        "line": 54
       }
     },
     {
@@ -462,7 +462,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 44
+        "line": 52
       }
     },
     {
@@ -470,7 +470,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 43
+        "line": 51
       }
     },
     {
@@ -478,7 +478,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 48
+        "line": 56
       }
     },
     {
@@ -486,7 +486,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 107
+        "line": 115
       }
     },
     {
@@ -494,7 +494,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 105
+        "line": 113
       }
     },
     {
@@ -502,7 +502,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 52
+        "line": 60
       }
     },
     {
@@ -510,7 +510,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 106
+        "line": 114
       }
     },
     {
@@ -518,7 +518,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 104
+        "line": 112
       }
     },
     {
@@ -526,7 +526,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 53
+        "line": 61
       }
     },
     {
@@ -534,7 +534,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 51
+        "line": 59
       }
     },
     {
@@ -542,7 +542,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 50
+        "line": 58
       }
     },
     {
@@ -550,7 +550,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 54
+        "line": 62
       }
     },
     {
@@ -558,7 +558,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 55
+        "line": 63
       }
     },
     {
@@ -566,7 +566,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 191
+        "line": 199
       }
     },
     {
@@ -574,7 +574,7 @@
       "type": "ResponsiveValue<\"hidden\" | \"auto\" | \"scroll\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 99
+        "line": 107
       }
     },
     {
@@ -582,7 +582,7 @@
       "type": "ResponsiveValue<\"hidden\" | \"auto\" | \"scroll\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 100
+        "line": 108
       }
     },
     {
@@ -590,87 +590,87 @@
       "type": "ResponsiveValue<\"hidden\" | \"auto\" | \"scroll\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 101
+        "line": 109
       }
     },
     {
       "name": "p",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 34
+        "line": 42
       }
     },
     {
       "name": "padding",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 27
+        "line": 35
       }
     },
     {
       "name": "paddingBottom",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 30
+        "line": 38
       }
     },
     {
       "name": "paddingHorizontal",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 32
+        "line": 40
       }
     },
     {
       "name": "paddingLeft",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 31
+        "line": 39
       }
     },
     {
       "name": "paddingRight",
-      "type": "ResponsiveValue<SpacingToken>",
-      "source": {
-        "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 29
-      }
-    },
-    {
-      "name": "paddingTop",
-      "type": "ResponsiveValue<SpacingToken>",
-      "source": {
-        "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 28
-      }
-    },
-    {
-      "name": "paddingVertical",
-      "type": "ResponsiveValue<SpacingToken>",
-      "source": {
-        "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 33
-      }
-    },
-    {
-      "name": "pb",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
         "line": 37
       }
     },
     {
-      "name": "pl",
-      "type": "ResponsiveValue<SpacingToken>",
+      "name": "paddingTop",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 38
+        "line": 36
+      }
+    },
+    {
+      "name": "paddingVertical",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/types.ts",
+        "line": 41
+      }
+    },
+    {
+      "name": "pb",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/types.ts",
+        "line": 45
+      }
+    },
+    {
+      "name": "pl",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/types.ts",
+        "line": 46
       }
     },
     {
@@ -678,7 +678,7 @@
       "type": "ResponsiveValue<\"none\" | \"auto\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 202
+        "line": 210
       }
     },
     {
@@ -686,55 +686,55 @@
       "type": "ResponsiveValue<\"relative\" | \"absolute\" | \"fixed\" | \"sticky\" | \"static\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 153
+        "line": 161
       }
     },
     {
       "name": "pr",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 36
+        "line": 44
       }
     },
     {
       "name": "pt",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 35
+        "line": 43
       }
     },
     {
       "name": "px",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 39
+        "line": 47
       }
     },
     {
       "name": "py",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 40
+        "line": 48
       }
     },
     {
       "name": "right",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 157
+        "line": 165
       }
     },
     {
       "name": "rowGap",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 58
+        "line": 66
       }
     },
     {
@@ -742,15 +742,15 @@
       "type": "ResponsiveValue<\"right\" | \"left\" | \"center\" | \"justify\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 205
+        "line": 213
       }
     },
     {
       "name": "top",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 156
+        "line": 164
       }
     },
     {
@@ -758,7 +758,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 185
+        "line": 193
       }
     },
     {
@@ -766,7 +766,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 186
+        "line": 194
       }
     },
     {
@@ -774,7 +774,7 @@
       "type": "ResponsiveValue<DurationToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 184
+        "line": 192
       }
     },
     {
@@ -782,7 +782,7 @@
       "type": "ResponsiveValue<DurationToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 180
+        "line": 188
       }
     },
     {
@@ -790,7 +790,7 @@
       "type": "ResponsiveValue<TransitionProperty>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 179
+        "line": 187
       }
     },
     {
@@ -798,7 +798,7 @@
       "type": "ResponsiveValue<\"standard\" | \"decelerate\" | \"accelerate\" | \"spring\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 181
+        "line": 189
       }
     },
     {
@@ -806,7 +806,7 @@
       "type": "ResponsiveValue<\"text\" | \"none\" | \"auto\" | \"all\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 204
+        "line": 212
       }
     },
     {
@@ -814,7 +814,7 @@
       "type": "ResponsiveValue<\"hidden\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 203
+        "line": 211
       }
     },
     {
@@ -822,7 +822,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 102
+        "line": 110
       }
     },
     {
@@ -830,7 +830,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 187
+        "line": 195
       }
     },
     {
@@ -838,7 +838,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 161
+        "line": 169
       }
     }
   ],
@@ -848,7 +848,7 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"end\" | \"stretch\" | \"between\" | \"around\" | \"evenly\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 129
+        "line": 137
       }
     },
     {
@@ -856,7 +856,7 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"end\" | \"baseline\" | \"stretch\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 120
+        "line": 128
       }
     },
     {
@@ -864,7 +864,7 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"auto\" | \"end\" | \"baseline\" | \"stretch\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 123
+        "line": 131
       }
     },
     {
@@ -880,7 +880,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 108
+        "line": 116
       }
     },
     {
@@ -915,7 +915,7 @@
       "type": "ResponsiveValue<BackgroundColorToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 64
+        "line": 72
       }
     },
     {
@@ -923,7 +923,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 73
+        "line": 81
       }
     },
     {
@@ -931,7 +931,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 74
+        "line": 82
       }
     },
     {
@@ -939,7 +939,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 78
+        "line": 86
       }
     },
     {
@@ -947,7 +947,7 @@
       "type": "ResponsiveValue<BorderColorToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 66
+        "line": 74
       }
     },
     {
@@ -955,7 +955,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 79
+        "line": 87
       }
     },
     {
@@ -963,7 +963,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 70
+        "line": 78
       }
     },
     {
@@ -971,7 +971,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 77
+        "line": 85
       }
     },
     {
@@ -979,7 +979,7 @@
       "type": "ResponsiveValue<\"none\" | \"solid\" | \"dashed\" | \"dotted\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 80
+        "line": 88
       }
     },
     {
@@ -987,7 +987,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 71
+        "line": 79
       }
     },
     {
@@ -995,7 +995,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 72
+        "line": 80
       }
     },
     {
@@ -1003,7 +1003,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 76
+        "line": 84
       }
     },
     {
@@ -1011,15 +1011,15 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 75
+        "line": 83
       }
     },
     {
       "name": "bottom",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 158
+        "line": 166
       }
     },
     {
@@ -1027,7 +1027,7 @@
       "type": "ResponsiveValue<ShadowToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 84
+        "line": 92
       }
     },
     {
@@ -1051,7 +1051,7 @@
       "type": "ResponsiveValue<TextColorToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 65
+        "line": 73
       }
     },
     {
@@ -1065,10 +1065,10 @@
     },
     {
       "name": "columnGap",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 59
+        "line": 67
       }
     },
     {
@@ -1076,7 +1076,7 @@
       "type": "ResponsiveValue<\"text\" | \"move\" | \"default\" | \"pointer\" | \"not-allowed\" | \"grab\" | \"grabbing\" | \"wait\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 192
+        "line": 200
       }
     },
     {
@@ -1085,7 +1085,7 @@
       "description": "Alias for `transitionTimingFunction`.",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 183
+        "line": 191
       }
     },
     {
@@ -1093,7 +1093,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 112
+        "line": 120
       }
     },
     {
@@ -1101,7 +1101,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 119
+        "line": 127
       }
     },
     {
@@ -1109,7 +1109,7 @@
       "type": "ResponsiveValue<\"row\" | \"column\" | \"row-reverse\" | \"column-reverse\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 113
+        "line": 121
       }
     },
     {
@@ -1117,7 +1117,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 117
+        "line": 125
       }
     },
     {
@@ -1125,7 +1125,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 118
+        "line": 126
       }
     },
     {
@@ -1133,23 +1133,23 @@
       "type": "ResponsiveValue<\"wrap\" | \"nowrap\" | \"wrap-reverse\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 116
+        "line": 124
       }
     },
     {
       "name": "g",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 60
+        "line": 68
       }
     },
     {
       "name": "gap",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 57
+        "line": 65
       }
     },
     {
@@ -1157,7 +1157,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 140
+        "line": 148
       }
     },
     {
@@ -1165,7 +1165,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 142
+        "line": 150
       }
     },
     {
@@ -1173,7 +1173,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 141
+        "line": 149
       }
     },
     {
@@ -1181,7 +1181,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 144
+        "line": 152
       }
     },
     {
@@ -1189,7 +1189,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 143
+        "line": 151
       }
     },
     {
@@ -1197,7 +1197,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 103
+        "line": 111
       }
     },
     {
@@ -1211,10 +1211,10 @@
     },
     {
       "name": "inset",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 160
+        "line": 168
       }
     },
     {
@@ -1222,15 +1222,15 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"end\" | \"between\" | \"around\" | \"evenly\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 126
+        "line": 134
       }
     },
     {
       "name": "left",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 159
+        "line": 167
       }
     },
     {
@@ -1238,7 +1238,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 49
+        "line": 57
       }
     },
     {
@@ -1246,7 +1246,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 42
+        "line": 50
       }
     },
     {
@@ -1254,7 +1254,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 45
+        "line": 53
       }
     },
     {
@@ -1262,7 +1262,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 47
+        "line": 55
       }
     },
     {
@@ -1270,7 +1270,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 46
+        "line": 54
       }
     },
     {
@@ -1278,7 +1278,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 44
+        "line": 52
       }
     },
     {
@@ -1286,7 +1286,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 43
+        "line": 51
       }
     },
     {
@@ -1294,7 +1294,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 48
+        "line": 56
       }
     },
     {
@@ -1302,7 +1302,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 107
+        "line": 115
       }
     },
     {
@@ -1310,7 +1310,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 105
+        "line": 113
       }
     },
     {
@@ -1318,7 +1318,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 52
+        "line": 60
       }
     },
     {
@@ -1326,7 +1326,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 106
+        "line": 114
       }
     },
     {
@@ -1334,7 +1334,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 104
+        "line": 112
       }
     },
     {
@@ -1342,7 +1342,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 53
+        "line": 61
       }
     },
     {
@@ -1350,7 +1350,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 51
+        "line": 59
       }
     },
     {
@@ -1358,7 +1358,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 50
+        "line": 58
       }
     },
     {
@@ -1366,7 +1366,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 54
+        "line": 62
       }
     },
     {
@@ -1374,7 +1374,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 55
+        "line": 63
       }
     },
     {
@@ -1382,7 +1382,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 191
+        "line": 199
       }
     },
     {
@@ -1390,7 +1390,7 @@
       "type": "ResponsiveValue<\"hidden\" | \"auto\" | \"scroll\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 99
+        "line": 107
       }
     },
     {
@@ -1398,7 +1398,7 @@
       "type": "ResponsiveValue<\"hidden\" | \"auto\" | \"scroll\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 100
+        "line": 108
       }
     },
     {
@@ -1406,87 +1406,87 @@
       "type": "ResponsiveValue<\"hidden\" | \"auto\" | \"scroll\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 101
+        "line": 109
       }
     },
     {
       "name": "p",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 34
+        "line": 42
       }
     },
     {
       "name": "padding",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 27
+        "line": 35
       }
     },
     {
       "name": "paddingBottom",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 30
+        "line": 38
       }
     },
     {
       "name": "paddingHorizontal",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 32
+        "line": 40
       }
     },
     {
       "name": "paddingLeft",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 31
+        "line": 39
       }
     },
     {
       "name": "paddingRight",
-      "type": "ResponsiveValue<SpacingToken>",
-      "source": {
-        "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 29
-      }
-    },
-    {
-      "name": "paddingTop",
-      "type": "ResponsiveValue<SpacingToken>",
-      "source": {
-        "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 28
-      }
-    },
-    {
-      "name": "paddingVertical",
-      "type": "ResponsiveValue<SpacingToken>",
-      "source": {
-        "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 33
-      }
-    },
-    {
-      "name": "pb",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
         "line": 37
       }
     },
     {
-      "name": "pl",
-      "type": "ResponsiveValue<SpacingToken>",
+      "name": "paddingTop",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 38
+        "line": 36
+      }
+    },
+    {
+      "name": "paddingVertical",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/types.ts",
+        "line": 41
+      }
+    },
+    {
+      "name": "pb",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/types.ts",
+        "line": 45
+      }
+    },
+    {
+      "name": "pl",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/types.ts",
+        "line": 46
       }
     },
     {
@@ -1494,7 +1494,7 @@
       "type": "ResponsiveValue<\"none\" | \"auto\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 202
+        "line": 210
       }
     },
     {
@@ -1502,47 +1502,47 @@
       "type": "ResponsiveValue<\"relative\" | \"absolute\" | \"fixed\" | \"sticky\" | \"static\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 153
+        "line": 161
       }
     },
     {
       "name": "pr",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 36
+        "line": 44
       }
     },
     {
       "name": "pt",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 35
+        "line": 43
       }
     },
     {
       "name": "px",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 39
+        "line": 47
       }
     },
     {
       "name": "py",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 40
+        "line": 48
       }
     },
     {
       "name": "right",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 157
+        "line": 165
       }
     },
     {
@@ -1556,10 +1556,10 @@
     },
     {
       "name": "rowGap",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 58
+        "line": 66
       }
     },
     {
@@ -1594,15 +1594,15 @@
       "type": "ResponsiveValue<\"right\" | \"left\" | \"center\" | \"justify\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 205
+        "line": 213
       }
     },
     {
       "name": "top",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 156
+        "line": 164
       }
     },
     {
@@ -1610,7 +1610,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 185
+        "line": 193
       }
     },
     {
@@ -1618,7 +1618,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 186
+        "line": 194
       }
     },
     {
@@ -1626,7 +1626,7 @@
       "type": "ResponsiveValue<DurationToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 184
+        "line": 192
       }
     },
     {
@@ -1634,7 +1634,7 @@
       "type": "ResponsiveValue<DurationToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 180
+        "line": 188
       }
     },
     {
@@ -1642,7 +1642,7 @@
       "type": "ResponsiveValue<TransitionProperty>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 179
+        "line": 187
       }
     },
     {
@@ -1650,7 +1650,7 @@
       "type": "ResponsiveValue<\"standard\" | \"decelerate\" | \"accelerate\" | \"spring\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 181
+        "line": 189
       }
     },
     {
@@ -1658,7 +1658,7 @@
       "type": "ResponsiveValue<\"text\" | \"none\" | \"auto\" | \"all\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 204
+        "line": 212
       }
     },
     {
@@ -1666,7 +1666,7 @@
       "type": "ResponsiveValue<\"hidden\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 203
+        "line": 211
       }
     },
     {
@@ -1674,7 +1674,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 102
+        "line": 110
       }
     },
     {
@@ -1682,7 +1682,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 187
+        "line": 195
       }
     },
     {
@@ -1690,7 +1690,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 161
+        "line": 169
       }
     }
   ],
@@ -1700,7 +1700,7 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"end\" | \"stretch\" | \"between\" | \"around\" | \"evenly\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 129
+        "line": 137
       }
     },
     {
@@ -1708,7 +1708,7 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"end\" | \"baseline\" | \"stretch\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 120
+        "line": 128
       }
     },
     {
@@ -1716,7 +1716,7 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"auto\" | \"end\" | \"baseline\" | \"stretch\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 123
+        "line": 131
       }
     },
     {
@@ -1741,7 +1741,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 108
+        "line": 116
       }
     },
     {
@@ -1749,7 +1749,7 @@
       "type": "ResponsiveValue<BackgroundColorToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 64
+        "line": 72
       }
     },
     {
@@ -1757,7 +1757,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 73
+        "line": 81
       }
     },
     {
@@ -1765,7 +1765,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 74
+        "line": 82
       }
     },
     {
@@ -1773,7 +1773,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 78
+        "line": 86
       }
     },
     {
@@ -1781,7 +1781,7 @@
       "type": "ResponsiveValue<BorderColorToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 66
+        "line": 74
       }
     },
     {
@@ -1789,7 +1789,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 79
+        "line": 87
       }
     },
     {
@@ -1797,7 +1797,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 70
+        "line": 78
       }
     },
     {
@@ -1805,7 +1805,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 77
+        "line": 85
       }
     },
     {
@@ -1813,7 +1813,7 @@
       "type": "ResponsiveValue<\"none\" | \"solid\" | \"dashed\" | \"dotted\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 80
+        "line": 88
       }
     },
     {
@@ -1821,7 +1821,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 71
+        "line": 79
       }
     },
     {
@@ -1829,7 +1829,7 @@
       "type": "ResponsiveValue<BorderRadiusToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 72
+        "line": 80
       }
     },
     {
@@ -1837,7 +1837,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 76
+        "line": 84
       }
     },
     {
@@ -1845,15 +1845,15 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 75
+        "line": 83
       }
     },
     {
       "name": "bottom",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 158
+        "line": 166
       }
     },
     {
@@ -1861,7 +1861,7 @@
       "type": "ResponsiveValue<ShadowToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 84
+        "line": 92
       }
     },
     {
@@ -1894,7 +1894,7 @@
       "type": "ResponsiveValue<TextColorToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 65
+        "line": 73
       }
     },
     {
@@ -1917,10 +1917,10 @@
     },
     {
       "name": "columnGap",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 59
+        "line": 67
       }
     },
     {
@@ -1928,7 +1928,7 @@
       "type": "ResponsiveValue<\"text\" | \"move\" | \"default\" | \"pointer\" | \"not-allowed\" | \"grab\" | \"grabbing\" | \"wait\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 192
+        "line": 200
       }
     },
     {
@@ -1936,7 +1936,7 @@
       "type": "ResponsiveValue<\"flex\" | \"none\" | \"grid\" | \"inline\" | \"block\" | \"inline-flex\" | \"inline-grid\" | \"inline-block\" | \"contents\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 88
+        "line": 96
       }
     },
     {
@@ -1945,7 +1945,7 @@
       "description": "Alias for `transitionTimingFunction`.",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 183
+        "line": 191
       }
     },
     {
@@ -1953,7 +1953,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 112
+        "line": 120
       }
     },
     {
@@ -1961,7 +1961,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 119
+        "line": 127
       }
     },
     {
@@ -1969,7 +1969,7 @@
       "type": "ResponsiveValue<\"row\" | \"column\" | \"row-reverse\" | \"column-reverse\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 113
+        "line": 121
       }
     },
     {
@@ -1977,7 +1977,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 117
+        "line": 125
       }
     },
     {
@@ -1985,7 +1985,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 118
+        "line": 126
       }
     },
     {
@@ -1993,23 +1993,23 @@
       "type": "ResponsiveValue<\"wrap\" | \"nowrap\" | \"wrap-reverse\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 116
+        "line": 124
       }
     },
     {
       "name": "g",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 60
+        "line": 68
       }
     },
     {
       "name": "gap",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 57
+        "line": 65
       }
     },
     {
@@ -2017,7 +2017,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 148
+        "line": 156
       }
     },
     {
@@ -2025,7 +2025,7 @@
       "type": "ResponsiveValue<\"row\" | \"column\" | \"dense\" | \"row-dense\" | \"column-dense\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 145
+        "line": 153
       }
     },
     {
@@ -2033,7 +2033,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 149
+        "line": 157
       }
     },
     {
@@ -2041,7 +2041,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 137
+        "line": 145
       }
     },
     {
@@ -2049,7 +2049,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 135
+        "line": 143
       }
     },
     {
@@ -2057,7 +2057,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 136
+        "line": 144
       }
     },
     {
@@ -2065,15 +2065,15 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 103
+        "line": 111
       }
     },
     {
       "name": "inset",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 160
+        "line": 168
       }
     },
     {
@@ -2081,15 +2081,15 @@
       "type": "ResponsiveValue<\"center\" | \"start\" | \"end\" | \"between\" | \"around\" | \"evenly\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 126
+        "line": 134
       }
     },
     {
       "name": "left",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 159
+        "line": 167
       }
     },
     {
@@ -2097,7 +2097,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 49
+        "line": 57
       }
     },
     {
@@ -2105,7 +2105,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 42
+        "line": 50
       }
     },
     {
@@ -2113,7 +2113,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 45
+        "line": 53
       }
     },
     {
@@ -2121,7 +2121,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 47
+        "line": 55
       }
     },
     {
@@ -2129,7 +2129,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 46
+        "line": 54
       }
     },
     {
@@ -2137,7 +2137,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 44
+        "line": 52
       }
     },
     {
@@ -2145,7 +2145,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 43
+        "line": 51
       }
     },
     {
@@ -2153,7 +2153,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 48
+        "line": 56
       }
     },
     {
@@ -2161,7 +2161,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 107
+        "line": 115
       }
     },
     {
@@ -2169,7 +2169,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 105
+        "line": 113
       }
     },
     {
@@ -2177,7 +2177,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 52
+        "line": 60
       }
     },
     {
@@ -2185,7 +2185,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 106
+        "line": 114
       }
     },
     {
@@ -2193,7 +2193,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 104
+        "line": 112
       }
     },
     {
@@ -2201,7 +2201,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 53
+        "line": 61
       }
     },
     {
@@ -2209,7 +2209,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 51
+        "line": 59
       }
     },
     {
@@ -2217,7 +2217,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 50
+        "line": 58
       }
     },
     {
@@ -2225,7 +2225,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 54
+        "line": 62
       }
     },
     {
@@ -2233,7 +2233,7 @@
       "type": "ResponsiveValue<\"auto\" | SpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 55
+        "line": 63
       }
     },
     {
@@ -2241,7 +2241,7 @@
       "type": "ResponsiveValue<number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 191
+        "line": 199
       }
     },
     {
@@ -2249,7 +2249,7 @@
       "type": "ResponsiveValue<\"hidden\" | \"auto\" | \"scroll\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 99
+        "line": 107
       }
     },
     {
@@ -2257,7 +2257,7 @@
       "type": "ResponsiveValue<\"hidden\" | \"auto\" | \"scroll\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 100
+        "line": 108
       }
     },
     {
@@ -2265,87 +2265,87 @@
       "type": "ResponsiveValue<\"hidden\" | \"auto\" | \"scroll\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 101
+        "line": 109
       }
     },
     {
       "name": "p",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 34
+        "line": 42
       }
     },
     {
       "name": "padding",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 27
+        "line": 35
       }
     },
     {
       "name": "paddingBottom",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 30
+        "line": 38
       }
     },
     {
       "name": "paddingHorizontal",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 32
+        "line": 40
       }
     },
     {
       "name": "paddingLeft",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 31
+        "line": 39
       }
     },
     {
       "name": "paddingRight",
-      "type": "ResponsiveValue<SpacingToken>",
-      "source": {
-        "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 29
-      }
-    },
-    {
-      "name": "paddingTop",
-      "type": "ResponsiveValue<SpacingToken>",
-      "source": {
-        "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 28
-      }
-    },
-    {
-      "name": "paddingVertical",
-      "type": "ResponsiveValue<SpacingToken>",
-      "source": {
-        "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 33
-      }
-    },
-    {
-      "name": "pb",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
         "line": 37
       }
     },
     {
-      "name": "pl",
-      "type": "ResponsiveValue<SpacingToken>",
+      "name": "paddingTop",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 38
+        "line": 36
+      }
+    },
+    {
+      "name": "paddingVertical",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/types.ts",
+        "line": 41
+      }
+    },
+    {
+      "name": "pb",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/types.ts",
+        "line": 45
+      }
+    },
+    {
+      "name": "pl",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/types.ts",
+        "line": 46
       }
     },
     {
@@ -2353,7 +2353,7 @@
       "type": "ResponsiveValue<\"none\" | \"auto\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 202
+        "line": 210
       }
     },
     {
@@ -2361,47 +2361,47 @@
       "type": "ResponsiveValue<\"relative\" | \"absolute\" | \"fixed\" | \"sticky\" | \"static\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 153
+        "line": 161
       }
     },
     {
       "name": "pr",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 36
+        "line": 44
       }
     },
     {
       "name": "pt",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 35
+        "line": 43
       }
     },
     {
       "name": "px",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 39
+        "line": 47
       }
     },
     {
       "name": "py",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 40
+        "line": 48
       }
     },
     {
       "name": "right",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 157
+        "line": 165
       }
     },
     {
@@ -2415,10 +2415,10 @@
     },
     {
       "name": "rowGap",
-      "type": "ResponsiveValue<SpacingToken>",
+      "type": "ResponsiveValue<PositiveSpacingToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 58
+        "line": 66
       }
     },
     {
@@ -2444,15 +2444,15 @@
       "type": "ResponsiveValue<\"right\" | \"left\" | \"center\" | \"justify\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 205
+        "line": 213
       }
     },
     {
       "name": "top",
-      "type": "ResponsiveValue<string | number>",
+      "type": "ResponsiveValue<OffsetValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 156
+        "line": 164
       }
     },
     {
@@ -2460,7 +2460,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 185
+        "line": 193
       }
     },
     {
@@ -2468,7 +2468,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 186
+        "line": 194
       }
     },
     {
@@ -2476,7 +2476,7 @@
       "type": "ResponsiveValue<DurationToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 184
+        "line": 192
       }
     },
     {
@@ -2484,7 +2484,7 @@
       "type": "ResponsiveValue<DurationToken>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 180
+        "line": 188
       }
     },
     {
@@ -2492,7 +2492,7 @@
       "type": "ResponsiveValue<TransitionProperty>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 179
+        "line": 187
       }
     },
     {
@@ -2500,7 +2500,7 @@
       "type": "ResponsiveValue<\"standard\" | \"decelerate\" | \"accelerate\" | \"spring\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 181
+        "line": 189
       }
     },
     {
@@ -2508,7 +2508,7 @@
       "type": "ResponsiveValue<\"text\" | \"none\" | \"auto\" | \"all\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 204
+        "line": 212
       }
     },
     {
@@ -2516,7 +2516,7 @@
       "type": "ResponsiveValue<\"hidden\" | \"visible\">",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 203
+        "line": 211
       }
     },
     {
@@ -2524,7 +2524,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 102
+        "line": 110
       }
     },
     {
@@ -2532,7 +2532,7 @@
       "type": "ResponsiveValue<string>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 187
+        "line": 195
       }
     },
     {
@@ -2540,7 +2540,7 @@
       "type": "ResponsiveValue<string | number>",
       "source": {
         "path": "clients/packages/orbit/src/utils/types.ts",
-        "line": 161
+        "line": 169
       }
     }
   ],
@@ -2549,122 +2549,360 @@
       "name": "align",
       "type": "TextAlign",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 66
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 45
       }
     },
     {
       "name": "as",
       "type": "E",
-      "description": "Underlying DOM element. Defaults to a sensible element per variant (heading variants render `h1`–`h6`, everything else `p`). Override to keep a correct document outline. DOM props for the element are typed and forwarded.",
+      "description": "Underlying DOM element. Defaults to `p`.",
       "source": {
         "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 149
+        "line": 56
       }
     },
     {
       "name": "children",
       "type": "ReactNode",
-      "description": "The text to render. Prefer plain strings and numbers; inline elements are allowed where you genuinely need them (a `<br>`, an inline link), but reach for Box to compose layout rather than nesting containers inside Text.",
       "source": {
         "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 164
+        "line": 51
       }
     },
     {
       "name": "color",
-      "type": "TextColor",
+      "type": "ResponsiveValue<TextColorToken> | TextColor",
+      "description": "Semantic text color token (`text-secondary`, `text-danger`, …), or one of the legacy names (`muted`, `danger`, `inherit`, …).",
       "source": {
         "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 65
+        "line": 50
+      }
+    },
+    {
+      "name": "fontFamily",
+      "type": "ResponsiveValue<FontFamilyToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 47
+      }
+    },
+    {
+      "name": "fontSize",
+      "type": "ResponsiveValue<FontSizeToken>",
+      "description": "Type scale step, `1` (12px) to `12` (96px).",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 44
+      }
+    },
+    {
+      "name": "fontVariantNumeric",
+      "type": "ResponsiveValue<FontVariantNumericValue>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 53
+      }
+    },
+    {
+      "name": "fontWeight",
+      "type": "ResponsiveValue<FontWeightToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 45
       }
     },
     {
       "name": "formatter",
       "type": "TextFormatter",
-      "description": "Format the children value for display. 'number' adds grouping separators (3290033 → \"3,290,033\"), 'compact' shortens (3290033 → \"3.3M\"), or pass a function for full control. Pass the raw value as children, not a pre-formatted string.",
+      "description": "Legacy. Prefer `formatNumber()`.",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 206
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 82
+      }
+    },
+    {
+      "name": "leading",
+      "type": "TextLeading",
+      "source": {
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 47
+      }
+    },
+    {
+      "name": "letterSpacing",
+      "type": "ResponsiveValue<LetterSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 48
+      }
+    },
+    {
+      "name": "lineClamp",
+      "type": "ResponsiveValue<number>",
+      "description": "Clamp to this many lines. `1` is a single line with an ellipsis.",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 56
+      }
+    },
+    {
+      "name": "lineHeight",
+      "type": "ResponsiveValue<LineHeightToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 46
       }
     },
     {
       "name": "lineThrough",
       "type": "boolean",
-      "description": "Apply a line-through decoration, e.g. for a struck-out previous price.",
+      "description": "Legacy. Prefer `textDecoration=\"line-through\"`.",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 183
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 74
       }
     },
     {
       "name": "loading",
       "type": "boolean",
-      "description": "Render a pulsing skeleton placeholder instead of children, for content that is still loading.",
+      "description": "Legacy. Prefer rendering `<Skeleton>`.",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 169
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 68
       }
     },
     {
       "name": "monospace",
       "type": "boolean",
-      "description": "Render in the monospace font family while keeping the variant's size and weight. Orthogonal to `variant`, so any text can be monospaced.",
+      "description": "Legacy. Prefer `fontFamily=\"mono\"`.",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 188
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 76
       }
     },
     {
       "name": "placeholderNumberOfLines",
       "type": "number",
-      "description": "When greater than 1, renders a multi-line loading skeleton with that many lines.",
+      "description": "Legacy. Prefer rendering `<Skeleton lines={n}>`.",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 179
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 72
       }
     },
     {
       "name": "placeholderText",
       "type": "string",
-      "description": "Sizes the single-line loading skeleton. Falls back to children, then to \"Loading...\".",
+      "description": "Legacy. Prefer rendering `<Skeleton>`.",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 174
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 70
       }
     },
     {
       "name": "tabularNums",
       "type": "boolean",
-      "description": "Align figures for vertical scanning in tables and stat readouts. Pairs well with a numeric `formatter`.",
+      "description": "Legacy. Prefer `fontVariantNumeric=\"tabular-nums\"`.",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 193
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 78
+      }
+    },
+    {
+      "name": "textAlign",
+      "type": "ResponsiveValue<TextAlignValue>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 51
+      }
+    },
+    {
+      "name": "textDecoration",
+      "type": "ResponsiveValue<TextDecorationValue>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 54
+      }
+    },
+    {
+      "name": "textWrap",
+      "type": "ResponsiveValue<TextWrapValue>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 52
       }
     },
     {
       "name": "truncate",
       "type": "number | boolean",
-      "description": "Truncate overflow. `true` clamps to a single line with an ellipsis; a number clamps to that many lines. The component owns the CSS, so callers never hand-roll line-clamp utilities.",
+      "description": "Legacy. Prefer `lineClamp`.",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 199
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 80
       }
     },
     {
       "name": "variant",
       "type": "TextVariant",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 64
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 43
+      }
+    },
+    {
+      "name": "weight",
+      "type": "TextWeight",
+      "source": {
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 48
       }
     },
     {
       "name": "wrap",
       "type": "TextWrap",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 67
+        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
+        "line": 46
+      }
+    }
+  ],
+  "heading": [
+    {
+      "name": "level",
+      "type": "HeadingLevel",
+      "required": true,
+      "description": "Outline level, rendered as `h1`–`h6`.",
+      "source": {
+        "path": "clients/packages/orbit/src/components/Heading.tsx",
+        "line": 23
+      }
+    },
+    {
+      "name": "children",
+      "type": "ReactNode",
+      "source": {
+        "path": "clients/packages/orbit/src/components/Heading.tsx",
+        "line": 26
+      }
+    },
+    {
+      "name": "color",
+      "type": "ResponsiveValue<TextColorToken>",
+      "description": "Semantic text color token, the same names Box's `color` takes.",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 50
+      }
+    },
+    {
+      "name": "fontFamily",
+      "type": "ResponsiveValue<FontFamilyToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 47
+      }
+    },
+    {
+      "name": "fontSize",
+      "type": "ResponsiveValue<FontSizeToken>",
+      "description": "Type scale step, `1` (12px) to `12` (96px).",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 44
+      }
+    },
+    {
+      "name": "fontVariantNumeric",
+      "type": "ResponsiveValue<FontVariantNumericValue>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 53
+      }
+    },
+    {
+      "name": "fontWeight",
+      "type": "ResponsiveValue<FontWeightToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 45
+      }
+    },
+    {
+      "name": "letterSpacing",
+      "type": "ResponsiveValue<LetterSpacingToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 48
+      }
+    },
+    {
+      "name": "lineClamp",
+      "type": "ResponsiveValue<number>",
+      "description": "Clamp to this many lines. `1` is a single line with an ellipsis.",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 56
+      }
+    },
+    {
+      "name": "lineHeight",
+      "type": "ResponsiveValue<LineHeightToken>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 46
+      }
+    },
+    {
+      "name": "size",
+      "type": "HeadingSize",
+      "description": "Visual size. Defaults from `level`; any typography prop overrides it.",
+      "source": {
+        "path": "clients/packages/orbit/src/components/Heading.tsx",
+        "line": 25
+      }
+    },
+    {
+      "name": "textAlign",
+      "type": "ResponsiveValue<TextAlignValue>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 51
+      }
+    },
+    {
+      "name": "textDecoration",
+      "type": "ResponsiveValue<TextDecorationValue>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 54
+      }
+    },
+    {
+      "name": "textWrap",
+      "type": "ResponsiveValue<TextWrapValue>",
+      "source": {
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 52
+      }
+    }
+  ],
+  "skeleton": [
+    {
+      "name": "children",
+      "type": "string",
+      "description": "Text the single-line placeholder is sized to. It is never shown, only measured, so the skeleton matches the width of the content it stands in for. Defaults to \"Loading...\".",
+      "source": {
+        "path": "clients/packages/orbit/src/components/Skeleton.tsx",
+        "line": 28
+      }
+    },
+    {
+      "name": "lines",
+      "type": "number",
+      "description": "Number of lines. Above 1, renders full-width lines, the last at 60%.",
+      "source": {
+        "path": "clients/packages/orbit/src/components/Skeleton.tsx",
+        "line": 30
       }
     }
   ],
@@ -2807,7 +3045,7 @@
       "description": "The headline of the alert, in the default text color.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 61
+        "line": 62
       }
     },
     {
@@ -2816,7 +3054,7 @@
       "description": "One or two call-to-action buttons, rendered bottom-right via ButtonGroup. The first is the primary action, the second a quieter ghost button.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 81
+        "line": 82
       }
     },
     {
@@ -2825,7 +3063,7 @@
       "description": "Supporting copy shown beneath the title. Accepts inline elements (links, bold text, …), not just a plain string. Omit for a title-only alert.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 66
+        "line": 67
       }
     },
     {
@@ -2834,7 +3072,7 @@
       "description": "Swaps the variant icon for a spinner, for an alert whose subject is still resolving. Colors and layout are unchanged.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 71
+        "line": 72
       }
     },
     {
@@ -2843,7 +3081,16 @@
       "description": "Called when the dismiss button is pressed. Provide it to render a dismiss button; omit it for a persistent alert.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 76
+        "line": 77
+      }
+    },
+    {
+      "name": "surface",
+      "type": "AlertSurface",
+      "description": "The background the alert is drawn on. Use `primary` when the alert sits between cards on a secondary page background, so it matches them.",
+      "source": {
+        "path": "clients/packages/orbit/src/components/Alert.tsx",
+        "line": 58
       }
     },
     {
@@ -2852,7 +3099,7 @@
       "description": "Picks the icon and its accent color in one go. Use it to map the alert to its meaning rather than styling icon and colors by hand.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 57
+        "line": 53
       }
     }
   ],
@@ -2924,6 +3171,22 @@
       "source": null
     },
     {
+      "name": "emphasized",
+      "type": "boolean",
+      "source": {
+        "path": "clients/packages/orbit/src/components/Checkbox.tsx",
+        "line": 14
+      }
+    },
+    {
+      "name": "label",
+      "type": "string",
+      "source": {
+        "path": "clients/packages/orbit/src/components/Checkbox.tsx",
+        "line": 15
+      }
+    },
+    {
       "name": "onCheckedChange",
       "type": "((checked: CheckboxPrimitive.CheckedState) => void)",
       "source": null
@@ -2991,7 +3254,7 @@
       "required": true,
       "source": {
         "path": "clients/packages/orbit/src/components/SegmentedControl.tsx",
-        "line": 71
+        "line": 72
       }
     },
     {
@@ -3000,7 +3263,7 @@
       "required": true,
       "source": {
         "path": "clients/packages/orbit/src/components/SegmentedControl.tsx",
-        "line": 69
+        "line": 70
       }
     },
     {
@@ -3009,7 +3272,7 @@
       "required": true,
       "source": {
         "path": "clients/packages/orbit/src/components/SegmentedControl.tsx",
-        "line": 70
+        "line": 71
       }
     },
     {
@@ -3017,7 +3280,7 @@
       "type": "string",
       "source": {
         "path": "clients/packages/orbit/src/components/SegmentedControl.tsx",
-        "line": 74
+        "line": 75
       }
     },
     {
@@ -3025,7 +3288,7 @@
       "type": "\"sm\" | \"md\" | \"lg\" | null",
       "source": {
         "path": "clients/packages/orbit/src/components/SegmentedControl.tsx",
-        "line": 72
+        "line": 73
       }
     },
     {
@@ -3033,7 +3296,7 @@
       "type": "\"default\" | \"tabs\" | null",
       "source": {
         "path": "clients/packages/orbit/src/components/SegmentedControl.tsx",
-        "line": 73
+        "line": 74
       }
     }
   ],
@@ -3079,7 +3342,7 @@
       "type": "string",
       "source": {
         "path": "clients/packages/orbit/src/components/List.tsx",
-        "line": 5
+        "line": 8
       }
     },
     {
@@ -3087,18 +3350,18 @@
       "type": "\"small\" | \"default\"",
       "source": {
         "path": "clients/packages/orbit/src/components/List.tsx",
-        "line": 6
+        "line": 9
       }
     }
   ],
   "datatable": [
     {
       "name": "columns",
-      "type": "ColumnDef<TData, TValue>[]",
+      "type": "DataTableColumnDef<TData>[]",
       "required": true,
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 38
+        "line": 45
       }
     },
     {
@@ -3107,7 +3370,7 @@
       "required": true,
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 39
+        "line": 46
       }
     },
     {
@@ -3116,7 +3379,7 @@
       "required": true,
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 50
+        "line": 57
       }
     },
     {
@@ -3124,31 +3387,23 @@
       "type": "string",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 47
-      }
-    },
-    {
-      "name": "enableRowSelection",
-      "type": "boolean",
-      "source": {
-        "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
         "line": 54
       }
     },
     {
       "name": "getCellColSpan",
-      "type": "((cell: Cell<TData, unknown>) => number)",
+      "type": "((cell: Cell_Core<{ columnSizingFeature: TableFeature; columnVisibilityFeature: TableFeature; rowExpandingFeature: TableFeature; expandedRowModel: (table: Table<any, any>) => () => RowModel<any, any>; rowPaginationFeature: TableFeature; rowSortingFeature: TableFeature; }, TData, unknown>) => number)",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 51
+        "line": 58
       }
     },
     {
       "name": "getRowId",
-      "type": "((originalRow: TData, index: number, parent?: Row<TData> | undefined) => string)",
+      "type": "((originalRow: TData, index: number, parent?: DataTableRow<TData> | undefined) => string)",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 52
+        "line": 59
       }
     },
     {
@@ -3156,7 +3411,7 @@
       "type": "((row: TData) => TData[] | undefined)",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 46
+        "line": 53
       }
     },
     {
@@ -3164,7 +3419,15 @@
       "type": "string",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 49
+        "line": 56
+      }
+    },
+    {
+      "name": "isRowActive",
+      "type": "((row: DataTableRow<TData>) => boolean)",
+      "source": {
+        "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
+        "line": 66
       }
     },
     {
@@ -3172,23 +3435,15 @@
       "type": "OnChangeFn<PaginationState>",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 43
+        "line": 50
       }
     },
     {
       "name": "onRowClick",
-      "type": "((row: Row<TData>) => void)",
+      "type": "((row: DataTableRow<TData>) => void)",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 56
-      }
-    },
-    {
-      "name": "onRowSelectionChange",
-      "type": "OnChangeFn<RowSelectionState>",
-      "source": {
-        "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 55
+        "line": 65
       }
     },
     {
@@ -3196,7 +3451,7 @@
       "type": "OnChangeFn<SortingState>",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 45
+        "line": 52
       }
     },
     {
@@ -3204,7 +3459,7 @@
       "type": "number",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 41
+        "line": 48
       }
     },
     {
@@ -3212,7 +3467,7 @@
       "type": "PaginationState",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 42
+        "line": 49
       }
     },
     {
@@ -3220,15 +3475,15 @@
       "type": "number",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 40
+        "line": 47
       }
     },
     {
-      "name": "rowSelection",
-      "type": "RowSelectionState",
+      "name": "selection",
+      "type": "DataTableSelection<TData>",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 53
+        "line": 64
       }
     },
     {
@@ -3236,7 +3491,7 @@
       "type": "SortingState",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 44
+        "line": 51
       }
     },
     {
@@ -3244,7 +3499,7 @@
       "type": "string",
       "source": {
         "path": "clients/packages/orbit/src/components/datatable/DataTable.tsx",
-        "line": 48
+        "line": 55
       }
     }
   ]

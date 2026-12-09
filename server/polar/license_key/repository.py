@@ -108,16 +108,11 @@ class LicenseKeyRepository(
         )
         return await self.get_one_or_none(statement)
 
-    def get_validation_options(self, *, grant_source: bool) -> Options:
-        options: Options = (
+    def get_validation_options(self) -> Options:
+        return (
             joinedload(LicenseKey.customer),
             joinedload(LicenseKey.member),
             joinedload(LicenseKey.benefit),
-        )
-        if not grant_source:
-            return options
-        return (
-            *options,
             joinedload(LicenseKey.subscription).load_only(
                 Subscription.status,
                 Subscription.current_period_start,

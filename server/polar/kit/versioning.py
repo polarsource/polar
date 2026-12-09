@@ -135,12 +135,6 @@ def api_version_context(version: APIVersion) -> Generator[None]:
         _ACTIVE_API_VERSION.reset(token)
 
 
-def is_active_api_version_from(version: APIVersion) -> bool:
-    """Whether the active API version is `version` or later, or not set at all."""
-    active_version = _ACTIVE_API_VERSION.get()
-    return active_version is None or active_version >= version
-
-
 @contextlib.contextmanager
 def all_api_versions() -> Generator[None]:
     token = _ACTIVE_API_VERSION.set(None)

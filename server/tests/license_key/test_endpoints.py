@@ -1161,41 +1161,6 @@ class TestValidateLicenseKey:
         assert data["order_id"] == str(order.id)
         assert data["order"]["id"] == str(order.id)
 
-    async def test_omits_subscription_before_2027_01(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        client: AsyncClient,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        _, granted = await TestLicenseKey.create_benefit_and_grant(
-            session,
-            redis,
-            save_fixture,
-            customer=customer,
-            organization=organization,
-            product=product,
-            properties=BenefitLicenseKeysCreateProperties(prefix="testing"),
-        )
-        repository = LicenseKeyRepository.from_session(session)
-        lk = await repository.get_by_id(UUID(granted["license_key_id"]))
-        assert lk is not None
-
-        response = await client.post(
-            "/v1/customer-portal/license-keys/validate",
-            json={"key": lk.key, "organization_id": str(lk.organization_id)},
-            headers={"Polar-Version": str(V2026_10)},
-        )
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["key"] == lk.key
-        for field in ("subscription", "subscription_id", "order", "order_id"):
-            assert field not in data
-
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
     async def test_external_ids(

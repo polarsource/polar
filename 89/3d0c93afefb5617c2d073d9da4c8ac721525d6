@@ -1,0 +1,20 @@
+server/polar/webhook/webhooks.py
+  s_c227a5ed0cb1f4::t_fee3d7c308306e 237-239
+  s_c227a5ed0cb1f4::t_2ceebbe6984be5 481,512,603,637,677,705,1533,1553,1583,1603
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "893d0c93afefb5617c2d073d9da4c8ac721525d6",
+  "prompts": {},
+  "sessions": {
+    "s_c227a5ed0cb1f4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25505-c195-7301-ab2e-709c70218063",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

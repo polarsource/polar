@@ -105,10 +105,10 @@ export const StartupProgramCallout = ({
       padding="xl"
     >
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="body" as="h3">
+        <Text fontSize={3} textWrap="pretty" as="h3">
           You&apos;re in the Polar Startup Program
         </Text>
-        <Text color="muted">
+        <Text color="text-secondary">
           Switch to the Scale plan to claim your 100% discount for the next 12
           months. The discount applies automatically.
         </Text>

@@ -31,7 +31,7 @@ export const OrderSecondaryDetails = ({
       value: (
         <Box as="span" display="inline-flex" alignItems="center" columnGap="m">
           <Text as="span">{order.customer.tax_id[0]}</Text>
-          <Text as="span" color="muted" monospace>
+          <Text as="span" color="text-secondary" fontFamily="mono">
             {order.customer.tax_id[1].toUpperCase().replace('_', ' ')}
           </Text>
         </Box>

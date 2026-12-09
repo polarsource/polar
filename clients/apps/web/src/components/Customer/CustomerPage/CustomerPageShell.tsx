@@ -2,7 +2,7 @@
 
 import { MasterDetailLayoutContent } from '@/components/Layout/MasterDetailLayout'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PropsWithChildren } from 'react'
 import { CustomerHeader } from './CustomerHeader'
@@ -30,19 +30,24 @@ export const CustomerPageShell = ({
       header={
         <>
           <Box flexDirection="column">
-            <Text variant="heading-xs" as="h1">
+            <Heading level={1} size="xs">
               {hasName ? customer.name : (customer.billing_name ?? '—')}
               {showBillingName && (
-                <Text as="span" variant="body" color="muted">
+                <Text
+                  as="span"
+                  fontSize={3}
+                  textWrap="pretty"
+                  color="text-secondary"
+                >
                   {' '}
                   {customer.billing_name}
                 </Text>
               )}
-            </Text>
+            </Heading>
             {(customer.email || customer.type === 'individual') && (
-              <Text variant="heading-xs" color="muted">
+              <Heading level={6} color="text-secondary">
                 {customer.email ?? '—'}
-              </Text>
+              </Heading>
             )}
           </Box>
 

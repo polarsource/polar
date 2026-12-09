@@ -39,10 +39,10 @@ export const EmptyState = ({
         {icon}
       </Box>
       <Box flexDirection="column" alignItems="center" textAlign="center">
-        <Text variant="body" as="h3">
+        <Text fontSize={3} textWrap="pretty" as="h3">
           {title}
         </Text>
-        <Text color="muted">{description}</Text>
+        <Text color="text-secondary">{description}</Text>
       </Box>
       {(actions?.length ?? 0) > 0 ? (
         <Box marginTop="l" columnGap="l">

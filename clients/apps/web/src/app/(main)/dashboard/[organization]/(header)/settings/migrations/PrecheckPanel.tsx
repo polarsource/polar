@@ -38,7 +38,7 @@ export function PrecheckPanel({
 
   return (
     <Box flexDirection="column" rowGap="l" marginTop="m">
-      <Text color="muted">
+      <Text color="text-secondary">
         We&apos;ll read your products, prices, discounts, customers and
         subscriptions and check they can be imported. Nothing changes at your
         current provider.
@@ -48,16 +48,16 @@ export function PrecheckPanel({
         <Box flexDirection="column" rowGap="xs">
           <Box alignItems="center" columnGap="s">
             <Spinner />
-            <Text color="muted">Reading your catalog…</Text>
+            <Text color="text-secondary">Reading your catalog…</Text>
           </Box>
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {stalled ? CATALOG_READ_STALLED : CATALOG_READ_DURATION}
           </Text>
         </Box>
       )}
 
       {error && (!running || stalled) && (
-        <Text variant="caption" color="danger">
+        <Text fontSize={1} lineHeight="snug" color="text-danger">
           {error}
         </Text>
       )}

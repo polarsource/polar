@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 
 const PRINCIPLES = [
@@ -41,17 +41,22 @@ export const HowWeWork = () => (
         borderColor="border-primary"
       >
         <Box flex={1} alignItems="baseline" columnGap="l">
-          <Text as="span" variant="heading-xs" color="muted" tabularNums>
+          <Heading
+            as="span"
+            size="xs"
+            color="text-secondary"
+            fontVariantNumeric="tabular-nums"
+          >
             {String(index + 1).padStart(2, '0')}
-          </Text>
-          <Text variant="heading-xs" as="h3">
+          </Heading>
+          <Heading level={3} size="xs">
             {principle.title}
-          </Text>
+          </Heading>
         </Box>
         <Box flex={1}>
-          <Text variant="heading-xs" as="p" color="muted">
+          <Heading as="p" size="xs" color="text-secondary">
             {principle.description}
-          </Text>
+          </Heading>
         </Box>
       </Box>
     ))}

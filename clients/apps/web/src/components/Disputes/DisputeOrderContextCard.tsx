@@ -3,7 +3,7 @@ import { ContextCard } from '@/components/Shared/ContextCard'
 import { DetailRow } from '@/components/Shared/DetailRow'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import Link from 'next/link'
@@ -18,9 +18,9 @@ export const DisputeOrderContextCard = ({
   order: schemas['Order']
 }) => (
   <ContextCard>
-    <Text variant="heading-xxs" as="h3">
+    <Heading level={3} size="xxs">
       Order
-    </Text>
+    </Heading>
     <Box flexDirection="column">
       <DetailRow label="Product" value={order.product?.name ?? '—'} />
       <DetailRow label="Status" value={<OrderStatus status={order.status} />} />

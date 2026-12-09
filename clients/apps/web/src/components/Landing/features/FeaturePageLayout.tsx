@@ -1,5 +1,5 @@
 import GetStartedButton from '@/components/Auth/GetStartedButton'
-import { Button, Grid, Text } from '@polar-sh/orbit'
+import { Button, Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ComponentType, PropsWithChildren } from 'react'
 import { FeatureChapter, HairlineRow, SectionTitle } from './FeatureChapter'
@@ -34,12 +34,12 @@ export const FeaturePageHeader = ({
         rowGap="3xl"
       >
         <Box flexDirection="column">
-          <Text variant="heading-m" as="h1" wrap="balance">
+          <Heading level={1} size="m" textWrap="balance">
             {title}
-          </Text>
-          <Text variant="heading-m" as="p" color="muted" wrap="balance">
+          </Heading>
+          <Heading as="p" size="m" color="text-secondary" textWrap="balance">
             {description}
-          </Text>
+          </Heading>
         </Box>
         <Box alignItems="center" columnGap="m">
           <GetStartedButton size="lg" text="Get Started" />
@@ -70,17 +70,17 @@ export const FeaturePageHeader = ({
 export const FeaturePageIntro = ({ children }: PropsWithChildren) => (
   <FeatureChapter
     content={
-      <Text variant="heading-s" as="p" wrap="pretty">
+      <Heading as="p" size="s" textWrap="pretty">
         {children}
-      </Text>
+      </Heading>
     }
   />
 )
 
 export const FeatureHighlight = ({ children }: PropsWithChildren) => (
-  <Text variant="heading-xxs" as="strong">
+  <Heading as="strong" size="xxs">
     {children}
-  </Text>
+  </Heading>
 )
 
 export const FeatureSection = ({
@@ -90,11 +90,11 @@ export const FeatureSection = ({
   <FeatureChapter
     aside={<SectionTitle>{title}</SectionTitle>}
     content={
-      <Text variant="heading-xxs" as="div" color="muted" wrap="pretty">
+      <Heading as="div" size="xxs" color="text-secondary" textWrap="pretty">
         <Box flexDirection="column" rowGap="xl">
           {children}
         </Box>
-      </Text>
+      </Heading>
     }
   />
 )
@@ -112,21 +112,21 @@ export const FeatureSplit = ({
     aside={
       <Box flexDirection="column" rowGap="l" maxWidth="32rem">
         <SectionTitle>{title}</SectionTitle>
-        <Text variant="heading-xxs" as="p" color="muted" wrap="pretty">
+        <Heading as="p" size="xxs" color="text-secondary" textWrap="pretty">
           {description}
-        </Text>
+        </Heading>
       </Box>
     }
     content={
       <Box flexDirection="column">
         {bullets.map((bullet) => (
           <HairlineRow key={bullet.title}>
-            <Text variant="heading-xxs" as="h3">
+            <Heading level={3} size="xxs">
               {bullet.title}
-            </Text>
-            <Text variant="heading-xxs" as="p" color="muted" wrap="pretty">
+            </Heading>
+            <Heading as="p" size="xxs" color="text-secondary" textWrap="pretty">
               {bullet.description}
-            </Text>
+            </Heading>
           </HairlineRow>
         ))}
       </Box>
@@ -147,9 +147,9 @@ export const FeatureRichList = ({
     aside={<SectionTitle>{title}</SectionTitle>}
     content={
       description ? (
-        <Text variant="heading-xs" as="p" color="muted" wrap="pretty">
+        <Heading as="p" size="xs" color="text-secondary" textWrap="pretty">
           {description}
-        </Text>
+        </Heading>
       ) : null
     }
   >
@@ -161,16 +161,21 @@ export const FeatureRichList = ({
             gap={{ base: 's', lg: 'l' }}
           >
             <Box columnGap="xl">
-              <Text variant="heading-xxs" as="p" color="muted" tabularNums>
+              <Heading
+                as="p"
+                size="xxs"
+                color="text-secondary"
+                fontVariantNumeric="tabular-nums"
+              >
                 {String(index + 1).padStart(2, '0')}
-              </Text>
-              <Text variant="heading-xxs" as="h3">
+              </Heading>
+              <Heading level={3} size="xxs">
                 {item.title}
-              </Text>
+              </Heading>
             </Box>
-            <Text variant="heading-xxs" as="p" color="muted" wrap="pretty">
+            <Heading as="p" size="xxs" color="text-secondary" textWrap="pretty">
               {item.description}
-            </Text>
+            </Heading>
           </Grid>
         </HairlineRow>
       ))}
@@ -202,10 +207,10 @@ export const FeatureCardGrid = ({ cards }: { cards: FeatureCard[] }) => (
           padding="xl"
           backgroundColor="background-secondary"
         >
-          <Text variant="heading-xxs" as="h3">
+          <Heading level={3} size="xxs">
             {card.title}
-          </Text>
-          <Text variant="body" color="muted" wrap="pretty">
+          </Heading>
+          <Text fontSize={3} color="text-secondary" textWrap="pretty">
             {card.description}
           </Text>
         </Box>
@@ -233,13 +238,13 @@ export const FeatureCTA = ({
     borderColor="border-primary"
   >
     <Box flexDirection="column" alignItems="center" textAlign="center">
-      <Text variant="heading-xs" as="h2" wrap="balance">
+      <Heading level={2} size="xs" textWrap="balance">
         {title}
-      </Text>
+      </Heading>
       {description ? (
-        <Text variant="heading-xs" as="p" color="muted" wrap="balance">
+        <Heading as="p" size="xs" color="text-secondary" textWrap="balance">
           {description}
-        </Text>
+        </Heading>
       ) : null}
     </Box>
     <GetStartedButton size="lg" text="Get Started" />

@@ -46,7 +46,7 @@ export function PanTransferStepItem({
       </Box>
 
       <Box flex={1} minWidth={0} flexDirection="column" rowGap="m">
-        <Text color={current ? 'default' : 'muted'}>{title}</Text>
+        <Text color={current ? 'text-primary' : 'text-secondary'}>{title}</Text>
 
         {done && <CompletedSummary step={step} fields={copy?.inputs ?? []} />}
 
@@ -65,7 +65,7 @@ export function PanTransferStepItem({
               sourceStripeAccountId={sourceStripeAccountId}
             />
           ) : (
-            <Text color="muted">
+            <Text color="text-secondary">
               This step needs a newer version of this page. Please refresh.
             </Text>
           ))}
@@ -88,14 +88,19 @@ function CompletedSummary({
   return (
     <Box flexDirection="column" rowGap="xs">
       {step.completed_at && (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Done on <FormattedDateTime datetime={step.completed_at} />
         </Text>
       )}
       {/* Scroll rather than clip: the value has to stay readable in full. */}
       {entered.map((field) => (
         <Box key={field.name} overflowX="auto" maxWidth="100%">
-          <Text variant="caption" color="muted" wrap="nowrap">
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            textWrap="nowrap"
+          >
             {field.label}: {step.inputs[field.name]}
           </Text>
         </Box>

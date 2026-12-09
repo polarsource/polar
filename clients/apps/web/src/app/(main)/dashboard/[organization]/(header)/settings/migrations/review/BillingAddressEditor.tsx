@@ -130,12 +130,12 @@ export function BillingAddressEditor({
           placeholder={address.country === 'US' ? 'State' : 'Province'}
         />
       ) : null}
-      <Text variant="caption" color="muted">
+      <Text fontSize={1} lineHeight="snug" color="text-secondary">
         Used for Polar tax. Changes save automatically and do not block the
         migration.
       </Text>
       {updateRecord.isError ? (
-        <Text variant="caption" color="error">
+        <Text fontSize={1} lineHeight="snug" color="text-danger">
           {updateRecord.error instanceof Error && updateRecord.error.message
             ? updateRecord.error.message
             : "We couldn't save the billing address."}

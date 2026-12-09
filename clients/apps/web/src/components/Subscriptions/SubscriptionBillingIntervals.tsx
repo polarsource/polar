@@ -11,7 +11,7 @@ import {
 } from '@/components/Shared/CondensedTable'
 import { useSubscriptionBillingIntervals } from '@/hooks/queries/subscriptions'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
 import { BillingIntervalGenerationLine } from './BillingIntervalGenerationLine'
@@ -97,10 +97,10 @@ const MeterUsage = ({
   return (
     <Box flexDirection="column" rowGap="m">
       <Box alignItems="baseline" columnGap="m">
-        <Text variant="heading-xxs" as="h4">
+        <Heading level={4} size="xxs">
           {meter.name}
-        </Text>
-        <Text color="muted">
+        </Heading>
+        <Text color="text-secondary">
           {'property' in meter.aggregation
             ? `${aggregation} of ${formatProperty(meter.aggregation.property)}`
             : aggregation}
@@ -140,9 +140,9 @@ export const SubscriptionBillingIntervals = ({
       flexDirection="column"
       rowGap="2xl"
     >
-      <Text variant="heading-xs" as="h3">
+      <Heading level={3} size="xs">
         Meter Usage
-      </Text>
+      </Heading>
       {[...byMeter.entries()].map(([meterId, usages]) => (
         <MeterUsage
           key={meterId}

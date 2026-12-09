@@ -96,7 +96,7 @@ export const VersionsListSidebar = ({
           </Box>
         ) : isError && !data ? (
           <Box alignItems="center" gap="s" padding="l">
-            <Text color="muted">Could not load versions.</Text>
+            <Text color="text-secondary">Could not load versions.</Text>
             <button
               type="button"
               className="cursor-pointer"
@@ -107,7 +107,7 @@ export const VersionsListSidebar = ({
           </Box>
         ) : catalogs.length === 0 && !hasNextPage ? (
           <Box padding="l">
-            <Text color="muted">
+            <Text color="text-secondary">
               {search ? 'No versions match' : 'No versions yet'}
             </Text>
           </Box>
@@ -151,7 +151,7 @@ export const VersionsListSidebar = ({
             >
               <Box as="span" display="flex" alignItems="center" columnGap="xs">
                 <History size={12} aria-hidden />
-                <Text as="span" color="inherit" variant="caption">
+                <Text as="span" color="inherit" fontSize={1} lineHeight="snug">
                   {migrations.items[0].status === 'running'
                     ? 'Running…'
                     : `${migrations.pagination.total_count} ${migrations.pagination.total_count === 1 ? 'migration' : 'migrations'}`}
@@ -167,7 +167,7 @@ export const VersionsListSidebar = ({
             >
               <Box as="span" display="flex" alignItems="center" columnGap="xs">
                 <Trash size={12} aria-hidden />
-                <Text as="span" color="inherit" variant="caption">
+                <Text as="span" color="inherit" fontSize={1} lineHeight="snug">
                   {removed
                     ? `${removed.length} ${removed.length === 1 ? 'item' : 'items'}`
                     : 'Could not load'}
@@ -203,7 +203,7 @@ const VersionRow = ({
       paddingHorizontal="m"
       paddingVertical="s"
     >
-      <Text truncate>{title}</Text>
+      <Text lineClamp={1}>{title}</Text>
       <Box
         alignItems="center"
         justifyContent="between"
@@ -224,14 +224,20 @@ const Status = ({ catalog }: { catalog: schemas['Catalog'] }) => {
     return (
       <Box as="span" display="flex" alignItems="center" columnGap="xs">
         <Icon size={12} aria-hidden />
-        <Text as="span" color="inherit" variant="caption">
+        <Text as="span" color="inherit" fontSize={1} lineHeight="snug">
           {catalog.status === 'draft' ? 'Draft' : 'Current'}
         </Text>
       </Box>
     )
   }
   return (
-    <Text as="span" color="inherit" variant="caption" tabularNums>
+    <Text
+      as="span"
+      color="inherit"
+      fontSize={1}
+      lineHeight="snug"
+      fontVariantNumeric="tabular-nums"
+    >
       <PublishedAt catalog={catalog} />
     </Text>
   )

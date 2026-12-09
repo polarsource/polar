@@ -51,7 +51,7 @@ export const LicenseKeyActivationList = ({
       <Box alignItems="center" justifyContent="between" minHeight={32}>
         <Text as="h2">Activations</Text>
         {licenseKey.limit_activations && (
-          <Text color="muted" tabularNums>
+          <Text color="text-secondary" fontVariantNumeric="tabular-nums">
             {licenseKey.activations.length} of {licenseKey.limit_activations}{' '}
             used
           </Text>
@@ -62,15 +62,21 @@ export const LicenseKeyActivationList = ({
           {licenseKey.activations.map((activation) => (
             <ListItem key={activation.id} size="small">
               <Box flexDirection="column" minWidth={0}>
-                <Text truncate>{activation.label}</Text>
+                <Text lineClamp={1}>{activation.label}</Text>
                 {Object.entries(activation.meta).map(([key, value]) => (
-                  <Text key={key} variant="caption" color="muted" truncate>
+                  <Text
+                    key={key}
+                    fontSize={1}
+                    lineHeight="snug"
+                    color="text-secondary"
+                    lineClamp={1}
+                  >
                     {key}: {String(value)}
                   </Text>
                 ))}
               </Box>
               <Box alignItems="center" columnGap="m" flexShrink={0}>
-                <Text variant="caption" color="muted">
+                <Text fontSize={1} lineHeight="snug" color="text-secondary">
                   <FormattedDateTime datetime={activation.created_at} />
                 </Text>
                 <Button
@@ -87,7 +93,7 @@ export const LicenseKeyActivationList = ({
           ))}
         </List>
       ) : (
-        <Text color="muted">No activations</Text>
+        <Text color="text-secondary">No activations</Text>
       )}
       <ConfirmModal
         isShown={!!activationToDeactivate}

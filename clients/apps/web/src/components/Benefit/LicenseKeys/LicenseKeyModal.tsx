@@ -17,6 +17,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  Heading,
 } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ChevronRight, RefreshCw } from '@polar-sh/orbit/icons'
@@ -45,8 +46,8 @@ const DetailStat = ({
   children: ReactNode
 }) => (
   <Box alignItems="center" justifyContent="between" columnGap="l">
-    <Text color="muted">{label}</Text>
-    <Text tabularNums truncate>
+    <Text color="text-secondary">{label}</Text>
+    <Text fontVariantNumeric="tabular-nums" lineClamp={1}>
       {children}
     </Text>
   </Box>
@@ -108,9 +109,9 @@ export const LicenseKeyModal = ({
   return (
     <Box flexDirection="column" overflowY="auto">
       <InlineModalHeader hide={onClose}>
-        <Text variant="heading-xxs" as="h1">
+        <Heading level={1} size="xxs">
           License key
-        </Text>
+        </Heading>
       </InlineModalHeader>
       <Box
         flexDirection="column"
@@ -145,7 +146,7 @@ export const LicenseKeyModal = ({
               height={40}
             >
               <Box flexGrow={1} minWidth={0}>
-                <Text monospace truncate>
+                <Text fontFamily="mono" lineClamp={1}>
                   {licenseKey.key}
                 </Text>
               </Box>
@@ -186,7 +187,7 @@ export const LicenseKeyModal = ({
         </Box>
         <Box flexDirection="column" rowGap="m">
           <Box alignItems="center" justifyContent="between" columnGap="l">
-            <Text color="muted">Status</Text>
+            <Text color="text-secondary">Status</Text>
             <Status
               size="small"
               color={STATUS_COLORS[licenseKey.status]}

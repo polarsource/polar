@@ -25,8 +25,8 @@ export function SwitchSummary({
 
   return (
     <Box flexDirection="column" rowGap="xs">
-      <Text color="muted">{SWITCH_INTRO}</Text>
-      <Text variant="caption" tabularNums>
+      <Text color="text-secondary">{SWITCH_INTRO}</Text>
+      <Text fontSize={1} lineHeight="snug" fontVariantNumeric="tabular-nums">
         {parts.join('  ·  ')}
       </Text>
       {cardSummary && (

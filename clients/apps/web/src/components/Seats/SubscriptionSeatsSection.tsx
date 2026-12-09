@@ -37,7 +37,7 @@ export const SubscriptionSeatsSection = ({
     <OrderSection
       title="Seats"
       description={
-        <Text color="muted">
+        <Text color="text-secondary">
           {availableSeats} of {totalSeats} seats available
         </Text>
       }
@@ -51,7 +51,7 @@ export const SubscriptionSeatsSection = ({
         <OrganizationSeatTable seats={seats} />
       )}
       {!isLoading && seats.length === 0 && (
-        <Text color="muted">No seats have been assigned yet.</Text>
+        <Text color="text-secondary">No seats have been assigned yet.</Text>
       )}
       <InlineModal
         isShown={isAssignModalShown}

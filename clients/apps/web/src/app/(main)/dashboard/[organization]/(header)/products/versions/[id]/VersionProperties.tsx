@@ -60,7 +60,7 @@ const SettingsGroupSection = ({
             alignItems="center"
             columnGap="m"
           >
-            <Text color="muted">{title}</Text>
+            <Text color="text-secondary">{title}</Text>
             <ToggleChevron expanded={expanded} />
           </Box>
           <Text>{summary}</Text>
@@ -71,7 +71,7 @@ const SettingsGroupSection = ({
         <Box flexDirection="column" rowGap="m" pt="l">
           {rows.map(({ field, label, value }) => (
             <Box key={field} flexDirection="column">
-              <Text color="muted">{label}</Text>
+              <Text color="text-secondary">{label}</Text>
               <Text>{value}</Text>
             </Box>
           ))}
@@ -96,7 +96,7 @@ export const VersionProperties = ({
   return (
     <Box flexDirection="column">
       <Box paddingHorizontal="l" paddingTop="m">
-        <Text variant="body" truncate>
+        <Text fontSize={3} lineClamp={1}>
           {catalog.name ?? 'Untitled'}
         </Text>
       </Box>
@@ -108,7 +108,7 @@ export const VersionProperties = ({
           {catalog.published_at ? (
             <EventTimestamp timestamp={catalog.published_at} />
           ) : (
-            <Text color="muted">Not published</Text>
+            <Text color="text-secondary">Not published</Text>
           )}
         </Field>
         {parent ? (
@@ -124,7 +124,7 @@ export const VersionProperties = ({
                 transitionProperty="colors"
                 transitionDuration="fast"
               >
-                <Text as="span" color="inherit" truncate>
+                <Text as="span" color="inherit" lineClamp={1}>
                   {parent.name ?? 'Untitled'}
                 </Text>
               </Box>

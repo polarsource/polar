@@ -1,5 +1,5 @@
 import { StaticImage } from '@/components/Image/StaticImage'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import type { ReactNode } from 'react'
@@ -42,10 +42,10 @@ export const Plate = ({ title, desc, image, overlay, href }: PlateProps) => (
       ) : null}
     </div>
     <Box flexDirection="column" rowGap="xs">
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         {title}
-      </Text>
-      <Text variant="body" color="muted" as="p" wrap="pretty">
+      </Heading>
+      <Text fontSize={3} color="text-secondary" as="p" textWrap="pretty">
         {desc}
       </Text>
       {href ? (
@@ -58,7 +58,7 @@ export const Plate = ({ title, desc, image, overlay, href }: PlateProps) => (
             transitionProperty="colors"
             transitionDuration="fast"
           >
-            <Text variant="body" color="inherit">
+            <Text fontSize={3} textWrap="pretty" color="inherit">
               Learn more
             </Text>
             <ArrowRight size={16} />

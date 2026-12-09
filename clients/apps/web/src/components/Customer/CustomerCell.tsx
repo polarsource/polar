@@ -17,9 +17,14 @@ export const CustomerCell = ({ name, email, avatarUrl }: CustomerCellProps) => {
         name={display}
       />
       <Box flexDirection="column" minWidth={0}>
-        <Text truncate>{display}</Text>
+        <Text lineClamp={1}>{display}</Text>
         {name && email ? (
-          <Text truncate color="muted" variant="caption">
+          <Text
+            lineClamp={1}
+            color="text-secondary"
+            fontSize={1}
+            lineHeight="snug"
+          >
             {email}
           </Text>
         ) : null}

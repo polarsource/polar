@@ -87,8 +87,14 @@ const OrganizationDomainsSettings = ({ organization }: Props) => {
                 >
                   <Box alignItems="center" justifyContent="between" gap="m">
                     <Box flexDirection="column">
-                      <Text variant="body">{domain.domain}</Text>
-                      <Text variant="caption" color="muted">
+                      <Text fontSize={3} textWrap="pretty">
+                        {domain.domain}
+                      </Text>
+                      <Text
+                        fontSize={1}
+                        lineHeight="snug"
+                        color="text-secondary"
+                      >
                         {domain.verified_at ? (
                           <>
                             Verified on{' '}
@@ -164,7 +170,7 @@ const OrganizationDomainsSettings = ({ organization }: Props) => {
             </Button>
           </Box>
 
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Keep the TXT record in place once verified: Polar checks it again
             during reviews.
           </Text>

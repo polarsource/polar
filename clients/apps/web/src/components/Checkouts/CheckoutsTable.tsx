@@ -65,9 +65,9 @@ const CustomerCell = ({
         />
       ) : (
         <>
-          <Text truncate>{getCustomerLabel(checkout)}</Text>
+          <Text lineClamp={1}>{getCustomerLabel(checkout)}</Text>
           {billingName && (
-            <Text color="muted" truncate>
+            <Text color="text-secondary" lineClamp={1}>
               {billingName}
             </Text>
           )}
@@ -92,7 +92,7 @@ const ProductCell = ({
       filterable
     />
   ) : (
-    <Text color="muted" truncate>
+    <Text color="text-secondary" lineClamp={1}>
       {getProductLabel(checkout)}
     </Text>
   )
@@ -149,13 +149,15 @@ const CompactRow = ({ checkout }: { checkout: Checkout }) => (
   <>
     <Box alignItems="center" justifyContent="between" gap="m">
       <Box minWidth={0}>
-        <Text truncate>{getCustomerLabel(checkout)}</Text>
+        <Text lineClamp={1}>{getCustomerLabel(checkout)}</Text>
       </Box>
       <Box flexShrink={0}>
-        <Text color="muted">{CheckoutStatusDisplayTitle[checkout.status]}</Text>
+        <Text color="text-secondary">
+          {CheckoutStatusDisplayTitle[checkout.status]}
+        </Text>
       </Box>
     </Box>
-    <Text variant="caption" color="muted" truncate>
+    <Text fontSize={1} lineHeight="snug" color="text-secondary" lineClamp={1}>
       {getProductLabel(checkout)} · {formatDate(checkout.created_at)}
     </Text>
   </>

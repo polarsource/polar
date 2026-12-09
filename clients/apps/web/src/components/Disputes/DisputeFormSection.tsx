@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import type { ReactNode } from 'react'
 
@@ -21,10 +21,10 @@ export const DisputeFormSection = ({
     paddingTop="2xl"
   >
     <Box flexDirection="column" rowGap="xs">
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         {title}
-      </Text>
-      {description && <Text color="muted">{description}</Text>}
+      </Heading>
+      {description && <Text color="text-secondary">{description}</Text>}
     </Box>
     {children}
   </Box>
@@ -41,9 +41,9 @@ export const DisputeFormField = ({
 }) => (
   <Box flexDirection="column" rowGap="s">
     <Box flexDirection="column" rowGap="xs">
-      <Text weight="medium">{label}</Text>
+      <Text fontWeight="medium">{label}</Text>
       {description && (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           {description}
         </Text>
       )}

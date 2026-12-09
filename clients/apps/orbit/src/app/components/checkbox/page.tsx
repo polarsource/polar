@@ -147,7 +147,7 @@ export default function CheckboxPage() {
         description="Use Checkbox for boolean choices in forms and lists. It is controlled via checked and onCheckedChange, and accepts the full Radix Checkbox API."
       >
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             The indeterminate state communicates a partial selection, such as a
             parent checkbox whose children are only partly selected. Always pair
             a checkbox with a label for accessibility.

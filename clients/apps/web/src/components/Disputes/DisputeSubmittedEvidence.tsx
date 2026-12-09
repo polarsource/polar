@@ -7,7 +7,7 @@ import {
   getDisputeCounterMessageId,
 } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { DisputeEvidenceText } from './DisputeEvidenceText'
 
@@ -21,7 +21,7 @@ const EvidenceItem = ({
   attachments: ChatAttachment[]
 }) => (
   <Box flexDirection="column" rowGap="xs" minWidth="0">
-    <Text color="muted">{title}</Text>
+    <Text color="text-secondary">{title}</Text>
     {text && <DisputeEvidenceText title={title} text={text} />}
     <MessageAttachments attachments={attachments} inverse={false} />
   </Box>
@@ -57,9 +57,9 @@ export const DisputeSubmittedEvidence = ({
 
   return (
     <ContextCard>
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         Your evidence
-      </Text>
+      </Heading>
       {items.map(({ field, text, attachment_id }) => (
         <EvidenceItem
           key={field}

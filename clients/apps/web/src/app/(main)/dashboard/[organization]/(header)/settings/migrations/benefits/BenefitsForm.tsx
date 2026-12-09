@@ -64,7 +64,7 @@ export function BenefitsForm({
   if (forSubscribers.length === 0 && forPastBuyers.length === 0) {
     return (
       <Box flexDirection="column" rowGap="l">
-        <Text color="muted">
+        <Text color="text-secondary">
           No license keys, files or links to bring over.
         </Text>
         <ButtonGroup
@@ -118,7 +118,7 @@ export function BenefitsForm({
       )}
 
       {hasLicenseKeys && (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Customers keep their license keys and activations. Until every
           subscriber has switched, your app should check keys with Polar first
           and fall back to Lemon Squeezy.{' '}

@@ -23,7 +23,9 @@ const PaymentMethod = ({ payment }: { payment: schemas['Payment'] }) => {
         />
         <Text>{`•••• ${metadata.last4}`}</Text>
         {wallet && !hasWalletBrandIcon(wallet) && (
-          <Text color="muted">{getPaymentMethodTypeLabel(wallet)}</Text>
+          <Text color="text-secondary">
+            {getPaymentMethodTypeLabel(wallet)}
+          </Text>
         )}
       </Box>
     )

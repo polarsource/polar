@@ -16,7 +16,9 @@ const TokenGroupRows = ({ group }: { group: LLMTokenGroup }) => {
   if (!group.breakdown.length) {
     return (
       <Field label={group.label}>
-        <Text tabularNums>{formatCount(group.tokens)}</Text>
+        <Text fontVariantNumeric="tabular-nums">
+          {formatCount(group.tokens)}
+        </Text>
       </Field>
     )
   }
@@ -41,12 +43,12 @@ const TokenGroupRows = ({ group }: { group: LLMTokenGroup }) => {
           minHeight={26}
         >
           <Box as="span" display="block" width={84} flexShrink={0}>
-            <Text as="span" color="muted">
+            <Text as="span" color="text-secondary">
               {group.label}
             </Text>
           </Box>
           <Box as="span" display="flex" alignItems="center">
-            <Text as="span" tabularNums>
+            <Text as="span" fontVariantNumeric="tabular-nums">
               {formatCount(group.tokens)}
             </Text>
             <ToggleChevron expanded={expanded} />
@@ -56,7 +58,7 @@ const TokenGroupRows = ({ group }: { group: LLMTokenGroup }) => {
       <Expandable expanded={expanded} id={breakdownId}>
         {group.breakdown.map(({ label, tokens }) => (
           <Field key={label} label={label}>
-            <Text tabularNums color="muted">
+            <Text fontVariantNumeric="tabular-nums" color="text-secondary">
               {formatCount(tokens)}
             </Text>
           </Field>
@@ -69,10 +71,10 @@ const TokenGroupRows = ({ group }: { group: LLMTokenGroup }) => {
 export const EventLLMFields = ({ llm }: { llm: schemas['LLMMetadata'] }) => (
   <Box flexDirection="column">
     <Field label="Model">
-      <Text truncate>{llm.model}</Text>
+      <Text lineClamp={1}>{llm.model}</Text>
     </Field>
     <Field label="Vendor">
-      <Text truncate>{llm.vendor}</Text>
+      <Text lineClamp={1}>{llm.vendor}</Text>
     </Field>
     {llmTokenGroups(llm).map((group) => (
       <TokenGroupRows key={group.label} group={group} />

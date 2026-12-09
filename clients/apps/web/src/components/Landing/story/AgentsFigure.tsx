@@ -105,7 +105,7 @@ export const AgentsFigure = ({ turns = TURNS }: { turns?: Turn[] }) => {
         <Sheet
           title="Connect"
           aside={
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               OAuth
             </Text>
           }
@@ -124,9 +124,7 @@ export const AgentsFigure = ({ turns = TURNS }: { turns?: Turn[] }) => {
                   color="text-secondary"
                 >
                   <Check size={12} />
-                  <Text variant="default" color="muted">
-                    {client}
-                  </Text>
+                  <Text color="text-secondary">{client}</Text>
                 </Box>
               ),
             )}
@@ -138,7 +136,7 @@ export const AgentsFigure = ({ turns = TURNS }: { turns?: Turn[] }) => {
             borderStyle="solid"
             borderColor="border-primary"
           >
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               Your browser opens to sign in and authorize. No API key to copy
               into the agent.
             </Text>

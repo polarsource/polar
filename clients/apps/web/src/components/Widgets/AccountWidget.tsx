@@ -5,7 +5,7 @@ import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { PayoutStatusIcon } from '@/components/Payouts/PayoutStatus'
 import { ClientResponseError } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { WidgetContainer } from './WidgetContainer'
 import { WidgetLink } from './WidgetLink'
@@ -62,9 +62,9 @@ const AccountWidgetContent = ({ className }: AccountWidgetProps) => {
     <WidgetContainer
       title={WIDGET_TITLE}
       headline={
-        <Text variant="heading-m" weight="book">
+        <Heading level={4} fontWeight="book">
           {availableBalance}
-        </Text>
+        </Heading>
       }
       action={<WidgetLink href={`/dashboard/${org.slug}/finance`} />}
       className={className}
@@ -84,7 +84,7 @@ const AccountWidgetContent = ({ className }: AccountWidgetProps) => {
             >
               <Box alignItems="center" columnGap="m" minWidth={0}>
                 <PayoutStatusIcon payout={payout} />
-                <Text tabularNums>
+                <Text fontVariantNumeric="tabular-nums">
                   {formatCurrency('compact')(payout.amount, payout.currency)}
                 </Text>
               </Box>
@@ -101,7 +101,9 @@ const AccountWidgetContent = ({ className }: AccountWidgetProps) => {
           paddingBottom="xl"
         >
           <Text>No payouts yet</Text>
-          <Text color="muted">You may only withdraw funds above $10.</Text>
+          <Text color="text-secondary">
+            You may only withdraw funds above $10.
+          </Text>
         </Box>
       )}
     </WidgetContainer>

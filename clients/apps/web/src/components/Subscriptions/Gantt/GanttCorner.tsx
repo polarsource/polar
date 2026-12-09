@@ -17,7 +17,7 @@ export const GanttCorner = ({ label }: GanttCornerProps) => (
       borderStyle="solid"
       borderColor="border-primary"
     >
-      <Text color="muted">{label}</Text>
+      <Text color="text-secondary">{label}</Text>
     </Box>
   </div>
 )

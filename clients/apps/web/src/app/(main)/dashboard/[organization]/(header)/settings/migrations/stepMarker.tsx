@@ -1,4 +1,4 @@
-import { Text, TextColor } from '@polar-sh/orbit'
+import { Text, type TextColorToken } from '@polar-sh/orbit'
 import { Check, Circle } from '@polar-sh/orbit/icons'
 // Shared by the top-level stepper and the card-transfer checklist so the two
 // stay one visual language.
@@ -13,10 +13,10 @@ export const STATE_LABELS: Record<StepState, string> = {
   upcoming: 'not started',
 }
 
-export const STATE_COLORS: Record<StepState, TextColor> = {
-  done: 'muted',
-  current: 'default',
-  upcoming: 'disabled',
+export const STATE_COLORS: Record<StepState, TextColorToken> = {
+  done: 'text-secondary',
+  current: 'text-primary',
+  upcoming: 'text-disabled',
 }
 
 // The icons draw with `currentColor`, so wrapping them in a coloured Text is

@@ -134,7 +134,7 @@ export const SetupReadinessSection = ({ organization, step }: Props) => {
 
       {path === 'no-code' ? (
         <Box flexDirection="column" rowGap="l">
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             A pre-configured checkout URL you can share anywhere to start
             selling without writing any code. Drop it on your site, in emails,
             on social, or send it straight to customers.{' '}
@@ -158,7 +158,7 @@ export const SetupReadinessSection = ({ organization, step }: Props) => {
         </Box>
       ) : (
         <Box flexDirection="column" rowGap="l">
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Integrate your application with the Polar API to manage orders,
             customers, and subscriptions programmatically from your own code.{' '}
             <LearnMore href={DOCS.api} />

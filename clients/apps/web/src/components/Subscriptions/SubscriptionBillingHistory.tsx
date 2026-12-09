@@ -36,10 +36,12 @@ const CompactRow = ({ row }: { row: BillingHistoryRow }) => (
   <>
     <Box alignItems="center" justifyContent="between" gap="l">
       <BillingHistoryDate at={row.at} />
-      <Text tabularNums>{getBillingHistoryAmount(row)}</Text>
+      <Text fontVariantNumeric="tabular-nums">
+        {getBillingHistoryAmount(row)}
+      </Text>
     </Box>
     <Box alignItems="center" justifyContent="between" gap="l">
-      <Text color="muted" truncate>
+      <Text color="text-secondary" lineClamp={1}>
         {getBillingHistoryType(row)}
       </Text>
       <BillingHistoryStatus row={row} />
@@ -114,7 +116,7 @@ export const SubscriptionBillingHistory = ({
     )
   }
   if (isLoading || charge === undefined) {
-    return <Text color="muted">Loading billing history</Text>
+    return <Text color="text-secondary">Loading billing history</Text>
   }
   return (
     <Box as="section" aria-label="Billing history" flexDirection="column">

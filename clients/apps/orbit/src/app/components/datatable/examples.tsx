@@ -102,7 +102,7 @@ const columns: DataTableColumnDef<Order>[] = [
     accessorKey: 'email',
     enableSorting: false,
     header: 'Email',
-    cell: ({ row }) => <Text color="default">{row.original.email}</Text>,
+    cell: ({ row }) => <Text>{row.original.email}</Text>,
   },
   {
     accessorKey: 'amount',
@@ -110,7 +110,7 @@ const columns: DataTableColumnDef<Order>[] = [
       <DataTableColumnHeader column={column} title="Amount" />
     ),
     cell: ({ row }) => (
-      <Text monospace>{formatAmount(row.original.amount)}</Text>
+      <Text fontFamily="mono">{formatAmount(row.original.amount)}</Text>
     ),
   },
   {

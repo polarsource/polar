@@ -1,4 +1,4 @@
-import { Text, TextColor } from '@polar-sh/orbit'
+import { Text, type TextColorToken } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { PropsWithChildren, ReactNode } from 'react'
@@ -18,11 +18,11 @@ export const ToplistHeader = ({
     borderStyle="solid"
     borderColor="border-primary"
   >
-    <Text variant="body" as="h2">
+    <Text fontSize={3} textWrap="pretty" as="h2">
       {title}
     </Text>
     {caption ? (
-      <Text color="muted" variant="body">
+      <Text color="text-secondary" fontSize={3} textWrap="pretty">
         {caption}
       </Text>
     ) : null}
@@ -73,9 +73,9 @@ export const ToplistText = ({
   secondary?: ReactNode
 }) => (
   <Box flexDirection="column" flex={1} minWidth={0}>
-    <Text truncate>{primary}</Text>
+    <Text lineClamp={1}>{primary}</Text>
     {secondary ? (
-      <Text truncate color="muted" variant="caption">
+      <Text lineClamp={1} color="text-secondary" fontSize={1} lineHeight="snug">
         {secondary}
       </Text>
     ) : null}
@@ -85,16 +85,16 @@ export const ToplistText = ({
 export const ToplistValue = ({
   value,
   caption,
-  captionColor = 'muted',
+  captionColor = 'text-secondary',
 }: {
   value: ReactNode
   caption?: ReactNode
-  captionColor?: TextColor
+  captionColor?: TextColorToken
 }) => (
   <Box flexDirection="column" alignItems="end">
     <Text>{value}</Text>
     {caption ? (
-      <Text color={captionColor} variant="caption">
+      <Text color={captionColor} fontSize={1} lineHeight="snug">
         {caption}
       </Text>
     ) : null}

@@ -391,7 +391,7 @@ const BenefitGrantSlackSharedChannel = ({
 
   if (isConnected) {
     return (
-      <Text color="muted">
+      <Text color="text-secondary">
         {channelName
           ? t('checkout.benefits.slackSharedChannel.connectedChannel', {
               channel: channelName,
@@ -404,7 +404,7 @@ const BenefitGrantSlackSharedChannel = ({
   if (benefitGrant.is_granted) {
     return (
       <Box flexDirection="column" rowGap="s">
-        <Text color="muted">
+        <Text color="text-secondary">
           {t('checkout.benefits.slackSharedChannel.inviteSent', {
             email: invitedEmail ?? '',
           })}
@@ -434,18 +434,18 @@ const BenefitGrantSlackSharedChannel = ({
   return (
     <Box as="form" flexDirection="column" rowGap="s" onSubmit={onSubmit}>
       {invitedEmail ? (
-        <Text color="muted">
+        <Text color="text-secondary">
           {t('checkout.benefits.slackSharedChannel.setupFailed', {
             email: invitedEmail,
           })}
         </Text>
       ) : (
-        <Text color="muted">
+        <Text color="text-secondary">
           {t('checkout.benefits.slackSharedChannel.enterEmail')}
         </Text>
       )}
       {invitedEmail && grantError?.message && (
-        <Text color="danger" variant="caption">
+        <Text color="text-danger" fontSize={1} lineHeight="snug">
           {grantError.message}
         </Text>
       )}
@@ -482,7 +482,7 @@ const ProvisioningState = ({
   }, [queryClient])
 
   return (
-    <Text color="muted">
+    <Text color="text-secondary">
       {t('checkout.benefits.slackSharedChannel.provisioning', {
         email: invitedEmail,
       })}
@@ -515,7 +515,7 @@ export const BenefitGrant = ({
           {resolveBenefitIcon(benefit.type, 'h-3.5 w-3.5')}
         </Box>
         <Box flexDirection="column" minWidth={0}>
-          <Text variant="body" as="h3">
+          <Text fontSize={3} textWrap="pretty" as="h3">
             {benefit.description}
           </Text>
           <PortalText tone="secondary" block className="truncate text-sm">

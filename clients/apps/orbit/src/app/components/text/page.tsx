@@ -144,7 +144,7 @@ export default function TextPage() {
         description="Use Text for any text node, never a div with tailwind text classes. You choose what the text is; the component decides how it looks."
       >
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Each prop sits on one axis. variant is the role (size, weight and
             font family), color is the tone, and as is the element. Orthogonal
             modifiers layer on without touching the role: monospace,
@@ -152,7 +152,7 @@ export default function TextPage() {
             Colors resolve light and dark automatically, and loading renders a
             skeleton with no extra markup.
           </Text>
-          <Text variant="body" color="muted">
+          <Text fontSize={3} textWrap="pretty" color="text-secondary">
             Text has no className. Size, weight, color and leading are owned by
             the props above, so compose layout and spacing with Box around Text
             rather than reaching for utility classes.

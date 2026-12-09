@@ -49,8 +49,15 @@ export function ImportedStep({
       >
         <Box alignItems="center" justifyContent="between" columnGap="m">
           <Box alignItems="center" columnGap="s" minWidth={0}>
-            <Text variant="label">Records</Text>
-            <Text variant="caption" color="muted" truncate>
+            <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+              Records
+            </Text>
+            <Text
+              fontSize={1}
+              lineHeight="snug"
+              color="text-secondary"
+              lineClamp={1}
+            >
               {summary(outcome)}
             </Text>
           </Box>

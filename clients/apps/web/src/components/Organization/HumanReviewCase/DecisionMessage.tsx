@@ -39,7 +39,7 @@ export const DecisionMessage = ({ message, organization }: Props) => {
                 ) : (
                   <X className="h-4 w-4 shrink-0 text-red-500" />
                 )}
-                <Text variant="title">
+                <Text fontWeight="medium">
                   Appeal {approved ? 'approved' : 'denied'}
                 </Text>
               </Box>
@@ -48,7 +48,7 @@ export const DecisionMessage = ({ message, organization }: Props) => {
           </m.div>
         </div>
         <div className="ml-9" title={exactTime(message.created_at)}>
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {relativeTime(message.created_at)}
           </Text>
         </div>

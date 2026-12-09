@@ -51,7 +51,7 @@ export default function MigrationDetailPage({ migrationId }: Props) {
           description="Something went wrong. Please refresh the page and try again."
         />
       ) : !migration ? (
-        <Text color="muted">This migration no longer exists.</Text>
+        <Text color="text-secondary">This migration no longer exists.</Text>
       ) : (
         <MigrationLoaded migration={migration} />
       )}
@@ -71,7 +71,7 @@ function SourceMeta({
     livemode === undefined ? 'Connected' : livemode ? 'Live' : 'Test'
   return (
     <Box alignItems="center" columnGap="s">
-      {accountLabel && <Text color="muted">{accountLabel}</Text>}
+      {accountLabel && <Text color="text-secondary">{accountLabel}</Text>}
       <Status
         status={connected ? connectedStatus : 'Not connected'}
         color="gray"
@@ -126,7 +126,7 @@ function StepContent({
 }) {
   if (!migration.source_connected) {
     return (
-      <Text color="muted">
+      <Text color="text-secondary">
         Connect your billing provider to start the migration.
       </Text>
     )
@@ -178,7 +178,7 @@ function StepContent({
     case 'completed':
       if (benefitsOnly) {
         return (
-          <Text color="muted">
+          <Text color="text-secondary">
             This migration is complete. Your license keys, files and links are
             on Polar, and Polar deleted your Lemon Squeezy API key. You can edit
             them from Benefits.
@@ -187,7 +187,7 @@ function StepContent({
       }
       return (
         <Box flexDirection="column" rowGap="l">
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             This migration is complete, and Polar deleted your API key.
             Subscriptions that didn&apos;t switch stay with your current
             provider. To move them, start a new migration.
@@ -197,7 +197,7 @@ function StepContent({
       )
     case 'closed':
       return (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           This migration was closed after 90 days without activity. To move
           subscriptions still with your current provider, start a new migration.
         </Text>
@@ -207,7 +207,7 @@ function StepContent({
   return (
     <Box flexDirection="column" rowGap="l">
       <StepHeading def={def} />
-      <Text color="muted">
+      <Text color="text-secondary">
         {def === null
           ? 'This migration is complete.'
           : "This step is being rolled out. We'll keep this page up to date."}
@@ -224,12 +224,12 @@ function StepHeading({ def }: { def: MigrationStepDef | null }) {
   return (
     <Box flexDirection="column" rowGap="xs">
       <Box alignItems="center" columnGap="s">
-        <Text variant="title" as="h3">
+        <Text fontWeight="medium" as="h3">
           {def.title}
         </Text>
         {owner && <Status status={owner} color="gray" size="small" />}
       </Box>
-      <Text color="muted">{def.description}</Text>
+      <Text color="text-secondary">{def.description}</Text>
     </Box>
   )
 }

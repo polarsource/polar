@@ -41,7 +41,7 @@ export const DiscountPreview = ({
               title={discount.name}
               aside={getDiscountDisplay(discount)}
             />
-            <Text color="muted">{getDuration(discount)}</Text>
+            <Text color="text-secondary">{getDuration(discount)}</Text>
           </EntityPreviewSection>
           <EntityPreviewSection divided>
             {discount.code && (

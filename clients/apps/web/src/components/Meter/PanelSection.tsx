@@ -19,7 +19,7 @@ export const PanelSection = ({
     borderStyle="solid"
     borderColor="border-secondary"
   >
-    <Text color="muted">{title}</Text>
+    <Text color="text-secondary">{title}</Text>
     {children}
   </Box>
 )

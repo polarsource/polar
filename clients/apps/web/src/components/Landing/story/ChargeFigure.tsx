@@ -2,7 +2,7 @@
 
 import LogoType from '@/components/Brand/logos/LogoType'
 import { useInView } from '@/hooks/useInView'
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Check, CreditCard, LoaderCircle } from '@polar-sh/orbit/icons'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -56,10 +56,11 @@ const Line = ({
   muted?: boolean
 }) => (
   <Box justifyContent="between" alignItems="baseline" columnGap="l">
-    <Text variant="default" color="muted">
-      {label}
-    </Text>
-    <Text variant="default" color={muted ? 'muted' : 'default'} tabularNums>
+    <Text color="text-secondary">{label}</Text>
+    <Text
+      color={muted ? 'text-secondary' : 'text-primary'}
+      fontVariantNumeric="tabular-nums"
+    >
       {value}
     </Text>
   </Box>
@@ -88,7 +89,7 @@ export const ChargeFigure = () => {
           paddingVertical="m"
         >
           <LogoType height={14} />
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Acme Inc on Business
           </Text>
         </Box>
@@ -96,20 +97,20 @@ export const ChargeFigure = () => {
           <Sheet
             title="Credits"
             aside={
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 {left > 0 ? 'Drawing down' : 'Used up'}
               </Text>
             }
           >
             <Box flexDirection="column" rowGap="xs">
-              <Text variant="heading-xs" as="p" tabularNums>
+              <Heading as="p" size="xs" fontVariantNumeric="tabular-nums">
                 {left.toLocaleString('en-US')}
-                <Text as="span" variant="heading-xs" color="muted">
+                <Heading as="span" size="xs" color="text-secondary">
                   {' '}
                   / {CREDITS.toLocaleString('en-US')}
-                </Text>
-              </Text>
-              <Text variant="caption" color="muted">
+                </Heading>
+              </Heading>
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 Granted with the plan, spent first
               </Text>
             </Box>
@@ -127,17 +128,17 @@ export const ChargeFigure = () => {
               flexDirection="column"
               rowGap="xs"
             >
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 Usage beyond credits
               </Text>
-              <Text
-                variant="heading-xs"
+              <Heading
                 as="p"
-                tabularNums
-                color={overage > 0 ? 'default' : 'muted'}
+                size="xs"
+                fontVariantNumeric="tabular-nums"
+                color={overage > 0 ? 'text-primary' : 'text-secondary'}
               >
                 {money(overage)}
-              </Text>
+              </Heading>
             </Box>
           </Sheet>
           <Sheet
@@ -164,7 +165,7 @@ export const ChargeFigure = () => {
                     )}
                   </Box>
                 )}
-                <Text variant="caption" color="muted">
+                <Text fontSize={1} lineHeight="snug" color="text-secondary">
                   {state === 'paid' ? (
                     'Paid'
                   ) : state === 'charging' ? (
@@ -195,11 +196,13 @@ export const ChargeFigure = () => {
             >
               <Box alignItems="center" columnGap="s">
                 <CreditCard size={14} />
-                <Text variant="body">Visa •••• 4242</Text>
+                <Text fontSize={3} textWrap="pretty">
+                  Visa •••• 4242
+                </Text>
               </Box>
-              <Text variant="heading-xxs" as="p" tabularNums>
+              <Heading as="p" size="xxs" fontVariantNumeric="tabular-nums">
                 {money(total)}
-              </Text>
+              </Heading>
             </Box>
           </Sheet>
         </Grid>

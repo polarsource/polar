@@ -1,5 +1,5 @@
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { formatNumber, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Package, TicketPercent, Users } from '@polar-sh/orbit/icons'
 import { extraLabel, SCOPE_ENTITY_LABELS } from './importScopeCopy'
@@ -58,14 +58,17 @@ export function ImportScopeCounts({
             </Box>
             <Box alignItems="center" columnGap="m" minWidth={0}>
               {scope === 'everything' && extra > 0 ? (
-                <Text variant="caption" color="muted" truncate>
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="text-secondary"
+                  lineClamp={1}
+                >
                   {`${numberFormat.format(count.subscriptions)} + ${numberFormat.format(extra)} ${extraLabel(count.entity, source)}`}
                 </Text>
               ) : null}
               <Box minWidth={56} justifyContent="end">
-                <Text weight="medium" formatter="number">
-                  {total}
-                </Text>
+                <Text fontWeight="medium">{formatNumber(total)}</Text>
               </Box>
             </Box>
           </Box>

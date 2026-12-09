@@ -11,7 +11,7 @@ import { CustomerRiskWidget } from '@/components/Widgets/CustomerRiskWidget'
 import { GrossMarginWidget } from '@/components/Widgets/GrossMarginWidget'
 import { TopCustomersWidget } from '@/components/Widgets/TopCustomersWidget'
 import { schemas } from '@polar-sh/client'
-import { Avatar, Text } from '@polar-sh/orbit'
+import { Avatar, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PropsWithChildren } from 'react'
 import { DisputesBanner } from './DisputesBanner'
@@ -41,13 +41,15 @@ const OverviewTitle = ({
           avatar_url={organization.avatar_url}
           name={organization.name}
         />
-        <Text variant="body">{organization.name}</Text>
+        <Text fontSize={3} textWrap="pretty">
+          {organization.name}
+        </Text>
       </Box>
       <OverviewQuickActions organization={organization} />
     </Box>
-    <Text as="h1" variant="heading-xs" weight="medium">
+    <Heading level={1} size="xs" fontWeight="medium">
       Overview
-    </Text>
+    </Heading>
   </Box>
 )
 

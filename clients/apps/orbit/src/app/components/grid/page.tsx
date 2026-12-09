@@ -165,7 +165,7 @@ export default function GridPage() {
         description="Use Grid for two-dimensional layouts and GridItem for children that span tracks or are placed explicitly."
       >
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Because Grid is a Box, spacing uses tokens through gap, rowGap and
             columnGap, and every prop accepts a responsive object. Track lists
             such as repeat(3, 1fr) stay typed as strings, while line and

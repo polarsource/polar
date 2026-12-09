@@ -469,7 +469,7 @@ export const CheckoutLinkForm = ({
         <MetadataForm label="Metadata" />
 
         {errors.root?.message ? (
-          <Text color="error">{errors.root.message}</Text>
+          <Text color="text-danger">{errors.root.message}</Text>
         ) : null}
         <div className="flex flex-row gap-x-4">
           <Button

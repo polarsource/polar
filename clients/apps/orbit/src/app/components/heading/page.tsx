@@ -66,7 +66,7 @@ export default function HeadingPage() {
 
       <Section title="Overview">
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Heading separates the document outline from the visual scale. level
             is required and renders h1 to h6; size is optional and defaults from
             level. The large sizes use the display family, every size steps up

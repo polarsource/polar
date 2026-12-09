@@ -54,7 +54,7 @@ export function buildSwitchColumns({
       header: 'Customer',
       cell: ({ row }) => (
         <Box minWidth={0}>
-          <Text truncate>{row.original.title}</Text>
+          <Text lineClamp={1}>{row.original.title}</Text>
         </Box>
       ),
     },
@@ -63,7 +63,7 @@ export function buildSwitchColumns({
       size: 150,
       header: () => (
         <Box width="100%" justifyContent="end">
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Plan
           </Text>
         </Box>
@@ -92,11 +92,20 @@ function PlanCell({ row }: { row: SwitchRow }) {
   const interval = intervalAbbreviation(row.recurring_interval)
   return (
     <Box width="100%" justifyContent="end" alignItems="baseline" columnGap="xs">
-      <Text monospace tabularNums align="right">
+      <Text
+        fontFamily="mono"
+        fontVariantNumeric="tabular-nums"
+        textAlign="right"
+      >
         {formatAmount(row.amount, row.currency)}
       </Text>
       {interval && (
-        <Text variant="caption" monospace color="muted">
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          fontFamily="mono"
+          color="text-secondary"
+        >
           {interval}
         </Text>
       )}
@@ -107,9 +116,9 @@ function PlanCell({ row }: { row: SwitchRow }) {
 function RenewsCell({ row }: { row: SwitchRow }) {
   const label = renewsLabel(row, { calendarAfterDays: null })
   if (!label) {
-    return <Text color="muted">—</Text>
+    return <Text color="text-secondary">—</Text>
   }
-  return <Text color="muted">{label}</Text>
+  return <Text color="text-secondary">{label}</Text>
 }
 
 function SelectCell({

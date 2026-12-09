@@ -37,14 +37,19 @@ const TotalRow = ({
   emphasis?: boolean
 }) => (
   <Box justifyContent="between" columnGap="xl">
-    <Text variant="body" color={emphasis ? 'default' : 'muted'}>
+    <Text
+      fontSize={3}
+      textWrap="pretty"
+      color={emphasis ? 'text-primary' : 'text-secondary'}
+    >
       {label}
     </Text>
     <Text
       as="span"
-      variant="body"
-      color={emphasis ? 'default' : 'muted'}
-      tabularNums
+      fontSize={3}
+      textWrap="pretty"
+      color={emphasis ? 'text-primary' : 'text-secondary'}
+      fontVariantNumeric="tabular-nums"
     >
       {value}
     </Text>
@@ -77,10 +82,10 @@ export const InvoicePreview = ({
         borderStyle="solid"
         borderColor="border-primary"
       >
-        <Text color="muted" variant="body">
+        <Text color="text-secondary" fontSize={3} textWrap="pretty">
           Product
         </Text>
-        <Text color="muted" variant="body" as="span">
+        <Text color="text-secondary" fontSize={3} textWrap="pretty" as="span">
           Amount
         </Text>
       </GridItem>
@@ -92,15 +97,22 @@ export const InvoicePreview = ({
             flexDirection="column"
             paddingTop={index === 0 ? 'l' : 'm'}
           >
-            <Text variant="body">{item.label}</Text>
+            <Text fontSize={3} textWrap="pretty">
+              {item.label}
+            </Text>
             {item.description && (
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 {item.description}
               </Text>
             )}
           </GridItem>
           <GridItem justifyContent="end" paddingTop={index === 0 ? 'l' : 'm'}>
-            <Text as="span" variant="body" tabularNums>
+            <Text
+              as="span"
+              fontSize={3}
+              textWrap="pretty"
+              fontVariantNumeric="tabular-nums"
+            >
               {format(item.amount, currency)}
             </Text>
           </GridItem>

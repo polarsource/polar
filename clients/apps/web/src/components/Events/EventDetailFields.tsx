@@ -145,7 +145,7 @@ export const useEventDetailFields = (
                 {
                   label: 'Amount',
                   value: (
-                    <Text tabularNums>
+                    <Text fontVariantNumeric="tabular-nums">
                       {formatCurrency('compact')(
                         order.total_amount,
                         order.currency,
@@ -158,7 +158,7 @@ export const useEventDetailFields = (
                 {
                   label: 'Refunded',
                   value: (
-                    <Text tabularNums>
+                    <Text fontVariantNumeric="tabular-nums">
                       {formatCurrency('compact')(
                         order.refunded_amount,
                         order.currency,

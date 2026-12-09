@@ -31,7 +31,7 @@ export function SourceMark({
       role="img"
       aria-label={SOURCE_LABELS[source]}
     >
-      <Text as="span" color="inverse" variant="caption">
+      <Text as="span" color="text-inverse" fontSize={1} lineHeight="snug">
         {INITIALS[source]}
       </Text>
     </Box>

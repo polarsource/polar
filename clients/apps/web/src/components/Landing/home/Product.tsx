@@ -1,7 +1,7 @@
 'use client'
 
 import { StaticImage } from '@/components/Image/StaticImage'
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Heading as OrbitHeading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { type ComponentType, useState } from 'react'
 import { Pipeline } from '../Pipeline'
@@ -108,21 +108,21 @@ export const Product = () => {
                     transitionProperty="colors"
                     transitionDuration="fast"
                   >
-                    <Text variant="heading-xs" as="span" color="inherit">
+                    <OrbitHeading as="span" size="xs" color="inherit">
                       {item.name}
-                    </Text>
+                    </OrbitHeading>
                   </Box>
                 </button>
               </Box>
             ))}
           </Box>
           <Box display="block" maxWidth="20rem" minHeight="5.25rem">
-            <Text variant="heading-xxs" as="span">
+            <OrbitHeading as="span" size="xxs">
               {part.title}{' '}
-            </Text>
-            <Text variant="heading-xxs" as="span" color="muted">
+            </OrbitHeading>
+            <OrbitHeading as="span" size="xxs" color="text-secondary">
               {part.subtitle}
-            </Text>
+            </OrbitHeading>
           </Box>
         </Box>
         {/* Every figure shares one cell and stretches to it, so the section keeps the tallest one's height whichever is showing. */}

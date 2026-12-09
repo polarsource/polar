@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import type { ReactNode, Ref } from 'react'
 import { OnboardingPanel, type OnboardingImage } from './OnboardingPanel'
@@ -125,9 +125,9 @@ export function OnboardingLayout<StepId extends string>({
 
             {(title || subtitle) && (
               <Box flexDirection="column" rowGap="m">
-                {title && <Text variant="heading-xs">{title}</Text>}
+                {title && <Heading level={6}>{title}</Heading>}
                 {subtitle && (
-                  <Text variant="body" color="muted">
+                  <Text fontSize={3} textWrap="pretty" color="text-secondary">
                     {subtitle}
                   </Text>
                 )}

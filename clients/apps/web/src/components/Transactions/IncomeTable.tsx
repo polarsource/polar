@@ -34,12 +34,14 @@ const CompactRow = ({
   <>
     <Box alignItems="center" justifyContent="between" gap="m">
       <Box minWidth={0}>
-        <Text truncate>
+        <Text lineClamp={1}>
           {transaction.order?.product?.name ?? getIncomeLabel(transaction)}
         </Text>
       </Box>
       <Box flexShrink={0}>
-        <Text tabularNums>{formatIncomeNet(transaction)}</Text>
+        <Text fontVariantNumeric="tabular-nums">
+          {formatIncomeNet(transaction)}
+        </Text>
       </Box>
     </Box>
     <Box alignItems="center" justifyContent="between" gap="m">

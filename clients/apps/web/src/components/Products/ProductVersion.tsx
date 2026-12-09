@@ -51,7 +51,7 @@ export const ProductVersionLink = ({
   product: VersionedProduct
 }) => {
   const version = useProductVersion(organization, product)
-  if (!version) return <Text color="muted">—</Text>
+  if (!version) return <Text color="text-secondary">—</Text>
   return (
     <Link href={version.href}>
       <Box
@@ -61,7 +61,7 @@ export const ProductVersionLink = ({
         columnGap="s"
         maxWidth="100%"
       >
-        <Text as="span" variant="body" truncate>
+        <Text as="span" fontSize={3} lineClamp={1}>
           {version.name}
         </Text>
         <Box as="span" display="inline-flex" flexShrink={0}>
@@ -81,7 +81,7 @@ export const ProductVersionEntityLink = ({
   product: VersionedProduct
 }) => {
   const version = useProductVersion(organization, product)
-  if (!version) return <Text color="muted">—</Text>
+  if (!version) return <Text color="text-secondary">—</Text>
   return (
     <EntityLink kind="version" href={version.href}>
       {version.name}

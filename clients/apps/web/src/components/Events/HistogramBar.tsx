@@ -75,7 +75,7 @@ export const HistogramTooltip = ({
       />
     </TooltipTrigger>
     <TooltipContent side="top">
-      <Text variant="caption" tabularNums>
+      <Text fontSize={1} lineHeight="snug" fontVariantNumeric="tabular-nums">
         {label}
       </Text>
     </TooltipContent>

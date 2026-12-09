@@ -3,7 +3,7 @@ import { useCatalog } from '@/hooks/queries/catalogs'
 import { useSubscriptions } from '@/hooks/queries/subscriptions'
 import { schemas } from '@polar-sh/client'
 import { Avatar } from '@polar-sh/orbit'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Heading } from '@polar-sh/orbit'
 import { DataTable, DataTableColumnHeader } from '@polar-sh/orbit'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import Link from 'next/link'
@@ -34,9 +34,9 @@ export const ProductSubscriptions = ({
     <div className="flex flex-col gap-y-6">
       <div className="flex flex-row items-center justify-between gap-x-6">
         <div className="flex flex-col gap-y-1">
-          <Text variant="heading-xxs" as="h2">
+          <Heading level={2} size="xxs">
             Subscriptions
-          </Text>
+          </Heading>
           <p className="dark:text-polar-500 text-sm text-gray-500">
             Showing 10 most recent subscriptions for {product.name}
             {versionName && (

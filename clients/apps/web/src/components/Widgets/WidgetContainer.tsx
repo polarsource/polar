@@ -30,7 +30,7 @@ export const WidgetContainer = ({
       >
         <Box alignItems="center" justifyContent="between" columnGap="m">
           <Box minWidth={0}>
-            <Text as="h3" truncate>
+            <Text as="h3" lineClamp={1}>
               {title}
             </Text>
           </Box>

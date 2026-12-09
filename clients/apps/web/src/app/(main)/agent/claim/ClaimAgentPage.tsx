@@ -167,7 +167,7 @@ export default function ClaimAgentPage({
             alignItems="center"
             columnGap="xl"
           >
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               Completing setup lets {claim.agent_name || 'the agent'} act on
               your behalf on Polar, in all your organizations.
             </Text>

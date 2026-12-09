@@ -40,7 +40,7 @@ export const Toolbar = ({
     borderColor="border-primary"
   >
     <Box alignItems="center" columnGap="l" minWidth={0}>
-      <Text as="h1" variant="body" wrap="nowrap">
+      <Text as="h1" fontSize={3} textWrap="nowrap">
         {title}
       </Text>
       {/* The menu follows the chips, in the same place whether there are any

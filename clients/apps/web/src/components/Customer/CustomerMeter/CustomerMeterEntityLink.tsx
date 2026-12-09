@@ -28,8 +28,11 @@ const PreviewRow = ({
   muted?: boolean
 }) => (
   <Box justifyContent="between" gap="m">
-    <Text color="muted">{label}</Text>
-    <Text tabularNums color={muted ? 'muted' : 'default'}>
+    <Text color="text-secondary">{label}</Text>
+    <Text
+      fontVariantNumeric="tabular-nums"
+      color={muted ? 'text-secondary' : 'text-primary'}
+    >
       {value}
     </Text>
   </Box>
@@ -49,12 +52,12 @@ const CustomerMeterPreview = ({
       <EntityPreviewTitle
         title={meter.name}
         aside={
-          <Text as="span" color="muted">
+          <Text as="span" color="text-secondary">
             {getCustomerLabel(customerMeter.customer)}
           </Text>
         }
       />
-      <Text color="muted">Customer meter</Text>
+      <Text color="text-secondary">Customer meter</Text>
     </EntityPreviewSection>
     <EntityPreviewSection divided>
       <PreviewRow

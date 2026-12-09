@@ -34,8 +34,8 @@ export const DraftVersionBanner = ({
       borderColor="border-primary"
     >
       <Box flexDirection="column" rowGap="xs" minWidth={0}>
-        <Text variant="title">You&apos;re viewing a draft</Text>
-        <Text color="muted">
+        <Text fontWeight="medium">You&apos;re viewing a draft</Text>
+        <Text color="text-secondary">
           This {resource} version isn&apos;t published yet.{' '}
           {liveCatalog === null ? (
             'New checkouts can’t use it until it is.'
@@ -47,7 +47,7 @@ export const DraftVersionBanner = ({
                   href={`/dashboard/${organization.slug}/products/versions/${liveCatalog.id}`}
                   className="hover:underline"
                 >
-                  <Text as="span" color="default">
+                  <Text as="span">
                     {liveCatalog.name ?? 'the current version'}
                   </Text>
                 </Link>

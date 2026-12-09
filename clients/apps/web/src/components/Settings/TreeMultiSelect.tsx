@@ -106,7 +106,7 @@ export function TreeMultiSelect<T extends string>({
   return (
     <Box flexDirection="column">
       <Box alignItems="center" justifyContent="between" columnGap="m">
-        {title ? <Text variant="title">{title}</Text> : <span />}
+        {title ? <Text fontWeight="medium">{title}</Text> : <span />}
         <Button onClick={onToggleAll} variant="secondary" size="sm">
           {allSelected ? 'Unselect all' : 'Select all'}
         </Button>
@@ -156,7 +156,7 @@ export function TreeMultiSelect<T extends string>({
                       checked={selected.has(option)}
                       onCheckedChange={() => onToggleOption(option)}
                     />
-                    <Text color="muted">{option}</Text>
+                    <Text color="text-secondary">{option}</Text>
                     {renderOptionSuffix?.(option)}
                   </Box>
                 ))}

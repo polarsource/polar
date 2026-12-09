@@ -123,7 +123,7 @@ export const SubscriptionsGantt = ({
             <>
               {loaded.length === 0 && (
                 <Box height={ROW_HEIGHT} alignItems="center" px="l">
-                  <Text color="muted" wrap="nowrap">
+                  <Text color="text-secondary" textWrap="nowrap">
                     No subscriptions found
                   </Text>
                 </Box>

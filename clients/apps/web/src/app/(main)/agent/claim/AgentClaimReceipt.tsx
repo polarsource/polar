@@ -19,14 +19,14 @@ const AgentClaimReceipt = ({
       borderColor="border-secondary"
     >
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Your organization
         </Text>
         <Text>{organization.name}</Text>
       </Box>
       {products.length > 0 && (
         <Box flexDirection="column" rowGap="xs">
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Products
           </Text>
           {products.map((product) => (

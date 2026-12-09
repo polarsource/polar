@@ -1,7 +1,7 @@
 import { StaticImage } from '@/components/Image/StaticImage'
 import { Chapter } from '@/components/Landing/Chapter'
 import { Apple, Framer, Google, Raycast } from '@/components/Landing/Logos'
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Metadata } from 'next'
 import Link from 'next/link'
@@ -91,10 +91,10 @@ const DownloadCard = ({ title, description, href, icon }: Download) => (
     >
       <Box>{icon}</Box>
       <Box flexDirection="column" rowGap="s">
-        <Text variant="heading-xxs" as="h3">
+        <Heading level={3} size="xxs">
           {title}
-        </Text>
-        <Text variant="body" as="p" color="muted" wrap="pretty">
+        </Heading>
+        <Text fontSize={3} as="p" color="text-secondary" textWrap="pretty">
           {description}
         </Text>
       </Box>
@@ -131,12 +131,12 @@ export default function Downloads() {
           gap={{ base: '2xl', lg: 'l' }}
         >
           <Box flexDirection="column">
-            <Text variant="heading-s" as="h1" wrap="balance">
+            <Heading level={1} size="s" textWrap="balance">
               Polar in your pocket
-            </Text>
-            <Text variant="heading-s" as="p" color="muted" wrap="balance">
+            </Heading>
+            <Heading as="p" size="s" color="text-secondary" textWrap="balance">
               Apps and plugins for every platform
-            </Text>
+            </Heading>
           </Box>
           <Box position="relative" overflow="hidden" aspectRatio="3 / 2">
             <StaticImage

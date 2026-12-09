@@ -70,7 +70,7 @@ export function ImportTaxPicker({
               <SelectItem value="exclusive">Exclusive</SelectItem>
             </SelectContent>
           </Select>
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {value !== 'exclusive'
               ? listed
                 ? `The customer pays ${listed}, tax included.`
@@ -80,7 +80,7 @@ export function ImportTaxPicker({
                 : 'Tax is added on top of the listed price.'}
           </Text>
           {updateRecord.isError ? (
-            <Text variant="caption" color="error">
+            <Text fontSize={1} lineHeight="snug" color="text-danger">
               {updateRecord.error instanceof Error && updateRecord.error.message
                 ? updateRecord.error.message
                 : "We couldn't save the tax setting."}

@@ -103,7 +103,7 @@ const columns = (
           danger={row.original.balance < 0}
         />
       ) : (
-        <Text color="muted">—</Text>
+        <Text color="text-secondary">—</Text>
       ),
   },
 ]
@@ -174,7 +174,7 @@ export const MeterCustomersTable = ({
         }
         aside={
           !preview && total !== undefined ? (
-            <Text color="muted" tabularNums>
+            <Text color="text-secondary" fontVariantNumeric="tabular-nums">
               {total.toLocaleString('en-US')}{' '}
               {total === 1 ? 'customer' : 'customers'}
             </Text>

@@ -163,18 +163,18 @@ export const MetadataForm = ({ label }: { label?: string }) => {
             gap="s"
           >
             <Box width={192} flexShrink={0}>
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 Key
               </Text>
             </Box>
             <Box flex={1} gap="s">
               <Box width={128} flexShrink={0}>
-                <Text variant="caption" color="muted">
+                <Text fontSize={1} lineHeight="snug" color="text-secondary">
                   Type
                 </Text>
               </Box>
               <Box flex={1}>
-                <Text variant="caption" color="muted">
+                <Text fontSize={1} lineHeight="snug" color="text-secondary">
                   Value
                 </Text>
               </Box>
@@ -204,7 +204,11 @@ export const MetadataForm = ({ label }: { label?: string }) => {
                 render={({ field }) => (
                   <FormItem className="w-full shrink-0 sm:w-48">
                     <Box display={{ base: 'flex', sm: 'none' }}>
-                      <Text variant="caption" color="muted">
+                      <Text
+                        fontSize={1}
+                        lineHeight="snug"
+                        color="text-secondary"
+                      >
                         Key
                       </Text>
                     </Box>
@@ -245,7 +249,11 @@ export const MetadataForm = ({ label }: { label?: string }) => {
                   render={({ field }) => (
                     <FormItem className="min-w-0 flex-1">
                       <Box display={{ base: 'flex', sm: 'none' }}>
-                        <Text variant="caption" color="muted">
+                        <Text
+                          fontSize={1}
+                          lineHeight="snug"
+                          color="text-secondary"
+                        >
                           Value
                         </Text>
                       </Box>
@@ -316,7 +324,7 @@ export const MetadataForm = ({ label }: { label?: string }) => {
           padding="2xl"
           textAlign="center"
         >
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             No metadata added
           </Text>
         </Box>

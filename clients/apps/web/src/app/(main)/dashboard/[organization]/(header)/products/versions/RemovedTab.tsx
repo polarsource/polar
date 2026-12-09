@@ -59,8 +59,8 @@ const RemovedRow = ({
         </Box>
         <Box display={{ base: 'none', md: 'flex' }} minWidth={0}>
           <Text
-            color="muted"
-            truncate
+            color="text-secondary"
+            lineClamp={1}
             title={`Removed in ${item.removed_in_catalog.name ?? 'Untitled'}`}
           >
             <Link
@@ -73,13 +73,13 @@ const RemovedRow = ({
           </Text>
         </Box>
         <Box justifyContent="end" minWidth={0}>
-          <Text tabularNums truncate>
+          <Text fontVariantNumeric="tabular-nums" lineClamp={1}>
             {item.customers_count
               ? `${item.customers_count.toLocaleString()} ${usage[item.resource]}`
               : null}
           </Text>
         </Box>
-        <Text color="muted">
+        <Text color="text-secondary">
           <ChevronRight size={16} aria-hidden="true" />
         </Text>
       </Grid>
@@ -99,7 +99,7 @@ const RemovedSection = ({
   if (!items.length) return null
   return (
     <Box as="section" flexDirection="column" rowGap="m">
-      <Text as="h2" variant="body">
+      <Text as="h2" fontSize={3} textWrap="pretty">
         {title}
       </Text>
       <List size="small">
@@ -128,7 +128,7 @@ const LoadError = ({ retry }: { retry: () => void }) => (
 )
 
 const KeepNote = () => (
-  <Text variant="body" color="muted">
+  <Text fontSize={3} textWrap="pretty" color="text-secondary">
     Customers keep removed items until they cancel or switch.
   </Text>
 )
@@ -192,7 +192,7 @@ export const RemovedProducts = ({
 
   if (!items.length) {
     return (
-      <Text color="muted">
+      <Text color="text-secondary">
         {query
           ? 'No removed products match your search query'
           : 'No products have been removed'}

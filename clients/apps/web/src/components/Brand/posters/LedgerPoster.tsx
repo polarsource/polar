@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PosterFrame, PosterHeader } from './PosterFrame'
 
@@ -21,11 +21,12 @@ const Row = ({ cells, dim }: { cells: string[]; dim?: boolean }) => (
     {cells.map((cell, index) => (
       <Text
         key={cell}
-        variant="caption"
+        fontSize={1}
+        lineHeight="snug"
         as="span"
         color="inherit"
-        monospace
-        align={index === cells.length - 1 ? 'right' : 'left'}
+        fontFamily="mono"
+        textAlign={index === cells.length - 1 ? 'right' : 'left'}
       >
         {cell}
       </Text>
@@ -52,14 +53,14 @@ export const LedgerPoster = () => (
         ))}
       </Box>
       <Box flexDirection="column">
-        <Text variant="heading-s" as="p" color="inherit" leading="tight">
+        <Heading as="p" size="s" color="inherit" lineHeight="tight">
           Every event
-        </Text>
-        <Text variant="heading-s" as="p" color="inherit" leading="tight">
+        </Heading>
+        <Heading as="p" size="s" color="inherit" lineHeight="tight">
           <Box as="span" opacity={0.5}>
             accounted for
           </Box>
-        </Text>
+        </Heading>
       </Box>
     </Box>
   </PosterFrame>

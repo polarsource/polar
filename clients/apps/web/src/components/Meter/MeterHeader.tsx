@@ -8,7 +8,7 @@ import { useUpdateMeter } from '@/hooks/queries/meters'
 import { apiErrorToast } from '@/utils/api/errors'
 import { permissionDeniedMessage } from '@/utils/permissions'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Archive, Copy, Pencil, RotateCcw } from '@polar-sh/orbit/icons'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -114,11 +114,11 @@ export const MeterHeader = ({
     >
       <Box flexDirection="column" rowGap="s" minWidth={0}>
         <Box alignItems="center" gap="m" minWidth={0} flexWrap="wrap">
-          <Text variant="heading-xxs" as="h1" truncate>
+          <Heading level={1} size="xxs" lineClamp={1}>
             {meter.name}
-          </Text>
+          </Heading>
           {meter.archived_at && (
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               Archived
             </Text>
           )}

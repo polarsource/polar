@@ -112,7 +112,7 @@ const DiffLine = ({
         </Box>
       </CondensedTableExpanderCell>
       <CondensedTableCell column={FIELD_COLUMN}>
-        <Text color="muted" truncate>
+        <Text color="text-secondary" lineClamp={1}>
           {line.change !== 'collapsed' || startsField
             ? fieldLabel(line.field)
             : null}
@@ -144,16 +144,20 @@ const DiffLine = ({
           </button>
         ) : line.change === 'changed' ? (
           <Box alignItems="baseline" columnGap="s" minWidth={0} flexWrap="wrap">
-            <Text color="muted">{format.before(line.field, line.before)}</Text>
+            <Text color="text-secondary">
+              {format.before(line.field, line.before)}
+            </Text>
             {/* The arrow stays with the new value, so it starts the second
                 line when the two do not fit on one. */}
             <Box alignItems="baseline" columnGap="s" minWidth={0}>
-              <Text color="muted">→</Text>
+              <Text color="text-secondary">→</Text>
               <Text>{format.after(line.field, line.after)}</Text>
             </Box>
           </Box>
         ) : (
-          <Text color={line.change === 'added' ? 'default' : 'muted'}>
+          <Text
+            color={line.change === 'added' ? 'text-primary' : 'text-secondary'}
+          >
             {line.change === 'removed'
               ? format.before(line.field, line.before)
               : format.after(line.field, line.after)}
@@ -227,9 +231,9 @@ const ItemName = ({
   muted: boolean
 }) => (
   <Text
-    color={removed || muted ? 'muted' : 'default'}
-    lineThrough={removed}
-    truncate
+    color={removed || muted ? 'text-secondary' : 'text-primary'}
+    textDecoration={removed ? 'line-through' : undefined}
+    lineClamp={1}
   >
     {name}
   </Text>
@@ -315,7 +319,7 @@ const DiffSection = <T extends { external_id: string }>({
 
   return (
     <Box as="section" flexDirection="column" rowGap="s">
-      <Text variant="body" as="h2">
+      <Text fontSize={3} textWrap="pretty" as="h2">
         {title}
       </Text>
       <Box flexDirection="column">

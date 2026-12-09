@@ -67,7 +67,7 @@ export function TaxAfterSwitchSection({
         borderRadius="m"
         backgroundColor="background-secondary"
       >
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Example: a $10.00 plan with 20% VAT
         </Text>
         <ExampleLine label="Price" value="$10.00" />
@@ -109,11 +109,14 @@ function ExampleLine({
 }) {
   return (
     <Box justifyContent="between">
-      <Text variant="caption">{label}</Text>
+      <Text fontSize={1} lineHeight="snug">
+        {label}
+      </Text>
       <Text
-        variant="caption"
-        tabularNums
-        color={warning ? 'warning' : 'default'}
+        fontSize={1}
+        lineHeight="snug"
+        fontVariantNumeric="tabular-nums"
+        color={warning ? 'text-warning' : 'text-primary'}
       >
         {value}
       </Text>

@@ -6,7 +6,7 @@ import { useCatalog } from '@/hooks/queries/catalogs'
 import { useClearPendingSubscriptionUpdate } from '@/hooks/queries/subscriptions'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { schemas } from '@polar-sh/client'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { ArrowUpRight as ArrowUpRightIcon } from '@polar-sh/orbit/icons'
@@ -40,9 +40,9 @@ export const ScheduledUpdateSection = ({
   return (
     <Box flexDirection="column" rowGap="l">
       <Box alignItems="center" justifyContent="between" columnGap="m">
-        <Text variant="heading-xxs" as="h3">
+        <Heading level={3} size="xxs">
           Scheduled update
-        </Text>
+        </Heading>
         <Button
           variant="secondary"
           onClick={() => setShowConfirmModal(true)}
@@ -67,7 +67,7 @@ export const ScheduledUpdateSection = ({
                     alignItems="center"
                     columnGap="s"
                   >
-                    <Text as="span" variant="body" truncate>
+                    <Text as="span" fontSize={3} lineClamp={1}>
                       {newVersion.name ?? 'Untitled'}
                     </Text>
                     <Box as="span" display="inline-flex">
@@ -76,7 +76,7 @@ export const ScheduledUpdateSection = ({
                   </Box>
                 </Link>
                 {currentVersion && (
-                  <Text color="muted" variant="caption">
+                  <Text color="text-secondary" fontSize={1} lineHeight="snug">
                     from {currentVersion.name ?? 'Untitled'}
                   </Text>
                 )}
@@ -97,7 +97,7 @@ export const ScheduledUpdateSection = ({
                   alignItems="center"
                   columnGap="s"
                 >
-                  <Text as="span" variant="body" truncate>
+                  <Text as="span" fontSize={3} lineClamp={1}>
                     {newProduct.name}
                   </Text>
                   <Box as="span" display="inline-flex">
@@ -117,7 +117,7 @@ export const ScheduledUpdateSection = ({
         <DetailCell
           label="Will be applied on"
           value={
-            <Text variant="body" as="span">
+            <Text fontSize={3} textWrap="pretty" as="span">
               <FormattedDateTime datetime={pendingUpdate.applies_at} />
             </Text>
           }

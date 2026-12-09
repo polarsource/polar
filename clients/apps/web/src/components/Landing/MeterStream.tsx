@@ -124,7 +124,7 @@ export const MeterStream = () => {
           paddingVertical="m"
         >
           <LogoType height={14} />
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {scenario.customer} in {scenario.environment}
           </Text>
         </Box>
@@ -139,7 +139,7 @@ export const MeterStream = () => {
             transitionDuration="slower"
           >
             <Box minHeight={18}>
-              <Text variant="caption" monospace>
+              <Text fontSize={1} lineHeight="snug" fontFamily="mono">
                 {scenario.event.slice(0, typed)}
                 {phase === 'enter' ? (
                   <span className="[animation:blink_1s_steps(1)_infinite]">
@@ -168,12 +168,22 @@ export const MeterStream = () => {
                 ) : (
                   <LoaderCircle size={12} className="animate-spin" />
                 )}
-                <Text variant="caption" color="inherit" wrap="nowrap">
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="inherit"
+                  textWrap="nowrap"
+                >
                   <Shimmer active={phase === 'metering'}>
                     {phase === 'metered' ? 'Metered' : 'Metering'}
                   </Shimmer>
                 </Text>
-                <Text variant="caption" color="muted" wrap="nowrap">
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="text-secondary"
+                  textWrap="nowrap"
+                >
                   {scenario.usage}
                 </Text>
               </Box>
@@ -184,10 +194,19 @@ export const MeterStream = () => {
                 transitionProperty="opacity"
                 transitionDuration="slow"
               >
-                <Text variant="caption" color="muted" wrap="nowrap">
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="text-secondary"
+                  textWrap="nowrap"
+                >
                   Added to invoice
                 </Text>
-                <Text variant="caption" tabularNums>
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  fontVariantNumeric="tabular-nums"
+                >
                   {scenario.charge}
                 </Text>
               </Box>

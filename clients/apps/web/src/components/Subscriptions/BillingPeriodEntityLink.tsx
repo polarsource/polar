@@ -24,7 +24,7 @@ const formatMoment = (date: Date) => format(date, 'MMM d, yyyy HH:mm')
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <Box justifyContent="between" gap="m">
-    <Text color="muted">{label}</Text>
+    <Text color="text-secondary">{label}</Text>
     {children}
   </Box>
 )
@@ -146,10 +146,15 @@ export const BillingPeriodEntityLink = ({
               title={`${formatDay(from)} – ${to ? formatDay(to) : 'now'}`}
             />
             <Row label="Starts">
-              <Text tabularNums>{formatMoment(from)}</Text>
+              <Text fontVariantNumeric="tabular-nums">
+                {formatMoment(from)}
+              </Text>
             </Row>
             <Row label="Ends">
-              <Text tabularNums color={to ? 'default' : 'muted'}>
+              <Text
+                fontVariantNumeric="tabular-nums"
+                color={to ? 'text-primary' : 'text-secondary'}
+              >
                 {to ? formatMoment(to) : 'Ongoing'}
               </Text>
             </Row>

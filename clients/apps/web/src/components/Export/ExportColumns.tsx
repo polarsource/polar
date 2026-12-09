@@ -36,7 +36,7 @@ export function ExportColumns<T extends string>({
   return (
     <Box flexDirection="column" rowGap="l">
       <Box alignItems="center" justifyContent="between" columnGap="l">
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           {selected.length} of {config.all.length} selected
         </Text>
         <Box alignItems="center" columnGap="xs">
@@ -69,7 +69,12 @@ export function ExportColumns<T extends string>({
         )
         return (
           <Box key={group.label} flexDirection="column" rowGap="s">
-            <Text variant="label" color="muted">
+            <Text
+              fontSize={1}
+              lineHeight="snug"
+              fontWeight="medium"
+              color="text-secondary"
+            >
               {group.label}
             </Text>
             <ChipSelect

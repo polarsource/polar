@@ -18,7 +18,10 @@ export const ManagedAsCodeHint = ({
 }) => (
   <Box flexDirection="column" alignItems={align} rowGap="s">
     <ManagedAsCodeBadge />
-    <Text color="muted" align={align === 'start' ? 'left' : 'center'}>
+    <Text
+      color="text-secondary"
+      textAlign={align === 'start' ? 'left' : 'center'}
+    >
       Add {resource} to your config.
     </Text>
   </Box>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowUpRight, Plus } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -55,10 +55,10 @@ export const MetersEmptyState = () => {
       <Box flexDirection="column" alignItems="start" rowGap="l">
         <Mark />
         <Box flexDirection="column" rowGap="xs">
-          <Text variant="heading-xxs" as="h1">
+          <Heading level={1} size="xxs">
             Bill for what your customers use
-          </Text>
-          <Text color="muted" wrap="pretty">
+          </Heading>
+          <Text color="text-secondary" textWrap="pretty">
             Meters turn the events your product sends into usage you can charge
             for.
           </Text>
@@ -78,7 +78,7 @@ export const MetersEmptyState = () => {
             rel="noopener noreferrer"
             className="flex items-center gap-1"
           >
-            <Text color="muted">How metering works</Text>
+            <Text color="text-secondary">How metering works</Text>
             <Box color="text-tertiary">
               <ArrowUpRight className="size-3.5" />
             </Box>
@@ -87,7 +87,7 @@ export const MetersEmptyState = () => {
       </Box>
 
       {managedAsCode && (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Meters are managed as code for this organization
         </Text>
       )}

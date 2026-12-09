@@ -88,16 +88,16 @@ const Endpoint = ({
       >
         <Box flexDirection="column" rowGap="xs" flex={1} minWidth={0}>
           <Truncated>
-            <Text variant="title">
+            <Text fontWeight="medium">
               {hasName ? endpoint.name : endpoint.url}
             </Text>
           </Truncated>
           {hasName && (
             <Truncated>
-              <Text color="muted">{endpoint.url}</Text>
+              <Text color="text-secondary">{endpoint.url}</Text>
             </Truncated>
           )}
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             Added{' '}
             <FormattedDateTime
               datetime={endpoint.created_at}
@@ -118,7 +118,7 @@ const Endpoint = ({
             color={endpoint.enabled ? 'green' : 'gray'}
             status={endpoint.enabled ? 'Enabled' : 'Disabled'}
           />
-          <Text color="muted">
+          <Text color="text-secondary">
             <ChevronRight size={16} aria-hidden="true" />
           </Text>
         </Box>

@@ -63,7 +63,7 @@ export const EntityPreview = ({
   if (isError) {
     return (
       <Box width={WIDTH} padding="m">
-        <Text color="muted">Could not load this</Text>
+        <Text color="text-secondary">Could not load this</Text>
       </Box>
     )
   }
@@ -107,11 +107,11 @@ export const EntityPreviewTitle = ({
 }) => (
   <Box alignItems="baseline" justifyContent="between" gap="m">
     <Box minWidth={0}>
-      <Text truncate>{title}</Text>
+      <Text lineClamp={1}>{title}</Text>
     </Box>
     {aside && (
       <Box flexShrink={0}>
-        <Text tabularNums wrap="nowrap">
+        <Text fontVariantNumeric="tabular-nums" textWrap="nowrap">
           {aside}
         </Text>
       </Box>
@@ -128,10 +128,10 @@ export const EntityPreviewRow = ({
 }) => (
   <Box alignItems="center" justifyContent="between" gap="m">
     <Box flexShrink={0}>
-      <Text color="muted">{label}</Text>
+      <Text color="text-secondary">{label}</Text>
     </Box>
     <Box minWidth={0}>
-      <Text truncate tabularNums>
+      <Text lineClamp={1} fontVariantNumeric="tabular-nums">
         {children}
       </Text>
     </Box>

@@ -98,10 +98,11 @@ export const GanttAxis = ({
                   alignItems="center"
                 >
                   <Text
-                    variant="caption"
-                    color={isYearStart ? 'default' : 'muted'}
-                    wrap="nowrap"
-                    tabularNums
+                    fontSize={1}
+                    lineHeight="snug"
+                    color={isYearStart ? 'text-primary' : 'text-secondary'}
+                    textWrap="nowrap"
+                    fontVariantNumeric="tabular-nums"
                   >
                     {format(month, isYearStart ? 'yyyy' : 'MMM')}
                   </Text>
@@ -125,7 +126,12 @@ export const GanttAxis = ({
                 borderRadius="s"
                 backgroundColor="background-inverse"
               >
-                <Text variant="caption" color="inverse" wrap="nowrap">
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="text-inverse"
+                  textWrap="nowrap"
+                >
                   Today
                 </Text>
               </Box>
@@ -144,7 +150,13 @@ export const GanttAxis = ({
                 transitionDuration="fast"
               >
                 <ChevronLeft className={ARROW_LEFT_CLASS} />
-                <Text variant="label" color="inherit" wrap="nowrap">
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  fontWeight="medium"
+                  color="inherit"
+                  textWrap="nowrap"
+                >
                   Today
                 </Text>
                 <ChevronRight className={ARROW_RIGHT_CLASS} />
@@ -158,7 +170,7 @@ export const GanttAxis = ({
             )}
           >
             <Box width={YEAR_WIDTH} justifyContent="end">
-              <Text tabularNums>
+              <Text fontVariantNumeric="tabular-nums">
                 <span ref={yearRef} />
               </Text>
             </Box>

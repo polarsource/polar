@@ -106,7 +106,7 @@ const StatusLine = ({
       >
         {done ? <Check size={14} /> : <SpinnerNoMargin className="size-3.5" />}
       </Box>
-      <Text variant="body">
+      <Text fontSize={3} textWrap="pretty">
         {done ? status : <ShimmerText>{status}</ShimmerText>}
       </Text>
     </Box>

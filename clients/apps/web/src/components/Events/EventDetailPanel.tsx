@@ -91,15 +91,15 @@ const RelatedEventRow = ({
   >
     <Box justifyContent="between" gap="s" minHeight={32} alignItems="center">
       <Box alignItems="center" gap="s" minWidth={0}>
-        <Text truncate>{event.label}</Text>
+        <Text lineClamp={1}>{event.label}</Text>
         {showTime && (
-          <Text color="muted" tabularNums>
+          <Text color="text-secondary" fontVariantNumeric="tabular-nums">
             {formatEventTimestamp(event.timestamp)}
           </Text>
         )}
       </Box>
       <Box alignItems="center" gap="xs" flexShrink={0}>
-        <Text color="muted" tabularNums>
+        <Text color="text-secondary" fontVariantNumeric="tabular-nums">
           {eventCost(event) ?? ''}
         </Text>
         <ChevronRight className="dark:text-polar-500 h-3.5 w-3.5 text-gray-400 opacity-0 group-hover:opacity-100" />
@@ -156,7 +156,7 @@ const EventDetails = ({
     <>
       <Box flexDirection="column" paddingHorizontal="l" paddingVertical="m">
         <Field label="ID" copyValue={event.id}>
-          <Text truncate monospace>
+          <Text lineClamp={1} fontFamily="mono">
             {event.id}
           </Text>
         </Field>
@@ -167,7 +167,7 @@ const EventDetails = ({
           <Text>{event.source === 'system' ? 'System' : 'User'}</Text>
         </Field>
         <Field label="Name">
-          <Text truncate>{event.name}</Text>
+          <Text lineClamp={1}>{event.name}</Text>
         </Field>
         {customer && (
           <Field label="Customer">
@@ -182,13 +182,13 @@ const EventDetails = ({
                 {customer}
               </Link>
             ) : (
-              <Text truncate>{customer}</Text>
+              <Text lineClamp={1}>{customer}</Text>
             )}
           </Field>
         )}
         {event.external_customer_id && (
           <Field label="External ID" copyValue={event.external_customer_id}>
-            <Text truncate monospace>
+            <Text lineClamp={1} fontFamily="mono">
               {event.external_customer_id}
             </Text>
           </Field>
@@ -307,7 +307,7 @@ export const EventDetailPanel = ({
       >
         <Box minWidth={0}>
           {event ? (
-            <Text variant="body" truncate>
+            <Text fontSize={3} lineClamp={1}>
               {event.label}
             </Text>
           ) : (
@@ -332,7 +332,7 @@ export const EventDetailPanel = ({
       </Box>
       {isError && (
         <Box paddingHorizontal="l" paddingVertical="m">
-          <Text color="muted">Event not found</Text>
+          <Text color="text-secondary">Event not found</Text>
         </Box>
       )}
       {!event && !isError && <EventDetailSkeleton />}

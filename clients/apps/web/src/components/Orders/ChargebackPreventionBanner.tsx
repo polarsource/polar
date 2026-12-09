@@ -53,7 +53,9 @@ export const ChargebackPreventionBanner = ({
         paddingHorizontal="2xl"
         paddingVertical="l"
       >
-        <Text variant="body">We prevented a chargeback for this order</Text>
+        <Text fontSize={3} textWrap="pretty">
+          We prevented a chargeback for this order
+        </Text>
       </Box>
 
       <Box
@@ -65,8 +67,8 @@ export const ChargebackPreventionBanner = ({
       >
         <BannerColumn>
           <Box flexDirection="column" rowGap="xs">
-            <Text color="muted">Refund issued</Text>
-            <Text variant="body">
+            <Text color="text-secondary">Refund issued</Text>
+            <Text fontSize={3} textWrap="pretty">
               <FormattedDateTime
                 resolution="day"
                 datetime={refund.created_at}
@@ -74,15 +76,15 @@ export const ChargebackPreventionBanner = ({
             </Text>
           </Box>
           <Box flexDirection="column" rowGap="xs">
-            <Text color="muted">Amount refunded</Text>
-            <Text variant="body">
+            <Text color="text-secondary">Amount refunded</Text>
+            <Text fontSize={3} textWrap="pretty">
               {formatCurrency('standard')(refund.amount, refund.currency)}
             </Text>
           </Box>
         </BannerColumn>
 
         <BannerColumn divided>
-          <Text color="muted">Why this happened</Text>
+          <Text color="text-secondary">Why this happened</Text>
           <Box flexDirection="column" rowGap="m" maxWidth={512}>
             <Text>
               Our early-warning system detected that the customer started to

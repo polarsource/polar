@@ -37,8 +37,11 @@ function AccessBadge({
       backgroundColor={background}
     >
       <Text
-        variant="caption"
-        color={missing ? 'danger' : isWrite ? 'inverse' : 'muted'}
+        fontSize={1}
+        lineHeight="snug"
+        color={
+          missing ? 'text-danger' : isWrite ? 'text-inverse' : 'text-secondary'
+        }
       >
         {access}
       </Text>
@@ -56,15 +59,19 @@ function PermissionRow({
   return (
     <Box as="li" display="flex" alignItems="center" justifyContent="between">
       <Box alignItems="center" columnGap="s">
-        <Text as="span" color={missing ? 'danger' : 'muted'}>
+        <Text as="span" color={missing ? 'text-danger' : 'text-secondary'}>
           <Icon size={14} strokeWidth={2.5} aria-hidden="true" />
         </Text>
         <Box flexDirection="column">
-          <Text variant="caption" color={missing ? 'danger' : 'default'}>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color={missing ? 'text-danger' : 'text-primary'}
+          >
             {resource}
           </Text>
           {hint ? (
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               {hint}
             </Text>
           ) : null}
@@ -85,7 +92,7 @@ function PermissionGroup({
   const permissions = REQUIRED_PERMISSIONS.filter((p) => p.group === group)
   return (
     <Box flexDirection="column" rowGap="s">
-      <Text variant="caption" color="muted">
+      <Text fontSize={1} lineHeight="snug" color="text-secondary">
         {group}
       </Text>
       <Box as="ul" flexDirection="column" rowGap="s">
@@ -113,8 +120,8 @@ export function ConnectGuide({
   return (
     <Box flexDirection="column" rowGap="xl">
       <Box flexDirection="column" rowGap="m">
-        <Text variant="title">1. Create a restricted key in Stripe</Text>
-        <Text color="muted">
+        <Text fontWeight="medium">1. Create a restricted key in Stripe</Text>
+        <Text color="text-secondary">
           Name it something like &ldquo;Polar migration&rdquo;. This environment
           needs a {mode}-mode key ({stripeKeyPlaceholder(mode)}).
         </Text>
@@ -133,13 +140,13 @@ export function ConnectGuide({
       </Box>
 
       <Box flexDirection="column" rowGap="m">
-        <Text variant="title">2. Set these permissions</Text>
+        <Text fontWeight="medium">2. Set these permissions</Text>
         {hasMissing ? (
-          <Text color="danger">
+          <Text color="text-danger">
             Grant the highlighted permissions and paste a new key.
           </Text>
         ) : (
-          <Text color="muted">
+          <Text color="text-secondary">
             Search for each one in Stripe&rsquo;s Permissions column. Leave
             everything else at None.
           </Text>
@@ -157,7 +164,7 @@ export function ConnectGuide({
             <PermissionGroup key={group} group={group} missing={missing} />
           ))}
         </Box>
-        <Text color="muted">
+        <Text color="text-secondary">
           Polar only writes to Stripe to cancel each subscription when you
           switch it over, so no customer is billed twice. Everything else is
           read-only.
@@ -165,8 +172,8 @@ export function ConnectGuide({
       </Box>
 
       <Box flexDirection="column" rowGap="m">
-        <Text variant="title">3. Paste the key below</Text>
-        <Text color="muted">
+        <Text fontWeight="medium">3. Paste the key below</Text>
+        <Text color="text-secondary">
           We&rsquo;ll check it and start your migration.
         </Text>
       </Box>

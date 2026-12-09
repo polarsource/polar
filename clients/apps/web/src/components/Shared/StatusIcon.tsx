@@ -198,7 +198,7 @@ export const StatusLabel = ({
   <StatusTooltip description={description}>
     <Box alignItems="center" gap="s" minWidth={0}>
       <StatusIcon {...icon} />
-      <Text truncate color={muted ? 'muted' : undefined}>
+      <Text lineClamp={1} color={muted ? 'text-secondary' : undefined}>
         {label}
       </Text>
     </Box>

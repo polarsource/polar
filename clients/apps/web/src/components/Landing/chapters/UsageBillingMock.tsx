@@ -1,7 +1,7 @@
 'use client'
 
 import LogoType from '@/components/Brand/logos/LogoType'
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useMemo, type ReactNode } from 'react'
 import { EventLog } from './EventLog'
@@ -20,18 +20,18 @@ const Stat = ({
   sub?: string
 }) => (
   <Box flexDirection="column" rowGap="xs">
-    <Text variant="caption" color="muted">
+    <Text fontSize={1} lineHeight="snug" color="text-secondary">
       {label}
     </Text>
-    <Text variant="heading-xs" as="p" tabularNums>
+    <Heading as="p" size="xs" fontVariantNumeric="tabular-nums">
       {value}
       {sub ? (
-        <Text as="span" variant="heading-xs" color="muted">
+        <Heading as="span" size="xs" color="text-secondary">
           {' '}
           {sub}
-        </Text>
+        </Heading>
       ) : null}
-    </Text>
+    </Heading>
   </Box>
 )
 
@@ -48,13 +48,13 @@ const Total = ({
   <Box flexDirection="column" rowGap="xs" alignItems="end">
     <Box alignItems="center" columnGap="s">
       {children}
-      <Text variant="caption" color="muted">
+      <Text fontSize={1} lineHeight="snug" color="text-secondary">
         {label}
       </Text>
     </Box>
-    <Text variant="heading-xs" as="p" tabularNums>
+    <Heading as="p" size="xs" fontVariantNumeric="tabular-nums">
       {value}
-    </Text>
+    </Heading>
   </Box>
 )
 
@@ -97,7 +97,7 @@ export const UsageBillingMock = () => {
             paddingVertical="m"
           >
             <LogoType height={14} />
-            <Text variant="caption" color="muted">
+            <Text fontSize={1} lineHeight="snug" color="text-secondary">
               Current cycle
             </Text>
           </Box>
@@ -115,18 +115,25 @@ export const UsageBillingMock = () => {
                   borderColor="border-primary"
                 >
                   <Box flexDirection="column">
-                    <Text variant="body">Acme Inc</Text>
-                    <Text variant="caption" color="muted">
+                    <Text fontSize={3} textWrap="pretty">
+                      Acme Inc
+                    </Text>
+                    <Text fontSize={1} lineHeight="snug" color="text-secondary">
                       joe@acme.com
                     </Text>
                   </Box>
                 </Box>
                 <Box flexDirection="column" rowGap="l" padding="xl">
                   <Box justifyContent="between" alignItems="baseline">
-                    <Text variant="caption" color="muted">
+                    <Text fontSize={1} lineHeight="snug" color="text-secondary">
                       Usage
                     </Text>
-                    <Text variant="caption" color="muted" tabularNums>
+                    <Text
+                      fontSize={1}
+                      lineHeight="snug"
+                      color="text-secondary"
+                      fontVariantNumeric="tabular-nums"
+                    >
                       {compact(tokens)} tokens
                     </Text>
                   </Box>

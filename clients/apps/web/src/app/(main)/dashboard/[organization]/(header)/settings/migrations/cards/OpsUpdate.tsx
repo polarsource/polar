@@ -15,11 +15,13 @@ export function OpsUpdate({ step }: { step: schemas['PanTransferStep'] }) {
       {/* Prose wraps on its own; a pasted link does not. */}
       {step.note && (
         <Box overflowX="auto" maxWidth="100%">
-          <Text variant="caption">{step.note}</Text>
+          <Text fontSize={1} lineHeight="snug">
+            {step.note}
+          </Text>
         </Box>
       )}
       {step.expected_at && (
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Expected by <FormattedDateTime datetime={step.expected_at} />
         </Text>
       )}

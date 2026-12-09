@@ -11,7 +11,7 @@ import { extractApiErrorMessage, setValidationErrors } from '@/utils/api/errors'
 import { getQueryClient } from '@/utils/api/query'
 import { PRICING_MODELS, SELLING_CATEGORIES } from '@/utils/productCategories'
 import { isValidationError, schemas } from '@polar-sh/client'
-import { Text, type TextColor } from '@polar-sh/orbit'
+import { Text, type TextColorToken } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Button } from '@polar-sh/orbit'
 import { TextArea } from '@polar-sh/orbit'
@@ -152,10 +152,10 @@ export const ProductDescriptionSection = ({ organization }: Props) => {
   }
 
   const charCount = productDescription?.length ?? 0
-  const getCounterColor = (): TextColor => {
-    if (charCount > MAX_LENGTH) return 'danger'
-    if (charCount > 0 && charCount < MIN_LENGTH) return 'warning'
-    return 'muted'
+  const getCounterColor = (): TextColorToken => {
+    if (charCount > MAX_LENGTH) return 'text-danger'
+    if (charCount > 0 && charCount < MIN_LENGTH) return 'text-warning'
+    return 'text-secondary'
   }
   const counterColor = getCounterColor()
 
@@ -230,7 +230,7 @@ export const ProductDescriptionSection = ({ organization }: Props) => {
                     columnGap="s"
                   >
                     <FormMessage />
-                    <Text variant="caption" color={counterColor}>
+                    <Text fontSize={1} lineHeight="snug" color={counterColor}>
                       {charCount}/{MAX_LENGTH} (min {MIN_LENGTH})
                     </Text>
                   </Box>
@@ -239,7 +239,7 @@ export const ProductDescriptionSection = ({ organization }: Props) => {
             />
 
             <Box flexDirection="column" rowGap="m">
-              <Text variant="label" color="default">
+              <Text fontSize={1} lineHeight="snug" fontWeight="medium">
                 What are you selling?
               </Text>
               <ChipSelect
@@ -257,7 +257,7 @@ export const ProductDescriptionSection = ({ organization }: Props) => {
             </Box>
 
             <Box flexDirection="column" rowGap="m">
-              <Text variant="label" color="default">
+              <Text fontSize={1} lineHeight="snug" fontWeight="medium">
                 Pricing model
               </Text>
               <ChipSelect
@@ -280,13 +280,18 @@ export const ProductDescriptionSection = ({ organization }: Props) => {
                 backgroundColor="background-warning"
                 padding="l"
               >
-                <Text variant="label" color="warning">
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  fontWeight="medium"
+                  color="text-warning"
+                >
                   {aup.verdict === 'CLARIFY'
                     ? 'Please clarify your use case'
                     : 'Use case not supported'}
                 </Text>
                 {aup.message && (
-                  <Text variant="caption" color="warning">
+                  <Text fontSize={1} lineHeight="snug" color="text-warning">
                     {aup.message}
                   </Text>
                 )}

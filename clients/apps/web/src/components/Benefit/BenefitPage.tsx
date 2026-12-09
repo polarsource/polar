@@ -76,10 +76,15 @@ export const BenefitPage = ({ benefit, organization }: BenefitPageProps) => {
                 name={grant.customer.email ?? grant.customer.name ?? '—'}
               />
               <Box minWidth={0} flexDirection="column">
-                <Text truncate>{grant.customer.name ?? '—'}</Text>
+                <Text lineClamp={1}>{grant.customer.name ?? '—'}</Text>
                 {(grant.customer.email ||
                   grant.customer.type === 'individual') && (
-                  <Text variant="caption" color="muted" truncate>
+                  <Text
+                    fontSize={1}
+                    lineHeight="snug"
+                    color="text-secondary"
+                    lineClamp={1}
+                  >
                     {grant.customer.email ?? '—'}
                   </Text>
                 )}
@@ -218,10 +223,15 @@ const SlackGrantDetails = ({ grant }: { grant: schemas['BenefitGrant'] }) => {
   return (
     <Box minWidth={0} flexDirection="column" gap="s">
       <Box minWidth={0} flexDirection="column">
-        <Text monospace truncate>
+        <Text fontFamily="mono" lineClamp={1}>
           {properties.channel_name ? `#${properties.channel_name}` : '—'}
         </Text>
-        <Text variant="caption" color="muted" truncate>
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          color="text-secondary"
+          lineClamp={1}
+        >
           {status}
           {properties.invited_email ? ` · ${properties.invited_email}` : ''}
         </Text>

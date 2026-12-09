@@ -69,7 +69,12 @@ export const DisputeConversation = ({
       }
       if (message.type !== 'chat') {
         return (
-          <Text variant="caption" color="muted" align="center">
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            textAlign="center"
+          >
             {message.body || EVENT_LABELS[message.type] || message.type}
           </Text>
         )
@@ -93,7 +98,7 @@ export const DisputeConversation = ({
       emptyState={
         <div className="flex max-w-xs flex-col items-center gap-2 text-center">
           <MessageCircle className="dark:text-polar-600 h-8 w-8 text-gray-300" />
-          <Text color="muted">No messages yet</Text>
+          <Text color="text-secondary">No messages yet</Text>
         </div>
       }
       className="dark:border-polar-700 rounded-2xl border border-gray-200 bg-white p-6 dark:bg-transparent"

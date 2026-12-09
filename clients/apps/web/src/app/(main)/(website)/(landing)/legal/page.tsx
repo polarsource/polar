@@ -2,7 +2,7 @@ import {
   FeatureChapter,
   SectionTitle,
 } from '@/components/Landing/features/FeatureChapter'
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import { Metadata } from 'next'
@@ -117,12 +117,12 @@ const DocumentRow = ({ title, description, href }: LegalDocument) => (
       transitionDuration="fast"
     >
       <Box flexDirection="column">
-        <Text variant="heading-xxs" as="h3" color="inherit">
+        <Heading level={3} size="xxs" color="inherit">
           {title}
-        </Text>
-        <Text variant="heading-xxs" as="p" color="muted" wrap="pretty">
+        </Heading>
+        <Heading as="p" size="xxs" color="text-secondary" textWrap="pretty">
           {description}
-        </Text>
+        </Heading>
       </Box>
       <Box flexShrink={0} paddingTop="xs">
         <ArrowRight size={16} />
@@ -145,12 +145,12 @@ export default function Legal() {
           gap={{ base: '2xl', lg: 'l' }}
         >
           <Box flexDirection="column">
-            <Text variant="heading-m" as="h1" wrap="balance">
+            <Heading level={1} size="m" textWrap="balance">
               Legal
-            </Text>
-            <Text variant="heading-m" as="p" color="muted" wrap="balance">
+            </Heading>
+            <Heading as="p" size="m" color="text-secondary" textWrap="balance">
               The terms and policies behind Polar
-            </Text>
+            </Heading>
           </Box>
         </Grid>
       </Box>

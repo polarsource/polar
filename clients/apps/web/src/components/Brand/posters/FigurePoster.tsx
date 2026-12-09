@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   PosterFrame,
@@ -30,26 +30,26 @@ export const FigurePoster = () => (
         <PosterRule />
       </Box>
       <Box flexDirection="column">
-        <Text
-          variant="heading-s"
+        <Heading
           as="p"
+          size="s"
           color="inherit"
-          wrap="balance"
-          leading="tight"
+          textWrap="balance"
+          lineHeight="tight"
         >
           Your customers 10x&apos;d their usage overnight
-        </Text>
-        <Text
-          variant="heading-s"
+        </Heading>
+        <Heading
           as="p"
+          size="s"
           color="inherit"
-          wrap="balance"
-          leading="tight"
+          textWrap="balance"
+          lineHeight="tight"
         >
           <Box as="span" opacity={0.5}>
             Polar already invoiced for it
           </Box>
-        </Text>
+        </Heading>
       </Box>
       <Box flexDirection="column" rowGap="m">
         <PosterRule />

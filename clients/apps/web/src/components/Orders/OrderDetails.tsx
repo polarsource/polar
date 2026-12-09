@@ -44,7 +44,7 @@ export const OrderDetails = ({
                 columnGap="s"
                 maxWidth="100%"
               >
-                <Text as="span" variant="body" truncate>
+                <Text as="span" fontSize={3} lineClamp={1}>
                   {product.name}
                 </Text>
                 <Box as="span" display="inline-flex" flexShrink={0}>
@@ -71,7 +71,7 @@ export const OrderDetails = ({
       <DetailCell
         label="Order date"
         value={
-          <Text variant="body" as="span">
+          <Text fontSize={3} textWrap="pretty" as="span">
             <FormattedDateTime
               dateStyle="medium"
               resolution="time"
@@ -103,7 +103,7 @@ export const OrderDetails = ({
                 columnGap="s"
                 maxWidth="100%"
               >
-                <Text as="span" variant="body" truncate>
+                <Text as="span" fontSize={3} lineClamp={1}>
                   {order.discount.name}
                 </Text>
                 <Box as="span" display="inline-flex" flexShrink={0}>

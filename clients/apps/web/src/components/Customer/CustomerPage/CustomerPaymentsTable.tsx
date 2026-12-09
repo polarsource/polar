@@ -6,7 +6,7 @@ import { paymentDeclineReasonColumns } from '@/components/PaymentStatus/paymentD
 import { usePayments } from '@/hooks/queries/payments'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Button, DataTable, Text } from '@polar-sh/orbit'
+import { Button, DataTable, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import Link from 'next/link'
@@ -28,9 +28,9 @@ export const CustomerPaymentsTable = ({
 
   return (
     <Box flexDirection="column" rowGap="l">
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         Recent Payments
-      </Text>
+      </Heading>
       <DataTable
         data={payments?.items ?? []}
         columns={[

@@ -30,7 +30,7 @@ import {
 } from '@/utils/planIntervals'
 import { ArrowBackOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Alert, SegmentedControl, Text } from '@polar-sh/orbit'
+import { Alert, SegmentedControl, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Button } from '@polar-sh/orbit'
 import Link from 'next/link'
@@ -348,10 +348,10 @@ export default function ChangePlanPage({
               alignItems="start"
             >
               <Box flexDirection="column" rowGap="s">
-                <Text variant="heading-s" as="h1">
+                <Heading level={1} size="s">
                   Change plan
-                </Text>
-                <Text color="muted">
+                </Heading>
+                <Text color="text-secondary">
                   {isCurrentPlanCustom
                     ? 'You are on a custom plan. Send an email to support to change plan or discuss terms.'
                     : isOnEarlyMember

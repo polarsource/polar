@@ -24,20 +24,27 @@ export const FigurePlaceholder = ({
         paddingHorizontal="l"
         paddingVertical="m"
       >
-        <Text variant="caption" monospace color="muted">
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          fontFamily="mono"
+          color="text-secondary"
+        >
           {figure}
         </Text>
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Placeholder
         </Text>
       </Box>
       <div className="dark:bg-polar-900 flex w-full flex-col rounded-xl bg-white">
         <Box flexDirection="column" rowGap="m" padding="xl">
-          <Text variant="body">{title}</Text>
+          <Text fontSize={3} textWrap="pretty">
+            {title}
+          </Text>
           <Box as="ul" flexDirection="column" rowGap="xs">
             {shows.map((line) => (
               <Box as="li" key={line}>
-                <Text variant="caption" color="muted">
+                <Text fontSize={1} lineHeight="snug" color="text-secondary">
                   {line}
                 </Text>
               </Box>

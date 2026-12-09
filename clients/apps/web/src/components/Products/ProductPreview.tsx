@@ -43,11 +43,11 @@ const Benefits = ({
         <Box flexShrink={0} color="text-tertiary">
           <Check size={14} aria-hidden />
         </Box>
-        <Text truncate>{benefit.description}</Text>
+        <Text lineClamp={1}>{benefit.description}</Text>
       </Box>
     ))}
     {benefits.length > MAX_BENEFITS && (
-      <Text color="muted">{benefits.length - MAX_BENEFITS} more</Text>
+      <Text color="text-secondary">{benefits.length - MAX_BENEFITS} more</Text>
     )}
   </Box>
 )
@@ -77,10 +77,10 @@ const Version = ({
           <Box flexShrink={0} color="text-tertiary">
             <History size={14} aria-hidden />
           </Box>
-          <Text truncate>{version.name}</Text>
+          <Text lineClamp={1}>{version.name}</Text>
         </Box>
         <Box flexShrink={0}>
-          <Text color="muted">{version.state}</Text>
+          <Text color="text-secondary">{version.state}</Text>
         </Box>
       </Box>
     </Link>
@@ -111,7 +111,7 @@ export const ProductPreview = ({
                 />
               }
             />
-            <Text color="muted">{getTraits(product)}</Text>
+            <Text color="text-secondary">{getTraits(product)}</Text>
           </EntityPreviewSection>
           <Version organization={organization} product={product} />
           {product.benefits.length > 0 && (

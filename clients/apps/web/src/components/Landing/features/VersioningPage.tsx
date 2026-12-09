@@ -1,6 +1,6 @@
 import GetStartedButton from '@/components/Auth/GetStartedButton'
 import { StaticImage } from '@/components/Image/StaticImage'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { AgentSession } from '../versioning/AgentSession'
 import { Section, SectionHead } from '../versioning/kit'
@@ -28,12 +28,12 @@ export const VersioningPage = () => (
       >
         <Box flexDirection="column" alignItems="start" rowGap="3xl">
           <Box flexDirection="column">
-            <Text variant="heading-m" as="h1" wrap="balance">
+            <Heading level={1} size="m" textWrap="balance">
               Pricing as Code
-            </Text>
-            <Text variant="heading-m" as="p" color="muted" wrap="balance">
+            </Heading>
+            <Heading as="p" size="m" color="text-secondary" textWrap="balance">
               Manage your catalog from a versioned file
-            </Text>
+            </Heading>
           </Box>
           <Box alignItems="center" columnGap="m">
             <GetStartedButton size="lg" text="Get Started" />

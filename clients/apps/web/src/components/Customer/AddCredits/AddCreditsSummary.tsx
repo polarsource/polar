@@ -15,8 +15,8 @@ const SummaryRow = ({
   strong?: boolean
 }) => (
   <Box justifyContent="between" alignItems="center" columnGap="l">
-    <Text color={strong ? 'default' : 'muted'}>{label}</Text>
-    <Text color={strong ? 'default' : 'muted'}>{value}</Text>
+    <Text color={strong ? 'text-primary' : 'text-secondary'}>{label}</Text>
+    <Text color={strong ? 'text-primary' : 'text-secondary'}>{value}</Text>
   </Box>
 )
 

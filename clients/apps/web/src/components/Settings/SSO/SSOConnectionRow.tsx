@@ -60,7 +60,7 @@ export const SSOConnectionRow = ({
       <Box alignItems="center" justifyContent="between" width="100%">
         <Box flexDirection="column" gap="xs">
           <Box alignItems="center" gap="s">
-            <Text variant="title">
+            <Text fontWeight="medium">
               {connection.name ?? connection.configuration.issuer}
             </Text>
             <Status
@@ -69,7 +69,7 @@ export const SSOConnectionRow = ({
               size="small"
             />
           </Box>
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {connection.configuration.issuer}
           </Text>
         </Box>

@@ -38,13 +38,15 @@ export const CopyField = ({
   hint: string
 }) => (
   <Box flexDirection="column" gap="xs">
-    <Text variant="label">{label}</Text>
+    <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+      {label}
+    </Text>
     <CopyToClipboardInput
       value={value}
       variant="mono"
       onCopy={() => toast({ title: 'Copied to clipboard' })}
     />
-    <Text variant="caption" color="muted">
+    <Text fontSize={1} lineHeight="snug" color="text-secondary">
       {hint}
     </Text>
   </Box>
@@ -68,7 +70,9 @@ const SSOConnectionFormFields = ({
   <>
     {onPresetChange && (
       <Box flexDirection="column" gap="xs">
-        <Text variant="label">Identity provider</Text>
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+          Identity provider
+        </Text>
         <Select
           onValueChange={(value) => onPresetChange(value as SSOProviderPreset)}
           value={preset}

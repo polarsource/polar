@@ -14,10 +14,18 @@ export const BillingHistoryDate = ({
   const date = new Date(at)
   return (
     <Box alignItems="baseline" columnGap="s" minWidth={0}>
-      <Text color={muted ? 'muted' : 'default'} tabularNums wrap="nowrap">
+      <Text
+        color={muted ? 'text-secondary' : 'text-primary'}
+        fontVariantNumeric="tabular-nums"
+        textWrap="nowrap"
+      >
         {format(date, 'MMM d, yyyy')}
       </Text>
-      <Text color="muted" tabularNums wrap="nowrap">
+      <Text
+        color="text-secondary"
+        fontVariantNumeric="tabular-nums"
+        textWrap="nowrap"
+      >
         {format(date, 'HH:mm')}
       </Text>
     </Box>

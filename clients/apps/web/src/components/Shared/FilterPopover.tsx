@@ -220,7 +220,7 @@ const FilterPopover: React.FC<FilterPopoverProps> = ({
               height={20}
               paddingHorizontal="xs"
             >
-              <Text as="span" variant="caption">
+              <Text as="span" fontSize={1} lineHeight="snug">
                 {activeCount}
               </Text>
             </Box>
@@ -262,7 +262,7 @@ const FilterPopover: React.FC<FilterPopoverProps> = ({
                     pointerEvents={searchExpanded ? 'none' : 'auto'}
                   >
                     <div className={crossfadeClassName(searchExpanded)}>
-                      <Text as="span" color="muted" truncate>
+                      <Text as="span" color="text-secondary" lineClamp={1}>
                         {activeFilter.label}
                       </Text>
                     </div>
@@ -318,7 +318,7 @@ const FilterPopover: React.FC<FilterPopoverProps> = ({
               <CommandGroup>
                 {activeFilter.options.length === 0 && (
                   <Box justifyContent="center" paddingVertical="l">
-                    <Text as="span" color="muted">
+                    <Text as="span" color="text-secondary">
                       {activeFilter.loading ? 'Loading…' : 'No results found'}
                     </Text>
                   </Box>
@@ -331,7 +331,7 @@ const FilterPopover: React.FC<FilterPopoverProps> = ({
                     className={itemClassName}
                   >
                     <Box flex={1} minWidth={0}>
-                      <Text as="span" truncate>
+                      <Text as="span" lineClamp={1}>
                         {option.label}
                       </Text>
                     </Box>
@@ -360,7 +360,7 @@ const FilterPopover: React.FC<FilterPopoverProps> = ({
                       >
                         {filter.icon}
                         <Box flexShrink={0}>
-                          <Text as="span" truncate>
+                          <Text as="span" lineClamp={1}>
                             {filter.label}
                           </Text>
                         </Box>
@@ -368,9 +368,10 @@ const FilterPopover: React.FC<FilterPopoverProps> = ({
                           <Box flex={1} minWidth={0} justifyContent="end">
                             <Text
                               as="span"
-                              variant="caption"
-                              color="muted"
-                              truncate
+                              fontSize={1}
+                              lineHeight="snug"
+                              color="text-secondary"
+                              lineClamp={1}
                             >
                               {summary}
                             </Text>

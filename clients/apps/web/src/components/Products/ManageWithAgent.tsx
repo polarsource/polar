@@ -5,7 +5,7 @@ import { toast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
 import { usePostHog } from '@/hooks/posthog'
 import { schemas } from '@polar-sh/client'
-import { Button, Modal, Text } from '@polar-sh/orbit'
+import { Button, Modal, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowUpRight, Check, Copy, Sparkles } from '@polar-sh/orbit/icons'
 import { useEffect, useState } from 'react'
@@ -46,10 +46,10 @@ const CommandBlock = () => {
       <Box flexDirection="column" flexGrow={1} minWidth={0} overflowX="auto">
         {SETUP_COMMANDS.map((command) => (
           <Box key={command} columnGap="m">
-            <Text as="span" color="muted" monospace>
+            <Text as="span" color="text-secondary" fontFamily="mono">
               $
             </Text>
-            <Text as="span" monospace wrap="nowrap">
+            <Text as="span" fontFamily="mono" textWrap="nowrap">
               {command}
             </Text>
           </Box>
@@ -70,8 +70,8 @@ const CommandBlock = () => {
 const ManageWithAgentContent = () => (
   <Box flexDirection="column" rowGap="2xl" padding="2xl">
     <Box flexDirection="column" rowGap="s">
-      <Text variant="heading-xs">Manage Polar from your agent</Text>
-      <Text color="muted">
+      <Heading level={6}>Manage Polar from your agent</Heading>
+      <Text color="text-secondary">
         Create products, set up pricing and manage customers from the agent you
         already use.
       </Text>
@@ -79,7 +79,7 @@ const ManageWithAgentContent = () => (
     <Box flexDirection="column" rowGap="m">
       <Box flexDirection="column" rowGap="xs">
         <Text>Set up with the Polar CLI</Text>
-        <Text variant="caption" color="muted">
+        <Text fontSize={1} lineHeight="snug" color="text-secondary">
           Detects the agents you have installed and adds the Polar MCP server
           and skills to them.
         </Text>

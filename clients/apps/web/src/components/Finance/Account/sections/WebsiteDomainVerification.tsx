@@ -59,7 +59,9 @@ export const WebsiteDomainVerification = ({ organization }: Props) => {
       paddingTop="m"
     >
       <Box alignItems="center" columnGap="s">
-        <Text variant="label">Verify your domain</Text>
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+          Verify your domain
+        </Text>
         {domain?.verified_at ? (
           <Pill color="green">Verified</Pill>
         ) : (
@@ -67,13 +69,13 @@ export const WebsiteDomainVerification = ({ organization }: Props) => {
         )}
       </Box>
       {domain?.verified_at ? (
-        <Text color="muted">
+        <Text color="text-secondary">
           {domain.domain} is verified. Keep the TXT record in place: Polar
           checks it again during reviews.
         </Text>
       ) : domain ? (
         <>
-          <Text color="muted">
+          <Text color="text-secondary">
             Add this TXT record to the DNS of {domain.domain}, then verify.
           </Text>
           <DomainDnsRecord domain={domain} />
@@ -90,7 +92,7 @@ export const WebsiteDomainVerification = ({ organization }: Props) => {
         </>
       ) : (
         <Box alignItems="center" justifyContent="between" columnGap="s">
-          <Text color="muted">
+          <Text color="text-secondary">
             Prove you own {domainName} by adding a DNS TXT record.
           </Text>
           <Button

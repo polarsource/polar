@@ -3,7 +3,7 @@ import { useAuth } from '@/hooks/auth'
 import { useUpdateOrganizationMemberRole } from '@/hooks/queries/org'
 import { useOrganizationRoles } from '@/hooks/queries/roles'
 import { CheckFilled as Check } from '@polar-sh/orbit/icons'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
@@ -81,16 +81,16 @@ export function ChangeRoleModal({
 
   return (
     <Box flexDirection="column" rowGap="xl" padding="2xl">
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         Change Role
-      </Text>
-      <Text variant="caption" color="muted">
+      </Heading>
+      <Text fontSize={1} lineHeight="snug" color="text-secondary">
         {isCurrentUser ? (
           'Update your own role.'
         ) : (
           <>
             Update the role for{' '}
-            <Text as="span" variant="label">
+            <Text as="span" fontSize={1} lineHeight="snug" fontWeight="medium">
               {member.email}
             </Text>
             .

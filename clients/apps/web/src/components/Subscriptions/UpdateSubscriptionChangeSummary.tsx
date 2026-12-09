@@ -8,7 +8,7 @@ import { getDiscountDisplay } from '@/utils/discount'
 import { formatTrialEnd, type TrialChangeOutcome } from '@/utils/trial-change'
 import { ClientResponseError, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
@@ -26,14 +26,14 @@ const ChangeRow = ({
   to: ReactNode
 }) => (
   <>
-    <Text color="muted">{label}</Text>
-    <Text color="muted" truncate>
+    <Text color="text-secondary">{label}</Text>
+    <Text color="text-secondary" lineClamp={1}>
       {from}
     </Text>
     <Box paddingHorizontal="xs">
       <ArrowRight className="dark:text-polar-500 h-3 w-3 text-gray-400" />
     </Box>
-    <Text truncate>{to}</Text>
+    <Text lineClamp={1}>{to}</Text>
   </>
 )
 
@@ -147,29 +147,29 @@ export const UpdateSubscriptionChangeSummary = ({
   return (
     <Box flexDirection="column" rowGap="xl">
       {change === null ? (
-        <Text color="muted">
+        <Text color="text-secondary">
           {newDiscount
             ? `${newDiscount.name} applies`
             : 'The discount is removed'}{' '}
           from the {nextInvoice} invoice
         </Text>
       ) : preview.isError ? (
-        <Text color="danger">
+        <Text color="text-danger">
           {preview.error instanceof ClientResponseError
             ? extractApiErrorMessage({ detail: preview.error.error.detail })
             : 'Could not preview this change.'}
         </Text>
       ) : (
         <Box alignItems="baseline" columnGap="m" flexWrap="wrap">
-          <Text
-            variant="heading-s"
-            weight="book"
-            tabularNums
-            color={headline ? 'default' : 'muted'}
+          <Heading
+            level={5}
+            fontWeight="book"
+            fontVariantNumeric="tabular-nums"
+            color={headline ? 'text-primary' : 'text-secondary'}
           >
             {headline ? format(headline.amount, currency) : '–'}
-          </Text>
-          {headline && <Text color="muted">{headline.caption}</Text>}
+          </Heading>
+          {headline && <Text color="text-secondary">{headline.caption}</Text>}
         </Box>
       )}
 
@@ -199,27 +199,27 @@ export const UpdateSubscriptionChangeSummary = ({
         <Box flexDirection="column">
           {sharedPeriod && (
             <Box paddingBottom="s">
-              <Text color="muted">{sharedPeriod}</Text>
+              <Text color="text-secondary">{sharedPeriod}</Text>
             </Box>
           )}
           {lines.map((line) => (
             <ListRow key={line.id}>
               <Box flexDirection="column" minWidth={0}>
-                <Text truncate>{line.name}</Text>
+                <Text lineClamp={1}>{line.name}</Text>
                 {!sharedPeriod && line.period && (
-                  <Text variant="caption" color="muted">
+                  <Text fontSize={1} lineHeight="snug" color="text-secondary">
                     {line.period}
                   </Text>
                 )}
               </Box>
-              <Text color="muted" tabularNums>
+              <Text color="text-secondary" fontVariantNumeric="tabular-nums">
                 {format(line.amount, currency)}
               </Text>
             </ListRow>
           ))}
           <ListRow>
             <Text>Total</Text>
-            <Text tabularNums>
+            <Text fontVariantNumeric="tabular-nums">
               {format(preview.data.total_amount, currency)}
             </Text>
           </ListRow>

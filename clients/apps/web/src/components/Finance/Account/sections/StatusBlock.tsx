@@ -69,12 +69,17 @@ export const StatusBlock = ({
         </m.div>
       )}
       <Box flexDirection="column" rowGap="xs" alignItems="center">
-        <Text variant="body" color="default">
+        <Text fontSize={3} textWrap="pretty">
           {title}
         </Text>
         {description && (
           <Box display="block" maxWidth={420}>
-            <Text variant="caption" color="muted" wrap="balance">
+            <Text
+              fontSize={1}
+              lineHeight="snug"
+              color="text-secondary"
+              textWrap="balance"
+            >
               {description}
             </Text>
           </Box>

@@ -66,14 +66,16 @@ export function ImportScopeChoice({
               <Box alignItems="center" justifyContent="between" columnGap="s">
                 <Box alignItems="center" columnGap="s">
                   <RadioGroupItem value={option.value} id={id} />
-                  <Text variant="label">{option.title}</Text>
+                  <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+                    {option.title}
+                  </Text>
                 </Box>
                 {badges?.[option.value] ? (
                   <Pill color="gray">{badges[option.value]}</Pill>
                 ) : null}
               </Box>
               <Box marginLeft="xl">
-                <Text variant="caption" color="muted">
+                <Text fontSize={1} lineHeight="snug" color="text-secondary">
                   {option.description}
                 </Text>
               </Box>

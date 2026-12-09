@@ -33,7 +33,7 @@ const TRIGGER_LABELS: Record<schemas['PaymentTrigger'], string> = {
 
 const Name = ({ children }: { children: ReactNode }) => (
   <Box width={116} flexShrink={0}>
-    <Text truncate>{children}</Text>
+    <Text lineClamp={1}>{children}</Text>
   </Box>
 )
 
@@ -77,7 +77,7 @@ export const BillingHistoryAttempts = ({
             <PaymentMethod payment={payment} />
           </Box>
           <Truncated>
-            <Text as="span" color="muted">
+            <Text as="span" color="text-secondary">
               {getPaymentDeclineMessage(payment)}
             </Text>
           </Truncated>
@@ -95,7 +95,7 @@ export const BillingHistoryAttempts = ({
         >
           <Name>Refund</Name>
           <Truncated>
-            <Text as="span" color="muted">
+            <Text as="span" color="text-secondary">
               {RefundReasonDisplay[refund.reason]}
             </Text>
           </Truncated>
@@ -118,7 +118,7 @@ export const BillingHistoryAttempts = ({
         >
           <Name>Dispute</Name>
           <Truncated>
-            <Text as="span" color="muted">
+            <Text as="span" color="text-secondary">
               {getDisputeReasonDisplay(dispute.reason)}
             </Text>
           </Truncated>
@@ -130,7 +130,7 @@ export const BillingHistoryAttempts = ({
   if (rows.length === 0 && !nextAttempt) {
     return (
       <Box paddingHorizontal="m" paddingVertical="s">
-        <Text color="muted">
+        <Text color="text-secondary">
           {isLoading ? 'Loading payment attempts' : 'No payment attempts'}
         </Text>
       </Box>
@@ -143,7 +143,7 @@ export const BillingHistoryAttempts = ({
           at={nextAttempt}
           status={<StatusLabel shape="dashed" label="Scheduled" />}
         >
-          <Text color="muted" truncate>
+          <Text color="text-secondary" lineClamp={1}>
             Automatic retry
           </Text>
         </BillingHistoryDetailRow>

@@ -1,5 +1,5 @@
 import { Box } from '@polar-sh/orbit/Box'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { type ReactNode } from 'react'
 
 export function Section({
@@ -16,12 +16,12 @@ export function Section({
       {(title || description) && (
         <Box flexDirection="column" rowGap="s">
           {title && (
-            <Text variant="heading-xs" as="h2">
+            <Heading level={2} size="xs">
               {title}
-            </Text>
+            </Heading>
           )}
           {description && (
-            <Text variant="body" color="default">
+            <Text fontSize={3} textWrap="pretty">
               {description}
             </Text>
           )}

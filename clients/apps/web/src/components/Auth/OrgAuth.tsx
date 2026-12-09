@@ -26,7 +26,7 @@ const OrDivider = () => (
       borderStyle="solid"
       borderColor="border-primary"
     />
-    <Text variant="caption" color="muted">
+    <Text fontSize={1} lineHeight="snug" color="text-secondary">
       or
     </Text>
     <Box
@@ -106,7 +106,7 @@ const OrgAuth = ({ slug, returnTo }: { slug: string; returnTo?: string }) => {
         paddingVertical="2xl"
       >
         <SpinnerNoMargin />
-        <Text color="muted">
+        <Text color="text-secondary">
           {status === 'completing'
             ? 'Signing you in…'
             : 'Loading sign-in options…'}

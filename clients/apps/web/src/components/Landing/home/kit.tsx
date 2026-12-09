@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading as OrbitHeading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -67,20 +67,25 @@ export const Heading = ({
     rowGap="xl"
   >
     <Box flexDirection="column">
-      <Text variant="heading-m" as="h2" wrap="balance">
+      <OrbitHeading level={2} size="m" textWrap="balance">
         {title}
-      </Text>
+      </OrbitHeading>
       {subtitle ? (
-        <Text variant="heading-m" as="p" color="muted" wrap="balance">
+        <OrbitHeading as="p" size="m" color="text-secondary" textWrap="balance">
           {subtitle}
-        </Text>
+        </OrbitHeading>
       ) : null}
     </Box>
     {description ? (
       <Box display="block" maxWidth="40rem">
-        <Text variant="heading-xxs" as="p" color="muted" wrap="pretty">
+        <OrbitHeading
+          as="p"
+          size="xxs"
+          color="text-secondary"
+          textWrap="pretty"
+        >
           {description}
-        </Text>
+        </OrbitHeading>
       </Box>
     ) : null}
     {actions ? (
@@ -101,7 +106,7 @@ export const MoreLink = ({ href, label }: { href: string; label: string }) => (
       transitionProperty="colors"
       transitionDuration="fast"
     >
-      <Text variant="body" color="inherit">
+      <Text fontSize={3} textWrap="pretty" color="inherit">
         {label}
       </Text>
       <ArrowRight size={16} />

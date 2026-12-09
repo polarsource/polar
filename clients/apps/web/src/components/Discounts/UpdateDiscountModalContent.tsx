@@ -2,7 +2,7 @@ import { useCurrentProductIds, useUpdateDiscount } from '@/hooks/queries'
 import { setValidationErrors } from '@/utils/api/errors'
 import { isDiscountFixed } from '@/utils/discount'
 import { isValidationError, schemas } from '@polar-sh/client'
-import { Button, InlineModalHeader, Text } from '@polar-sh/orbit'
+import { Button, InlineModalHeader, Heading } from '@polar-sh/orbit'
 import { Form } from '@polar-sh/ui/components/ui/form'
 import { useCallback } from 'react'
 import { useForm, useFormState } from 'react-hook-form'
@@ -101,9 +101,9 @@ const UpdateDiscountForm = ({
     <div className="flex flex-col overflow-y-auto">
       <InlineModalHeader hide={hideModal}>
         <div className="flex flex-col gap-1">
-          <Text variant="heading-xxs" as="h2">
+          <Heading level={2} size="xxs">
             Update Discount
-          </Text>
+          </Heading>
           <p className="dark:text-polar-500 text-sm font-normal text-gray-500">
             Amount and options cannot be changed.
           </p>

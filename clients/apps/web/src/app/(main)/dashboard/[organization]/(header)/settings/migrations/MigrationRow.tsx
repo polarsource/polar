@@ -52,10 +52,10 @@ export function MigrationRow({
       >
         <SourceMark source={migration.source_platform} size={32} />
         <Box flexDirection="column" rowGap="xs" flex={1} minWidth={0}>
-          <Text variant="title">
+          <Text fontWeight="medium">
             {SOURCE_LABELS[migration.source_platform]}
           </Text>
-          <Text variant="caption" color="muted">
+          <Text fontSize={1} lineHeight="snug" color="text-secondary">
             {connected && accountLabel ? (
               accountLabel
             ) : (
@@ -73,7 +73,7 @@ export function MigrationRow({
             color={connected ? 'green' : 'gray'}
             size="small"
           />
-          <Text color="muted">
+          <Text color="text-secondary">
             <ChevronRight size={16} aria-hidden="true" />
           </Text>
         </Box>

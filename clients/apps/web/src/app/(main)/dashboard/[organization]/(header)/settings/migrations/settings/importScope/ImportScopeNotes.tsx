@@ -23,10 +23,10 @@ export function ImportScopeNotes({ notes }: { notes: ScopeNote[] }) {
               <Icon size={16} />
             </Box>
             <Box flexDirection="column" rowGap="xs">
-              <Text variant="caption" weight="medium">
+              <Text fontSize={1} lineHeight="snug" fontWeight="medium">
                 {title}
               </Text>
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 {body}
               </Text>
             </Box>

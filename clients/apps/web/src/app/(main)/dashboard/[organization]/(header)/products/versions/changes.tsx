@@ -17,7 +17,13 @@ export const ChangeCounts = ({ catalog }: { catalog: schemas['Catalog'] }) => (
       if (!count) return null
       return (
         <Box key={change} as="span" color={color} title={`${count} ${change}`}>
-          <Text as="span" color="inherit" variant="caption" tabularNums>
+          <Text
+            as="span"
+            color="inherit"
+            fontSize={1}
+            lineHeight="snug"
+            fontVariantNumeric="tabular-nums"
+          >
             {glyph}
             {count}
           </Text>

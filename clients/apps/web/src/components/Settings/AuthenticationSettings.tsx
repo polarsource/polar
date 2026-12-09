@@ -41,8 +41,8 @@ const AuthenticationMethod = ({
         <div className="flex self-start md:self-center">{icon}</div>
         {!hideTitle && (
           <div className="grow">
-            <Text variant="title">{title}</Text>
-            <Text color="muted">{subtitle}</Text>
+            <Text fontWeight="medium">{title}</Text>
+            <Text color="text-secondary">{subtitle}</Text>
           </div>
         )}
         <div className={hideTitle ? 'w-full' : 'flex-0'}>{action}</div>

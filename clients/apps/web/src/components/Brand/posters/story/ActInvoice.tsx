@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   PosterBody,
@@ -34,9 +34,14 @@ export const InvoicePoster = () => (
         <PosterRule />
         <Box justifyContent="between" alignItems="baseline">
           <PosterMono>TOTAL</PosterMono>
-          <Text variant="heading-xs" as="span" color="inherit" tabularNums>
+          <Heading
+            as="span"
+            size="xs"
+            color="inherit"
+            fontVariantNumeric="tabular-nums"
+          >
             $35.51
-          </Text>
+          </Heading>
         </Box>
       </Box>
       <PosterHeadline primary="One invoice," secondary="nothing typed in" />
@@ -99,9 +104,9 @@ export const SellerPoster = () => (
           <Box key={item} flexDirection="column" rowGap="s" paddingTop="s">
             <PosterRule />
             <Box justifyContent="between" alignItems="baseline">
-              <Text variant="heading-xxs" as="span" color="inherit">
+              <Heading as="span" size="xxs" color="inherit">
                 {item}
-              </Text>
+              </Heading>
               <PosterMono>{owner}</PosterMono>
             </Box>
           </Box>

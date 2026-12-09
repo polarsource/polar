@@ -22,10 +22,10 @@ export const OffboardingBanner = ({ organization }: OffboardingBannerProps) => {
       <Box flexDirection="column" rowGap="s">
         <Box alignItems="center" columnGap="s">
           <AlertTriangleIcon className="h-4 w-4 shrink-0" />
-          <Text variant="title">Your organization is being offboarded</Text>
+          <Text fontWeight="medium">Your organization is being offboarded</Text>
         </Box>
         <Box maxWidth="45rem">
-          <Text color="muted">
+          <Text color="text-secondary">
             Your organization is in the process of being offboarded from Polar.
             Some features may be limited. Reach out if you have any questions.
           </Text>

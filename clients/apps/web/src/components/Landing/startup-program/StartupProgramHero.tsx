@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowForward, CheckOutlined } from '@polar-sh/orbit/icons'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { TIERS } from '../Pricing'
@@ -18,11 +18,11 @@ export const StartupProgramHero = () => {
   return (
     <Box flexDirection="column" rowGap="3xl">
       <Box flexDirection="column" rowGap="2xl">
-        <Text variant="heading-xs" as="p" wrap="balance">
+        <Heading as="p" size="xs" textWrap="balance">
           Handle usage-based billing, global tax compliance and real-time cost
           analytics in one platform, so you can scale your business without the
           operational drag.
-        </Text>
+        </Heading>
       </Box>
 
       <Box flexDirection="row">
@@ -37,10 +37,12 @@ export const StartupProgramHero = () => {
             borderStyle="solid"
             borderColor="border-primary"
           >
-            <Text variant="body" color="muted">
+            <Text fontSize={3} textWrap="pretty" color="text-secondary">
               {s.label}
             </Text>
-            <Text variant="body">{s.value}</Text>
+            <Text fontSize={3} textWrap="pretty">
+              {s.value}
+            </Text>
           </Box>
         ))}
       </Box>
@@ -55,34 +57,36 @@ export const StartupProgramHero = () => {
         backgroundColor="background-secondary"
       >
         <Box flexDirection="column" rowGap="m">
-          <Text variant="heading-s" as="h2">
+          <Heading level={2} size="s">
             Scale
-          </Text>
-          <Text variant="body" color="muted">
+          </Heading>
+          <Text fontSize={3} textWrap="pretty" color="text-secondary">
             For fast growing businesses
           </Text>
         </Box>
 
         <Box flexDirection="column" rowGap="s">
           <Box flexDirection="row" alignItems="baseline" columnGap="m">
-            <Text variant="heading-s" as="p">
+            <Heading as="p" size="s">
               Free
-            </Text>
-            <Text variant="body" color="muted">
+            </Heading>
+            <Text fontSize={3} textWrap="pretty" color="text-secondary">
               for 1 year
             </Text>
           </Box>
         </Box>
 
         <Box flexDirection="column" rowGap="m">
-          <Text variant="body" color="muted">
+          <Text fontSize={3} textWrap="pretty" color="text-secondary">
             Transaction Fee
           </Text>
-          <Text variant="body">3.40% + 30¢ per transaction</Text>
+          <Text fontSize={3} textWrap="pretty">
+            3.40% + 30¢ per transaction
+          </Text>
         </Box>
 
         <Box flexDirection="column" rowGap="m">
-          <Text variant="body" color="muted">
+          <Text fontSize={3} textWrap="pretty" color="text-secondary">
             Features
           </Text>
           <Box flexDirection="column" rowGap="xs">
@@ -94,7 +98,9 @@ export const StartupProgramHero = () => {
                 columnGap="s"
               >
                 <CheckOutlined fontSize="inherit" />
-                <Text variant="body">{f}</Text>
+                <Text fontSize={3} textWrap="pretty">
+                  {f}
+                </Text>
               </Box>
             ))}
           </Box>
@@ -109,7 +115,7 @@ export const StartupProgramHero = () => {
           columnGap="xs"
           color={{ base: 'text-secondary', hover: 'text-primary' }}
         >
-          <Text variant="body" color="inherit">
+          <Text fontSize={3} textWrap="pretty" color="inherit">
             More about our pricing
           </Text>
           <ArrowForward fontSize="inherit" />

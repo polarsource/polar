@@ -34,7 +34,7 @@ import {
 } from '@/utils/order'
 import { MoreVertOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   DropdownMenu,
@@ -92,9 +92,9 @@ const ClientPage: React.FC<ClientPageProps> = ({
     <DashboardBody
       title={
         <Box alignItems="center" columnGap="l">
-          <Text variant="heading-xs" as="h2">
+          <Heading level={2} size="xs">
             Order
-          </Text>
+          </Heading>
           <OrderStatus status={order.status} />
         </Box>
       }
@@ -252,9 +252,9 @@ const ClientPage: React.FC<ClientPageProps> = ({
         rowGap="l"
         display={{ base: 'flex', md: 'none' }}
       >
-        <Text variant="heading-xs" as="h3">
+        <Heading level={3} size="xs">
           Customer
-        </Text>
+        </Heading>
         <CustomerContextView
           organization={organization}
           customer={order.customer}

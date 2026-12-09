@@ -103,8 +103,8 @@ const ModeOption = ({
         transitionDuration="fast"
       >
         <Box flexDirection="column" rowGap="xs">
-          <Text variant="title">{title}</Text>
-          <Text color="muted">{description}</Text>
+          <Text fontWeight="medium">{title}</Text>
+          <Text color="text-secondary">{description}</Text>
         </Box>
         {icon}
       </Box>

@@ -49,10 +49,10 @@ export const SandboxPreviewAccessNotice = ({
       padding="xl"
     >
       <Box flexDirection="column" rowGap="m">
-        <Text variant="body" as="h3">
+        <Text fontSize={3} textWrap="pretty" as="h3">
           Preview access on Sandbox
         </Text>
-        <Text color="muted">
+        <Text color="text-secondary">
           Polar paid plans give preview access to certain features. By default
           these aren&apos;t enabled on Sandbox, but you can opt into them. Be
           aware that if you rely on those features, you&apos;ll have to upgrade

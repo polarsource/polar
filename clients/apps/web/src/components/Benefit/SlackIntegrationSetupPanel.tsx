@@ -104,7 +104,7 @@ export const SlackIntegrationSetupPanel = ({
               onChange={(e) => setDisplayName(e.target.value)}
               maxLength={35}
             />
-            <Text color="muted" variant="caption">
+            <Text color="text-secondary" fontSize={1} lineHeight="snug">
               Shown on the bot user inside your Slack workspace.
             </Text>
           </Box>
@@ -118,7 +118,7 @@ export const SlackIntegrationSetupPanel = ({
             </a>
           </Button>
           <Box flexDirection="column" rowGap="s">
-            <Text color="muted">
+            <Text color="text-secondary">
               Choose &ldquo;From an app manifest&rdquo;, pick your workspace,
               and paste the manifest above.
             </Text>
@@ -174,7 +174,7 @@ export const SlackIntegrationSetupPanel = ({
             required={!integration?.signing_secret_last_4}
           />
           {credentialsError && (
-            <Text color="danger" variant="caption">
+            <Text color="text-danger" fontSize={1} lineHeight="snug">
               {credentialsError}
             </Text>
           )}
@@ -237,7 +237,7 @@ const ManifestBlock = ({ manifest }: { manifest: string }) => {
         {manifest ? (
           <SyntaxHighlighterClient lang="bash" code={manifest} />
         ) : (
-          <Text color="muted" variant="caption">
+          <Text color="text-secondary" fontSize={1} lineHeight="snug">
             Generating...
           </Text>
         )}

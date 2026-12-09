@@ -15,10 +15,10 @@ export function MigrationSettingsPanel({
         ({ key, title, description, Component }) => (
           <Box key={key} as="section" flexDirection="column" rowGap="l">
             <Box flexDirection="column" rowGap="xs">
-              <Text variant="title" as="h3">
+              <Text fontWeight="medium" as="h3">
                 {title}
               </Text>
-              <Text color="muted">{description}</Text>
+              <Text color="text-secondary">{description}</Text>
             </Box>
             <Component migrationId={migrationId} />
           </Box>

@@ -39,9 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <SidebarTrigger />
           <Link href="/">
-            <Text variant="default" color="default">
-              Orbit
-            </Text>
+            <Text>Orbit</Text>
           </Link>
         </Box>
 

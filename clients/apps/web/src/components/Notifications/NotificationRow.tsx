@@ -67,15 +67,25 @@ const Row = ({
                 className="size-1.5 shrink-0 rounded-full bg-blue-500"
               />
             )}
-            <Text truncate>{title}</Text>
+            <Text lineClamp={1}>{title}</Text>
           </Box>
           {icon}
         </Box>
         <Box alignItems="center" justifyContent="between" columnGap="s">
-          <Text truncate variant="caption" color="muted">
+          <Text
+            lineClamp={1}
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+          >
             {subtitle}
           </Text>
-          <Text variant="caption" color="muted" wrap="nowrap">
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            textWrap="nowrap"
+          >
             <PolarTimeAgo date={new Date(date)} />
           </Text>
         </Box>

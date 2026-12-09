@@ -21,11 +21,7 @@ export const SectionLayout = ({
 
   return (
     <Box flexDirection="column" rowGap="m">
-      {description && (
-        <Text variant="default" color="muted">
-          {description}
-        </Text>
-      )}
+      {description && <Text color="text-secondary">{description}</Text>}
       {children}
       {hasFooter && (
         <Box alignItems="center" justifyContent="between" columnGap="s">

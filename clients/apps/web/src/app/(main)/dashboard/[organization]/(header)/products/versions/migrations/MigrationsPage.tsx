@@ -2,7 +2,7 @@
 
 import { useCatalogMigrations } from '@/hooks/queries/catalogs'
 import { schemas } from '@polar-sh/client'
-import { Alert, Button, Text } from '@polar-sh/orbit'
+import { Alert, Button, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { VersionsPageFrame } from '../VersionsPageFrame'
 import { MigrationsTable } from './MigrationsTable'
@@ -27,9 +27,9 @@ export const MigrationsPage = ({
     <VersionsPageFrame
       organization={organization}
       title={
-        <Text variant="heading-xxs" as="h1">
+        <Heading level={1} size="xxs">
           Migrations
-        </Text>
+        </Heading>
       }
     >
       {isLoadingError ? (
@@ -39,7 +39,7 @@ export const MigrationsPage = ({
           actions={[{ text: 'Retry', onClick: () => refetch() }]}
         />
       ) : migrations && !migrations.length ? (
-        <Text color="muted">No customers have been migrated yet</Text>
+        <Text color="text-secondary">No customers have been migrated yet</Text>
       ) : migrations ? (
         <>
           <MigrationsTable

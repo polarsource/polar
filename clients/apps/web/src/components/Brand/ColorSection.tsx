@@ -34,10 +34,16 @@ function ColorColumn({ color }: { color: BrandColor }) {
         </Text>
       </Box>
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="caption" color="inherit" monospace>
+        <Text fontSize={1} lineHeight="snug" color="inherit" fontFamily="mono">
           {color.hex}
         </Text>
-        <Text variant="caption" color="inherit" monospace wrap="nowrap">
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          color="inherit"
+          fontFamily="mono"
+          textWrap="nowrap"
+        >
           {color.oklch}
         </Text>
       </Box>

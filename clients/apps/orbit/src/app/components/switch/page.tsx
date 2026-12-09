@@ -33,7 +33,7 @@ function LabelDemo() {
   return (
     <Box as="label" alignItems="center" columnGap="s">
       <Switch checked={checked} onCheckedChange={setChecked} />
-      <Text variant="label" as="span">
+      <Text fontSize={1} lineHeight="snug" fontWeight="medium" as="span">
         Enable notifications
       </Text>
     </Box>
@@ -113,7 +113,7 @@ export default function SwitchPage() {
         description="Use Switch for settings that take effect immediately, such as enabling a feature. For options confirmed on submit, prefer a Checkbox."
       >
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Switch is controlled via checked and onCheckedChange and accepts the
             full Radix Switch API. Pair it with a label so the state is clear.
           </Text>

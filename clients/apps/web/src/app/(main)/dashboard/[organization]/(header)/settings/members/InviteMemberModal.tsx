@@ -1,6 +1,6 @@
 import { useToast } from '@/components/Toast/use-toast'
 import { useInviteOrganizationMember } from '@/hooks/queries/org'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Button } from '@polar-sh/orbit'
 import { Input } from '@polar-sh/orbit'
@@ -60,9 +60,9 @@ export function InviteMemberModal({
       rowGap="xl"
       padding="2xl"
     >
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         Invite User
-      </Text>
+      </Heading>
       <Input
         type="email"
         placeholder="Enter email address"

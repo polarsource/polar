@@ -54,7 +54,7 @@ export const SubscriptionsAggregateView = ({
         justifyContent="center"
         gap="m"
       >
-        <Text color="muted">Could not load all subscriptions</Text>
+        <Text color="text-secondary">Could not load all subscriptions</Text>
         <Button size="sm" variant="secondary" onClick={() => retry()}>
           Try again
         </Button>

@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PosterFrame, PosterHeader, PosterMono } from './PosterFrame'
 
@@ -24,17 +24,17 @@ export const StackPoster = () => (
         <PosterHeader />
         <Box flexDirection="column" paddingTop="2xl">
           {STEPS.map(({ word, opacity }) => (
-            <Text
+            <Heading
               key={word}
-              variant="heading-m"
               as="p"
+              size="m"
               color="inherit"
-              leading="tight"
+              lineHeight="tight"
             >
               <Box as="span" opacity={opacity}>
                 {word}
               </Box>
-            </Text>
+            </Heading>
           ))}
         </Box>
       </Box>

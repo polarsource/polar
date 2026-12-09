@@ -15,7 +15,7 @@ const COLUMNS: CondensedTableColumn<SettingChange>[] = [
     id: 'setting',
     header: 'Setting',
     cell: ({ row: { original } }) => (
-      <Text color="muted" truncate>
+      <Text color="text-secondary" lineClamp={1}>
         {fieldLabel(original.field)}
       </Text>
     ),
@@ -24,7 +24,7 @@ const COLUMNS: CondensedTableColumn<SettingChange>[] = [
     id: 'before',
     header: 'Before',
     cell: ({ row: { original } }) => (
-      <Text color="muted" lineThrough>
+      <Text color="text-secondary" textDecoration="line-through">
         {original.before}
       </Text>
     ),
@@ -47,7 +47,7 @@ export const SettingsChanges = ({ changes }: { changes: SettingChange[] }) => {
   })
   return (
     <Box as="section" flexDirection="column" rowGap="s">
-      <Text variant="body" as="h2">
+      <Text fontSize={3} textWrap="pretty" as="h2">
         Organization settings
       </Text>
       <Box flexDirection="column">

@@ -12,7 +12,7 @@ import {
 import { useHasPermission } from '@/hooks/permissions'
 import { useAllBenefitGrants } from '@/hooks/queries'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { format } from 'date-fns'
 import Link from 'next/link'
@@ -45,13 +45,13 @@ export const SubscriptionBenefitGrants = ({
 
   const renderBenefit = (grant: Grant) =>
     grant.benefit.is_deleted ? (
-      <Text truncate>{grant.benefit.description}</Text>
+      <Text lineClamp={1}>{grant.benefit.description}</Text>
     ) : (
       <Link
         href={`/dashboard/${organization.slug}/products/benefits/${grant.benefit.id}`}
         className="min-w-0 truncate hover:underline"
       >
-        <Text truncate>{grant.benefit.description}</Text>
+        <Text lineClamp={1}>{grant.benefit.description}</Text>
       </Link>
     )
   const renderAction = (grant: Grant) =>
@@ -69,7 +69,7 @@ export const SubscriptionBenefitGrants = ({
       header: 'Type',
       meta: { width: 160 },
       cell: ({ row: { original: grant } }) => (
-        <Text color="muted" truncate>
+        <Text color="text-secondary" lineClamp={1}>
           {benefitsDisplayNames[grant.benefit.type]}
         </Text>
       ),
@@ -87,7 +87,11 @@ export const SubscriptionBenefitGrants = ({
       header: 'Granted',
       meta: { width: 120 },
       cell: ({ row: { original: grant } }) => (
-        <Text color="muted" tabularNums wrap="nowrap">
+        <Text
+          color="text-secondary"
+          fontVariantNumeric="tabular-nums"
+          textWrap="nowrap"
+        >
           {grant.granted_at
             ? format(new Date(grant.granted_at), 'MMM d, yyyy')
             : '—'}
@@ -107,9 +111,9 @@ export const SubscriptionBenefitGrants = ({
 
   return (
     <Box as="section" flexDirection="column" rowGap="l">
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         Benefit grants
-      </Text>
+      </Heading>
       <Box flexDirection="column" marginHorizontal="-m">
         <CondensedTableHeader table={table} compact />
         <CondensedTable

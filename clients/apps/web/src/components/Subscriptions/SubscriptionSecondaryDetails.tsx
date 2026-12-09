@@ -34,7 +34,7 @@ export const SubscriptionSecondaryDetails = ({
       value: (
         <Box as="span" display="inline-flex" alignItems="center" columnGap="m">
           <Text as="span">{customer.tax_id[0]}</Text>
-          <Text as="span" color="muted" monospace>
+          <Text as="span" color="text-secondary" fontFamily="mono">
             {customer.tax_id[1].toUpperCase().replace('_', ' ')}
           </Text>
         </Box>

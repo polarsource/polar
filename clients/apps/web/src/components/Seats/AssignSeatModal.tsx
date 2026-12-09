@@ -3,7 +3,13 @@
 import { useAssignOrganizationSeat } from '@/hooks/queries/seats'
 import { validateEmail } from '@/utils/validation'
 import { schemas } from '@polar-sh/client'
-import { Button, InlineModalHeader, Input, Text } from '@polar-sh/orbit'
+import {
+  Button,
+  InlineModalHeader,
+  Input,
+  Text,
+  Heading,
+} from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   Form,
@@ -64,9 +70,9 @@ export const AssignSeatModal = ({
   return (
     <Box flexDirection="column" overflowY="auto">
       <InlineModalHeader hide={hide}>
-        <Text variant="heading-xxs" as="h2">
+        <Heading level={2} size="xxs">
           Assign Seat
-        </Text>
+        </Heading>
       </InlineModalHeader>
       <Box
         flexDirection="column"
@@ -74,7 +80,7 @@ export const AssignSeatModal = ({
         paddingHorizontal="2xl"
         paddingBottom="3xl"
       >
-        <Text color="muted">
+        <Text color="text-secondary">
           The recipient will receive an invitation email with a link to claim
           the seat.
         </Text>

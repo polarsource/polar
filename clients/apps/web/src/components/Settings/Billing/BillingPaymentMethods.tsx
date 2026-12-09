@@ -148,7 +148,7 @@ export const BillingPaymentMethods = ({
           <LoadingBox height={64} borderRadius="m" />
         ) : paymentMethods.length === 0 ? (
           <Box display="block" paddingVertical="l" textAlign="center">
-            <Text color="muted">No payment methods on file</Text>
+            <Text color="text-secondary">No payment methods on file</Text>
           </Box>
         ) : (
           paymentMethods.map((pm) => (
@@ -169,7 +169,7 @@ export const BillingPaymentMethods = ({
           backgroundColor="background-danger"
           padding="l"
         >
-          <Text color="danger">{error}</Text>
+          <Text color="text-danger">{error}</Text>
         </Box>
       )}
     </Box>

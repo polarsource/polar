@@ -61,7 +61,7 @@ const AgentClaimSuccess = ({
             Go to dashboard
           </a>
         </Button>
-        <Text color="muted">
+        <Text color="text-secondary">
           {secondsLeft
             ? `This page will close in ${secondsLeft} ${secondsLeft === 1 ? 'second' : 'seconds'}…`
             : 'You can close this tab.'}

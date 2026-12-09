@@ -15,7 +15,7 @@ export const Field = ({
   <div className="group">
     <Box alignItems="center" gap="m" minHeight={26}>
       <Box width={84} flexShrink={0}>
-        <Text color="muted">{label}</Text>
+        <Text color="text-secondary">{label}</Text>
       </Box>
       <Box minWidth={0} flexGrow={1}>
         {children}

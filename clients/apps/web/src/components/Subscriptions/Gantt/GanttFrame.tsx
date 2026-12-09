@@ -231,7 +231,12 @@ export const GanttFrame = ({
                 borderRadius="s"
                 backgroundColor="background-card"
               >
-                <Text variant="caption" wrap="nowrap" tabularNums>
+                <Text
+                  fontSize={1}
+                  lineHeight="snug"
+                  textWrap="nowrap"
+                  fontVariantNumeric="tabular-nums"
+                >
                   <span ref={cursorLabelRef} />
                 </Text>
               </Box>
@@ -256,7 +261,11 @@ export const GanttFrame = ({
           borderColor="border-primary"
         >
           {footerLabel && (
-            <Text color="muted" truncate tabularNums>
+            <Text
+              color="text-secondary"
+              lineClamp={1}
+              fontVariantNumeric="tabular-nums"
+            >
               {footerLabel}
             </Text>
           )}

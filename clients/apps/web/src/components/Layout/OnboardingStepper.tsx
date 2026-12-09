@@ -64,17 +64,21 @@ export function OnboardingStepper<StepId extends string>({
             >
               <Text
                 as="span"
-                variant="caption"
-                color={isCurrent ? 'inverse' : 'muted'}
+                fontSize={1}
+                lineHeight="snug"
+                color={isCurrent ? 'text-inverse' : 'text-secondary'}
               >
                 {isCompleted ? <Check size={14} /> : index + 1}
               </Text>
             </Box>
             <Box flexDirection="column">
-              <Text variant="title" color={isCurrent ? undefined : 'muted'}>
+              <Text
+                fontWeight="medium"
+                color={isCurrent ? undefined : 'text-secondary'}
+              >
                 {step.title}
               </Text>
-              <Text color="muted">
+              <Text color="text-secondary">
                 {isCompleted
                   ? (stepDescriptions?.[step.id] ?? step.description)
                   : step.description}

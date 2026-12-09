@@ -1,5 +1,5 @@
 import { Box } from '@polar-sh/orbit/Box'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { type ReactNode } from 'react'
 
 // Small visible swatch used inside layout demos so flex/grid behavior is legible.
@@ -16,7 +16,7 @@ function Tile({ children }: { children: ReactNode }) {
       borderColor="border-primary"
       backgroundColor="background-secondary"
     >
-      <Text variant="label" color="default">
+      <Text fontSize={1} lineHeight="snug" fontWeight="medium">
         {children}
       </Text>
     </Box>
@@ -56,12 +56,10 @@ export function CardDemo() {
       rowGap="m"
       maxWidth={320}
     >
-      <Text variant="heading-xxs" as="h4">
+      <Heading level={4} size="xxs">
         Card surface
-      </Text>
-      <Text color="default">
-        Radius, background, border and padding composed from tokens.
-      </Text>
+      </Heading>
+      <Text>Radius, background, border and padding composed from tokens.</Text>
     </Box>
   )
 }
@@ -70,20 +68,22 @@ export function PolymorphismDemo() {
   return (
     <Box flexDirection="column" rowGap="m" width="100%" maxWidth={320}>
       <Box as="nav" alignItems="center" columnGap="m">
-        <Text variant="label">Home</Text>
-        <Text variant="label" color="default">
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium">
+          Home
+        </Text>
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium">
           Docs
         </Text>
-        <Text variant="label" color="default">
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium">
           Pricing
         </Text>
       </Box>
       <Box as="ul" flexDirection="column" rowGap="s">
         <Box as="li">
-          <Text color="default">List item rendered as li</Text>
+          <Text>List item rendered as li</Text>
         </Box>
         <Box as="li">
-          <Text color="default">Keeps native list-item display</Text>
+          <Text>Keeps native list-item display</Text>
         </Box>
       </Box>
     </Box>
@@ -109,12 +109,10 @@ export function InteractiveDemo() {
       rowGap="xs"
       maxWidth={320}
     >
-      <Text variant="heading-xxs" as="h4">
+      <Heading level={4} size="xxs">
         Hover me
-      </Text>
-      <Text color="default">
-        Pseudo-state props animate background, shadow and transform.
-      </Text>
+      </Heading>
+      <Text>Pseudo-state props animate background, shadow and transform.</Text>
     </Box>
   )
 }

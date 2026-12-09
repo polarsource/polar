@@ -1,6 +1,6 @@
 import type { PropsWithChildren, ReactNode } from 'react'
 import { Box } from './Box'
-import { Text } from './Text'
+import { Heading } from './Heading'
 
 export interface SubnavProps extends PropsWithChildren {
   /** Accessible name for the navigation landmark. */
@@ -42,8 +42,8 @@ export const SubnavItem = ({ active, children }: SubnavItemProps) => (
     transitionProperty="colors"
     transitionDuration="fast"
   >
-    <Text as="span" variant="heading-xxs" color="inherit">
+    <Heading as="span" size="xxs" color="inherit">
       {children}
-    </Text>
+    </Heading>
   </Box>
 )

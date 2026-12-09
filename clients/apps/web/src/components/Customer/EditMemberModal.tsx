@@ -4,7 +4,13 @@ import { useUpdateMember } from '@/hooks/queries/members'
 import { permissionDeniedMessage } from '@/utils/permissions'
 import { extractApiErrorMessage, setValidationErrors } from '@/utils/api/errors'
 import { isValidationError, schemas } from '@polar-sh/client'
-import { Button, InlineModalHeader, Input, Text } from '@polar-sh/orbit'
+import {
+  Button,
+  InlineModalHeader,
+  Input,
+  Text,
+  Heading,
+} from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   Form,
@@ -90,9 +96,9 @@ export const EditMemberModal = ({
     return (
       <Box flexDirection="column" height="100%">
         <InlineModalHeader hide={onClose}>
-          <Text as="h2" variant="heading-xs">
+          <Heading level={2} size="xs">
             Edit Member
-          </Text>
+          </Heading>
         </InlineModalHeader>
         <Box flex={1} flexDirection="column" alignItems="center" padding="xl">
           <AccessRestricted
@@ -106,9 +112,9 @@ export const EditMemberModal = ({
   return (
     <Box flexDirection="column" overflowY="auto">
       <InlineModalHeader hide={onClose}>
-        <Text as="h2" variant="heading-xs">
+        <Heading level={2} size="xs">
           Edit Member
-        </Text>
+        </Heading>
       </InlineModalHeader>
       <Box
         flexDirection="column"
@@ -163,7 +169,7 @@ export const EditMemberModal = ({
               />
             </Box>
             <Box flexDirection="column" gap="m">
-              <Text variant="body" as="h3">
+              <Text fontSize={3} textWrap="pretty" as="h3">
                 Assigned Seats
               </Text>
               <MemberSeats seats={seats} organizationSlug={organizationSlug} />

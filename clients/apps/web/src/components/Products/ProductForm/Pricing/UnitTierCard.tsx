@@ -172,7 +172,14 @@ export const UnitTierCard: React.FC<UnitTierCardProps> = ({
       aria-labelledby={titleId}
     >
       <Box alignItems="start" justifyContent="between" columnGap="m">
-        <Text id={titleId} as="span" variant="label" color="muted">
+        <Text
+          id={titleId}
+          as="span"
+          fontSize={1}
+          lineHeight="snug"
+          fontWeight="medium"
+          color="text-secondary"
+        >
           {title}
         </Text>
         <Button

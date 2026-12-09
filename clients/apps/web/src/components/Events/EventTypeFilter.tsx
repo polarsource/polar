@@ -55,7 +55,7 @@ export const EventTypeFilter = ({
   const hiddenCount = sorted.length - visible.length
 
   if (rows.length === 0) {
-    return <Text color="muted">No matching events</Text>
+    return <Text color="text-secondary">No matching events</Text>
   }
 
   return (
@@ -78,13 +78,17 @@ export const EventTypeFilter = ({
               />
               <Box flexGrow={1} minWidth={0}>
                 <Text
-                  color={selectedSet.has(eventType.name) ? 'default' : 'muted'}
-                  truncate
+                  color={
+                    selectedSet.has(eventType.name)
+                      ? 'text-primary'
+                      : 'text-secondary'
+                  }
+                  lineClamp={1}
                 >
                   {eventType.label}
                 </Text>
               </Box>
-              <Text color="muted" tabularNums>
+              <Text color="text-secondary" fontVariantNumeric="tabular-nums">
                 {compactNumber.format(eventType.occurrences)}
               </Text>
             </Box>
@@ -97,7 +101,7 @@ export const EventTypeFilter = ({
           className="cursor-pointer self-start"
           onClick={() => setExpanded(!expanded)}
         >
-          <Text color="muted">
+          <Text color="text-secondary">
             {expanded ? 'Show less' : `Show ${hiddenCount} more`}
           </Text>
         </button>

@@ -10,7 +10,7 @@ import {
   MoreVertOutlined,
 } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Heading, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import FormattedInterval from '@polar-sh/ui/components/atoms/FormattedInterval'
@@ -224,13 +224,15 @@ const MetricChartBox = ({
               </Tooltip>
             )}
           </div>
-          <Text
-            as="h2"
-            variant={compact ? 'default' : 'heading-l'}
-            weight="book"
-          >
-            {metricValue}
-          </Text>
+          {compact ? (
+            <Text as="h2" fontWeight="book">
+              {metricValue}
+            </Text>
+          ) : (
+            <Heading level={2} size="l" fontWeight="book">
+              {metricValue}
+            </Heading>
+          )}
           {!compact && (
             <div className="flex flex-col gap-x-6 gap-y-2 md:flex-row md:items-center">
               <div className="flex flex-row items-center gap-x-2 text-sm">
@@ -287,7 +289,11 @@ const MetricChartBox = ({
                   <ArrowDownRight className="h-3.5 w-3.5" />
                 )}
               </Box>
-              <Text variant="caption" tabularNums>
+              <Text
+                fontSize={1}
+                lineHeight="snug"
+                fontVariantNumeric="tabular-nums"
+              >
                 {Math.abs(trend).toFixed(0)}%
               </Text>
             </Box>

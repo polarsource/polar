@@ -33,15 +33,15 @@ const Row = ({ label, value }: { label: string; value: ReactNode }) => (
     borderColor="border-secondary"
   >
     <Box flexShrink={0}>
-      <Text color="muted">{label}</Text>
+      <Text color="text-secondary">{label}</Text>
     </Box>
     <Box minWidth={0} justifyContent="end" textAlign="right">
       {value ? (
-        <Text as="div" truncate>
+        <Text as="div" lineClamp={1}>
           {value}
         </Text>
       ) : (
-        <Text color="muted">—</Text>
+        <Text color="text-secondary">—</Text>
       )}
     </Box>
   </Box>
@@ -116,7 +116,12 @@ export const CustomerDetailsSection = ({
             customer.tax_id ? (
               <Box as="span" alignItems="center" columnGap="xs">
                 <ClickToCopy>{customer.tax_id[0]}</ClickToCopy>
-                <Text as="span" variant="caption" color="muted">
+                <Text
+                  as="span"
+                  fontSize={1}
+                  lineHeight="snug"
+                  color="text-secondary"
+                >
                   {customer.tax_id[1].toLocaleUpperCase().replace('_', ' ')}
                 </Text>
               </Box>

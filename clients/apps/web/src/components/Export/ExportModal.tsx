@@ -11,6 +11,7 @@ import {
   ListItem,
   SegmentedControl,
   Text,
+  Heading,
 } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { endOfToday, format, startOfDay } from 'date-fns'
@@ -98,9 +99,9 @@ export function ExportModal<T extends string>({
       modalContent={
         <>
           <InlineModalHeader hide={hide}>
-            <Text variant="heading-xs" as="h2">
+            <Heading level={2} size="xs">
               {title}
-            </Text>
+            </Heading>
           </InlineModalHeader>
 
           <Box
@@ -109,7 +110,7 @@ export function ExportModal<T extends string>({
             paddingHorizontal="2xl"
             paddingBottom="2xl"
           >
-            <Text color="muted">{description}</Text>
+            <Text color="text-secondary">{description}</Text>
 
             {banner}
 
@@ -120,7 +121,12 @@ export function ExportModal<T extends string>({
               >
                 <Box flexDirection="column" rowGap="xs" minWidth={0}>
                   <Text>Time zone</Text>
-                  <Text variant="caption" color="muted" truncate>
+                  <Text
+                    fontSize={1}
+                    lineHeight="snug"
+                    color="text-secondary"
+                    lineClamp={1}
+                  >
                     Dates in the file are written in this zone
                   </Text>
                 </Box>
@@ -144,7 +150,12 @@ export function ExportModal<T extends string>({
               >
                 <Box flexDirection="column" rowGap="xs" minWidth={0}>
                   <Text>{dateRangeLabel}</Text>
-                  <Text variant="caption" color="muted" truncate>
+                  <Text
+                    fontSize={1}
+                    lineHeight="snug"
+                    color="text-secondary"
+                    lineClamp={1}
+                  >
                     {rangeLabel}
                   </Text>
                 </Box>
@@ -163,7 +174,12 @@ export function ExportModal<T extends string>({
               >
                 <Box flexDirection="column" rowGap="xs" minWidth={0}>
                   <Text>Columns</Text>
-                  <Text variant="caption" color="muted" truncate>
+                  <Text
+                    fontSize={1}
+                    lineHeight="snug"
+                    color="text-secondary"
+                    lineClamp={1}
+                  >
                     {columnConfig.summarize(columns)}
                   </Text>
                 </Box>
@@ -210,7 +226,12 @@ export function ExportModal<T extends string>({
               >
                 Export CSV
               </Button>
-              <Text variant="caption" color="muted" align="center">
+              <Text
+                fontSize={1}
+                lineHeight="snug"
+                color="text-secondary"
+                textAlign="center"
+              >
                 {columns.length} columns | {rangeLabel}
               </Text>
             </Box>

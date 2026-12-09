@@ -1,7 +1,7 @@
 import AmountLabel from '@/components/Shared/AmountLabel'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PortalText } from './PortalPrimitives'
 import { useMemo } from 'react'
@@ -29,9 +29,9 @@ export const CustomerSubscriptionHeader = ({
   return (
     <Box flexDirection="column" rowGap="xs" minWidth={0}>
       <Box alignItems="center" columnGap="m" rowGap="xs" flexWrap="wrap">
-        <Text variant="heading-xxs" as="h3" truncate>
+        <Heading level={3} size="xxs" lineClamp={1}>
           {subscription.product.name}
-        </Text>
+        </Heading>
         <SubscriptionStatusPill subscription={subscription} />
       </Box>
       <PortalText tone="secondary">

@@ -118,7 +118,7 @@ const TOTPSetupContent = ({ onEnabled }: { onEnabled: () => void }) => {
             </Button>
           </div>
           {error && (
-            <Text color="danger" align="center">
+            <Text color="text-danger" textAlign="center">
               {error}
             </Text>
           )}

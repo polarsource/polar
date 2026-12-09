@@ -73,7 +73,7 @@ export const DraftChangesStrip = ({
     >
       <Box alignItems="center" columnGap="s" minWidth={0}>
         <DraftGlyph />
-        <Text as="span" truncate>
+        <Text as="span" lineClamp={1}>
           Your draft has {changes.summary}.
         </Text>
       </Box>
@@ -85,7 +85,7 @@ export const DraftChangesStrip = ({
           columnGap="xs"
           color="text-primary"
         >
-          <Text as="span" color="inherit" wrap="nowrap">
+          <Text as="span" color="inherit" textWrap="nowrap">
             Review draft
           </Text>
           <ArrowUpRight size={16} />
@@ -128,7 +128,7 @@ export const DraftChangesCard = ({
               <DraftGlyph />
               <Text as="span">Unpublished draft</Text>
             </Box>
-            <Text as="span" color="muted" truncate>
+            <Text as="span" color="text-secondary" lineClamp={1}>
               {changes.summary}
             </Text>
           </Box>

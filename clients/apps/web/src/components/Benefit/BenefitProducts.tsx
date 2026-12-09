@@ -44,7 +44,7 @@ export const BenefitProducts = ({
     <OrderSection
       title="Products"
       description={
-        <Text color="muted">
+        <Text color="text-secondary">
           Products where this benefit currently is enabled
         </Text>
       }
@@ -74,7 +74,7 @@ export const BenefitProducts = ({
                     alignItems="center"
                     columnGap="s"
                   >
-                    <Text truncate>{product.name}</Text>
+                    <Text lineClamp={1}>{product.name}</Text>
                     <CatalogVersionLabel
                       organization={organization}
                       version={product}

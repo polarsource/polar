@@ -21,10 +21,10 @@ const formatPublishedAt = (datetime: string | null | undefined) => {
 
 const Stat = ({ label, value }: { label: string; value: string }) => (
   <Box flexDirection="column" rowGap="xs">
-    <Text variant="caption" color="muted">
+    <Text fontSize={1} lineHeight="snug" color="text-secondary">
       {label}
     </Text>
-    <Text tabularNums wrap="nowrap">
+    <Text fontVariantNumeric="tabular-nums" textWrap="nowrap">
       {value}
     </Text>
   </Box>
@@ -126,13 +126,10 @@ const OlderBenefitBanner = ({
       borderColor="border-primary"
     >
       <Box flexDirection="column" rowGap="xs" minWidth={0}>
-        <Text variant="title">You&apos;re viewing an older version</Text>
-        <Text color="muted">
+        <Text fontWeight="medium">You&apos;re viewing an older version</Text>
+        <Text color="text-secondary">
           Customers who buy now get{' '}
-          <Text as="span" color="default">
-            {liveCatalogName ?? 'the current version'}
-          </Text>
-          .
+          <Text as="span">{liveCatalogName ?? 'the current version'}</Text>.
         </Text>
       </Box>
       <Box

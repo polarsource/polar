@@ -6,7 +6,7 @@ import {
   useUpdateOrganizationBenefitGrant,
   type OrganizationBenefitGrant,
 } from '@/hooks/queries/billing'
-import { Button, Input, Text } from '@polar-sh/orbit'
+import { Button, Input, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
 import { Section, SectionDescription } from '../Section'
@@ -40,7 +40,7 @@ const BenefitGrantContent = ({
 
   if (grant.is_connected) {
     return (
-      <Text color="muted">
+      <Text color="text-secondary">
         Connected to your Slack workspace
         {grant.channel_name ? (
           <>
@@ -56,7 +56,7 @@ const BenefitGrantContent = ({
   if (grant.is_granted) {
     return (
       <Box flexDirection="column" rowGap="s">
-        <Text color="muted">
+        <Text color="text-secondary">
           Invite sent to {grant.invited_email}.
           {grant.channel_name ? ` Channel: ${grant.channel_name}.` : ''}{' '}
           {grant.invite_url
@@ -82,7 +82,7 @@ const BenefitGrantContent = ({
 
   if (grant.invited_email && !grant.error_message) {
     return (
-      <Text color="muted">
+      <Text color="text-secondary">
         Setting up your Slack channel for <strong>{grant.invited_email}</strong>
         ... The invite will arrive in that inbox shortly.
       </Text>
@@ -92,19 +92,19 @@ const BenefitGrantContent = ({
   return (
     <Box as="form" flexDirection="column" rowGap="s" onSubmit={onSubmit}>
       {grant.invited_email ? (
-        <Text color="muted">
+        <Text color="text-secondary">
           We couldn&apos;t set up your Slack channel with{' '}
           <strong>{grant.invited_email}</strong>. Double-check the email and try
           again.
         </Text>
       ) : (
-        <Text color="muted">
+        <Text color="text-secondary">
           Enter the email of an admin in your Slack workspace. They&apos;ll
           receive a Slack Connect invite for a private channel.
         </Text>
       )}
       {grant.invited_email && grant.error_message && (
-        <Text color="danger" variant="caption">
+        <Text color="text-danger" fontSize={1} lineHeight="snug">
           {grant.error_message}
         </Text>
       )}
@@ -154,9 +154,9 @@ export const BillingBenefitGrants = ({
             borderColor="border-primary"
             padding="xl"
           >
-            <Text variant="heading-xs" as="h3">
+            <Heading level={3} size="xs">
               {grant.benefit_description}
-            </Text>
+            </Heading>
             <BenefitGrantContent
               organizationId={organizationId}
               grant={grant}

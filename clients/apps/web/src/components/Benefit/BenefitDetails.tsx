@@ -102,7 +102,7 @@ export const BenefitDetails = ({
           borderColor="border-primary"
           paddingTop={cells ? 'xl' : 'none'}
         >
-          <Text color="muted">{prose.label}</Text>
+          <Text color="text-secondary">{prose.label}</Text>
           {prose.text ? (
             // Notes and welcome messages are multi-line text, so the
             // line breaks are preserved.
@@ -110,7 +110,7 @@ export const BenefitDetails = ({
               <Text>{prose.text}</Text>
             </div>
           ) : (
-            <Text color="muted">{prose.fallback}</Text>
+            <Text color="text-secondary">{prose.fallback}</Text>
           )}
         </Box>
       ) : null}

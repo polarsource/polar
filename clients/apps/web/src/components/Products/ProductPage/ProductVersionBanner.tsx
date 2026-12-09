@@ -26,10 +26,10 @@ export const formatPublishedAt = (datetime: string | null) => {
 
 const Stat = ({ label, value }: { label: string; value: string }) => (
   <Box flexDirection="column" rowGap="xs">
-    <Text variant="caption" color="muted">
+    <Text fontSize={1} lineHeight="snug" color="text-secondary">
       {label}
     </Text>
-    <Text tabularNums wrap="nowrap">
+    <Text fontVariantNumeric="tabular-nums" textWrap="nowrap">
       {value}
     </Text>
   </Box>
@@ -144,13 +144,10 @@ const OlderVersionBanner = ({
   return (
     <BannerFrame>
       <Box flexDirection="column" rowGap="xs" minWidth={0}>
-        <Text variant="title">You&apos;re viewing an older version</Text>
-        <Text color="muted">
+        <Text fontWeight="medium">You&apos;re viewing an older version</Text>
+        <Text color="text-secondary">
           New checkouts use{' '}
-          <Text as="span" color="default">
-            {liveCatalog?.name ?? 'the current version'}
-          </Text>
-          .
+          <Text as="span">{liveCatalog?.name ?? 'the current version'}</Text>.
         </Text>
       </Box>
       <Box
@@ -208,10 +205,10 @@ export const RemovedItemBanner = ({
   return (
     <BannerFrame>
       <Box flexDirection="column" rowGap="xs" minWidth={0}>
-        <Text variant="title">This {resource} has been removed</Text>
-        <Text color="muted">
+        <Text fontWeight="medium">This {resource} has been removed</Text>
+        <Text color="text-secondary">
           Removed in{' '}
-          <Text as="span" color="default">
+          <Text as="span">
             <Link
               href={`/dashboard/${organization.slug}/products/versions/${removedIn.id}`}
               className="hover:underline hover:decoration-current/30 hover:underline-offset-4"

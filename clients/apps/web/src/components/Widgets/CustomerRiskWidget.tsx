@@ -1,7 +1,7 @@
 import { cancelDate, useAtRisk } from '@/components/Customer/useAtRisk'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { WidgetContainer } from './WidgetContainer'
@@ -39,9 +39,9 @@ const CustomerRiskWidgetContent = ({ className }: CustomerRiskWidgetProps) => {
     <WidgetContainer
       title={WIDGET_TITLE}
       headline={
-        <Text variant="heading-m" weight="book">
+        <Heading level={4} fontWeight="book">
           {isLoading || failed ? '–' : count}
-        </Text>
+        </Heading>
       }
       action={<WidgetLink href={`${basePath}/at-risk`} />}
       className={className}
@@ -60,7 +60,7 @@ const CustomerRiskWidgetContent = ({ className }: CustomerRiskWidgetProps) => {
           paddingBottom="xl"
         >
           <Text>Nothing at risk</Text>
-          <Text color="muted">
+          <Text color="text-secondary">
             No payment issues or scheduled cancellations.
           </Text>
         </Box>
@@ -82,24 +82,24 @@ const CustomerRiskWidgetContent = ({ className }: CustomerRiskWidgetProps) => {
                 borderColor="border-secondary"
               >
                 <Box alignItems="baseline" columnGap="s" minWidth={0}>
-                  <Text truncate>
+                  <Text lineClamp={1}>
                     {subscription.customer.name ??
                       subscription.customer.email ??
                       '-'}
                   </Text>
                   <Box minWidth={0} flexShrink={100}>
-                    <Text color="muted" truncate>
+                    <Text color="text-secondary" lineClamp={1}>
                       {subscription.product.name}
                     </Text>
                   </Box>
                 </Box>
                 <Box alignItems="baseline" columnGap="m" flexShrink={0}>
-                  <Text color="muted" wrap="nowrap">
+                  <Text color="text-secondary" textWrap="nowrap">
                     {reason === 'past_due'
                       ? 'Past due'
                       : `Cancels ${cancelDate(subscription)}`}
                   </Text>
-                  <Text tabularNums>
+                  <Text fontVariantNumeric="tabular-nums">
                     {formatCurrency('statistics')(
                       subscription.amount,
                       subscription.currency,

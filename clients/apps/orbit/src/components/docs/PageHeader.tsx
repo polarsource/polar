@@ -1,5 +1,5 @@
 import { Box } from '@polar-sh/orbit/Box'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { type ReactNode } from 'react'
 import { SourceLink } from './SourceLink'
 
@@ -24,7 +24,7 @@ export function PageHeader({
       borderColor="border-primary"
     >
       {eyebrow && (
-        <Text variant="label" color="default">
+        <Text fontSize={1} lineHeight="snug" fontWeight="medium">
           {eyebrow}
         </Text>
       )}
@@ -35,15 +35,15 @@ export function PageHeader({
         flexWrap="wrap"
         rowGap="m"
       >
-        <Text variant="heading-s" as="h1">
+        <Heading level={1} size="s">
           {title}
-        </Text>
+        </Heading>
         <SourceLink />
       </Box>
       {description && (
-        <Text variant="heading-xxs" color="muted">
+        <Heading level={6} size="xxs" color="text-secondary">
           {description}
-        </Text>
+        </Heading>
       )}
     </Box>
   )

@@ -62,7 +62,7 @@ const ProductCell = ({
         filterable
       />
     ) : (
-      <Text color="muted" truncate>
+      <Text color="text-secondary" lineClamp={1}>
         {getProductLabel(order)}
       </Text>
     )}
@@ -123,7 +123,7 @@ const getColumns = (
     header: key,
     meta: { minWidth: 72 },
     cell: ({ row }) => (
-      <Text monospace color="muted" truncate>
+      <Text fontFamily="mono" color="text-secondary" lineClamp={1}>
         {formatMetadataValue(row.original.metadata[key])}
       </Text>
     ),
@@ -134,7 +134,7 @@ const getColumns = (
     sortDescFirst: true,
     meta: { width: 112, align: 'end', skeleton: [72, 64, 80] },
     cell: ({ row }) => (
-      <Text tabularNums wrap="nowrap">
+      <Text fontVariantNumeric="tabular-nums" textWrap="nowrap">
         {formatAmount(row.original)}
       </Text>
     ),
@@ -145,13 +145,13 @@ const CompactRow = ({ order }: { order: Order }) => (
   <>
     <Box alignItems="center" justifyContent="between" gap="m">
       <Box minWidth={0}>
-        <Text truncate>{getCustomerLabel(order)}</Text>
+        <Text lineClamp={1}>{getCustomerLabel(order)}</Text>
       </Box>
       <Box flexShrink={0}>
-        <Text tabularNums>{formatAmount(order)}</Text>
+        <Text fontVariantNumeric="tabular-nums">{formatAmount(order)}</Text>
       </Box>
     </Box>
-    <Text variant="caption" color="muted" truncate>
+    <Text fontSize={1} lineHeight="snug" color="text-secondary" lineClamp={1}>
       {getProductLabel(order)} · {OrderStatusDisplayTitle[order.status]} ·{' '}
       {formatDate(order.created_at)}
     </Text>

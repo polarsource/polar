@@ -122,7 +122,7 @@ export default function AvatarPage() {
         <Example>
           <Box alignItems="center" columnGap="m">
             <Avatar name="Lazy User" avatar_url={imageUrl} loading="lazy" />
-            <Text variant="caption" color="default">
+            <Text fontSize={1} lineHeight="snug">
               loading=&quot;lazy&quot;
             </Text>
           </Box>

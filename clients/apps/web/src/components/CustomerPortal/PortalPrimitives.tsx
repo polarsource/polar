@@ -1,5 +1,5 @@
 import { ArrowBackOutlined } from '@polar-sh/orbit/icons'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box, type BoxProps } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import type { KeyboardEvent, ReactNode } from 'react'
@@ -45,13 +45,13 @@ export const PortalPageHeader = ({
     columnGap="xl"
   >
     <Box flexDirection="column" minWidth={0}>
-      <Text variant="heading-s" as="h1" wrap="balance">
+      <Heading level={1} size="s" textWrap="balance">
         {title}
-      </Text>
+      </Heading>
       {description ? (
-        <Text variant="heading-s" as="p" color="muted" wrap="balance">
+        <Heading as="p" size="s" color="text-secondary" textWrap="balance">
           {description}
-        </Text>
+        </Heading>
       ) : null}
     </Box>
     {actions ? (
@@ -82,9 +82,9 @@ export const PortalSection = ({
       columnGap="l"
     >
       <Box flexDirection="column" rowGap="xs" minWidth={0}>
-        <Text variant="heading-xxs" as="h2">
+        <Heading level={2} size="xxs">
           {title}
-        </Text>
+        </Heading>
         {description ? (
           <PortalText tone="secondary" className="text-sm">
             {description}

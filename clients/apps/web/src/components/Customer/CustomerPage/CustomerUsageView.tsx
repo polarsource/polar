@@ -72,7 +72,7 @@ const columns = (
           product={row.original.subscription.product}
         />
       ) : (
-        <Text color="muted">—</Text>
+        <Text color="text-secondary">—</Text>
       ),
   },
   {
@@ -110,7 +110,7 @@ const columns = (
           danger={row.original.balance < 0}
         />
       ) : (
-        <Text color="muted">—</Text>
+        <Text color="text-secondary">—</Text>
       ),
   },
   {
@@ -124,11 +124,11 @@ const columns = (
           ? getOverage(row.original.balance, row.original.unitPrice)
           : null
       return overage ? (
-        <Text tabularNums wrap="nowrap">
+        <Text fontVariantNumeric="tabular-nums" textWrap="nowrap">
           {formatCurrency('compact')(overage.amount, overage.currency)}
         </Text>
       ) : (
-        <Text color="muted">—</Text>
+        <Text color="text-secondary">—</Text>
       )
     },
   },
@@ -220,7 +220,7 @@ export const CustomerUsageView = ({
               renderCompact={(row) => (
                 <Box justifyContent="between" gap="m">
                   <Box minWidth={0}>
-                    <Text truncate>{row.meter.name}</Text>
+                    <Text lineClamp={1}>{row.meter.name}</Text>
                   </Box>
                   <MeterQuantity
                     value={row.consumed_units}

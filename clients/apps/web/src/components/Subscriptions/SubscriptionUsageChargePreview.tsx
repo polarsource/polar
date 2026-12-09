@@ -39,11 +39,11 @@ const SubscriptionUsageChargePreview = ({
         title="Upcoming usage charge"
         description={
           <Box alignItems="center" columnGap="s">
-            <Text color="muted">Next invoice</Text>
+            <Text color="text-secondary">Next invoice</Text>
             {chargeDate && (
               <>
-                <Text color="muted">·</Text>
-                <Text color="muted">
+                <Text color="text-secondary">·</Text>
+                <Text color="text-secondary">
                   <FormattedDateTime dateStyle="medium" datetime={chargeDate} />
                 </Text>
               </>
@@ -64,7 +64,7 @@ const SubscriptionUsageChargePreview = ({
           taxAmount={preview.tax_amount}
           totalAmount={preview.total_amount}
         />
-        <Text color="muted">
+        <Text color="text-secondary">
           Final amount may vary based on usage until the end of the usage
           period.
         </Text>

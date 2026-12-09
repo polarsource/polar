@@ -25,7 +25,7 @@ export function StripeMark({ size = 44 }: { size?: number }) {
       role="img"
       aria-label="Stripe"
     >
-      <Text as="span" color="inverse">
+      <Text as="span" color="text-inverse">
         <svg
           width={glyph}
           height={glyph}

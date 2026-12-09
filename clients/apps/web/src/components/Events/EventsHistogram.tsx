@@ -273,7 +273,13 @@ export const EventsHistogram = ({
       </Box>
       <Box justifyContent="between" height={16}>
         {labels.map((bar, index) => (
-          <Text key={index} variant="caption" color="muted" tabularNums>
+          <Text
+            key={index}
+            fontSize={1}
+            lineHeight="snug"
+            color="text-secondary"
+            fontVariantNumeric="tabular-nums"
+          >
             {bar ? formatBarStart(bar.start, hourly) : ''}
           </Text>
         ))}

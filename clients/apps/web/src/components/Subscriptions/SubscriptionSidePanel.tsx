@@ -95,7 +95,7 @@ export const SubscriptionSidePanel = ({
           paddingRight="m"
           paddingTop="m"
         >
-          <Text variant="body" truncate>
+          <Text fontSize={3} lineClamp={1}>
             Subscription
           </Text>
           <Box alignItems="center" flexShrink={0}>
@@ -159,7 +159,7 @@ export const SubscriptionSidePanel = ({
             {datetime ? (
               <EventTimestamp timestamp={datetime} />
             ) : (
-              <Text color="muted">Until resumed</Text>
+              <Text color="text-secondary">Until resumed</Text>
             )}
           </Field>
         ))}
@@ -183,13 +183,13 @@ export const SubscriptionSidePanel = ({
         )}
         {subscription.customer_cancellation_comment && (
           <Field label="Comment">
-            <Text wrap="pretty">
+            <Text textWrap="pretty">
               {subscription.customer_cancellation_comment}
             </Text>
           </Field>
         )}
         <Field label="ID" copyValue={subscription.id}>
-          <Text truncate monospace>
+          <Text lineClamp={1} fontFamily="mono">
             {subscription.id}
           </Text>
         </Field>
@@ -222,15 +222,15 @@ export const SubscriptionSidePanel = ({
                 className={ROW_CLASS}
               >
                 <Box flexDirection="column" minWidth={0}>
-                  <Text truncate>{other.product.name}</Text>
+                  <Text lineClamp={1}>{other.product.name}</Text>
                   <Box alignItems="center" gap="s">
                     <SubscriptionStatusIcon subscription={other} />
-                    <Text color="muted">
+                    <Text color="text-secondary">
                       {getSubscriptionStatusLabel(other)}
                     </Text>
                   </Box>
                 </Box>
-                <Text tabularNums wrap="nowrap">
+                <Text fontVariantNumeric="tabular-nums" textWrap="nowrap">
                   {formatSubscriptionPrice(other)}
                 </Text>
               </Link>

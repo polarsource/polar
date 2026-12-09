@@ -91,7 +91,7 @@ export const PaymentMethodDisplay = ({
         <Box flexDirection="column">
           <Text>{`${label}${card.last4 ? ` •••• ${card.last4}` : ''}${walletLabel}`}</Text>
           {card.exp_month !== undefined && card.exp_year !== undefined && (
-            <Text color="muted" variant="caption">
+            <Text color="text-secondary" fontSize={1} lineHeight="snug">
               Expires {card.exp_month}/{card.exp_year}
             </Text>
           )}

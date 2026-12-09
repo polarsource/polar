@@ -172,7 +172,7 @@ const ClientPage: React.FC<ClientPageProps> = ({ organization }) => {
         const code = getValue() as string | null
         return code ? (
           <Truncated>
-            <Text as="span" monospace>
+            <Text as="span" fontFamily="mono">
               {code}
             </Text>
           </Truncated>

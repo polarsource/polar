@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   PosterBody,
@@ -51,30 +51,30 @@ export const AgentPoster = () => (
         <PosterHeader />
         <Box flexDirection="column" rowGap="xs">
           <PosterMono dim>YOU</PosterMono>
-          <Text
-            variant="heading-xxs"
+          <Heading
             as="p"
+            size="xxs"
             color="inherit"
-            wrap="pretty"
-            leading="tight"
+            textWrap="pretty"
+            lineHeight="tight"
           >
             Which customers ran out of credits this week?
-          </Text>
+          </Heading>
         </Box>
         <Box flexDirection="column" rowGap="xs">
           <PosterMono dim>POLAR</PosterMono>
-          <Text
-            variant="heading-xxs"
+          <Heading
             as="p"
+            size="xxs"
             color="inherit"
-            wrap="pretty"
-            leading="tight"
+            textWrap="pretty"
+            lineHeight="tight"
           >
             <span style={{ color: ETHER }}>
               Three customers crossed zero: Atlas, Northwind and Lumen. Shall I
               grant each of them 1,000 credits?
             </span>
-          </Text>
+          </Heading>
         </Box>
       </Box>
       <PosterHeadline

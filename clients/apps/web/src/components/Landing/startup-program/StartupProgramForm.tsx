@@ -375,7 +375,7 @@ export const StartupProgramForm = () => {
         {status === 'success' ? 'Application Sent' : 'Apply Now'}
       </Button>
       {status === 'error' && (
-        <Text variant="caption" color="danger">
+        <Text fontSize={1} lineHeight="snug" color="text-danger">
           Something went wrong. Please try again or email us directly.
         </Text>
       )}

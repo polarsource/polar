@@ -25,14 +25,14 @@ export const OrderSeatsSection = ({ order }: { order: schemas['Order'] }) => {
     <OrderSection
       title="Seats"
       description={
-        <Text color="muted">
+        <Text color="text-secondary">
           {availableSeats} of {totalSeats} seats available
         </Text>
       }
     >
       {!isLoading && seats.length > 0 && <SeatViewOnlyTable seats={seats} />}
       {!isLoading && seats.length === 0 && (
-        <Text color="muted">No seats have been assigned yet.</Text>
+        <Text color="text-secondary">No seats have been assigned yet.</Text>
       )}
     </OrderSection>
   )

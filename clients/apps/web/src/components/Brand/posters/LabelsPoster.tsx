@@ -1,4 +1,4 @@
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PosterCanvas, PosterFrame } from './PosterFrame'
 
@@ -42,20 +42,20 @@ export const LabelsPoster = () => (
       flexDirection="column"
       padding={{ base: 'xl', md: '2xl' }}
     >
-      <Text variant="heading-s" as="p" color="inherit" leading="tight">
+      <Heading as="p" size="s" color="inherit" lineHeight="tight">
         The whole stack,
-      </Text>
-      <Text
-        variant="heading-s"
+      </Heading>
+      <Heading
         as="p"
+        size="s"
         color="inherit"
-        wrap="balance"
-        leading="tight"
+        textWrap="balance"
+        lineHeight="tight"
       >
         <Box as="span" opacity={0.6}>
           one integration
         </Box>
-      </Text>
+      </Heading>
     </Box>
   </PosterFrame>
 )

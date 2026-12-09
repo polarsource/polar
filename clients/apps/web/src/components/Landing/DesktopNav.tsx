@@ -6,7 +6,7 @@ import { PolarLogotype } from '@/components/Layout/Public/PolarLogotype'
 import { useModal } from '@/components/Modal/useModal'
 import { usePostHog } from '@/hooks/posthog'
 import { ArrowOutwardOutlined } from '@polar-sh/orbit/icons'
-import { Button, Grid, Modal, Text } from '@polar-sh/orbit'
+import { Button, Grid, Heading, Modal, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import * as m from 'motion/react-m'
 import Link from 'next/link'
@@ -139,7 +139,7 @@ const NavMenuTrigger = ({
       transitionDuration="fast"
       {...navPill(isOpen)}
     >
-      <Text variant="body" color="inherit">
+      <Text fontSize={3} textWrap="pretty" color="inherit">
         {menu.title}
       </Text>
     </Box>
@@ -181,7 +181,7 @@ const NavMenuPanel = ({
         gap="l"
       >
         <Box flexDirection="column" alignItems="start" rowGap="l">
-          <Text variant="body" color="muted">
+          <Text fontSize={3} textWrap="pretty" color="text-secondary">
             {menu.featured.title}
           </Text>
           <Box flexDirection="column" alignItems="start" rowGap="m">
@@ -203,7 +203,7 @@ const NavMenuPanel = ({
               alignItems="start"
               rowGap="l"
             >
-              <Text variant="body" color="muted">
+              <Text fontSize={3} textWrap="pretty" color="text-secondary">
                 {section.title}
               </Text>
               <Box as="ul" flexDirection="column" alignItems="start" rowGap="s">
@@ -240,13 +240,9 @@ const PanelLink = ({
       transitionProperty="colors"
       transitionDuration="fast"
     >
-      <Text
-        as="span"
-        variant={featured ? 'heading-m' : 'heading-xxs'}
-        color="inherit"
-      >
+      <Heading as="span" size={featured ? 'm' : 'xxs'} color="inherit">
         {item.label}
-      </Text>
+      </Heading>
       {featured && item.target === '_blank' && (
         <ArrowOutwardOutlined fontSize="large" />
       )}

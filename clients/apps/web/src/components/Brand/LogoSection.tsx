@@ -34,12 +34,16 @@ const Panel = ({
     justifyContent="center"
     backgroundColor={inverse ? 'background-inverse' : 'background-secondary'}
   >
-    <Text as="span" color={inverse ? 'inverse' : 'default'}>
+    <Text as="span" color={inverse ? 'text-inverse' : 'text-primary'}>
       {children}
     </Text>
     {caption ? (
       <Box position="absolute" bottom="l" left="l">
-        <Text variant="caption" color={inverse ? 'inverse' : 'muted'}>
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          color={inverse ? 'text-inverse' : 'text-secondary'}
+        >
           {caption}
         </Text>
       </Box>

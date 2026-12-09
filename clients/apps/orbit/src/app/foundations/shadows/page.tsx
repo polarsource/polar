@@ -30,7 +30,7 @@ export default function ShadowsPage() {
 
       <Section>
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Shadows are soft and low-contrast so elevation reads clearly without
             heavy edges. Raise the level as an element floats further from the
             page: resting cards take s, interactive states take m, and floating
@@ -62,10 +62,10 @@ export default function ShadowsPage() {
                 boxShadow={token}
               />
               <Box flexDirection="column" rowGap="xs">
-                <Text monospace color="inherit">
+                <Text fontFamily="mono" color="inherit">
                   {token}
                 </Text>
-                <Text variant="caption" color="default">
+                <Text fontSize={1} lineHeight="snug">
                   {note}
                 </Text>
               </Box>

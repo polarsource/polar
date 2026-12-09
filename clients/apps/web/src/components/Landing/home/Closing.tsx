@@ -1,5 +1,5 @@
 import GetStartedButton from '@/components/Auth/GetStartedButton'
-import { Text } from '@polar-sh/orbit'
+import { Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { TextRings } from '../graphics/TextRings'
 
@@ -29,12 +29,12 @@ export const Closing = () => (
       borderColor="border-primary"
     >
       <Box flexDirection="column">
-        <Text variant="heading-m" as="h2" wrap="balance">
+        <Heading level={2} size="m" textWrap="balance">
           Start this afternoon
-        </Text>
-        <Text variant="heading-m" as="p" color="muted" wrap="balance">
+        </Heading>
+        <Heading as="p" size="m" color="text-secondary" textWrap="balance">
           Your agent can do the setup
-        </Text>
+        </Heading>
       </Box>
       <GetStartedButton size="lg" text="Get Started" />
     </Box>

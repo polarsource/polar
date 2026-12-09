@@ -45,14 +45,28 @@ export const GanttRowEdges = ({ start, end, now }: GanttRowEdgesProps) => {
       <div className={LEFT_CLASS} data-jump={end}>
         <Chip>
           <ChevronLeft className={ICON_CLASS} />
-          <Text variant="label" color="inherit" wrap="nowrap" tabularNums>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            fontWeight="medium"
+            color="inherit"
+            textWrap="nowrap"
+            fontVariantNumeric="tabular-nums"
+          >
             {label}
           </Text>
         </Chip>
       </div>
       <div className={RIGHT_CLASS} data-jump={start}>
         <Chip>
-          <Text variant="label" color="inherit" wrap="nowrap" tabularNums>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            fontWeight="medium"
+            color="inherit"
+            textWrap="nowrap"
+            fontVariantNumeric="tabular-nums"
+          >
             {label}
           </Text>
           <ChevronRight className={ICON_CLASS} />

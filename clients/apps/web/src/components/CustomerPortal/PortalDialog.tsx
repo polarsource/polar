@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, Text } from '@polar-sh/orbit'
+import { Button, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { X } from '@polar-sh/orbit/icons'
 import { loadDomMax } from '@/utils/motion/features'
@@ -118,9 +118,9 @@ export const PortalDialog = ({
                 paddingHorizontal="xl"
               >
                 <Box flexDirection="column" rowGap="xs" minWidth={0}>
-                  <Text variant="heading-xxs" as="h2" id={titleId}>
+                  <Heading level={2} size="xxs" id={titleId}>
                     {title}
-                  </Text>
+                  </Heading>
                   {description ? (
                     <Box as="span" id={descriptionId}>
                       <PortalText tone="secondary" className="text-sm">

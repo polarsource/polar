@@ -1,4 +1,4 @@
-import { Grid, Text } from '@polar-sh/orbit'
+import { Grid, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Chapter } from '../Chapter'
 import { DocsLink } from './DocsLink'
@@ -96,14 +96,14 @@ export const Api = () => (
             transitionProperty="colors"
             transitionDuration="fast"
           >
-            <Text variant="default" color="muted" monospace>
+            <Text color="text-secondary" fontFamily="mono">
               {resource.path}
             </Text>
             <Box flexDirection="column" rowGap="s">
-              <Text variant="heading-xxs" as="h3">
+              <Heading level={3} size="xxs">
                 {resource.title}
-              </Text>
-              <Text variant="body" color="muted" wrap="pretty">
+              </Heading>
+              <Text fontSize={3} color="text-secondary" textWrap="pretty">
                 {resource.desc}
               </Text>
             </Box>

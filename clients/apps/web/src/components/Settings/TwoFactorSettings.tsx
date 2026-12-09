@@ -36,8 +36,8 @@ const AuthenticationMethod = ({
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-center">
         <div className="flex self-start md:self-center">{icon}</div>
         <div className="grow">
-          <Text variant="title">{title}</Text>
-          <Text color="muted">{subtitle}</Text>
+          <Text fontWeight="medium">{title}</Text>
+          <Text color="text-secondary">{subtitle}</Text>
         </div>
         <div className="flex-0">{action}</div>
       </div>

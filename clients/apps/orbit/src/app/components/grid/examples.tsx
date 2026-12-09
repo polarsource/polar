@@ -14,7 +14,7 @@ function Cell({ children }: { children: ReactNode }) {
       borderColor="border-primary"
       backgroundColor="background-secondary"
     >
-      <Text variant="label" color="default">
+      <Text fontSize={1} lineHeight="snug" fontWeight="medium">
         {children}
       </Text>
     </Box>

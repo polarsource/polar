@@ -29,12 +29,16 @@ export const IncomeFees = ({
   <>
     {transaction.account_incurred_transactions.map((fee) => {
       const label = (
-        <Text color="muted" truncate>
+        <Text color="text-secondary" lineClamp={1}>
           {getFeeLabel(fee)}
         </Text>
       )
       const amount = (
-        <Text color="muted" tabularNums wrap="nowrap">
+        <Text
+          color="text-secondary"
+          fontVariantNumeric="tabular-nums"
+          textWrap="nowrap"
+        >
           {format(fee.amount, fee.currency)}
         </Text>
       )

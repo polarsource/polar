@@ -5,7 +5,7 @@ import {
 } from '@/utils/planSavings'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Pill } from '@polar-sh/orbit'
 import { twMerge } from 'tailwind-merge'
@@ -59,9 +59,9 @@ export const PlanCard = ({
     >
       <Box flexDirection="column" rowGap="s">
         <Box alignItems="center" columnGap="m">
-          <Text variant="heading-xs" as="h3">
+          <Heading level={3} size="xs">
             {plan.name}
-          </Text>
+          </Heading>
           {showCurrent && <Pill color="gray">Current</Pill>}
           {hasOffer && <Pill color="green">Free for {offerMonths} months</Pill>}
           {plan.highlight && !showCurrent && !hasOffer && (
@@ -74,29 +74,35 @@ export const PlanCard = ({
             </Pill>
           )}
         </Box>
-        {plan.description && <Text color="muted">{plan.description}</Text>}
+        {plan.description && (
+          <Text color="text-secondary">{plan.description}</Text>
+        )}
       </Box>
 
       <Box flexDirection="column" rowGap="s">
         <Box alignItems="baseline" columnGap="xs">
           {hasOffer ? (
             <>
-              <Text variant="heading-s" as="span">
+              <Heading as="span" size="s">
                 Free
-              </Text>
+              </Heading>
               {amount > 0 && plan.recurring_interval && (
-                <Text color="muted" as="span" lineThrough>
+                <Text
+                  color="text-secondary"
+                  as="span"
+                  textDecoration="line-through"
+                >
                   {formatPrice(amount, currency)} / {plan.recurring_interval}
                 </Text>
               )}
             </>
           ) : (
             <>
-              <Text variant="heading-s" as="span">
+              <Heading as="span" size="s">
                 {amount === 0 ? 'Free' : formatPrice(amount, currency)}
-              </Text>
+              </Heading>
               {amount > 0 && plan.recurring_interval && (
-                <Text color="muted" as="span">
+                <Text color="text-secondary" as="span">
                   / {plan.recurring_interval}
                 </Text>
               )}
@@ -104,13 +110,13 @@ export const PlanCard = ({
           )}
         </Box>
         {hasOffer && amount > 0 && plan.recurring_interval && (
-          <Text color="muted">
+          <Text color="text-secondary">
             Then {formatPrice(amount, currency)} / {plan.recurring_interval}{' '}
             after {offerMonths} months
           </Text>
         )}
         {plan.transaction_fee && (
-          <Text color="muted">
+          <Text color="text-secondary">
             {formatFee(plan.transaction_fee)} per transaction
             {isEarlyMemberPlan(plan) &&
               ` + ${(EARLY_MEMBER_SUBSCRIPTION_SURCHARGE_BPS / 100).toFixed(2)}% on subscription payments`}

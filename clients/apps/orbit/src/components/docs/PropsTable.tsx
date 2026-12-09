@@ -65,7 +65,7 @@ function TypeChip({
       borderRadius="s"
       backgroundColor="background-card"
     >
-      <Text monospace color="accent" as="span">
+      <Text fontFamily="mono" color="text-accent" as="span">
         {label}
       </Text>
     </Box>
@@ -93,7 +93,7 @@ function TypeChip({
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>
       <TooltipContent>
         <Box maxWidth={360}>
-          <Text monospace color="inherit" wrap="pretty">
+          <Text fontFamily="mono" color="inherit" textWrap="pretty">
             {type}
           </Text>
         </Box>
@@ -142,27 +142,23 @@ export function PropsTable({ rows, slug }: { rows: PropRow[]; slug?: string }) {
             borderColor="border-primary"
           >
             <Box alignItems="center" columnGap="s" flexWrap="wrap">
-              <Text monospace color="default">
-                {row.name}
-              </Text>
+              <Text fontFamily="mono">{row.name}</Text>
               <TypeChip type={row.type} source={row.source} />
               {row.default !== undefined && (
                 <Chip>
-                  <Text monospace color="default" as="span">
+                  <Text fontFamily="mono" as="span">
                     {`default: ${row.default}`}
                   </Text>
                 </Chip>
               )}
               {row.required && (
-                <Text monospace color="danger">
+                <Text fontFamily="mono" color="text-danger">
                   required
                 </Text>
               )}
             </Box>
             {row.description && (
-              <Text variant="default" color="muted">
-                {row.description}
-              </Text>
+              <Text color="text-secondary">{row.description}</Text>
             )}
           </Box>
         ))}

@@ -125,7 +125,13 @@ export const GanttBar = ({
         pointerEvents="none"
         color="text-tertiary"
       >
-        <Text variant="caption" color="inherit" wrap="nowrap" tabularNums>
+        <Text
+          fontSize={1}
+          lineHeight="snug"
+          color="inherit"
+          textWrap="nowrap"
+          fontVariantNumeric="tabular-nums"
+        >
           {formatGanttDate(timeline.start, now)}
         </Text>
       </Box>
@@ -225,7 +231,13 @@ export const GanttBar = ({
           pointerEvents="none"
           color="text-tertiary"
         >
-          <Text variant="caption" color="inherit" wrap="nowrap" tabularNums>
+          <Text
+            fontSize={1}
+            lineHeight="snug"
+            color="inherit"
+            textWrap="nowrap"
+            fontVariantNumeric="tabular-nums"
+          >
             {marker.kind === 'paused'
               ? MARKER_LABELS.paused
               : `${MARKER_LABELS[marker.kind]} ${formatGanttDate(marker.at, now)}`}

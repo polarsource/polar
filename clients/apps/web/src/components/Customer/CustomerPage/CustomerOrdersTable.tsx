@@ -5,7 +5,7 @@ import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
 import { useOrders } from '@/hooks/queries/orders'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Button, DataTable, Text, Truncated } from '@polar-sh/orbit'
+import { Button, DataTable, Text, Truncated, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import Link from 'next/link'
@@ -27,9 +27,9 @@ export const CustomerOrdersTable = ({
 
   return (
     <Box flexDirection="column" rowGap="l">
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         Orders
-      </Text>
+      </Heading>
       <DataTable
         data={orders?.items ?? []}
         columns={[

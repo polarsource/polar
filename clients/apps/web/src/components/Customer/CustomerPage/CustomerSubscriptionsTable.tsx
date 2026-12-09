@@ -5,7 +5,7 @@ import AmountLabel from '@/components/Shared/AmountLabel'
 import { SubscriptionStatusLabel } from '@/components/Subscriptions/utils'
 import { useSubscriptions } from '@/hooks/queries'
 import { schemas } from '@polar-sh/client'
-import { Button, DataTable, Text, Truncated } from '@polar-sh/orbit'
+import { Button, DataTable, Text, Truncated, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 
@@ -29,9 +29,9 @@ export const CustomerSubscriptionsTable = ({
 
   return (
     <Box flexDirection="column" rowGap="l">
-      <Text variant="heading-xxs" as="h3">
+      <Heading level={3} size="xxs">
         Subscriptions
-      </Text>
+      </Heading>
       <DataTable
         data={subscriptions?.items ?? []}
         columns={[

@@ -100,7 +100,7 @@ export const OnboardingChecklistCard = ({ organization }: Props) => {
               transitionDuration="fast"
             >
               <SparklesIcon size={14} />
-              <Text variant="caption" color="inherit">
+              <Text fontSize={1} lineHeight="snug" color="inherit">
                 Set up Polar with your coding agent
               </Text>
               <ChevronRight size={14} />
@@ -128,13 +128,13 @@ export const OnboardingChecklistCard = ({ organization }: Props) => {
             <Box flexDirection="column" rowGap="m">
               <Box alignItems="center" columnGap="m">
                 <RocketIcon className="h-4 w-4 shrink-0" />
-                <Text variant="title">
+                <Text fontWeight="medium">
                   {canManageOrganization
                     ? 'Finish setting up your account'
                     : 'Account setup in progress'}
                 </Text>
               </Box>
-              <Text color="muted">
+              <Text color="text-secondary">
                 Set up your products and integrate into your app. Test the full
                 flow with 100% discount codes. When you&rsquo;re ready, go live
                 to start accepting payments from your customers.
@@ -143,7 +143,7 @@ export const OnboardingChecklistCard = ({ organization }: Props) => {
 
             {canManageOrganization ? (
               <Box flexDirection="column" rowGap="s">
-                <Text color="muted">
+                <Text color="text-secondary">
                   {completed} of {total} required steps complete
                 </Text>
                 <Box
@@ -179,26 +179,26 @@ export const OnboardingChecklistCard = ({ organization }: Props) => {
             <Box flexDirection="column" rowGap="xs">
               {!canManageOrganization ? (
                 <>
-                  <Text variant="title">
+                  <Text fontWeight="medium">
                     Payments aren&rsquo;t enabled for your organization yet
                   </Text>
-                  <Text color="muted">
+                  <Text color="text-secondary">
                     An owner or admin needs to finish account setup before you
                     can accept payments.
                   </Text>
                 </>
               ) : nextLabel ? (
                 <>
-                  <Text color="muted">Up next</Text>
-                  <Text variant="title">{nextLabel}</Text>
+                  <Text color="text-secondary">Up next</Text>
+                  <Text fontWeight="medium">{nextLabel}</Text>
                   {nextDescription && (
-                    <Text color="muted">{nextDescription}</Text>
+                    <Text color="text-secondary">{nextDescription}</Text>
                   )}
                 </>
               ) : (
                 <>
-                  <Text variant="title">You&rsquo;re ready</Text>
-                  <Text color="muted">
+                  <Text fontWeight="medium">You&rsquo;re ready</Text>
+                  <Text color="text-secondary">
                     All steps complete, submit your account for review.
                   </Text>
                 </>

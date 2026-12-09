@@ -10,7 +10,7 @@ export const DocsLink = ({ href, label }: { href: string; label: string }) => (
       transitionProperty="colors"
       transitionDuration="fast"
     >
-      <Text variant="body" color="inherit">
+      <Text fontSize={3} textWrap="pretty" color="inherit">
         {label}
       </Text>
       <ArrowRight size={16} />

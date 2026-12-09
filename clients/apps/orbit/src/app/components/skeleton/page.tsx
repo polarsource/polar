@@ -47,7 +47,7 @@ export default function SkeletonPage() {
 
       <Section title="Overview">
         <Prose>
-          <Text variant="body" color="default">
+          <Text fontSize={3} textWrap="pretty">
             Put Skeleton inside the Text it stands in for. It inherits the font
             size and line height, so the layout does not shift when the content
             arrives. Skeleton is hidden from assistive technology.

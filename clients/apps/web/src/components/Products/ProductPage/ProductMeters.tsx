@@ -1,7 +1,7 @@
 import { renderMeteredPrice } from '@/components/Products/ProductPriceLabel'
 import { isMeteredPrice, MeteredPrice } from '@/utils/product'
 import { schemas } from '@polar-sh/client'
-import { List, ListItem, Text } from '@polar-sh/orbit'
+import { List, ListItem, Text, Heading } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ChevronRight, Gauge } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -28,10 +28,10 @@ export const ProductMeters = ({
   return (
     <Box flexDirection="column" gap="xl" minWidth={0}>
       <Box flexDirection="column" gap="xs" minWidth={0}>
-        <Text variant="heading-xxs" as="h2">
+        <Heading level={2} size="xxs">
           Meters
-        </Text>
-        <Text color="muted">Usage charged by {product.name}</Text>
+        </Heading>
+        <Text color="text-secondary">Usage charged by {product.name}</Text>
       </Box>
       <List size="small">
         {meteredPrices.map((price) => (
@@ -53,10 +53,10 @@ export const ProductMeters = ({
                 >
                   <Gauge size={16} />
                 </Box>
-                <Text truncate>{price.meter.name}</Text>
+                <Text lineClamp={1}>{price.meter.name}</Text>
               </Box>
               <Box flexShrink={0} alignItems="center" columnGap="m">
-                <Text color="muted">{renderMeteredPrice(price)}</Text>
+                <Text color="text-secondary">{renderMeteredPrice(price)}</Text>
                 <Box color="text-tertiary" alignItems="center">
                   <ChevronRight size={16} />
                 </Box>

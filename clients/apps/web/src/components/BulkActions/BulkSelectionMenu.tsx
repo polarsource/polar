@@ -66,7 +66,7 @@ export const BulkSelectionMenu = ({
           <DropdownMenuItem onClick={onClear}>Clear selection</DropdownMenuItem>
           {offPageCount > 0 && (
             <Box paddingHorizontal="s" paddingVertical="xs">
-              <Text variant="caption" color="muted">
+              <Text fontSize={1} lineHeight="snug" color="text-secondary">
                 {offPageCount} selected on other pages
               </Text>
             </Box>

@@ -63,9 +63,9 @@ export const typographyProps: PropRow[] = [
   },
   {
     name: 'color',
-    type: 'TextColorToken',
+    type: "TextColorToken | 'inherit'",
     default: "'text-primary'",
-    description: `The same tokens as Box's color, plus text-inverse. The legacy names (muted, danger, …) still work. ${responsive}`,
+    description: `The same tokens as Box's color. inherit adopts the parent's color. ${responsive}`,
   },
   {
     name: 'textAlign',
@@ -97,6 +97,6 @@ export const typographyProps: PropRow[] = [
     type: "'p' | 'span' | 'label' | 'strong' | 'code' | 'h1'..'h6' | …",
     default: "'p'",
     description:
-      'Underlying element. With the typography props the element is never inferred from size; use Heading for headings.',
+      'Underlying element. Never inferred from size; use Heading for headings.',
   },
 ]

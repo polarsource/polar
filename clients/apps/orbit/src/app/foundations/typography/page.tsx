@@ -7,33 +7,20 @@ import {
   PropsTable,
 } from '@/components/docs'
 import type { PropRow } from '@/components/docs'
-import { Text } from '@polar-sh/orbit'
-import type { TextVariant, TextColor } from '@polar-sh/orbit'
+import { Heading, Text } from '@polar-sh/orbit'
+import type { HeadingSize, TextColorToken } from '@polar-sh/orbit'
 
-const VARIANTS: TextVariant[] = [
-  'heading-2xl',
-  'heading-xl',
-  'heading-l',
-  'heading-m',
-  'heading-s',
-  'heading-xs',
-  'heading-xxs',
-  'body',
-  'default',
-  'title',
-  'label',
-  'caption',
-]
+const HEADING_SIZES: HeadingSize[] = ['2xl', 'xl', 'l', 'm', 's', 'xs', 'xxs']
 
-const COLORS: TextColor[] = [
-  'default',
-  'muted',
-  'disabled',
-  'accent',
-  'success',
-  'warning',
-  'danger',
-  'error',
+const COLORS: TextColorToken[] = [
+  'text-primary',
+  'text-secondary',
+  'text-tertiary',
+  'text-disabled',
+  'text-accent',
+  'text-success',
+  'text-warning',
+  'text-danger',
 ]
 
 const PROPS: PropRow[] = [
@@ -41,79 +28,55 @@ const PROPS: PropRow[] = [
     name: 'as',
     type: 'p | span | label | h1..h6 | ...',
     default: 'p',
-    description: 'Underlying HTML element.',
+    description: 'Underlying HTML element. Never inferred from size.',
   },
   {
-    name: 'variant',
-    type: 'TextVariant',
-    default: 'default',
-    description: 'Type-scale style.',
+    name: 'fontSize',
+    type: '1 … 12',
+    default: '2',
+    description: 'Step on the type scale.',
   },
   {
-    name: 'monospace',
-    type: 'boolean',
-    default: 'false',
-    description: 'Switches to the mono font family, keeping the variant size.',
+    name: 'fontWeight',
+    type: 'light | book | regular | medium | semibold',
+    description: 'Font weight token.',
   },
   {
-    name: 'formatter',
-    type: "'number' | 'compact' | function",
-    description: 'Formats the children value, e.g. number to 3,290,033.',
+    name: 'lineHeight',
+    type: 'none | tight | snug | normal | relaxed',
+    default: 'normal',
+    description: 'Line height token.',
   },
   {
-    name: 'tabularNums',
-    type: 'boolean',
-    default: 'false',
-    description: 'Aligns figures in columns with tabular numerals.',
-  },
-  {
-    name: 'truncate',
-    type: 'boolean | number',
-    default: 'false',
-    description: 'Clamps to one line (true) or N lines (number) with ellipsis.',
+    name: 'fontFamily',
+    type: 'sans | display | mono',
+    default: 'sans',
+    description: 'Font family token.',
   },
   {
     name: 'color',
-    type: 'TextColor',
-    default: 'default',
+    type: "TextColorToken | 'inherit'",
+    default: 'text-primary',
     description: 'Foreground color. Use inherit to adopt a parent Box color.',
   },
   {
-    name: 'align',
+    name: 'textAlign',
     type: 'left | center | right | justify',
     description: 'Text alignment.',
   },
   {
-    name: 'wrap',
+    name: 'textWrap',
     type: 'wrap | nowrap | balance | pretty',
     description: 'Wrapping behavior.',
   },
   {
-    name: 'loading',
-    type: 'boolean',
-    default: 'false',
-    description: 'Renders a skeleton placeholder.',
-  },
-  {
-    name: 'placeholderText',
-    type: 'string',
-    description: 'Width source for the single-line skeleton.',
-  },
-  {
-    name: 'placeholderNumberOfLines',
+    name: 'lineClamp',
     type: 'number',
-    default: '1',
-    description: 'Lines rendered when loading.',
-  },
-  {
-    name: 'lineThrough',
-    type: 'boolean',
-    default: 'false',
-    description: 'Strikes through the text.',
+    description: 'Clamps to one line with an ellipsis (1) or to N lines.',
   },
 ]
 
-const ALIGN_CODE = `<Text variant="body" wrap="balance" align="center">
+const ALIGN_CODE = `<Text fontSize={3} textWrap="balance" textAlign="center">
   Balanced, centered copy
 </Text>`
 
@@ -122,26 +85,26 @@ export default function TypographyPage() {
     <>
       <PageHeader
         title="Typography"
-        description="Text is the variant-driven primitive for every text node. Choose a variant for size and weight, a color token for tone, and an as element for semantics."
+        description="Text is the typography primitive for every text node, and Heading adds heading semantics on top. Choose tokens for size, weight and tone, and an element for semantics."
       />
 
       <Section
-        title="Type scale"
-        description="Headings use the display face at the larger sizes; body, label, and caption cover supporting copy. The monospace prop swaps any variant to the mono font."
+        title="Heading sizes"
+        description="Heading uses the display face at the larger sizes and steps up one size at the md breakpoint."
       >
         <Box flexDirection="column" rowGap="xl">
-          {VARIANTS.map((variant) => (
+          {HEADING_SIZES.map((size) => (
             <Box
-              key={variant}
+              key={size}
               alignItems="baseline"
               justifyContent="between"
               columnGap="l"
               flexWrap="wrap"
             >
-              <Text variant={variant} as="span">
+              <Heading as="span" size={size}>
                 The quick brown fox
-              </Text>
-              <Text fontFamily="mono">{variant}</Text>
+              </Heading>
+              <Text fontFamily="mono">size=&quot;{size}&quot;</Text>
             </Box>
           ))}
         </Box>
@@ -149,12 +112,12 @@ export default function TypographyPage() {
 
       <Section
         title="Colors"
-        description="Color tokens convey tone and status. Headings always render at full contrast regardless of color."
+        description="Color tokens convey tone and status, resolved for light and dark mode."
       >
         <Box flexDirection="column" rowGap="m">
           {COLORS.map((color) => (
             <Box key={color} alignItems="baseline" columnGap="l">
-              <Box minWidth={96}>
+              <Box minWidth={128}>
                 <Text fontFamily="mono">{color}</Text>
               </Box>
               <Text fontSize={3} textWrap="pretty" color={color}>
@@ -167,11 +130,11 @@ export default function TypographyPage() {
 
       <Section
         title="Alignment and wrap"
-        description="Control flow with align and wrap. Use balance for short headings and pretty for long paragraphs."
+        description="Control flow with textAlign and textWrap. Use balance for short headings and pretty for long paragraphs."
       >
         <Prose>
           <Text fontSize={3} textWrap="pretty">
-            The wrap prop maps to CSS text-wrap. Use balance to even out short,
+            textWrap maps to CSS text-wrap. Use balance to even out short,
             multi-line headings and pretty to avoid orphans in body copy.
           </Text>
         </Prose>
@@ -184,7 +147,7 @@ export default function TypographyPage() {
         </Example>
       </Section>
 
-      <Section title="Props" description="The full Text API.">
+      <Section title="Props" description="The core Text API.">
         <PropsTable rows={PROPS} slug="text" />
       </Section>
     </>

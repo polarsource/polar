@@ -110,7 +110,8 @@ arbitrary values for things the design system already defines.
 - Never use raw color hex/oklch, raw px spacing, or `dark:` variants — use the tokens.
 - Never reach for `className` on Box for properties that have a typed Box prop (padding,
   background, radius, etc.). The typed prop wins.
-- Use `<Text />` from `@polar-sh/orbit` for typography rather than tailwind text classes.
+- Use `<Text />` from `@polar-sh/orbit` for typography rather than tailwind text classes, and
+  `<Heading />` for headings.
 - Tailwind is only acceptable for: third-party component overrides where a className is the
   only API, one-off animations not yet expressible via Orbit, or temporary glue while
   migrating a legacy file.
@@ -227,10 +228,10 @@ queries, pseudo-state keys generate scoped pseudo-class rules.
   flexDirection="column"
   rowGap="m"
 >
-  <Text variant="heading-xs" as="h3">
+  <Heading level={3} size="xs">
     Title
-  </Text>
-  <Text color="muted">Description</Text>
+  </Heading>
+  <Text color="text-secondary">Description</Text>
 </Box>
 ```
 
@@ -312,12 +313,20 @@ import { Grid, GridItem } from '@polar-sh/orbit'
 Use these instead of hand-rolled tailwind components:
 
 ```tsx
-import { Text } from '@polar-sh/orbit' // typography (variant-driven)
+import { Heading, Skeleton, Text } from '@polar-sh/orbit' // typography
 import { Button, Grid } from '@polar-sh/orbit'
 import { Avatar, SegmentedControl } from '@polar-sh/orbit'
 import { Alert } from '@polar-sh/orbit' // callout (info/warning/danger/success)
 import { ButtonGroup } from '@polar-sh/orbit' // one or two primary/ghost actions
 ```
+
+`Text` takes CSS-named typography props with token values (`fontSize` `1`–`12`, `fontWeight`,
+`lineHeight`, `fontFamily`, `letterSpacing`, `color` text tokens, `textAlign`, `textWrap`,
+`fontVariantNumeric`, `textDecoration`, `lineClamp`), each responsive like Box's props. A bare
+`<Text>` is a `p` at `fontSize={2}`; `as` picks the element and is never inferred from size.
+`<Heading level={2} size="m">` renders `h1`–`h6` from `level`, with `size` defaulting from it;
+any Text prop overrides it. Put `<Skeleton />` inside the Text it stands in for while loading,
+and format numbers with `formatNumber(value, 'number' | 'compact')`.
 
 `Alert` takes a `variant` (`info` | `warning` | `danger` | `success`, default `info`), a
 `title`, and an optional `description`; the variant abstracts away the icon and its accent color.
@@ -327,7 +336,8 @@ takes an `actions` tuple of at most two `{ text, onClick, loading?, disabled? }`
 renders as the primary button, the second as a ghost button.
 
 Prefer `Box` when you need full control; prefer the named primitive when one exists for
-your use case (Text for any text node, Button for actions, Grid for grid layouts).
+your use case (Text for any text node, Heading for headings, Button for actions, Grid for grid
+layouts).
 
 ## Legacy Tailwind (deprecated)
 
@@ -408,7 +418,7 @@ const MyForm = () => {
   return (
     <form onSubmit={form.handleSubmit(onSubmit)}>
       <Input {...form.register('name')} />
-      {errors.name && <Text color="danger">{errors.name.message}</Text>}
+      {errors.name && <Text color="text-danger">{errors.name.message}</Text>}
     </form>
   )
 }
@@ -467,7 +477,7 @@ if (!data?.length) {
       rowGap="l"
       textAlign="center"
     >
-      <Text color="muted">No items found</Text>
+      <Text color="text-secondary">No items found</Text>
       <Button variant="secondary">Create First Item</Button>
     </Box>
   )

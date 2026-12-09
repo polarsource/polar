@@ -23,14 +23,14 @@ const columnsCode = `const columns: DataTableColumnDef<Order>[] = [
     accessorKey: 'email',
     enableSorting: false,
     header: 'Email',
-    cell: ({ row }) => <Text color="default">{row.original.email}</Text>,
+    cell: ({ row }) => <Text>{row.original.email}</Text>,
   },
   {
     accessorKey: 'amount',
     header: ({ column }) => (
       <DataTableColumnHeader column={column} title="Amount" />
     ),
-    cell: ({ row }) => <Text monospace>{format(row.original.amount)}</Text>,
+    cell: ({ row }) => <Text fontFamily="mono">{format(row.original.amount)}</Text>,
   },
 ]`
 

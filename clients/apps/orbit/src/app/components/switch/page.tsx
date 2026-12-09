@@ -51,7 +51,7 @@ const statesCode = `<Switch checked={false} />
 
 const labelCode = `<Box as="label" alignItems="center" columnGap="s">
   <Switch checked={checked} onCheckedChange={setChecked} />
-  <Text variant="label" as="span">Enable notifications</Text>
+  <Text as="span" fontSize={1} lineHeight="snug" fontWeight="medium">Enable notifications</Text>
 </Box>`
 
 const switchProps: PropRow[] = [

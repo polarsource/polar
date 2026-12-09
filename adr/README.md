@@ -110,3 +110,4 @@ To check a diff against these ADRs, run the `adr-check` skill.
 - [ADR-0014: AI agents are their own auth subject until a human claims them](0014-agent-auth-subject.md) · Backend · Accepted
 - [ADR-0015: Roll out new scopes in two deploys](0015-roll-out-new-scopes-in-two-deploys.md) · Backend · Accepted
 - [ADR-0016: Extract backend libraries into a uv workspace](0016-backend-python-workspace.md) · Backend · Accepted
+- [ADR-0017: Orbit Text is a typography primitive; headings use Heading](0017-orbit-text-primitive-and-heading.md) · Frontend · Accepted

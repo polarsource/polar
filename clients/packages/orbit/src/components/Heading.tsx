@@ -1,6 +1,6 @@
 import type { ComponentPropsWithoutRef, JSX, ReactNode } from 'react'
 
-import { TextRoot } from '../primitives/createText'
+import { TextRoot } from '../primitives/TextRoot'
 import { headingSizeStyles, headingStyles } from '../utils/heading-styles'
 import type { TypographyProps } from '../utils/text-types'
 

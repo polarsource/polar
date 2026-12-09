@@ -1,6 +1,6 @@
 // Text / typography atomic style maps — pure CSS prop→style maps, peer of
-// box-styles.ts. `textAlignStyles` is shared by Box's `textAlign` prop and
-// Text's `align` prop; the rest are Text-only. None of these encode design
+// box-styles.ts. `textAlignStyles` is shared by Box and Text; the rest are
+// Text-only. None of these encode design
 // decisions, so they live here rather than in the token files.
 
 import * as stylex from '@stylexjs/stylex'
@@ -43,14 +43,11 @@ export const textLeadingStyles = stylex.create({
   relaxed: { lineHeight: lineHeights.relaxed },
 })
 
-export const textUtilityStyles = stylex.create({
-  monospace: { fontFamily: fontFamilies.mono },
-  tabularNums: { fontVariantNumeric: 'tabular-nums' },
-  lineThrough: { textDecoration: 'line-through' },
-  truncate: {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
+export const textBaseStyles = stylex.create({
+  base: {
+    fontFamily: fontFamilies.sans,
+    fontSize: fontSizes[2],
+    lineHeight: lineHeights.normal,
   },
 })
 

@@ -2546,37 +2546,29 @@
   ],
   "text": [
     {
-      "name": "align",
-      "type": "TextAlign",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 45
-      }
-    },
-    {
       "name": "as",
       "type": "E",
       "description": "Underlying DOM element. Defaults to `p`.",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 56
+        "path": "clients/packages/orbit/src/primitives/TextRoot.tsx",
+        "line": 21
       }
     },
     {
       "name": "children",
       "type": "ReactNode",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 51
+        "path": "clients/packages/orbit/src/primitives/TextRoot.tsx",
+        "line": 16
       }
     },
     {
       "name": "color",
-      "type": "\"disabled\" | \"inherit\" | \"default\" | \"white\" | \"black\" | \"text-primary\" | \"text-secondary\" | \"text-tertiary\" | \"text-disabled\" | \"text-success\" | \"text-danger\" | \"text-warning\" | \"text-accent\" | \"text-inverse\" | \"muted\" | \"accent\" | \"danger\" | \"error\" | \"warning\" | \"success\" | \"inverse\" | Partial<Record<\"base\" | \"sm\" | \"md\" | \"lg\" | \"xl\" | PseudoState, \"inherit\" | TextColorToken>>",
-      "description": "Semantic text color token (`text-secondary`, `text-danger`, …), or one of the legacy names (`muted`, `danger`, `inherit`, …).",
+      "type": "ResponsiveValue<\"inherit\" | TextColorToken>",
+      "description": "Semantic text color token, the same names Box's `color` takes, or `inherit` to adopt the parent's color.",
       "source": {
-        "path": "clients/packages/orbit/src/primitives/createText.tsx",
-        "line": 50
+        "path": "clients/packages/orbit/src/utils/text-types.ts",
+        "line": 53
       }
     },
     {
@@ -2613,23 +2605,6 @@
       }
     },
     {
-      "name": "formatter",
-      "type": "TextFormatter",
-      "description": "Legacy. Prefer `formatNumber()`.",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 82
-      }
-    },
-    {
-      "name": "leading",
-      "type": "TextLeading",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 47
-      }
-    },
-    {
       "name": "letterSpacing",
       "type": "ResponsiveValue<LetterSpacingToken>",
       "source": {
@@ -2655,60 +2630,6 @@
       }
     },
     {
-      "name": "lineThrough",
-      "type": "boolean",
-      "description": "Legacy. Prefer `textDecoration=\"line-through\"`.",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 74
-      }
-    },
-    {
-      "name": "loading",
-      "type": "boolean",
-      "description": "Legacy. Prefer rendering `<Skeleton>`.",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 68
-      }
-    },
-    {
-      "name": "monospace",
-      "type": "boolean",
-      "description": "Legacy. Prefer `fontFamily=\"mono\"`.",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 76
-      }
-    },
-    {
-      "name": "placeholderNumberOfLines",
-      "type": "number",
-      "description": "Legacy. Prefer rendering `<Skeleton lines={n}>`.",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 72
-      }
-    },
-    {
-      "name": "placeholderText",
-      "type": "string",
-      "description": "Legacy. Prefer rendering `<Skeleton>`.",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 70
-      }
-    },
-    {
-      "name": "tabularNums",
-      "type": "boolean",
-      "description": "Legacy. Prefer `fontVariantNumeric=\"tabular-nums\"`.",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 78
-      }
-    },
-    {
       "name": "textAlign",
       "type": "ResponsiveValue<TextAlignValue>",
       "source": {
@@ -2730,39 +2651,6 @@
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
         "line": 55
-      }
-    },
-    {
-      "name": "truncate",
-      "type": "number | boolean",
-      "description": "Legacy. Prefer `lineClamp`.",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 80
-      }
-    },
-    {
-      "name": "variant",
-      "type": "TextVariant",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 43
-      }
-    },
-    {
-      "name": "weight",
-      "type": "TextWeight",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 48
-      }
-    },
-    {
-      "name": "wrap",
-      "type": "TextWrap",
-      "source": {
-        "path": "clients/packages/orbit/src/primitives/text-legacy.tsx",
-        "line": 46
       }
     }
   ],
@@ -3052,7 +2940,7 @@
       "description": "The headline of the alert, in the default text color.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 62
+        "line": 63
       }
     },
     {
@@ -3061,7 +2949,7 @@
       "description": "One or two call-to-action buttons, rendered bottom-right via ButtonGroup. The first is the primary action, the second a quieter ghost button.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 82
+        "line": 83
       }
     },
     {
@@ -3070,7 +2958,7 @@
       "description": "Supporting copy shown beneath the title. Accepts inline elements (links, bold text, …), not just a plain string. Omit for a title-only alert.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 67
+        "line": 68
       }
     },
     {
@@ -3079,7 +2967,7 @@
       "description": "Swaps the variant icon for a spinner, for an alert whose subject is still resolving. Colors and layout are unchanged.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 72
+        "line": 73
       }
     },
     {
@@ -3088,7 +2976,7 @@
       "description": "Called when the dismiss button is pressed. Provide it to render a dismiss button; omit it for a persistent alert.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 77
+        "line": 78
       }
     },
     {
@@ -3097,7 +2985,7 @@
       "description": "The background the alert is drawn on. Use `primary` when the alert sits between cards on a secondary page background, so it matches them.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 58
+        "line": 59
       }
     },
     {
@@ -3106,7 +2994,7 @@
       "description": "Picks the icon and its accent color in one go. Use it to map the alert to its meaning rather than styling icon and colors by hand.",
       "source": {
         "path": "clients/packages/orbit/src/components/Alert.tsx",
-        "line": 53
+        "line": 54
       }
     }
   ],

@@ -43,12 +43,12 @@ const selectableCode = `const [selected, setSelected] = useState('overview')
 
 const groupCode = `<ListGroup>
   <ListGroup.Item>
-    <Text variant="label">Profile</Text>
-    <Text color="default">Name, avatar and contact details.</Text>
+    <Text fontSize={1} lineHeight="snug" fontWeight="medium">Profile</Text>
+    <Text>Name, avatar and contact details.</Text>
   </ListGroup.Item>
   <ListGroup.Item>
-    <Text variant="label">Billing</Text>
-    <Text color="default">Payment methods and invoices.</Text>
+    <Text fontSize={1} lineHeight="snug" fontWeight="medium">Billing</Text>
+    <Text>Payment methods and invoices.</Text>
   </ListGroup.Item>
 </ListGroup>`
 

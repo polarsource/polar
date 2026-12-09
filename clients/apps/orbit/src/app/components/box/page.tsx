@@ -37,13 +37,13 @@ const cardCode = `<Box
   flexDirection="column"
   rowGap="m"
 >
-  <Text variant="heading-xxs" as="h4">Card surface</Text>
-  <Text color="default">Radius, background, border and padding from tokens.</Text>
+  <Heading level={4} size="xxs">Card surface</Heading>
+  <Text>Radius, background, border and padding from tokens.</Text>
 </Box>`
 
 const polymorphismCode = `<Box as="nav" alignItems="center" columnGap="m">
-  <Text variant="label">Home</Text>
-  <Text variant="label" color="default">Docs</Text>
+  <Text fontSize={1} lineHeight="snug" fontWeight="medium">Home</Text>
+  <Text fontSize={1} lineHeight="snug" fontWeight="medium">Docs</Text>
 </Box>
 
 <Box as="ul" flexDirection="column" rowGap="s">

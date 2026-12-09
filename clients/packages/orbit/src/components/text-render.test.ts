@@ -28,7 +28,7 @@ vi.mock('@stylexjs/stylex', () => {
   return { default: api, ...api }
 })
 
-const { Text } = await import('../primitives/createText')
+const { Text } = await import('./Text')
 const { Heading } = await import('./Heading')
 
 const render = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
@@ -47,33 +47,17 @@ describe('Text', () => {
     expect(html).toMatch(/^<p /)
   })
 
-  it('lets new props win over overlapping legacy props', () => {
+  it('overrides the bare defaults with typography props', () => {
     const html = render(
-      createElement(
-        Text,
-        {
-          weight: 'light',
-          fontWeight: 'semibold',
-          monospace: true,
-          fontFamily: 'display',
-        },
-        'x',
-      ),
+      createElement(Text, { fontSize: 4, lineHeight: 'tight' }, 'x'),
     )
-    expect(html).toContain('font-weight:600')
-    expect(html).toContain('InterDisplay')
+    expect(html).toContain('font-size:1.125rem')
+    expect(html).toContain('line-height:1.25')
   })
 
-  it('resolves legacy color names to the same token as the new name', () => {
-    const legacy = render(createElement(Text, { color: 'muted' }, 'x'))
-    const token = render(createElement(Text, { color: 'text-secondary' }, 'x'))
-    expect(legacy).toBe(token)
-  })
-
-  it('drops the legacy multi-line truncate when lineClamp is set', () => {
-    const html = render(createElement(Text, { truncate: 3, lineClamp: 1 }, 'x'))
-    expect(html).not.toContain('-webkit-line-clamp:3')
-    expect(html).toContain('white-space:nowrap')
+  it('leaves color unset for inherit', () => {
+    const html = render(createElement(Text, { color: 'inherit' }, 'x'))
+    expect(html).not.toMatch(/[;"]color:/)
   })
 
   it('emits a scoped stylesheet for responsive values', () => {

@@ -1,79 +1,42 @@
 import { Box } from '@polar-sh/orbit/Box'
-import { Text, type TextColor, type TextVariant } from '@polar-sh/orbit'
+import {
+  formatNumber,
+  Text,
+  type FontSizeToken,
+  type TextColorToken,
+} from '@polar-sh/orbit'
 
-const variants: TextVariant[] = [
-  'heading-2xl',
-  'heading-xl',
-  'heading-l',
-  'heading-m',
-  'heading-s',
-  'heading-xs',
-  'heading-xxs',
-  'body',
-  'default',
-  'label',
-  'caption',
+const fontSizes: FontSizeToken[] = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+
+const colors: TextColorToken[] = [
+  'text-primary',
+  'text-secondary',
+  'text-tertiary',
+  'text-disabled',
+  'text-accent',
+  'text-success',
+  'text-warning',
+  'text-danger',
+  'text-inverse',
 ]
 
-// monospace is an independent boolean prop, not a variant: it swaps the font
-// family while keeping whatever size/weight the variant defines.
-const monospaceVariants: TextVariant[] = [
-  'heading-s',
-  'body',
-  'default',
-  'label',
-]
+const rule = {
+  paddingBottom: 'l',
+  borderBottomWidth: 1,
+  borderStyle: 'solid',
+  borderColor: 'border-secondary',
+} as const
 
-const colors: TextColor[] = [
-  'default',
-  'muted',
-  'disabled',
-  'accent',
-  'success',
-  'warning',
-  'danger',
-  'inverse',
-]
-
-export function VariantSamples() {
+export function ScaleSamples() {
   return (
-    <Box flexDirection="column" rowGap="xl" width="100%">
-      {variants.map((variant) => (
-        <Box
-          key={variant}
-          flexDirection="column"
-          rowGap="xs"
-          paddingBottom="l"
-          borderBottomWidth={1}
-          borderStyle="solid"
-          borderColor="border-secondary"
-        >
-          <Text fontFamily="mono">{variant}</Text>
-          <Text variant={variant}>The quick brown fox</Text>
-        </Box>
-      ))}
-    </Box>
-  )
-}
-
-export function MonospaceSamples() {
-  return (
-    <Box flexDirection="column" rowGap="xl" width="100%">
-      {monospaceVariants.map((variant) => (
-        <Box
-          key={variant}
-          flexDirection="column"
-          rowGap="xs"
-          paddingBottom="l"
-          borderBottomWidth={1}
-          borderStyle="solid"
-          borderColor="border-secondary"
-        >
-          <Text fontSize={1} lineHeight="snug" color="text-secondary">
-            variant=&quot;{variant}&quot; monospace
+    <Box flexDirection="column" rowGap="l" width="100%">
+      {fontSizes.map((size) => (
+        <Box key={size} flexDirection="column" rowGap="xs" {...rule}>
+          <Text fontFamily="mono" color="text-secondary">
+            fontSize={`{${size}}`}
           </Text>
-          <Text variant={variant} monospace>
-            npm install @polar-sh/orbit
+          <Text fontSize={size} lineHeight="tight">
+            The quick brown fox
           </Text>
         </Box>
       ))}
@@ -92,25 +55,22 @@ export function NumberSamples() {
           alignItems="baseline"
           justifyContent="between"
           columnGap="l"
+          {...rule}
           paddingBottom="m"
-          borderBottomWidth={1}
-          borderStyle="solid"
-          borderColor="border-secondary"
         >
-          <Text
-            fontSize={1}
-            lineHeight="snug"
-            color="text-secondary"
-            fontFamily="mono"
-          >
+          <Text fontFamily="mono" color="text-secondary">
             {value}
           </Text>
           <Box alignItems="baseline" columnGap="xl">
-            <Text variant="body" formatter="number" tabularNums>
-              {value}
+            <Text fontSize={3} fontVariantNumeric="tabular-nums">
+              {formatNumber(value)}
             </Text>
-            <Text variant="body" color="muted" formatter="compact" tabularNums>
-              {value}
+            <Text
+              fontSize={3}
+              color="text-secondary"
+              fontVariantNumeric="tabular-nums"
+            >
+              {formatNumber(value, 'compact')}
             </Text>
           </Box>
         </Box>
@@ -119,28 +79,22 @@ export function NumberSamples() {
   )
 }
 
-const truncateSentence =
+const clampSentence =
   'Orbit is the Polar design system: tokens, primitives and components for building product interfaces quickly and consistently.'
 
-export function TruncateSamples() {
+export function ClampSamples() {
   return (
     <Box flexDirection="column" rowGap="xl" width="100%" maxWidth={360}>
-      <Box flexDirection="column" rowGap="xs">
-        <Text fontSize={1} lineHeight="snug" color="text-secondary">
-          truncate
-        </Text>
-        <Text fontSize={3} lineClamp={1}>
-          {truncateSentence}
-        </Text>
-      </Box>
-      <Box flexDirection="column" rowGap="xs">
-        <Text fontSize={1} lineHeight="snug" color="text-secondary">
-          truncate={'{2}'}
-        </Text>
-        <Text fontSize={3} lineClamp={2}>
-          {truncateSentence}
-        </Text>
-      </Box>
+      {[1, 2].map((lines) => (
+        <Box key={lines} flexDirection="column" rowGap="xs">
+          <Text fontFamily="mono" color="text-secondary">
+            lineClamp={`{${lines}}`}
+          </Text>
+          <Text fontSize={3} lineClamp={lines}>
+            {clampSentence}
+          </Text>
+        </Box>
+      ))}
     </Box>
   )
 }
@@ -150,10 +104,10 @@ export function ColorSamples() {
     <Box flexDirection="column" rowGap="m" width="100%">
       {colors.map((color) => (
         <Box key={color} alignItems="baseline" columnGap="m">
-          <Box width={96} flexShrink={0}>
+          <Box width={128} flexShrink={0}>
             <Text fontFamily="mono">{color}</Text>
           </Box>
-          {color === 'inverse' ? (
+          {color === 'text-inverse' ? (
             <Box
               paddingHorizontal="m"
               paddingVertical="xs"
@@ -171,40 +125,21 @@ export function ColorSamples() {
   )
 }
 
-export function StateSamples() {
-  return (
-    <Box flexDirection="column" rowGap="xl" width="100%" maxWidth={360}>
-      <Box flexDirection="column" rowGap="xs">
-        <Text fontFamily="mono">loading</Text>
-        <Text loading placeholderText="Loading a single line of text" />
-      </Box>
-      <Box flexDirection="column" rowGap="xs">
-        <Text fontFamily="mono">loading, placeholderNumberOfLines=3</Text>
-        <Text loading placeholderNumberOfLines={3} />
-      </Box>
-      <Box flexDirection="column" rowGap="xs">
-        <Text fontFamily="mono">lineThrough</Text>
-        <Text textDecoration="line-through">Previous price</Text>
-      </Box>
-    </Box>
-  )
-}
-
 const DOS = [
-  'Pick a variant for the role (body, label, heading-l), never a raw font size.',
-  'Set as on headings so the document outline is correct; the visual size and the heading level are independent.',
+  'Use Heading for headings: level for the outline, size for the look.',
+  'Set typography with token props (fontSize, fontWeight, lineHeight), responsive where the layout needs it.',
   'Use color="inherit" to adopt a parent Box color, for example to animate hover and active states.',
-  'Pass raw numbers as children with a formatter, and add tabularNums when figures sit in a column.',
+  'Format numbers with formatNumber and add fontVariantNumeric="tabular-nums" when figures sit in a column.',
   'Compose layout and spacing with Box around Text.',
-  'For truncation that reveals the full text in a tooltip on hover, use the Truncated component; use truncate for plain clamping.',
+  'For truncation that reveals the full text in a tooltip on hover, use the Truncated component; use lineClamp for plain clamping.',
 ]
 
 const DONTS = [
-  'Do not reach for a class to set size, weight, color or leading. Text owns typography and has no className prop.',
-  'Do not encode hierarchy with size alone. An h2 can use any heading variant.',
-  'Do not pre-format numbers with toLocaleString. Let formatter do it so output stays consistent and SSR safe.',
+  'Do not reach for a class to set size, weight, color or leading. Text has no className prop.',
+  'Do not encode hierarchy with size alone. Pick the Heading level from the outline.',
+  'Do not pre-format numbers with toLocaleString. formatNumber pins the locale so server and client agree.',
   'Do not nest layout containers inside Text. Keep children to text and inline content.',
-  'Do not use a heading variant for non-heading emphasis. Reach for the right variant, monospace or a color token.',
+  'Do not render a skeleton by hand. Put Skeleton inside the Text it stands in for.',
 ]
 
 function PracticeList({
@@ -214,7 +149,7 @@ function PracticeList({
 }: {
   title: string
   items: string[]
-  tone: 'success' | 'danger'
+  tone: 'text-success' | 'text-danger'
 }) {
   return (
     <Box
@@ -245,7 +180,7 @@ function PracticeList({
             columnGap="m"
             alignItems="start"
           >
-            <Text color={tone}>{tone === 'success' ? '✓' : '✗'}</Text>
+            <Text color={tone}>{tone === 'text-success' ? '✓' : '✗'}</Text>
             <Text>{item}</Text>
           </Box>
         ))}
@@ -263,8 +198,8 @@ export function BestPractices() {
       width="100%"
       alignItems="stretch"
     >
-      <PracticeList title="Do" tone="success" items={DOS} />
-      <PracticeList title="Avoid" tone="danger" items={DONTS} />
+      <PracticeList title="Do" tone="text-success" items={DOS} />
+      <PracticeList title="Avoid" tone="text-danger" items={DONTS} />
     </Box>
   )
 }

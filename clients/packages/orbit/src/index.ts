@@ -66,13 +66,7 @@ export type { SubnavItemProps, SubnavProps } from './components/Subnav'
 export { Switch } from './components/Switch'
 export { Tabs, TabsContent, TabsList, TabsTrigger } from './components/Tabs'
 export { Text } from './components/Text'
-export type {
-  TextColor,
-  TextProps,
-  TextStyleProps,
-  TextVariant,
-  TextWeight,
-} from './components/Text'
+export type { TextProps } from './components/Text'
 export type {
   FontVariantNumericValue,
   TextAlignValue,
@@ -125,10 +119,3 @@ export type {
 // ─── Utilities ────────────────────────────────────────────────────────────────
 export { formatNumber } from './utils/format-number'
 export type { NumberFormat } from './utils/format-number'
-
-// ─── Primitives ───────────────────────────────────────────────────────────────
-export { createText } from './primitives/createText'
-export type {
-  TextStyleProps as CreateTextStyleProps,
-  TextVariant as CreateTextVariant,
-} from './primitives/createText'

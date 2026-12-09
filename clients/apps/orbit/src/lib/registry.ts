@@ -51,7 +51,7 @@ const foundations: NavItem[] = [
     title: 'Typography',
     slug: 'typography',
     href: '/foundations/typography',
-    description: 'Text variants, colors and the type scale.',
+    description: 'The type scale, heading sizes and text colors.',
   },
   {
     title: 'Icons',
@@ -78,7 +78,7 @@ const components: NavItem[] = [
     title: 'Text',
     slug: 'text',
     href: '/components/text',
-    description: 'Variant-driven typography for every text node.',
+    description: 'Token-driven typography primitive for every text node.',
   },
   {
     title: 'Heading',

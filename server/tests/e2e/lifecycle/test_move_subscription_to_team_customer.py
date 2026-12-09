@@ -95,19 +95,14 @@ class Owner(Scenario):
         self.subscriptions: dict[str, str] = {}
         self.customers: dict[str, str] = {}
 
-    async def given_two_workspaces_on_a_meter(self, aggregation: Aggregation) -> None:
+    async def given_two_workspaces_on_a_meter(
+        self, aggregation: Aggregation, *, unit_amounts: tuple[int, int] = (100, 100)
+    ) -> None:
         self.organization.subscription_settings = {
             **self.organization.subscription_settings,
             "allow_multiple_subscriptions": True,
         }
         await self.given_an_organization_on_reducer_billing_with_a_meter(aggregation)
-        plan = await create_product(
-            self.save_fixture,
-            organization=self.organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(BASE_FEE, "usd"), (self.meter, Decimal(100), None, "usd")],
-            is_tax_applicable=False,
-        )
         included = await create_benefit(
             self.save_fixture,
             organization=self.organization,
@@ -118,10 +113,27 @@ class Owner(Scenario):
                 "rollover": False,
             },
         )
-        plan = await set_product_benefits(
-            self.save_fixture, product=plan, benefits=[included]
-        )
-        for workspace, at in (("workspace_1", JAN_15), ("workspace_2", JAN_16)):
+        plans = [
+            await set_product_benefits(
+                self.save_fixture,
+                product=await create_product(
+                    self.save_fixture,
+                    organization=self.organization,
+                    recurring_interval=SubscriptionRecurringInterval.month,
+                    prices=[
+                        (BASE_FEE, "usd"),
+                        (self.meter, Decimal(unit_amount), None, "usd"),
+                    ],
+                    is_tax_applicable=False,
+                ),
+                benefits=[included],
+            )
+            for unit_amount in unit_amounts
+        ]
+        for workspace, at, plan in (
+            ("workspace_1", JAN_15, plans[0]),
+            ("workspace_2", JAN_16, plans[1]),
+        ):
             await self.when_the_customer_subscribes(plan, at=at)
             self.subscriptions[workspace] = self.subscription_id
             await self.given_the_subscription_names(workspace, workspace)
@@ -304,6 +316,21 @@ class TestMaxMeter:
         assert await owner.when_the_renewal_is_paid(at=FEB_15) == 200
         assert await owner.when_the_renewal_is_paid(at=FEB_16) == 0
 
+    @auth_subject_fixture
+    async def test_the_owner_is_billed_at_the_price_of_its_own_plan(
+        self, owner: Owner, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        await owner.given_two_workspaces_on_a_meter(
+            max_of("tokens"), unit_amounts=(100, 300)
+        )
+        await owner.when_a_workspace_uses("workspace_1", 12, at=JAN_20)
+        await owner.when_a_workspace_uses("workspace_2", 5, at=JAN_20)
+
+        await owner.when_a_workspace_moves("workspace_2", at=JAN_25)
+
+        assert "bills $0.00 before the move, $2.00 after" in capsys.readouterr().out
+        assert await owner.when_the_renewal_is_paid(at=FEB_15) == 200
+
 
 @pytest.mark.anyio
 class TestPaymentMethod:
@@ -354,6 +381,24 @@ class TestRefusal:
     ) -> None:
         await owner.given_two_workspaces_on_a_meter(sum_of("tokens"))
         await owner.given_the_subscription_names("workspace_2", "workspace_1")
+
+        with pytest.raises(MoveRefused):
+            await owner.when_a_workspace_moves("workspace_1", at=JAN_25)
+
+    @auth_subject_fixture
+    async def test_a_workspace_that_already_has_a_customer_is_refused(
+        self, owner: Owner
+    ) -> None:
+        await owner.given_two_workspaces_on_a_meter(sum_of("tokens"))
+        response = await owner.client.post(
+            "/v1/customers/",
+            json={
+                "email": "workspace@example.com",
+                "external_id": "workspace_1",
+                "organization_id": str(owner.organization.id),
+            },
+        )
+        assert response.status_code == 201, response.text
 
         with pytest.raises(MoveRefused):
             await owner.when_a_workspace_moves("workspace_1", at=JAN_25)

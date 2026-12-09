@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import Any, TypedDict, cast
 
 import structlog
+from pydantic import TypeAdapter, ValidationError
 from redis.exceptions import RedisError
 
 from polar.config import settings
@@ -88,19 +89,17 @@ class _AlertState(TypedDict):
     messages: list[_SlackMessage]
 
 
+_alert_state_adapter = TypeAdapter(_AlertState)
+
+
 async def _get_alert_state(redis: Redis, key: str) -> _AlertState | None:
-    value = await redis.get(key)
+    value = cast(str | None, await redis.get(key))
     if value is None:
         return None
-    if isinstance(value, bytes):
-        value = value.decode()
     try:
-        state = json.loads(value)
-    except json.JSONDecodeError:
-        state = None
-    if not isinstance(state, dict):
+        return _alert_state_adapter.validate_json(value)
+    except ValidationError:
         return {"fingerprint": value, "messages": []}
-    return cast(_AlertState, state)
 
 
 class InvariantService:

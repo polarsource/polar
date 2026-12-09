@@ -44,9 +44,15 @@ class TestBuild:
             save_fixture, customer, benefit, granted=False, order=case.dispute.order
         )
 
-        records = await evidence_pack_service.build(session, case.dispute)
+        case.evidence = {"access_activity_log": {"text": "Signed in on 2026-12-01"}}
+        await save_fixture(case)
+
+        records = await evidence_pack_service.build(session, case)
 
         assert f"<{customer.email}>" in records
         assert "$10.00 by Visa ending in 4242" in records
         assert "Access granted: Pro access (Custom), revoked" in records
         assert "Earlier paid orders that were not disputed: 1" in records
+        assert records.endswith(
+            "PRODUCT ACCESS AND USAGE LOGS\nSigned in on 2026-12-01\n"
+        )

@@ -10,11 +10,13 @@ from polar.kit.utils import utc_now
 from polar.license_key.repository import LicenseKeyRepository
 from polar.models import BenefitGrant, Dispute, Order
 from polar.models.order import OrderStatus
+from polar.models.support_case import DisputeSupportCase
 from polar.order.repository import OrderRepository
 from polar.postgres import AsyncReadSession
 from polar.refund.repository import RefundRepository
 
-EVIDENCE_PACK_TITLE = "Purchase and access records"
+from .evidence import DisputeEvidenceField
+
 EARLIER_ORDERS_LIMIT = 10
 
 
@@ -27,9 +29,16 @@ def _section(title: str, lines: Sequence[str]) -> list[str]:
 
 
 class EvidencePackService:
-    async def build(self, session: AsyncReadSession, dispute: Dispute) -> str:
-        """What the platform's own records say about a disputed purchase, as
-        text. Sections with nothing to report are left out."""
+    async def build(self, session: AsyncReadSession, case: DisputeSupportCase) -> str:
+        """What the platform's own records say about a disputed purchase,
+        followed by the merchant's own logs, as text. Sections with nothing to
+        report are left out."""
+        dispute = case.dispute
+        merchant_log: str = (
+            (case.evidence or {})
+            .get(DisputeEvidenceField.access_activity_log, {})
+            .get("text", "")
+        )
         order_repository = OrderRepository.from_session(session)
         order = await order_repository.get_by_id(
             dispute.order_id,
@@ -54,6 +63,7 @@ class EvidencePackService:
                 ),
                 *_section("Earlier purchases", await self._earlier(session, order)),
                 *_section("Refunds", await self._refunds(session, order)),
+                *_section("Product access and usage logs", merchant_log.splitlines()),
             ]
         )
 

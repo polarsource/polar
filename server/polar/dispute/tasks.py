@@ -1,7 +1,6 @@
 import uuid
 from typing import Annotated
 
-import anyio.to_thread
 from sqlalchemy.orm import joinedload
 
 from polar.kit.utils import utc_now
@@ -15,7 +14,6 @@ from polar.models.support_case import (
 from polar.observability.task_logging import LoggableField
 from polar.order.repository import OrderRepository
 from polar.receipt.service import receipt as receipt_service
-from polar.support_case.pdf import merge_attachments
 from polar.support_case.repository import (
     DisputeSupportCaseRepository,
     SupportCaseMessageRepository,
@@ -33,7 +31,6 @@ from polar.worker import (
 )
 
 from .dispute_case import DISPUTE_GREETING
-from .evidence_pack import EVIDENCE_PACK_TITLE
 from .evidence_pack import evidence_pack as evidence_pack_service
 from .repository import DisputeRepository
 from .service import DISPUTE_AUTO_ACCEPT_DELAY
@@ -142,8 +139,9 @@ async def attach_receipt(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
     priority=TaskPriority.LOW,
 )
 async def attach_evidence_pack(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    """Attach the platform's own records of the disputed purchase to the case,
-    as the file for the processor's "Service documentation" evidence category."""
+    """Attach the platform's own records of the disputed purchase and the
+    merchant's logs to the case, as the text for the processor's "Access
+    activity log" evidence field."""
     session = SQLAlchemyMiddleware.get()
     case = await DisputeSupportCaseRepository.from_session(session).get_by_id(
         case_id,
@@ -155,8 +153,7 @@ async def attach_evidence_pack(case_id: Annotated[uuid.UUID, LoggableField]) -> 
     if case is None:
         raise SupportCaseDoesNotExist(case_id)
 
-    records = await evidence_pack_service.build(session, case.dispute)
-    pdf = await anyio.to_thread.run_sync(
-        merge_attachments, [(EVIDENCE_PACK_TITLE, "text/plain", records.encode())]
+    records = await evidence_pack_service.build(session, case)
+    await store_case_file(
+        session, case, "access-activity-log.txt", records.encode(), "text/plain"
     )
-    await store_case_file(session, case, "service-documentation.pdf", pdf)

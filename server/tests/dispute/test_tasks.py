@@ -314,6 +314,7 @@ class TestAttachEvidencePack:
         attachments = await SupportCaseAttachmentRepository.from_session(
             session
         ).list_by_case(case.id)
-        assert [attachment.file.name for attachment in attachments] == [
-            "service-documentation.pdf"
-        ]
+        assert [
+            (attachment.file.name, attachment.file.mime_type)
+            for attachment in attachments
+        ] == [("access-activity-log.txt", "text/plain")]

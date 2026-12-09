@@ -724,8 +724,8 @@ class SupportCaseSection:
                         )
                     self._render_placeholder_row(
                         "icon-file-text",
-                        "Service documentation",
-                        "Purchase and access records",
+                        "Access activity log",
+                        "Our records and the merchant's logs, as text",
                     )
                     for label in missing_files:
                         self._render_placeholder_row("icon-file-x", label)

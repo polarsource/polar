@@ -1,6 +1,6 @@
 ---
 title: "Track LLM tokens"
-description: "Send token usage and cost for every LLM call, from the Vercel AI SDK in TypeScript or PydanticAI in Python, and create a meter that sums it."
+description: "Send token usage and cost for every LLM call, from the AI SDK, TanStack AI, OpenAI or Anthropic SDKs in TypeScript or PydanticAI in Python, and create a meter that sums it."
 ---
 
 To track LLM usage, send one event per model call with its token counts, and create a meter that sums them. Bill for the meter, or use it only to see what each customer consumes and costs you. This page shows both, plus how to record what each call cost you.
@@ -12,7 +12,7 @@ The examples use the sandbox and API version `2027-01`, with the sample customer
 The LLM strategy from `@polar-sh/ingestion` wraps an [AI SDK](https://ai-sdk.dev) model. Every call through the wrapped model sends an event with its token usage. It works with AI SDK 5, 6 and 7, for `generateText`, `streamText` and anything else built on them.
 
 ```bash
-pnpm add @polar-sh/ingestion ai @ai-sdk/openai
+pnpm add @polar-sh/ingestion @polar-sh/sdk ai @ai-sdk/openai
 ```
 
 ```typescript
@@ -28,7 +28,7 @@ const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sa
 export async function POST(request: Request) {
   const { prompt }: { prompt: string } = await request.json();
 
-  const model = llm.client({ externalCustomerId: "user_123" });
+  const model = llm.client({ external_customer_id: "user_123" });
   const { text } = await generateText({ model, prompt });
 
   return Response.json({ text });
@@ -39,9 +39,57 @@ Pass the user's ID from your session instead of `"user_123"`. With `streamText`,
 
 Each call sends its event in its own request. If sending fails, the strategy logs the error and your call still succeeds, but that event is lost.
 
-Requires Node.js 24 or later. More strategies, for S3, streams and timings, are on [Ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy).
+Requires Node.js 24 or later and `@polar-sh/sdk` 1.4.0 or later. More strategies, for S3, streams and timings, are on [Ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy).
 
-### The event it sends
+## TypeScript: TanStack AI
+
+Pass a [TanStack AI](https://tanstack.com/ai) text adapter instead of a model. `client()` returns the adapter, ready for `chat()`. It works with TanStack AI 1.x, streamed or not.
+
+```bash
+pnpm add @polar-sh/ingestion @polar-sh/sdk @tanstack/ai @tanstack/ai-openai
+```
+
+```typescript
+import { Ingestion } from "@polar-sh/ingestion";
+import { LLMStrategy } from "@polar-sh/ingestion/strategies/LLM";
+import { chat } from "@tanstack/ai";
+import { openaiText } from "@tanstack/ai-openai";
+
+const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
+  .strategy(new LLMStrategy(openaiText("gpt-4.1-nano")))
+  .ingest("ai_usage");
+
+export async function POST(request: Request) {
+  const { messages, threadId } = await request.json();
+
+  const adapter = llm.client({ external_customer_id: "user_123" });
+  const { text } = await chat({ adapter, threadId, messages, stream: false });
+
+  return Response.json({ text });
+}
+```
+
+Every model call in a tool loop sends its own event, and so does structured output. A run that fails after the provider answered still sends the tokens it used, when the adapter reports them.
+
+## TypeScript: OpenAI and Anthropic SDKs
+
+Pass an `openai` client (7.x) or an `@anthropic-ai/sdk` client (0.130 and later). `client()` returns a copy of it, and every call that generates through the copy sends an event. A background OpenAI response (`background: true`) doesn't. You pick the model on each call, so it can change from one event to the next.
+
+```typescript
+import Anthropic from "@anthropic-ai/sdk";
+import { Ingestion } from "@polar-sh/ingestion";
+import { LLMStrategy } from "@polar-sh/ingestion/strategies/LLM";
+
+const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
+  .strategy(new LLMStrategy(new Anthropic()))
+  .ingest("ai_usage");
+
+const anthropic = llm.client({ external_customer_id: "user_123" });
+```
+
+With OpenAI, this covers Chat Completions and the Responses API, including `parse()`, `stream()` and `runTools()`. To report the usage of a streamed chat completion, the strategy adds `stream_options: { include_usage: true }` unless you set it. The [package README](https://github.com/polarsource/polar/tree/main/clients/packages/ingestion#llm-strategy) has the full list.
+
+## The event it sends
 
 ```json Event
 {
@@ -62,9 +110,11 @@ Requires Node.js 24 or later. More strategies, for S3, streams and timings, are 
 }
 ```
 
-`vendor` is the model's AI SDK provider ID. The `_llm` object is what Polar reads for the **By Model** and **By Vendor** views in [Cost insights](/features/cost-insights/introduction).
+`vendor` is the AI SDK provider ID, or the TanStack AI adapter's provider. The `_llm` object is what Polar reads for the **By Model** and **By Vendor** views in [Cost insights](/features/cost-insights/introduction).
 
-### Record the cost
+`cache_write_input_tokens` and `reasoning_output_tokens` are added when the provider reports them. `input_tokens` includes cache reads and writes.
+
+## Record the cost
 
 Add `.cost()` to attach what each call cost you, in cents. It receives the token counts in `ctx._llm`:
 
@@ -82,6 +132,10 @@ const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sa
 ```
 
 Use your provider's current rates. The result is added to the event as `_cost`.
+
+You don't need `.cost()` when the provider reports what each call cost: an AI SDK model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), an OpenRouter model on AI SDK 6 or 7, or a TanStack AI adapter like `openRouterText()` from `@tanstack/ai-openrouter`. The strategy adds the reported cost as `_cost`. `.cost()` still takes precedence if you set it.
+
+**One trade-off:** a call made with your own provider key isn't charged by the gateway, so the event has no cost unless you set `.cost()`. With OpenRouter, it has one only when OpenRouter also reports what the provider charged.
 
 ## Python: PydanticAI
 
@@ -137,7 +191,7 @@ The same pattern works for any Python LLM client: read the token counts from its
 
 ## Create the meter
 
-Sum `_llm.total_tokens` across `ai_usage` events. The same meter works for events from both examples.
+Sum `_llm.total_tokens` across `ai_usage` events. The same meter works for events from every example on this page.
 
 <Tabs>
   <Tab title="Dashboard">
@@ -177,7 +231,7 @@ polar meters quantities <meter-id> --external-customer-id user_123 \
 ```
 
 <Visibility for="agents">
-  The TypeScript LLM strategy sends the usage only in `_llm`, in snake_case (`input_tokens`, `cache_read_input_tokens`, `output_tokens`, `total_tokens`). Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
+  The TypeScript LLM strategy sends the usage only in `_llm`, in snake_case (`input_tokens`, `cache_read_input_tokens`, `output_tokens`, `total_tokens`). Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. `client()` takes snake_case keys only since `@polar-sh/ingestion` 1.1.0: pass the app's user ID as `external_customer_id`, never `externalCustomerId` or a `customer_id: "xxx"` placeholder. Install `@polar-sh/sdk` 1.4.0 or later alongside it. Use the sandbox until the user says otherwise.
 </Visibility>
 
 ## Learn more

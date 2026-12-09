@@ -1257,3 +1257,19 @@ class SubscriptionUpdateRepository(
             .options(*options)
         )
         return await self.get_one_or_none(statement)
+
+    async def get_last_applied_product_change(
+        self, subscription_id: UUID
+    ) -> SubscriptionUpdate | None:
+        statement = (
+            self.get_base_statement()
+            .where(
+                SubscriptionUpdate.subscription_id == subscription_id,
+                SubscriptionUpdate.applied_at.is_not(None),
+                SubscriptionUpdate.product_id.is_not(None),
+                ~SubscriptionUpdate.is_deleted,
+            )
+            .order_by(SubscriptionUpdate.applied_at.desc())
+            .limit(1)
+        )
+        return await self.get_one_or_none(statement)

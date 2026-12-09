@@ -354,6 +354,11 @@ class BenefitService:
                 and "archived" not in properties_update.model_fields_set
             ):
                 properties["archived"] = benefit.properties.get("archived", {})
+            if (
+                benefit.type == BenefitType.meter_credit
+                and "prorate" not in properties_update.model_fields_set
+            ):
+                properties["prorate"] = benefit.properties.get("prorate", False)
             update_dict["properties"] = await benefit_strategy.validate_properties(
                 auth_subject, benefit.organization, properties
             )

@@ -473,7 +473,7 @@ async def prepare_case_attachments(
             "support_case.merge_attachments",
             case_id=case_id,
             attachment_ids=attachment_ids,
-            filename=evidence_category_filename(field),
+            filename=evidence_category_filename(field, case.dispute),
         )
     if has_receipt:
         enqueue_job("dispute.attach_receipt", case_id)

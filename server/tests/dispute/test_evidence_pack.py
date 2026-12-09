@@ -2,6 +2,7 @@ from datetime import timedelta
 
 import pytest
 
+from polar.dispute.evidence_pack import RECORDS_DIVIDER
 from polar.dispute.evidence_pack import evidence_pack as evidence_pack_service
 from polar.kit.utils import utc_now
 from polar.models import Customer, Organization, Product
@@ -44,9 +45,16 @@ class TestBuild:
             save_fixture, customer, benefit, granted=False, order=case.dispute.order
         )
 
-        records = await evidence_pack_service.build(session, case.dispute)
+        case.evidence = {"access_activity_log": {"text": "Signed in on 2026-12-01"}}
+        await save_fixture(case)
 
-        assert f"<{customer.email}>" in records
-        assert "$10.00 by Visa ending in 4242" in records
-        assert "Access granted: Pro access (Custom), revoked" in records
-        assert "Earlier paid orders that were not disputed: 1" in records
+        records = await evidence_pack_service.build(session, case)
+
+        polar_records, merchant_records = records.split(RECORDS_DIVIDER)
+        assert polar_records.startswith("RECORDS FROM POLAR\n")
+        assert f"<{customer.email}>" in polar_records
+        assert "$10.00 by Visa ending in 4242" in polar_records
+        assert "Access granted: Pro access (Custom), revoked" in polar_records
+        assert "Earlier paid orders that were not disputed: 1" in polar_records
+        assert f"RECORDS FROM {organization.display_name.upper()}\n" in merchant_records
+        assert merchant_records.endswith("Signed in on 2026-12-01\n")

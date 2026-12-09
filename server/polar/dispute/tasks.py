@@ -138,6 +138,7 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
                 message.created_at + DISPUTE_AUTO_ACCEPT_DELAY
                 for message in messages
                 if message.type == SupportCaseMessageType.dispute_auto_accept_scheduled
+                and message.created_at + DISPUTE_AUTO_ACCEPT_DELAY > utc_now()
             ),
             None,
         )

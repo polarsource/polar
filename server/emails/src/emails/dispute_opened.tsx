@@ -12,7 +12,6 @@ export function DisputeOpened({
   email,
   organization_name,
   amount,
-  reason,
   respond_by,
   auto_accept_at,
   url,
@@ -30,7 +29,7 @@ export function DisputeOpened({
         <Text as="span" weight="bold">
           {amount}
         </Text>
-        . {reason}
+        .
       </Intro>
       <Text>
         Accept or counter it{' '}
@@ -72,8 +71,6 @@ DisputeOpened.PreviewProps = {
   email: 'merchant@example.com',
   organization_name: 'Acme Inc.',
   amount: '$20.00',
-  reason:
-    "The customer says the product or service wasn't as described or was defective.",
   respond_by: '20 December 2026 at 11:53 UTC',
   auto_accept_at: null,
   url: 'https://polar.sh/dashboard/acme-inc/sales/disputes/7e259812-3ad3-442f-85de-4834cad286fb',

@@ -279,7 +279,6 @@ class TestNotifyOpened:
         dispute = await _dispute(
             save_fixture, organization, customer, product, announced_at=announced_at
         )
-        dispute.reason = "subscription_canceled"
         dispute.evidence_due_by = datetime(2026, 12, 23, 11, 53, tzinfo=UTC)
         await save_fixture(dispute)
         enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
@@ -298,7 +297,6 @@ class TestNotifyOpened:
         )
         props = enqueue_email.call_args.args[0].props
         assert props.respond_by == "20 December 2026 at 11:53 UTC"
-        assert props.reason.startswith("The customer says they were charged after")
         assert props.auto_accept_at == (
             f"{announced_at + timedelta(hours=24):%d %B %Y at %H:%M} UTC"
         )

@@ -116,32 +116,3 @@ def get_evidence_requirements(
         )
         for field in (*_REASON_FIELDS.get(reason or "", ()), *_COMMON_FIELDS)
     ]
-
-
-_REASON_EXPLANATIONS: dict[str, str] = {
-    "fraudulent": "The cardholder told their bank they didn't authorize this payment.",
-    "unrecognized": (
-        "The account owner doesn't recognize the payment on their account statement."
-    ),
-    "duplicate": (
-        "The customer says they were charged more than once for the same purchase."
-    ),
-    "product_not_received": (
-        "The customer says they never received the product or service."
-    ),
-    "product_unacceptable": (
-        "The customer says the product or service wasn't as described or was defective."
-    ),
-    "subscription_canceled": (
-        "The customer says they were charged after canceling their subscription."
-    ),
-    "credit_not_processed": (
-        "The customer says a refund they were owed was never processed."
-    ),
-}
-
-
-def get_reason_explanation(reason: str | None) -> str:
-    return _REASON_EXPLANATIONS.get(
-        reason or "", "The customer disputed this payment with their bank."
-    )

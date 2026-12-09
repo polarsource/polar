@@ -1219,8 +1219,6 @@ export interface components {
       organization_name: string
       /** Amount */
       amount: string
-      /** Reason */
-      reason: string
       /** Respond By */
       respond_by: string | null
       /** Auto Accept At */

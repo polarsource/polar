@@ -333,22 +333,34 @@ class LemonSqueezyAdapter:
         self, cursor: LemonSqueezyExtractionCursor
     ) -> tuple[list[CanonicalRecord], bool]:
         await self._load_all_prices()
-        variants, has_more, included = await self._list(
-            "/variants", cursor.page, {"include": "product"}
-        )
-        products = {item["id"]: item for item in included if item["type"] == "products"}
+        variants, has_more = await self._store_variants(cursor.page)
         currency = await self._currency()
         records: list[CanonicalRecord] = []
-        for variant in variants:
-            product = products.get(str(variant["attributes"]["product_id"]))
-            if product is None or str(product["attributes"]["store_id"]) != str(
-                self.store_id
-            ):
-                continue
+        for variant, product in variants:
             record = self._map_variant(variant, product, currency)
             if record is not None:
                 records.append(record)
         return records, has_more
+
+    async def _store_variants(
+        self, page: int
+    ) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], bool]:
+        """One page of the store's products, with all their variants. Listing
+        `/variants` has no store filter and reads every store the API key can
+        see, which Lemon Squeezy answers with a 500 on large accounts."""
+        products, has_more, _ = await self._list("/products", page, self._store_filter)
+        variants: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        for product in products:
+            variant_page = 1
+            while True:
+                batch, more_variants, _ = await self._list(
+                    "/variants", variant_page, {"filter[product_id]": product["id"]}
+                )
+                variants.extend((variant, product) for variant in batch)
+                if not more_variants:
+                    break
+                variant_page += 1
+        return variants, has_more
 
     async def _load_all_prices(self) -> None:
         """Every price, grouped per variant: a variant's history is its Polar
@@ -770,18 +782,10 @@ class LemonSqueezyAdapter:
         variants: list[tuple[dict[str, Any], str]] = []
         page = 1
         while True:
-            batch, has_more, included = await self._list(
-                "/variants", page, {"include": "product"}
+            batch, has_more = await self._store_variants(page)
+            variants.extend(
+                (variant, product["attributes"]["name"]) for variant, product in batch
             )
-            products = {
-                item["id"]: item for item in included if item["type"] == "products"
-            }
-            for variant in batch:
-                product = products.get(str(variant["attributes"]["product_id"]))
-                if product is not None and str(
-                    product["attributes"]["store_id"]
-                ) == str(self.store_id):
-                    variants.append((variant, product["attributes"]["name"]))
             if not has_more:
                 break
             page += 1

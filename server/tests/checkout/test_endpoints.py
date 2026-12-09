@@ -15,6 +15,7 @@ from polar.checkout.service import checkout as checkout_service
 from polar.config import settings
 from polar.enums import SubscriptionRecurringInterval, TaxBehavior, TaxProcessor
 from polar.integrations.stripe.service import StripeService
+from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
 from polar.models import (
@@ -1408,6 +1409,28 @@ class TestClientGet:
 
         assert response.status_code == 200
         assert response.json()["ucp"]["payment_handlers"] == {}
+
+    @pytest.mark.api_version(V2027_01)
+    async def test_ucp_payment_handlers_trial(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        api_prefix: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        product: Product,
+    ) -> None:
+        monkeypatch.setattr(settings, "STRIPE_BUSINESS_PROFILE_ID", "profile_123")
+        checkout = await create_checkout(
+            save_fixture,
+            products=[product],
+            trial_interval=TrialInterval.day,
+            trial_interval_count=7,
+        )
+
+        response = await client.get(f"{api_prefix}/client/{checkout.client_secret}")
+
+        assert response.status_code == 200
+        assert "com.stripe.payments" in response.json()["ucp"]["payment_handlers"]
 
     @pytest.mark.api_version(V2027_01)
     async def test_ucp_payment_handlers_unset_profile(

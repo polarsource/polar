@@ -61,10 +61,6 @@ The dispute page keeps a timeline and a support chat with Polar.
 
 ### Counter with evidence
 
-<Note>
-  Dashboard only. Countering isn't available from the API, CLI or MCP server.
-</Note>
-
 The counter form has two parts. **Your response** is required:
 
 - **Why should you win this dispute?** Pick **The cardholder withdrew the dispute**, **The cardholder was refunded**, **The purchase was made by the rightful cardholder** or **Other**.
@@ -90,11 +86,7 @@ Every form also takes **Other supporting files**, such as emails or messages wit
   Available from API version 2027-01: a dispute carries `evidence_requirements`, the list the form is built from. Each entry has a `field` such as `refund_policy`, a `kind` (`text` or `file`) and a `source`: `merchant` for evidence you provide, `platform` for evidence Polar fills in from the order. See [Get Dispute](/api-reference/next/disputes/get-dispute).
 </Note>
 
-### What Polar adds
-
-You don't need to send what Polar already has. Polar adds the order's receipt and its own records of the purchase and the customer's access, such as benefit grants, file downloads and license key use.
-
-Polar then submits everything to the card network and the dispute moves to **Under Review** (`under_review`). What you sent stays on the dispute page under **Your evidence**.
+Polar submits your response to the card network and the dispute moves to **Under Review** (`under_review`). What you sent stays on the dispute page under **Your evidence**.
 
 ### Accept small disputes automatically
 

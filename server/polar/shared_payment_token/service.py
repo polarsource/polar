@@ -1,5 +1,6 @@
 import json
 from collections.abc import Mapping
+from datetime import datetime
 from ssl import SSLError
 from typing import Any
 from uuid import UUID
@@ -76,6 +77,8 @@ class SharedPaymentTokenService:
         currency: str,
         recurring_interval: str,
         recurring_interval_count: int,
+        first_charge_at: datetime | None = None,
+        first_charge_amount: int | None = None,
     ) -> None:
         """Check the granted token can pay this subscription, and challenge its callback."""
         mismatch = get_shared_payment_token_mismatch(
@@ -83,6 +86,8 @@ class SharedPaymentTokenService:
             currency=currency,
             recurring_interval=recurring_interval,
             recurring_interval_count=recurring_interval_count,
+            first_charge_at=first_charge_at,
+            first_charge_amount=first_charge_amount,
         )
         if mismatch is not None:
             raise SharedPaymentTokenGrantError(mismatch)

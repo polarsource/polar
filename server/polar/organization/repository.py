@@ -33,6 +33,7 @@ from polar.models import (
     Order,
     Organization,
     OrganizationDomain,
+    OrganizationNote,
     OrganizationSSOConnection,
     PayoutAccount,
     Subscription,
@@ -595,6 +596,21 @@ class OrganizationRepository(
         )
         result = await self.session.execute(statement)
         return set(result.scalars().all())
+
+
+class OrganizationNoteRepository(RepositoryBase[OrganizationNote]):
+    model = OrganizationNote
+
+    async def list_by_organization(
+        self, organization_id: UUID
+    ) -> Sequence[OrganizationNote]:
+        statement = (
+            self.get_base_statement()
+            .where(OrganizationNote.organization_id == organization_id)
+            .options(joinedload(OrganizationNote.author))
+            .order_by(OrganizationNote.created_at.desc())
+        )
+        return await self.get_all(statement)
 
 
 class OrganizationReviewRepository(RepositoryBase[OrganizationReview]):

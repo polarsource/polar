@@ -1,35 +1,13 @@
 import re
-from dataclasses import dataclass
+from collections.abc import Sequence
 
 from tagflow import tag, text
 
-_TIMESTAMP = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC"
-_ENTRY_START = re.compile(rf"(?:\A|\n\n)(?=\[{_TIMESTAMP}\] )")
-_ENTRY = re.compile(
-    rf"\[(?P<timestamp>{_TIMESTAMP})\] (?:(?P<author>[^\s:]+@[^\s:]+): )?(?P<body>.*)",
-    re.DOTALL,
-)
+from polar.models import OrganizationNote
+
+from ... import formatters
+
 _URL = re.compile(r"(https?://[^\s<>\"']+)")
-
-
-@dataclass(frozen=True)
-class InternalNote:
-    body: str
-    timestamp: str | None = None
-    author: str | None = None
-
-
-def parse_internal_notes(notes: str) -> list[InternalNote]:
-    entries: list[InternalNote] = []
-    for chunk in _ENTRY_START.split(notes):
-        chunk = chunk.strip()
-        if not chunk:
-            continue
-        match = _ENTRY.fullmatch(chunk)
-        entries.append(
-            InternalNote(**match.groupdict()) if match else InternalNote(body=chunk)
-        )
-    return entries
 
 
 def _render_body(body: str) -> None:
@@ -37,7 +15,9 @@ def _render_body(body: str) -> None:
         if index % 2 == 0:
             text(part)
             continue
-        url = part.rstrip(".,;:)")
+        url = part.rstrip(".,;:")
+        while url.endswith(")") and url.count("(") < url.count(")"):
+            url = url[:-1].rstrip(".,;:")
         with tag.a(
             href=url, classes="link", target="_blank", rel="noopener noreferrer"
         ):
@@ -45,21 +25,33 @@ def _render_body(body: str) -> None:
         text(part[len(url) :])
 
 
-def render_internal_notes(notes: str) -> None:
+def _render_entry(heading: str, detail: str | None, body: str) -> None:
+    with tag.li(classes="flex flex-col gap-0.5"):
+        with tag.div(classes="text-xs text-base-content/60"):
+            with tag.span(classes="font-medium text-base-content"):
+                text(heading)
+            if detail:
+                text(f" · {detail}")
+        with tag.div(classes="whitespace-pre-wrap wrap-anywhere leading-relaxed"):
+            _render_body(body)
+
+
+def render_internal_notes(
+    notes: Sequence[OrganizationNote], earlier_notes: str | None
+) -> None:
+    if not notes and not earlier_notes:
+        with tag.div(classes="text-sm text-base-content/60"):
+            text("No internal notes")
+        return
     with tag.ol(classes="flex flex-col gap-3 text-sm"):
-        for note in reversed(parse_internal_notes(notes)):
-            with tag.li(classes="flex flex-col gap-0.5"):
-                if note.timestamp:
-                    with tag.div(classes="text-xs text-base-content/60"):
-                        if note.author:
-                            with tag.span(classes="font-medium text-base-content"):
-                                text(note.author)
-                            text(" · ")
-                        text(note.timestamp)
-                with tag.div(
-                    classes="whitespace-pre-wrap wrap-anywhere leading-relaxed"
-                ):
-                    _render_body(note.body)
+        for note in notes:
+            _render_entry(
+                note.author.email if note.author else "Removed user",
+                formatters.datetime(note.created_at),
+                note.body,
+            )
+        if earlier_notes:
+            _render_entry("Earlier notes and system log", None, earlier_notes)
 
 
-__all__ = ["InternalNote", "parse_internal_notes", "render_internal_notes"]
+__all__ = ["render_internal_notes"]

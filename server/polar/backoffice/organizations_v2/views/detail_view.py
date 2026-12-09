@@ -2,7 +2,7 @@
 
 import contextlib
 import urllib.parse
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -10,7 +10,7 @@ from fastapi import Request
 from tagflow import classes, tag, text
 
 from polar.config import settings
-from polar.models import Organization, User
+from polar.models import Organization, OrganizationNote, User
 from polar.models.organization import OrganizationStatus, SnoozeType
 from polar.organization_review.schemas import ReviewVerdict
 from polar.startup_program.service import StartupProgramStatus
@@ -49,6 +49,7 @@ class OrganizationDetailView:
         has_open_case: bool = False,
         has_risk_signals: bool = False,
         has_flagged_names: bool = False,
+        notes: Sequence[OrganizationNote] = (),
     ):
         self.org = organization
         self.ai_verdict = ai_verdict
@@ -57,6 +58,7 @@ class OrganizationDetailView:
         self.has_open_case = has_open_case
         self.has_risk_signals = has_risk_signals
         self.has_flagged_names = has_flagged_names
+        self.notes = notes
         # Startup Program status string is derived via the Polar API and
         # populated by the endpoint; ``None`` means "feature disabled" OR
         # "not invited". The card collapses both into the same rendering.
@@ -366,12 +368,8 @@ class OrganizationDetailView:
             with card(bordered=True, classes="mb-4"):
                 with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
                     text("Internal Notes")
-                if self.org.internal_notes:
-                    render_internal_notes(self.org.internal_notes)
-                else:
-                    with tag.div(classes="text-sm text-base-content/60"):
-                        text("No internal notes")
-                with tag.div(classes="mt-3 pt-3 border-t border-base-300 flex gap-2"):
+                render_internal_notes(self.notes, self.org.internal_notes)
+                with tag.div(classes="mt-3 pt-3 border-t border-base-300"):
                     with button(
                         variant="secondary",
                         size="sm",
@@ -384,20 +382,6 @@ class OrganizationDetailView:
                         hx_target="#modal",
                     ):
                         text("Add Note")
-                    if self.org.internal_notes:
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            ghost=True,
-                            hx_get=str(
-                                request.url_for(
-                                    "organizations:edit_note",
-                                    organization_id=self.org.id,
-                                )
-                            ),
-                            hx_target="#modal",
-                        ):
-                            text("Edit All")
 
             # Actions card
             with card(bordered=True, classes="mb-4"):

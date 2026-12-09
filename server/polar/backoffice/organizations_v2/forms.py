@@ -150,18 +150,6 @@ class AddOrganizationInternalNoteForm(forms.BaseForm):
     ]
 
 
-class UpdateOrganizationInternalNotesForm(forms.BaseForm):
-    internal_notes: Annotated[
-        str | None,
-        forms.TextAreaField(rows=10),
-        Field(
-            None,
-            title="Internal Notes",
-            description="Internal notes about this organization (admin only)",
-        ),
-    ]
-
-
 class OrganizationOrdersImportForm(forms.BaseForm):
     invoice_number_prefix: Annotated[
         str,

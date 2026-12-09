@@ -15531,8 +15531,8 @@ export interface components {
      * @description Confirm a checkout session using a Stripe shared payment token granted by an agent.
      *
      *     Subscriptions require a recurring token matching the product's interval and
-     *     currency, which is then charged on every renewal. Not supported for trials
-     *     or free checkouts.
+     *     currency, which is then charged on every renewal. On a trial, the token is
+     *     first charged when the trial ends. Not supported for free checkouts.
      */
     CheckoutConfirmSharedPaymentToken: {
       /**

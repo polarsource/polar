@@ -62036,6 +62036,8 @@ export interface operations {
         customer_id?: string | string[] | null
         /** @description Filter by customer external ID. */
         external_customer_id?: string | string[] | null
+        /** @description Filter by benefit ID. */
+        benefit_id?: string | string[] | null
         /** @description Filter by benefit external ID. */
         external_benefit_id?: string | string[] | null
         /** @description Filter by member ID. */

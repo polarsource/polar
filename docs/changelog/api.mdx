@@ -30,7 +30,7 @@ as `2026-10`, and apply to API requests, responses, webhook payloads, and SDK ty
 
 - Products, benefits, and meters accept `external_id` on create and update and can be filtered by it. Fetch a meter directly with `GET /v1/meters/external/{external_id}`. Customer state includes `external_product_id` on active subscriptions, `external_benefit_id` on granted benefits, and `external_meter_id` on meters.
 - Create a Checkout Session with `external_products`, or switch an existing checkout or subscription to an `external_product_id`. When creating a subscription, you can pair `external_product_id` with `external_customer_id`. For organizations with access to off-session charges, draft orders accept either a Polar ID or an external ID independently for the customer and product.
-- Filter checkouts, subscriptions, orders, order exports, and metrics by `external_product_id`. Filter products by `meter_id`, customer meters by `external_meter_id`, and benefit grants by `external_benefit_id`, `member_id`, or `external_member_id`.
+- Filter checkouts, subscriptions, orders, order exports, and metrics by `external_product_id`. Filter products by `meter_id`, customer meters by `external_meter_id`, and benefit grants by `benefit_id`, `external_benefit_id`, `member_id`, or `external_member_id`.
 - Search orders and subscriptions with `query` using a customer name, email, or external ID. Order search also accepts an invoice number. Filter Checkout Sessions by `created_after` and `created_before`, and Customer Portal orders by `status`.
 
 ### Benefits, metering, and webhooks

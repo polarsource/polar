@@ -124,6 +124,7 @@ async def list(
         is_granted=filters.is_granted,
         customer_id=filters.customer_id,
         external_customer_id=filters.external_customer_id,
+        benefit_id=filters.benefit_id,
         external_benefit_id=filters.external_benefit_id,
         member_id=filters.member_id,
         external_member_id=filters.external_member_id,

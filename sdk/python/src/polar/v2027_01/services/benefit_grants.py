@@ -36,6 +36,7 @@ class BenefitGrantsSync(SyncServiceBase):
         organization_id: str | builtins.list[str] | None = None,
         customer_id: str | builtins.list[str] | None = None,
         external_customer_id: str | builtins.list[str] | None = None,
+        benefit_id: str | builtins.list[str] | None = None,
         external_benefit_id: str | builtins.list[str] | None = None,
         member_id: str | builtins.list[str] | None = None,
         external_member_id: str | builtins.list[str] | None = None,
@@ -55,6 +56,7 @@ class BenefitGrantsSync(SyncServiceBase):
             organization_id: Filter by organization ID.
             customer_id: Filter by customer ID.
             external_customer_id: Filter by customer external ID.
+            benefit_id: Filter by benefit ID.
             external_benefit_id: Filter by benefit external ID.
             member_id: Filter by member ID.
             external_member_id: Filter by member external ID.
@@ -80,6 +82,7 @@ class BenefitGrantsSync(SyncServiceBase):
                 "organization_id": organization_id,
                 "customer_id": customer_id,
                 "external_customer_id": external_customer_id,
+                "benefit_id": benefit_id,
                 "external_benefit_id": external_benefit_id,
                 "member_id": member_id,
                 "external_member_id": external_member_id,
@@ -103,6 +106,7 @@ class BenefitGrantsSync(SyncServiceBase):
         organization_id: str | builtins.list[str] | None = None,
         customer_id: str | builtins.list[str] | None = None,
         external_customer_id: str | builtins.list[str] | None = None,
+        benefit_id: str | builtins.list[str] | None = None,
         external_benefit_id: str | builtins.list[str] | None = None,
         member_id: str | builtins.list[str] | None = None,
         external_member_id: str | builtins.list[str] | None = None,
@@ -122,6 +126,7 @@ class BenefitGrantsSync(SyncServiceBase):
             organization_id: Filter by organization ID.
             customer_id: Filter by customer ID.
             external_customer_id: Filter by customer external ID.
+            benefit_id: Filter by benefit ID.
             external_benefit_id: Filter by benefit external ID.
             member_id: Filter by member ID.
             external_member_id: Filter by member external ID.
@@ -147,6 +152,7 @@ class BenefitGrantsSync(SyncServiceBase):
                 organization_id=organization_id,
                 customer_id=customer_id,
                 external_customer_id=external_customer_id,
+                benefit_id=benefit_id,
                 external_benefit_id=external_benefit_id,
                 member_id=member_id,
                 external_member_id=external_member_id,
@@ -333,6 +339,7 @@ class BenefitGrantsAsync(AsyncServiceBase):
         organization_id: str | builtins.list[str] | None = None,
         customer_id: str | builtins.list[str] | None = None,
         external_customer_id: str | builtins.list[str] | None = None,
+        benefit_id: str | builtins.list[str] | None = None,
         external_benefit_id: str | builtins.list[str] | None = None,
         member_id: str | builtins.list[str] | None = None,
         external_member_id: str | builtins.list[str] | None = None,
@@ -352,6 +359,7 @@ class BenefitGrantsAsync(AsyncServiceBase):
             organization_id: Filter by organization ID.
             customer_id: Filter by customer ID.
             external_customer_id: Filter by customer external ID.
+            benefit_id: Filter by benefit ID.
             external_benefit_id: Filter by benefit external ID.
             member_id: Filter by member ID.
             external_member_id: Filter by member external ID.
@@ -377,6 +385,7 @@ class BenefitGrantsAsync(AsyncServiceBase):
                 "organization_id": organization_id,
                 "customer_id": customer_id,
                 "external_customer_id": external_customer_id,
+                "benefit_id": benefit_id,
                 "external_benefit_id": external_benefit_id,
                 "member_id": member_id,
                 "external_member_id": external_member_id,
@@ -400,6 +409,7 @@ class BenefitGrantsAsync(AsyncServiceBase):
         organization_id: str | builtins.list[str] | None = None,
         customer_id: str | builtins.list[str] | None = None,
         external_customer_id: str | builtins.list[str] | None = None,
+        benefit_id: str | builtins.list[str] | None = None,
         external_benefit_id: str | builtins.list[str] | None = None,
         member_id: str | builtins.list[str] | None = None,
         external_member_id: str | builtins.list[str] | None = None,
@@ -419,6 +429,7 @@ class BenefitGrantsAsync(AsyncServiceBase):
             organization_id: Filter by organization ID.
             customer_id: Filter by customer ID.
             external_customer_id: Filter by customer external ID.
+            benefit_id: Filter by benefit ID.
             external_benefit_id: Filter by benefit external ID.
             member_id: Filter by member ID.
             external_member_id: Filter by member external ID.
@@ -444,6 +455,7 @@ class BenefitGrantsAsync(AsyncServiceBase):
                 organization_id=organization_id,
                 customer_id=customer_id,
                 external_customer_id=external_customer_id,
+                benefit_id=benefit_id,
                 external_benefit_id=external_benefit_id,
                 member_id=member_id,
                 external_member_id=external_member_id,

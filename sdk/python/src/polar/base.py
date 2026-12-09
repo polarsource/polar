@@ -511,9 +511,8 @@ class PolarAsyncBase:
                 )
             except PolarOutpostError:
                 pass
-        # The API filters grants by customer and external benefit ID only: the benefit ID
-        # and the member are matched here, so that a grant to the customer counts for each
-        # member.
+        # The API filters grants by customer and benefit: the member is matched here, so
+        # that a grant to the customer counts for each member.
         page = 1
         while True:
             request = self._client.build_request(
@@ -522,6 +521,7 @@ class PolarAsyncBase:
                 query_params={
                     "customer_id": customer_id,
                     "external_customer_id": external_customer_id,
+                    "benefit_id": benefit_id,
                     "external_benefit_id": external_benefit_id,
                     "is_granted": "true",
                     "limit": _GRANTS_PAGE_SIZE,
@@ -531,23 +531,15 @@ class PolarAsyncBase:
             response = await self._client.send_request(request)
             result = parse_response_json(response)
             for grant in result["items"]:
-                if (
-                    grant["manually_revoked_at"] is None
-                    and (
-                        grant["benefit_id"] == benefit_id
-                        if benefit_id is not None
-                        else grant["benefit"].get("external_id") == external_benefit_id
-                    )
-                    and (
-                        grant["member_id"] is None
-                        or (
-                            grant["member_id"] == member_id
-                            if member_id is not None
-                            else (grant["member"] or {}).get("external_id")
-                            == external_member_id
-                            if external_member_id is not None
-                            else True
-                        )
+                if grant["manually_revoked_at"] is None and (
+                    grant["member_id"] is None
+                    or (
+                        grant["member_id"] == member_id
+                        if member_id is not None
+                        else (grant["member"] or {}).get("external_id")
+                        == external_member_id
+                        if external_member_id is not None
+                        else True
                     )
                 ):
                     return True

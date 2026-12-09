@@ -321,6 +321,7 @@ class BenefitGrantService:
         is_granted: bool | None = None,
         customer_id: Sequence[UUID] | None = None,
         external_customer_id: Sequence[str] | None = None,
+        benefit_id: Sequence[UUID] | None = None,
         external_benefit_id: Sequence[str] | None = None,
         member_id: Sequence[UUID] | None = None,
         external_member_id: Sequence[str] | None = None,
@@ -355,6 +356,9 @@ class BenefitGrantService:
 
         if external_customer_id is not None:
             statement = statement.where(Customer.external_id.in_(external_customer_id))
+
+        if benefit_id is not None:
+            statement = statement.where(BenefitGrant.benefit_id.in_(benefit_id))
 
         if external_benefit_id is not None:
             # A deleted benefit's external ID can be reused before its grants are

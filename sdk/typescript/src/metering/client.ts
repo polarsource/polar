@@ -44,8 +44,6 @@ export type OutpostFactory = (client: ClientBase) => OutpostBackend;
 
 interface GrantsPage {
   items: {
-    benefit_id: string;
-    benefit: { external_id?: string | null };
     member_id: string | null;
     member: { external_id?: string | null } | null;
     manually_revoked_at: string | null;
@@ -251,8 +249,8 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
     }
   }
 
-  // The API filters grants by customer and external benefit ID only: the benefit ID and the
-  // member are matched here, so that a grant to the customer counts for each member.
+  // The API filters grants by customer and benefit: the member is matched here, so that a grant
+  // to the customer counts for each member.
   private async checkGrants(input: ActorInput & BenefitSelector): Promise<boolean> {
     const customer =
       input.customer_id != null
@@ -265,6 +263,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
         {},
         {
           ...customer,
+          benefit_id: input.benefit_id,
           external_benefit_id: input.external_benefit_id,
           is_granted: true,
           limit: GRANTS_PAGE_SIZE,
@@ -276,9 +275,6 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
       const held = items.some(
         (grant) =>
           grant.manually_revoked_at === null &&
-          (input.benefit_id != null
-            ? grant.benefit_id === input.benefit_id
-            : grant.benefit.external_id === input.external_benefit_id) &&
           (grant.member_id === null ||
             (input.member_id != null
               ? grant.member_id === input.member_id

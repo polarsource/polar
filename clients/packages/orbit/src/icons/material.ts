@@ -1,4 +1,3 @@
-export { default as Add } from '@mui/icons-material/Add'
 export { default as AddOutlined } from '@mui/icons-material/AddOutlined'
 export { default as AddPhotoAlternateOutlined } from '@mui/icons-material/AddPhotoAlternateOutlined'
 export { default as AllInclusiveOutlined } from '@mui/icons-material/AllInclusiveOutlined'

@@ -29259,10 +29259,7 @@ export interface components {
        * @default
        */
       customer_name: string
-      /**
-       * Organization Name
-       * @default
-       */
+      /** Organization Name */
       organization_name: string | null
       /** Customer Email */
       customer_email?: string | null

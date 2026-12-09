@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Annotated, Literal
 
 import pycountry
 from polar_currency import format_currency
-from pydantic import UUID4, BaseModel, Discriminator, computed_field
+from pydantic import UUID4, BaseModel, Discriminator, computed_field, model_validator
 
 from polar.config import settings
 from polar.kit.schemas import Schema
@@ -163,7 +163,7 @@ class MaintainerNewProductSaleNotificationPayload(NotificationPayloadBase):
     product_name: str
     product_price_amount: int
     customer_name: str = ""
-    organization_name: str | None = ""
+    organization_name: str | None
 
     customer_email: str | None = None
     billing_address_country: str | None = None
@@ -175,6 +175,13 @@ class MaintainerNewProductSaleNotificationPayload(NotificationPayloadBase):
     organization_slug: str | None = None
     billing_reason: OrderBillingReasonInternal | None = None
     currency: str = "usd"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_legacy_payload(cls, data: object) -> object:
+        if isinstance(data, dict) and "organization_name" not in data:
+            return {**data, "organization_name": ""}
+        return data
 
     @computed_field
     def formatted_price_amount(self) -> str:

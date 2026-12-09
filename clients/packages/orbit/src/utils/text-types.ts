@@ -46,8 +46,11 @@ export interface TypographyProps {
   lineHeight?: ResponsiveValue<LineHeightToken>
   fontFamily?: ResponsiveValue<FontFamilyToken>
   letterSpacing?: ResponsiveValue<LetterSpacingToken>
-  /** Semantic text color token, the same names Box's `color` takes. */
-  color?: ResponsiveValue<TextColorToken>
+  /**
+   * Semantic text color token, the same names Box's `color` takes, or
+   * `inherit` to adopt the parent's color.
+   */
+  color?: ResponsiveValue<TextColorToken | 'inherit'>
   textAlign?: ResponsiveValue<TextAlignValue>
   textWrap?: ResponsiveValue<TextWrapValue>
   fontVariantNumeric?: ResponsiveValue<FontVariantNumericValue>

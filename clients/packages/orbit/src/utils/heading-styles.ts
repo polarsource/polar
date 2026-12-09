@@ -15,26 +15,26 @@ export const headingStyles = stylex.create({
     fontWeight: fontWeights.regular,
     fontFeatureSettings: "'ss07' 1, 'ss08' 1, 'liga' 0",
   },
+  balance: {
+    textWrap: 'balance',
+  },
 })
 
 export const headingSizeStyles = stylex.create({
   '2xl': {
     fontFamily: fontFamilies.display,
-    textWrap: 'balance',
     fontSize: { default: fontSizes[10], [md]: fontSizes[12] },
     lineHeight: lineHeights.none,
     letterSpacing: letterSpacings.normal,
   },
   xl: {
     fontFamily: fontFamilies.display,
-    textWrap: 'balance',
     fontSize: { default: fontSizes[9], [md]: fontSizes[11] },
     lineHeight: lineHeights.none,
     letterSpacing: letterSpacings.normal,
   },
   l: {
     fontFamily: fontFamilies.display,
-    textWrap: 'balance',
     fontSize: { default: fontSizes[8], [md]: fontSizes[9] },
     lineHeight: lineHeights.tight,
     letterSpacing: letterSpacings.normal,

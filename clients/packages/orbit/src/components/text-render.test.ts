@@ -112,4 +112,28 @@ describe('Heading', () => {
     expect(html).toContain('font-size:1.125rem')
     expect(html).toContain('GeistMono')
   })
+
+  it('renders a non-heading element with heading styles when given as', () => {
+    const html = render(
+      createElement(Heading, { as: 'span', size: 'xxs' }, 'x'),
+    )
+    expect(html).toMatch(/^<span /)
+    expect(html).toContain('font-size:1.125rem')
+  })
+
+  it('balances large sizes unless clamped', () => {
+    const balanced = render(createElement(Heading, { level: 1 }, 'x'))
+    const clamped = render(
+      createElement(Heading, { level: 1, lineClamp: 1 }, 'x'),
+    )
+    expect(balanced).toContain('text-wrap:balance')
+    expect(clamped).not.toContain('text-wrap:balance')
+  })
+
+  it('accepts inherit as a color', () => {
+    const html = render(
+      createElement(Heading, { level: 2, color: 'inherit' }, 'x'),
+    )
+    expect(html).not.toContain('color:')
+  })
 })

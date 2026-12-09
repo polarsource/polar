@@ -74,7 +74,8 @@ export function resolveTypographyStyles(
     colorStyles,
     'color',
     props.color,
-    (v: TextColorToken) => textColors[v] as string,
+    (v: TextColorToken | 'inherit') =>
+      v === 'inherit' ? v : (textColors[v] as string),
   )
   addTokenProp(textAlignStyles, 'text-align', props.textAlign, identity)
   addTokenProp(textWrapStyles, 'text-wrap', props.textWrap, identity)

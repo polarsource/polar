@@ -47,7 +47,7 @@ type TextOwnProps = Omit<TypographyProps, 'color'> &
      * Semantic text color token (`text-secondary`, `text-danger`, …), or one
      * of the legacy names (`muted`, `danger`, `inherit`, …).
      */
-    color?: TextColor | ResponsiveValue<TextColorToken>
+    color?: TextColor | ResponsiveValue<TextColorToken | 'inherit'>
     children?: ReactNode
   }
 
@@ -58,12 +58,12 @@ export type TextProps<E extends TextElement = 'p'> = TextOwnProps & {
 
 type TextRootProps<E extends TextElement> = TextProps<E> & {
   style?: CSSProperties
-  roleStyles?: ReadonlyArray<stylex.StyleXStyles>
+  roleStyles?: ReadonlyArray<stylex.StyleXStyles | false>
 }
 
 function splitColor(color: TextOwnProps['color']): {
   legacy?: stylex.StyleXStyles
-  token?: ResponsiveValue<TextColorToken>
+  token?: ResponsiveValue<TextColorToken | 'inherit'>
 } {
   if (color === undefined) return { token: 'text-primary' }
   if (!isLegacyColor(color)) return { token: color }

@@ -2572,7 +2572,7 @@
     },
     {
       "name": "color",
-      "type": "ResponsiveValue<TextColorToken> | TextColor",
+      "type": "\"disabled\" | \"inherit\" | \"default\" | \"white\" | \"black\" | \"text-primary\" | \"text-secondary\" | \"text-tertiary\" | \"text-disabled\" | \"text-success\" | \"text-danger\" | \"text-warning\" | \"text-accent\" | \"text-inverse\" | \"muted\" | \"accent\" | \"danger\" | \"error\" | \"warning\" | \"success\" | \"inverse\" | Partial<Record<\"base\" | \"sm\" | \"md\" | \"lg\" | \"xl\" | PseudoState, \"inherit\" | TextColorToken>>",
       "description": "Semantic text color token (`text-secondary`, `text-danger`, …), or one of the legacy names (`muted`, `danger`, `inherit`, …).",
       "source": {
         "path": "clients/packages/orbit/src/primitives/createText.tsx",
@@ -2601,7 +2601,7 @@
       "type": "ResponsiveValue<FontVariantNumericValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 53
+        "line": 56
       }
     },
     {
@@ -2643,7 +2643,7 @@
       "description": "Clamp to this many lines. `1` is a single line with an ellipsis.",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 56
+        "line": 59
       }
     },
     {
@@ -2713,7 +2713,7 @@
       "type": "ResponsiveValue<TextAlignValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 51
+        "line": 54
       }
     },
     {
@@ -2721,7 +2721,7 @@
       "type": "ResponsiveValue<TextDecorationValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 54
+        "line": 57
       }
     },
     {
@@ -2729,7 +2729,7 @@
       "type": "ResponsiveValue<TextWrapValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 52
+        "line": 55
       }
     },
     {
@@ -2768,13 +2768,11 @@
   ],
   "heading": [
     {
-      "name": "level",
-      "type": "HeadingLevel",
-      "required": true,
-      "description": "Outline level, rendered as `h1`–`h6`.",
+      "name": "as",
+      "type": "HeadingInlineElement",
       "source": {
         "path": "clients/packages/orbit/src/components/Heading.tsx",
-        "line": 23
+        "line": 30
       }
     },
     {
@@ -2782,16 +2780,16 @@
       "type": "ReactNode",
       "source": {
         "path": "clients/packages/orbit/src/components/Heading.tsx",
-        "line": 26
+        "line": 23
       }
     },
     {
       "name": "color",
-      "type": "ResponsiveValue<TextColorToken>",
-      "description": "Semantic text color token, the same names Box's `color` takes.",
+      "type": "ResponsiveValue<\"inherit\" | TextColorToken>",
+      "description": "Semantic text color token, the same names Box's `color` takes, or `inherit` to adopt the parent's color.",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 50
+        "line": 53
       }
     },
     {
@@ -2816,7 +2814,7 @@
       "type": "ResponsiveValue<FontVariantNumericValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 53
+        "line": 56
       }
     },
     {
@@ -2836,12 +2834,21 @@
       }
     },
     {
+      "name": "level",
+      "type": "HeadingLevel",
+      "description": "Outline level, rendered as `h1`–`h6`.",
+      "source": {
+        "path": "clients/packages/orbit/src/components/Heading.tsx",
+        "line": 27
+      }
+    },
+    {
       "name": "lineClamp",
       "type": "ResponsiveValue<number>",
       "description": "Clamp to this many lines. `1` is a single line with an ellipsis.",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 56
+        "line": 59
       }
     },
     {
@@ -2855,10 +2862,10 @@
     {
       "name": "size",
       "type": "HeadingSize",
-      "description": "Visual size. Defaults from `level`; any typography prop overrides it.",
+      "description": "Visual size. Defaults from `level`.",
       "source": {
         "path": "clients/packages/orbit/src/components/Heading.tsx",
-        "line": 25
+        "line": 29
       }
     },
     {
@@ -2866,7 +2873,7 @@
       "type": "ResponsiveValue<TextAlignValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 51
+        "line": 54
       }
     },
     {
@@ -2874,7 +2881,7 @@
       "type": "ResponsiveValue<TextDecorationValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 54
+        "line": 57
       }
     },
     {
@@ -2882,7 +2889,7 @@
       "type": "ResponsiveValue<TextWrapValue>",
       "source": {
         "path": "clients/packages/orbit/src/utils/text-types.ts",
-        "line": 52
+        "line": 55
       }
     }
   ],

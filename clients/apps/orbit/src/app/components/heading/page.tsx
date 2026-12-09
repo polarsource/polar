@@ -25,12 +25,21 @@ const overrideCode = `<Heading level={2} size="m" color="text-secondary">
   Responsive override
 </Heading>`
 
+const asCode = `<Heading as="span" size="xxs">
+  Looks like a heading, stays out of the outline
+</Heading>`
+
 const headingProps: PropRow[] = [
   {
     name: 'level',
     type: '1 | 2 | 3 | 4 | 5 | 6',
-    required: true,
-    description: 'Outline level. Renders h1 to h6.',
+    description: 'Outline level. Renders h1 to h6. Required unless as is set.',
+  },
+  {
+    name: 'as',
+    type: "'p' | 'span' | 'div' | 'strong' | 'label'",
+    description:
+      'Renders heading styles on a non-heading element. Replaces level, and size becomes required.',
   },
   {
     name: 'size',
@@ -107,6 +116,17 @@ export default function HeadingPage() {
           </Heading>
           <Heading level={1} fontSize={{ base: 7, lg: 10 }}>
             Responsive override
+          </Heading>
+        </Example>
+      </Section>
+
+      <Section
+        title="Outside the outline"
+        description="For text that should look like a heading without being one, set as instead of level."
+      >
+        <Example code={asCode} align="stretch">
+          <Heading as="span" size="xxs">
+            Looks like a heading, stays out of the outline
           </Heading>
         </Example>
       </Section>

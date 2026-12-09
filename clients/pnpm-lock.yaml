@@ -298,8 +298,8 @@ catalogs:
       specifier: ^4.4.0
       version: 4.4.0
     effect:
-      specifier: 4.1.7
-      version: 4.1.7
+      specifier: 4.2.0
+      version: 4.2.0
     event-source-plus:
       specifier: ^0.1.15
       version: 0.1.15
@@ -357,9 +357,12 @@ catalogs:
 
 overrides:
   glob@>=9 <14.0.6: ^14.0.6
-  minimatch@>=7.4.0 <11.0.8: ^11.0.8
+  minimatch@>=7.4.0 <11.0.10: ^11.0.10
+  babel-plugin-istanbul>test-exclude@6: ^7.0.2
+  '@jest/reporters@29.7.0>glob': ^14.0.6
+  jest-config@29.7.0>glob: ^14.0.6
+  jest-runtime@29.7.0>glob: ^14.0.6
   postcss-selector-parser@>=6 <6.1.5: ^6.1.5
-  tinypool@<2.1.2: 2.1.2
   '@types/react': 19.3.3
   decode-uri-component@<=0.4.2: '>=0.5.0'
   uuid@<11.1.1: '>=11.1.1'
@@ -372,6 +375,10 @@ overrides:
   ws@>=8 <8.23.0: ^8.23.0
 
 packageExtensionsChecksum: sha256-9W0nP86QgDkp36XFcZlDbQwdqnjJus9oi7c87rYAf8I=
+
+patchedDependencies:
+  '@jest/reporters@29.7.0': d41739ea234d439aadaac6703ddc6a683692738666b2269315a4f3219862712e
+  jest-runtime@29.7.0: 238ef53941223de9fdf64cedf62503f253324f82c9f89835faaa2255a7992b5a
 
 importers:
 
@@ -411,8 +418,8 @@ importers:
   adapters/adapter-utils:
     dependencies:
       '@polar-sh/sdk':
-        specifier: 1.4.0
-        version: 1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -443,8 +450,8 @@ importers:
         version: link:../../packages/checkout
     devDependencies:
       '@polar-sh/sdk':
-        specifier: 1.4.0
-        version: 1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
       '@polar-sh/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config
@@ -476,8 +483,8 @@ importers:
         specifier: workspace:*
         version: link:../adapter-utils
       '@polar-sh/sdk':
-        specifier: 1.4.0
-        version: 1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
     devDependencies:
       '@polar-sh/typescript-config':
         specifier: workspace:*
@@ -507,8 +514,8 @@ importers:
         specifier: workspace:*
         version: link:../adapter-utils
       '@polar-sh/sdk':
-        specifier: 1.4.0
-        version: 1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
     devDependencies:
       '@nuxt/devtools':
         specifier: ^3.4.4
@@ -547,8 +554,8 @@ importers:
         specifier: workspace:*
         version: link:../adapter-utils
       '@polar-sh/sdk':
-        specifier: 1.4.0
-        version: 1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
     devDependencies:
       '@polar-sh/typescript-config':
         specifier: workspace:*
@@ -824,7 +831,7 @@ importers:
         version: 2.4.0
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 2.0.0-rc.7
@@ -1301,23 +1308,23 @@ importers:
   packages/cli:
     dependencies:
       '@effect/platform-bun':
-        specifier: 4.1.7
-        version: 4.1.7(effect@4.1.7)
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@napi-rs/keyring':
         specifier: 2.1.2
         version: 2.1.2
       '@polar-sh/cli-commands':
         specifier: file:../../../sdk/cli-commands
-        version: file:../sdk/cli-commands(@polar-sh/sdk@1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1)))(effect@4.1.7)
+        version: file:../sdk/cli-commands(@polar-sh/sdk@1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1)))(effect@4.2.0)
       '@polar-sh/config':
         specifier: workspace:*
         version: link:../config
       '@polar-sh/sdk':
-        specifier: 1.4.0
-        version: 1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1
@@ -1405,8 +1412,8 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
       effect:
-        specifier: ^4.1.7
-        version: 4.1.7
+        specifier: ^4.2.0
+        version: 4.2.0
     devDependencies:
       '@polar-sh/typescript-config':
         specifier: workspace:*
@@ -1485,7 +1492,7 @@ importers:
     dependencies:
       effect:
         specifier: 'catalog:'
-        version: 4.1.7
+        version: 4.2.0
     devDependencies:
       '@anthropic-ai/sdk':
         specifier: 'catalog:'
@@ -1506,8 +1513,8 @@ importers:
         specifier: ^2.12.1
         version: 2.12.1(@opentelemetry/api@1.9.1)
       '@polar-sh/sdk':
-        specifier: 1.3.3
-        version: 1.3.3(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.4.0
+        version: 1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
       '@polar-sh/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
@@ -2724,16 +2731,16 @@ packages:
   '@dxup/unimport@0.1.2':
     resolution: {integrity: sha512-/B8YJGPzaYq1NbsQmwgP8EZqg40NpTw4ZB3suuI0TplbxKHeK94jeaawLmVhCv+YwUnOpiWEz9U6SeThku/8JQ==}
 
-  '@effect/platform-bun@4.1.7':
-    resolution: {integrity: sha512-UWWFcWhpjtV/A1EUBaIGqCghCIAZmKaJndjV2pHdv4M7Rz/mP+jGwaX5zApX6QYc1dz0CXLO0bkhovQGJI5Zhg==}
+  '@effect/platform-bun@4.2.0':
+    resolution: {integrity: sha512-cfkZD1TAMFbLqujyMjTrMKiawBS3I6Yaf8piaGXdZvGSyMXYjnGoQaqxi0RB8BG53MWnGnEgprWgQUm/8Rzd9w==}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
 
-  '@effect/platform-node-shared@4.1.7':
-    resolution: {integrity: sha512-EDnlB5zL6EW0ahVAeQAUtpuMHc/0yruMLKBsX3nC4Zn3PuG4McWv2A6Rvdk2OUSFM/OFTCclt3sKWNCvk3pEUw==}
+  '@effect/platform-node-shared@4.2.0':
+    resolution: {integrity: sha512-jDUwIMXXv+K0cGVg/3P/rFeDNbmPZw1gMwLBXIl8YWo4tExNtE2BI6fSpiFG2ivF8vQ80ee9IZZ0D2YMoTXIEg==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.1.7
+      effect: ^4.2.0
 
   '@effect/tsgo-darwin-arm64@0.45.0':
     resolution: {integrity: sha512-WUoiEVcm8E19QK6fl63lsssM4dkT9IFnULbmqQ6LBfv7H9uRkpE9S3thj8ZtZ+vl/QY8atwfuaTf+3A1m/kGtQ==}
@@ -5310,35 +5317,8 @@ packages:
   '@polar-sh/cli-commands@file:../sdk/cli-commands':
     resolution: {directory: ../sdk/cli-commands, type: directory}
     peerDependencies:
-      '@polar-sh/sdk': 1.4.0
-      effect: 4.1.7
-
-  '@polar-sh/sdk@1.3.3':
-    resolution: {integrity: sha512-B3aRREEYUs3cYuOQcjSsK9t2b9WD0PC+1AVEUkW1H7Jfj3pD95Yz8RALXd6R/K8afvo3PsBw+3iIIfvwo6C7lg==}
-    engines: {node: '>=24'}
-    peerDependencies:
-      '@opentelemetry/api': ^1.9.1
-      '@opentelemetry/otlp-transformer': ^0.223.0
-      '@opentelemetry/resources': ^2.12.0
-      '@opentelemetry/sdk-metrics': ^2.12.0
-      '@opentelemetry/sdk-trace': ^2.12.0
-      '@vercel/oidc': ^4.0.5
-      ioredis: ^5.11.0
-    peerDependenciesMeta:
-      '@opentelemetry/api':
-        optional: true
-      '@opentelemetry/otlp-transformer':
-        optional: true
-      '@opentelemetry/resources':
-        optional: true
-      '@opentelemetry/sdk-metrics':
-        optional: true
-      '@opentelemetry/sdk-trace':
-        optional: true
-      '@vercel/oidc':
-        optional: true
-      ioredis:
-        optional: true
+      '@polar-sh/sdk': 1.6.0
+      effect: 4.2.0
 
   '@polar-sh/sdk@1.4.0':
     resolution: {integrity: sha512-PW+keAq4uwlQalC+xEnmXLGuYnxFIfyyMpZYfG6wi865LjUzO0RBvdUF1qqCM5erpITb3KzkkMq8hcOQ/E7Grg==}
@@ -5366,6 +5346,30 @@ packages:
 
   '@polar-sh/sdk@1.5.0':
     resolution: {integrity: sha512-RYmxkSdVw8jau2ySlHufJ5inX37oRo+PnBFeEk7Ig5nsguAKSjI3rLDSEnr9TYxFF6lDcjythq538saRZ25x2w==}
+    engines: {node: '>=24'}
+    peerDependencies:
+      '@opentelemetry/api': ^1.9.1
+      '@opentelemetry/otlp-transformer': ^0.223.0
+      '@opentelemetry/resources': ^2.12.0
+      '@opentelemetry/sdk-metrics': ^2.12.0
+      '@opentelemetry/sdk-trace': ^2.12.0
+      ioredis: ^5.11.0
+    peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
+      '@opentelemetry/otlp-transformer':
+        optional: true
+      '@opentelemetry/resources':
+        optional: true
+      '@opentelemetry/sdk-metrics':
+        optional: true
+      '@opentelemetry/sdk-trace':
+        optional: true
+      ioredis:
+        optional: true
+
+  '@polar-sh/sdk@1.6.0':
+    resolution: {integrity: sha512-JVwhBzBYYiqxYzsaC4qx1wF6DwV8UnYm5H0NGFdGKJXY2Lf+R9RLtsFhalVmBYz3tLS2Pzj2kG5NG/h4a1pN0g==}
     engines: {node: '>=24'}
     peerDependencies:
       '@opentelemetry/api': ^1.9.1
@@ -8657,9 +8661,6 @@ packages:
     resolution: {integrity: sha512-apC2+fspHGI3mMKj+dGevkGo/tCqVB8jMb6i+OX+E29p0Iposz07fABkRIfVUPNd5A5VbuOz1bZbnmkKLYF+wQ==}
     engines: {node: '>= 5.10.0'}
 
-  brace-expansion@1.1.21:
-    resolution: {integrity: sha512-9zeA+KLZNNzglF2TPKRQEDyx6Yby7daAkuy8MiPzpXPsYDWi/DRM8jmwUDxokQjYqBpv5DgPiwD4h4ZZSy1Ujw==}
-
   brace-expansion@2.1.7:
     resolution: {integrity: sha512-uZbew1NqdmPDTMJ8ah1y+b+9QEJrfkXFk3RcTQw3X0jW/xRUvFKsg1CfQdSYGdTbXZWExtU3J3ccxtnfw1Fi0g==}
 
@@ -8978,9 +8979,6 @@ packages:
   compression@1.8.2:
     resolution: {integrity: sha512-o8vI5RE5A6EVVOd9o41jKp41aJom+QTEO/Bx8MYNjexMo/Bv2WOjUfZr+aL0WnYSgymUy6zeguqLTsIhV0gMvQ==}
     engines: {node: '>= 0.8.0'}
-
-  concat-map@0.0.1:
-    resolution: {integrity: sha512-/Srv4dswyQNBfohGpz9o6Yb3Gz3SrUDqBH5rTuhGR7ahtlbYKnVxw2bCFMRljaA7EXHaXZ8wsHdodFvbkhKmqg==}
 
   confbox@0.1.8:
     resolution: {integrity: sha512-RMtmw0iFkeR4YV+fUOSucriAQNb9g8zFR52MWCtl+cCZOFRNL6zeB395vPzFhEjjn4fMxXudmELnl/KF/WrK6w==}
@@ -9499,8 +9497,8 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
-  effect@4.1.7:
-    resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
+  effect@4.2.0:
+    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
   electron-to-chromium@1.5.445:
     resolution: {integrity: sha512-iX7o1nF+qNb3Bv5mLYgqfgF9Znh9e/8MKXdmbb8Gv2Q47OKIzTwEPD1oda1HrgEwYatTLJj0wQjHvIFt8Db53Q==}
@@ -10263,9 +10261,6 @@ packages:
     resolution: {integrity: sha512-yhlQgA6mnOJUKOsRUFsgJdQCvkKhcz8tlZG5HBQfReYZy46OwLcY+Zia0mtdHsOo9y/hP+CxMN0TU9QxoOtG4g==}
     engines: {node: '>=6 <7 || >=8'}
 
-  fs.realpath@1.0.0:
-    resolution: {integrity: sha512-OO0pH2lK6a0hZnAdau5ItzHPI6pUlvI7jMVnxUQRtw4owF2wk8lOSabtGDCTP4Ggrg2MbGnWO9X8K1t4+fGMDw==}
-
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
@@ -10348,10 +10343,6 @@ packages:
   glob@14.0.7:
     resolution: {integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==}
     engines: {node: 18 || 20 || >=22}
-
-  glob@7.2.3:
-    resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
-    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   global-directory@4.0.1:
     resolution: {integrity: sha512-wHTUcDUoZ1H5/0iVqEudYW4/kAlN5cZ3j/bXn0Dpbizl9iaUVeWSHqiOjsgk6OW2bkLclbBjzewBz6weQ1zA2Q==}
@@ -10574,10 +10565,6 @@ packages:
   index-to-position@1.2.0:
     resolution: {integrity: sha512-Yg7+ztRkqslMAS2iFaU+Oa4KTSidr63OsFGlOrJoW981kIYO3CGCS3wA95P1mUi/IVSJkn0D479KTJpVpvFNuw==}
     engines: {node: '>=18'}
-
-  inflight@1.0.6:
-    resolution: {integrity: sha512-k92I/b08q4wvFscXCLvqfsHCrjrF7yiXsQuIVvVE7N82W3+aqpzuUdBbfhWcy/FZR3/4IgflMgKLOsvPDrGCJA==}
-    deprecated: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
 
   inherits@2.0.4:
     resolution: {integrity: sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==}
@@ -11809,12 +11796,9 @@ packages:
       kerberos:
         optional: true
 
-  minimatch@11.0.9:
-    resolution: {integrity: sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==}
+  minimatch@11.0.10:
+    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
     engines: {node: 20 || >=22}
-
-  minimatch@3.1.5:
-    resolution: {integrity: sha512-VgjWUsnnT6n+NUk6eZq77zeFdpW2LWDzP6zFGrCbHXiYNul5Dzqk2HHQ5uFH2DNW5Xbp8+jVzaeNt94ssEEl4w==}
 
   minimatch@5.1.9:
     resolution: {integrity: sha512-7o1wEA2RyMP7Iu7GNba9vc0RWWGACJOCZBJX2GJWip0ikV+wcOsgVuY9uE8CPiyQhkGFSlhuSkZPavN7u1c2Fw==}
@@ -12434,10 +12418,6 @@ packages:
   path-expression-matcher@1.6.2:
     resolution: {integrity: sha512-enSlaiat05iasnzmgNxRj8reFdj3puY2QpNgP1aPIaVfT6nn9ICuPoFlKHk8EN22HcwewshO+mN2DGbkCEOtqQ==}
     engines: {node: '>=14.0.0'}
-
-  path-is-absolute@1.0.1:
-    resolution: {integrity: sha512-AVbw3UJ2e9bq64vSaS9Am0fje1Pa8pbGqTTsmXfaIiMpnr5DlDhfJOuLj9Sf95ZPVDAUerDfEk88MPmPe7UCQg==}
-    engines: {node: '>=0.10.0'}
 
   path-key@3.1.1:
     resolution: {integrity: sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==}
@@ -14017,9 +13997,9 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  test-exclude@6.0.0:
-    resolution: {integrity: sha512-cAGWPIyOHU6zlmg88jwm7VRyXnMN7iV68OGAbYDk/Mh/xC/pzVPlQtY6ngoIH/5/tciuhGfvESU8GrHrcxD56w==}
-    engines: {node: '>=8'}
+  test-exclude@7.0.2:
+    resolution: {integrity: sha512-u9E6A+ZDYdp7a4WnarkXPZOx8Ilz46+kby6p1yZ8zsGTz9gYa6FIS7lj2oezzNKmtdyyJNNmmXDppga5GB7kSw==}
+    engines: {node: '>=18'}
 
   text-decoder@1.2.7:
     resolution: {integrity: sha512-vlLytXkeP4xvEq2otHeJfSQIRyWxo/oZGEbXrtEEF9Hnmrdly59sUbzZ/QgyWuLYHctCHxFF4tRQZNQ9k60ExQ==}
@@ -16471,18 +16451,18 @@ snapshots:
 
   '@dxup/unimport@0.1.2': {}
 
-  '@effect/platform-bun@4.1.7(effect@4.1.7)':
+  '@effect/platform-bun@4.2.0(effect@4.2.0)':
     dependencies:
-      '@effect/platform-node-shared': 4.1.7(effect@4.1.7)
-      effect: 4.1.7
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node-shared@4.1.7(effect@4.1.7)':
+  '@effect/platform-node-shared@4.2.0(effect@4.2.0)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.1.7
+      effect: 4.2.0
       ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
@@ -16959,7 +16939,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
       getenv: 2.0.0
       ignore: 5.3.2
-      minimatch: 11.0.9
+      minimatch: 11.0.10
       resolve-from: 5.0.0
       semver: 7.8.5
     transitivePeerDependencies:
@@ -17529,7 +17509,7 @@ snapshots:
   '@jest/core@29.7.0(babel-plugin-macros@3.1.0)(supports-color@10.2.2)':
     dependencies:
       '@jest/console': 29.7.0
-      '@jest/reporters': 29.7.0(supports-color@10.2.2)
+      '@jest/reporters': 29.7.0(patch_hash=d41739ea234d439aadaac6703ddc6a683692738666b2269315a4f3219862712e)(supports-color@10.2.2)
       '@jest/test-result': 29.7.0
       '@jest/transform': 29.7.0(supports-color@10.2.2)
       '@jest/types': 29.6.3
@@ -17547,7 +17527,7 @@ snapshots:
       jest-resolve: 29.7.0
       jest-resolve-dependencies: 29.7.0(supports-color@10.2.2)
       jest-runner: 29.7.0(supports-color@10.2.2)
-      jest-runtime: 29.7.0(supports-color@10.2.2)
+      jest-runtime: 29.7.0(patch_hash=238ef53941223de9fdf64cedf62503f253324f82c9f89835faaa2255a7992b5a)(supports-color@10.2.2)
       jest-snapshot: 29.7.0(supports-color@10.2.2)
       jest-util: 29.7.0
       jest-validate: 29.7.0
@@ -17601,7 +17581,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@jest/reporters@29.7.0(supports-color@10.2.2)':
+  '@jest/reporters@29.7.0(patch_hash=d41739ea234d439aadaac6703ddc6a683692738666b2269315a4f3219862712e)(supports-color@10.2.2)':
     dependencies:
       '@bcoe/v8-coverage': 0.2.3
       '@jest/console': 29.7.0
@@ -17613,7 +17593,7 @@ snapshots:
       chalk: 4.1.2
       collect-v8-coverage: 1.0.3
       exit: 0.1.2
-      glob: 7.2.3
+      glob: 14.0.7
       graceful-fs: 4.2.11
       istanbul-lib-coverage: 3.2.2
       istanbul-lib-instrument: 6.0.3(supports-color@10.2.2)
@@ -19139,18 +19119,10 @@ snapshots:
       '@pnpm/network.ca-file': 1.0.2
       config-chain: 1.1.13
 
-  '@polar-sh/cli-commands@file:../sdk/cli-commands(@polar-sh/sdk@1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1)))(effect@4.1.7)':
+  '@polar-sh/cli-commands@file:../sdk/cli-commands(@polar-sh/sdk@1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1)))(effect@4.2.0)':
     dependencies:
-      '@polar-sh/sdk': 1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
-      effect: 4.1.7
-
-  '@polar-sh/sdk@1.3.3(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))':
-    optionalDependencies:
-      '@opentelemetry/api': 1.9.1
-      '@opentelemetry/otlp-transformer': 0.223.2(@opentelemetry/api@1.9.1)
-      '@opentelemetry/resources': 2.12.1(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-metrics': 2.12.1(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-trace': 2.12.1(@opentelemetry/api@1.9.1)
+      '@polar-sh/sdk': 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+      effect: 4.2.0
 
   '@polar-sh/sdk@1.4.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))':
     optionalDependencies:
@@ -19161,6 +19133,14 @@ snapshots:
       '@opentelemetry/sdk-trace': 2.12.1(@opentelemetry/api@1.9.1)
 
   '@polar-sh/sdk@1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))':
+    optionalDependencies:
+      '@opentelemetry/api': 1.9.1
+      '@opentelemetry/otlp-transformer': 0.223.2(@opentelemetry/api@1.9.1)
+      '@opentelemetry/resources': 2.12.1(@opentelemetry/api@1.9.1)
+      '@opentelemetry/sdk-metrics': 2.12.1(@opentelemetry/api@1.9.1)
+      '@opentelemetry/sdk-trace': 2.12.1(@opentelemetry/api@1.9.1)
+
+  '@polar-sh/sdk@1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))':
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/otlp-transformer': 0.223.2(@opentelemetry/api@1.9.1)
@@ -21588,7 +21568,7 @@ snapshots:
   '@ts-morph/common@0.26.1':
     dependencies:
       fast-glob: 3.3.3
-      minimatch: 11.0.9
+      minimatch: 11.0.10
       path-browserify: 1.0.1
 
   '@turbo/darwin-64@2.11.13':
@@ -22582,7 +22562,7 @@ snapshots:
       '@istanbuljs/load-nyc-config': 1.1.0
       '@istanbuljs/schema': 0.1.6
       istanbul-lib-instrument: 5.2.1(supports-color@10.2.2)
-      test-exclude: 6.0.0
+      test-exclude: 7.0.2
     transitivePeerDependencies:
       - supports-color
 
@@ -22867,11 +22847,6 @@ snapshots:
   bplist-parser@0.3.2:
     dependencies:
       big-integer: 1.6.52
-
-  brace-expansion@1.1.21:
-    dependencies:
-      balanced-match: 1.0.2
-      concat-map: 0.0.1
 
   brace-expansion@2.1.7:
     dependencies:
@@ -23213,8 +23188,6 @@ snapshots:
       vary: 1.1.2
     transitivePeerDependencies:
       - supports-color
-
-  concat-map@0.0.1: {}
 
   confbox@0.1.8: {}
 
@@ -23683,7 +23656,7 @@ snapshots:
 
   ee-first@1.1.1: {}
 
-  effect@4.1.7: {}
+  effect@4.2.0: {}
 
   electron-to-chromium@1.5.445: {}
 
@@ -24596,8 +24569,6 @@ snapshots:
       jsonfile: 4.0.0
       universalify: 0.1.2
 
-  fs.realpath@1.0.0: {}
-
   fsevents@2.3.3:
     optional: true
 
@@ -24667,18 +24638,9 @@ snapshots:
 
   glob@14.0.7:
     dependencies:
-      minimatch: 11.0.9
+      minimatch: 11.0.10
       minipass: 7.1.3
       path-scurry: 3.0.0
-
-  glob@7.2.3:
-    dependencies:
-      fs.realpath: 1.0.0
-      inflight: 1.0.6
-      inherits: 2.0.4
-      minimatch: 3.1.5
-      once: 1.4.0
-      path-is-absolute: 1.0.1
 
   global-directory@4.0.1:
     dependencies:
@@ -24962,11 +24924,6 @@ snapshots:
 
   index-to-position@1.2.0: {}
 
-  inflight@1.0.6:
-    dependencies:
-      once: 1.4.0
-      wrappy: 1.0.2
-
   inherits@2.0.4: {}
 
   ini@1.3.8: {}
@@ -25176,7 +25133,7 @@ snapshots:
       jest-each: 29.7.0
       jest-matcher-utils: 29.7.0
       jest-message-util: 29.7.0
-      jest-runtime: 29.7.0(supports-color@10.2.2)
+      jest-runtime: 29.7.0(patch_hash=238ef53941223de9fdf64cedf62503f253324f82c9f89835faaa2255a7992b5a)(supports-color@10.2.2)
       jest-snapshot: 29.7.0(supports-color@10.2.2)
       jest-util: 29.7.0
       p-limit: 3.1.0
@@ -25216,7 +25173,7 @@ snapshots:
       chalk: 4.1.2
       ci-info: 3.9.0
       deepmerge: 4.3.1
-      glob: 7.2.3
+      glob: 14.0.7
       graceful-fs: 4.2.11
       jest-circus: 29.7.0(babel-plugin-macros@3.1.0)(supports-color@10.2.2)
       jest-environment-node: 29.7.0
@@ -25397,7 +25354,7 @@ snapshots:
       jest-leak-detector: 29.7.0
       jest-message-util: 29.7.0
       jest-resolve: 29.7.0
-      jest-runtime: 29.7.0(supports-color@10.2.2)
+      jest-runtime: 29.7.0(patch_hash=238ef53941223de9fdf64cedf62503f253324f82c9f89835faaa2255a7992b5a)(supports-color@10.2.2)
       jest-util: 29.7.0
       jest-watcher: 29.7.0
       jest-worker: 29.7.0
@@ -25406,7 +25363,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  jest-runtime@29.7.0(supports-color@10.2.2):
+  jest-runtime@29.7.0(patch_hash=238ef53941223de9fdf64cedf62503f253324f82c9f89835faaa2255a7992b5a)(supports-color@10.2.2):
     dependencies:
       '@jest/environment': 29.7.0
       '@jest/fake-timers': 29.7.0
@@ -25419,7 +25376,7 @@ snapshots:
       chalk: 4.1.2
       cjs-module-lexer: 1.4.3
       collect-v8-coverage: 1.0.3
-      glob: 7.2.3
+      glob: 14.0.7
       graceful-fs: 4.2.11
       jest-haste-map: 29.7.0
       jest-message-util: 29.7.0
@@ -26975,14 +26932,10 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  minimatch@11.0.9:
+  minimatch@11.0.10:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.12
-
-  minimatch@3.1.5:
-    dependencies:
-      brace-expansion: 1.1.21
 
   minimatch@5.1.9:
     dependencies:
@@ -27961,8 +27914,6 @@ snapshots:
 
   path-expression-matcher@1.6.2: {}
 
-  path-is-absolute@1.0.1: {}
-
   path-key@3.1.1: {}
 
   path-key@4.0.0: {}
@@ -28789,7 +28740,7 @@ snapshots:
 
   readdir-glob@3.0.0:
     dependencies:
-      minimatch: 11.0.9
+      minimatch: 11.0.10
 
   readdirp@5.1.1: {}
 
@@ -29810,11 +29761,11 @@ snapshots:
       commander: 2.20.3
       source-map-support: 0.5.21
 
-  test-exclude@6.0.0:
+  test-exclude@7.0.2:
     dependencies:
       '@istanbuljs/schema': 0.1.6
-      glob: 7.2.3
-      minimatch: 3.1.5
+      glob: 14.0.7
+      minimatch: 11.0.10
 
   text-decoder@1.2.7:
     dependencies:

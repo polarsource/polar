@@ -16,11 +16,13 @@ def test_loads_redis_scripts_by_group() -> None:
         "common": {"backoff", "extend_lock", "release_lock"},
         "queue": {"acknowledge", "queue_backlog"},
         "outpost": {
+            "apply_grants",
             "apply_snapshot",
             "commit_pull",
             "confirm",
             "prepare_snapshot",
             "push_telemetry",
+            "read_grants",
             "read_states",
             "write_bucket",
         },

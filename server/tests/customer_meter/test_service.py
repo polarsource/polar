@@ -652,6 +652,39 @@ class TestUpdateCustomerMeter:
         assert customer_meter.balance == Decimal(100)
         assert updated is True
 
+    async def test_overdraft_before_the_grant_is_not_floored(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        timestamp = utc_now()
+        for units, reason in ((-123.5, "overdraft"), (2000, "benefit")):
+            await create_event(
+                save_fixture,
+                timestamp=timestamp,
+                organization=customer.organization,
+                customer=customer,
+                source=EventSource.system,
+                name=SystemEvent.meter_credited,
+                metadata={
+                    "units": units,
+                    "meter_id": str(meter.id),
+                    "rollover": False,
+                    "reason": reason,
+                },
+            )
+
+        customer_meter, _ = await customer_meter_service.update_customer_meter(
+            session, redis, customer, meter
+        )
+
+        assert customer_meter is not None
+        assert customer_meter.credited_units == Decimal("1876.5")
+        assert customer_meter.balance == Decimal("1876.5")
+
     async def test_non_negative_running_sum_behavior(
         self,
         save_fixture: SaveFixture,
@@ -1499,6 +1532,39 @@ class TestGetRolloverUnits:
 
         assert rollover_units == 50
 
+    async def test_overdraft_eats_the_rollover_credits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        timestamp = utc_now()
+        for units, rollover, reason in (
+            (-30, False, "overdraft"),
+            (100, True, "benefit"),
+        ):
+            await create_event(
+                save_fixture,
+                timestamp=timestamp,
+                organization=customer.organization,
+                customer=customer,
+                source=EventSource.system,
+                name=SystemEvent.meter_credited,
+                metadata={
+                    "units": units,
+                    "meter_id": str(meter.id),
+                    "rollover": rollover,
+                    "reason": reason,
+                },
+            )
+
+        rollover_units = await customer_meter_service.get_rollover_units(
+            session, customer, meter
+        )
+
+        assert rollover_units == 70
+
     async def test_multiple_rollover_credits(
         self,
         save_fixture: SaveFixture,
@@ -1645,6 +1711,63 @@ class TestGetRolloverUnits:
             )
             == 55
         )
+
+
+@pytest.mark.anyio
+class TestGetOverdraftUnits:
+    async def test_usage_beyond_the_credits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        timestamp = utc_now()
+        await create_event(
+            save_fixture,
+            timestamp=timestamp,
+            organization=customer.organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"units": 100, "meter_id": str(meter.id), "rollover": False},
+        )
+        await create_event(
+            save_fixture,
+            timestamp=timestamp + timedelta(seconds=1),
+            organization=customer.organization,
+            customer=customer,
+            metadata={"tokens": 123.5, "model": "lite"},
+        )
+
+        overdraft_units = await customer_meter_service.get_overdraft_units(
+            session, customer, meter
+        )
+
+        assert overdraft_units == Decimal("23.5")
+
+    async def test_credits_left(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await create_event(
+            save_fixture,
+            timestamp=utc_now(),
+            organization=customer.organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"units": 100, "meter_id": str(meter.id), "rollover": False},
+        )
+
+        overdraft_units = await customer_meter_service.get_overdraft_units(
+            session, customer, meter
+        )
+
+        assert overdraft_units == 0
 
 
 @pytest.mark.anyio
@@ -2099,7 +2222,7 @@ class TestCustomerStateReducerUnits:
         assert [meter.consumed_units for meter in state.active_meters] == [3]
         assert [meter.balance for meter in state.active_meters] == [-3]
         assert [meter.consumed_units for meter in cached_state.active_meters] == [3]
-        raw_state = await redis.get(f"polar:customer_state:v9:{customer.id}")
+        raw_state = await redis.get(f"polar:customer_state:v10:{customer.id}")
         assert raw_state is not None
         assert b'"consumed_units":0.0' in raw_state
 
@@ -2135,7 +2258,7 @@ class TestCustomerStateReducerUnits:
         state = await customer_service.get_state(session, redis, customer)
 
         assert [meter.consumed_units for meter in state.active_meters] == [0]
-        assert await redis.get(f"polar:customer_state:v9:{customer.id}") is not None
+        assert await redis.get(f"polar:customer_state:v10:{customer.id}") is not None
 
     async def test_skips_a_state_cached_before_reducer_billing(
         self,

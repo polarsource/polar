@@ -5,7 +5,7 @@ description: "Send token usage and cost for every LLM call, from the Vercel AI S
 
 To track LLM usage, send one event per model call with its token counts, and create a meter that sums them. Bill for the meter, or use it only to see what each customer consumes and costs you. This page shows both, plus how to record what each call cost you.
 
-The examples use the sandbox and API version `2026-10`, with the sample customer `user_123` and the event name `ai_usage`. See [Usage](/concepts/usage) for how events and meters work.
+The examples use the sandbox and API version `2027-01`, with the sample customer `user_123` and the event name `ai_usage`. See [Usage](/concepts/usage) for how events and meters work.
 
 ## TypeScript: AI SDK
 
@@ -48,18 +48,13 @@ Requires Node.js 24 or later. More strategies, for S3, streams and timings, are 
   "name": "ai_usage",
   "external_customer_id": "user_123",
   "metadata": {
-    "vendor": "openai.responses",
-    "model": "gpt-4.1-nano",
-    "inputTokens": 58,
-    "cachedInputTokens": 0,
-    "outputTokens": 19,
-    "totalTokens": 77,
     "strategy": "LLM",
     "_llm": {
       "vendor": "openai.responses",
       "model": "gpt-4.1-nano",
       "input_tokens": 58,
-      "cached_input_tokens": 0,
+      "uncached_input_tokens": 58,
+      "cache_read_input_tokens": 0,
       "output_tokens": 19,
       "total_tokens": 77
     }
@@ -71,7 +66,7 @@ Requires Node.js 24 or later. More strategies, for S3, streams and timings, are 
 
 ### Record the cost
 
-Add `.cost()` to attach what each call cost you, in cents. It receives the token counts:
+Add `.cost()` to attach what each call cost you, in cents. It receives the token counts in `ctx._llm`:
 
 ```typescript
 const INPUT_CENTS_PER_TOKEN = 0.00001;
@@ -80,7 +75,7 @@ const OUTPUT_CENTS_PER_TOKEN = 0.00004;
 const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
   .strategy(new LLMStrategy(openai("gpt-4.1-nano")))
   .cost((ctx) => ({
-    amount: ctx.inputTokens * INPUT_CENTS_PER_TOKEN + ctx.outputTokens * OUTPUT_CENTS_PER_TOKEN,
+    amount: ctx._llm.inputTokens * INPUT_CENTS_PER_TOKEN + ctx._llm.outputTokens * OUTPUT_CENTS_PER_TOKEN,
     currency: "usd",
   }))
   .ingest("ai_usage");
@@ -99,7 +94,7 @@ pip install polar-sdk pydantic-ai
 ```python
 import os
 
-from polar.v2026_10 import Polar
+from polar.v2027_01 import Polar
 from pydantic_ai import Agent
 
 polar = Polar(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox")
@@ -120,7 +115,7 @@ def answer(user_id: str, prompt: str) -> str:
                         "vendor": "openai",
                         "model": "gpt-4.1-nano",
                         "input_tokens": usage.input_tokens,
-                        "cached_input_tokens": usage.cache_read_tokens,
+                        "cache_read_input_tokens": usage.cache_read_tokens,
                         "output_tokens": usage.output_tokens,
                         "total_tokens": usage.total_tokens,
                     },
@@ -182,7 +177,7 @@ polar meters quantities <meter-id> --external-customer-id user_123 \
 ```
 
 <Visibility for="agents">
-  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
+  The TypeScript LLM strategy sends the usage only in `_llm`, in snake_case (`input_tokens`, `cache_read_input_tokens`, `output_tokens`, `total_tokens`). Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
 </Visibility>
 
 ## Learn more

@@ -133,8 +133,9 @@ class TransactionalMiddleware:
 
         sessionmaker: AsyncSessionMaker = scope["state"]["async_sessionmaker"]
         async with sessionmaker() as session:
+            broker = dramatiq.get_broker()
             async with JobQueueManager.open(
-                dramatiq.get_broker(), scope["state"]["redis"]
+                broker, scope["state"]["redis"], session
             ) as manager:
                 state = scope["state"]
                 state["async_session"] = session
@@ -156,6 +157,7 @@ class TransactionalMiddleware:
                         if state.pop("transaction_failed", False):
                             await rollback()
                         else:
+                            await manager.flush_to_database(broker, session)
                             await session.commit()
                             finalized = True
                             log.debug("Committing transaction")

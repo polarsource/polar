@@ -1,6 +1,5 @@
 import structlog
 
-from polar.config import settings
 from polar.email.schemas import SeatInvitationEmail, SeatInvitationProps
 from polar.email.sender import enqueue_email_template
 from polar.logging import Logger
@@ -20,10 +19,7 @@ def send_seat_invitation_email(
     """
     Send an invitation email to a customer who has been assigned a seat.
     """
-    claim_url = (
-        f"{settings.FRONTEND_BASE_URL}/{organization.slug}/portal/claim"
-        f"?token={invitation_token}"
-    )
+    claim_url = f"{organization.hosted_portal_url}/claim?token={invitation_token}"
 
     enqueue_email_template(
         SeatInvitationEmail(

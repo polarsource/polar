@@ -1,5 +1,7 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
+import { useCustomerPortalContext } from './CustomerPortalProvider'
 import { toast } from '@/components/Toast/use-toast'
 import {
   useCustomerCancelSubscription,
@@ -70,6 +72,7 @@ const CustomerPortalSubscription = ({
     isShown: pauseModalIsShown,
   } = useModal()
 
+  const { organizationSlug } = useCustomerPortalContext()
   const [showClearPendingUpdateModal, setShowClearPendingUpdateModal] =
     useState(false)
 
@@ -122,9 +125,9 @@ const CustomerPortalSubscription = ({
   // Check customer portal settings for seat management visibility
   const portalSettings =
     subscription.product.organization.customer_portal_settings
-  const showSeatManagement = portalSettings.subscription.update_seats === true
-  const showUnitManagement = portalSettings.subscription.update_units === true
-  const showPauseResume = portalSettings.subscription.pause === true
+  const showSeatManagement = portalSettings.subscription.update_seats
+  const showUnitManagement = portalSettings.subscription.update_units ?? false
+  const showPauseResume = portalSettings.subscription.pause ?? false
 
   const pauseAction = getPauseAction(subscription)
 
@@ -200,7 +203,9 @@ const CustomerPortalSubscription = ({
             )}
             {showCancelAction && (
               <Button variant="secondary" onClick={showCancelModal}>
-                Cancel subscription
+                {subscription.status === 'trialing'
+                  ? 'Cancel trial'
+                  : 'Cancel subscription'}
               </Button>
             )}
             {showPauseAction &&
@@ -262,7 +267,7 @@ const CustomerPortalSubscription = ({
         <SeatManagementTable
           api={api}
           identifier={{ subscriptionId: subscription.id }}
-          organizationSlug={subscription.product.organization.slug}
+          organizationSlug={organizationSlug}
           prorationBehavior={quantityProrationBehavior}
         />
       )}
@@ -310,7 +315,7 @@ const CustomerPortalSubscription = ({
                 actions={
                   canManageBilling && canRetryOrderPayment(order) ? (
                     <Link
-                      href={`/${subscription.product.organization.slug}/portal/orders/${order.id}/pay?${searchParams.toString()}`}
+                      href={`${getCustomerPortalPath(organizationSlug)}/orders/${order.id}/pay?${searchParams.toString()}`}
                     >
                       <Button>Pay now</Button>
                     </Link>

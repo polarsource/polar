@@ -24,6 +24,7 @@ from polar.checkout.schemas import (
     CheckoutPriceCreate,
     CheckoutProductCreate,
     CheckoutProductsCreate,
+    CheckoutPublic,
     CheckoutUpdate,
     CheckoutUpdatePublic,
 )
@@ -58,6 +59,7 @@ from polar.integrations.stripe.service import StripeService
 from polar.kit.address import Address, AddressInput, CountryAlpha2
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
+from polar.kit.versioning import api_version_context
 from polar.models import (
     Account,
     Checkout,
@@ -89,6 +91,7 @@ from polar.models.product_price import (
     ProductPriceCustom,
     ProductPriceFixed,
     ProductPriceSeatUnit,
+    ProductPriceSource,
     ProductPriceUnit,
 )
 from polar.models.subscription import SubscriptionStatus
@@ -117,6 +120,7 @@ from polar.tax.calculation import (
 )
 from polar.tax.tax_id import TaxIDFormat
 from polar.trial_redemption.repository import TrialRedemptionRepository
+from polar.version import VERSIONS
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.events import get_all_by_name
@@ -336,6 +340,49 @@ async def checkout_custom_fields(
     save_fixture: SaveFixture, product_custom_fields: Product
 ) -> Checkout:
     return await create_checkout(save_fixture, products=[product_custom_fields])
+
+
+@pytest.fixture
+async def checkout_ad_hoc_prices(
+    save_fixture: SaveFixture, product_one_time: Product
+) -> Checkout:
+    checkout = await create_checkout(save_fixture, products=[product_one_time])
+    ad_hoc_price = ProductPriceFixed(
+        price_amount=4200,
+        price_currency="usd",
+        product=product_one_time,
+        source=ProductPriceSource.ad_hoc,
+    )
+    checkout.checkout_products[0].ad_hoc_prices.append(ad_hoc_price)
+    await save_fixture(checkout)
+    checkout.product_price = ad_hoc_price
+    checkout.amount = 4200
+    checkout.net_amount = 4200
+    await save_fixture(checkout)
+    return checkout
+
+
+@pytest.fixture
+async def checkout_discount_fixed(
+    save_fixture: SaveFixture, product: Product, discount_fixed_once: Discount
+) -> Checkout:
+    return await create_checkout(
+        save_fixture, products=[product], discount=discount_fixed_once
+    )
+
+
+@pytest.fixture
+async def checkout_metered(
+    save_fixture: SaveFixture, product_recurring_fixed_and_metered: Product
+) -> Checkout:
+    return await create_checkout(
+        save_fixture, products=[product_recurring_fixed_and_metered]
+    )
+
+
+@pytest.fixture
+def checkout_parametrization_helper(request: pytest.FixtureRequest) -> Checkout:
+    return request.getfixturevalue(request.param)
 
 
 @pytest.fixture
@@ -1826,6 +1873,28 @@ class TestCreate:
         )
 
         assert checkout.product == (pro_v2 if upgrade else pro_v1)
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
+    async def test_customer_email_on_previous_meter_version(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User | Organization],
+        user_organization: UserOrganization,
+        customer: Customer,
+        pro_versions: tuple[Product, Product],
+    ) -> None:
+        pro_v1, pro_v2 = pro_versions
+
+        checkout = await checkout_service.create(
+            session,
+            CheckoutProductsCreate(products=[pro_v2.id], customer_email=customer.email),
+            auth_subject,
+        )
+
+        assert (checkout.product, checkout.customer) == (pro_v1, None)
 
     @pytest.mark.auth(
         AuthSubjectFixture(subject="user"),
@@ -3502,6 +3571,38 @@ class TestGetByClientSecret:
             await checkout_service.get_by_client_secret(
                 session, checkout_one_time_fixed.client_secret
             )
+
+
+@pytest.mark.anyio
+class TestGetPublicByClientSecret:
+    @pytest.mark.parametrize(
+        "checkout_parametrization_helper",
+        [
+            "checkout_multiple_products",
+            "checkout_ad_hoc_prices",
+            "checkout_discount_fixed",
+            "checkout_confirmed_recurring_upgrade",
+            "checkout_metered",
+        ],
+        indirect=True,
+    )
+    async def test_serializes_like_full_load(
+        self, session: AsyncSession, checkout_parametrization_helper: Checkout
+    ) -> None:
+        client_secret = checkout_parametrization_helper.client_secret
+
+        session.expunge_all()
+        full = CheckoutPublic.model_validate(
+            await checkout_service.get_by_client_secret(session, client_secret)
+        )
+        session.expunge_all()
+        public = CheckoutPublic.model_validate(
+            await checkout_service.get_public_by_client_secret(session, client_secret)
+        )
+
+        for version in VERSIONS:
+            with api_version_context(version):
+                assert public.model_dump(mode="json") == full.model_dump(mode="json")
 
 
 @pytest.mark.anyio

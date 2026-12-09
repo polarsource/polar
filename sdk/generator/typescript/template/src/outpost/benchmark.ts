@@ -6,6 +6,10 @@ export const {
   cold_until: COLD_UNTIL,
   bucket_counts: BUCKET_COUNTS,
   snapshot: SNAPSHOT,
+  // Polar's grants of a customer: a benefit to the whole customer, a seat to one member.
+  grants: GRANTS,
+  // The configuration's benefits: the ones granted, with their metadata.
+  benefits: BENEFITS,
 } = benchmark;
 export const REDUCER = benchmark.reducer as Reducer;
 export const CREDIT_REDUCER = benchmark.credit_reducer as Reducer;

@@ -263,6 +263,7 @@ export default {
         'Le paiement n’a pas été effectué. Veuillez réessayer.',
       paymentFormNotLoaded:
         'Le formulaire de paiement n’a pas pu se charger. Veuillez actualiser la page et réessayer.',
+      confirmFailed: 'Une erreur est survenue, veuillez réessayer.',
     },
     cta: {
       startTrial: "Commencer l'essai",
@@ -315,14 +316,6 @@ export default {
     meter_credit: 'Crédits prépayés',
     feature_flag: 'Accès à une fonctionnalité',
     slack_shared_channel: 'Canal Slack partagé',
-  },
-  ordinal: {
-    zero: 'e',
-    one: 'er',
-    two: 'e',
-    few: 'e',
-    many: 'e',
-    other: 'e',
   },
   embedPaymentMethod: {
     title: 'Ajouter un moyen de paiement',

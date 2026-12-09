@@ -20,6 +20,11 @@ REFRESH_TOKEN_PREFIX: dict[SubType, str] = {
 CLAIM_GRANT_TYPE = "urn:workos:agent-auth:grant-type:claim"
 CLAIM_POLL_INTERVAL = 5
 
+TOKEN_EXCHANGE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange"
+ID_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:id_token"
+ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
+TOKEN_EXCHANGE_EXPIRES_IN = 3600
+
 ISSUER = settings.BASE_URL
 SERVICE_DOCUMENTATION = "https://polar.sh/docs"
 SUBJECT_TYPES_SUPPORTED = ["public"]

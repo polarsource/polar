@@ -31,12 +31,6 @@ const beta: ActiveOrganization = {
   slug: 'beta',
   environment: 'sandbox',
 }
-const live: ActiveOrganization = {
-  id: 'org-3',
-  name: 'Acme',
-  slug: 'acme-live',
-  environment: 'production',
-}
 
 const INSTALL = ['pnpm', 'add', '@polar-sh/config']
 
@@ -65,6 +59,7 @@ interface Setup {
   catalog?: ConfigExport
   alreadyEnabled?: boolean
   drafted?: AppliedEntry[]
+  live?: { id: string; name: string | null } | null
 }
 
 const drafted: AppliedEntry[] = [
@@ -109,8 +104,12 @@ const run = async (
           apply: () => Effect.die('unused'),
           deprecations: () => Effect.die('unused'),
           prune: () => Effect.die('unused'),
-          catalogs: () => Effect.die('unused'),
+          catalogs: () =>
+            Effect.succeed({ live: setup.live ?? null, draft: null }),
           publish: () => Effect.die('unused'),
+          previewMigration: () => Effect.die('unused'),
+          migrate: () => Effect.die('unused'),
+          migrations: () => Effect.die('unused'),
           init: (organization, target, name) =>
             Effect.gen(function* () {
               calls.push({ organization, target })
@@ -427,72 +426,15 @@ describe('polar config init', () => {
     expect(installed).toHaveLength(1)
   })
 
-  test('uses the only organization in the environment flag', async () => {
-    const { calls } = await run(
-      ['--production'],
-      {},
-      {
-        organizations: [acme, live],
-      },
-    )
-
-    expect(calls[0]!.organization).toEqual(live)
-  })
-
-  test('asks which organization when the environment has several', async () => {
-    const { calls, terminal } = await run(
-      ['--sandbox', '--format', 'ts'],
-      { interactive: true, input: [keys.down, keys.enter] },
-      { organizations: [acme, beta], selected: false },
-    )
-
-    expect(terminal).toContain(
-      'Which sandbox organization do you want to set up?',
-    )
-    expect(calls[0]!.organization).toEqual(beta)
-  })
-
-  test('names the organizations to pick from outside a terminal', async () => {
-    const { calls, exit } = await run(
-      ['--sandbox'],
-      {},
-      {
-        organizations: [acme, beta],
-        selected: false,
-      },
-    )
-
-    expect(calls).toEqual([])
-    expect(message(exit)).toBe('Pass --org <slug> to choose one of acme, beta.')
-  })
-
-  test('looks up --org only in the environment flag', async () => {
-    const { exit } = await run(['--org', 'org-1', '--production'])
-
-    expect(message(exit)).toBe('No organization org-1 in production.')
-  })
-
-  test('asks to log in to the environment flag without a session for it', async () => {
+  test('asks to log in first instead of logging in, even in a terminal', async () => {
     const { exit, calls } = await run(
-      ['--production'],
-      {},
-      {
-        sessions: ['sandbox'],
-      },
+      [],
+      { interactive: true },
+      { sessions: [], selected: false },
     )
 
     expect(calls).toEqual([])
-    expect(message(exit)).toBe(
-      'Not logged in to production. Run polar auth login --production first.',
-    )
-  })
-
-  test('explains how to log in when there is no session', async () => {
-    const { exit } = await run([], {}, { sessions: [], selected: false })
-
-    expect(message(exit)).toBe(
-      'Not logged in. Run polar auth login --sandbox or polar auth login --production first.',
-    )
+    expect(message(exit)).toBe('Not logged in. Run polar auth login first.')
   })
 
   test('passes the config path to plan and apply outside the current directory', async () => {
@@ -546,7 +488,9 @@ describe('polar config init', () => {
       imported: { meters: 0, benefits: 0, products: 0 },
       keyed: [],
       skipped: [],
+      enabled: true,
       already_enabled: false,
+      live: null,
       install: { command: 'pnpm add @polar-sh/config', status: 'installed' },
       organization: acme,
       next: [
@@ -555,6 +499,24 @@ describe('polar config init', () => {
         'polar config draft',
       ],
     })
+  })
+
+  test('says which catalog version init left live', async () => {
+    const live = { id: 'catalog-1', name: 'v1' }
+    const json = await run(['--json'], {}, { live })
+    expect(JSON.parse(json.output)).toMatchObject({
+      enabled: true,
+      already_enabled: false,
+      live,
+    })
+
+    const first = await run([], {}, { live })
+    expect(first.output).toMatch(/Live {10}v1, your catalog as it was before/)
+    const again = await run([], {}, { live, alreadyEnabled: true })
+    expect(again.output).toMatch(/Live {10}v1 /)
+    expect(again.output).not.toContain('as it was before')
+    const empty = await run([])
+    expect(empty.output).toMatch(/Live {10}nothing published yet/)
   })
 
   test('gives a person two ways to continue', async () => {

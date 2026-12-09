@@ -1,6 +1,7 @@
 import builtins
 from collections import Counter
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple, TypedDict
@@ -39,6 +40,7 @@ from polar.models import (
 from polar.models.merchant_migration import (
     COPIED_CARD_SOURCES,
     MERCHANT_MIGRATION_FINISHED_STEPS,
+    MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
@@ -64,15 +66,8 @@ from polar.worker import can_retry, enqueue_job
 
 from . import pan_transfer
 from .adapters import LemonSqueezyAdapter, PaginatedSourceAdapter, StripeAdapter
-from .benefits import (
-    MigrationBenefits,
-    claim_sources_load,
-    get_cached_sources,
-    list_proposals,
-    load_sources,
-)
+from .benefits import MigrationBenefits, list_proposals, staged_sources
 from .canonical import (
-    CanonicalBenefit,
     CanonicalCustomer,
     CanonicalPaymentMethod,
     CanonicalProduct,
@@ -86,6 +81,7 @@ from .card_status import MerchantMigrationCardStatus, card_status
 from .cards import (
     AmbiguousCopiedCard,
     PaymentMethodMapping,
+    PaymentMethodMappingCSVError,
     link_mapped_payment_method,
     link_payment_method,
     parse_payment_method_mapping_csv,
@@ -124,7 +120,6 @@ from .schemas import (
     MerchantMigrationBenefitProduct,
     MerchantMigrationBenefits,
     MerchantMigrationBenefitsCreate,
-    MerchantMigrationBenefitsStatus,
     MerchantMigrationCardStatusCount,
     MerchantMigrationCreate,
     MerchantMigrationCutoverReport,
@@ -148,6 +143,9 @@ from .schemas import (
     PrecheckReport,
 )
 
+# Opens a short transaction of its own, apart from the job's.
+type SnapshotSession = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
 log: Logger = structlog.get_logger()
 
 IMPORTABLE_STEPS = {
@@ -158,7 +156,6 @@ IMPORT_SCOPE_STEPS = {MerchantMigrationStep.source_setup, *IMPORTABLE_STEPS}
 
 _IMPORT_TASK = "merchant_migration.import_catalog"
 _BENEFITS_TASK = "merchant_migration.set_up_benefits"
-_LOAD_BENEFITS_TASK = "merchant_migration.load_benefit_sources"
 # The set-up actor's time limit: a run copies all of one benefit's files.
 BENEFITS_RUN_LIMIT = timedelta(hours=1)
 _BENEFITS_FAILURE = (
@@ -177,6 +174,11 @@ _STALLED_OPERATION_ERROR = (
     "The last migration job stalled. Start it again, then try once it finishes."
 )
 _CARDS_ALREADY_ON_POLAR = "Every card was already on Polar, so nothing had to move."
+_PROVIDER_ALREADY_COPIED = (
+    "Lemon Squeezy already copied this store's cards to Polar for an earlier "
+    "migration, so they're reused. Customers who joined after that copy will "
+    "need to enter their card again."
+)
 
 
 def _import_failure_log_fields(error: BaseException) -> dict[str, object]:
@@ -599,6 +601,11 @@ def _new_migration(
         organization=organization,
         source_platform=source_platform,
         step=MerchantMigrationStep.source_setup,
+        import_scope=(
+            MerchantMigrationImportScope.everything
+            if source_platform == MerchantMigrationSourcePlatform.lemon_squeezy
+            else MerchantMigrationImportScope.subscriptions
+        ),
     )
 
 
@@ -824,8 +831,13 @@ class MerchantMigrationService:
         enqueue_job("merchant_migration.precheck", merchant_migration_id=migration.id)
         return migration
 
-    async def execute_precheck(self, session: AsyncSession, migration_id: UUID) -> None:
-        migration = await self._load(session, migration_id)
+    async def execute_precheck(
+        self,
+        session: AsyncSession,
+        migration_id: UUID,
+        snapshot: SnapshotSession | None = None,
+    ) -> None:
+        migration = await self._load(session, migration_id, snapshot)
         if migration is None:
             return
         operation = migration.operation
@@ -1097,33 +1109,17 @@ class MerchantMigrationService:
     async def get_benefits(
         self,
         session: AsyncReadSession,
-        redis: Redis,
         auth_subject: AuthSubject[User | Organization],
         migration_id: UUID,
     ) -> MerchantMigrationBenefits:
-        """What the source gives buyers. Reading the source can take minutes,
-        so the first call starts the read in a job and says it's loading."""
         migration = await self._get_manageable(session, auth_subject, migration_id)
-        sources = await get_cached_sources(redis, migration.id)
-        if sources == "failed":
-            return MerchantMigrationBenefits(
-                status=MerchantMigrationBenefitsStatus.failed,
-                items=[],
-                past_buyers_granted=None,
-            )
-        if sources is None:
-            self._assert_benefits_source(migration)
-            claim = await claim_sources_load(redis, migration.id)
-            if claim is not None:
-                enqueue_job(
-                    _LOAD_BENEFITS_TASK, merchant_migration_id=migration.id, claim=claim
-                )
-            return MerchantMigrationBenefits(
-                status=MerchantMigrationBenefitsStatus.loading,
-                items=[],
-                past_buyers_granted=None,
-            )
-        proposals = await list_proposals(session, migration.organization_id, sources)
+        if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
+            raise BenefitsUnavailable()
+        proposals = await list_proposals(
+            session,
+            migration.organization_id,
+            await staged_sources(session, migration),
+        )
         product_ids = {
             product_id for proposal in proposals for product_id in proposal.product_ids
         }
@@ -1145,12 +1141,11 @@ class MerchantMigrationService:
                 granted_before=operation.last_progress_at or utc_now(),
             )
         return MerchantMigrationBenefits(
-            status=MerchantMigrationBenefitsStatus.ready,
             past_buyers_granted=past_buyers_granted,
             items=[
                 MerchantMigrationBenefit(
                     id=proposal.source.source_id,
-                    type=proposal.source.type,
+                    type=proposal.source.kind,
                     description=proposal.source.description,
                     activation_limit=settings.activation_limit if settings else None,
                     expires_ttl=settings.expires_ttl if settings else None,
@@ -1174,21 +1169,6 @@ class MerchantMigrationService:
                 for settings in [proposal.source.license_keys]
             ],
         )
-
-    async def load_benefit_sources(
-        self, session: AsyncReadSession, redis: Redis, migration_id: UUID, claim: str
-    ) -> None:
-        migration = await MerchantMigrationRepository.from_session(session).get_by_id(
-            migration_id
-        )
-        if migration is None:
-            return
-
-        async def read() -> list[CanonicalBenefit]:
-            adapter = await self._benefits_adapter(migration)
-            return await adapter.list_benefits()
-
-        await load_sources(redis, migration.id, claim, read)
 
     async def set_up_benefits(
         self,
@@ -1256,7 +1236,12 @@ class MerchantMigrationService:
         return migration
 
     async def execute_benefits(
-        self, session: AsyncSession, redis: Redis, migration_id: UUID, run: str
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        migration_id: UUID,
+        run: str,
+        snapshot: SnapshotSession | None = None,
     ) -> None:
         """Create one benefit per run, then grant past purchases in a last run.
         Re-enqueues until both are done.
@@ -1265,7 +1250,7 @@ class MerchantMigrationService:
         can take long, and the dashboard reads and writes the row meanwhile.
         ``run`` is the run this job belongs to: a job of a replaced run, or its
         retry, stops."""
-        migration = await self._load(session, migration_id)
+        migration = await self._load(session, migration_id, snapshot)
         if migration is None or not self._is_benefits_run(migration, run):
             return
         repository = MerchantMigrationRepository.from_session(session)
@@ -1280,6 +1265,7 @@ class MerchantMigrationService:
                 benefits = MigrationBenefits(
                     session,
                     redis,
+                    migration,
                     organization,
                     await self._benefits_adapter(migration),
                 )
@@ -1360,7 +1346,7 @@ class MerchantMigrationService:
         )
 
     def _assert_benefits_source(self, migration: MerchantMigration) -> None:
-        """Without decrypting the key, which the page asks for on every poll."""
+        """Without decrypting the key."""
         if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
             raise BenefitsUnavailable()
         if not migration.source_credentials.get("api_key_encrypted"):
@@ -1442,6 +1428,7 @@ class MerchantMigrationService:
             provider_starts_copy=migration.provider_starts_copy,
         )
         step = MerchantMigrationStep.copy_cards
+        repository = MerchantMigrationRepository.from_session(session)
         if await self._cards_already_on_polar(session, migration):
             steps = pan_transfer.skip_to(
                 migration.pan_transfer_method,
@@ -1450,7 +1437,22 @@ class MerchantMigrationService:
                 note=_CARDS_ALREADY_ON_POLAR,
             )
             step = MerchantMigrationStep.activate_subscriptions
-        repository = MerchantMigrationRepository.from_session(session)
+        elif (
+            migration.provider_starts_copy
+            and await repository.stripe_copy_completed_earlier(migration)
+        ):
+            # Lemon Squeezy copies every customer of a store, and only once: a
+            # later migration's cards are already on Polar, and asking for
+            # another copy would leave the merchant stuck.
+            steps = pan_transfer.skip_to(
+                migration.pan_transfer_method,
+                steps,
+                STEP_VERIFY_CARDS,
+                note=_PROVIDER_ALREADY_COPIED,
+            )
+            enqueue_job(
+                _STEP_TASKS[STEP_VERIFY_CARDS], merchant_migration_id=migration.id
+            )
         await repository.update(
             migration,
             update_dict={"step": step, "pan_transfer_steps": steps},
@@ -1683,14 +1685,48 @@ class MerchantMigrationService:
         session: AsyncSession,
         migration: MerchantMigration,
         contents: bytes,
-    ) -> None:
-        mappings = parse_payment_method_mapping_csv(contents)
+    ) -> int:
+        """Return how many of the file's customers matched none of this
+        organization's customers, so their cards were skipped."""
+        mapping_file = parse_payment_method_mapping_csv(contents)
+        unknown = await self._unknown_mapping_customers(
+            session, migration, mapping_file.customer_ids
+        )
         payment_methods = await self._link_mapped_payment_methods(
-            session, migration, mappings
+            session, migration, mapping_file.mappings
         )
         await self._rewrite_staged_payment_methods(
             session, migration.id, payment_methods
         )
+        return len(unknown)
+
+    async def _unknown_mapping_customers(
+        self,
+        session: AsyncSession,
+        migration: MerchantMigration,
+        customer_ids: frozenset[str],
+    ) -> frozenset[str]:
+        """Refuse a mapping with none of this merchant's customers: Stripe writes
+        the file, so its customer IDs are the only thing tying it to us, and they
+        are unique across Stripe accounts. Unknown ones alone are fine: a copy can
+        cover customers the merchant left out or will move in a later migration."""
+        if not customer_ids:
+            raise PaymentMethodMappingCSVError("The mapping has no customers.")
+        known = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_imported_customer_source_ids(migration.organization_id, customer_ids)
+        if migration.source_platform != MerchantMigrationSourcePlatform.stripe:
+            known |= await CustomerRepository.from_session(
+                session
+            ).get_stripe_customer_ids_by_organization(
+                migration.organization_id, customer_ids - known
+            )
+        if not known:
+            raise PaymentMethodMappingCSVError(
+                f"None of the {len(customer_ids)} customers in this mapping belong "
+                "to this organization. Check that it is this merchant's file."
+            )
+        return customer_ids - known
 
     async def _link_mapped_payment_methods(
         self,
@@ -2045,6 +2081,15 @@ class MerchantMigrationService:
         *,
         flush: bool = False,
     ) -> None:
+        operation = migration.operation
+        log.warning(
+            "merchant_migration.operation_failed",
+            merchant_migration_id=migration.id,
+            organization_id=migration.organization_id,
+            source_platform=migration.source_platform,
+            kind=operation.kind if operation else None,
+            phase=(operation.cursor or {}).get("phase") if operation else None,
+        )
         await MerchantMigrationRepository.from_session(session).update(
             migration,
             update_dict={"operation": self._failed_operation(migration, error)},
@@ -2288,13 +2333,28 @@ class MerchantMigrationService:
         )
 
     async def _load(
-        self, session: AsyncReadSession, migration_id: UUID
+        self,
+        session: AsyncReadSession,
+        migration_id: UUID,
+        snapshot: SnapshotSession | None = None,
     ) -> MerchantMigration | None:
         """Load a migration outside a request, for the background work. A
-        migration deleted mid-run just stops the run."""
-        migration = await MerchantMigrationRepository.from_session(session).get_by_id(
-            migration_id
-        )
+        migration deleted mid-run just stops the run.
+
+        With ``snapshot``, the row is read in its own short transaction, then
+        attached to ``session``. A read in ``session`` would hold a lock on the
+        table until the job ends, and block a schema change for that long."""
+        if snapshot is None:
+            migration = await MerchantMigrationRepository.from_session(
+                session
+            ).get_by_id(migration_id)
+        else:
+            async with snapshot() as snapshot_session:
+                migration = await MerchantMigrationRepository.from_session(
+                    snapshot_session
+                ).get_by_id(migration_id)
+            if migration is not None:
+                migration = await session.merge(migration, load=False)
         if migration is None:
             log.warning(
                 "merchant_migration.missing", merchant_migration_id=migration_id

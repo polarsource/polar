@@ -6,6 +6,8 @@ import type {
   Catalog,
   Catalogs,
   LoadedConfig,
+  Migration,
+  MigrationPreview,
   PlanResult,
   PruneEntry,
 } from '@/schemas/BillingConfig'
@@ -24,6 +26,11 @@ import {
   type Prepared,
 } from '@/services/billing-config/init'
 import { loader } from '@/services/billing-config/load'
+import {
+  migrate,
+  migrations,
+  previewMigration,
+} from '@/services/billing-config/migrate'
 import { plan } from '@/services/billing-config/plan'
 import { deprecations, prune } from '@/services/billing-config/prune'
 import { catalogs, publish } from '@/services/billing-config/publish'
@@ -97,6 +104,17 @@ export class BillingConfig extends Context.Service<
       draft: Catalog,
       name?: string,
     ) => Effect.Effect<Catalog, AuthError | BillingConfigError>
+    previewMigration: (
+      organization: ActiveOrganization,
+      customerIds: ReadonlyArray<string>,
+    ) => Effect.Effect<MigrationPreview, AuthError | BillingConfigError>
+    migrate: (
+      organization: ActiveOrganization,
+      customerIds: ReadonlyArray<string>,
+    ) => Effect.Effect<Migration, AuthError | BillingConfigError>
+    migrations: (
+      organization: ActiveOrganization,
+    ) => Effect.Effect<ReadonlyArray<Migration>, AuthError | BillingConfigError>
     disable: (
       organization: ActiveOrganization,
     ) => Effect.Effect<void, AuthError | BillingConfigError>
@@ -130,6 +148,9 @@ const make = Effect.gen(function* () {
     prune: prune(fs, load),
     catalogs: catalogs(clients),
     publish: publish(clients),
+    previewMigration: previewMigration(clients),
+    migrate: migrate(clients),
+    migrations: migrations(clients),
     disable: disable(clients),
     reset: reset(fs, clients),
     generate: write(fs),

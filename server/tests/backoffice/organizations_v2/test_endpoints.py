@@ -737,6 +737,27 @@ class TestEditOrganization:
         assert organization.name == "A New Organization Name"
         enqueue_update_customer_slug_mock.assert_not_called()
 
+    async def test_keeps_a_slug_that_no_longer_validates(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        organization.slug = "123"
+        await save_fixture(organization)
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/edit",
+            data={
+                "name": "A New Organization Name",
+                "slug": organization.slug,
+                "customer_invoice_prefix": organization.customer_invoice_prefix,
+            },
+        )
+
+        assert response.status_code == 303
+        assert organization.name == "A New Organization Name"
+
 
 @pytest.mark.anyio
 class TestOverviewLazyCards:

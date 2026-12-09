@@ -3,6 +3,8 @@
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { X } from '@polar-sh/orbit/icons'
+import { loadDomMax } from '@/utils/motion/features'
+import { LazyMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import {
   type KeyboardEvent,
@@ -87,80 +89,82 @@ export const PortalDialog = ({
           }
         }}
       >
-        <m.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.15, ease: 'easeOut' }}
-          className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col"
-        >
-          <Box
-            flexDirection="column"
-            maxHeight="100%"
-            overflow="hidden"
-            backgroundColor="background-primary"
-            borderTopLeftRadius="l"
-            borderTopRightRadius="l"
-            borderBottomLeftRadius={{ base: 'none', sm: 'l' }}
-            borderBottomRightRadius={{ base: 'none', sm: 'l' }}
-            borderWidth={1}
-            borderStyle="solid"
-            borderColor="border-primary"
-            boxShadow="xl"
+        <LazyMotion features={loadDomMax}>
+          <m.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col"
           >
             <Box
-              justifyContent="between"
-              alignItems="start"
-              columnGap="l"
-              paddingTop="xl"
-              paddingHorizontal="xl"
+              flexDirection="column"
+              maxHeight="100%"
+              overflow="hidden"
+              backgroundColor="background-primary"
+              borderTopLeftRadius="l"
+              borderTopRightRadius="l"
+              borderBottomLeftRadius={{ base: 'none', sm: 'l' }}
+              borderBottomRightRadius={{ base: 'none', sm: 'l' }}
+              borderWidth={1}
+              borderStyle="solid"
+              borderColor="border-primary"
+              boxShadow="xl"
             >
-              <Box flexDirection="column" rowGap="xs" minWidth={0}>
-                <Text variant="heading-xxs" as="h2" id={titleId}>
-                  {title}
-                </Text>
-                {description ? (
-                  <Box as="span" id={descriptionId}>
-                    <PortalText tone="secondary" className="text-sm">
-                      {description}
-                    </PortalText>
-                  </Box>
-                ) : null}
-              </Box>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Close"
-                onClick={hide}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </Box>
-            {children ? (
               <Box
-                flexDirection="column"
-                rowGap="l"
-                overflowY="auto"
-                paddingHorizontal="xl"
+                justifyContent="between"
+                alignItems="start"
+                columnGap="l"
                 paddingTop="xl"
-                paddingBottom={actions ? 'none' : 'xl'}
+                paddingHorizontal="xl"
               >
-                {children}
+                <Box flexDirection="column" rowGap="xs" minWidth={0}>
+                  <Text variant="heading-xxs" as="h2" id={titleId}>
+                    {title}
+                  </Text>
+                  {description ? (
+                    <Box as="span" id={descriptionId}>
+                      <PortalText tone="secondary" className="text-sm">
+                        {description}
+                      </PortalText>
+                    </Box>
+                  ) : null}
+                </Box>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Close"
+                  onClick={hide}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
               </Box>
-            ) : null}
-            {actions ? (
-              <Box
-                justifyContent="end"
-                alignItems="center"
-                columnGap="s"
-                rowGap="s"
-                flexWrap="wrap"
-                padding="xl"
-              >
-                {actions}
-              </Box>
-            ) : null}
-          </Box>
-        </m.div>
+              {children ? (
+                <Box
+                  flexDirection="column"
+                  rowGap="l"
+                  overflowY="auto"
+                  paddingHorizontal="xl"
+                  paddingTop="xl"
+                  paddingBottom={actions ? 'none' : 'xl'}
+                >
+                  {children}
+                </Box>
+              ) : null}
+              {actions ? (
+                <Box
+                  justifyContent="end"
+                  alignItems="center"
+                  columnGap="s"
+                  rowGap="s"
+                  flexWrap="wrap"
+                  padding="xl"
+                >
+                  {actions}
+                </Box>
+              ) : null}
+            </Box>
+          </m.div>
+        </LazyMotion>
       </div>
     </FocusLock>,
     document.body,

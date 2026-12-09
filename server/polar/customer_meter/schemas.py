@@ -14,10 +14,10 @@ from polar.kit.schemas import (
     Schema,
     TimestampedSchema,
 )
-from polar.kit.versioning import QuerySchema, Version
+from polar.kit.versioning import IntegerUpTo, QuerySchema, Version
 from polar.meter.schemas import Meter, MeterID
 from polar.organization.schemas import OrganizationID
-from polar.version import V2027_01
+from polar.version import V2026_10, V2027_01
 
 CustomerMeterID = Annotated[UUID4, Path(description="The customer meter ID.")]
 
@@ -32,7 +32,7 @@ class CustomerMeterBase(TimestampedSchema, IDSchema):
     consumed_units: float = Field(
         description="The number of consumed units.", examples=[25.0]
     )
-    credited_units: int = Field(
+    credited_units: Annotated[float, IntegerUpTo(up_to=V2026_10)] = Field(
         description="The number of credited units.", examples=[100]
     )
     balance: float = Field(

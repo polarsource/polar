@@ -1006,7 +1006,7 @@ class CustomerService:
     ) -> CustomerState:
         # 👋 Whenever you change the state schema,
         # please also update the cache key with a version number.
-        cache_key = f"polar:customer_state:v9:{customer.id}"
+        cache_key = f"polar:customer_state:v10:{customer.id}"
 
         if cache:
             raw_state = await redis.get(cache_key)
@@ -1024,8 +1024,8 @@ class CustomerService:
 
         benefit_grant_repository = BenefitGrantRepository.from_session(session)
         customer.granted_benefits = (
-            await benefit_grant_repository.list_granted_by_customer(
-                customer.id, options=(joinedload(BenefitGrant.benefit),)
+            await benefit_grant_repository.list_granted_by_customers(
+                [customer.id], options=(joinedload(BenefitGrant.benefit),)
             )
         )
 
@@ -1072,9 +1072,11 @@ class CustomerService:
             consumed_units = (
                 Decimal(str(meter.consumed_units)) if consumed is None else consumed
             )
-            credited_units = meter.credited_units if credited is None else int(credited)
+            credited_units = (
+                Decimal(str(meter.credited_units)) if credited is None else credited
+            )
             meter.consumed_units = float(consumed_units)
-            meter.credited_units = credited_units
+            meter.credited_units = float(credited_units)
             meter.balance = float(credited_units - consumed_units)
 
     async def state_changed(

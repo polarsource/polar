@@ -1,11 +1,8 @@
-import type { Stream } from 'node:stream'
 import * as Schema from 'effect/Schema'
 import {
-  type IngestionExecutionHandler,
+  type IngestionCustomer,
   IngestionStrategy,
   type IngestionStrategyContext,
-  type IngestionStrategyCustomer,
-  type IngestionStrategyExternalCustomer,
 } from '../../strategy'
 
 export const StreamStrategyContext = Schema.toStandardSchemaV1(
@@ -18,70 +15,88 @@ export const StreamStrategyContext = Schema.toStandardSchemaV1(
 export type StreamStrategyContext = IngestionStrategyContext &
   typeof StreamStrategyContext.Type
 
-export class StreamStrategy<TStream extends Stream> extends IngestionStrategy<
-  StreamStrategyContext,
-  TStream
-> {
-  private stream: Stream
-  private customer?:
-    | IngestionStrategyCustomer
-    | IngestionStrategyExternalCustomer
+/**
+ * Pass it to `pipeThrough()` for a web stream, or to `pipeline()` as a step for a Node stream.
+ */
+export type StreamStrategyMeter<TChunk = Uint8Array> = ((
+  source: AsyncIterable<TChunk>,
+) => AsyncGenerator<TChunk>) & {
+  readable: ReadableStream<TChunk>
+  writable: WritableStream<TChunk>
+  /** Resolves once the stream has ended and its event has been handed to Polar. */
+  done: Promise<void>
+}
 
-  constructor(stream: Stream) {
+const encoder = new TextEncoder()
+
+const byteLength = (chunk: unknown) => {
+  if (typeof chunk === 'string') {
+    return encoder.encode(chunk).byteLength
+  }
+
+  if (ArrayBuffer.isView(chunk) || chunk instanceof ArrayBuffer) {
+    return chunk.byteLength
+  }
+
+  return 0
+}
+
+export class StreamStrategy<TChunk = Uint8Array> extends IngestionStrategy<
+  StreamStrategyContext,
+  StreamStrategyMeter<TChunk>
+> {
+  constructor(stream?: never) {
     super()
 
-    this.stream = stream
+    if (stream !== undefined) {
+      throw new TypeError(
+        'StreamStrategy no longer takes a stream. Pipe the stream through client() instead: stream.pipeThrough(strategy.client(customer))',
+      )
+    }
   }
 
-  private wrapStream({
-    stream,
-    execute,
-  }: {
-    stream: TStream
-    execute: IngestionExecutionHandler<StreamStrategyContext>
-  }) {
+  public client(customer: IngestionCustomer): StreamStrategyMeter<TChunk> {
+    const execute = this.createExecutionHandler()
     let bytes = 0
-    const emit = stream.emit
-
-    // A 'data' listener would start the stream and drain it before the caller reads it
-    stream.emit = (event: string | symbol, ...args: unknown[]) => {
-      if (event === 'data') {
-        const [chunk] = args
-        if (typeof chunk === 'string') {
-          bytes += Buffer.byteLength(chunk)
-        } else if (chunk instanceof Uint8Array) {
-          bytes += chunk.byteLength
-        }
-      }
-
-      return emit.call(stream, event, ...args)
-    }
-
-    stream.on('end', () => {
-      const payload: StreamStrategyContext = {
-        bytes,
-        strategy: 'Stream',
-      }
-
-      if (this.customer) {
-        execute(payload, this.customer)
-      }
+    let resolveDone: (ingested?: Promise<void>) => void
+    const done = new Promise<void>((resolve) => {
+      resolveDone = resolve
     })
 
-    return stream
-  }
-
-  public client(
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ): TStream {
-    const stream = this.stream as TStream
-
-    // A stream is read once, so it stays with the first customer it was tracked for
-    if (!this.customer) {
-      this.customer = customer
-      this.wrapStream({ stream, execute: this.createExecutionHandler() })
+    // Runs once, whether the stream finished or was cut short
+    const end = () => {
+      resolveDone(
+        bytes > 0
+          ? execute({ bytes, strategy: 'Stream' }, customer)
+          : undefined,
+      )
     }
 
-    return stream
+    // cancel() is missing from TypeScript's Transformer type
+    const transformer: Transformer<TChunk, TChunk> & { cancel: () => void } = {
+      transform(chunk, controller) {
+        bytes += byteLength(chunk)
+        controller.enqueue(chunk)
+      },
+      flush: end,
+      cancel: end,
+    }
+    const { readable, writable } = new TransformStream<TChunk, TChunk>(
+      transformer,
+    )
+
+    // Node's pipeline() takes an async generator as a step, pipeThrough() takes the pair
+    async function* meter(source: AsyncIterable<TChunk>) {
+      try {
+        for await (const chunk of source) {
+          bytes += byteLength(chunk)
+          yield chunk
+        }
+      } finally {
+        end()
+      }
+    }
+
+    return Object.assign(meter, { readable, writable, done })
   }
 }

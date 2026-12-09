@@ -10,7 +10,7 @@ from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.time_queries import is_under_limits
 from polar.kit.versioning import version
 from polar.models import Meter
-from polar.openapi import APITag, cli_preview
+from polar.openapi import APITag, cli_api_version, cli_preview
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -72,7 +72,10 @@ AmbiguousExternalMeter = {
     "/",
     summary="List Meters",
     response_model=ListResource[MeterSchema],
-    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
+    openapi_extra={
+        "parameters": [get_metadata_query_openapi_schema()],
+        **cli_api_version(V2027_01),
+    },
 )
 async def list(
     auth_subject: auth.MeterRead,
@@ -204,6 +207,7 @@ async def quantities(
     response_model=MeterSchema,
     status_code=201,
     summary="Create Meter",
+    openapi_extra=cli_api_version(V2027_01),
     responses={201: {"description": "Meter created."}},
 )
 async def create(
@@ -219,6 +223,7 @@ async def create(
     "/{id}",
     response_model=MeterSchema,
     summary="Update Meter",
+    openapi_extra=cli_api_version(V2027_01),
     responses={
         200: {"description": "Meter updated."},
         404: MeterNotFound,

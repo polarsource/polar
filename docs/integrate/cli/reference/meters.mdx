@@ -33,6 +33,7 @@ polar meters create [flags]
 | --- | --- | --- |
 | `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
 | `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
+| `--external-id` | `string` | An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`. |
 | `--metadata` | `string` | Key-value object allowing you to store additional information. JSON: &#123;"&lt;key&gt;": string \| integer \| number \| boolean&#125; |
 | `--name` | `string` | Required. The name of the meter. Will be shown on customer's invoices and usage. |
 | `--unit` | `choice` | The unit of the meter. (choices: scalar, token, custom) |
@@ -99,6 +100,9 @@ polar meters list [flags]
 | `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
 | `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
 | `--organization-id`, `--org` | `string` | Filter by organization ID. Defaults to the active organization. |
+| `--external-id` | `string` | Filter by meter external ID. |
+| `--catalog-id` | `string` | Filter by catalog ID. |
+| `--catalog-status` | `choice` | Filter by catalog status. (choices: draft, live, archived) |
 | `--query` | `string` | Filter by name. |
 | `--is-archived` | `boolean` | Filter on archived meters. |
 | `--page` | `integer` | Page number, defaults to 1. |
@@ -158,6 +162,7 @@ polar meters update [flags] <id>
 | `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
 | `--org` | `string` | Organization ID or slug for this invocation only |
 | `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
+| `--external-id` | `string` | An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`. |
 | `--metadata` | `string` | Key-value object allowing you to store additional information. JSON: &#123;"&lt;key&gt;": string \| integer \| number \| boolean&#125; |
 | `--name` | `string` | The name of the meter. Will be shown on customer's invoices and usage. |
 | `--unit` | `choice` | The unit of the meter. (choices: scalar, token, custom) |

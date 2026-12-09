@@ -36,6 +36,7 @@ const describe = (event: HistoryEvent) => {
   if (!isCredit(event)) return 'Usage reset'
   if (event.metadata.reason === 'meter_version_change')
     return 'Moved from previous meter version'
+  if (event.metadata.reason === 'overdraft') return 'Overdraft carried over'
   if (event.metadata.rollover && event.metadata.reason !== 'manual')
     return 'Rolled over'
   if (event.metadata.reason === 'manual') return 'Manual credit'

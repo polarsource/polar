@@ -3153,6 +3153,26 @@ export interface paths {
     patch: operations['organizations:change_subscription_plan']
     trace?: never
   }
+  '/v1/organizations/{id}/subscription/uncancel': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Uncancel Organization Subscription
+     * @description **Scopes**: `organizations:write`
+     */
+    post: operations['organizations:uncancel_subscription_endpoint']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/organizations/{id}/startup-program/claim': {
     parameters: {
       query?: never
@@ -6942,6 +6962,9 @@ export interface paths {
      *     config can manage every benefit and product. Organizations that allow
      *     multiple subscriptions per customer can't enable it.
      *
+     *     The organization has to be on the new usage billing, which settles
+     *     customers moved between catalog versions. Support switches it.
+     *
      *     The products and benefits that have an `external_id` are published as the
      *     first catalog, unless one is already live. Disabling reverts to it.
      *
@@ -7400,6 +7423,28 @@ export interface paths {
      *     **Scopes**: `events:write`
      */
     post: operations['outpost:meter_usage']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/outpost/benefit-grants': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Benefit Grants
+     * @description The benefits granted to each requested customer, under every identity.
+     *
+     *     **Scopes**: `events:write`
+     */
+    post: operations['outpost:benefit_grants']
     delete?: never
     options?: never
     head?: never
@@ -13028,6 +13073,14 @@ export interface components {
       name: 'benefit.granted'
       metadata: components['schemas']['BenefitGrantMetadata']
     }
+    BenefitGrantsIdentity:
+      | components['schemas']['CustomerBenefitGrantsIdentity']
+      | components['schemas']['ExternalCustomerBenefitGrantsIdentity']
+    /** BenefitGrantsRequest */
+    BenefitGrantsRequest: {
+      /** Identities */
+      identities: components['schemas']['BenefitGrantsIdentity'][]
+    }
     /** BenefitLicenseKeyActivationCreateProperties */
     BenefitLicenseKeyActivationCreateProperties: {
       /** Limit */
@@ -14801,6 +14854,24 @@ export interface components {
        */
       benefit_id: string
     }
+    /** CatalogChangeCounts */
+    CatalogChangeCounts: {
+      /**
+       * Added Count
+       * @description Keys the parent doesn't list.
+       */
+      added_count: number
+      /**
+       * Changed Count
+       * @description Keys listed with a new version.
+       */
+      changed_count: number
+      /**
+       * Removed Count
+       * @description Keys the parent lists but this catalog doesn't.
+       */
+      removed_count: number
+    }
     /**
      * CatalogChanges
      * @description How a catalog differs from its parent, in products, benefits and meters.
@@ -14821,6 +14892,12 @@ export interface components {
        * @description Keys the parent lists but this catalog doesn't.
        */
       removed_count: number
+      /** @description Changes to products. */
+      products: components['schemas']['CatalogChangeCounts']
+      /** @description Changes to benefits. */
+      benefits: components['schemas']['CatalogChangeCounts']
+      /** @description Changes to meters. */
+      meters: components['schemas']['CatalogChangeCounts']
     }
     /** CatalogImportBlocked */
     CatalogImportBlocked: {
@@ -15080,6 +15157,17 @@ export interface components {
        */
       name?: string | null
     }
+    /** CatalogReducerBillingRequired */
+    CatalogReducerBillingRequired: {
+      /**
+       * Error
+       * @example CatalogReducerBillingRequired
+       * @constant
+       */
+      error: 'CatalogReducerBillingRequired'
+      /** Detail */
+      detail: string
+    }
     /**
      * CatalogStatus
      * @enum {string}
@@ -15176,6 +15264,11 @@ export interface components {
        * @description A snapshot of each customer and reducer that changed since the cursor.
        */
       changes: components['schemas']['Snapshot'][]
+      /**
+       * Grants
+       * @description The granted benefits of each customer whose grants changed since the cursor.
+       */
+      grants: components['schemas']['GrantsSnapshot'][]
       /**
        * Cursor
        * @description Pull the next changes after this one.
@@ -19498,6 +19591,19 @@ export interface components {
       organization_id: string
       /** Reducers */
       reducers: components['schemas']['ConfigurationReducer'][]
+      /** Benefits */
+      benefits: components['schemas']['ConfigurationBenefit'][]
+    }
+    /** ConfigurationBenefit */
+    ConfigurationBenefit: {
+      metadata: components['schemas']['MetadataOutputType']
+      /**
+       * Id
+       * Format: uuid4
+       */
+      id: string
+      /** External Id */
+      external_id: string | null
     }
     /** ConfigurationMeter */
     ConfigurationMeter: {
@@ -21502,6 +21608,14 @@ export interface components {
       | components['schemas']['CustomerBenefitGrantMeterCreditUpdate']
       | components['schemas']['CustomerBenefitGrantFeatureFlagUpdate']
       | components['schemas']['CustomerBenefitGrantSlackSharedChannelUpdate']
+    /** CustomerBenefitGrantsIdentity */
+    CustomerBenefitGrantsIdentity: {
+      /**
+       * Customer Id
+       * Format: uuid4
+       */
+      customer_id: string
+    }
     /**
      * CustomerCancellationReason
      * @enum {string}
@@ -26276,6 +26390,11 @@ export interface components {
        * @description The ID of the support case for this dispute, if one was opened.
        */
       case_id: string | null
+      /**
+       * Evidence Requirements
+       * @description The evidence to provide when countering the dispute, based on its `reason`.
+       */
+      evidence_requirements: components['schemas']['DisputeEvidenceRequirement'][]
     }
     /** DisputeAutoAcceptNotEnabled */
     DisputeAutoAcceptNotEnabled: {
@@ -26378,6 +26497,89 @@ export interface components {
        */
       avatar_url: string | null
     }
+    /**
+     * DisputeEvidenceField
+     * @enum {string}
+     */
+    DisputeEvidenceField:
+      | 'access_activity_log'
+      | 'cancellation_policy'
+      | 'cancellation_policy_disclosure'
+      | 'cancellation_rebuttal'
+      | 'customer_communication'
+      | 'customer_email_address'
+      | 'customer_name'
+      | 'customer_purchase_ip'
+      | 'duplicate_charge_documentation'
+      | 'duplicate_charge_explanation'
+      | 'product_description'
+      | 'refund_policy'
+      | 'refund_policy_disclosure'
+      | 'refund_refusal_explanation'
+      | 'uncategorized_file'
+      | 'uncategorized_text'
+    /**
+     * DisputeEvidenceFile
+     * @description Evidence for a dispute given as an uploaded file.
+     */
+    DisputeEvidenceFile: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      field:
+        | 'cancellation_policy'
+        | 'customer_communication'
+        | 'duplicate_charge_documentation'
+        | 'refund_policy'
+        | 'uncategorized_file'
+      /**
+       * File Id
+       * Format: uuid4
+       */
+      file_id: string
+    }
+    /**
+     * DisputeEvidenceKind
+     * @enum {string}
+     */
+    DisputeEvidenceKind: 'text' | 'file'
+    /**
+     * DisputeEvidenceRequirement
+     * @description A piece of evidence that supports countering a dispute.
+     */
+    DisputeEvidenceRequirement: {
+      /** @description The evidence the card network expects. */
+      field: components['schemas']['DisputeEvidenceField']
+      /** @description Whether the evidence is text or an uploaded file. */
+      kind: components['schemas']['DisputeEvidenceKind']
+      /** @description Who provides the evidence. `platform` evidence is filled in by Polar from the order. */
+      source: components['schemas']['DisputeEvidenceSource']
+    }
+    /**
+     * DisputeEvidenceSource
+     * @enum {string}
+     */
+    DisputeEvidenceSource: 'merchant' | 'platform'
+    /**
+     * DisputeEvidenceText
+     * @description Evidence for a dispute given as text.
+     */
+    DisputeEvidenceText: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      field:
+        | 'access_activity_log'
+        | 'cancellation_policy_disclosure'
+        | 'cancellation_rebuttal'
+        | 'duplicate_charge_explanation'
+        | 'refund_policy_disclosure'
+        | 'refund_refusal_explanation'
+      /** Text */
+      text: string
+    }
     /** DisputeNotOpenError */
     DisputeNotOpenError: {
       /**
@@ -26454,6 +26656,14 @@ export interface components {
        * @description Free-text detail when `win_reason` is `other`.
        */
       win_reason_other?: string | null
+      /**
+       * Evidence
+       * @description Evidence for the dispute's `evidence_requirements`, one item per field.
+       */
+      evidence?: (
+        | components['schemas']['DisputeEvidenceText']
+        | components['schemas']['DisputeEvidenceFile']
+      )[]
     }
     /**
      * DisputeWinReason
@@ -27069,6 +27279,11 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** ExternalCustomerBenefitGrantsIdentity */
+    ExternalCustomerBenefitGrantsIdentity: {
+      /** External Customer Id */
+      external_customer_id: string
+    }
     /** ExternalCustomerConfirmRequest */
     ExternalCustomerConfirmRequest: {
       /**
@@ -27439,6 +27654,20 @@ export interface components {
        */
       sso_discovery: boolean
     }
+    /** GrantedBenefit */
+    GrantedBenefit: {
+      /**
+       * Id
+       * Format: uuid4
+       */
+      id: string
+      /** External Id */
+      external_id: string | null
+      /** Member Id */
+      member_id: string | null
+      /** External Member Id */
+      external_member_id: string | null
+    }
     /** GrantedLicenseKey */
     GrantedLicenseKey: {
       /**
@@ -27518,6 +27747,18 @@ export interface components {
       order_id: string | null
       /** @description The one-time order granting the license key, if any. */
       order: components['schemas']['LicenseKeyOrder'] | null
+    }
+    /** GrantsSnapshot */
+    GrantsSnapshot: {
+      /** Customer Id */
+      customer_id: string | null
+      /** External Customer Id */
+      external_customer_id: string | null
+      /** Customer Exists */
+      customer_exists: boolean
+      version: components['schemas']['EpochMicroseconds-Output']
+      /** Benefits */
+      benefits: components['schemas']['GrantedBenefit'][]
     }
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -29490,8 +29731,6 @@ export interface components {
     }
     /** MerchantMigrationBenefits */
     MerchantMigrationBenefits: {
-      /** @description loading while Polar reads the source, ready once `items` holds what it found, failed when the read failed. Ask again to retry. */
-      status: components['schemas']['MerchantMigrationBenefitsStatus']
       /**
        * Items
        * @description What the source gives buyers, as Polar benefits.
@@ -29517,11 +29756,6 @@ export interface components {
        */
       grant_past_purchases: boolean
     }
-    /**
-     * MerchantMigrationBenefitsStatus
-     * @enum {string}
-     */
-    MerchantMigrationBenefitsStatus: 'loading' | 'ready' | 'failed'
     /**
      * MerchantMigrationCardStatus
      * @enum {string}
@@ -30302,7 +30536,7 @@ export interface components {
        * @default benefit
        * @enum {string}
        */
-      reason: 'benefit' | 'manual' | 'meter_version_change'
+      reason: 'benefit' | 'manual' | 'meter_version_change' | 'overdraft'
       /** From Meter Id */
       from_meter_id?: string
       /** Subscription Id */
@@ -34953,7 +35187,6 @@ export interface components {
      */
     OrganizationReviewCheckKey:
       | 'identity.email'
-      | 'identity.social_links'
       | 'identity.stripe_identity_verification'
       | 'product_description'
       | 'product_url'
@@ -37070,6 +37303,50 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** PolarSelfCustomerNotFound */
+    PolarSelfCustomerNotFound: {
+      /**
+       * Error
+       * @example PolarSelfCustomerNotFound
+       * @constant
+       */
+      error: 'PolarSelfCustomerNotFound'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfNoActiveSubscription */
+    PolarSelfNoActiveSubscription: {
+      /**
+       * Error
+       * @example PolarSelfNoActiveSubscription
+       * @constant
+       */
+      error: 'PolarSelfNoActiveSubscription'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfNotApproved */
+    PolarSelfNotApproved: {
+      /**
+       * Error
+       * @example PolarSelfNotApproved
+       * @constant
+       */
+      error: 'PolarSelfNotApproved'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfNotConfigured */
+    PolarSelfNotConfigured: {
+      /**
+       * Error
+       * @example PolarSelfNotConfigured
+       * @constant
+       */
+      error: 'PolarSelfNotConfigured'
+      /** Detail */
+      detail: string
+    }
     /** PolarSelfPaidSubscriptionAlreadyExists */
     PolarSelfPaidSubscriptionAlreadyExists: {
       /**
@@ -37089,6 +37366,17 @@ export interface components {
        * @constant
        */
       error: 'PolarSelfPaymentMethodInUse'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfUncancelConflict */
+    PolarSelfUncancelConflict: {
+      /**
+       * Error
+       * @example PolarSelfUncancelConflict
+       * @constant
+       */
+      error: 'PolarSelfUncancelConflict'
       /** Detail */
       detail: string
     }
@@ -43146,6 +43434,17 @@ export interface components {
       /** Size Readable */
       readonly size_readable: string
     }
+    /**
+     * SupportCaseEvidence
+     * @description Evidence the merchant gave for one of a dispute's evidence fields.
+     */
+    SupportCaseEvidence: {
+      field: components['schemas']['DisputeEvidenceField']
+      /** Text */
+      text: string | null
+      /** Attachment Id */
+      attachment_id: string | null
+    }
     SupportCaseListItem:
       | components['schemas']['DisputeSupportCaseListItem']
       | components['schemas']['ReviewAppealSupportCaseListItem']
@@ -43222,6 +43521,8 @@ export interface components {
       messages: components['schemas']['SupportCaseMessage'][]
       /** Attachments */
       attachments: components['schemas']['SupportCaseAttachment'][]
+      /** Evidence */
+      evidence: components['schemas']['SupportCaseEvidence'][]
       /** Is Open */
       is_open: boolean
     }
@@ -56832,6 +57133,66 @@ export interface operations {
       }
     }
   }
+  'organizations:uncancel_subscription_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PolarSelfNotApproved']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['ResourceNotFound']
+            | components['schemas']['PolarSelfCustomerNotFound']
+            | components['schemas']['PolarSelfNoActiveSubscription']
+            | components['schemas']['PolarSelfNotConfigured']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PolarSelfUncancelConflict']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'organizations:claim_startup_program': {
     parameters: {
       query?: never
@@ -61688,6 +62049,8 @@ export interface operations {
         customer_id?: string | string[] | null
         /** @description Filter by customer external ID. */
         external_customer_id?: string | string[] | null
+        /** @description Filter by benefit ID. */
+        benefit_id?: string | string[] | null
         /** @description Filter by benefit external ID. */
         external_benefit_id?: string | string[] | null
         /** @description Filter by member ID. */
@@ -66882,15 +67245,6 @@ export interface operations {
           'application/json': components['schemas']['MerchantMigrationBenefits']
         }
       }
-      /** @description The source isn't connected. */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['SourceNotConnected']
-        }
-      }
       /** @description Not allowed to manage this organization. */
       403: {
         headers: {
@@ -68376,7 +68730,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has no live catalog, or a migration is already running. */
+      /** @description The organization has no live catalog, a migration is already running, or it isn't on the new usage billing. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68385,6 +68739,7 @@ export interface operations {
           'application/json':
             | components['schemas']['NoLiveCatalog']
             | components['schemas']['CatalogMigrationRunning']
+            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -68690,7 +69045,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, or it adds a meter with an unsupported aggregation. */
+      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, it adds a meter with an unsupported aggregation, or the organization isn't on the new usage billing. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68700,6 +69055,7 @@ export interface operations {
             | components['schemas']['CatalogNotDraft']
             | components['schemas']['CatalogMissingCurrency']
             | components['schemas']['CatalogUniqueAggregationUnsupported']
+            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -68815,7 +69171,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, it isn't on the new usage billing yet, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68825,6 +69181,7 @@ export interface operations {
             | components['schemas']['ConfigUnsupportedResources']
             | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
+            | components['schemas']['CatalogReducerBillingRequired']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
             | components['schemas']['ConfigProductConflict']
@@ -69915,6 +70272,39 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['Snapshot'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'outpost:benefit_grants': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BenefitGrantsRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GrantsSnapshot'][]
         }
       }
       /** @description Validation Error */
@@ -77960,6 +78350,51 @@ export const discountSortPropertyValues: ReadonlyArray<
 export const discountTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DiscountType']
 > = ['fixed', 'percentage']
+export const disputeEvidenceFieldValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceField']
+> = [
+  'access_activity_log',
+  'cancellation_policy',
+  'cancellation_policy_disclosure',
+  'cancellation_rebuttal',
+  'customer_communication',
+  'customer_email_address',
+  'customer_name',
+  'customer_purchase_ip',
+  'duplicate_charge_documentation',
+  'duplicate_charge_explanation',
+  'product_description',
+  'refund_policy',
+  'refund_policy_disclosure',
+  'refund_refusal_explanation',
+  'uncategorized_file',
+  'uncategorized_text',
+]
+export const disputeEvidenceFileFieldValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceFile']['field']
+> = [
+  'cancellation_policy',
+  'customer_communication',
+  'duplicate_charge_documentation',
+  'refund_policy',
+  'uncategorized_file',
+]
+export const disputeEvidenceKindValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceKind']
+> = ['text', 'file']
+export const disputeEvidenceSourceValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceSource']
+> = ['merchant', 'platform']
+export const disputeEvidenceTextFieldValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceText']['field']
+> = [
+  'access_activity_log',
+  'cancellation_policy_disclosure',
+  'cancellation_rebuttal',
+  'duplicate_charge_explanation',
+  'refund_policy_disclosure',
+  'refund_refusal_explanation',
+]
 export const disputeSortPropertyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeSortProperty']
 > = ['created_at', '-created_at', 'amount', '-amount']
@@ -78109,9 +78544,6 @@ export const merchantMigrationBenefitTypeValues: ReadonlyArray<
 export const merchantMigrationBenefitExpires_timeframeAnyOf0Values: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MerchantMigrationBenefit']['expires_timeframe']
 > = ['day', 'month', 'year']
-export const merchantMigrationBenefitsStatusValues: ReadonlyArray<
-  FlattenedDeepRequired<components>['schemas']['MerchantMigrationBenefitsStatus']
-> = ['loading', 'ready', 'failed']
 export const merchantMigrationCardStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MerchantMigrationCardStatus']
 > = ['ready', 'india_card', 'expired_card', 'no_card']
@@ -78159,7 +78591,7 @@ export const meterCreditEventNameValues: ReadonlyArray<
 > = ['meter.credited']
 export const meterCreditedMetadataReasonValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MeterCreditedMetadata']['reason']
-> = ['benefit', 'manual', 'meter_version_change']
+> = ['benefit', 'manual', 'meter_version_change', 'overdraft']
 export const meterResetEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MeterResetEvent']['name']
 > = ['meter.reset']
@@ -79109,7 +79541,6 @@ export const organizationReviewCheckKeyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationReviewCheckKey']
 > = [
   'identity.email',
-  'identity.social_links',
   'identity.stripe_identity_verification',
   'product_description',
   'product_url',

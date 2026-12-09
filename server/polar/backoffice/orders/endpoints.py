@@ -41,7 +41,7 @@ from polar.postgres import (
 )
 from polar.refund.repository import RefundRepository
 from polar.refund.service import refund as refund_service
-from polar.tax.calculation.base import TaxabilityReason
+from polar.tax.calculation.base import TaxabilityReason, round_tax_breakdown
 from polar.worker import enqueue_job
 
 from .. import formatters
@@ -627,7 +627,10 @@ async def get(
                                                     )
 
                                         if order.tax_amount > 0:
-                                            for tax_item in order.tax_breakdown or []:
+                                            for tax_item in round_tax_breakdown(
+                                                order.tax_breakdown or [],
+                                                order.tax_amount,
+                                            ):
                                                 with tag.tr():
                                                     with tag.td(
                                                         colspan="3",

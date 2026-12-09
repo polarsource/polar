@@ -229,16 +229,16 @@ class BenefitGrantRepository(
         )
         return (await self.session.execute(statement)).scalar_one()
 
-    async def list_granted_by_customer(
+    async def list_granted_by_customers(
         self,
-        customer_id: UUID,
+        customer_ids: Sequence[UUID],
         *,
         options: Options = (),
     ) -> Sequence[BenefitGrant]:
         statement = (
             self.get_base_statement()
             .where(
-                BenefitGrant.customer_id == customer_id,
+                BenefitGrant.customer_id.in_(customer_ids),
                 BenefitGrant.is_granted,
                 ~BenefitGrant.is_deleted,
             )
@@ -451,6 +451,7 @@ class BenefitGrantRepository(
         product: Product,
         *,
         member_id: UUID | None = None,
+        options: Options = (),
         **scope: Unpack[BenefitGrantScope],
     ) -> Sequence[BenefitGrant]:
         product_benefits_statement = (
@@ -458,11 +459,15 @@ class BenefitGrantRepository(
             .join(ProductBenefit)
             .where(ProductBenefit.product_id == product.id)
         )
-        statement = self.get_base_statement().where(
-            BenefitGrant.scope == scope,
-            BenefitGrant.benefit_id.not_in(product_benefits_statement),
-            ~BenefitGrant.is_revoked,
-            ~BenefitGrant.is_deleted,
+        statement = (
+            self.get_base_statement()
+            .where(
+                BenefitGrant.scope == scope,
+                BenefitGrant.benefit_id.not_in(product_benefits_statement),
+                ~BenefitGrant.is_revoked,
+                ~BenefitGrant.is_deleted,
+            )
+            .options(*options)
         )
         if member_id is not None:
             statement = statement.where(BenefitGrant.member_id == member_id)

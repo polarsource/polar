@@ -1,5 +1,6 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { canRetryOrderPayment } from '@/utils/order'
 import { Client, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
@@ -53,7 +54,7 @@ const CustomerPortalOrder = ({
 
   // Check customer portal settings for seat management visibility
   const portalSettings = order.product?.organization.customer_portal_settings
-  const showSeatManagement = portalSettings?.subscription.update_seats === true
+  const showSeatManagement = portalSettings?.subscription.update_seats ?? false
 
   const format = (amount: number) =>
     formatCurrency('accounting')(amount, order.currency)
@@ -87,7 +88,7 @@ const CustomerPortalOrder = ({
           </Box>
           {canRetryOrderPayment(order) && (
             <Link
-              href={`/${params.organization}/portal/orders/${order.id}/pay?${searchParams.toString()}`}
+              href={`${getCustomerPortalPath(params.organization)}/orders/${order.id}/pay?${searchParams.toString()}`}
             >
               <Button size="sm">Retry payment</Button>
             </Link>
@@ -181,7 +182,7 @@ const CustomerPortalOrder = ({
               ? { subscriptionId: order.subscription_id }
               : { orderId: order.id }
           }
-          organizationSlug={order.product?.organization.slug ?? ''}
+          organizationSlug={params.organization}
         />
       )}
 

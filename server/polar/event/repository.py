@@ -1090,7 +1090,7 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
                 Event.organization_id.in_(org_ids),
                 Event.is_meter_credit,
                 Event.user_metadata["reason"].as_string() == "manual",
-                Event.user_metadata["units"].as_integer() > 0,
+                Event.user_metadata["units"].as_float() > 0,
             )
             .options(joinedload(Event.customer).joinedload(Customer.organization))
         )

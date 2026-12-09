@@ -134,9 +134,7 @@ class CustomerSessionService:
                         "organization": organization,
                         "code": code,
                         "code_lifetime_minutes": code_lifetime_minutes,
-                        "url": settings.generate_frontend_url(
-                            f"/{organization.slug}/portal/authenticate"
-                        ),
+                        "url": f"{organization.hosted_portal_url}/authenticate",
                         "domain": domain,
                     }
                 )

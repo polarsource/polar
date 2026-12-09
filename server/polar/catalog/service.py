@@ -57,6 +57,7 @@ from .repository import (
     CatalogRepository,
 )
 from .schemas import (
+    CatalogChangeCounts,
     CatalogChanges,
     CatalogUpdate,
     RemovedCatalogItem,
@@ -277,6 +278,16 @@ def _removed_items(
 CatalogKeys = Mapping[tuple[RemovedCatalogItemResource, str], uuid.UUID]
 
 
+def _change_counts(before: CatalogKeys, after: CatalogKeys) -> CatalogChangeCounts:
+    return CatalogChangeCounts(
+        added_count=len(after.keys() - before.keys()),
+        changed_count=sum(
+            before[key] != item_id for key, item_id in after.items() if key in before
+        ),
+        removed_count=len(before.keys() - after.keys()),
+    )
+
+
 def _catalog_changes(
     catalog: Catalog,
     members: Mapping[uuid.UUID, CatalogKeys],
@@ -285,12 +296,18 @@ def _catalog_changes(
     is a new version of it. The first catalog adds every key."""
     before = members.get(catalog.parent_id, {}) if catalog.parent_id else {}
     after = members.get(catalog.id, {})
+
+    def of(resource: RemovedCatalogItemResource) -> CatalogChangeCounts:
+        return _change_counts(
+            {key: id for key, id in before.items() if key[0] == resource},
+            {key: id for key, id in after.items() if key[0] == resource},
+        )
+
     return CatalogChanges(
-        added_count=len(after.keys() - before.keys()),
-        changed_count=sum(
-            before[key] != item_id for key, item_id in after.items() if key in before
-        ),
-        removed_count=len(before.keys() - after.keys()),
+        **_change_counts(before, after).model_dump(),
+        products=of(RemovedCatalogItemResource.product),
+        benefits=of(RemovedCatalogItemResource.benefit),
+        meters=of(RemovedCatalogItemResource.meter),
     )
 
 
@@ -319,6 +336,22 @@ class CatalogUniqueAggregationUnsupported(PolarError):
             f"The meter {meter.name} uses a unique aggregation, which isn't supported.",
             409,
         )
+
+
+class CatalogReducerBillingRequired(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Catalogs need this organization on the new usage billing. "
+            "Contact support to switch it.",
+            409,
+        )
+
+
+def assert_reducer_billing(organization: Organization) -> None:
+    """Moving customers between catalog versions carries their meter credits,
+    which only the reducer billing settles correctly."""
+    if not organization.is_reducer_billing_enabled:
+        raise CatalogReducerBillingRequired()
 
 
 class CatalogService:
@@ -1040,6 +1073,7 @@ class CatalogService:
             organization.id,
             OrganizationPermission.catalog_publish,
         )
+        assert_reducer_billing(organization)
         repository = CatalogRepository.from_session(session)
         await repository.lock(organization.id)
         await self._assert_still_draft(session, draft)

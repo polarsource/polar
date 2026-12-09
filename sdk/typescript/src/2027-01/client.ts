@@ -1,6 +1,6 @@
-import type { ActorInput, Actor as MeteringActor } from "../metering/actor";
-import type { EventInput, TrackedEventInput } from "../metering/event";
+import type { ActorInput, BenefitSelector, Actor as MeteringActor } from "../metering/actor";
 import type {
+  CatalogReferences,
   HasCatalogReferences,
   NoConfig,
   CatalogReference,
@@ -8,8 +8,9 @@ import type {
   CatalogReferencesOf,
 } from "../references";
 
-import { ClientBase, ClientOptions, resolveBaseUrl } from "../base";
+import { ClientBase, ClientOptions, resolveBaseUrl, type RequestOptions } from "../base";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
+import { parseEventMetadata, type EventInput, type TrackedEventInput } from "../metering/event";
 import { createBenefitGrantsService } from "./services/benefit_grants";
 import { createBenefitsService } from "./services/benefits";
 import { createCheckoutLinksService } from "./services/checkout_links";
@@ -55,6 +56,12 @@ type CustomerSelector =
 
 export type Actor<R extends References = NoConfig> = MeteringActor<MeterSelector<R>, R>;
 
+/** The body of `events.ingest()`: with a config, only its events, with the metadata each event's schema takes. */
+type IngestBody<
+  R extends References,
+  Body extends { events: unknown[] },
+> = R extends CatalogReferences ? Omit<Body, "events"> & { events: TrackedEventInput<R>[] } : Body;
+
 export interface PolarOptions<Config extends HasCatalogReferences | undefined = undefined>
   extends Omit<ClientOptions, "baseUrl" | "version">, PolarEventOptions {
   environment?: Environment;
@@ -80,7 +87,11 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
   options: PolarOptions<Config>,
 ) {
   const client = createPolarCore(options);
-  const events = new PolarEventClient<MeterSelector<CatalogReferencesOf<Config>>>(client, options);
+  const events = new PolarEventClient<MeterSelector<CatalogReferencesOf<Config>>>(
+    client,
+    options,
+    options.config?.["~eventSchemas"],
+  );
 
   const services = {
     events: createEventsService(client),
@@ -112,7 +123,32 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     eventTypes: createEventTypesService(client),
   };
 
-  // The config only narrows which events are accepted.
+  const eventSchemas = options.config?.["~eventSchemas"] ?? {};
+  const ingest = services.events.ingest;
+  /**
+   * Ingest batch of events. An event the config declares is sent with the metadata its schema outputs.
+   *
+   * @throws InvalidEventError if an event's metadata doesn't match its schema, before anything is sent.
+   */
+  const ingestEvents = async (
+    body: IngestBody<CatalogReferencesOf<Config>, Parameters<typeof ingest>[0]>,
+    requestOptions?: RequestOptions,
+  ) => {
+    if (!body.events.some((event) => Object.hasOwn(eventSchemas, event.name)))
+      return ingest(body as Parameters<typeof ingest>[0], requestOptions);
+    return ingest(
+      {
+        ...body,
+        events: await Promise.all(
+          body.events.map((event) =>
+            parseEventMetadata(eventSchemas, { ...(event as EventInput) }),
+          ),
+        ),
+      } as Parameters<typeof ingest>[0],
+      requestOptions,
+    );
+  };
+
   const actor: (input: ActorInput) => Actor<CatalogReferencesOf<Config>> =
     events.actor.bind(events);
   const track = (event: TrackedEventInput<CatalogReferencesOf<Config>>) =>
@@ -120,10 +156,12 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
 
   return {
     ...services,
+    events: { ...services.events, ingest: ingestEvents },
     actor,
     track,
     meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) =>
       events.meter(input),
+    benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

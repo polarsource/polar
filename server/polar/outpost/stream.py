@@ -23,7 +23,15 @@ class ConfigurationOutpostEvent(typing.TypedDict):
     type: typing.Literal["configuration"]
 
 
-type OutpostEvent = ReducerBucketOutpostEvent | ConfigurationOutpostEvent
+class BenefitGrantsOutpostEvent(typing.TypedDict):
+    type: typing.Literal["benefit_grants"]
+    customer_id: uuid.UUID | None
+    external_customer_id: str | None
+
+
+type OutpostEvent = (
+    ReducerBucketOutpostEvent | ConfigurationOutpostEvent | BenefitGrantsOutpostEvent
+)
 
 MAX_SEQUENCE = 2**64 - 1
 

@@ -1,5 +1,5 @@
-// Generated from benefit-grants:list (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from benefit-grants:list (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import { ApiRuntime } from '../runtime'
@@ -30,6 +30,21 @@ export const command = Command.make(
         .pipe(
           Flag.optional,
           Flag.withDescription('Filter by customer external ID.'),
+        ),
+      external_benefit_id: Flag.String('external-benefit-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription('Filter by benefit external ID.'),
+        ),
+      member_id: Flag.String('member-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(Flag.optional, Flag.withDescription('Filter by member ID.')),
+      external_member_id: Flag.String('external-member-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription('Filter by member external ID.'),
         ),
       is_granted: Flag.Boolean('is-granted').pipe(
         Flag.optional,
@@ -69,6 +84,9 @@ export const command = Command.make(
         organization_id: config.input.organization_id,
         customer_id: config.input.customer_id,
         external_customer_id: config.input.external_customer_id,
+        external_benefit_id: config.input.external_benefit_id,
+        member_id: config.input.member_id,
+        external_member_id: config.input.external_member_id,
         is_granted: config.input.is_granted,
         page: config.input.page,
         limit: config.input.limit,
@@ -76,6 +94,7 @@ export const command = Command.make(
       })
       yield* api.execute({
         operationId: 'benefit-grants:list',
+        apiVersion: '2027-01',
         method: 'GET',
         requiresConfirmation: false,
         confirm: false,

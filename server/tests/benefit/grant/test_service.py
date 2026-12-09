@@ -1,3 +1,4 @@
+import json
 import typing
 from datetime import timedelta
 from typing import Any, cast
@@ -43,6 +44,7 @@ from polar.models.subscription import SubscriptionStatus
 from polar.models.user_organization import OrganizationRole
 from polar.postgres import AsyncSession
 from polar.redis import Redis
+from polar.worker import JobQueueManager
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -1528,6 +1530,76 @@ class TestEnqueueBenefitsGrants:
         enqueue_job_mock.assert_not_called()
         group_mock.assert_not_called()
 
+    @pytest.mark.parametrize(
+        "case", ["type_does_not_follow", "deleted_benefit", "other_member"]
+    )
+    async def test_grant_that_cannot_follow_new_version_is_revoked(
+        self,
+        case: str,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        subscription: Subscription,
+        customer: Customer,
+    ) -> None:
+        mocker.patch("polar.benefit.grant.service.group")
+        broker_mock = mocker.patch("polar.benefit.grant.service.dramatiq.get_broker")
+        benefit_type = (
+            BenefitType.custom
+            if case == "type_does_not_follow"
+            else BenefitType.license_keys
+        )
+        previous = await create_benefit(
+            save_fixture,
+            type=benefit_type,
+            organization=organization,
+            external_id="license",
+            is_current=case == "deleted_benefit",
+        )
+        if case == "deleted_benefit":
+            previous.set_deleted_at()
+            await save_fixture(previous)
+        current = await create_benefit(
+            save_fixture,
+            type=benefit_type,
+            organization=organization,
+            external_id="license",
+        )
+        member = (
+            await create_member(
+                save_fixture,
+                customer=customer,
+                organization=organization,
+                email="seat-member@example.com",
+            )
+            if case == "other_member"
+            else None
+        )
+        grant = await create_benefit_grant(
+            save_fixture,
+            customer,
+            previous,
+            granted=True,
+            member=member,
+            subscription=subscription,
+        )
+        product = await set_product_benefits(
+            save_fixture, product=product, benefits=[current]
+        )
+
+        await benefit_grant_service.enqueue_benefits_grants(
+            session, "grant", customer, product, subscription=subscription
+        )
+
+        actor = broker_mock.return_value.get_actor.return_value
+        assert grant.benefit_id == previous.id
+        assert actor.message.call_args_list[0].kwargs["benefit_id"] == previous.id
+        assert actor.message.call_args_list[1].kwargs["grant_benefit_ids"] == [
+            current.id
+        ]
+
     async def test_subscription_upgrade_revokes_before_grants(
         self,
         mocker: MockerFixture,
@@ -2858,3 +2930,107 @@ class TestRevokeBenefitWithMember:
         benefit_strategy_mock.revoke.assert_awaited_once_with(
             benefit_organization, customer, {}, attempt=1, member=member_owner
         )
+
+
+@pytest.mark.anyio
+class TestOutpostChanges:
+    @pytest.mark.parametrize(
+        "action", ["grant", "revoke", "delete", "update", "cycle", "manual_revoke"]
+    )
+    async def test_logs_change_of_granted_benefits(
+        self,
+        action: str,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        set_job_queue_manager_context: JobQueueManager,
+        organization: Organization,
+        customer: Customer,
+        benefit_organization: Benefit,
+        subscription: Subscription,
+        benefit_strategy_mock: MagicMock,
+    ) -> None:
+        customer.external_id = "outpost_customer"
+        await save_fixture(customer)
+        benefit_strategy_mock.grant.return_value = {}
+        benefit_strategy_mock.cycle.return_value = {}
+        if action == "grant":
+            await benefit_grant_service.grant_benefit(
+                session,
+                redis,
+                customer,
+                benefit_organization,
+                subscription=subscription,
+            )
+        else:
+            grant = await create_benefit_grant(
+                save_fixture,
+                customer,
+                benefit_organization,
+                granted=True,
+                subscription=subscription,
+                member=None,
+            )
+            if action == "revoke":
+                await benefit_grant_service.revoke_benefit(
+                    session, redis, customer, benefit_organization, grant=grant
+                )
+            elif action == "delete":
+                await benefit_grant_service.delete_benefit_grant(session, redis, grant)
+            elif action == "update":
+                await benefit_grant_service.update_benefit_grant(session, redis, grant)
+            elif action == "cycle":
+                grant.granted_at = subscription.current_period_start - timedelta(days=1)
+                await save_fixture(grant)
+                await benefit_grant_service.cycle_benefit_grant(session, redis, grant)
+            else:
+                await benefit_grant_service.revoke(
+                    session, AuthSubject(organization, set(), None), grant.id
+                )
+        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis, None)
+
+        entries = (
+            await redis.xrange(f"outpost:changes:{customer.organization_id}") or []
+        )
+
+        assert [json.loads((fields or {})[b"event"]) for _, fields in entries] == [
+            {
+                "type": "benefit_grants",
+                "customer_id": customer_id,
+                "external_customer_id": external_customer_id,
+            }
+            for customer_id, external_customer_id in (
+                (str(customer.id), None),
+                (None, "outpost_customer"),
+                (str(customer.id), "outpost_customer"),
+            )
+        ]
+
+    @pytest.mark.auth
+    async def test_logs_change_when_manual_revoke_is_undone(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        set_job_queue_manager_context: JobQueueManager,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        customer: Customer,
+        benefit_organization: Benefit,
+    ) -> None:
+        grant = await create_benefit_grant(
+            save_fixture, customer, benefit_organization, granted=True, member=None
+        )
+        grant.manually_granted_at = utc_now()
+        grant.manually_revoked_at = utc_now()
+        await save_fixture(grant)
+
+        await benefit_grant_service.update(
+            session,
+            auth_subject,
+            grant.id,
+            BenefitGrantUpdate(manually_revoked_at=None),
+        )
+        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis, None)
+
+        assert await redis.xlen(f"outpost:changes:{customer.organization_id}") == 1

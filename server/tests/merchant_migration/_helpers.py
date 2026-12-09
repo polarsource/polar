@@ -10,6 +10,7 @@ from polar.kit.utils import utc_now
 from polar.merchant_migration import pan_transfer
 from polar.merchant_migration.canonical import (
     CanonicalCollectionMethod,
+    CanonicalCustomer,
     CanonicalDiscount,
     CanonicalDiscountDuration,
     CanonicalDiscountType,
@@ -36,6 +37,7 @@ from polar.merchant_migration.service import (
     StripeSourceCredentials,
 )
 from polar.models import (
+    Customer,
     MerchantMigration,
     MerchantMigrationRecord,
     Organization,
@@ -52,6 +54,7 @@ from polar.models.merchant_migration_record import (
 )
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.random_objects import create_customer
 
 
 async def assert_no_migrations(
@@ -166,6 +169,7 @@ def canonical_discount(
     ends_at: datetime | None = None,
     max_redemptions: int | None = None,
     product_source_ids: list[str] | None = None,
+    products_unreadable: bool = False,
 ) -> CanonicalDiscount:
     return CanonicalDiscount(
         source_id=source_id,
@@ -182,6 +186,7 @@ def canonical_discount(
         ends_at=ends_at,
         max_redemptions=max_redemptions,
         product_source_ids=product_source_ids or [],
+        products_unreadable=products_unreadable,
     )
 
 
@@ -279,6 +284,41 @@ def canonical_add_on(
         quantity=quantity,
         pricing_scheme=CanonicalPricingScheme.fixed,
     )
+
+
+async def imported_customer(
+    save_fixture: SaveFixture,
+    migration: MerchantMigration,
+    organization: Organization,
+    *,
+    source_id: str,
+) -> Customer:
+    email = f"{source_id}@example.com"
+    customer = await create_customer(
+        save_fixture,
+        organization=organization,
+        email=email,
+        stripe_customer_id=source_id,
+    )
+    await save_fixture(
+        MerchantMigrationRecord(
+            merchant_migration=migration,
+            organization=organization,
+            type=MerchantMigrationRecordType.customer,
+            status=MerchantMigrationRecordStatus.imported,
+            source_id=source_id,
+            target_id=customer.id,
+            canonical=serialize(
+                CanonicalCustomer(
+                    source_id=source_id,
+                    email=email,
+                    name=None,
+                    country=None,
+                )
+            ),
+        )
+    )
+    return customer
 
 
 async def stage_subscription_record(

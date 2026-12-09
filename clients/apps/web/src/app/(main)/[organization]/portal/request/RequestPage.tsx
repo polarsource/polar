@@ -1,5 +1,6 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { useCustomerPortalSessionRequest } from '@/hooks/queries/customerPortal'
 import { TURNSTILE_SCRIPT_URL, useTurnstile } from '@/hooks/useTurnstile'
 import { setValidationErrors } from '@/utils/api/errors'
@@ -109,7 +110,7 @@ const ClientPage = ({
           return
         }
         const authenticateURL = new URL(
-          `/${organization.slug}/portal/authenticate`,
+          `${getCustomerPortalPath(organization.slug)}/authenticate`,
           window.location.origin,
         )
         if (returnTo) {

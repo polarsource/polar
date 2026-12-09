@@ -6,7 +6,6 @@ import {
   projectDirectory,
 } from '@/commands/config/init/detect'
 import { installPackage } from '@/commands/config/init/install'
-import { resolveOrganization } from '@/commands/config/init/organization'
 import { nextSteps, renderInit, RERUN } from '@/commands/config/init/report'
 import {
   BillingConfigError,
@@ -16,6 +15,8 @@ import {
   type InitRequired,
   type InitWritten,
 } from '@/schemas/BillingConfig'
+import { AuthError } from '@/schemas/Auth'
+import { Auth } from '@/services/auth'
 import { AgentSetup } from '@/services/agent-setup/service'
 import { BillingConfig } from '@/services/billing-config/service'
 import { Organizations } from '@/services/organizations'
@@ -24,13 +25,7 @@ import { banner } from '@/utils/logo'
 import { interactive } from '@/utils/prompt'
 import { target } from '@/utils/billing-config/review'
 import { output } from '@/utils/command'
-import {
-  confirm as confirmFlag,
-  local,
-  org,
-  production,
-  sandbox,
-} from '@/utils/flags'
+import { confirm as confirmFlag, org } from '@/utils/flags'
 import { Output } from '@/utils/output'
 import { withProgress } from '@/utils/progress'
 import { initUsage } from '@/utils/billing-config/usage'
@@ -72,12 +67,17 @@ const externalIds = Flag.atLeast(
   0,
 )
 
+const requireSession = Effect.gen(function* () {
+  const auth = yield* Auth
+  if ((yield* auth.override) || (yield* auth.environments).length > 0) return
+  return yield* new AuthError({
+    message: 'Not logged in. Run polar auth login first.',
+  })
+})
+
 export const init = Command.make('init', {
   file,
   org,
-  sandbox,
-  production,
-  local,
   format,
   skipInstall,
   confirm: acceptSuggestions,
@@ -91,11 +91,6 @@ export const init = Command.make('init', {
       command: 'polar config init',
       description:
         'Write a config for the active organization at the root of your project',
-    },
-    {
-      command: 'polar config init --sandbox',
-      description:
-        'Set up your sandbox organization, logging in first if needed',
     },
     {
       command: 'polar config init --org acme --format json',
@@ -119,20 +114,7 @@ export const init = Command.make('init', {
   ]),
   output({
     result: InitOutput,
-    run: (
-      {
-        file,
-        org,
-        sandbox,
-        production,
-        local,
-        format,
-        skipInstall,
-        confirm,
-        externalIds,
-      },
-      { say },
-    ) =>
+    run: ({ file, org, format, skipInstall, confirm, externalIds }, { say }) =>
       Effect.gen(function* () {
         const billing = yield* BillingConfig
         const fs = yield* FileSystem.FileSystem
@@ -152,10 +134,9 @@ export const init = Command.make('init', {
         return yield* withProgress((progress) =>
           Effect.gen(function* () {
             yield* progress.start('Resolving organization')
-            const organization = yield* resolveOrganization(
-              { sandbox, production, local },
+            yield* requireSession
+            const organization = yield* (yield* Organizations).resolve(
               Option.getOrUndefined(org),
-              prompt,
             )
             yield* progress.finish(target(organization))
             const path = Option.getOrUndefined(file)
@@ -217,11 +198,18 @@ export const init = Command.make('init', {
             yield* progress.finish(
               caller === undefined ? 'A human' : `An agent, ${caller}`,
             )
+            const live = yield* billing.catalogs(organization).pipe(
+              Effect.map((catalogs) => catalogs.live),
+              Effect.option,
+              Effect.map(Option.getOrUndefined),
+            )
             const shared = {
               file: prepared.file,
               format: prepared.format,
               skipped: prepared.skipped,
+              enabled: true as const,
               already_enabled: prepared.already_enabled,
+              ...(live === undefined ? {} : { live }),
               ...(install ? { install } : {}),
               ...(active ? {} : { org: organization.id }),
               ...(caller ? { caller } : {}),

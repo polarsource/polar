@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 /* ---------- Drawings borrowed from the field guide's contents, where a chapter says the feature best ---------- */
 
 /** A drawing on the field guide's 120 square, cropped a little so it sits at the size of the marks above. */
-const poster = (drawing: ReactNode, label: string) => {
+export const poster = (drawing: ReactNode, label: string) => {
   const Poster = () => (
     <svg
       viewBox="4 4 112 112"
@@ -52,12 +52,15 @@ export const BenefitsMark = guide(
 /* ---------- Drawn in the field guide's hand, for the features it has no chapter for ---------- */
 
 /** The field guide's inks: Snow for the subject, Mist behind it, and the faintest for guides. */
-const SNOW = '#d8d8d8'
-const MIST = '#7b7b7b'
-const FOG = '#4a4a4a'
+export const SNOW = '#d8d8d8'
+export const MIST = '#7b7b7b'
+export const FOG = '#4a4a4a'
 /** The page behind the drawing, for circles that knock out the line they sit on. */
-const GROUND = 'var(--color-polar-950)'
-const DOTS = { strokeDasharray: '0.1 3', strokeLinecap: 'round' } as const
+export const GROUND = 'var(--color-polar-950)'
+export const DOTS = {
+  strokeDasharray: '0.1 3',
+  strokeLinecap: 'round',
+} as const
 
 /**
  * A trial: the free days dotted along the line under a bracket, a switch where it converts, and from there the paid

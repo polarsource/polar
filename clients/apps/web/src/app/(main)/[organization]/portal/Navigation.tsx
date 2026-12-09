@@ -1,5 +1,6 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import {
   useCustomerPortalLogout,
   usePortalAuthenticatedUser,
@@ -22,14 +23,14 @@ const links = (
 
   return [
     {
-      href: `/${organization.slug}/portal/overview`,
+      href: `${getCustomerPortalPath(organization.slug)}/overview`,
       label: 'Overview',
       isActive: (path: string) => path.includes('/overview'),
     },
     ...(canAccessBilling
       ? [
           {
-            href: `/${organization.slug}/portal/orders`,
+            href: `${getCustomerPortalPath(organization.slug)}/orders`,
             label: 'Orders',
             isActive: (path: string) => path.includes('/orders'),
           },
@@ -38,7 +39,7 @@ const links = (
     ...(portalSettings.usage.show
       ? [
           {
-            href: `/${organization.slug}/portal/usage`,
+            href: `${getCustomerPortalPath(organization.slug)}/usage`,
             label: 'Usage',
             isActive: (path: string) => path.includes('/usage'),
           },
@@ -47,7 +48,7 @@ const links = (
     ...(canAccessBilling
       ? [
           {
-            href: `/${organization.slug}/portal/settings`,
+            href: `${getCustomerPortalPath(organization.slug)}/settings`,
             label: 'Billing',
             isActive: (path: string) => path.includes('/settings'),
           },
@@ -73,7 +74,9 @@ const NavigationContent = ({
 
   const onLogout = async () => {
     await logout.mutateAsync().catch(() => undefined)
-    router.replace(`/${organization.slug}/portal/request?logged_out=true`)
+    router.replace(
+      `${getCustomerPortalPath(organization.slug)}/request?logged_out=true`,
+    )
   }
 
   const buildPath = (path: string) => {

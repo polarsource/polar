@@ -139,9 +139,9 @@ async def run(
     redis = create_redis("script")
     broker = dramatiq.get_broker()
     try:
-        async with JobQueueManager.open(broker, redis) as manager:
-            for id in customer_meter_id:
-                async with sessionmaker() as session:
+        for id in customer_meter_id:
+            async with sessionmaker() as session:
+                async with JobQueueManager.open(broker, redis, session) as manager:
                     try:
                         units = await compensate(session, redis, id)
                     except CompensationMismatch as e:
@@ -150,14 +150,12 @@ async def run(
                         typer.echo(f"{id}: rolled back, {e}")
                         continue
                     if execute:
+                        await manager.flush_to_database(broker, session)
                         await session.commit()
-                        await manager.flush(broker, redis)
                     else:
                         await session.rollback()
                         manager.reset()
-                    typer.echo(
-                        f"{id}: {'credited' if execute else 'would credit'} {units}"
-                    )
+                typer.echo(f"{id}: {'credited' if execute else 'would credit'} {units}")
     finally:
         await redis.aclose()
         await engine.dispose()

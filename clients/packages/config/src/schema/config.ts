@@ -1,7 +1,14 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec'
 import { Schema } from 'effect'
 import { runtimeConfig } from './runtime'
-import { BenefitConfig, flag, credits, slackChannel, custom } from './benefit'
+import {
+  BenefitConfig,
+  flag,
+  credits,
+  slackChannel,
+  custom,
+  licenseKey,
+} from './benefit'
 import {
   metadataKey,
   type DeclaredMetadata,
@@ -213,7 +220,10 @@ const assertKnown = (
 ) => {
   const unknown = references.find((reference) => !ids.has(reference))
   if (unknown !== undefined) {
-    throw new Error(`${owner} references unknown ${kind} "${unknown}".`)
+    throw Object.assign(
+      new Error(`${owner} references unknown ${kind} "${unknown}".`),
+      { reference: unknown, known: [...ids] },
+    )
   }
 }
 
@@ -416,8 +426,9 @@ type ConnectedConfig<
   ? { readonly events: Extract<Events, EventSchemas> }
   : unknown)
 
-type MetadataInput<Event> =
-  Event extends StandardSchemaV1<infer Input extends object> ? Input : never
+type MetadataInput<Event> = Event extends StandardSchemaV1
+  ? Extract<StandardSchemaV1.InferInput<Event>, object>
+  : never
 
 type RefsFor<
   Events extends EventDefinitions | undefined,
@@ -452,6 +463,11 @@ export interface Config<
    * client can match it without depending on this package.
    */
   readonly '~catalogReferences'?: References
+  /**
+   * The schema of each declared event, keyed by name. A string key, so a client
+   * can validate tracked metadata without depending on this package.
+   */
+  readonly '~eventSchemas': Readonly<Record<string, StandardSchemaV1>>
   readonly toJSON: () => PolarConfig
   readonly [runtimeConfig]: () => ConnectedConfig<Meters, Benefits, Events>
 }
@@ -567,7 +583,13 @@ export const defineConfig = <
       definition[deprecatedKey] ? [external_id] : [],
     ),
   )
-  const benefits = input.benefits?.({ flag, credits, slackChannel, custom })
+  const benefits = input.benefits?.({
+    flag,
+    credits,
+    slackChannel,
+    custom,
+    licenseKey,
+  })
   const benefitEntries = Object.entries<BenefitDefinition>(benefits ?? {})
   const benefitIds = new Set(benefitEntries.map(([external_id]) => external_id))
   const deprecatedBenefitIds = new Set(
@@ -734,6 +756,7 @@ export const defineConfig = <
 
   type Connected = ConnectedConfig<Meters, Benefits, Events>
   return {
+    '~eventSchemas': events ?? {},
     toJSON: () => structuredClone(config),
     [runtimeConfig]: () =>
       ({

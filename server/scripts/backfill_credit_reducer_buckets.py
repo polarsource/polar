@@ -81,20 +81,21 @@ async def backfill(
     after: uuid.UUID | None = None
     try:
         # Seals enqueue outpost events: without a manager they fail and roll back.
-        async with JobQueueManager.open(broker, redis) as manager:
-            while True:
-                async with sessionmaker.begin() as session:
+        while True:
+            async with sessionmaker() as session:
+                async with JobQueueManager.open(broker, redis, session) as manager:
                     last = await backfill_batch(
                         session,
                         after=after,
                         batch_size=batch_size,
                         customer_meter_ids=customer_meter_id,
                     )
-                if last is None:
-                    break
-                await manager.flush(broker, redis)
-                after = last
-                typer.echo(f"Rebuilt up to customer meter {last}")
+                    await manager.flush_to_database(broker, session)
+                    await session.commit()
+            if last is None:
+                break
+            after = last
+            typer.echo(f"Rebuilt up to customer meter {last}")
     finally:
         await redis.aclose()
         await engine.dispose()

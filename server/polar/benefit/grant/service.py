@@ -38,13 +38,15 @@ from polar.models.benefit import BenefitType
 from polar.models.benefit_grant import BenefitGrantScope, BenefitGrantSelector
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.organization.resolver import get_payload_organization
+from polar.outpost.stream import enqueue as enqueue_outpost_event
 from polar.postgres import AsyncSession
 from polar.redis import Redis
+from polar.reducer.bucket_repository import get_customer_identities
 from polar.subscription.repository import SubscriptionRepository
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import can_retry, enqueue_job
 
-from ..registry import get_benefit_strategy
+from ..registry import get_benefit_strategy, grant_follows_versions
 from ..strategies import (
     BenefitActionRequiredError,
     BenefitGrantProperties,
@@ -219,6 +221,7 @@ class BenefitGrantService:
                 grant.benefit.organization,
                 SystemEvent.benefit_manually_revoked,
             )
+            self._log_outpost_change(grant.benefit.organization_id, grant.customer)
         if not grant.is_revoked:
             enqueue_job(
                 "benefit.revoke",
@@ -256,6 +259,7 @@ class BenefitGrantService:
         await self._create_manual_event(
             session, grant, grant.benefit.organization, SystemEvent.benefit_unrevoked
         )
+        self._log_outpost_change(grant.benefit.organization_id, grant.customer)
         if grant.is_granted:
             return grant
 
@@ -317,6 +321,7 @@ class BenefitGrantService:
         is_granted: bool | None = None,
         customer_id: Sequence[UUID] | None = None,
         external_customer_id: Sequence[str] | None = None,
+        benefit_id: Sequence[UUID] | None = None,
         external_benefit_id: Sequence[str] | None = None,
         member_id: Sequence[UUID] | None = None,
         external_member_id: Sequence[str] | None = None,
@@ -351,6 +356,9 @@ class BenefitGrantService:
 
         if external_customer_id is not None:
             statement = statement.where(Customer.external_id.in_(external_customer_id))
+
+        if benefit_id is not None:
+            statement = statement.where(BenefitGrant.benefit_id.in_(benefit_id))
 
         if external_benefit_id is not None:
             # A deleted benefit's external ID can be reused before its grants are
@@ -607,11 +615,25 @@ class BenefitGrantService:
             else []
         )
 
+        new_versions = self._get_new_versions(
+            product, grant_benefit_ids, existing_grants
+        )
         # Include outdated grants (from subscription upgrades/downgrades)
         outdated_grants = await repository.list_outdated_grants(
-            product, member_id=member_id, **scope
+            product,
+            member_id=member_id,
+            options=(joinedload(BenefitGrant.benefit),) if new_versions else (),
+            **scope,
         )
-        revoke_benefit_ids.extend(g.benefit_id for g in outdated_grants)
+        moved_grants = await self._move_grants_to_new_versions(
+            session, customer, member_id, outdated_grants, new_versions
+        )
+        for grant in outdated_grants:
+            if grant in moved_grants:
+                grant_benefit_ids.remove(grant.benefit_id)
+                enqueue_job("benefit.update", benefit_grant_id=grant.id)
+            else:
+                revoke_benefit_ids.append(grant.benefit_id)
 
         if not revoke_benefit_ids and not grant_benefit_ids:
             return
@@ -650,6 +672,61 @@ class BenefitGrantService:
                 member_id=member_id,
                 **scope_args,
             )
+
+    def _get_new_versions(
+        self,
+        product: Product,
+        grant_benefit_ids: Sequence[UUID],
+        existing_grants: Sequence[BenefitGrant],
+    ) -> dict[tuple[str | None, BenefitType], Benefit]:
+        existing_benefit_ids = {grant.benefit_id for grant in existing_grants}
+        return {
+            (benefit.external_id, benefit.type): benefit
+            for benefit in product.benefits
+            if benefit.id in grant_benefit_ids
+            and benefit.id not in existing_benefit_ids
+            and benefit.external_id is not None
+            and grant_follows_versions(benefit.type)
+        }
+
+    async def _move_grants_to_new_versions(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        member_id: UUID | None,
+        outdated_grants: Sequence[BenefitGrant],
+        new_versions: dict[tuple[str | None, BenefitType], Benefit],
+    ) -> Sequence[BenefitGrant]:
+        if not new_versions:
+            return []
+
+        # Customer-wide jobs grant to the owner member, so only their grants can move
+        if member_id is None:
+            owner = await MemberRepository.from_session(
+                session
+            ).get_owner_by_customer_id(customer.id)
+            member_id = owner.id if owner is not None else None
+
+        repository = BenefitGrantRepository.from_session(session)
+        remaining = dict(new_versions)
+        moved_grants = []
+        for grant in outdated_grants:
+            if (
+                grant.member_id != member_id
+                or not grant.is_granted_and_unsuppressed
+                or grant.benefit.is_current
+            ):
+                continue
+            new_version = remaining.pop(
+                (grant.benefit.external_id, grant.benefit.type), None
+            )
+            if new_version is None:
+                continue
+            await repository.update(
+                grant, update_dict={"benefit": new_version}, flush=True
+            )
+            moved_grants.append(grant)
+        return moved_grants
 
     async def enqueue_benefit_grant_updates(
         self,
@@ -974,6 +1051,19 @@ class BenefitGrantService:
         loaded.previous_properties = previous_grant_properties
         await webhook_service.send(session, benefit.organization, event_type, loaded)
         enqueue_job("customer.state_changed", grant.customer_id)
+        # An update or a cycle can fail and take the benefit away.
+        self._log_outpost_change(benefit.organization_id, loaded.customer)
+
+    def _log_outpost_change(self, organization_id: UUID, customer: Customer) -> None:
+        for customer_id, external_customer_id in get_customer_identities(customer):
+            enqueue_outpost_event(
+                organization_id,
+                {
+                    "type": "benefit_grants",
+                    "customer_id": customer_id,
+                    "external_customer_id": external_customer_id,
+                },
+            )
 
 
 benefit_grant = BenefitGrantService()

@@ -10,9 +10,12 @@ const IN_VIEW_THRESHOLD = 0.5
 export const StreamVideo = ({
   videoId,
   controls = false,
+  silent = false,
 }: {
   videoId: string
   controls?: boolean
+  /** The video has no sound, so the mute toggle is left out. */
+  silent?: boolean
 }) => {
   const [muted, setMuted] = useState(true)
   const [inView, setInView] = useState(false)
@@ -59,13 +62,13 @@ export const StreamVideo = ({
           loop
           onCanPlay={syncPlayback}
         />
-        {controls ? null : (
+        {controls || silent ? null : (
           <button
             type="button"
             onClick={() => setMuted((value) => !value)}
             aria-label={muted ? 'Unmute video' : 'Mute video'}
             aria-pressed={!muted}
-            className="absolute top-4 right-4 z-10 flex h-16 w-16 cursor-pointer items-center justify-center text-4xl text-white md:top-12 md:right-12 md:text-5xl"
+            className="absolute top-3 right-3 z-10 flex h-10 w-10 cursor-pointer items-center justify-center text-2xl text-white md:top-6 md:right-6 md:text-3xl"
           >
             {muted ? (
               <VolumeOff fontSize="inherit" />

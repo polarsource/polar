@@ -2,14 +2,24 @@
 
 import { DisputeContextView } from '@/components/Disputes/DisputeContextView'
 import {
+  DisputeEvidenceFields,
+  DisputeEvidenceValues,
+  getPolarEvidenceNote,
+  toDisputeEvidenceItems,
+} from '@/components/Disputes/DisputeEvidenceFields'
+import {
   DisputeEvidenceState,
   DisputeEvidenceUpload,
 } from '@/components/Disputes/DisputeEvidenceUpload'
+import {
+  DisputeFormField,
+  DisputeFormSection,
+} from '@/components/Disputes/DisputeFormSection'
+import { DisputeRespondTitle } from '@/components/Disputes/DisputeRespondTitle'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { toast } from '@/components/Toast/use-toast'
 import { useReplyToSupportCase } from '@/hooks/queries/org'
 import { useOrder } from '@/hooks/queries/orders'
-import { getDisputeReasonExplanation } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
 import { Button, Input, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -22,8 +32,6 @@ import {
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-
-const MIN_EXPLANATION_LENGTH = 20
 
 const REASON_OPTIONS = [
   {
@@ -59,19 +67,25 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
     fileIds: [],
     isUploading: false,
   })
+  const [evidenceValues, setEvidenceValues] = useState<DisputeEvidenceValues>(
+    {},
+  )
   const reply = useReplyToSupportCase()
 
   const hasReason = reason !== ''
   const otherReasonProvided =
     reason === 'other' ? otherReason.trim().length > 0 : true
-  const hasExplanation = explanation.trim().length >= MIN_EXPLANATION_LENGTH
+  const hasExplanation = explanation.trim().length > 0
   const hasCase = caseId != null
 
   const isValid = hasReason && otherReasonProvided && hasExplanation && hasCase
+  const isUploading =
+    evidence.isUploading ||
+    Object.values(evidenceValues).some((value) => value.isUploading)
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!isValid || evidence.isUploading || caseId == null) {
+    if (!isValid || isUploading || caseId == null) {
       return
     }
     const result = await reply.mutateAsync({
@@ -81,6 +95,7 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
       file_ids: evidence.fileIds,
       win_reason: reason || null,
       win_reason_other: reason === 'other' ? otherReason.trim() : null,
+      evidence: toDisputeEvidenceItems(evidenceValues),
     })
     if (result.error) {
       toast({
@@ -94,16 +109,7 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
 
   return (
     <DashboardBody
-      title={
-        <Box flexDirection="column" rowGap="xs">
-          <Text variant="heading-xs" as="h2">
-            Counter dispute
-          </Text>
-          <Text color="muted">
-            {getDisputeReasonExplanation(dispute.reason)}
-          </Text>
-        </Box>
-      }
+      title={<DisputeRespondTitle reason={dispute.reason} />}
       contextViewTitle="Details"
       contextViewClassName="bg-transparent dark:bg-transparent border-none rounded-none md:shadow-none"
       contextView={
@@ -114,39 +120,34 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
     >
       <div className="w-full">
         <form onSubmit={handleSubmit}>
-          <Box flexDirection="column" rowGap="xl">
-            <Box flexDirection="column" rowGap="xs">
-              <Box flexDirection="column" rowGap="xs" marginBottom="s">
-                <Text variant="heading-xxs" as="h3">
-                  Why should you win this dispute?
-                </Text>
-                <Text variant="caption" color="muted">
-                  Choose the reason that best describes your case.
-                </Text>
-              </Box>
-              <RadioGroup
-                value={reason}
-                onValueChange={(value) =>
-                  setReason(value as schemas['DisputeWinReason'])
-                }
-              >
-                {REASON_OPTIONS.map((option) => (
-                  <Box key={option.value} alignItems="center" columnGap="m">
-                    <RadioGroupItem
-                      value={option.value}
-                      id={`reason-${option.value}`}
-                    />
-                    <Label
-                      htmlFor={`reason-${option.value}`}
-                      className="cursor-pointer"
-                    >
-                      {option.label}
-                    </Label>
-                  </Box>
-                ))}
-              </RadioGroup>
-              {reason === 'other' && (
-                <Box marginTop="s">
+          <Box flexDirection="column" rowGap="2xl">
+            <DisputeFormSection
+              title="Your response"
+              description="Tell us why the dispute should be decided in your favor."
+            >
+              <DisputeFormField label="Why should you win this dispute?">
+                <RadioGroup
+                  value={reason}
+                  onValueChange={(value) =>
+                    setReason(value as schemas['DisputeWinReason'])
+                  }
+                >
+                  {REASON_OPTIONS.map((option) => (
+                    <Box key={option.value} alignItems="center" columnGap="m">
+                      <RadioGroupItem
+                        value={option.value}
+                        id={`reason-${option.value}`}
+                      />
+                      <Label
+                        htmlFor={`reason-${option.value}`}
+                        className="cursor-pointer"
+                      >
+                        {option.label}
+                      </Label>
+                    </Box>
+                  ))}
+                </RadioGroup>
+                {reason === 'other' && (
                   <Input
                     value={otherReason}
                     onChange={(event) => setOtherReason(event.target.value)}
@@ -154,52 +155,47 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
                     maxLength={500}
                     autoFocus
                   />
+                )}
+              </DisputeFormField>
+              <DisputeFormField
+                label="Explain your case"
+                description="Describe what happened and why the customer's claim is incorrect. Include dates and specifics."
+              >
+                <Textarea
+                  value={explanation}
+                  onChange={(event) => setExplanation(event.target.value)}
+                  placeholder="Describe what happened…"
+                  className="min-h-32"
+                  maxLength={5000}
+                />
+                <Box justifyContent="end">
+                  <Text variant="caption" color="muted">
+                    {explanation.trim().length} / 5000
+                  </Text>
                 </Box>
-              )}
-            </Box>
+              </DisputeFormField>
+            </DisputeFormSection>
 
-            <Box flexDirection="column" rowGap="xs">
-              <Box flexDirection="column" rowGap="xs" marginBottom="s">
-                <Text variant="heading-xxs" as="h3">
-                  Why is this payment legitimate?
-                </Text>
-                <Text variant="caption" color="muted">
-                  Explain why the customer&apos;s claim is incorrect and include
-                  any context that supports your case.
-                </Text>
-              </Box>
-              <Textarea
-                value={explanation}
-                onChange={(event) => setExplanation(event.target.value)}
-                placeholder="Describe the evidence that proves this payment is valid…"
-                className="min-h-32"
-                maxLength={5000}
-              />
-              <Box justifyContent="between">
-                <Text variant="caption" color="muted">
-                  Minimum {MIN_EXPLANATION_LENGTH} characters
-                </Text>
-                <Text variant="caption" color="muted">
-                  {explanation.trim().length} / 5000
-                </Text>
-              </Box>
-            </Box>
-
-            <Box flexDirection="column" rowGap="xs">
-              <Box flexDirection="column" rowGap="xs" marginBottom="s">
-                <Text variant="heading-xxs" as="h3">
-                  Supporting evidence
-                </Text>
-                <Text variant="caption" color="muted">
-                  Upload any communication with the customer that you feel is
-                  relevant to your case.
-                </Text>
-              </Box>
-              <DisputeEvidenceUpload
+            <DisputeFormSection
+              title="Evidence"
+              description={`Add what you have. Everything here is optional, but each item strengthens your case.${getPolarEvidenceNote(dispute.evidence_requirements)}`}
+            >
+              <DisputeEvidenceFields
                 organization={organization}
-                onChange={setEvidence}
+                requirements={dispute.evidence_requirements}
+                values={evidenceValues}
+                onChange={setEvidenceValues}
               />
-            </Box>
+              <DisputeFormField
+                label="Other supporting files"
+                description="Emails or messages with the customer, and anything else relevant to your case."
+              >
+                <DisputeEvidenceUpload
+                  organization={organization}
+                  onChange={setEvidence}
+                />
+              </DisputeFormField>
+            </DisputeFormSection>
 
             <Box flexDirection="row" justifyContent="end" columnGap="m">
               <Link href={disputePath}>
@@ -210,7 +206,7 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
               <Button
                 type="submit"
                 loading={reply.isPending}
-                disabled={!isValid || evidence.isUploading}
+                disabled={!isValid || isUploading}
               >
                 Counter dispute
               </Button>

@@ -102,7 +102,7 @@ export const Composer = ({
   }
 
   return (
-    <Box display="flex" flexDirection="column" rowGap="s">
+    <Box flexDirection="column" rowGap="s">
       <div className="flex items-end gap-2">
         {allowAttachments && (
           <>
@@ -198,7 +198,7 @@ export const Composer = ({
       {showMinimumCharCounter && (
         <div className="flex gap-2">
           {allowAttachments && <div className="ml-[-10px] w-8 shrink-0" />}
-          <Box display="flex" flexGrow={1} justifyContent="between">
+          <Box flexGrow={1} justifyContent="between">
             <Text variant="caption" color="muted">
               Minimum {minTextLength} characters
             </Text>

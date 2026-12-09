@@ -157,6 +157,7 @@ class Settings(BaseSettings):
 
     WORKER_DEFAULT_DEBOUNCE_MIN_THRESHOLD: timedelta = timedelta(seconds=15)
     WORKER_DEFAULT_DEBOUNCE_MAX_THRESHOLD: timedelta = timedelta(minutes=15)
+    TASKS_OUTBOX_ENABLED: bool = False
 
     CUSTOMER_METER_UPDATE_DEBOUNCE_MIN_THRESHOLD: timedelta = timedelta(seconds=15)
     CUSTOMER_METER_UPDATE_DEBOUNCE_MAX_THRESHOLD: timedelta = timedelta(minutes=180)
@@ -444,6 +445,10 @@ class Settings(BaseSettings):
     MEMORY_PROFILE_INTERVAL: int = 300  # seconds between snapshots
     MEMORY_PROFILE_S3_BUCKET_NAME: str | None = None
 
+    # Garbage collector pause monitoring
+    GC_MONITOR_ENABLED: bool = False
+    GC_MONITOR_SLOW_THRESHOLD_MS: Annotated[int, Ge(1)] = 100
+
     # Logfire
     LOGFIRE_TOKEN: str | None = None
     # Records only root spans, like request spans, without database or Redis spans
@@ -706,6 +711,37 @@ class Settings(BaseSettings):
         "backoffice",
         "maintainer",
         "finance",
+        # Email senders
+        "noreply",
+        "no-reply",
+        "postmaster",
+        "abuse",
+        "mailer-daemon",
+        "hostmaster",
+        "webmaster",
+        # Official-looking
+        "support",
+        "billing",
+        "security",
+        "admin",
+        "administrator",
+        "root",
+        "notifications",
+        "verify",
+        "payments",
+        "payouts",
+        "invoice",
+        "receipt",
+        "receipts",
+        "trust",
+        "safety",
+        "compliance",
+        "official",
+        # Polar
+        "polar",
+        "polarsh",
+        "polar-sh",
+        "polarsource",
         # Misc
         ".well-known",
     ]

@@ -19,6 +19,7 @@ from pydantic import (
 from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.versioning import (
     APIVersion,
+    IntegerUpTo,
     QuerySchema,
     Version,
     VersionedJsonSchema,
@@ -453,3 +454,32 @@ def test_versioned_json_schema(
         assert schema["required"] == ["value"]
         assert schema["properties"]["value"] == {**expected, "title": "Value"}
         assert Resource(value="present").model_dump() == {"value": "present"}
+
+
+class Credits(BaseModel):
+    units: Annotated[float, IntegerUpTo(up_to=CURRENT_VERSION)]
+
+
+@pytest.mark.parametrize(
+    ("api_version", "fractional", "whole", "schema_type"),
+    [
+        (APIVersion(2026, 1), 1499, 2000, "integer"),
+        (CURRENT_VERSION, 1499, 2000, "integer"),
+        (NEXT_VERSION, 1499.5, 2000, "number"),
+    ],
+)
+def test_integer_up_to(
+    api_version: APIVersion, fractional: float, whole: int, schema_type: str
+) -> None:
+    with api_version_context(api_version):
+        fractional_json = Credits(units=1499.5).model_dump(mode="json")["units"]
+        whole_json = Credits(units=2000.0).model_dump(mode="json")["units"]
+        schema = Credits.model_json_schema(mode="serialization")
+
+    assert (fractional_json, type(fractional_json)) == (fractional, type(fractional))
+    assert (whole_json, type(whole_json)) == (whole, int)
+    assert schema["properties"]["units"]["type"] == schema_type
+
+
+def test_integer_up_to_keeps_the_value_without_a_version() -> None:
+    assert Credits(units=1499.5).model_dump(mode="json") == {"units": 1499.5}

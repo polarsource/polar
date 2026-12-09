@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
 from authlib.integrations.sqla_oauth2 import OAuth2TokenMixin
-from sqlalchemy import Index, String, text
+from sqlalchemy import BigInteger, Index, String, text
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from polar.auth.scope import Scope, scope_to_set
@@ -32,6 +32,9 @@ class OAuth2Token(RecordModel, OAuth2TokenMixin, SubTypeModelMixin):
     client_id: Mapped[str] = mapped_column(String(52), nullable=False)
     refresh_token_family_id: Mapped[UUID | None] = mapped_column(index=True)
     nonce: Mapped[str | None] = mapped_column(String, index=True, nullable=True)
+    subject_token_expires_at: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True, default=None
+    )
 
     @declared_attr
     def client(cls) -> "Mapped[OAuth2Client]":

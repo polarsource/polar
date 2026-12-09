@@ -248,6 +248,7 @@ export default {
       paymentNotCompleted: '결제가 완료되지 않았습니다. 다시 시도해 주세요.',
       paymentFormNotLoaded:
         '결제 양식을 불러오지 못했습니다. 페이지를 새로고침한 후 다시 시도해 주세요.',
+      confirmFailed: '문제가 발생했습니다. 다시 시도해 주세요.',
     },
     cta: {
       startTrial: '체험 시작하기',
@@ -299,14 +300,6 @@ export default {
     meter_credit: '사용량 크레딧',
     feature_flag: '기능 플래그',
     slack_shared_channel: '공유 Slack 채널',
-  },
-  ordinal: {
-    zero: '번째',
-    one: '번째',
-    two: '번째',
-    few: '번째',
-    many: '번째',
-    other: '번째',
   },
   embedPaymentMethod: {
     title: '결제 수단 추가',

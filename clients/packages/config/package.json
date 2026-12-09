@@ -4,7 +4,7 @@
   "author": "Polar",
   "license": "Apache-2.0",
   "type": "module",
-  "version": "0.0.4",
+  "version": "1.0.1",
   "repository": {
     "type": "git",
     "url": "https://github.com/polarsource/polar.git",
@@ -53,7 +53,7 @@
   },
   "dependencies": {
     "@standard-schema/spec": "^1.1.0",
-    "effect": "^4.1.7"
+    "effect": "^4.2.0"
   },
   "devDependencies": {
     "@polar-sh/typescript-config": "workspace:*",

@@ -251,6 +251,7 @@ export default {
       paymentNotCompleted: 'Betalningen genomfördes inte. Försök igen.',
       paymentFormNotLoaded:
         'Betalningsformuläret kunde inte laddas. Uppdatera sidan och försök igen.',
+      confirmFailed: 'Något gick fel. Försök igen.',
     },
     cta: {
       startTrial: 'Starta testperiod',
@@ -302,14 +303,6 @@ export default {
     meter_credit: 'Mätarkrediter',
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Delad Slack-kanal',
-  },
-  ordinal: {
-    zero: ':e',
-    one: ':a',
-    two: ':a',
-    few: ':e',
-    many: ':e',
-    other: ':e',
   },
   embedPaymentMethod: {
     title: 'Lägg till betalningsmetod',

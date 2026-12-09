@@ -47,6 +47,7 @@ from polar.models import (
     EmailLog,
     Event,
     EventType,
+    FederationPolicy,
     File,
     IssueReward,
     Member,
@@ -148,7 +149,7 @@ from polar.models.user_organization import OrganizationRole
 from polar.models.wallet import WalletType
 from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.notification_recipient.schemas import NotificationRecipientPlatform
-from polar.oauth2.constants import CLAIM_GRANT_TYPE
+from polar.oauth2.constants import CLAIM_GRANT_TYPE, TOKEN_EXCHANGE_GRANT_TYPE
 from polar.product.price_set import PriceSet
 from polar.product.tiers import SeatTierType, Tiers, TierType
 from polar.tax.calculation import TaxBreakdownItem
@@ -294,6 +295,51 @@ async def agent(save_fixture: SaveFixture, organization: Organization) -> Agent:
     return await create_agent(save_fixture, organization=organization)
 
 
+async def create_federation_policy(
+    save_fixture: SaveFixture,
+    *,
+    organization: Organization,
+    issuer: str = "https://token.actions.githubusercontent.com",
+    audience: str = "polar",
+    subject: str = "repo:acme/app:ref:refs/heads/main",
+    scope: str = "products:read orders:read",
+    **kwargs: Any,
+) -> FederationPolicy:
+    oauth2_client = OAuth2Client(client_id=rstr("polar_ci_"))
+    oauth2_client.set_client_metadata(
+        {
+            "client_name": "Test Federation Policy",
+            "token_endpoint_auth_method": "none",
+            "redirect_uris": [],
+            "grant_types": [TOKEN_EXCHANGE_GRANT_TYPE],
+            "response_types": [],
+            "scope": scope,
+        }
+    )
+    federation_policy = FederationPolicy(
+        issuer=issuer,
+        audience=audience,
+        subject=subject,
+        scope=scope,
+        organization=organization,
+        oauth2_client=oauth2_client,
+        **kwargs,
+    )
+    await save_fixture(federation_policy)
+    return federation_policy
+
+
+@pytest.fixture
+async def reducer_billing_enabled(
+    save_fixture: SaveFixture, organization: Organization
+) -> None:
+    organization.feature_settings = {
+        **organization.feature_settings,
+        "reducer_billing_enabled": True,
+    }
+    await save_fixture(organization)
+
+
 @pytest.fixture
 async def config_as_code_enabled(
     save_fixture: SaveFixture, organization: Organization
@@ -301,6 +347,7 @@ async def config_as_code_enabled(
     organization.feature_settings = {
         **organization.feature_settings,
         "config_as_code_enabled": True,
+        "reducer_billing_enabled": True,
     }
     await save_fixture(organization)
 
@@ -2489,10 +2536,12 @@ async def create_payment(
     trigger: PaymentTrigger | None = None,
     checkout: Checkout | None = None,
     order: Order | None = None,
+    created_at: datetime | None = None,
 ) -> Payment:
     if method_metadata is None:
         method_metadata = {}
     payment = Payment(
+        created_at=created_at or utc_now(),
         processor=processor,
         status=status,
         amount=amount,

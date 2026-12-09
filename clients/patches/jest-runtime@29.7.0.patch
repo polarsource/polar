@@ -1,0 +1,22 @@
+diff --git a/build/helpers.js b/build/helpers.js
+index 1048868f809169c51691cb107f90fb1d0d840b52..28db88aa6ac7a9a6d1e08e2294f4f7961fcba523 100644
+--- a/build/helpers.js
++++ b/build/helpers.js
+@@ -15,7 +15,7 @@ function path() {
+   return data;
+ }
+ function _glob() {
+-  const data = _interopRequireDefault(require('glob'));
++  const data = require('glob');
+   _glob = function () {
+     return data;
+   };
+@@ -107,7 +107,7 @@ const findSiblingsWithFileExtension = (
+     try {
+       const slashedDirname = (0, _slash().default)(dirname);
+       const matches = _glob()
+-        .default.sync(`${pathToModule}.*`)
++        .globSync(`${pathToModule}.*`)
+         .map(match => (0, _slash().default)(match))
+         .map(match => {
+           const relativePath = path().posix.relative(slashedDirname, match);

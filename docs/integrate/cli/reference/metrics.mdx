@@ -35,6 +35,7 @@ polar metrics get [flags]
 | `--interval` | `choice` | Required. Interval between two timestamps. (choices: year, month, week, day, hour) |
 | `--organization-id`, `--org` | `string` | Filter by organization ID. Defaults to the active organization. |
 | `--product-id` | `string` | Filter by product ID. |
+| `--external-product-id` | `string` | Filter by product external ID. |
 | `--billing-type` | `choice` | Filter by billing type. `recurring` will filter data corresponding to subscriptions creations or renewals. `one_time` will filter data corresponding to one-time purchases. (choices: one_time, recurring) |
 | `--customer-id` | `string` | Filter by customer ID. |
 | `--metrics` | `string` | List of metric slugs to focus on. When provided, only the queries needed for these metrics will be executed, improving performance. If not provided, all metrics are returned. |

@@ -1,8 +1,8 @@
-import { ClientBase, ClientOptions, resolveBaseUrl } from "../base";
-import type { ActorInput, Actor as MeteringActor } from "../metering/actor";
+import { ClientBase, ClientOptions, resolveBaseUrl, type RequestOptions } from "../base";
+import type { ActorInput,{% if benefit_checks %} BenefitSelector,{% endif %} Actor as MeteringActor } from "../metering/actor";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
-import type { EventInput, TrackedEventInput } from "../metering/event";
-import type { HasCatalogReferences, NoConfig,{% if meter_selectors.values() | selectattr("catalog_reference") | first %} CatalogReference,{% endif %} References, CatalogReferencesOf } from "../references";
+import { parseEventMetadata, type EventInput, type TrackedEventInput } from "../metering/event";
+import type { CatalogReferences, HasCatalogReferences, NoConfig,{% if meter_selectors.values() | selectattr("catalog_reference") | first %} CatalogReference,{% endif %} References, CatalogReferencesOf } from "../references";
 {% for service in api.services %}
 import { create{{ service.name }}Service } from "./services/{{ service.name | snake }}";
 {% endfor %}
@@ -26,7 +26,12 @@ type {{ type_name }} =
 ;
 
 {% endfor %}
-export type Actor<R extends References = NoConfig> = MeteringActor<MeterSelector<R>, R>;
+export type Actor<R extends References = NoConfig> = {% if benefit_checks %}MeteringActor<MeterSelector<R>, R>{% else %}Omit<MeteringActor<MeterSelector<R>, R>, "benefit">{% endif %};
+
+/** The body of `events.ingest()`: with a config, only its events, with the metadata each event's schema takes. */
+type IngestBody<R extends References, Body extends { events: unknown[] }> = R extends CatalogReferences
+  ? Omit<Body, "events"> & { events: TrackedEventInput<R>[] }
+  : Body;
 
 export interface PolarOptions<Config extends HasCatalogReferences | undefined = undefined>
   extends Omit<ClientOptions, "baseUrl" | "version">, PolarEventOptions {
@@ -57,7 +62,11 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
   options: PolarOptions<Config>,
 ) {
   const client = createPolarCore(options);
-  const events = new PolarEventClient<MeterSelector<CatalogReferencesOf<Config>>>(client, options);
+  const events = new PolarEventClient<MeterSelector<CatalogReferencesOf<Config>>>(
+    client,
+    options,
+    options.config?.["~eventSchemas"],
+  );
 
   const services = {
     {% for service in api.services %}
@@ -66,16 +75,43 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     {% endfor %}
   };
 
-  // The config only narrows which events are accepted.
+  const eventSchemas = options.config?.["~eventSchemas"] ?? {};
+  const ingest = services.events.ingest;
+  /**
+   * Ingest batch of events. An event the config declares is sent with the metadata its schema outputs.
+   *
+   * @throws InvalidEventError if an event's metadata doesn't match its schema, before anything is sent.
+   */
+  const ingestEvents = async (
+    body: IngestBody<CatalogReferencesOf<Config>, Parameters<typeof ingest>[0]>,
+    requestOptions?: RequestOptions,
+  ) => {
+    if (!body.events.some((event) => Object.hasOwn(eventSchemas, event.name)))
+      return ingest(body as Parameters<typeof ingest>[0], requestOptions);
+    return ingest(
+      {
+        ...body,
+        events: await Promise.all(
+          body.events.map((event) => parseEventMetadata(eventSchemas, { ...(event as EventInput) })),
+        ),
+      } as Parameters<typeof ingest>[0],
+      requestOptions,
+    );
+  };
+
   const actor: (input: ActorInput) => Actor<CatalogReferencesOf<Config>> = events.actor.bind(events);
   const track = (event: TrackedEventInput<CatalogReferencesOf<Config>>) =>
     events.track(event as EventInput);
 
   return {
     ...services,
+    events: { ...services.events, ingest: ingestEvents },
     actor,
     track,
     meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) => events.meter(input),
+{% if benefit_checks %}
+    benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
+{% endif %}
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

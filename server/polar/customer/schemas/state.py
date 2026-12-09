@@ -23,7 +23,7 @@ from polar.kit.schemas import (
     SetSchemaReference,
     TimestampedSchema,
 )
-from polar.kit.versioning import Version, VersionedJsonSchema
+from polar.kit.versioning import IntegerUpTo, Version, VersionedJsonSchema
 from polar.models.benefit import BenefitType
 from polar.models.subscription import SubscriptionStatus
 from polar.subscription.schemas import SubscriptionMeterBase
@@ -223,7 +223,7 @@ class CustomerStateMeter(TimestampedSchema, IDSchema):
     consumed_units: float = Field(
         description="The number of consumed units.", examples=[25.0]
     )
-    credited_units: int = Field(
+    credited_units: Annotated[float, IntegerUpTo(up_to=V2026_10)] = Field(
         description="The number of credited units.", examples=[100]
     )
     balance: float = Field(

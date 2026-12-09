@@ -32,6 +32,11 @@ class PolarSelfNoActiveSubscription(PolarError):
         self.organization_id = organization_id
 
 
+class PolarSelfUncancelConflict(PolarError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message, status_code=409)
+
+
 class PolarSelfPaidSubscriptionAlreadyExists(PolarError):
     def __init__(self, organization_id: uuid.UUID) -> None:
         super().__init__(

@@ -10,7 +10,7 @@ from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import CustomerMeter, Event
-from polar.openapi import APITag, destructive
+from polar.openapi import APITag, cli_api_version, destructive
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -46,6 +46,7 @@ CustomerMeterNotFound = {
     "/",
     summary="List Customer Meters",
     response_model=ListResource[CustomerMeterSchema],
+    openapi_extra=cli_api_version(V2027_01),
 )
 async def list(
     auth_subject: auth.CustomerMeterRead,

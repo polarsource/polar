@@ -13,6 +13,10 @@ BUCKET_COUNTS: list[int] = DATA["bucket_counts"]
 REDUCER: Reducer = DATA["reducer"]
 CREDIT_REDUCER: Reducer = DATA["credit_reducer"]
 SNAPSHOT: dict[str, typing.Any] = DATA["snapshot"]
+# Polar's grants of a customer: a benefit to the whole customer, a seat to one member.
+GRANTS: dict[str, typing.Any] = DATA["grants"]
+# The configuration's benefits: the ones granted, with their metadata.
+BENEFITS: list[dict[str, typing.Any]] = DATA["benefits"]
 # A unique meter's distinct values in Polar's snapshot: a team, a product's users, its visitors.
 UNIQUE_REDUCER: Reducer = DATA["unique"]["reducer"]
 UNIQUE_VALUE_COUNTS: list[int] = DATA["unique"]["value_counts"]

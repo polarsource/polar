@@ -29,8 +29,13 @@ from polar.exceptions import (
     ResourceNotFound,
 )
 from polar.integrations.polar.exceptions import (
+    PolarSelfCustomerNotFound,
+    PolarSelfNoActiveSubscription,
+    PolarSelfNotApproved,
+    PolarSelfNotConfigured,
     PolarSelfPaidSubscriptionAlreadyExists,
     PolarSelfPaymentMethodInUse,
+    PolarSelfUncancelConflict,
 )
 from polar.integrations.polar.schemas import (
     OrganizationBenefitGrant,
@@ -1255,6 +1260,33 @@ async def cancel_subscription_endpoint(
     return await _enrich_subscription(
         OrganizationSubscription.from_sdk(subscription),
         organization_id=authz.organization.id,
+    )
+
+
+@router.post(
+    "/{id}/subscription/uncancel",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Uncancel Organization Subscription",
+    responses={
+        403: {"model": PolarSelfNotApproved.schema()},
+        404: {
+            "model": ResourceNotFound.schema()
+            | PolarSelfCustomerNotFound.schema()
+            | PolarSelfNoActiveSubscription.schema()
+            | PolarSelfNotConfigured.schema()
+        },
+        409: {"model": PolarSelfUncancelConflict.schema()},
+    },
+    tags=[APITag.private],
+)
+async def uncancel_subscription_endpoint(
+    authz: AuthorizeOrgManageUser,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> None:
+    await polar_self_service.uncancel_subscription(
+        session=session,
+        organization_id=authz.organization.id,
+        external_member_id=str(authz.auth_subject.subject.id),
     )
 
 

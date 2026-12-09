@@ -1,12 +1,14 @@
 from datetime import timedelta
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import UploadFile
 from pydantic import (
     AfterValidator,
     Field,
     StringConstraints,
-    model_validator,
+    ValidationInfo,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
 )
 
 from polar.backoffice import forms
@@ -29,11 +31,19 @@ class UpdateAccountSettingsForm(forms.BaseForm):
     )
 
 
+def _skip_unchanged_slug(
+    value: str, handler: ValidatorFunctionWrapHandler, info: ValidationInfo
+) -> str:
+    if info.context and value == info.context.get("current_slug"):
+        return value
+    return handler(value)
+
+
 class UpdateOrganizationBasicForm(forms.BaseForm):
     """Form for editing basic organization settings (name, slug, invoice prefix)."""
 
     name: NameInput
-    slug: SlugInput
+    slug: Annotated[SlugInput, WrapValidator(_skip_unchanged_slug)]
     customer_invoice_prefix: Annotated[
         str,
         StringConstraints(
@@ -139,109 +149,6 @@ class UpdateOrganizationInternalNotesForm(forms.BaseForm):
             None,
             title="Internal Notes",
             description="Internal notes about this organization (admin only)",
-        ),
-    ]
-
-
-class UpdateOrganizationSocialsForm(forms.BaseForm):
-    """Form for editing organization social media links."""
-
-    @model_validator(mode="before")
-    @classmethod
-    def empty_strings_to_none(cls, data: dict[str, Any]) -> dict[str, Any]:
-        for key, value in data.items():
-            if isinstance(value, str) and value.strip() == "":
-                data[key] = None
-        return data
-
-    youtube_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://youtube.com/@channel"),
-        Field(
-            None,
-            title="YouTube",
-            description="YouTube channel URL",
-        ),
-    ]
-    instagram_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://instagram.com/username"),
-        Field(
-            None,
-            title="Instagram",
-            description="Instagram profile URL",
-        ),
-    ]
-    linkedin_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://linkedin.com/company/name"),
-        Field(
-            None,
-            title="LinkedIn",
-            description="LinkedIn profile or company page URL",
-        ),
-    ]
-    x_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://x.com/username"),
-        Field(
-            None,
-            title="X (Twitter)",
-            description="X (Twitter) profile URL",
-        ),
-    ]
-    facebook_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://facebook.com/page"),
-        Field(
-            None,
-            title="Facebook",
-            description="Facebook page URL",
-        ),
-    ]
-    threads_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://threads.net/@username"),
-        Field(
-            None,
-            title="Threads",
-            description="Threads profile URL",
-        ),
-    ]
-    tiktok_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://tiktok.com/@username"),
-        Field(
-            None,
-            title="TikTok",
-            description="TikTok profile URL",
-        ),
-    ]
-    github_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://github.com/username"),
-        Field(
-            None,
-            title="GitHub",
-            description="GitHub profile URL",
-        ),
-    ]
-    discord_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://discord.gg/invite"),
-        Field(
-            None,
-            title="Discord",
-            description="Discord server invite URL",
-        ),
-    ]
-    other_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://..."),
-        Field(
-            None,
-            title="Other",
-            description="Other social media or website URL",
         ),
     ]
 

@@ -6,7 +6,6 @@ import { ProductConfigurationSection } from './ProductConfigurationSection'
 import { ProductDescriptionSection } from './ProductDescriptionSection'
 import { ProductUrlSection } from './ProductUrlSection'
 import { SetupReadinessSection } from './SetupReadinessSection'
-import { SocialLinksSection } from './SocialLinksSection'
 import { STEP_LABELS } from './stepLabels'
 
 interface SectionProps {
@@ -48,12 +47,6 @@ export const STEP_CONFIG: Partial<
         step={step}
         reasonItems={reasonItems}
       />
-    ),
-  },
-  'identity.social_links': {
-    label: STEP_LABELS['identity.social_links'],
-    render: ({ organization }) => (
-      <SocialLinksSection organization={organization} />
     ),
   },
   'identity.stripe_identity_verification': {

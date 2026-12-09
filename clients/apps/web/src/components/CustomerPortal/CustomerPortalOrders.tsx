@@ -1,3 +1,4 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { createClientSideAPI } from '@/utils/client'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
@@ -46,7 +47,7 @@ export const CustomerPortalOrders = ({
   } = useModal()
 
   const visibleOrders = limit ? orders.slice(0, limit) : orders
-  const ordersHref = `/${organization.slug}/portal/orders?customer_session_token=${customerSessionToken}`
+  const ordersHref = `${getCustomerPortalPath(organization.slug)}/orders?customer_session_token=${customerSessionToken}`
 
   const openOrder = (order: schemas['CustomerOrder']) => {
     if (window.matchMedia('(min-width: 768px)').matches) {
@@ -54,7 +55,7 @@ export const CustomerPortalOrders = ({
       showOrderModal()
     } else {
       router.push(
-        `/${organization.slug}/portal/orders/${order.id}?customer_session_token=${customerSessionToken}`,
+        `${getCustomerPortalPath(organization.slug)}/orders/${order.id}?customer_session_token=${customerSessionToken}`,
       )
     }
   }

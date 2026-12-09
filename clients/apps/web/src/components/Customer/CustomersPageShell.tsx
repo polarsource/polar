@@ -24,7 +24,6 @@ export const CustomersPageShell = ({
     header={
       <Box
         height="2rem"
-        display="flex"
         flexDirection="row"
         alignItems="center"
         justifyContent="between"

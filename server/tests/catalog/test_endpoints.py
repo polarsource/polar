@@ -210,10 +210,32 @@ class TestList:
         response = await client.get("/v1/catalogs/")
 
         assert response.status_code == 200
+        none = {"added_count": 0, "changed_count": 0, "removed_count": 0}
         assert [item["changes"] for item in response.json()["items"]] == [
-            {"added_count": 1, "changed_count": 2, "removed_count": 0},
-            {"added_count": 3, "changed_count": 1, "removed_count": 1},
-            {"added_count": 2, "changed_count": 0, "removed_count": 0},
+            {
+                "added_count": 1,
+                "changed_count": 2,
+                "removed_count": 0,
+                "products": none,
+                "benefits": {"added_count": 1, "changed_count": 1, "removed_count": 0},
+                "meters": {"added_count": 0, "changed_count": 1, "removed_count": 0},
+            },
+            {
+                "added_count": 3,
+                "changed_count": 1,
+                "removed_count": 1,
+                "products": {"added_count": 1, "changed_count": 1, "removed_count": 1},
+                "benefits": {"added_count": 1, "changed_count": 0, "removed_count": 0},
+                "meters": {"added_count": 1, "changed_count": 0, "removed_count": 0},
+            },
+            {
+                "added_count": 2,
+                "changed_count": 0,
+                "removed_count": 0,
+                "products": {"added_count": 2, "changed_count": 0, "removed_count": 0},
+                "benefits": none,
+                "meters": none,
+            },
         ]
 
 
@@ -292,6 +314,9 @@ class TestGet:
             "added_count": 1,
             "changed_count": 1,
             "removed_count": 0,
+            "products": {"added_count": 0, "changed_count": 1, "removed_count": 0},
+            "benefits": {"added_count": 0, "changed_count": 0, "removed_count": 0},
+            "meters": {"added_count": 1, "changed_count": 0, "removed_count": 0},
         }
         assert json["products"] == [
             {"external_id": "lifetime", "product_id": str(product_one_time.id)},

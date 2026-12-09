@@ -220,7 +220,7 @@ const CreateOrganizationForm = ({
                           Account Reviews Policy
                         </a>
                         {' - '}I&apos;ll comply with KYC/AML requirements
-                        including website and social verification
+                        including website verification
                       </li>
                       <li>
                         <a

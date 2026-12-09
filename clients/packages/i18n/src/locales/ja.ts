@@ -257,6 +257,7 @@ export default {
         'お支払いが完了しませんでした。もう一度お試しください。',
       paymentFormNotLoaded:
         'お支払いフォームの読み込みに失敗しました。ページを再読み込みして、もう一度お試しください。',
+      confirmFailed: '問題が発生しました。もう一度お試しください。',
     },
     cta: {
       startTrial: 'トライアルを開始',
@@ -305,14 +306,6 @@ export default {
     meter_credit: 'メータークレジット',
     feature_flag: '機能フラグ',
     slack_shared_channel: 'Slack共有チャンネル',
-  },
-  ordinal: {
-    one: '番目',
-    two: '番目',
-    few: '番目',
-    other: '番目',
-    zero: '番目',
-    many: '番目',
   },
   embedPaymentMethod: {
     title: '支払い方法を追加',

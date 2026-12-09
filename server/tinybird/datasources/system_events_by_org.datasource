@@ -11,7 +11,7 @@ SCHEMA >
     `root_id` Nullable(UUID),
     `event_type_id` Nullable(UUID),
     `meter_id` Nullable(UUID),
-    `units` Nullable(Int64),
+    `units` Nullable(Float64),
     `rollover` Nullable(Bool),
     `product_id` Nullable(UUID),
     `subscription_id` Nullable(UUID),

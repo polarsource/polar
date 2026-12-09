@@ -647,7 +647,7 @@ class OrderService:
 
             billing_address = order_update.billing_address
             if billing_address is not MISSING and order.billing_address is not None:
-                for field in order.billing_address.get_tax_fields():
+                for field in order.billing_address.get_locked_tax_fields():
                     value = getattr(billing_address, field)
                     if value != getattr(order.billing_address, field):
                         errors.append(
@@ -2281,8 +2281,12 @@ class OrderService:
                     "metadata": metadata,
                     "idempotency_key": idempotency_key,
                 }
-                if payment_method.type == "sepa_debit":
-                    payment_intent_params["payment_method_types"] = ["sepa_debit"]
+                # Without explicit types, Stripe uses the account's default payment
+                # method configuration, which can drift from PAYMENT_METHOD_RULES.
+                if not payment_method.is_shared_payment_token:
+                    payment_intent_params["payment_method_types"] = [
+                        payment_method.type
+                    ]
 
                 try:
                     if payment_method.is_shared_payment_token:
@@ -2361,6 +2365,19 @@ class OrderService:
                             # Mark the payment as failed to trigger dunning
                             await self.handle_payment_failure(session, order)
 
+                            if payment_mode == PaymentMode.sync:
+                                await self._mark_intent_as_failed_sync(e)
+                            raise PaymentFailed(PaymentFailedReason.card_error) from e
+
+                        # The account no longer accepts this payment method type.
+                        # Keep the method, in case the type is enabled again.
+                        if "is not allowed for this paymentintent" in message:
+                            log.warning(
+                                "Payment method type not allowed",
+                                order_id=order.id,
+                                payment_method_type=payment_method.type,
+                            )
+                            await self.handle_payment_failure(session, order)
                             if payment_mode == PaymentMode.sync:
                                 await self._mark_intent_as_failed_sync(e)
                             raise PaymentFailed(PaymentFailedReason.card_error) from e
@@ -2544,9 +2561,8 @@ class OrderService:
                 }
                 if saved_payment_method is not None:
                     intent_params["payment_method"] = saved_payment_method.processor_id
-                    if saved_payment_method.type == "sepa_debit":
-                        del intent_params["automatic_payment_methods"]
-                        intent_params["payment_method_types"] = ["sepa_debit"]
+                    del intent_params["automatic_payment_methods"]
+                    intent_params["payment_method_types"] = [saved_payment_method.type]
                 elif shared_payment_token_id is not None:
                     metadata[STRIPE_METADATA_SHARED_PAYMENT_TOKEN] = (
                         shared_payment_token_id
@@ -2967,13 +2983,11 @@ class OrderService:
             "subscription_usage_invoice",
         ]
         subject_template: str
-        url_path_template: str
 
         match order.billing_reason:
             case OrderBillingReasonInternal.purchase:
                 template_name = "order_confirmation"
                 subject_template = "Your {description} order confirmation"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{order}",
@@ -2982,7 +2996,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_create:
                 template_name = "subscription_confirmation"
                 subject_template = "Your {description} subscription"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -2991,7 +3004,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_cycle:
                 template_name = "subscription_cycled"
                 subject_template = "Your {description} subscription has been renewed"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3000,7 +3012,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_cycle_after_trial:
                 template_name = "subscription_cycled_after_trial"
                 subject_template = "Your {description} subscription is now active"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3009,7 +3020,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_cancel:
                 template_name = "subscription_final_invoice"
                 subject_template = "Your {description} final invoice"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3018,7 +3028,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_update:
                 template_name = "subscription_updated"
                 subject_template = "Your subscription has changed to {description}"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3027,7 +3036,6 @@ class OrderService:
             case OrderBillingReasonInternal.subscription_meter_cycle:
                 template_name = "subscription_usage_invoice"
                 subject_template = "Your {description} usage invoice"
-                url_path_template = "/{organization}/portal"
                 url_params = {
                     "customer_session_token": "{token}",
                     "id": "{subscription}",
@@ -3130,8 +3138,7 @@ class OrderService:
                 url = f"{override_url}?{urlencode({'email': recipient_email})}"
             else:
                 query_string = urlencode(params)
-                url_path = url_path_template.format(organization=organization.slug)
-                url = settings.generate_frontend_url(f"{url_path}?{query_string}")
+                url = f"{organization.hosted_portal_url}?{query_string}"
             props: dict[str, Any] = {
                 "email": recipient_email,
                 "organization": organization,

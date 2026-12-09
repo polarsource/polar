@@ -27,6 +27,7 @@ from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.organization.resolver import get_payload_organization
+from polar.outpost.stream import enqueue as enqueue_outpost_event
 from polar.redis import Redis
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job
@@ -251,6 +252,7 @@ class BenefitService:
         )
         session.add(benefit)
         await session.flush()
+        enqueue_outpost_event(organization.id, {"type": "configuration"})
 
         if notify:
             await webhook_service.send(
@@ -365,6 +367,7 @@ class BenefitService:
         await benefit_grant_service.enqueue_benefit_grant_updates(
             session, redis, benefit, previous_properties
         )
+        enqueue_outpost_event(benefit.organization_id, {"type": "configuration"})
 
         await webhook_service.send(
             session, benefit.organization, WebhookEventType.benefit_updated, benefit
@@ -394,6 +397,7 @@ class BenefitService:
         await session.execute(statement)
 
         enqueue_job("benefit.delete", benefit_id=benefit.id)
+        enqueue_outpost_event(benefit.organization_id, {"type": "configuration"})
 
         await webhook_service.send(
             session, benefit.organization, WebhookEventType.benefit_updated, benefit

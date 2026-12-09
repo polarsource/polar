@@ -17,12 +17,14 @@ from enum import StrEnum
 from typing import Any, Literal
 
 import httpx2
+import structlog
 
 from polar.benefit.strategies.base.schemas import BENEFIT_DESCRIPTION_MAX_LENGTH
 from polar.enums import RecurringInterval, TaxBehavior
 from polar.kit.concurrency import create_task_group
-from polar.kit.http import TLS13_CONTEXT
+from polar.kit.http import TLS13_CONTEXT, retry_after_seconds
 from polar.kit.schemas import Schema
+from polar.logging import Logger
 
 from ..canonical import (
     CanonicalAccount,
@@ -52,6 +54,8 @@ from ..canonical import (
 )
 from ..errors import MerchantMigrationError
 from .base import ExtractionPage
+
+log: Logger = structlog.get_logger()
 
 API_BASE_URL = "https://api.lemonsqueezy.com/v1"
 PAGE_SIZE = 100
@@ -93,11 +97,26 @@ class LemonSqueezyStoreNotFound(MerchantMigrationError):
         )
 
 
+class LemonSqueezyBenefitsUnreadable(MerchantMigrationError):
+    def __init__(self) -> None:
+        super().__init__(
+            "We couldn't read your Lemon Squeezy files and license keys. "
+            "Please run the check again.",
+            502,
+        )
+
+
+# Ends the read before the precheck job's 10 min limit, so the failure is
+# recorded instead of retried.
+BENEFITS_READ_TIMEOUT = 8 * 60
+
+
 class LemonSqueezyExtractionPhase(StrEnum):
     variants = "variants"
     discounts = "discounts"
     customers = "customers"
     subscriptions = "subscriptions"
+    benefits = "benefits"
 
 
 _PHASES = list(LemonSqueezyExtractionPhase)
@@ -110,6 +129,15 @@ class LemonSqueezyExtractionCursor(Schema):
 
 def _last_page(body: dict[str, Any], default: int) -> int:
     return int(body.get("meta", {}).get("page", {}).get("lastPage", default))
+
+
+def _error_codes(response: httpx2.Response) -> list[str]:
+    """JSON:API error codes or titles: fixed labels, never the free-text detail."""
+    try:
+        errors = response.json().get("errors") or []
+        return [str(error.get("code") or error.get("title") or "") for error in errors]
+    except ValueError, AttributeError:
+        return []
 
 
 class LemonSqueezyAdapter:
@@ -147,16 +175,34 @@ class LemonSqueezyAdapter:
             response = await self._client.request(method, path, params=params)
             if response.status_code == 429:
                 delay = next(rate_limit_delays, None)
-                retry_after = response.headers.get("Retry-After")
-                if delay is not None and retry_after:
-                    delay = float(retry_after)
+                retry_after = retry_after_seconds(response)
+                if delay is not None and retry_after is not None:
+                    delay = retry_after
             elif response.is_server_error:
                 delay = next(server_error_delays, None)
             else:
+                if response.is_error:
+                    self._log_failed_request(method, path, response)
                 return response
             if delay is None:
+                self._log_failed_request(method, path, response)
                 return response
             await asyncio.sleep(delay)
+
+    def _log_failed_request(
+        self, method: str, path: str, response: httpx2.Response
+    ) -> None:
+        # Callers handle a 404 as "gone", so it isn't a failure.
+        if response.status_code == 404:
+            return
+        log.warning(
+            "merchant_migration.lemon_squeezy.request_failed",
+            method=method,
+            path=path,
+            status_code=response.status_code,
+            error_codes=_error_codes(response),
+            store_id=self.store_id,
+        )
 
     async def _list(
         self,
@@ -263,6 +309,8 @@ class LemonSqueezyAdapter:
                 records, has_more = await self._extract_customers(extraction_cursor)
             case LemonSqueezyExtractionPhase.subscriptions:
                 records, has_more = await self._extract_subscriptions(extraction_cursor)
+            case LemonSqueezyExtractionPhase.benefits:
+                records, has_more = [*await self._extract_benefits()], False
         return ExtractionPage(
             records=records, next_cursor=self._next_cursor(extraction_cursor, has_more)
         )
@@ -426,7 +474,7 @@ class LemonSqueezyAdapter:
 
     async def _discount_variant_ids(self, discount: dict[str, Any]) -> list[str] | None:
         """The variants a product-limited discount applies to, or None when
-        they can't be read: the discount is then left out, never widened to
+        they can't be read: the discount is then skipped, never widened to
         the whole store."""
         if not discount["attributes"].get("is_limited_to_products"):
             return []
@@ -437,14 +485,27 @@ class LemonSqueezyAdapter:
         variant_ids: list[str] = []
         page = 1
         while True:
-            variants, has_more, _ = await self._list(
-                f"/discounts/{discount['id']}/variants", page
-            )
+            try:
+                variants, has_more, _ = await self._list(
+                    f"/discounts/{discount['id']}/variants", page
+                )
+            except httpx2.HTTPStatusError as e:
+                if not e.response.is_client_error or e.response.status_code == 429:
+                    raise
+                variant_ids = []
+                break
             variant_ids.extend(variant["id"] for variant in variants)
             if not has_more:
                 break
             page += 1
-        return variant_ids or None
+        if not variant_ids:
+            log.warning(
+                "merchant_migration.lemon_squeezy.discount_products_unreadable",
+                discount_id=discount["id"],
+                store_id=self.store_id,
+            )
+            return None
+        return variant_ids
 
     def _map_discount(
         self,
@@ -453,7 +514,7 @@ class LemonSqueezyAdapter:
         currency: str,
     ) -> CanonicalDiscount | None:
         attributes = discount["attributes"]
-        if attributes.get("status") != "published" or variant_ids is None:
+        if attributes.get("status") != "published":
             return None
         percent = attributes["amount_type"] == "percent"
         return CanonicalDiscount(
@@ -475,7 +536,8 @@ class LemonSqueezyAdapter:
             )
             if attributes.get("is_limited_redemptions")
             else None,
-            product_source_ids=variant_ids,
+            product_source_ids=variant_ids or [],
+            products_unreadable=variant_ids is None,
         )
 
     async def _extract_customers(
@@ -687,6 +749,17 @@ class LemonSqueezyAdapter:
                 return activations
             page += 1
 
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def _extract_benefits(self) -> list[CanonicalBenefit]:
+        try:
+            async with asyncio.timeout(BENEFITS_READ_TIMEOUT):
+                return await self.list_benefits()
+        # Concurrent file reads that fail together arrive as a group.
+        except* (httpx2.HTTPError, TimeoutError) as group:
+            raise LemonSqueezyBenefitsUnreadable() from group
+
     async def list_benefits(self) -> list[CanonicalBenefit]:
         """License key settings, files and links per variant, grouped so
         variants that give the same thing share one benefit. Keys are never
@@ -719,17 +792,17 @@ class LemonSqueezyAdapter:
 
         def add(
             variant_id: str,
-            type: CanonicalBenefitType,
+            kind: CanonicalBenefitType,
             key: str,
             description: str,
             **payload: Any,
         ) -> None:
-            source_id = f"{self.store_id}:{type}:{key}"
+            source_id = f"{self.store_id}:{kind}:{key}"
             benefit = groups.setdefault(
                 source_id,
                 CanonicalBenefit(
                     source_id=source_id,
-                    type=type,
+                    kind=kind,
                     description=description,
                     product_source_ids=[],
                     **payload,
@@ -779,7 +852,7 @@ class LemonSqueezyAdapter:
                     _description(product_name, "links"),
                     links=links,
                 )
-        return sorted(groups.values(), key=lambda benefit: _TYPE_ORDER[benefit.type])
+        return sorted(groups.values(), key=lambda benefit: _KIND_ORDER[benefit.kind])
 
     async def _load_files(
         self, variant_ids: set[str]
@@ -1105,7 +1178,7 @@ def _license_key_settings(attributes: dict[str, Any]) -> CanonicalLicenseKeySett
     )
 
 
-_TYPE_ORDER: dict[CanonicalBenefitType, int] = {
+_KIND_ORDER: dict[CanonicalBenefitType, int] = {
     "license_keys": 0,
     "downloadables": 1,
     "custom": 2,

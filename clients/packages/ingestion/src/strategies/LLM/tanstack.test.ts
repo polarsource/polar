@@ -116,7 +116,7 @@ const track = (turns: Turn[], Adapter = MockAdapter) => {
   const llm = new LLMStrategy(new Adapter(turns) as unknown as AnyTextAdapter)
   const execute = vi.spyOn(llm, 'execute').mockResolvedValue()
 
-  return { adapter: llm.client({ customerId }), execute }
+  return { adapter: llm.client({ customer_id: customerId }), execute }
 }
 
 const event = (cacheWrite1hInputTokens?: number) => {
@@ -124,14 +124,12 @@ const event = (cacheWrite1hInputTokens?: number) => {
     vendor: 'mock-provider',
     model: 'mock-model-id',
     inputTokens: 10,
-    cachedInputTokens: 4,
     outputTokens: 5,
     totalTokens: 15,
   }
 
   return [
     {
-      ...llm,
       strategy: 'LLM',
       _llm: {
         ...llm,
@@ -144,7 +142,7 @@ const event = (cacheWrite1hInputTokens?: number) => {
         reasoningOutputTokens: 3,
       },
     },
-    { customerId },
+    { customer_id: customerId },
   ]
 }
 

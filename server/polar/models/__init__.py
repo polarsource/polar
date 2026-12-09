@@ -48,6 +48,7 @@ from .event import Event
 from .event_sequence import EventSequence
 from .event_type import EventType
 from .external_event import ExternalEvent
+from .federation_policy import FederationPolicy
 from .feedback import Feedback, FeedbackStatus, FeedbackType
 from .file import File
 from .issue_reward import IssueReward
@@ -104,6 +105,7 @@ from .payout import Payout
 from .payout_account import PayoutAccount
 from .payout_attempt import PayoutAttempt
 from .personal_access_token import PersonalAccessToken
+from .platform import Platform
 from .pledge import Pledge
 from .processor_transaction import ProcessorTransaction
 from .product import Product, ProductVisibility
@@ -138,6 +140,7 @@ from .support_case import (
     SupportCaseParticipant,
     SupportCaseType,
 )
+from .task import Task
 from .totp_enrollment import TOTPEnrollment
 from .transaction import Transaction
 from .trial_redemption import TrialRedemption
@@ -200,6 +203,7 @@ __all__ = [
     "EventSequence",
     "EventType",
     "ExternalEvent",
+    "FederationPolicy",
     "Feedback",
     "FeedbackStatus",
     "FeedbackType",
@@ -256,6 +260,7 @@ __all__ = [
     "PayoutAccount",
     "PayoutAttempt",
     "PersonalAccessToken",
+    "Platform",
     "Pledge",
     "ProcessorTransaction",
     "Product",
@@ -288,6 +293,7 @@ __all__ = [
     "SupportCaseParticipant",
     "SupportCaseType",
     "TOTPEnrollment",
+    "Task",
     "TimestampedModel",
     "Transaction",
     "TrialRedemption",

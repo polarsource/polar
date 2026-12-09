@@ -1,7 +1,7 @@
 """Scope organization identifiers to platforms
 
 Revision ID: 015300096150
-Revises: 0cc077acc120
+Revises: 9b4e1d7c2a58
 Create Date: 2026-12-08 11:03:02.577795
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "015300096150"
-down_revision = "0cc077acc120"
+down_revision = "9b4e1d7c2a58"
 branch_labels: tuple[str] | None = None
 depends_on: tuple[str] | None = None
 

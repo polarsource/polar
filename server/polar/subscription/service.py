@@ -1595,10 +1595,10 @@ class SubscriptionService:
         # A change the merchant scheduled for the trial end is applied as is,
         # unless it only moves the subscription to another version of its product.
         return subscription.pending_update is None or (
-            await self._only_switches_product_version(session, subscription)
+            await self.only_switches_product_version(session, subscription)
         )
 
-    async def _only_switches_product_version(
+    async def only_switches_product_version(
         self, session: AsyncReadSession, subscription: Subscription
     ) -> bool:
         pending_update = subscription.pending_update

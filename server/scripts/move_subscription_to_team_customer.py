@@ -27,6 +27,7 @@ from typing import Any, cast
 
 import dramatiq
 import typer
+from polar_currency import format_currency
 from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.orm import InstrumentedAttribute, joinedload
 
@@ -119,12 +120,12 @@ async def carry_meters(
         session
     ).list_granted_meter_credits_by_subscription(subscription.id)
 
-    meters = {
-        price.meter_id: price.meter
+    prices = {
+        price.meter_id: price
         for price in subscription.prices
         if is_metered_price(price)
     }
-    priced = set(meters)
+    meters = {meter_id: price.meter for meter_id, price in prices.items()}
     grants_by_meter: dict[uuid.UUID, list[BenefitGrant]] = {}
     for grant in grants:
         properties = cast(BenefitMeterCreditProperties, grant.benefit.properties)
@@ -203,24 +204,24 @@ async def carry_meters(
                 "last_credited_at": utc_now().isoformat(),
             }
 
-        if aggregation.func == AggregationFunction.sum:
-            pool_credits = Decimal(
-                str(
-                    await session.scalar(
-                        select(
-                            func.coalesce(
-                                func.sum(Event.user_metadata["units"].as_float()), 0
-                            )
-                        ).where(
-                            Event.customer_id == source.id,
-                            Event.is_meter_credit,
-                            Event.user_metadata["meter_id"].as_string()
-                            == str(meter.id),
-                            *since,
+        pool_credits = Decimal(
+            str(
+                await session.scalar(
+                    select(
+                        func.coalesce(
+                            func.sum(Event.user_metadata["units"].as_float()), 0
                         )
+                    ).where(
+                        Event.customer_id == source.id,
+                        Event.is_meter_credit,
+                        Event.user_metadata["meter_id"].as_string() == str(meter.id),
+                        *since,
                     )
                 )
             )
+        )
+        if aggregation.func == AggregationFunction.sum:
+            pool_usage = own + sum(usage.values(), Decimal(0))
             # The old customer's balance once the workspace's share is out of it.
             # Moved workspaces left their usage behind with a matching credit.
             others = pool_credits - credited - sum(usage.values(), Decimal(0))
@@ -235,10 +236,11 @@ async def carry_meters(
                 carried = own
             source_units = carried - credited
         else:
+            pool_usage = max([own, *usage.values()])
             carried = own
             freed = (
                 max([own, *rest]) - max(rest, default=Decimal(0))
-                if meter.id in priced
+                if meter.id in prices
                 else Decimal(0)
             )
             source_units = freed - credited
@@ -307,6 +309,26 @@ async def carry_meters(
             f"carried {carried} usage and {credited} credits, "
             f"old customer credited {source_units}"
         )
+        if meter.id in prices:
+            # ponytail: the old customer is priced with the moved subscription's
+            # price. Read its owner subscription's price if plans price a meter
+            # differently.
+            price = prices[meter.id]
+            before, old, new = (
+                price.get_amount_and_label(float(units), credits)[0]
+                for units, credits in (
+                    (pool_usage, pool_credits),
+                    (pool_usage, pool_credits + source_units),
+                    (carried, credited),
+                )
+            )
+            typer.echo(
+                f"meter {meter.name} bills "
+                f"{format_currency(before, price.price_currency)} before the move, "
+                f"{format_currency(old + new, price.price_currency)} after "
+                f"(old customer {format_currency(old, price.price_currency)}, "
+                f"new customer {format_currency(new, price.price_currency)})"
+            )
 
 
 async def move(

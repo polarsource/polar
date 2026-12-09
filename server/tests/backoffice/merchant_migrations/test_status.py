@@ -131,7 +131,7 @@ class TestAttention:
 
         assert result.level == AttentionLevel.ops_followup
         assert result.label == "No ETA"
-        assert result.needs_ops
+        assert not result.needs_ops
 
     def test_annotated_third_party_wait_stops_asking_for_an_eta(self) -> None:
         steps = pan_transfer.annotate(
@@ -227,8 +227,7 @@ class TestStaleness:
 
         assert result.stale_days == 10
 
-    def test_an_overdue_step_lands_in_the_ops_queue(self) -> None:
-        """Even a merchant-owned step: someone has to nudge them."""
+    def test_an_overdue_merchant_step_stays_out_of_the_ops_queue(self) -> None:
         steps = _advance_to("start_copy")
         steps[1].started_at = utc_now() - timedelta(days=10)
         migration = _migration(step=MerchantMigrationStep.copy_cards, steps=steps)
@@ -236,6 +235,38 @@ class TestStaleness:
         result = attention(migration, NO_FAILURES)
 
         assert result.level == AttentionLevel.waiting_merchant
+        assert result.stale_days == 10
+        assert not result.needs_ops
+
+    def test_an_overdue_provider_copy_request_stays_out_of_the_ops_queue(
+        self,
+    ) -> None:
+        steps = pan_transfer.build(
+            PanTransferMethod.pan_copy, provider_starts_copy=True
+        )
+        current = pan_transfer.current(steps)
+        assert current is not None
+        assert current.key == "request_copy"
+        current.started_at = utc_now() - timedelta(days=11)
+        migration = _migration(
+            step=MerchantMigrationStep.copy_cards,
+            steps=steps,
+            platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+        )
+
+        result = attention(migration, NO_FAILURES)
+
+        assert result.level == AttentionLevel.waiting_merchant
+        assert not result.needs_ops
+
+    def test_an_overdue_ops_step_needs_ops(self) -> None:
+        steps = _advance_to("authorize_copy")
+        steps[2].started_at = utc_now() - timedelta(days=10)
+        migration = _migration(step=MerchantMigrationStep.copy_cards, steps=steps)
+
+        result = attention(migration, NO_FAILURES)
+
+        assert result.stale_days == 10
         assert result.needs_ops
 
     def test_a_fresh_step_is_not_flagged(self) -> None:

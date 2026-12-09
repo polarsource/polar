@@ -7,16 +7,13 @@ from pytest_mock import MockerFixture
 
 from polar.email.schemas import ChargebackPreventionRefundEmail
 from polar.models import Customer, Organization, Product, User
-from polar.models.refund import RefundReason, RefundStatus
+from polar.models.refund import RefundReason
 from polar.models.user_organization import (
     OrganizationNotificationSettings,
     OrganizationRole,
     UserOrganization,
 )
-from polar.refund.tasks import (
-    reverse_numeral_tax_refund,
-    send_chargeback_prevention_notice,
-)
+from polar.refund.tasks import send_chargeback_prevention_notice
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_order_and_payment,
@@ -45,34 +42,6 @@ async def _add_member(
     if notification_settings is not None:
         user_organization.notification_settings = notification_settings
     await save_fixture(user_organization)
-
-
-@pytest.mark.anyio
-class TestReverseNumeralTaxRefund:
-    async def test_repeated_delivery(
-        self,
-        save_fixture: SaveFixture,
-        product: Product,
-        customer: Customer,
-        mocker: MockerFixture,
-    ) -> None:
-        reverse = mocker.patch("polar.refund.tasks.numeral_tax_service.reverse_refund")
-        order, payment, _ = await create_order_and_payment(
-            save_fixture,
-            product=product,
-            customer=customer,
-            subtotal_amount=80,
-            tax_amount=20,
-        )
-        refund = await create_refund(
-            save_fixture, order, payment, status=RefundStatus.failed
-        )
-        refund.tax_transaction_processor_id = "ref_123"
-        await save_fixture(refund)
-        await reverse_numeral_tax_refund(refund.id, "ref_123")
-        await reverse_numeral_tax_refund(refund.id, "ref_123")
-        reverse.assert_awaited_once_with("ref_123")
-        assert refund.tax_transaction_processor_id is None
 
 
 @pytest.mark.anyio

@@ -13,7 +13,7 @@ from polar.authz.service import assert_resource_permission, get_accessible_org_i
 from polar.benefit.grant.service import benefit_grant as benefit_grant_service
 from polar.customer_seat.service import seat_service as customer_seat_service
 from polar.dispute.repository import DisputeRepository
-from polar.enums import PaymentProcessor, TaxProcessor
+from polar.enums import PaymentProcessor
 from polar.event.service import event as event_service
 from polar.event.system import OrderRefundedMetadata, SystemEvent, build_system_event
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
@@ -477,20 +477,11 @@ class RefundService:
                 refunded_tax_amount=-refund.tax_amount,
             )
             if refund.tax_transaction_processor_id:
-                if (
-                    order.tax_processor == TaxProcessor.numeral
-                    and refund.tax_transaction_processor_id.startswith("ref_")
+                assert order.tax_processor is not None
+                if await tax_calculation_service.reinstate(
+                    order.tax_processor, refund.tax_transaction_processor_id
                 ):
-                    enqueue_job(
-                        "refund.reverse_numeral_tax_refund",
-                        refund.id,
-                        refund.tax_transaction_processor_id,
-                    )
-                else:
-                    log.warning(
-                        "Refund tax reversal requires reconciliation",
-                        refund_id=refund.id,
-                    )
+                    refund.tax_transaction_processor_id = None
 
         return refund
 

@@ -31,6 +31,7 @@ from polar.worker import (
 )
 
 from .dispute_case import DISPUTE_GREETING
+from .evidence_pack import evidence_filename
 from .evidence_pack import evidence_pack as evidence_pack_service
 from .repository import DisputeRepository
 from .service import DISPUTE_AUTO_ACCEPT_DELAY
@@ -131,7 +132,9 @@ async def attach_receipt(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
         )
 
     content = await receipt_service.download_pdf(order)
-    await store_case_file(session, case, "receipt.pdf", content)
+    await store_case_file(
+        session, case, evidence_filename(case.dispute, "receipt"), content
+    )
 
 
 @actor(
@@ -154,6 +157,5 @@ async def attach_evidence_pack(case_id: Annotated[uuid.UUID, LoggableField]) -> 
         raise SupportCaseDoesNotExist(case_id)
 
     records = await evidence_pack_service.build(session, case)
-    await store_case_file(
-        session, case, "access-activity-log.txt", records.encode(), "text/plain"
-    )
+    filename = evidence_filename(case.dispute, "access-activity-log", "txt")
+    await store_case_file(session, case, filename, records.encode(), "text/plain")

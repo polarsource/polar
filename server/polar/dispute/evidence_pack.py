@@ -18,6 +18,7 @@ from polar.refund.repository import RefundRepository
 from .evidence import DisputeEvidenceField
 
 EARLIER_ORDERS_LIMIT = 10
+RECORDS_DIVIDER = "-" * 40
 
 
 def _at(value: datetime) -> str:
@@ -26,6 +27,10 @@ def _at(value: datetime) -> str:
 
 def _section(title: str, lines: Sequence[str]) -> list[str]:
     return [title.upper(), *lines, ""] if lines else []
+
+
+def evidence_filename(dispute: Dispute, name: str, extension: str = "pdf") -> str:
+    return f"{name}-{dispute.payment_processor_id or dispute.id}.{extension}"
 
 
 class EvidencePackService:
@@ -49,23 +54,33 @@ class EvidencePackService:
         )
         assert order is not None
         generated = (
-            f"Generated {_at(utc_now())} from the seller's order, payment and "
-            "access records."
+            "Polar is the merchant of record for this purchase. Generated "
+            f"{_at(utc_now())} from its order, payment and access records."
         )
-        return "\n".join(
-            [
-                generated,
+        lines = [
+            "RECORDS FROM POLAR",
+            generated,
+            "",
+            *_section("Purchase", self._purchase(dispute, order)),
+            *_section("Access", await self._access(session, order)),
+            *_section(
+                "Subscription", await self._subscription(session, dispute, order)
+            ),
+            *_section("Earlier purchases", await self._earlier(session, order)),
+            *_section("Refunds", await self._refunds(session, order)),
+        ]
+        if merchant_log:
+            merchant = case.organization.display_name
+            lines += [
+                RECORDS_DIVIDER,
                 "",
-                *_section("Purchase", self._purchase(dispute, order)),
-                *_section("Access", await self._access(session, order)),
-                *_section(
-                    "Subscription", await self._subscription(session, dispute, order)
-                ),
-                *_section("Earlier purchases", await self._earlier(session, order)),
-                *_section("Refunds", await self._refunds(session, order)),
-                *_section("Product access and usage logs", merchant_log.splitlines()),
+                f"RECORDS FROM {merchant.upper()}",
+                f"Access and usage logs from {merchant}, which provides the product.",
+                "",
+                merchant_log,
+                "",
             ]
-        )
+        return "\n".join(lines)
 
     def _purchase(self, dispute: Dispute, order: Order) -> list[str]:
         customer = order.customer

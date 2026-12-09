@@ -18,6 +18,7 @@ from polar.dispute.evidence import (
     DisputeEvidenceKind,
     DisputeEvidenceSource,
 )
+from polar.dispute.evidence_pack import evidence_filename
 from polar.enums import PaymentProcessor
 from polar.models import Dispute, File, Organization
 from polar.models.support_case import (
@@ -110,13 +111,15 @@ def _is_other_evidence(field: DisputeEvidenceField) -> bool:
     return field == DisputeEvidenceField.uncategorized_file
 
 
-def evidence_category_filename(field: DisputeEvidenceField) -> str:
-    return f"{EVIDENCE_FILE_CATEGORIES[field].lower().replace(' ', '-')}.pdf"
+def _category_slug(field: DisputeEvidenceField) -> str:
+    return EVIDENCE_FILE_CATEGORIES[field].lower().replace(" ", "-")
 
 
-_OTHER_EVIDENCE_FILE_PREFIX = evidence_category_filename(
-    DisputeEvidenceField.uncategorized_file
-).removesuffix("pdf")
+def evidence_category_filename(field: DisputeEvidenceField, dispute: Dispute) -> str:
+    return evidence_filename(dispute, _category_slug(field))
+
+
+_OTHER_EVIDENCE_FILE_PREFIX = _category_slug(DisputeEvidenceField.uncategorized_file)
 
 
 # The "opened" milestone reads differently per case type (a merchant-requested

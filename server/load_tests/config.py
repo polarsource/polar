@@ -8,18 +8,27 @@ Environment variables:
 - LOAD_TEST_PRODUCT_ID: Product ID for checkout tests
 - LOAD_TEST_EVENT_EXTERNAL_CUSTOMER_IDS: Comma-separated list of external customer IDs
 - LOAD_TEST_EVENT_BATCH_SIZE: Number of events per batch (default: 10)
+- LOAD_TEST_ORGANIZATION_ID: Organization of the seeded license keys
+- LOAD_TEST_LICENSE_KEYS: Comma-separated list of seeded license keys
+- LOAD_TEST_LICENSE_KEY_ACTIVATION_ID: Activation of the first seeded license key
 """
 
 import os
 from dataclasses import dataclass, field
 
 
+def _parse_list(name: str) -> list[str]:
+    raw = os.getenv(name, "")
+    return [value.strip() for value in raw.split(",") if value.strip()]
+
+
 def _parse_external_customer_ids() -> list[str]:
     """Parse comma-separated external customer IDs from environment."""
-    raw = os.getenv("LOAD_TEST_EVENT_EXTERNAL_CUSTOMER_IDS", "")
-    if not raw:
-        return []
-    return [cid.strip() for cid in raw.split(",") if cid.strip()]
+    return _parse_list("LOAD_TEST_EVENT_EXTERNAL_CUSTOMER_IDS")
+
+
+def _parse_license_keys() -> list[str]:
+    return _parse_list("LOAD_TEST_LICENSE_KEYS")
 
 
 @dataclass
@@ -42,6 +51,13 @@ class LoadTestConfig:
     event_batch_size: int = int(os.getenv("LOAD_TEST_EVENT_BATCH_SIZE", "7"))
     event_ingestion_url: str = os.getenv(
         "LOAD_TEST_EVENT_INGESTION_URL", f"{host}/v1/events/ingest"
+    )
+
+    # License Key Configuration
+    organization_id: str | None = os.getenv("LOAD_TEST_ORGANIZATION_ID")
+    license_keys: list[str] = field(default_factory=_parse_license_keys)
+    license_key_activation_id: str | None = os.getenv(
+        "LOAD_TEST_LICENSE_KEY_ACTIVATION_ID"
     )
 
     # Performance Thresholds (milliseconds)

@@ -1173,6 +1173,7 @@ async def _subscribe_seeded_orgs_to_polar_self(
                 select(Organization)
                 .where(
                     Organization.id != polar_self_org.id,
+                    Organization.platform_id.is_(None),
                     Organization.deleted_at.is_(None),
                     Organization.status != OrganizationStatus.BLOCKED,
                 )

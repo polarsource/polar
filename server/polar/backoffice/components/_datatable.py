@@ -356,10 +356,13 @@ class DatatableBooleanColumn[M, PE: StrEnum](DatatableAttrColumn[M, PE]):
         with tag.div():
             if value is None:
                 text("—")
-            elif value:
-                icon("check", "text-success")
             else:
-                icon("x", "text-muted-foreground")
+                if value:
+                    icon("check", "text-success")
+                else:
+                    icon("x", "text-muted-foreground")
+                with tag.span(classes="sr-only"):
+                    text("Yes" if value else "No")
 
         return None
 

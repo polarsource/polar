@@ -26,7 +26,7 @@ def content(
         with tag.ol(classes="flex min-w-0 items-center gap-2 text-muted-foreground"):
             for index, (label, href) in enumerate(trail):
                 if index:
-                    with tag.li(classes="flex text-xs opacity-60"):
+                    with tag.li(classes="flex text-xs opacity-60", aria_hidden="true"):
                         icon("chevron-right")
                 with tag.li(classes="truncate"):
                     if index == len(trail) - 1:

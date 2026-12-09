@@ -74,7 +74,7 @@ def select(
     """
     kwargs.setdefault(
         "_",
-        "on change if my.form and my.form.method is 'get' and not my.form.hasAttribute('hx-get') call my.form.requestSubmit()",
+        "on change if my.form and my.form.matches('[method=get i]:not([hx-get], [hx-post], [hx-put], [hx-patch], [hx-delete])') call my.form.requestSubmit()",
     )
     with tag.select(classes="select", **kwargs):
         if classes is not None:

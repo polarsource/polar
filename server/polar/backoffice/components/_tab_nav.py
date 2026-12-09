@@ -81,7 +81,12 @@ def tab_nav(
             with tag.div(role="tablist"):
                 attr("aria-orientation", orientation)
                 for tab in group:
-                    tab_classes = "tab tab-active" if tab.active else "tab"
+                    tab_classes = " ".join(
+                        [
+                            "tab tab-active" if tab.active else "tab",
+                            *(c for c in tab.extra_classes.split() if c != "ml-auto"),
+                        ]
+                    )
                     link = (
                         tag.a(href=tab.url, classes=tab_classes, role="tab")
                         if tab.url

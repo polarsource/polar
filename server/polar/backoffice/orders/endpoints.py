@@ -27,6 +27,7 @@ from polar.kit.address import AddressInput
 from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.schemas import empty_str_to_none
 from polar.models import Customer, Order, Organization, Product
+from polar.models.dispute import DisputeStatus
 from polar.models.order import OrderBillingReason, OrderStatus
 from polar.models.payment import PaymentTrigger
 from polar.models.refund import RefundReason, RefundStatus
@@ -631,7 +632,10 @@ async def get(
                             )
                         with order_status_badge(order.status):
                             pass
-                        if disputes:
+                        if any(
+                            dispute.status in DisputeStatus.actual_statuses()
+                            for dispute in disputes
+                        ):
                             with tag.div(classes="badge badge-error"):
                                 text("Disputed")
                         if order.refunds_blocked:

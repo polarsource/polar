@@ -10,6 +10,7 @@ from polar.backoffice.dependencies import get_admin
 from polar.kit.address import Address, CountryAlpha2
 from polar.models import Customer, Order, Product
 from polar.models.backoffice_user_session import BackofficeUserSession
+from polar.models.dispute import DisputeStatus
 from polar.models.payment import PaymentStatus
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
 from polar.tax.calculation import TaxabilityReason
@@ -268,6 +269,23 @@ class TestGet:
         assert "Needs response" in response.text
         assert "Your card has insufficient funds." in response.text
         assert "Elevated · 70" in response.text
+
+    async def test_prevented_dispute_is_listed_without_disputed_badge(
+        self,
+        save_fixture: SaveFixture,
+        backoffice_client: httpx2.AsyncClient,
+        order: Order,
+    ) -> None:
+        payment = await create_payment(save_fixture, order.organization, order=order)
+        await create_dispute(
+            save_fixture, order, payment, status=DisputeStatus.prevented
+        )
+
+        response = await backoffice_client.get(f"/orders/{order.id}")
+
+        assert response.status_code == 200
+        assert "Disputes" in response.text
+        assert "Disputed" not in response.text
 
 
 @pytest.mark.anyio

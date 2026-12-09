@@ -17,6 +17,7 @@ from ._state import card, empty_state, lazy_card, loading_state
 from ._status_badge import status_badge
 from ._support_tier_badge import support_tier_badge
 from ._tab_nav import Tab, tab_nav
+from ._waiting_on_label import waiting_on_label
 
 __all__ = [
     "Tab",
@@ -42,4 +43,5 @@ __all__ = [
     "status_badge",
     "support_tier_badge",
     "tab_nav",
+    "waiting_on_label",
 ]

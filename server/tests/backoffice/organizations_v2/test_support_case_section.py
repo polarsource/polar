@@ -5,14 +5,11 @@ from uuid import uuid4
 from tagflow import document, tag
 
 from polar.backoffice.organizations_v2.views.sections.support_case_section import (
+    _EVIDENCE_FIELD_LABELS,
     EVIDENCE_FILE_CATEGORIES,
     SupportCaseSection,
 )
-from polar.dispute.evidence import (
-    _FILE_FIELDS,
-    EVIDENCE_FIELD_LABELS,
-    DisputeEvidenceField,
-)
+from polar.dispute.evidence import _FILE_FIELDS, DisputeEvidenceField
 from polar.models import Dispute, File, Order, Organization
 from polar.models.support_case import (
     DisputeSupportCase,
@@ -102,7 +99,7 @@ class TestRenderMerchantResponse:
         assert "They never canceled." not in doc.to_html()
 
     def test_every_evidence_field_has_a_label(self) -> None:
-        assert set(EVIDENCE_FIELD_LABELS) == set(DisputeEvidenceField)
+        assert set(_EVIDENCE_FIELD_LABELS) == set(DisputeEvidenceField)
 
     def test_every_file_field_has_a_category(self) -> None:
         assert set(EVIDENCE_FILE_CATEGORIES) == _FILE_FIELDS

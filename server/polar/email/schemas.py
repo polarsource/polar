@@ -258,12 +258,8 @@ class OrganizationInviteEmail(BaseModel):
 class DisputeOpenedProps(EmailProps):
     organization_name: str
     amount: str
-    order_number: str
-    product: str
-    customer: str
     reason: str
     respond_by: str | None
-    evidence: list[str]
     auto_accept_at: str | None
     url: str
 

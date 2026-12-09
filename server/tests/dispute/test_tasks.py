@@ -293,15 +293,12 @@ class TestNotifyOpened:
         assert enqueue_email.call_args.kwargs["to_email_addr"] == (
             user_organization.user.email
         )
+        assert enqueue_email.call_args.kwargs["subject"] == (
+            f"[Action required] A $10.00 payment was disputed · {organization.name}"
+        )
         props = enqueue_email.call_args.args[0].props
         assert props.respond_by == "20 December 2026 at 11:53 UTC"
         assert props.reason.startswith("The customer says they were charged after")
-        assert props.evidence == [
-            "Cancellation policy",
-            "How the customer saw the cancellation policy",
-            "Why the subscription was still active",
-            "Communication with the customer",
-        ]
         assert props.auto_accept_at == (
             f"{announced_at + timedelta(hours=24):%d %B %Y at %H:%M} UTC"
         )

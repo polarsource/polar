@@ -219,6 +219,7 @@ export const MembersSection = ({
                       Edit member
                     </DropdownMenuItem>
                     <DropdownMenuItem
+                      disabled={!organization.slug}
                       onClick={() => copyMemberLoginLink(original.email)}
                     >
                       Copy login link

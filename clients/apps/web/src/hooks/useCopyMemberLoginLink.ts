@@ -9,6 +9,8 @@ export const useCopyMemberLoginLink = (organizationSlug: string | null) => {
 
   return useCallback(
     async (memberEmail: string) => {
+      if (!organizationSlug) return
+
       const link = `${CONFIG.FRONTEND_BASE_URL}${getCustomerPortalPath(organizationSlug)}/request?email=${encodeURIComponent(
         memberEmail,
       )}`

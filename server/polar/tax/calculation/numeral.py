@@ -409,6 +409,18 @@ class NumeralTaxService(TaxServiceProtocol):
             raise TaxRecordError()
         return transactions[0]
 
+    @logfire.instrument("numeral.reinstate")
+    async def reinstate(self, refund_id: str) -> bool:
+        response = await self.client.post(
+            "/tax/refund_reversals", json={"refund_id": refund_id}
+        )
+        response.raise_for_status()
+        reversal: NumeralTaxRefundResponse = response.json()
+        trace.get_current_span().set_attribute(
+            "numeral.refund_reversal_id", reversal["id"]
+        )
+        return True
+
     @logfire.instrument("numeral.revert")
     async def revert(
         self,

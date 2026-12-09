@@ -19,7 +19,7 @@ from polar.kit.repository import (
     RepositorySoftDeletionMixin,
 )
 from polar.kit.utils import utc_now
-from polar.models import LicenseKey, LicenseKeyActivation
+from polar.models import LicenseKey, LicenseKeyActivation, Order, Subscription
 from polar.models.license_key import LicenseKeyStatus
 
 
@@ -113,6 +113,17 @@ class LicenseKeyRepository(
             joinedload(LicenseKey.customer),
             joinedload(LicenseKey.member),
             joinedload(LicenseKey.benefit),
+            joinedload(LicenseKey.subscription).load_only(
+                Subscription.status,
+                Subscription.current_period_start,
+                Subscription.current_period_end,
+                Subscription.cancel_at_period_end,
+                Subscription.ends_at,
+                raiseload=True,
+            ),
+            joinedload(LicenseKey.order).load_only(
+                Order.created_at, Order.status, raiseload=True
+            ),
         )
 
     def get_eager_options(self) -> Options:

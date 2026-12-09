@@ -5,7 +5,7 @@ from uuid import UUID
 
 import structlog
 from pydantic import MISSING
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, inspect, select
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, Customer, Member
@@ -62,6 +62,12 @@ def _validation_recently_recorded(license_key: LicenseKey) -> bool:
         license_key.last_validated_at is not None
         and utc_now() - license_key.last_validated_at < VALIDATION_RECORD_INTERVAL
     )
+
+
+async def _load_grant_source(session: AsyncSession, license_key: LicenseKey) -> None:
+    unloaded = inspect(license_key).unloaded & {"subscription", "order"}
+    if unloaded:
+        await session.refresh(license_key, attribute_names=list(unloaded))
 
 
 class LicenseKeyError(PolarError): ...
@@ -399,7 +405,7 @@ class LicenseKeyService:
                 )
                 raise BadRequest(f"License key only has {remaining} more usages.")
 
-        await session.refresh(license_key, attribute_names=["subscription", "order"])
+        await _load_grant_source(session, license_key)
         if increment_usage:
             license_key.mark_validated(increment_usage=increment_usage)
             session.add(license_key)
@@ -470,7 +476,7 @@ class LicenseKeyService:
             )
             raise NotPermitted("License key activation limit already reached")
 
-        await session.refresh(license_key, attribute_names=["subscription", "order"])
+        await _load_grant_source(session, license_key)
         instance = LicenseKeyActivation(
             license_key=license_key,
             label=activate.label,

@@ -1,5 +1,6 @@
 import {
   Button,
+  EmailLink,
   Footer,
   Intro,
   Text,
@@ -9,8 +10,9 @@ import InfoBox from '../components/InfoBox'
 import type { schemas } from '../types'
 import { formatDate } from '../utils/formatters'
 
+const DISPUTES_DOCS_URL = 'https://polar.sh/docs/features/respond-to-disputes'
+
 export function DisputeOpened({
-  email,
   organization_name,
   amount,
   respond_by,
@@ -59,11 +61,15 @@ export function DisputeOpened({
           </Text>
         </InfoBox>
       )}
+      <Text>
+        Learn how to handle disputes{' '}
+        <EmailLink href={DISPUTES_DOCS_URL}>here</EmailLink>.
+      </Text>
       <Button href={url}>View the dispute</Button>
       <Text variant="caption">
-        Do not reply to this email. Open the dispute using the button above.
+        This is an automated email. Replies are not monitored.
       </Text>
-      <Footer email={email} />
+      <Footer email={null} />
     </WrapperPolar>
   )
 }

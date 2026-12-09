@@ -1,6 +1,6 @@
 import typing
 
-from polar.metering.benefit import GrantedBenefit
+from polar.benefit import GrantedBenefit
 from polar.metering.events import ContextualEventInput
 from polar.metering.meter import CustomerMeter
 

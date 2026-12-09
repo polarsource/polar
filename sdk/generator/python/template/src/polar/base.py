@@ -29,7 +29,7 @@ from {{ module_name }}.metering.errors import (
     UnknownMeterError,
     validate_timeout,
 )
-from {{ module_name }}.metering.benefit import GrantedBenefit
+from {{ module_name }}.benefit import GrantedBenefit
 from {{ module_name }}.metering.events import EventCustomerInput, EventExternalCustomerInput, EventInput, ingest_events
 from {{ module_name }}.metering.meter import CustomerMeter, CustomerMeterList
 from {{ module_name }}.metering.queue import EventQueue, OnAck, OnRejected

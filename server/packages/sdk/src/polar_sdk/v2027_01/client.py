@@ -9,7 +9,7 @@ from polar_sdk.base import (
     _DefaultEventQueue,
     resolve_base_url,
 )
-from polar_sdk.metering.benefit import GrantedBenefit
+from polar_sdk.benefit import GrantedBenefit
 from polar_sdk.metering.meter import CustomerMeter
 from polar_sdk.metering.queue import EventQueue, OnAck, OnRejected
 from polar_sdk.v2027_01.services.benefit_grants import (

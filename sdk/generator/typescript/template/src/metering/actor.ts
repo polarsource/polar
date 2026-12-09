@@ -1,6 +1,6 @@
 import type { NoConfig, References } from "../references";
 import type { EventCustomerInput, EventExternalCustomerInput, TrackedEvent } from "./event";
-import type { GrantedBenefit } from "./benefit";
+import type { GrantedBenefit } from "../benefit";
 import type { CustomerMeter } from "./meter";
 
 /** Exactly one customer identity, with an optional member of the same identifier kind. */

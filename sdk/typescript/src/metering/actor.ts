@@ -1,5 +1,5 @@
+import type { GrantedBenefit } from "../benefit";
 import type { NoConfig, References } from "../references";
-import type { GrantedBenefit } from "./benefit";
 import type { EventCustomerInput, EventExternalCustomerInput, TrackedEvent } from "./event";
 import type { CustomerMeter } from "./meter";
 

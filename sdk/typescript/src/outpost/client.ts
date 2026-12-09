@@ -15,7 +15,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { GrantedBenefit } from "../metering/benefit";
+import type { GrantedBenefit } from "../benefit";
 import type { OutpostFactory } from "../metering/client";
 import type { EventInput } from "../metering/event";
 import type { CustomerMeter, MeterSelector } from "../metering/meter";

@@ -4,7 +4,7 @@ import typing
 import pytest
 from pytest_codspeed import BenchmarkFixture
 
-from polar.metering.benefit import GrantedBenefit
+from polar.benefit import GrantedBenefit
 from polar.outpost.client import Outpost
 from polar.outpost.reducer import Reducer
 from tests.benchmarks import BENEFITS, GRANTS, REDUCER

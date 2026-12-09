@@ -19,7 +19,7 @@ import { DEFAULT_TIMEOUT, backOff, connectRedis, createRedis, extendLock, releas
 import type { OutpostFactory } from "../metering/client";
 import { type DropReason, UnknownMeterError, retryAfterMs } from "../metering/errors";
 import type { EventInput } from "../metering/event";
-import type { GrantedBenefit } from "../metering/benefit";
+import type { GrantedBenefit } from "../benefit";
 import type { CustomerMeter, MeterSelector } from "../metering/meter";
 
 import { ClientBase, PolarClientError, PolarError, PolarRateLimitError } from "../base";

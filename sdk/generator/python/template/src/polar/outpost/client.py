@@ -52,7 +52,7 @@ from {{ module_name }}.metering.errors import (
     retry_after_response,
     validate_timeout,
 )
-from {{ module_name }}.metering.benefit import GrantedBenefit
+from {{ module_name }}.benefit import GrantedBenefit
 from {{ module_name }}.metering.events import EventInput
 from {{ module_name }}.metering.meter import CustomerMeter
 from {{ module_name }}.outpost.errors import (

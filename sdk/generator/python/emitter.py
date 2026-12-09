@@ -156,7 +156,7 @@ class PythonEmitter(EmitterBase):
             ("src", "polar", "integrations", "fastapi", "__init__.py"),
             ("src", "polar", "metering", "__init__.py"),
             ("src", "polar", "metering", "events.py"),
-            ("src", "polar", "metering", "benefit.py"),
+            ("src", "polar", "benefit.py"),
             ("src", "polar", "metering", "meter.py"),
             ("src", "polar", "metering", "errors.py"),
             ("src", "polar", "metering", "queue", "__init__.py"),

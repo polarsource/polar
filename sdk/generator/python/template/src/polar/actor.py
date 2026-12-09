@@ -1,6 +1,6 @@
 import typing
 
-from {{ module_name }}.metering.benefit import GrantedBenefit
+from {{ module_name }}.benefit import GrantedBenefit
 from {{ module_name }}.metering.events import ContextualEventInput
 from {{ module_name }}.metering.meter import CustomerMeter
 

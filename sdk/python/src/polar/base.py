@@ -22,8 +22,8 @@ from adaptix.provider import CannotProvide, Mediator
 from polar import _httpx_compat
 from polar._errors import PolarError
 from polar.actor import validate_actor
+from polar.benefit import GrantedBenefit
 from polar.logging import get_logger
-from polar.metering.benefit import GrantedBenefit
 from polar.metering.errors import (
     DropReason,
     MeteringTimeoutError,

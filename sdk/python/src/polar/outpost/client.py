@@ -45,8 +45,8 @@ from polar._redis import (
     take_lock,
 )
 from polar.base import PolarAsyncBase, PolarError
+from polar.benefit import GrantedBenefit
 from polar.logging import get_logger
-from polar.metering.benefit import GrantedBenefit
 from polar.metering.errors import (
     DropReason,
     UnknownMeterError,

@@ -1,7 +1,7 @@
 import typing
 
 from {{ module_name }}.actor import ActorBase, validate_actor
-from {{ module_name }}.metering.benefit import GrantedBenefit
+from {{ module_name }}.benefit import GrantedBenefit
 from {{ module_name }}.metering.meter import CustomerMeter
 from {{ module_name }}.base import OutpostOptions, PolarAsyncBase, PolarSyncBase, RequestTimeout, _DefaultEventQueue, resolve_base_url
 from {{ module_name }}.metering.queue import EventQueue, OnAck, OnRejected

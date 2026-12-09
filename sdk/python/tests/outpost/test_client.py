@@ -38,7 +38,7 @@ from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from polar import __version__
 from polar._redis import REDIS_CONNECTIONS, RedisReconnectBackoff
-from polar.metering.benefit import GrantedBenefit
+from polar.benefit import GrantedBenefit
 from polar.metering.errors import UnknownMeterError
 from polar.metering.events import EventInput
 from polar.metering.queue.redis import RedisEventQueue

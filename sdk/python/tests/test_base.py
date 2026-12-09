@@ -25,7 +25,7 @@ from polar.base import (
     parse_response_json,
     resolve_base_url,
 )
-from polar.metering.benefit import GrantedBenefit
+from polar.benefit import GrantedBenefit
 from polar.metering.errors import (
     IngestRejectedError,
     MeteringDeliveryError,

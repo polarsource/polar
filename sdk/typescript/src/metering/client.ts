@@ -1,5 +1,5 @@
+import type { GrantedBenefit } from "../benefit";
 import type { EventSchema } from "../references";
-import type { GrantedBenefit } from "./benefit";
 import type { CustomerMeter, MeterInput } from "./meter";
 import type { EventQueue, EventQueueHooks, EventQueueStartOptions } from "./queue/index";
 import type { RedisEventQueue } from "./queue/redis";

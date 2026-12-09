@@ -1,7 +1,7 @@
 import { PolarError, type ClientBase } from "../base";
 import { isRedisConnectionError } from "../outpost/errors";
 import { validateActor, validateBenefit, type Actor, type ActorInput, type BenefitSelector } from "./actor";
-import type { GrantedBenefit } from "./benefit";
+import type { GrantedBenefit } from "../benefit";
 import {
   MeteringTimeoutError,
   deliveryTimeout,

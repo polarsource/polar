@@ -30,7 +30,7 @@ from polar.metering.errors import (
     MeteringDeliveryError,
     MeteringTimeoutError,
 )
-from polar.metering.benefit import GrantedBenefit
+from polar.benefit import GrantedBenefit
 from polar.metering.meter import CustomerMeter
 from polar.metering.queue import EventQueue
 from polar.metering.queue.memory import MemoryEventQueue

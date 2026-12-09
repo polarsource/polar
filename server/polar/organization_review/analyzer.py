@@ -767,7 +767,7 @@ class ReviewAnalyzer:
         except Exception as e:
             log.error(
                 "review_analyzer.error",
-                organization=snapshot.organization.slug,
+                organization=snapshot.organization.id,
                 error_class=type(e).__name__,
                 status_code=getattr(e, "status_code", None),
                 model_name=self.model_name,
@@ -800,8 +800,10 @@ class ReviewAnalyzer:
 
         # Organization details
         parts.append("## Organization Details")
-        parts.append(f"Name: {org.name}")
-        parts.append(f"Slug: {org.slug}")
+        if org.name:
+            parts.append(f"Name: {org.name}")
+        if org.slug:
+            parts.append(f"Slug: {org.slug}")
         if org.website:
             if is_on_verified_domain(
                 urlparse(org.website).hostname or "", snapshot.verified_domains
@@ -1142,7 +1144,9 @@ class ReviewAnalyzer:
                 if po.is_blocked:
                     flags.append("BLOCKED")
                 flag_str = f" [{', '.join(flags)}]" if flags else ""
-                parts.append(f"- {po.slug} (status={po.status}){flag_str}")
+                parts.append(
+                    f"- {po.slug or 'Organization'} (status={po.status}){flag_str}"
+                )
         else:
             parts.append("No other organizations for this user.")
 

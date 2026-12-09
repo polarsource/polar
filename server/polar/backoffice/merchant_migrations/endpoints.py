@@ -209,7 +209,7 @@ def _render_table(
                     ):
                         with tag.td():
                             with tag.a(href=detail_url, classes="no-underline"):
-                                text(migration.organization.name)
+                                text(migration.organization.display_name)
                         with tag.td():
                             views.source_cell(migration)
                         with tag.td():
@@ -379,7 +379,7 @@ async def get_migration(
     with layout(
         request,
         [
-            (migration.organization.name, organization_url),
+            (migration.organization.display_name, organization_url),
             ("Migrations", str(request.url_for("merchant_migrations:list"))),
         ],
         "merchant_migrations:list",
@@ -388,7 +388,7 @@ async def get_migration(
             with tag.div(classes="flex items-center gap-4"):
                 with tag.h1(classes="text-3xl"):
                     with tag.a(href=organization_url, classes="no-underline"):
-                        text(migration.organization.name)
+                        text(migration.organization.display_name)
                 views.attention_badge(triage)
                 if not is_finished(migration):
                     with tag.div(classes="ml-auto"):

@@ -227,9 +227,9 @@ class OrganizationListView:
                     ):
                         with tag.span(
                             classes="truncate max-w-[200px] inline-block",
-                            title=org.name,
+                            title=org.display_name,
                         ):
-                            text(org.name)
+                            text(org.display_name)
                         if org.is_first_review:
                             with tag.span(
                                 classes="badge badge-warning",
@@ -248,7 +248,7 @@ class OrganizationListView:
                         classes="text-xs text-base-content/60 font-mono truncate max-w-[200px]",
                         title=org.slug,
                     ):
-                        text(org.slug)
+                        text(org.slug or "—")
                     # Appeal indicator
                     if (
                         org.review

@@ -39,9 +39,9 @@ const OverviewTitle = ({
         <Avatar
           className="h-8 w-8"
           avatar_url={organization.avatar_url}
-          name={organization.name}
+          name={organization.display_name}
         />
-        <Text variant="body">{organization.name}</Text>
+        <Text variant="body">{organization.display_name}</Text>
       </Box>
       <OverviewQuickActions organization={organization} />
     </Box>

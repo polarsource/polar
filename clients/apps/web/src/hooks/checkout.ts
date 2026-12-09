@@ -80,7 +80,11 @@ export const useCheckoutConfirmedRedirect = (
 
       // If we don't have a customer session token, redirect to customer portal login
       // instead of internal success URL
-      if (isInternalSuccessURL && !customerSessionToken) {
+      if (
+        isInternalSuccessURL &&
+        !customerSessionToken &&
+        checkout.organization.has_hosted_portal
+      ) {
         const {
           organization: { slug },
           customer_email,

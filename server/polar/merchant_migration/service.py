@@ -1630,7 +1630,7 @@ class MerchantMigrationService:
         if organization is None:
             return
         migration_url = settings.generate_frontend_url(
-            f"/dashboard/{organization.slug}/settings/migrations/{migration.id}"
+            organization.dashboard_path(f"/settings/migrations/{migration.id}")
         )
         members = await user_organization_service.list_by_org(session, organization.id)
         for member in members:
@@ -1643,13 +1643,13 @@ class MerchantMigrationService:
                 MerchantMigrationSwitchReadyEmail(
                     props=MerchantMigrationSwitchReadyProps(
                         email=member.user.email,
-                        organization_name=organization.name,
+                        organization_name=organization.display_name,
                         source_platform=migration.source_platform.label,
                         migration_url=migration_url,
                     )
                 ),
                 to_email_addr=member.user.email,
-                subject=f"Ready to switch billing to Polar for {organization.name}",
+                subject=f"Ready to switch billing to Polar for {organization.display_name}",
             )
 
     async def annotate_pan_step(

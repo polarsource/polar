@@ -267,7 +267,7 @@ def _render_table(request: Request, rows: Sequence[Row], sort: str) -> None:
                             if unread:
                                 link_classes += " font-semibold"
                             with tag.a(href=case_url, classes=link_classes):
-                                text(organization.name)
+                                text(organization.display_name)
                         with tag.td():
                             support_tier_badge(organization.support_tier)
                         with tag.td():
@@ -596,7 +596,10 @@ async def case_detail(
     with layout(
         request,
         [
-            (organization.name, case_detail_url(request, case.id, return_to=return_to)),
+            (
+                organization.display_name,
+                case_detail_url(request, case.id, return_to=return_to),
+            ),
             ("Cases", str(request.url_for("support_cases:list"))),
         ],
         "support_cases:list",

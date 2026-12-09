@@ -501,7 +501,9 @@ class WebhookService:
             if user_organizations:
                 # User and Organization are eagerly loaded
                 organization = user_organizations[0].organization
-                dashboard_url = f"{settings.FRONTEND_BASE_URL}/dashboard/{organization.slug}/settings/webhooks"
+                dashboard_url = settings.generate_frontend_url(
+                    organization.dashboard_path("/settings/webhooks")
+                )
 
                 for user_org in user_organizations:
                     user = user_org.user
@@ -520,7 +522,7 @@ class WebhookService:
                     enqueue_email_template(
                         email,
                         to_email_addr=user.email,
-                        subject=f"Webhook endpoint disabled for {organization.name}",
+                        subject=f"Webhook endpoint disabled for {organization.display_name}",
                     )
 
     async def count_earlier_pending_events(

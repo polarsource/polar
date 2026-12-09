@@ -136,8 +136,8 @@ export default function CLITokenPage() {
           : step.name === 'created'
             ? 'Store it somewhere safe, like your .env file. You won’t be able to see it again.'
             : handoff
-              ? `For ${organization.name}. It's encrypted and sent straight to the Polar CLI on this computer.`
-              : `For ${organization.name}, with the permissions your app needs.`
+              ? `For ${organization.display_name}. It's encrypted and sent straight to the Polar CLI on this computer.`
+              : `For ${organization.display_name}, with the permissions your app needs.`
       }
       actions={actions}
     >

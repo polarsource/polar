@@ -21554,6 +21554,16 @@
               }
             }
           },
+          "403": {
+            "description": "Hosted portal unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostedPortalUnavailable"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The external customer ID matches customers in several accessible organizations.",
             "content": {
@@ -28345,17 +28355,36 @@
       },
       "AuthorizeOrganization": {
         "properties": {
+          "display_name": {
+            "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
           "id": {
             "type": "string",
             "format": "uuid4",
             "title": "Id"
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug"
           },
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
           },
           "avatar_url": {
@@ -28372,6 +28401,7 @@
         },
         "type": "object",
         "required": [
+          "display_name",
           "id",
           "slug",
           "name",
@@ -37754,15 +37784,34 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "name": {
+          "display_name": {
             "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -37800,6 +37849,7 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
@@ -40785,15 +40835,34 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "name": {
+          "display_name": {
             "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -40825,6 +40894,11 @@
             "title": "Allow Customer Updates",
             "description": "Whether customers can update their subscriptions from the customer portal."
           },
+          "has_hosted_portal": {
+            "type": "boolean",
+            "title": "Has Hosted Portal",
+            "description": "Whether this organization has a Polar-hosted customer portal."
+          },
           "payment_ready": {
             "type": "boolean",
             "title": "Payment Ready",
@@ -40847,11 +40921,13 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
           "proration_behavior",
           "allow_customer_updates",
+          "has_hosted_portal",
           "payment_ready",
           "payment_unavailable_reason"
         ],
@@ -50557,15 +50633,34 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "name": {
+          "display_name": {
             "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -50611,6 +50706,7 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
@@ -59653,6 +59749,28 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HostedPortalUnavailable": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "HostedPortalUnavailable",
+            "title": "Error",
+            "examples": [
+              "HostedPortalUnavailable"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "HostedPortalUnavailable"
       },
       "InactiveSubscription": {
         "properties": {
@@ -68955,15 +69073,34 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "name": {
+          "display_name": {
             "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -69403,6 +69540,7 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
@@ -75568,12 +75706,26 @@
             "description": "ID of the product"
           },
           "organization_name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Organization Name",
             "description": "Name of the organization"
           },
           "organization_slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Organization Slug",
             "description": "Slug of the organization"
           },

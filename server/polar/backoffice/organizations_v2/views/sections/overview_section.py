@@ -886,7 +886,7 @@ class OverviewSection(ChecklistMixin):
                         ),
                         classes="badge badge-sm badge-warning",
                     ):
-                        text(organization.slug)
+                        text(organization.display_name)
 
     # ------------------------------------------------------------------
     # Main render: AI review first, then supporting evidence

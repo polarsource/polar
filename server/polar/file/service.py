@@ -267,8 +267,8 @@ class FileService:
                 type=NotificationType.maintainer_file_flagged_malicious,
                 payload=MaintainerFileFlaggedMaliciousNotificationPayload(
                     file_name=file.name,
-                    organization_name=organization.name,
-                    organization_slug=organization.slug,
+                    organization_name=organization.display_name,
+                    organization_slug=organization.dashboard_slug,
                     threat_names=[
                         threat["name"]
                         for threat in scan_result_details.get("threats", [])

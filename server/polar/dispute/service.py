@@ -1,6 +1,7 @@
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Literal, assert_never
 
 import stripe as stripe_lib
@@ -58,6 +59,15 @@ from .stripe import get_dispute_balance_transaction, is_rapid_resolution_dispute
 # Long enough for a late ChargebackStop alert, an RDR resolution or the
 # merchant's own reply to take the dispute out of scope.
 DISPUTE_AUTO_ACCEPT_DELAY = timedelta(hours=24)
+
+
+class DisputeResponseReminder(StrEnum):
+    week_after_opening = "week_after_opening"
+    before_deadline = "before_deadline"
+
+
+DISPUTE_RESPONSE_REMINDER_LEAD = timedelta(days=3)
+DISPUTE_RESPONSE_REMINDER_MIN_GAP = timedelta(days=1)
 
 
 class DisputeError(PolarError):

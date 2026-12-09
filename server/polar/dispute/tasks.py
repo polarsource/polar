@@ -1,12 +1,12 @@
 import uuid
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from typing import Annotated
 
 import anyio.to_thread
 from polar_currency import format_currency
 from sqlalchemy.orm import joinedload
 
-from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
 from polar.config import settings
 from polar.email.deduplication import dispute_response_reminder_key
 from polar.email.schemas import (
@@ -20,6 +20,7 @@ from polar.email.sender import enqueue_email_template
 from polar.kit.utils import utc_now
 from polar.locker import Locker
 from polar.models import Dispute, Organization
+from polar.models.dispute import DisputeStatus
 from polar.models.support_case import (
     DisputeSupportCase,
     SupportCaseAudience,
@@ -54,8 +55,13 @@ from .dispute_case import DISPUTE_GREETING
 from .dispute_case import dispute_case as dispute_case_service
 from .evidence_pack import EVIDENCE_PACK_TITLE
 from .evidence_pack import evidence_pack as evidence_pack_service
-from .repository import DisputeRepository, DisputeResponseReminder
-from .service import DISPUTE_AUTO_ACCEPT_DELAY
+from .repository import DisputeRepository
+from .service import (
+    DISPUTE_AUTO_ACCEPT_DELAY,
+    DISPUTE_RESPONSE_REMINDER_LEAD,
+    DISPUTE_RESPONSE_REMINDER_MIN_GAP,
+    DisputeResponseReminder,
+)
 from .service import dispute as dispute_service
 
 
@@ -175,28 +181,64 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
 
 
 @actor(
-    actor_name="dispute.send_response_reminders",
+    actor_name="dispute.enqueue_response_reminders",
     cron_trigger=CronTrigger.from_crontab("0 * * * *"),
     priority=TaskPriority.LOW,
 )
-async def send_response_reminders() -> None:
-    """Remind managers of each unanswered dispute, once per reminder."""
+async def enqueue_response_reminders() -> None:
+    """Hand each unanswered dispute due a reminder to its own job."""
     session = SQLAlchemyMiddleware.get()
     repository = DisputeRepository.from_session(session)
     now = utc_now()
-    for reminder in DisputeResponseReminder:
-        disputes = await repository.get_needing_response_reminder(reminder, now=now)
-        for dispute in disputes:
-            await _send_response_reminder(session, dispute, reminder)
+    before_deadline_from = now + DISPUTE_RESPONSE_REMINDER_LEAD
+    windows: list[
+        tuple[DisputeResponseReminder, datetime, datetime, datetime | None]
+    ] = [
+        (
+            DisputeResponseReminder.week_after_opening,
+            now - timedelta(days=7),
+            before_deadline_from + DISPUTE_RESPONSE_REMINDER_MIN_GAP,
+            None,
+        ),
+        (
+            DisputeResponseReminder.before_deadline,
+            now - DISPUTE_RESPONSE_REMINDER_MIN_GAP,
+            now,
+            before_deadline_from,
+        ),
+    ]
+    for reminder, opened_before, merchant_due_after, merchant_due_before in windows:
+        async for dispute in repository.stream_response_reminder_candidates(
+            reminder,
+            opened_before=opened_before,
+            merchant_due_after=merchant_due_after,
+            merchant_due_before=merchant_due_before,
+        ):
+            enqueue_job("dispute.send_response_reminder", dispute.id, reminder)
 
 
-async def _send_response_reminder(
-    session: AsyncReadSession, dispute: Dispute, reminder: DisputeResponseReminder
+@actor(
+    actor_name="dispute.send_response_reminder",
+    priority=TaskPriority.LOW,
+)
+async def send_response_reminder(
+    dispute_id: Annotated[uuid.UUID, LoggableField],
+    reminder: Annotated[str, LoggableField],
 ) -> None:
+    """Remind the organization's managers of a single unanswered dispute."""
+    session = SQLAlchemyMiddleware.get()
+    repository = DisputeRepository.from_session(session)
+    dispute = await repository.get_by_id(
+        dispute_id, options=repository.get_eager_options()
+    )
+    if dispute is None or dispute.status != DisputeStatus.needs_response:
+        return
+    respond_by = dispute.merchant_evidence_due_by
+    if respond_by is None:
+        return
+
     organization = dispute.order.organization
     amount = format_currency(dispute.amount, dispute.currency)
-    respond_by = dispute.merchant_evidence_due_by
-    assert respond_by is not None
     await _email_managers(
         session,
         organization,
@@ -231,13 +273,8 @@ async def _email_managers(
     build_email: Callable[[str], Email],
     deduplication_key: str | None = None,
 ) -> None:
-    members = await user_organization_service.list_by_org(session, organization.id)
+    members = await user_organization_service.list_managers(session, organization.id)
     for member in members:
-        if (
-            OrganizationPermission.organization_manage
-            not in ROLE_PERMISSIONS[member.role]
-        ):
-            continue
         enqueue_email_template(
             build_email(member.user.email),
             to_email_addr=member.user.email,

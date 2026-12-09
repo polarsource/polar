@@ -528,11 +528,23 @@ class TestExtract:
             store_id="1",
         )
 
-        page = await adapter.extract_page({"phase": "variants"})
+        page = await adapter.extract_page({"phase": "products"})
 
         [product] = page.records
         assert isinstance(product, CanonicalProduct)
-        assert page.next_cursor == {"phase": "variants", "page": 2}
+        assert page.next_cursor == {"phase": "products", "page": 2}
+        [products_request] = [r for r in requests if r.url.path == "/v1/products"]
+        assert products_request.url.params["page[number]"] == "1"
+
+    async def test_restarts_a_cursor_saved_before_products_were_paged(
+        self,
+    ) -> None:
+        adapter, requests = _adapter(store_id="1")
+
+        page = await adapter.extract_page({"phase": "variants", "page": 3})
+
+        [product] = page.records
+        assert isinstance(product, CanonicalProduct)
         [products_request] = [r for r in requests if r.url.path == "/v1/products"]
         assert products_request.url.params["page[number]"] == "1"
 

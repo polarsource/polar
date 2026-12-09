@@ -62,9 +62,9 @@ PAGE_SIZE = 100
 # Each file is listed with a freshly signed download URL; a full page of
 # them can outlast Lemon Squeezy's own timeout and come back as a 500.
 FILES_PAGE_SIZE = 10
-# File pages are slow, so a few are read at once. Low enough to stay well
-# under the rate limit.
-FILES_CONCURRENCY = 5
+# Per-product and per-variant reads add up on large stores, so a few run at
+# once. Low enough to stay well under the rate limit.
+READ_CONCURRENCY = 5
 # The API allows 300 calls a minute; a large store's full read goes over it.
 RATE_LIMIT_RETRY_DELAYS: tuple[float, ...] = (2, 5, 15, 30, 60)
 # Lemon Squeezy answers slow or flaky reads with a 500. Only reads are retried.
@@ -112,7 +112,7 @@ BENEFITS_READ_TIMEOUT = 8 * 60
 
 
 class LemonSqueezyExtractionPhase(StrEnum):
-    variants = "variants"
+    products = "products"
     discounts = "discounts"
     customers = "customers"
     subscriptions = "subscriptions"
@@ -123,7 +123,7 @@ _PHASES = list(LemonSqueezyExtractionPhase)
 
 
 class LemonSqueezyExtractionCursor(Schema):
-    phase: LemonSqueezyExtractionPhase = LemonSqueezyExtractionPhase.variants
+    phase: LemonSqueezyExtractionPhase = LemonSqueezyExtractionPhase.products
     page: int = 1
 
 
@@ -280,9 +280,13 @@ class LemonSqueezyAdapter:
         self, cursor: dict[str, Any] | None = None
     ) -> ExtractionPage:
         await self.resolve_store()
+        # A "variants" cursor paged every variant on the account; its page
+        # number means nothing for the store's products, so start them over.
+        if (cursor or {}).get("phase") == "variants":
+            cursor = None
         extraction_cursor = LemonSqueezyExtractionCursor.model_validate(cursor or {})
         match extraction_cursor.phase:
-            case LemonSqueezyExtractionPhase.variants:
+            case LemonSqueezyExtractionPhase.products:
                 records, has_more = await self._extract_variants(extraction_cursor)
             case LemonSqueezyExtractionPhase.discounts:
                 records, has_more = await self._extract_discounts(extraction_cursor)
@@ -330,17 +334,29 @@ class LemonSqueezyAdapter:
         `/variants` has no store filter and reads every store the API key can
         see, which Lemon Squeezy answers with a 500 on large accounts."""
         products, has_more, _ = await self._list("/products", page, self._store_filter)
-        variants: list[tuple[dict[str, Any], dict[str, Any]]] = []
-        for product in products:
-            variant_page = 1
-            while True:
-                batch, more_variants, _ = await self._list(
-                    "/variants", variant_page, {"filter[product_id]": product["id"]}
-                )
-                variants.extend((variant, product) for variant in batch)
-                if not more_variants:
-                    break
-                variant_page += 1
+        variants_by_product: list[list[dict[str, Any]]] = [[] for _ in products]
+        semaphore = asyncio.Semaphore(READ_CONCURRENCY)
+
+        async def read(index: int, product_id: str) -> None:
+            async with semaphore:
+                variant_page = 1
+                while True:
+                    batch, more_variants, _ = await self._list(
+                        "/variants", variant_page, {"filter[product_id]": product_id}
+                    )
+                    variants_by_product[index].extend(batch)
+                    if not more_variants:
+                        return
+                    variant_page += 1
+
+        async with create_task_group() as task_group:
+            for index, product in enumerate(products):
+                task_group.start_soon(read, index, product["id"])
+        variants = [
+            (variant, product)
+            for product, batch in zip(products, variants_by_product, strict=True)
+            for variant in batch
+        ]
         return variants, has_more
 
     async def _load_all_prices(self) -> None:
@@ -845,7 +861,7 @@ class LemonSqueezyAdapter:
         """Published files of this store's variants, read per variant: listing
         `/files` unfiltered reads every store the API key can see."""
         files: dict[str, list[CanonicalBenefitFile]] = {}
-        semaphore = asyncio.Semaphore(FILES_CONCURRENCY)
+        semaphore = asyncio.Semaphore(READ_CONCURRENCY)
 
         async def read(variant_id: str) -> None:
             async with semaphore:

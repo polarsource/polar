@@ -450,7 +450,9 @@ class TestAttachReceipt:
         attachments = await SupportCaseAttachmentRepository.from_session(
             session
         ).list_by_case(case.id)
-        assert [attachment.file.name for attachment in attachments] == ["receipt.pdf"]
+        assert [attachment.file.name for attachment in attachments] == [
+            f"receipt-{case.dispute.payment_processor_id}.pdf"
+        ]
         assert attachments[0].message_id is None
 
 
@@ -479,6 +481,12 @@ class TestAttachEvidencePack:
         attachments = await SupportCaseAttachmentRepository.from_session(
             session
         ).list_by_case(case.id)
-        assert [attachment.file.name for attachment in attachments] == [
-            "service-documentation.pdf"
+        assert [
+            (attachment.file.name, attachment.file.mime_type)
+            for attachment in attachments
+        ] == [
+            (
+                f"access-activity-log-{case.dispute.payment_processor_id}.txt",
+                "text/plain",
+            )
         ]

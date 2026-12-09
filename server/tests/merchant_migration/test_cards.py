@@ -24,6 +24,7 @@ from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_customer
 from tests.fixtures.stripe import build_stripe_payment_method
+from tests.merchant_migration._helpers import MAPPING_CSV_HEADER
 
 
 def _stripe_payment_method(
@@ -38,9 +39,6 @@ def _stripe_payment_method(
 
 def _card(last4: str) -> dict[str, Any]:
     return {"last4": last4, "brand": "visa", "exp_month": 4, "exp_year": 2030}
-
-
-MAPPING_CSV_HEADER = b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
 
 
 class TestParsePaymentMethodMappingCSV:

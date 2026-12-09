@@ -111,7 +111,9 @@ class TestPrepareCaseAttachments:
                 "support_case.merge_attachments",
                 case_id=case.id,
                 attachment_ids=[emails.id, chat.id],
-                filename="customer-communication.pdf",
+                filename=(
+                    f"customer-communication-{case.dispute.payment_processor_id}.pdf"
+                ),
             ),
             call("dispute.attach_evidence_pack", case.id),
         ]

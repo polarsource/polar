@@ -4,7 +4,6 @@ from datetime import datetime, timedelta
 from typing import Annotated
 from urllib.parse import urlencode
 
-import anyio.to_thread
 from polar_currency import format_currency
 from sqlalchemy.orm import joinedload
 
@@ -33,7 +32,6 @@ from polar.observability.task_logging import LoggableField
 from polar.order.repository import OrderRepository
 from polar.postgres import AsyncReadSession
 from polar.receipt.service import receipt as receipt_service
-from polar.support_case.pdf import merge_attachments
 from polar.support_case.repository import (
     DisputeSupportCaseRepository,
     SupportCaseMessageRepository,
@@ -55,7 +53,7 @@ from polar.worker import (
 
 from .dispute_case import DISPUTE_GREETING
 from .dispute_case import dispute_case as dispute_case_service
-from .evidence_pack import EVIDENCE_PACK_TITLE
+from .evidence_pack import evidence_filename
 from .evidence_pack import evidence_pack as evidence_pack_service
 from .repository import DisputeRepository
 from .service import (
@@ -330,7 +328,9 @@ async def attach_receipt(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
         )
 
     content = await receipt_service.download_pdf(order)
-    await store_case_file(session, case, "receipt.pdf", content)
+    await store_case_file(
+        session, case, evidence_filename(case.dispute, "receipt"), content
+    )
 
 
 @actor(
@@ -338,8 +338,9 @@ async def attach_receipt(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
     priority=TaskPriority.LOW,
 )
 async def attach_evidence_pack(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    """Attach the platform's own records of the disputed purchase to the case,
-    as the file for the processor's "Service documentation" evidence category."""
+    """Attach the platform's own records of the disputed purchase and the
+    merchant's logs to the case, as the text for the processor's "Access
+    activity log" evidence field."""
     session = SQLAlchemyMiddleware.get()
     case = await DisputeSupportCaseRepository.from_session(session).get_by_id(
         case_id,
@@ -351,8 +352,6 @@ async def attach_evidence_pack(case_id: Annotated[uuid.UUID, LoggableField]) -> 
     if case is None:
         raise SupportCaseDoesNotExist(case_id)
 
-    records = await evidence_pack_service.build(session, case.dispute)
-    pdf = await anyio.to_thread.run_sync(
-        merge_attachments, [(EVIDENCE_PACK_TITLE, "text/plain", records.encode())]
-    )
-    await store_case_file(session, case, "service-documentation.pdf", pdf)
+    records = await evidence_pack_service.build(session, case)
+    filename = evidence_filename(case.dispute, "access-activity-log", "txt")
+    await store_case_file(session, case, filename, records.encode(), "text/plain")

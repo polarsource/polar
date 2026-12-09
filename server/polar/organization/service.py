@@ -57,6 +57,7 @@ from polar.models import (
     Organization,
     OrganizationRiskSignal,
     PayoutAccount,
+    Platform,
     User,
     UserOrganization,
 )
@@ -399,7 +400,7 @@ class OrganizationService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         slug: str | None = None,
         pagination: PaginationParams,
@@ -425,7 +426,7 @@ class OrganizationService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
         *,
         options: Options = (),
@@ -2244,7 +2245,7 @@ class OrganizationService:
         self,
         session: AsyncReadSession,
         organization: Organization,
-        auth_subject: AuthSubject[User | Organization] | None = None,
+        auth_subject: AuthSubject[Platform | User | Organization] | None = None,
     ) -> OrganizationReviewState:
         """Build the merchant self-review checklist state.
 

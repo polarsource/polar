@@ -17,7 +17,7 @@ from polar.integrations.github_repository_benefit.service import (
     github_repository_benefit_user_service,
 )
 from polar.logging import Logger
-from polar.models import Benefit, Customer, Member, Organization, User
+from polar.models import Benefit, Customer, Member, Organization, Platform, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
 from polar.models.customer import CustomerOAuthPlatform
 
@@ -267,7 +267,7 @@ class BenefitGitHubRepositoryService(
 
     async def validate_properties(
         self,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         properties: dict[str, Any],
     ) -> BenefitGitHubRepositoryProperties:

@@ -26,7 +26,14 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import aliased, joinedload
 
-from polar.auth.models import AuthSubject, Organization, User, is_organization, is_user
+from polar.auth.models import (
+    AuthSubject,
+    Organization,
+    User,
+    is_organization,
+    is_platform,
+    is_user,
+)
 from polar.authz.repository import select_accessible_org_ids
 from polar.config import settings
 from polar.enums import TaxBehavior
@@ -43,6 +50,7 @@ from polar.models import (
     MerchantMigrationRecord,
     MerchantMigrationSourcePlatform,
     PaymentMethod,
+    Platform,
 )
 from polar.models.merchant_migration import MERCHANT_MIGRATION_FINISHED_STEPS
 from polar.models.merchant_migration_operation import (
@@ -151,10 +159,10 @@ class MerchantMigrationRepository(
         return bool(await self.session.scalar(statement))
 
     def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization]
+        self, auth_subject: AuthSubject[Platform | User | Organization]
     ) -> Select[MerchantMigration]:
         statement = self.get_base_statement()
-        if is_user(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject):
             statement = statement.where(
                 MerchantMigration.organization_id.in_(
                     select_accessible_org_ids(auth_subject)

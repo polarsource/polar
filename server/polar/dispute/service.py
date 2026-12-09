@@ -26,7 +26,7 @@ from polar.kit.math import polar_round
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
-from polar.models import Dispute, Order, Payment
+from polar.models import Dispute, Order, Payment, Platform
 from polar.models.dispute import DisputeAlertProcessor, DisputeStatus
 from polar.models.support_case import DisputeSupportCase
 from polar.models.webhook_endpoint import WebhookEventType
@@ -90,7 +90,7 @@ class DisputeService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         order_id: Sequence[uuid.UUID] | None = None,
@@ -126,7 +126,7 @@ class DisputeService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Dispute | None:
         repository = DisputeRepository.from_session(session)

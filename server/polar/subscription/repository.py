@@ -29,6 +29,7 @@ from polar.auth.models import (
     is_customer,
     is_member,
     is_organization,
+    is_platform,
     is_user,
 )
 from polar.auth.models import (
@@ -55,6 +56,7 @@ from polar.models import (
     Customer,
     CustomerSeat,
     Discount,
+    Platform,
     Product,
     ProductPrice,
     ProductPriceMeteredTiers,
@@ -679,7 +681,7 @@ class SubscriptionRepository(
 
     async def get_readable_by_id(
         self,
-        auth_subject: AuthSubject[User | Organization | Customer | Member],
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
         id: UUID,
         *,
         options: Options = (),
@@ -696,7 +698,7 @@ class SubscriptionRepository(
 
     async def get_readable_by_checkout_id(
         self,
-        auth_subject: AuthSubject[User | Organization | Customer | Member],
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
         checkout_id: UUID,
         *,
         options: Options = (),
@@ -727,11 +729,12 @@ class SubscriptionRepository(
         )
 
     def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization | Customer | Member]
+        self,
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
     ) -> Select[Subscription]:
         statement = self.get_base_statement()
 
-        if is_user(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject):
             statement = statement.where(
                 Subscription.organization_id.in_(
                     select_accessible_org_ids(

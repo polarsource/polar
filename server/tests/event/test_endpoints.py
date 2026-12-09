@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from httpx2 import AsyncClient
 
+from polar.auth.models import AuthSubject, Platform
 from polar.integrations.tinybird.client import TinybirdClient
 from polar.kit.utils import utc_now
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
@@ -37,7 +38,10 @@ class TestListEvents:
 
         assert response.status_code == 401
 
-    @pytest.mark.auth(AuthSubjectFixture(scopes=set()))
+    @pytest.mark.auth(
+        AuthSubjectFixture(scopes=set()),
+        AuthSubjectFixture(subject="platform", scopes=set()),
+    )
     async def test_missing_scope(
         self,
         client: AsyncClient,
@@ -400,6 +404,51 @@ class TestListEvents:
 
 @pytest.mark.anyio
 class TestIngest:
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_requires_single_organization(
+        self,
+        client: AsyncClient,
+        auth_subject: AuthSubject[Platform],
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        payload = {"events": [{"name": "usage", "external_customer_id": "customer"}]}
+        endpoint = "/v1/events/ingest"
+        assert (await client.post(endpoint, json=payload)).status_code == 403
+        auth_subject.organization_ids = frozenset(
+            {organization.id, organization_second.id}
+        )
+        assert (await client.post(endpoint, json=payload)).status_code == 403
+        auth_subject.organization_ids = frozenset({organization.id})
+        response = await client.post(endpoint, json=payload)
+        assert response.status_code == 200
+        assert response.json()["inserted"] == 1
+        payload["events"][0]["organization_id"] = str(organization_second.id)
+        assert (await client.post(endpoint, json=payload)).status_code == 422
+
+    @pytest.mark.api_version(V2026_10)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_explicit_organization(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        event = {
+            "name": "usage",
+            "external_customer_id": "customer",
+            "organization_id": str(organization.id),
+        }
+        endpoint = "/v1/events/ingest"
+        assert (
+            await client.post(endpoint, json={"events": [event]})
+        ).status_code == 200
+        event["organization_id"] = str(organization_second.id)
+        assert (
+            await client.post(endpoint, json={"events": [event]})
+        ).status_code == 422
+
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.post("/v1/events/ingest", json={"events": []})
 

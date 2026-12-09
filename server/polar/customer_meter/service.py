@@ -50,7 +50,7 @@ from polar.meter.aggregation import (
     UniqueAggregation,
 )
 from polar.meter.repository import MeterRepository
-from polar.models import Customer, CustomerMeter, Event, Meter, StagedEvent
+from polar.models import Customer, CustomerMeter, Event, Meter, Platform, StagedEvent
 from polar.models.event import EventSource
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
@@ -113,7 +113,7 @@ class CustomerMeterService:
         self,
         session: AsyncReadSession,
         redis: Redis,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         customer_id: Sequence[uuid.UUID] | None = None,
@@ -164,7 +164,7 @@ class CustomerMeterService:
         self,
         session: AsyncReadSession,
         redis: Redis,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> CustomerMeter | None:
         repository = CustomerMeterRepository.from_session(session)
@@ -385,7 +385,7 @@ class CustomerMeterService:
         self,
         session: AsyncSession,
         redis: Redis,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         credit_create: CustomerMeterCreditsCreate,
     ) -> Event:
         org_ids = await get_accessible_org_ids(session, auth_subject)
@@ -519,7 +519,7 @@ class CustomerMeterService:
         self,
         session: AsyncSession,
         redis: Redis,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Event:
         org_ids = await get_accessible_org_ids(session, auth_subject)

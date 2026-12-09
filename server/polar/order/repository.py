@@ -25,6 +25,7 @@ from polar.auth.models import (
     is_customer,
     is_member,
     is_organization,
+    is_platform,
     is_user,
 )
 from polar.auth.permission import OrganizationPermission
@@ -52,6 +53,7 @@ from polar.models import (
     OrderItem,
     Organization,
     Payment,
+    Platform,
     Product,
     ProductPrice,
     Refund,
@@ -313,7 +315,7 @@ class OrderRepository(
 
     async def get_readable_by_id(
         self,
-        auth_subject: AuthSubject[User | Organization | Customer | Member],
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
         id: UUID,
         *,
         options: Options = (),
@@ -327,7 +329,7 @@ class OrderRepository(
 
     async def get_earliest_readable_by_checkout_id(
         self,
-        auth_subject: AuthSubject[User | Organization | Customer | Member],
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
         checkout_id: UUID,
         *,
         options: Options = (),
@@ -541,11 +543,12 @@ class OrderRepository(
         return self.get_base_statement().where(Order.organization_id.in_(org_ids))
 
     def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization | Customer | Member]
+        self,
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
     ) -> Select[Order]:
         statement = self.get_base_statement()
 
-        if is_user(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject):
             statement = statement.where(
                 Order.organization_id.in_(
                     select_accessible_org_ids(

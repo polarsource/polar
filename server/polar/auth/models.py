@@ -71,6 +71,12 @@ class AuthSubject(Generic[S]):  # noqa: UP046 # Don't use the new syntax as it a
         self.session = session
         self.organization_ids = organization_ids
 
+    @property
+    def scoped_organization_id(self) -> UUID | None:
+        if self.organization_ids is not None and len(self.organization_ids) == 1:
+            return next(iter(self.organization_ids))
+        return None
+
     @cached_property
     def rate_limit_key(self) -> tuple[str, RateLimitGroup]:
         return self.rate_limit_user, self.rate_limit_group

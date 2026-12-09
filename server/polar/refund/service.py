@@ -29,6 +29,7 @@ from polar.models import (
     Order,
     Organization,
     Payment,
+    Platform,
     User,
 )
 from polar.models.dispute import DisputeAlertProcessor
@@ -130,7 +131,7 @@ class RefundService:
     async def list(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         id: Sequence[UUID] | None = None,
         organization_id: Sequence[UUID] | None = None,
@@ -187,7 +188,7 @@ class RefundService:
     async def user_create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         create_schema: RefundCreate,
     ) -> Refund:
         order_repository = OrderRepository.from_session(session)

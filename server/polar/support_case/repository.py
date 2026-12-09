@@ -6,7 +6,15 @@ from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import joinedload
 
-from polar.auth.models import AuthSubject, Organization, User, is_organization, is_user
+from polar.auth.models import (
+    AuthSubject,
+    Organization,
+    Platform,
+    User,
+    is_organization,
+    is_platform,
+    is_user,
+)
 from polar.auth.permission import OrganizationPermission
 from polar.authz.repository import select_accessible_org_ids
 from polar.kit.repository import (
@@ -54,7 +62,7 @@ class SupportCaseRepository(
                 return SupportCase.created_at
 
     def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization]
+        self, auth_subject: AuthSubject[Platform | User | Organization]
     ) -> Select[SupportCase]:
         """Cases the subject may read: those owned by an organization they manage.
 
@@ -62,7 +70,7 @@ class SupportCaseRepository(
         (``organization:manage``), not every member, may reach a case.
         """
         statement = self.get_base_statement()
-        if is_user(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject):
             statement = statement.where(
                 SupportCase.organization_id.in_(
                     select_accessible_org_ids(

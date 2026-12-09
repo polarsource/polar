@@ -25,6 +25,7 @@ from polar.models import (
     LicenseKey,
     LicenseKeyActivation,
     Organization,
+    Platform,
     User,
 )
 from polar.models.license_key import LicenseKeyStatus
@@ -70,7 +71,7 @@ class LicenseKeyService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         pagination: PaginationParams,
         organization_id: Sequence[UUID] | None = None,
@@ -103,7 +104,7 @@ class LicenseKeyService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: UUID,
     ) -> LicenseKey | None:
         repository = LicenseKeyRepository.from_session(session)

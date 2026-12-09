@@ -17,7 +17,7 @@ from polar.exceptions import NotPermitted, PolarError
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.models import CatalogMigration, Organization, Subscription
+from polar.models import CatalogMigration, Organization, Platform, Subscription
 from polar.organization.repository import OrganizationRepository
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncReadSession, AsyncSession
@@ -58,7 +58,7 @@ class CatalogMigrationService:
     async def create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         migration_create: CatalogMigrationCreate,
     ) -> CatalogMigration | CatalogMigrationPreview:
         organization = await get_payload_organization(
@@ -82,7 +82,7 @@ class CatalogMigrationService:
     async def get_outdated(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         params: CatalogOutdatedParams,
     ) -> CatalogOutdatedSummary:
         organization = await get_payload_organization(session, auth_subject, params)
@@ -178,7 +178,7 @@ class CatalogMigrationService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         pagination: PaginationParams,
@@ -200,7 +200,7 @@ class CatalogMigrationService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> CatalogMigration | None:
         org_ids = await get_accessible_org_ids(

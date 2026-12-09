@@ -36,6 +36,7 @@ from polar.models import (
     MerchantMigration,
     MerchantMigrationRecord,
     PaymentMethod,
+    Platform,
 )
 from polar.models.merchant_migration import (
     COPIED_CARD_SOURCES,
@@ -613,7 +614,7 @@ class MerchantMigrationService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
     ) -> MerchantMigration | None:
         repository = MerchantMigrationRepository.from_session(session)
@@ -625,7 +626,7 @@ class MerchantMigrationService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: UUID,
         pagination: PaginationParams,
@@ -643,7 +644,7 @@ class MerchantMigrationService:
     async def create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         create_schema: MerchantMigrationCreate,
     ) -> MerchantMigration:
         """Validate the source API key's permissions, then create the migration
@@ -790,7 +791,7 @@ class MerchantMigrationService:
     async def start_precheck(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
     ) -> MerchantMigration:
         """Queue a Stripe read. Returns immediately; poll ``operation`` until it
@@ -934,7 +935,7 @@ class MerchantMigrationService:
     async def run_precheck(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
     ) -> PrecheckReport:
         """Read the connected source, normalize it, and report whether it can be
@@ -972,7 +973,7 @@ class MerchantMigrationService:
     async def import_catalog(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
         *,
         record_ids: Sequence[UUID] | None = None,
@@ -1109,7 +1110,7 @@ class MerchantMigrationService:
     async def get_benefits(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
     ) -> MerchantMigrationBenefits:
         migration = await self._get_manageable(session, auth_subject, migration_id)
@@ -1173,7 +1174,7 @@ class MerchantMigrationService:
     async def set_up_benefits(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
         benefits_create: MerchantMigrationBenefitsCreate,
     ) -> MerchantMigration:
@@ -1363,7 +1364,7 @@ class MerchantMigrationService:
     async def get_pan_transfer(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
     ) -> PanTransferChecklist:
         """The card-move checklist. Returns an empty one before it's started, so
@@ -1379,7 +1380,7 @@ class MerchantMigrationService:
     async def stream_imported_customer_source_ids(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
     ) -> AsyncGenerator[str]:
         """Authorize the migration, then return a stream of the customer source
@@ -1395,7 +1396,7 @@ class MerchantMigrationService:
     async def start_pan_transfer(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
     ) -> PanTransferChecklist:
         """Move the migration onto the card step and lay out its checklist. The
@@ -1463,7 +1464,7 @@ class MerchantMigrationService:
     async def finish_without_subscriptions(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
     ) -> MerchantMigration:
         """Complete a migration that only brought benefits over. Card movement
@@ -1534,7 +1535,7 @@ class MerchantMigrationService:
     async def complete_pan_step(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
         key: str,
         *,
@@ -1895,7 +1896,7 @@ class MerchantMigrationService:
     async def get_cutover_report(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
     ) -> MerchantMigrationCutoverReport:
         migration = await self._get_manageable(session, auth_subject, migration_id)
@@ -1904,7 +1905,7 @@ class MerchantMigrationService:
     async def start_cutover(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
         *,
         record_ids: Sequence[UUID] | None = None,
@@ -2386,7 +2387,7 @@ class MerchantMigrationService:
         # Widened for the read paths: `AsyncSession` is a `NewType` over
         # `AsyncReadSession`, so the write callers still type-check.
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
         *,
         for_update: bool = False,
@@ -2422,7 +2423,7 @@ class MerchantMigrationService:
     async def set_tax_behavior(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
         update: MerchantMigrationRecordTaxUpdate,
     ) -> MerchantMigrationTaxBehaviorUpdateResult:
@@ -2443,7 +2444,7 @@ class MerchantMigrationService:
     async def update_record(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
         record_id: UUID,
         update: MerchantMigrationRecordUpdate,
@@ -2514,7 +2515,7 @@ class MerchantMigrationService:
     async def list_records(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
         *,
         entity: PrecheckEntity | None,
@@ -2729,7 +2730,7 @@ class MerchantMigrationService:
     async def summarize_records(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
     ) -> MerchantMigrationRecordSummary:
         """Every count the review UI needs, from a single classification pass."""
@@ -2845,7 +2846,7 @@ class MerchantMigrationService:
     async def update(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         migration_id: UUID,
         update: MerchantMigrationUpdate,
     ) -> MerchantMigration:

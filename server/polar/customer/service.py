@@ -46,6 +46,7 @@ from polar.models import (
     Order,
     Organization,
     PaymentMethod,
+    Platform,
     Subscription,
     User,
 )
@@ -85,7 +86,7 @@ class CustomerService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         email: str | None = None,
@@ -136,7 +137,7 @@ class CustomerService:
     async def get_growth(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: uuid.UUID,
         start: datetime,
@@ -173,7 +174,7 @@ class CustomerService:
     async def get_top_by_revenue(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: uuid.UUID,
         start: datetime | None = None,
@@ -194,7 +195,7 @@ class CustomerService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Customer | None:
         repository = CustomerRepository.from_session(session)
@@ -211,7 +212,7 @@ class CustomerService:
     async def get_external(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         external_id: str,
     ) -> Customer | None:
         repository = CustomerRepository.from_session(session)
@@ -232,7 +233,7 @@ class CustomerService:
         self,
         session: AsyncSession,
         customer_create: CustomerIndividualCreate | CustomerTeamCreate,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         created_at: datetime | None = None,
     ) -> Customer:

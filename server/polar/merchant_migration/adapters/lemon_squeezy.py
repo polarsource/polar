@@ -874,7 +874,7 @@ class LemonSqueezyAdapter:
 
         # A failed read stops the others, so they don't keep using the rate limit.
         async with create_task_group() as task_group:
-            for variant_id in sorted(variant_ids):
+            for variant_id in variant_ids:
                 task_group.start_soon(read, variant_id)
         return files
 

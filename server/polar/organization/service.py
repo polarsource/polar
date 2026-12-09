@@ -211,10 +211,14 @@ def _email_domain_matches_website(email_domain: str, website_domain: str) -> boo
 
 
 def _append_internal_note(
-    organization: Organization, message: str, *, reason: str | None = None
+    organization: Organization,
+    message: str,
+    *,
+    reason: str | None = None,
+    author: str | None = None,
 ) -> None:
     timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
-    note = f"[{timestamp}] {message}"
+    note = f"[{timestamp}] {f'{author}: ' if author else ''}{message}"
     if reason:
         note += f"\nReason: {reason}"
     if organization.internal_notes:
@@ -1687,10 +1691,15 @@ class OrganizationService:
         return organization
 
     async def add_internal_note(
-        self, session: AsyncSession, organization: Organization, message: str
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        message: str,
+        *,
+        author: str | None = None,
     ) -> None:
         """Append a timestamped, admin-only internal note (append-only)."""
-        _append_internal_note(organization, message)
+        _append_internal_note(organization, message, author=author)
         session.add(organization)
 
     async def handle_ongoing_review_verdict(

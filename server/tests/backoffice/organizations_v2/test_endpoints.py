@@ -289,6 +289,33 @@ class TestBlockDialog:
 
 
 @pytest.mark.anyio
+class TestAddNote:
+    async def test_appends_a_note_with_its_author_and_shows_links(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        organization: Organization,
+        backoffice_user: BackofficeUser,
+    ) -> None:
+        organization.internal_notes = "Earlier note"
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/add-note",
+            data={"note": "See https://example.com/ticket."},
+        )
+
+        assert response.status_code == 303
+        assert organization.internal_notes is not None
+        assert organization.internal_notes.startswith("Earlier note\n\n[")
+        assert organization.internal_notes.endswith(
+            f"] {backoffice_user.email}: See https://example.com/ticket."
+        )
+
+        page = await backoffice_client.get(f"/organizations/{organization.id}")
+        assert backoffice_user.email in page.text
+        assert 'href="https://example.com/ticket"' in page.text
+
+
+@pytest.mark.anyio
 class TestResetOnboardingDialog:
     async def test_warns_that_held_payouts_are_canceled(
         self,

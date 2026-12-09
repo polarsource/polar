@@ -23,6 +23,7 @@ from ...components import (
     tab_nav,
 )
 from ...components._clipboard_button import clipboard_button
+from .internal_notes import render_internal_notes
 
 
 def _get_logfire_url(organization_id: UUID) -> str:
@@ -362,38 +363,15 @@ class OrganizationDetailView:
                             text("Impersonate")
 
             # Internal Notes
-            if self.org.internal_notes:
-                with card(bordered=True, classes="border-l-4 border-l-base-400 mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
-                        text("Internal Note")
-                    with tag.div(
-                        classes="text-sm whitespace-pre-wrap wrap-anywhere text-base-content/90 leading-relaxed"
-                    ):
-                        text(self.org.internal_notes)
-                    with tag.div(classes="mt-3 pt-3 border-t border-base-300"):
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            ghost=True,
-                            hx_get=str(
-                                request.url_for(
-                                    "organizations:edit_note",
-                                    organization_id=self.org.id,
-                                )
-                            ),
-                            hx_target="#modal",
-                        ):
-                            text("Edit Note")
-            else:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
-                        text("Internal Note")
-                    with tag.div(classes="text-sm text-base-content/60 mb-3"):
+            with card(bordered=True, classes="mb-4"):
+                with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
+                    text("Internal Notes")
+                if self.org.internal_notes:
+                    render_internal_notes(self.org.internal_notes)
+                else:
+                    with tag.div(classes="text-sm text-base-content/60"):
                         text("No internal notes")
+                with tag.div(classes="mt-3 pt-3 border-t border-base-300 flex gap-2"):
                     with button(
                         variant="secondary",
                         size="sm",
@@ -406,6 +384,20 @@ class OrganizationDetailView:
                         hx_target="#modal",
                     ):
                         text("Add Note")
+                    if self.org.internal_notes:
+                        with button(
+                            variant="secondary",
+                            size="sm",
+                            ghost=True,
+                            hx_get=str(
+                                request.url_for(
+                                    "organizations:edit_note",
+                                    organization_id=self.org.id,
+                                )
+                            ),
+                            hx_target="#modal",
+                        ):
+                            text("Edit All")
 
             # Actions card
             with card(bordered=True, classes="mb-4"):

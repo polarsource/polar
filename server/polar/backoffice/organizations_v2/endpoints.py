@@ -135,6 +135,7 @@ from .analytics import (
     PaymentAnalyticsService,
 )
 from .forms import (
+    AddOrganizationInternalNoteForm,
     AddPaymentMethodDomainForm,
     OrganizationOrdersImportForm,
     UpdateAccountSettingsForm,
@@ -4135,6 +4136,7 @@ async def add_note(
     request: Request,
     organization_id: UUID4,
     session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> HXRedirectResponse | None:
     """Add internal notes to an organization."""
     repository = OrganizationRepository(session)
@@ -4149,9 +4151,9 @@ async def add_note(
     if request.method == "POST":
         try:
             data = await request.form()
-            form = UpdateOrganizationInternalNotesForm.model_validate_form(data)
-            organization = await repository.update(
-                organization, update_dict=form.model_dump(exclude_none=True)
+            form = AddOrganizationInternalNoteForm.model_validate_form(data)
+            await organization_service.add_internal_note(
+                session, organization, form.note, author=user_session.user.email
             )
             return HXRedirectResponse(
                 request,
@@ -4166,12 +4168,11 @@ async def add_note(
         except ValidationError as e:
             validation_error = e
 
-    with modal("Add Internal Notes", open=True):
+    with modal("Add Internal Note", open=True):
         with tag.p(classes="text-sm text-base-content/60 mb-4"):
-            text("Add internal notes about this organization (admin only)")
+            text("Add an internal note about this organization (admin only)")
 
-        with UpdateOrganizationInternalNotesForm.render(
-            data=organization,
+        with AddOrganizationInternalNoteForm.render(
             validation_error=validation_error,
             hx_post=str(
                 request.url_for(
@@ -4190,7 +4191,7 @@ async def add_note(
                     type="submit",
                     variant="primary",
                 ):
-                    text("Save Notes")
+                    text("Add Note")
 
     return None
 

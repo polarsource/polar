@@ -141,6 +141,15 @@ class UpdateOrganizationDetailsForm(forms.BaseForm):
     details: Annotated[UpdateOrganizationDetailsDataForm, Field(title="Details")]
 
 
+class AddOrganizationInternalNoteForm(forms.BaseForm):
+    note: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=5000),
+        forms.TextAreaField(rows=5),
+        Field(title="Note"),
+    ]
+
+
 class UpdateOrganizationInternalNotesForm(forms.BaseForm):
     internal_notes: Annotated[
         str | None,

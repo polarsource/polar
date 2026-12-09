@@ -1,5 +1,6 @@
 import {
   Button,
+  EmailLink,
   Footer,
   Intro,
   Text,
@@ -8,8 +9,9 @@ import {
 import type { schemas } from '../types'
 import { formatDate } from '../utils/formatters'
 
+const DISPUTES_DOCS_URL = 'https://polar.sh/docs/features/respond-to-disputes'
+
 export function DisputeResponseReminder({
-  email,
   organization_name,
   amount,
   respond_by,
@@ -38,11 +40,15 @@ export function DisputeResponseReminder({
         . If you don't respond in time, the dispute is lost and the funds can't
         be recovered.
       </Text>
+      <Text>
+        Learn how to handle disputes{' '}
+        <EmailLink href={DISPUTES_DOCS_URL}>here</EmailLink>.
+      </Text>
       <Button href={url}>View the dispute</Button>
       <Text variant="caption">
-        Do not reply to this email. Open the dispute using the button above.
+        This is an automated email. Replies are not monitored.
       </Text>
-      <Footer email={email} />
+      <Footer email={null} />
     </WrapperPolar>
   )
 }

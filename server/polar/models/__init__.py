@@ -5,6 +5,7 @@ from .account_credit import AccountCredit
 from .agent import Agent
 from .authentication_session import AuthenticationSession
 from .backoffice_authentication_session import BackofficeAuthenticationSession
+from .backoffice_note import BackofficeNote
 from .backoffice_user import BackofficeUser
 from .backoffice_user_session import BackofficeUserSession
 from .backup_codes_enrollment import BackupCodesEnrollment
@@ -94,7 +95,6 @@ from .organization_access_token import OrganizationAccessToken
 from .organization_agent_review import OrganizationAgentReview
 from .organization_domain import OrganizationDomain
 from .organization_email import OrganizationEmail
-from .organization_note import OrganizationNote
 from .organization_review import OrganizationReview
 from .organization_review_feedback import OrganizationReviewFeedback
 from .organization_risk_signal import OrganizationRiskSignal
@@ -162,6 +162,7 @@ __all__ = [
     "Agent",
     "AuthenticationSession",
     "BackofficeAuthenticationSession",
+    "BackofficeNote",
     "BackofficeUser",
     "BackofficeUserSession",
     "BackupCodesEnrollment",
@@ -250,7 +251,6 @@ __all__ = [
     "OrganizationAgentReview",
     "OrganizationDomain",
     "OrganizationEmail",
-    "OrganizationNote",
     "OrganizationReview",
     "OrganizationReviewFeedback",
     "OrganizationRiskSignal",

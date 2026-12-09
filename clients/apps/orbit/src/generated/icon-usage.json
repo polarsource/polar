@@ -1125,11 +1125,6 @@
       "apps/web/src/components/Customer/CustomerListSidebar.tsx"
     ]
   },
-  "ArrowDownwardOutlined": {
-    "source": "material",
-    "original": "ArrowDownwardOutlined",
-    "files": ["apps/web/src/components/Landing/resources/ResourceLayout.tsx"]
-  },
   "ArrowForward": {
     "source": "material",
     "original": "ArrowForward",

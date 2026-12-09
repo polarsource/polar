@@ -4,7 +4,6 @@ export { default as AllInclusiveOutlined } from '@mui/icons-material/AllInclusiv
 export { default as Apple } from '@mui/icons-material/Apple'
 export { default as ArrowBackOutlined } from '@mui/icons-material/ArrowBackOutlined'
 export { default as ArrowDownward } from '@mui/icons-material/ArrowDownward'
-export { default as ArrowDownwardOutlined } from '@mui/icons-material/ArrowDownwardOutlined'
 export { default as ArrowForward } from '@mui/icons-material/ArrowForward'
 export { default as ArrowForwardOutlined } from '@mui/icons-material/ArrowForwardOutlined'
 export { default as ArrowOutwardOutlined } from '@mui/icons-material/ArrowOutwardOutlined'

@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowDownwardOutlined } from '@polar-sh/orbit/icons'
+import { ArrowDown } from '@polar-sh/orbit/icons'
 import { PropsWithChildren, useCallback } from 'react'
 import { twMerge } from 'tailwind-merge'
 
@@ -43,7 +43,7 @@ export const ResourceLayout = ({
                     onClick={() => scrollToSection(item.id)}
                     className="dark:hover:bg-polar-800 flex w-full cursor-pointer items-center gap-3 py-3 pr-3 transition-colors duration-200 hover:bg-gray-100"
                   >
-                    <ArrowDownwardOutlined fontSize="inherit" />
+                    <ArrowDown size="1em" />
                     <span>{item.title}</span>
                   </button>
                 ))}

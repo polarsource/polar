@@ -177,11 +177,28 @@ Use `polar.track(...)` or `polar.meter(...)` to pass the customer ID on each cal
 Meter reads are customer-wide and work without a queue. `track()` requires a queue
 and an open client context. It assigns a timestamp and external ID when omitted.
 
-### Local reduction with Outpost
+### Check benefits
 
-Pass `outpost={"redis": redis_url}` to `PolarAsync` to enable local meter reads.
+`benefit()` returns the benefit a customer holds, with its metadata, or `None`. Name the benefit
+by `benefit_id` or `external_benefit_id`:
+
+```python
+from polar.v2027_01 import PolarAsync
+
+async with PolarAsync("polar_oat_xxx") as polar:
+    actor = polar.actor(external_customer_id="customer_123")
+    if benefit := await actor.benefit(external_benefit_id="reduced_fees"):
+        print(benefit.id, benefit.external_id, benefit.metadata)
+```
+
+With `member_id` or `external_member_id`, a grant to that member or to the whole customer
+counts. Without one, any grant of the benefit counts.
+
+### Local reads with Outpost
+
+Pass `outpost={"redis": redis_url}` to `PolarAsync` to enable local meter reads and benefit checks.
 Outpost applies events locally after enqueue succeeds. If it cannot answer a
-meter read, the client queries the Polar API. Install the `outpost` extra with
+meter read or a benefit check, the client queries the Polar API. Install the `outpost` extra with
 `uv add "polar-sdk[outpost]"`.
 
 Call `await actor.warmup()` inside the client context to warm the customer's state
@@ -194,7 +211,8 @@ async with PolarAsync(token, outpost={"redis": "redis://localhost:6379"}) as pol
     usage = await actor.meter(meter_id="meter_uuid")
 ```
 
-For durable delivery, pass a `RedisEventQueue` as `event_queue`. Use a different
+Pass a `RedisEventQueue` as `event_queue` with Outpost: an event Outpost counted must
+survive until Polar has it, which the in-memory queue does not guarantee. Use a different
 queue stream for each Polar environment and organization. When Outpost and the
 queue use the same Redis URL, they share a Redis client. If you pass your own
 asynchronous Redis client, close it after `PolarAsync` exits.
@@ -268,7 +286,7 @@ to observe delivery.
 
 #### Memory
 
-The in-memory queue sends events in batches to Polar. It retries network errors, HTTP 408 responses, and server errors with exponential backoff and jitter. On a rate limit it waits out `Retry-After`, for up to five minutes per batch. Other Polar API errors drop the batch.
+The in-memory queue sends events in batches to Polar. It retries network errors, server errors, and HTTP 401, 403 and 408 responses with exponential backoff and jitter. On a rate limit it waits out `Retry-After`, for up to five minutes per batch. Other Polar API errors drop the batch.
 
 | Option             | Default | Meaning                                                    |
 | ------------------ | ------- | ---------------------------------------------------------- |

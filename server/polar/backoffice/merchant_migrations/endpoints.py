@@ -519,8 +519,8 @@ async def get_migration(
     with layout(
         request,
         [
-            (migration.organization.display_name, organization_url),
             ("Migrations", str(request.url_for("merchant_migrations:list"))),
+            (migration.organization.display_name, organization_url),
         ],
         "merchant_migrations:list",
     ):

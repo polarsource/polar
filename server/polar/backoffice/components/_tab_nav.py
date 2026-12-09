@@ -68,54 +68,29 @@ def tab_nav(
         >>> with tab_nav(tabs):
         ...     pass
     """
-    role = "tablist"
     orientation = "vertical" if vertical else "horizontal"
+    groups: list[list[Tab]] = [[]]
+    for tab in tabs:
+        if "ml-auto" in tab.extra_classes.split() and groups[-1]:
+            groups.append([])
+        groups[-1].append(tab)
 
-    # Container classes
-    container_classes = ["tabs"]
-    if vertical:
-        container_classes.append("tabs-bordered flex-col")
-    else:
-        container_classes.append("tabs-bordered")
-
-    with tag.div(
-        classes=" ".join(container_classes),
-        role=role,
-        **kwargs,
-    ):
-        attr("aria-orientation", orientation)
-
-        for tab in tabs:
-            # Tab link classes
-            tab_classes = ["tab"]
-            if tab.active:
-                tab_classes.append("tab-active")
-            if tab.extra_classes:
-                tab_classes.append(tab.extra_classes)
-
-            if tab.url:
-                with tag.a(
-                    href=tab.url,
-                    classes=" ".join(tab_classes),
-                    role="tab",
-                ):
-                    if tab.active:
-                        attr("aria-selected", "true")
-
-                    text(tab.label)
-                    _render_tab_indicator(tab)
-            else:
-                # No URL provided, render as button for HTMX interactions
-                with tag.button(
-                    classes=" ".join(tab_classes),
-                    role="tab",
-                    type="button",
-                ):
-                    if tab.active:
-                        attr("aria-selected", "true")
-
-                    text(tab.label)
-                    _render_tab_indicator(tab)
+    split = " flex-row flex-wrap justify-between" if len(groups) > 1 else ""
+    with tag.div(classes=f"tabs{split}", **kwargs):
+        for group in groups:
+            with tag.div(role="tablist"):
+                attr("aria-orientation", orientation)
+                for tab in group:
+                    tab_classes = "tab tab-active" if tab.active else "tab"
+                    link = (
+                        tag.a(href=tab.url, classes=tab_classes, role="tab")
+                        if tab.url
+                        else tag.button(classes=tab_classes, role="tab", type="button")
+                    )
+                    with link:
+                        attr("aria-selected", "true" if tab.active else "false")
+                        text(tab.label)
+                        _render_tab_indicator(tab)
 
         yield
 

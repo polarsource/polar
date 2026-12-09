@@ -187,8 +187,17 @@ def _tier_sort_header(request: Request, sort: str) -> None:
     params = dict(request.query_params)
     params["sort"] = "recency" if sort == "tier" else "tier"
     query = "&".join(f"{k}={v}" for k, v in params.items())
-    with tag.a(href=f"{request.url.path}?{query}", classes="link link-hover"):
-        text("Tier ↓" if sort == "tier" else "Tier")
+    with tag.a(
+        href=f"{request.url.path}?{query}",
+        classes="inline-flex items-center gap-1 hover:text-foreground",
+    ):
+        text("Tier")
+        with tag.span(
+            classes="icon-arrow-down"
+            if sort == "tier"
+            else "icon-chevrons-up-down opacity-50"
+        ):
+            pass
 
 
 def _render_table(request: Request, items: Sequence[Feedback], sort: str) -> None:

@@ -1,10 +1,401 @@
 @import "tailwindcss";
 @import "lucide-static/font/lucide.css";
 @plugin "@tailwindcss/typography";
+
+@import "basecoat-css/base/base.css";
+@import "basecoat-css/components/alert.css";
+@import "basecoat-css/components/badge.css";
+@import "basecoat-css/components/button.css";
+@import "basecoat-css/components/card.css";
+@import "basecoat-css/components/input.css";
+@import "basecoat-css/components/label.css";
+@import "basecoat-css/components/native-select.css";
+@import "basecoat-css/components/table.css";
+@import "basecoat-css/components/tabs.css";
+@import "basecoat-css/components/textarea.css";
+@import "basecoat-css/styles/vega.css";
+
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("geist-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("geist-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: "Geist Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("geist-mono-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Geist Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
 @plugin "daisyui" {
-  themes:
-    light --default,
-    dark --prefersdark;
+  themes: false;
+  exclude: alert, badge, button, card, input, label, select, tab, table, textarea;
+}
+
+@plugin "daisyui/theme" {
+  name: "polar";
+  default: true;
+  --color-base-100: var(--background);
+  --color-base-200: var(--muted);
+  --color-base-300: var(--border);
+  --color-base-content: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-content: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-content: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-content: var(--accent-foreground);
+  --color-neutral: var(--primary);
+  --color-neutral-content: var(--primary-foreground);
+  --color-info: var(--info);
+  --color-info-content: var(--background);
+  --color-success: var(--success);
+  --color-success-content: var(--background);
+  --color-warning: var(--warning);
+  --color-warning-content: var(--background);
+  --color-error: var(--destructive);
+  --color-error-content: var(--background);
+  --radius-selector: calc(var(--radius) - 4px);
+  --radius-field: calc(var(--radius) - 2px);
+  --radius-box: var(--radius);
+  --size-selector: 0.25rem;
+  --size-field: 0.225rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+:root {
+  --info: oklch(0.588 0.158 241.966);
+  --success: oklch(0.596 0.145 163.225);
+  --warning: oklch(0.666 0.179 58.318);
+}
+
+.dark {
+  --info: oklch(0.746 0.16 232.661);
+  --success: oklch(0.765 0.177 163.223);
+  --warning: oklch(0.828 0.189 84.429);
+}
+
+@layer components {
+  .btn:not([data-variant]):not(
+      .btn-primary,
+      .btn-neutral,
+      .btn-secondary,
+      .btn-accent,
+      .btn-soft,
+      .btn-ghost,
+      .btn-link,
+      .btn-error,
+      .btn-success,
+      .btn-warning,
+      .btn-info
+    ),
+  .btn.btn-outline {
+    @apply border-border bg-background text-foreground shadow-xs hover:bg-muted hover:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50;
+  }
+
+  .btn:is(.btn-secondary, .btn-accent, .btn-soft, .btn-active) {
+    @apply bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)];
+  }
+
+  .btn.btn-ghost {
+    @apply bg-transparent text-foreground shadow-none hover:bg-muted hover:text-foreground dark:hover:bg-muted/50;
+  }
+
+  .btn.btn-link {
+    @apply bg-transparent text-primary shadow-none underline-offset-4 hover:bg-transparent hover:underline;
+  }
+
+  .btn.btn-error {
+    @apply bg-destructive/10 text-destructive hover:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30;
+  }
+
+  .btn.btn-success {
+    @apply bg-success/10 text-success hover:bg-success/20;
+  }
+
+  .btn.btn-warning {
+    @apply bg-warning/10 text-warning hover:bg-warning/20;
+  }
+
+  .btn.btn-info {
+    @apply bg-info/10 text-info hover:bg-info/20;
+  }
+
+  .btn.btn-xs {
+    @apply h-6 gap-1 rounded-[min(var(--radius-md),8px)] px-2 text-xs;
+  }
+
+  .btn.btn-sm {
+    @apply h-8 gap-1 rounded-[min(var(--radius-md),10px)] px-2.5;
+  }
+
+  .btn.btn-lg {
+    @apply h-10 gap-1.5 px-4;
+  }
+
+  .btn.btn-xl {
+    @apply h-11 gap-2 px-5 text-base;
+  }
+
+  .btn:is(.btn-square, .btn-circle) {
+    @apply aspect-square px-0;
+  }
+
+  .btn.btn-circle {
+    @apply rounded-full;
+  }
+
+  .btn.btn-block {
+    @apply w-full;
+  }
+
+  .btn.btn-wide {
+    @apply w-64;
+  }
+
+  .badge:not([data-variant]):not(
+      .badge-primary,
+      .badge-neutral,
+      .badge-secondary,
+      .badge-accent,
+      .badge-ghost,
+      .badge-error,
+      .badge-success,
+      .badge-warning,
+      .badge-info
+    ) {
+    @apply border-border bg-transparent text-foreground;
+  }
+
+  .badge:is(.badge-secondary, .badge-accent, .badge-ghost) {
+    @apply bg-secondary text-secondary-foreground;
+  }
+
+  .badge.badge-error {
+    @apply bg-destructive/10 text-destructive dark:bg-destructive/20;
+  }
+
+  .badge.badge-success {
+    @apply bg-success/10 text-success dark:bg-success/20;
+  }
+
+  .badge.badge-warning {
+    @apply bg-warning/10 text-warning dark:bg-warning/20;
+  }
+
+  .badge.badge-info {
+    @apply bg-info/10 text-info dark:bg-info/20;
+  }
+
+  .badge.badge-xs {
+    @apply h-4 px-1.5 text-[0.625rem];
+  }
+
+  .badge.badge-lg {
+    @apply h-6 px-2.5 text-sm;
+  }
+
+  .card {
+    @apply overflow-visible;
+  }
+
+  .card:not(:has(> header, > section)) {
+    @apply gap-0 py-0;
+  }
+
+  .card.border {
+    @apply ring-0;
+  }
+
+  .card-body {
+    @apply flex flex-col gap-2 p-6;
+  }
+
+  .card-title {
+    @apply text-base leading-normal font-medium;
+  }
+
+  .alert.alert-error {
+    @apply text-destructive;
+  }
+
+  .alert.alert-success {
+    @apply text-success;
+  }
+
+  .alert.alert-warning {
+    @apply text-warning;
+  }
+
+  .alert.alert-info {
+    @apply text-info;
+  }
+
+  .table {
+    @apply border-separate border-spacing-0 rounded-lg border;
+  }
+
+  .table :is(th, td) {
+    @apply border-b;
+  }
+
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .table th {
+    @apply h-10 bg-muted/50 px-4 text-muted-foreground;
+  }
+
+  .table td {
+    @apply px-4 py-3 whitespace-normal;
+  }
+
+  .table thead tr:first-child th:first-child {
+    @apply rounded-tl-lg;
+  }
+
+  .table thead tr:first-child th:last-child {
+    @apply rounded-tr-lg;
+  }
+
+  .table tbody tr:last-child td:first-child {
+    @apply rounded-bl-lg;
+  }
+
+  .table tbody tr:last-child td:last-child {
+    @apply rounded-br-lg;
+  }
+
+  .table:is(.table-sm, .table-xs),
+  .card .table {
+    @apply rounded-none border-0;
+  }
+
+  :is(.table:is(.table-sm, .table-xs), .card .table) th {
+    @apply h-8 rounded-none bg-transparent px-2;
+  }
+
+  :is(.table:is(.table-sm, .table-xs), .card .table) td {
+    @apply rounded-none px-2 py-1.5;
+  }
+
+  .table.table-xs {
+    @apply text-xs;
+  }
+
+  .input:not([type="checkbox"], [type="radio"]),
+  select.select {
+    width: clamp(3rem, 20rem, 100%);
+  }
+
+  a.btn[disabled] {
+    @apply pointer-events-none opacity-50;
+  }
+
+  .table th a {
+    @apply text-muted-foreground;
+  }
+
+  label.input {
+    @apply flex items-center gap-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50;
+  }
+
+  label.input > input {
+    @apply min-w-0 grow bg-transparent outline-none placeholder:text-muted-foreground;
+  }
+
+  .textarea[rows] {
+    field-sizing: fixed;
+  }
+
+  .input.input-sm,
+  select.select.select-sm {
+    @apply h-8;
+  }
+
+  .input.input-xs,
+  select.select.select-xs {
+    @apply h-7 text-xs;
+  }
+
+  .input.input-error,
+  select.select.select-error,
+  .textarea.textarea-error {
+    @apply border-destructive;
+  }
+
+  .drawer > :is(.drawer-content, .drawer-side) {
+    @apply bg-transparent text-base text-foreground;
+  }
+}
+
+.menu {
+  --menu-active-bg: var(--sidebar-accent);
+  --menu-active-fg: var(--sidebar-accent-foreground);
+}
+
+.link {
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration-color: currentColor;
+}
+
+.menu .menu-title {
+  padding: 1rem 0.75rem 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--sidebar-foreground) 60%, transparent);
+}
+
+.menu :where(li) > a {
+  gap: 0.625rem;
+}
+
+.menu-active {
+  font-weight: 500;
+}
+
+h1 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
 }
 
 #menu a.htmx-request {

@@ -100,7 +100,9 @@ class PayoutAccountSection:
                                         target="_blank",
                                         classes="btn btn-secondary btn-sm",
                                     ):
-                                        text("Open in Stripe →")
+                                        text("Open in Stripe")
+                                        with tag.span(classes="icon-external-link"):
+                                            pass
 
                                 # Stripe capability flags
                                 with tag.div(classes="grid grid-cols-3 gap-3 mt-2"):

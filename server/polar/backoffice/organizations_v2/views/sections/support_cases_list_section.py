@@ -90,7 +90,10 @@ class SupportCasesListSection:
                                             classes="tooltip text-warning",
                                             data_tip="Awaiting reply",
                                         ):
-                                            text("●")
+                                            with tag.span(
+                                                classes="inline-block size-2 rounded-full bg-warning"
+                                            ):
+                                                pass
                             with tag.td():
                                 if assignee_email:
                                     text(assignee_email)

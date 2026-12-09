@@ -211,8 +211,14 @@ def _sort_header(request: Request, label: str, target_sort: str, active: bool) -
     params.pop("page", None)
     params["sort"] = "recency" if active else target_sort
     href = f"{request.url_for('support_cases:list')}?{urlencode(params)}"
-    with tag.a(href=href, classes="link link-hover"):
-        text(f"{label} ↓" if active else label)
+    with tag.a(
+        href=href, classes="inline-flex items-center gap-1 hover:text-foreground"
+    ):
+        text(label)
+        with tag.span(
+            classes="icon-arrow-down" if active else "icon-chevrons-up-down opacity-50"
+        ):
+            pass
 
 
 def _render_table(request: Request, rows: Sequence[Row], sort: str) -> None:
@@ -287,7 +293,10 @@ def _render_table(request: Request, rows: Sequence[Row], sort: str) -> None:
                                         classes="tooltip text-warning",
                                         data_tip="Unread",
                                     ):
-                                        text("●")
+                                        with tag.span(
+                                            classes="inline-block size-2 rounded-full bg-warning"
+                                        ):
+                                            pass
                         with tag.td(classes="text-base-content/60"):
                             evidence_due_label(
                                 evidence_due_by, evidence_past_due, dispute_status
@@ -590,11 +599,11 @@ async def case_detail(
     with layout(
         request,
         [
+            ("Cases", str(request.url_for("support_cases:list"))),
             (
                 organization.display_name,
                 case_detail_url(request, case.id, return_to=return_to),
             ),
-            ("Cases", str(request.url_for("support_cases:list"))),
         ],
         "support_cases:list",
     ):

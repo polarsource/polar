@@ -307,8 +307,8 @@ async def get(
     with layout(
         request,
         [
-            (f"Payout {payout.id}", str(request.url)),
             ("Payouts", str(request.url_for("payouts:list"))),
+            (f"Payout {payout.id}", str(request.url)),
         ],
         "payouts:get",
     ):

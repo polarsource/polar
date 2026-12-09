@@ -416,7 +416,7 @@ def interval_usage_card(
                                             )
                                         else:
                                             with tag.span(classes="pl-4 text-gray-500"):
-                                                text("↳ late")
+                                                text("late")
                                     with tag.td():
                                         text(str(row.generation))
                                     with tag.td():
@@ -583,8 +583,8 @@ async def get(
     with layout(
         request,
         [
-            (f"{subscription.id}", str(request.url)),
             ("Subscriptions", str(request.url_for("subscriptions:list"))),
+            (f"{subscription.id}", str(request.url)),
         ],
         "subscriptions:get",
     ):

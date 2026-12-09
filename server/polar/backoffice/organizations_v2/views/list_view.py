@@ -101,9 +101,9 @@ class OrganizationListView:
 
         # Determine indicator
         if is_active:
-            indicator = "↑" if current_direction == "asc" else "↓"
+            indicator = "arrow-up" if current_direction == "asc" else "arrow-down"
         else:
-            indicator = "↕"
+            indicator = "chevrons-up-down"
 
         align_class = {
             "left": "",
@@ -119,7 +119,7 @@ class OrganizationListView:
         hx_vals = json.dumps(hx_vals_dict)
 
         with tag.th(
-            classes=f"cursor-pointer hover:bg-base-300 {align_class}",
+            classes=f"cursor-pointer hover:text-foreground {align_class}",
             **{
                 "hx-get": str(request.url_for("organizations:list")),
                 "hx-vals": hx_vals,
@@ -137,8 +137,8 @@ class OrganizationListView:
             with tag.div(classes=f"flex items-center gap-1 {justify}"):
                 text(label)
                 indicator_opacity = "opacity-100" if is_active else "opacity-50"
-                with tag.span(classes=f"text-xs {indicator_opacity}"):
-                    text(indicator)
+                with tag.span(classes=f"icon-{indicator} {indicator_opacity}"):
+                    pass
 
         yield
 
@@ -167,30 +167,37 @@ class OrganizationListView:
             common_vals["status"] = status_param
 
         def _nav_button(target_page: int, label: str, disabled: bool) -> None:
+            def _content() -> None:
+                if target_page < page:
+                    with tag.span(classes="icon-chevron-left"):
+                        pass
+                text(label)
+                if target_page > page:
+                    with tag.span(classes="icon-chevron-right"):
+                        pass
+
             if disabled:
-                with tag.button(
-                    type="button", classes="join-item btn btn-sm", disabled=True
-                ):
-                    text(label)
+                with tag.button(type="button", classes="btn btn-sm", disabled=True):
+                    _content()
                 return
             hx_vals = {**common_vals, "page": target_page}
             with tag.button(
                 type="button",
-                classes="join-item btn btn-sm",
+                classes="btn btn-sm",
                 hx_get=str(request.url_for("organizations:list")),
                 hx_vals=json.dumps(hx_vals),
                 hx_include="#filter-form",
                 hx_target="#org-list",
                 hx_push_url="true",
             ):
-                text(label)
+                _content()
 
-        with tag.div(classes="flex justify-between items-center mt-6"):
-            with tag.div(classes="text-sm text-base-content/60"):
+        with tag.div(classes="flex justify-between items-center mt-4"):
+            with tag.div(classes="text-sm text-muted-foreground"):
                 text(f"Page {page}")
-            with tag.div(classes="join"):
-                _nav_button(page - 1, "← Previous", disabled=page <= 1)
-                _nav_button(page + 1, "Next →", disabled=not has_more)
+            with tag.div(classes="flex gap-2"):
+                _nav_button(page - 1, "Previous", disabled=page <= 1)
+                _nav_button(page + 1, "Next", disabled=not has_more)
 
     @contextlib.contextmanager
     def organization_row(
@@ -267,7 +274,10 @@ class OrganizationListView:
                                     classes="tooltip text-warning",
                                     data_tip="Awaiting reply",
                                 ):
-                                    text("●")
+                                    with tag.span(
+                                        classes="inline-block size-2 rounded-full bg-warning"
+                                    ):
+                                        pass
                     # Support tier (SLA priority) — paid tiers only
                     support_tier_badge(org.support_tier, size="badge-xs")
 
@@ -335,7 +345,9 @@ class OrganizationListView:
                     ),
                     classes="btn btn-ghost btn-sm",
                 ):
-                    text("View →")
+                    text("View")
+                    with tag.span(classes="icon-arrow-right"):
+                        pass
 
         yield
 

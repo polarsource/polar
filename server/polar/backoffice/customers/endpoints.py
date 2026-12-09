@@ -282,8 +282,8 @@ async def get(
     with layout(
         request,
         [
-            (customer.display_name, str(request.url)),
             ("Customers", str(request.url_for("customers:list"))),
+            (customer.display_name, str(request.url)),
         ],
         "customers:get",
     ):

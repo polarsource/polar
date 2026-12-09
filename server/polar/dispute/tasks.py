@@ -5,7 +5,7 @@ from polar_currency import format_currency
 from sqlalchemy.orm import joinedload
 
 from polar.config import settings
-from polar.email.schemas import DisputeOpenedEmail, DisputeOpenedProps
+from polar.email.schemas import DisputeOpenedEmail, DisputeOpenedProps, EmailTemplate
 from polar.email.sender import enqueue_email_template
 from polar.kit.utils import utc_now
 from polar.locker import Locker
@@ -156,7 +156,8 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
                     ),
                     url=settings.generate_frontend_url(
                         organization.dashboard_path(f"/sales/disputes/{dispute.id}")
-                    ),
+                    )
+                    + f"?utm_source=email&utm_campaign={EmailTemplate.dispute_opened}",
                 )
             ),
             to_email_addr=member.user.email,

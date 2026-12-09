@@ -1,8 +1,7 @@
 import hashlib
 import json
-import typing
 from datetime import timedelta
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 
 import structlog
 from redis.exceptions import RedisError
@@ -101,7 +100,7 @@ async def _get_alert_state(redis: Redis, key: str) -> _AlertState | None:
         state = None
     if not isinstance(state, dict):
         return {"fingerprint": value, "messages": []}
-    return typing.cast(_AlertState, state)
+    return cast(_AlertState, state)
 
 
 class InvariantService:

@@ -946,6 +946,49 @@ class TestRequests:
         }
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_configuration_benefits(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        reducer_billing: Organization,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        older, current = [
+            await create_benefit(
+                save_fixture,
+                organization=organization,
+                external_id="reduced_fees",
+                is_current=is_current,
+            )
+            for is_current in (False, True)
+        ]
+        older.user_metadata = {"fees_percent": 5}
+        current.user_metadata = {"fees_percent": 3}
+        await save_fixture(older)
+        await save_fixture(current)
+        deleted = await create_benefit(save_fixture, organization=organization)
+        deleted.set_deleted_at()
+        await save_fixture(deleted)
+        await create_benefit(save_fixture, organization=organization_second)
+
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 200
+        assert response.json()["benefits"] == [
+            {
+                "id": str(older.id),
+                "external_id": "reduced_fees",
+                "metadata": {"fees_percent": 5},
+            },
+            {
+                "id": str(current.id),
+                "external_id": "reduced_fees",
+                "metadata": {"fees_percent": 3},
+            },
+        ]
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration_includes_unique_when_enabled(
         self,
         save_fixture: SaveFixture,

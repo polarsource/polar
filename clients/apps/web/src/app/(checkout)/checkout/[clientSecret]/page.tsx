@@ -15,6 +15,7 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { cache } from 'react'
 import CheckoutPage from './CheckoutPage'
+import { StripeEarlyInit } from './StripeEarlyInit'
 
 const client = createClient(getServerURL(), undefined, getSSRHeaders())
 
@@ -86,14 +87,22 @@ export default async function Page(props: {
   const locale = await resolveLocale(_locale, checkout.locale)
 
   return (
-    <CheckoutProvider
-      clientSecret={checkout.client_secret}
-      initialCheckout={checkout}
-      serverURL={getPublicServerURL()}
-    >
-      <CheckoutFormProvider locale={locale}>
-        <CheckoutPage theme={theme} embed={embed} locale={locale} />
-      </CheckoutFormProvider>
-    </CheckoutProvider>
+    <>
+      {checkout.payment_processor === 'stripe' &&
+        checkout.is_payment_form_required && (
+          <StripeEarlyInit
+            publishableKey={checkout.payment_processor_metadata.publishable_key}
+          />
+        )}
+      <CheckoutProvider
+        clientSecret={checkout.client_secret}
+        initialCheckout={checkout}
+        serverURL={getPublicServerURL()}
+      >
+        <CheckoutFormProvider locale={locale}>
+          <CheckoutPage theme={theme} embed={embed} locale={locale} />
+        </CheckoutFormProvider>
+      </CheckoutProvider>
+    </>
   )
 }

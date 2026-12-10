@@ -6871,8 +6871,11 @@ def _file_benefit(*file_names: str) -> CanonicalBenefit:
     )
 
 
-def _stub_downloads(mocker: MockerFixture, failing: dict[str, int]) -> None:
-    """Files named in ``failing`` answer with that status; the rest download."""
+@pytest.fixture
+def failing_downloads(mocker: MockerFixture) -> dict[str, int]:
+    """Files named in the returned dict answer with that status; the rest
+    download."""
+    failing: dict[str, int] = {}
 
     async def download(url: str, buffer: IO[bytes]) -> tuple[int, Any]:
         status = failing.get(url.rsplit("/", 1)[-1])
@@ -6885,6 +6888,7 @@ def _stub_downloads(mocker: MockerFixture, failing: dict[str, int]) -> None:
     s3 = mocker.Mock()
     s3.get_head_or_raise.return_value = {}
     mocker.patch.dict(S3_SERVICES, {FileServiceTypes.downloadable: s3})
+    return failing
 
 
 async def _lemon_squeezy_imported_migration(
@@ -7500,6 +7504,7 @@ class TestExecuteBenefits:
     async def test_skips_a_file_that_fails_to_download(
         self,
         mocker: MockerFixture,
+        failing_downloads: dict[str, int],
         session: AsyncSession,
         auth_subject: AuthSubject[User],
         save_fixture: SaveFixture,
@@ -7526,7 +7531,7 @@ class TestExecuteBenefits:
                 )
             ],
         )
-        _stub_downloads(mocker, {"broken.zip": 403})
+        failing_downloads["broken.zip"] = 403
         mocker.patch("polar.merchant_migration.service.enqueue_job")
         mocker.patch("polar.benefit.grant.service.enqueue_job")
         await service.set_up_benefits(
@@ -7583,6 +7588,7 @@ class TestExecuteBenefits:
     async def test_goes_on_when_no_file_of_a_benefit_downloads(
         self,
         mocker: MockerFixture,
+        failing_downloads: dict[str, int],
         session: AsyncSession,
         auth_subject: AuthSubject[User],
         save_fixture: SaveFixture,
@@ -7598,7 +7604,7 @@ class TestExecuteBenefits:
             migration, organization, _file_benefit("broken.zip")
         )
         _benefits_adapter(mocker)
-        _stub_downloads(mocker, {"broken.zip": 403})
+        failing_downloads["broken.zip"] = 403
         mocker.patch("polar.merchant_migration.service.enqueue_job")
         await service.set_up_benefits(
             session,
@@ -7644,6 +7650,7 @@ class TestExecuteBenefits:
     async def test_retries_a_file_the_storage_failed_to_serve(
         self,
         mocker: MockerFixture,
+        failing_downloads: dict[str, int],
         session: AsyncSession,
         auth_subject: AuthSubject[User],
         save_fixture: SaveFixture,
@@ -7658,7 +7665,7 @@ class TestExecuteBenefits:
             migration, organization, _file_benefit("busy.zip")
         )
         _benefits_adapter(mocker)
-        _stub_downloads(mocker, {"busy.zip": 503})
+        failing_downloads["busy.zip"] = 503
         mocker.patch("polar.merchant_migration.service.enqueue_job")
         mocker.patch("polar.merchant_migration.service.can_retry", return_value=True)
         await service.set_up_benefits(

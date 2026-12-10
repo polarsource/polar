@@ -100,7 +100,11 @@ def _subscription(**overrides: Any) -> dict[str, Any]:
     }
 
 
-ORDER = {"type": "orders", "id": "70", "attributes": {"tax_inclusive": False}}
+ORDER = {
+    "type": "orders",
+    "id": "70",
+    "attributes": {"tax_inclusive": False, "currency": "USD"},
+}
 
 ROUTES: dict[str, dict[str, Any]] = {
     "/v1/stores": _page([STORE]),
@@ -412,6 +416,32 @@ class TestExtract:
         assert [
             r.url.path for r in requests if r.url.path.startswith("/v1/orders")
         ] == ["/v1/orders/70"]
+
+    async def test_subscription_pays_in_its_order_currency(self) -> None:
+        php_order = {**ORDER, "attributes": {"tax_inclusive": False, "currency": "PHP"}}
+        adapter, _ = _adapter(
+            {"/v1/subscriptions": _page([_subscription()], included=[php_order])}
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
+        assert subscription.currency == "php"
+        [product] = [r for r in records if isinstance(r, CanonicalProduct)]
+        assert {price.currency for price in product.prices} == {"usd"}
+
+    async def test_subscription_without_order_currency_has_no_currency(
+        self,
+    ) -> None:
+        order = {**ORDER, "attributes": {"tax_inclusive": False}}
+        adapter, _ = _adapter(
+            {"/v1/subscriptions": _page([_subscription()], included=[order])}
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
+        assert subscription.currency is None
 
     async def test_usage_price_reads_decimal_cents(self) -> None:
         usage = {"usage_aggregation": "sum"}
@@ -817,6 +847,23 @@ class TestGetSubscription:
         assert lookup.url.params["filter[order_item_id]"] == "80"
         [instances] = [r for r in requests if r.url.path == "/v1/license-key-instances"]
         assert instances.url.params["filter[license_key_id]"] == "60"
+
+    async def test_pays_in_its_order_currency(self) -> None:
+        php_order = {**ORDER, "attributes": {"tax_inclusive": True, "currency": "PHP"}}
+        adapter, _ = _adapter(
+            {
+                "/v1/subscriptions/100": {
+                    "data": _subscription(),
+                    "included": [php_order],
+                }
+            }
+        )
+
+        subscription = await adapter.get_subscription("100")
+
+        assert subscription is not None
+        assert subscription.currency == "php"
+        assert subscription.price_tax_behavior == TaxBehavior.inclusive
 
     async def test_skips_activations_of_a_key_without_any(self) -> None:
         adapter, requests = _adapter(

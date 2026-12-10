@@ -1,0 +1,59 @@
+import re
+from collections.abc import Sequence
+
+from tagflow import tag, text
+
+from polar.models import BackofficeNote
+
+from .. import formatters
+
+_URL = re.compile(r"(https?://[^\s<>\"']+)")
+
+
+def _render_body(body: str) -> None:
+    for index, part in enumerate(_URL.split(body)):
+        if index % 2 == 0:
+            text(part)
+            continue
+        url = part.rstrip(".,;:")
+        while url.endswith(")") and url.count("(") < url.count(")"):
+            url = url[:-1].rstrip(".,;:")
+        with tag.a(
+            href=url, classes="link", target="_blank", rel="noopener noreferrer"
+        ):
+            text(url)
+        text(part[len(url) :])
+
+
+def _render_entry(heading: str, detail: str | None, body: str) -> None:
+    with tag.li(classes="flex flex-col gap-0.5"):
+        with tag.div(classes="text-xs text-base-content/60"):
+            with tag.span(classes="font-medium text-base-content"):
+                text(heading)
+            if detail:
+                text(f" · {detail}")
+        with tag.div(classes="whitespace-pre-wrap wrap-anywhere leading-relaxed"):
+            _render_body(body)
+
+
+def render_notes(
+    notes: Sequence[BackofficeNote],
+    earlier_notes: str | None,
+    earlier_label: str = "Earlier notes",
+) -> None:
+    if not notes and not earlier_notes:
+        with tag.div(classes="text-sm text-base-content/60"):
+            text("No internal notes")
+        return
+    with tag.ol(classes="flex flex-col gap-3 text-sm"):
+        for note in notes:
+            _render_entry(
+                note.author.email if note.author else "Removed user",
+                formatters.datetime(note.created_at),
+                note.body,
+            )
+        if earlier_notes:
+            _render_entry(earlier_label, None, earlier_notes)
+
+
+__all__ = ["render_notes"]

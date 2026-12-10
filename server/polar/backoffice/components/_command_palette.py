@@ -41,7 +41,7 @@ def _key_hint(keys: str, label: str) -> None:
         text(label)
 
 
-def command_palette_trigger() -> None:
+def command_palette_trigger(request: Request) -> None:
     with tag.button(
         type="button",
         data_command_palette_open="",
@@ -50,7 +50,8 @@ def command_palette_trigger() -> None:
         icon("search")
         text("Search")
         with tag.kbd(classes="kbd ms-auto"):
-            text("⌘K")
+            is_mac = "Mac" in request.headers.get("user-agent", "")
+            text("⌘K" if is_mac else "Ctrl K")
 
 
 def command_palette(request: Request, navigation: list[NavigationItem]) -> None:

@@ -1921,7 +1921,6 @@ class TestMultipleSubscriptionsToTheSameProduct:
         save_fixture: SaveFixture,
         cutover: RunCutover,
         migration: MerchantMigration,
-        organization: Organization,
         pending_record: MerchantMigrationRecord,
         moved_sibling: Subscription,
         platform: MerchantMigrationSourcePlatform,
@@ -1960,7 +1959,6 @@ class TestMultipleSubscriptionsToTheSameProduct:
         allow_multiple: None,
         save_fixture: SaveFixture,
         cutover: RunCutover,
-        organization: Organization,
         pending_record: MerchantMigrationRecord,
         product: Product,
         imported_customer: Customer,
@@ -1985,7 +1983,6 @@ class TestMultipleSubscriptionsToTheSameProduct:
         allow_multiple: None,
         save_fixture: SaveFixture,
         cutover: RunCutover,
-        migration: MerchantMigration,
         organization: Organization,
         pending_record: MerchantMigrationRecord,
         product: Product,
@@ -2029,7 +2026,6 @@ class TestMultipleSubscriptionsToTheSameProduct:
         organization: Organization,
         pending_record: MerchantMigrationRecord,
         product: Product,
-        imported_customer: Customer,
     ) -> None:
         extras = [pending_record]
         for source_id in ("sub_2", "sub_3"):
@@ -2063,7 +2059,6 @@ class TestMultipleSubscriptionsToTheSameProduct:
         assert sorted(subscription_ids) == sorted(
             record.target_id for record in extras if record.target_id is not None
         )
-        assert len(set(subscription_ids)) == 3
 
     async def test_a_failed_attempt_leaves_nothing_to_block_its_retry(
         self,

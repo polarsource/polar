@@ -373,7 +373,7 @@ class OutpostService:
         version = await reducer_service.get_database_now(session)
         grants = await BenefitGrantRepository.from_session(
             session
-        ).list_granted_by_customers(
+        ).list_granted_and_unsuppressed_by_customers(
             list({customer.id for customer in customers.values() if customer}),
             options=(
                 joinedload(BenefitGrant.benefit),
@@ -385,8 +385,6 @@ class OutpostService:
             uuid.UUID, dict[tuple[uuid.UUID, uuid.UUID | None], GrantedBenefit]
         ] = {}
         for grant in grants:
-            if grant.manually_revoked_at is not None:
-                continue
             benefits.setdefault(grant.customer_id, {})[
                 (grant.benefit_id, grant.member_id)
             ] = GrantedBenefit(

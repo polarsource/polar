@@ -7,6 +7,7 @@ from polar.observability.http_metrics import exclude_app_from_metrics
 
 from .auth.endpoints import router as auth_router
 from .benefits.endpoints import router as benefits_router
+from .command_palette.endpoints import router as command_palette_router
 from .customers.endpoints import router as customers_router
 from .dependencies import get_admin
 from .email_logs.endpoints import router as email_logs_router
@@ -54,6 +55,7 @@ app.mount(
 app.include_router(auth_router)
 protected_router = APIRouter(dependencies=[Depends(get_admin)])
 protected_router.include_router(home_router)
+protected_router.include_router(command_palette_router, prefix="/command-palette")
 protected_router.include_router(users_router, prefix="/users")
 protected_router.include_router(
     organizations_v2_router

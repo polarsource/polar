@@ -390,7 +390,13 @@ class LemonSqueezyAdapter:
             subscriptions, has_more, included = await self._list(
                 "/subscriptions", page, {**self._store_filter, "include": "order"}
             )
-            orders = {item["id"]: item for item in included if item["type"] == "orders"}
+            subscriptions = [
+                subscription
+                for subscription in subscriptions
+                if subscription["attributes"]["status"]
+                not in SKIPPED_SUBSCRIPTION_STATUSES
+            ]
+            orders = await self._subscription_orders(subscriptions, included)
             for subscription in subscriptions:
                 order = orders.get(str(subscription["attributes"]["order_id"]))
                 currency = _order_currency(order)

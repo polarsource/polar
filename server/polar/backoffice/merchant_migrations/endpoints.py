@@ -53,6 +53,7 @@ from ..components import (
     confirmation_dialog,
     datatable,
     description_list,
+    input,
     metric_card,
     modal,
 )
@@ -288,24 +289,8 @@ def _sortable_header(
             icon("arrow-up", "text-foreground")
 
 
-def _select_filter[E: StrEnum](
-    name: str,
-    all_label: str,
-    options: dict[E, str],
-    selected: E | None,
-) -> None:
-    with tag.select(
-        name=name,
-        classes="select select-bordered w-48",
-        _="on change trigger submit on closest <form/>",
-    ):
-        with tag.option(value=""):
-            text(all_label)
-        for value, label in options.items():
-            with tag.option(value=value.value):
-                if value == selected:
-                    attr("selected", True)
-                text(label)
+def _options[E: StrEnum](all_label: str, labels: dict[E, str]) -> list[tuple[str, str]]:
+    return [(all_label, ""), *((label, value.value) for value, label in labels.items())]
 
 
 def _render_filters(
@@ -314,7 +299,23 @@ def _render_filters(
     filters: Filters,
     sorting: list[Sorting[SortProperty]],
 ) -> None:
-    with tag.form(method="GET", classes="flex flex-row flex-wrap gap-2"):
+    selects = (
+        (
+            "source",
+            filters.source,
+            _options(
+                "All sources",
+                {p: p.label for p in MerchantMigrationSourcePlatform},
+            ),
+        ),
+        ("step", filters.step, _options("All steps", STEP_LABELS)),
+        (
+            "attention",
+            filters.attention,
+            _options("Any attention", ATTENTION_LEVEL_LABELS),
+        ),
+    )
+    with tag.form(method="GET", classes="flex flex-wrap items-center gap-2"):
         with tag.input(type="hidden", name="view", value=view.value):
             pass
         for field, is_desc in sorting:
@@ -324,35 +325,34 @@ def _render_filters(
                 value=f"-{field.value}" if is_desc else field.value,
             ):
                 pass
-        with tag.input(
-            type="search",
-            name="q",
-            value=filters.q or "",
-            placeholder="Search organizations by name or slug...",
-            classes="input input-bordered flex-1 min-w-64",
-        ):
-            pass
-        _select_filter(
-            "source",
-            "All sources",
-            {platform: platform.label for platform in MerchantMigrationSourcePlatform},
-            filters.source,
-        )
-        _select_filter("step", "All steps", STEP_LABELS, filters.step)
-        _select_filter(
-            "attention", "Any attention", ATTENTION_LEVEL_LABELS, filters.attention
-        )
-        with button(type="submit"):
-            text("Search")
-        with tag.a(
-            href=str(
-                request.url_for("merchant_migrations:list").include_query_params(
-                    view=view.value
-                )
-            ),
-            classes="btn btn-ghost",
-        ):
-            text("Clear")
+        with tag.label(classes="input input-sm w-64"):
+            icon("search", "opacity-50")
+            with tag.input(
+                type="search",
+                classes="grow",
+                name="q",
+                value=filters.q or "",
+                placeholder="Search organizations",
+            ):
+                pass
+        for name, value, options in selects:
+            with input.select(
+                options,
+                value.value if value else "",
+                name=name,
+                classes="select-sm w-auto",
+            ):
+                pass
+        if filters != Filters():
+            with tag.a(
+                href=str(
+                    request.url_for("merchant_migrations:list").include_query_params(
+                        view=view.value
+                    )
+                ),
+                classes="link link-hover text-sm ml-1",
+            ):
+                text("Clear filters")
 
 
 def _render_table(
@@ -463,9 +463,9 @@ async def list_migrations(
                         hx_target="#modal",
                     ):
                         text("Upload card mappings")
-            _render_filters(request, view, filters, sorting)
             with tab_nav(_view_tabs(request, rows, view)):
                 pass
+            _render_filters(request, view, filters, sorting)
             _render_table(request, page, mrr_by_migration, rates, sorting)
             with datatable.pagination(request, pagination, len(matching)):
                 pass

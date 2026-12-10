@@ -13,6 +13,7 @@ from sqlalchemy import (
     and_,
     any_,
     bindparam,
+    case,
     delete,
     distinct,
     exists,
@@ -230,12 +231,12 @@ class MerchantMigrationRepository(
         )
 
 
-def _copied_stripe_customer_id() -> ColumnElement[str]:
-    """Stripe records staged before `stripe_customer_id` existed carry it as
-    their source id."""
+def _copied_stripe_customer_id() -> ColumnElement[str | None]:
+    """Mirrors `CanonicalCustomer.copied_stripe_customer_id`."""
+    source_id = MerchantMigrationRecord.source_id
     return func.coalesce(
         MerchantMigrationRecord.canonical["stripe_customer_id"].astext,
-        MerchantMigrationRecord.source_id,
+        case((source_id.startswith("cus_", autoescape=True), source_id)),
     )
 
 
@@ -605,7 +606,7 @@ class MerchantMigrationRecordRepository(
         return {
             copied: target_id
             for copied, target_id in result.all()
-            if target_id is not None
+            if copied is not None and target_id is not None
         }
 
     async def get_imported_customer_copied_stripe_ids(
@@ -622,13 +623,14 @@ class MerchantMigrationRecordRepository(
                 MerchantMigrationRecord.status
                 == MerchantMigrationRecordStatus.imported,
                 MerchantMigrationRecord.target_id.is_not(None),
+                copied_id.is_not(None),
             )
         )
         result = await self.session.execute(statement)
         return {
             target_id: copied
             for target_id, copied in result.all()
-            if target_id is not None
+            if target_id is not None and copied is not None
         }
 
     async def get_imported_customer_dependency(

@@ -4743,6 +4743,30 @@ class TestImportPaymentMethodMappings:
         ).payment_method_coverage(migration.id, exact=True)
         assert coverage == {mapped.id, uncovered.id}
 
+    async def test_ignores_a_lemon_squeezy_source_id_in_the_mapping(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
+        )
+        await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id=None,
+        )
+
+        with pytest.raises(PaymentMethodMappingCSVError, match="None of the 1"):
+            await service.import_payment_method_mappings(
+                session,
+                migration,
+                MAPPING_CSV_HEADER + b"ls_customer_1,pm_old,ls_customer_1,pm_new\n",
+            )
+
     async def test_rejects_a_mapping_for_another_migration(
         self,
         session: AsyncSession,

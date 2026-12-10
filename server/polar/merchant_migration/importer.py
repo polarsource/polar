@@ -1014,6 +1014,7 @@ class CatalogImporter:
             # on its own.
             if (
                 stripe_customer_id is not None
+                and existing.stripe_customer_id is not None
                 and existing.stripe_customer_id != stripe_customer_id
             ):
                 identity = await self.customer_repository.get_bound_stripe_identity(

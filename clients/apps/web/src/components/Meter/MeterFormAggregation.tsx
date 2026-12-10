@@ -44,7 +44,8 @@ const ALL_AGGREGATION_FUNCTIONS: AggregationFunction[] = [
 ]
 
 const MeterFormAggregation = () => {
-  const { control } = useFormContext<schemas['MeterCreate']>()
+  const { control, getValues, setValue } =
+    useFormContext<schemas['MeterCreate']>()
   const organization = useDashboardOrganization()
   const supportsUniqueMeters =
     !organization.feature_settings?.reducer_billing_enabled ||
@@ -68,7 +69,19 @@ const MeterFormAggregation = () => {
               How filtered events are reduced to a single value.
             </FormDescription>
             <FormControl>
-              <Select value={field.value} onValueChange={field.onChange}>
+              <Select
+                value={field.value}
+                onValueChange={(value: AggregationFunction) => {
+                  const property = getValues('aggregation.property')
+                  setValue(
+                    'aggregation',
+                    value === 'count'
+                      ? { func: value }
+                      : { func: value, property: property ?? '' },
+                    { shouldDirty: true },
+                  )
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Select a function" />
                 </SelectTrigger>

@@ -62,9 +62,9 @@ PAGE_SIZE = 100
 # Each file is listed with a freshly signed download URL; a full page of
 # them can outlast Lemon Squeezy's own timeout and come back as a 500.
 FILES_PAGE_SIZE = 10
-# File pages are slow, so a few are read at once. Low enough to stay well
-# under the rate limit.
-FILES_CONCURRENCY = 5
+# Per-product and per-variant reads add up on large stores, so a few run at
+# once. Low enough to stay well under the rate limit.
+READ_CONCURRENCY = 5
 # The API allows 300 calls a minute; a large store's full read goes over it.
 RATE_LIMIT_RETRY_DELAYS: tuple[float, ...] = (2, 5, 15, 30, 60)
 # Lemon Squeezy answers slow or flaky reads with a 500. Only reads are retried.
@@ -112,7 +112,7 @@ BENEFITS_READ_TIMEOUT = 8 * 60
 
 
 class LemonSqueezyExtractionPhase(StrEnum):
-    variants = "variants"
+    products = "products"
     discounts = "discounts"
     customers = "customers"
     subscriptions = "subscriptions"
@@ -123,7 +123,7 @@ _PHASES = list(LemonSqueezyExtractionPhase)
 
 
 class LemonSqueezyExtractionCursor(Schema):
-    phase: LemonSqueezyExtractionPhase = LemonSqueezyExtractionPhase.variants
+    phase: LemonSqueezyExtractionPhase = LemonSqueezyExtractionPhase.products
     page: int = 1
 
 
@@ -216,25 +216,6 @@ class LemonSqueezyAdapter:
         has_more = page < _last_page(body, page)
         return body["data"], has_more, body.get("included", [])
 
-    async def _list_all_concurrently(
-        self, path: str, *, page_size: int, concurrency: int
-    ) -> list[dict[str, Any]]:
-        first = await self._get_page(path, 1, page_size=page_size)
-        last_page = _last_page(first, 1)
-        pages: list[list[dict[str, Any]]] = [first["data"], *([[]] * (last_page - 1))]
-        semaphore = asyncio.Semaphore(concurrency)
-
-        async def read(page: int) -> None:
-            async with semaphore:
-                body = await self._get_page(path, page, page_size=page_size)
-                pages[page - 1] = body["data"]
-
-        # A failed page stops the others, so they don't keep using the rate limit.
-        async with create_task_group() as task_group:
-            for page in range(2, last_page + 1):
-                task_group.start_soon(read, page)
-        return [item for data in pages for item in data]
-
     async def _get_page(
         self,
         path: str,
@@ -299,9 +280,13 @@ class LemonSqueezyAdapter:
         self, cursor: dict[str, Any] | None = None
     ) -> ExtractionPage:
         await self.resolve_store()
+        # A "variants" cursor paged every variant on the account; its page
+        # number means nothing for the store's products, so start them over.
+        if (cursor or {}).get("phase") == "variants":
+            cursor = None
         extraction_cursor = LemonSqueezyExtractionCursor.model_validate(cursor or {})
         match extraction_cursor.phase:
-            case LemonSqueezyExtractionPhase.variants:
+            case LemonSqueezyExtractionPhase.products:
                 records, has_more = await self._extract_variants(extraction_cursor)
             case LemonSqueezyExtractionPhase.discounts:
                 records, has_more = await self._extract_discounts(extraction_cursor)
@@ -333,22 +318,46 @@ class LemonSqueezyAdapter:
         self, cursor: LemonSqueezyExtractionCursor
     ) -> tuple[list[CanonicalRecord], bool]:
         await self._load_all_prices()
-        variants, has_more, included = await self._list(
-            "/variants", cursor.page, {"include": "product"}
-        )
-        products = {item["id"]: item for item in included if item["type"] == "products"}
+        variants, has_more = await self._store_variants(cursor.page)
         currency = await self._currency()
         records: list[CanonicalRecord] = []
-        for variant in variants:
-            product = products.get(str(variant["attributes"]["product_id"]))
-            if product is None or str(product["attributes"]["store_id"]) != str(
-                self.store_id
-            ):
-                continue
+        for variant, product in variants:
             record = self._map_variant(variant, product, currency)
             if record is not None:
                 records.append(record)
         return records, has_more
+
+    async def _store_variants(
+        self, page: int
+    ) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], bool]:
+        """One page of the store's products, with all their variants. Listing
+        `/variants` has no store filter and reads every store the API key can
+        see, which Lemon Squeezy answers with a 500 on large accounts."""
+        products, has_more, _ = await self._list("/products", page, self._store_filter)
+        variants_by_product: list[list[dict[str, Any]]] = [[] for _ in products]
+        semaphore = asyncio.Semaphore(READ_CONCURRENCY)
+
+        async def read(index: int, product_id: str) -> None:
+            async with semaphore:
+                variant_page = 1
+                while True:
+                    batch, more_variants, _ = await self._list(
+                        "/variants", variant_page, {"filter[product_id]": product_id}
+                    )
+                    variants_by_product[index].extend(batch)
+                    if not more_variants:
+                        return
+                    variant_page += 1
+
+        async with create_task_group() as task_group:
+            for index, product in enumerate(products):
+                task_group.start_soon(read, index, product["id"])
+        variants = [
+            (variant, product)
+            for product, batch in zip(products, variants_by_product, strict=True)
+            for variant in batch
+        ]
+        return variants, has_more
 
     async def _load_all_prices(self) -> None:
         """Every price, grouped per variant: a variant's history is its Polar
@@ -770,18 +779,10 @@ class LemonSqueezyAdapter:
         variants: list[tuple[dict[str, Any], str]] = []
         page = 1
         while True:
-            batch, has_more, included = await self._list(
-                "/variants", page, {"include": "product"}
+            batch, has_more = await self._store_variants(page)
+            variants.extend(
+                (variant, product["attributes"]["name"]) for variant, product in batch
             )
-            products = {
-                item["id"]: item for item in included if item["type"] == "products"
-            }
-            for variant in batch:
-                product = products.get(str(variant["attributes"]["product_id"]))
-                if product is not None and str(
-                    product["attributes"]["store_id"]
-                ) == str(self.store_id):
-                    variants.append((variant, product["attributes"]["name"]))
             if not has_more:
                 break
             page += 1
@@ -857,23 +858,40 @@ class LemonSqueezyAdapter:
     async def _load_files(
         self, variant_ids: set[str]
     ) -> dict[str, list[CanonicalBenefitFile]]:
-        """Published files of this store's variants. `/files` has no store
-        filter; other stores' files are left out by their variant."""
+        """Published files of this store's variants, read per variant: listing
+        `/files` unfiltered reads every store the API key can see."""
         files: dict[str, list[CanonicalBenefitFile]] = {}
-        for file in await self._list_all_concurrently(
-            "/files", page_size=FILES_PAGE_SIZE, concurrency=FILES_CONCURRENCY
-        ):
-            attributes = file["attributes"]
-            variant_id = str(attributes["variant_id"])
-            if variant_id not in variant_ids or attributes.get("status") != "published":
-                continue
-            files.setdefault(variant_id, []).append(
-                CanonicalBenefitFile(
-                    source_id=file["id"],
-                    name=attributes["name"],
-                    size=int(attributes.get("size") or 0),
-                )
-            )
+        semaphore = asyncio.Semaphore(READ_CONCURRENCY)
+
+        async def read(variant_id: str) -> None:
+            async with semaphore:
+                page = 1
+                while True:
+                    batch, has_more, _ = await self._list(
+                        "/files",
+                        page,
+                        {"filter[variant_id]": variant_id},
+                        page_size=FILES_PAGE_SIZE,
+                    )
+                    for file in batch:
+                        attributes = file["attributes"]
+                        if attributes.get("status") != "published":
+                            continue
+                        files.setdefault(variant_id, []).append(
+                            CanonicalBenefitFile(
+                                source_id=file["id"],
+                                name=attributes["name"],
+                                size=int(attributes.get("size") or 0),
+                            )
+                        )
+                    if not has_more:
+                        return
+                    page += 1
+
+        # A failed read stops the others, so they don't keep using the rate limit.
+        async with create_task_group() as task_group:
+            for variant_id in variant_ids:
+                task_group.start_soon(read, variant_id)
         return files
 
     async def file_download_url(self, file_source_id: str) -> str:

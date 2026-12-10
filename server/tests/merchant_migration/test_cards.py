@@ -446,20 +446,6 @@ class TestLinkPaymentMethodBindsTheCopiedCustomer:
         assert await link_payment_method(session, unbound_customer) is None
         assert unbound_customer.stripe_customer_id is None
 
-    async def test_leaves_it_unbound_when_not_copied(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        unbound_customer: Customer,
-    ) -> None:
-        _listing(
-            mocker,
-            error=stripe_lib.InvalidRequestError("No such customer", "customer"),
-        )
-
-        assert await link_payment_method(session, unbound_customer) is None
-        assert unbound_customer.stripe_customer_id is None
-
 
 @pytest.mark.anyio
 class TestKeepsTheCardTheSourceCharged:

@@ -681,7 +681,7 @@ def _sort_way[PE: StrEnum](sorting: list[Sorting[PE]], field: PE) -> SortWay | N
     return None
 
 
-def sort_url[PE: StrEnum](
+def _sort_url[PE: StrEnum](
     request: Request, sorting: list[Sorting[PE]], field: PE
 ) -> URL:
     """Cycle a column through ascending, descending, then back to the default."""
@@ -698,9 +698,8 @@ def sort_url[PE: StrEnum](
 def sortable_header[PE: StrEnum](
     request: Request, label: str, field: PE, sorting: list[Sorting[PE]]
 ) -> None:
-    """A column header link that sorts by `field`, with its direction icon."""
     with tag.a(
-        href=str(sort_url(request, sorting, field)),
+        href=str(_sort_url(request, sorting, field)),
         classes="inline-flex items-center gap-1 hover:text-foreground",
     ):
         text(label)
@@ -844,4 +843,5 @@ __all__ = [
     "DatatableDateTimeColumn",
     "pagination",
     "pagination_has_more",
+    "sortable_header",
 ]

@@ -284,9 +284,6 @@ class TestList:
         assert response.status_code == 200
         assert "No migrations in this view." in response.text
 
-
-@pytest.mark.anyio
-class TestListFilters:
     async def test_search_matches_the_organization_slug(
         self,
         backoffice_client: httpx2.AsyncClient,

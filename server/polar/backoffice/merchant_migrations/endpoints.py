@@ -256,31 +256,21 @@ _COLUMNS: list[tuple[str, SortProperty | None]] = [
 ]
 
 
-def _options[E: StrEnum](all_label: str, labels: dict[E, str]) -> list[tuple[str, str]]:
-    return [(all_label, ""), *((label, value.value) for value, label in labels.items())]
-
-
 def _render_filters(
     request: Request,
     view: View,
     filters: Filters,
     sorting: list[Sorting[SortProperty]],
 ) -> None:
-    selects = (
+    selects: tuple[tuple[str, str, StrEnum | None, dict[Any, str]], ...] = (
         (
             "source",
+            "All sources",
             filters.source,
-            _options(
-                "All sources",
-                {p: p.label for p in MerchantMigrationSourcePlatform},
-            ),
+            {p: p.label for p in MerchantMigrationSourcePlatform},
         ),
-        ("step", filters.step, _options("All steps", STEP_LABELS)),
-        (
-            "attention",
-            filters.attention,
-            _options("Any attention", ATTENTION_LEVEL_LABELS),
-        ),
+        ("step", "All steps", filters.step, STEP_LABELS),
+        ("attention", "Any attention", filters.attention, ATTENTION_LEVEL_LABELS),
     )
     with tag.form(method="GET", classes="flex flex-wrap items-center gap-2"):
         with tag.input(type="hidden", name="view", value=view.value):
@@ -294,11 +284,12 @@ def _render_filters(
                 pass
         with input.search("q", filters.q, placeholder="Search organizations"):
             pass
-        for name, value, options in selects:
+        for name, placeholder, value, labels in selects:
             with input.select(
-                options,
+                [(label, option.value) for option, label in labels.items()],
                 value.value if value else "",
                 name=name,
+                placeholder=placeholder,
                 classes="w-auto",
             ):
                 pass

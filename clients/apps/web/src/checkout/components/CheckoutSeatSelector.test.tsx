@@ -7,6 +7,7 @@ import {
   createSeatBasedPrice,
 } from '../test-utils/makeCheckout'
 import CheckoutSeatSelector from './CheckoutSeatSelector'
+import { CheckoutTestProvider } from '../test-utils/CheckoutTestProvider'
 
 const seatDefaults: Partial<ProductCheckoutPublic> = {
   amount: 3147,
@@ -42,11 +43,9 @@ describe('CheckoutSeatSelector', () => {
       })
 
       const { container } = render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(container.innerHTML).toBe('')
@@ -58,11 +57,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout()
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText('Seats')).toBeInTheDocument()
@@ -72,11 +69,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout()
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByLabelText('Decrease seats')).toBeInTheDocument()
@@ -88,11 +83,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout({ seats: 3 })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={update}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={update}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       await act(async () => {
@@ -106,11 +99,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout({ seats: 3 })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       fireEvent.click(screen.getByLabelText('Click to edit seat count'))
@@ -123,11 +114,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout({ seats: 3 })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={update}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={update}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       fireEvent.click(screen.getByLabelText('Click to edit seat count'))
@@ -149,11 +138,9 @@ describe('CheckoutSeatSelector', () => {
       })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText('3 - 10 seats')).toBeInTheDocument()
@@ -169,11 +156,9 @@ describe('CheckoutSeatSelector', () => {
       })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.queryByLabelText('Decrease seats')).not.toBeInTheDocument()
@@ -188,11 +173,9 @@ describe('CheckoutSeatSelector', () => {
       })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.queryByLabelText('Decrease seats')).not.toBeInTheDocument()
@@ -217,11 +200,9 @@ describe('CheckoutSeatSelector', () => {
       })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText('Minimum 3 seats')).toBeInTheDocument()
@@ -243,11 +224,9 @@ describe('CheckoutSeatSelector', () => {
       })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText('Maximum 10 seats')).toBeInTheDocument()
@@ -269,11 +248,9 @@ describe('CheckoutSeatSelector', () => {
       })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText('3 - 10 seats')).toBeInTheDocument()
@@ -312,11 +289,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createGraduatedCheckout()
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByLabelText('Decrease seats')).toBeInTheDocument()
@@ -330,11 +305,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout({ seats: 3 })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={update}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={update}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       await act(async () => {
@@ -349,11 +322,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout({ seats: 3 })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={update}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={update}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       await act(async () => {
@@ -368,11 +339,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout({ seats: 1 })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={update}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={update}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       await act(async () => {
@@ -390,11 +359,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout({ seats: 3 })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={update}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={update}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       await act(async () => {
@@ -413,11 +380,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout({ seats: 3 })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={update}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={update}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       await act(async () => {
@@ -436,11 +401,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout({ seats: 3 })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={update}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={update}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       fireEvent.click(screen.getByLabelText('Click to edit seat count'))
@@ -459,11 +422,9 @@ describe('CheckoutSeatSelector', () => {
       const checkout = createSeatCheckout({ seats: 3 })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       fireEvent.click(screen.getByLabelText('Click to edit seat count'))
@@ -486,11 +447,9 @@ describe('CheckoutSeatSelector', () => {
 
       await act(async () => {
         render(
-          <CheckoutSeatSelector
-            checkout={checkout}
-            updateCheckout={update}
-            locale="en"
-          />,
+          <CheckoutTestProvider checkout={checkout} update={update}>
+            <CheckoutSeatSelector />
+          </CheckoutTestProvider>,
         )
       })
 
@@ -507,11 +466,9 @@ describe('CheckoutSeatSelector', () => {
       })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByLabelText('Decrease seats')).toBeDisabled()
@@ -534,11 +491,9 @@ describe('CheckoutSeatSelector', () => {
       })
 
       render(
-        <CheckoutSeatSelector
-          checkout={checkout}
-          updateCheckout={noopUpdate}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutSeatSelector />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByLabelText('Increase seats')).toBeDisabled()

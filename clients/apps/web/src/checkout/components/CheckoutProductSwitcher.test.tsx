@@ -7,10 +7,7 @@ import {
   createSeatBasedPrice,
 } from '../test-utils/makeCheckout'
 import CheckoutProductSwitcher from './CheckoutProductSwitcher'
-
-const themePreset = {} as Parameters<
-  typeof CheckoutProductSwitcher
->[0]['themePreset']
+import { CheckoutTestProvider } from '../test-utils/CheckoutTestProvider'
 
 const noopUpdate = vi.fn().mockResolvedValue({} as ProductCheckoutPublic)
 
@@ -25,12 +22,9 @@ describe('CheckoutProductSwitcher', () => {
       })
 
       const { container } = render(
-        <CheckoutProductSwitcher
-          checkout={checkout}
-          update={noopUpdate}
-          themePreset={themePreset}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutProductSwitcher />
+        </CheckoutTestProvider>,
       )
 
       expect(container.innerHTML).toBe('')
@@ -71,12 +65,9 @@ describe('CheckoutProductSwitcher', () => {
       })
 
       render(
-        <CheckoutProductSwitcher
-          checkout={checkout}
-          update={noopUpdate}
-          themePreset={themePreset}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutProductSwitcher />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText('Basic Plan')).toBeInTheDocument()
@@ -116,12 +107,9 @@ describe('CheckoutProductSwitcher', () => {
       })
 
       render(
-        <CheckoutProductSwitcher
-          checkout={checkout}
-          update={noopUpdate}
-          themePreset={themePreset}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutProductSwitcher />
+        </CheckoutTestProvider>,
       )
 
       const descriptions = screen.getAllByText('One-time purchase')
@@ -169,12 +157,9 @@ describe('CheckoutProductSwitcher', () => {
       })
 
       render(
-        <CheckoutProductSwitcher
-          checkout={checkout}
-          update={noopUpdate}
-          themePreset={themePreset}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutProductSwitcher />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText(/billed monthly/i)).toBeInTheDocument()
@@ -214,12 +199,9 @@ describe('CheckoutProductSwitcher', () => {
       })
 
       render(
-        <CheckoutProductSwitcher
-          checkout={checkout}
-          update={noopUpdate}
-          themePreset={themePreset}
-          locale="en"
-        />,
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
+          <CheckoutProductSwitcher />
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText('$31.47')).toBeInTheDocument()

@@ -15,14 +15,11 @@ import {
   vi,
 } from 'vitest'
 import type { ProductCheckoutPublic } from '../guards'
-import {
-  CheckoutFormContext,
-  CheckoutFormProvider,
-  useCheckoutForm,
-  type CheckoutFormContextProps,
-} from '../providers/CheckoutFormProvider'
+import { http, HttpResponse } from 'msw'
+import { API_URL, server } from '@/test-utils/server'
 import {
   CheckoutContext,
+  CheckoutProvider,
   type CheckoutContextProps,
 } from '../providers/CheckoutProvider'
 import { createCheckout } from '../test-utils/makeCheckout'
@@ -97,19 +94,46 @@ afterEach(() => {
 
 function FormWrapper({
   checkout,
+  update = defaultProps.update,
+  isUpdatePending = false,
+  trialUnavailable = false,
+  locale = 'en',
   defaultValues,
   onForm,
   ...props
-}: Omit<Parameters<typeof CheckoutForm>[0], 'form'> & {
-  defaultValues?: Partial<schemas['CheckoutUpdatePublic']>
-  onForm?: (form: UseFormReturn<schemas['CheckoutUpdatePublic']>) => void
-}) {
+}: Parameters<typeof CheckoutForm>[0] &
+  Partial<
+    Pick<
+      CheckoutContextProps,
+      'update' | 'isUpdatePending' | 'trialUnavailable' | 'locale'
+    >
+  > & {
+    checkout: schemas['CheckoutPublic']
+    defaultValues?: Partial<schemas['CheckoutUpdatePublic']>
+    onForm?: (form: UseFormReturn<schemas['CheckoutUpdatePublic']>) => void
+  }) {
   const form = useForm<schemas['CheckoutUpdatePublic']>({
     defaultValues: { customer_email: '', ...defaultValues },
   })
   // oxlint-disable-next-line react/exhaustive-deps
   useEffect(() => onForm?.(form), [])
-  return <CheckoutForm form={form} checkout={checkout} {...props} />
+  return (
+    <CheckoutContext.Provider
+      value={{
+        checkout,
+        locale,
+        form,
+        update,
+        confirm: vi.fn(),
+        loading: false,
+        loadingLabel: undefined,
+        isUpdatePending,
+        trialUnavailable,
+      }}
+    >
+      <CheckoutForm {...props} />
+    </CheckoutContext.Provider>
+  )
 }
 
 const defaultProps = {
@@ -448,11 +472,11 @@ describe('CheckoutForm', () => {
       })
 
       render(
-        <CheckoutFormContext.Provider
-          value={{ trialUnavailable } as CheckoutFormContextProps}
-        >
-          <FormWrapper checkout={checkout} {...defaultProps} locale="en" />
-        </CheckoutFormContext.Provider>,
+        <FormWrapper
+          checkout={checkout}
+          {...defaultProps}
+          trialUnavailable={trialUnavailable}
+        />,
       )
     }
 
@@ -1255,40 +1279,25 @@ describe('CheckoutForm', () => {
         },
       })
       const confirm = vi.fn(defaultProps.confirm)
-      const ProviderForm = () => {
-        const { form, update, isUpdatePending } = useCheckoutForm()
-        return (
+      server.use(
+        http.patch(
+          `${API_URL}/v1/checkouts/client/${checkout.client_secret}`,
+          () => HttpResponse.json(checkout),
+        ),
+      )
+      render(
+        <CheckoutProvider
+          clientSecret={checkout.client_secret}
+          initialCheckout={checkout}
+          locale="en"
+        >
           <CheckoutForm
-            form={form}
-            checkout={checkout}
-            update={update}
             confirm={confirm}
             loading={false}
             loadingLabel={undefined}
-            isUpdatePending={isUpdatePending}
             themePreset={{ stripe: {} } as ThemingPresetProps}
-            locale="en"
           />
-        )
-      }
-      render(
-        <CheckoutContext.Provider
-          value={{
-            checkout,
-            update: vi.fn<CheckoutContextProps['update']>(
-              async () =>
-                ({ ok: true, value: checkout }) as Awaited<
-                  ReturnType<CheckoutContextProps['update']>
-                >,
-            ),
-            confirm: vi.fn(),
-            cancelPayment: vi.fn(),
-          }}
-        >
-          <CheckoutFormProvider>
-            <ProviderForm />
-          </CheckoutFormProvider>
-        </CheckoutContext.Provider>,
+        </CheckoutProvider>,
       )
       fireEvent.click(screen.getByText('mock ready'))
       fireEvent.change(screen.getByLabelText('Email'), {

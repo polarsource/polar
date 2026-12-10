@@ -6,6 +6,7 @@ describe('MandateText', () => {
   it('renders one-time mandate with buyer terms link', () => {
     render(
       <MandateText
+        locale="en"
         isPaymentRequired={true}
         isTrial={false}
         isRecurring={false}
@@ -25,6 +26,7 @@ describe('MandateText', () => {
   it('renders subscription mandate with buyer terms link', () => {
     render(
       <MandateText
+        locale="en"
         isPaymentRequired={true}
         isTrial={false}
         isRecurring={true}
@@ -42,6 +44,7 @@ describe('MandateText', () => {
   it('renders trial mandate with buyer terms link', () => {
     render(
       <MandateText
+        locale="en"
         isPaymentRequired={true}
         isTrial={true}
         isRecurring={false}
@@ -59,6 +62,7 @@ describe('MandateText', () => {
   it('renders discount-aware trial mandate when a limited-time discount is active', () => {
     render(
       <MandateText
+        locale="en"
         isPaymentRequired={true}
         isTrial={true}
         isRecurring={true}
@@ -75,6 +79,7 @@ describe('MandateText', () => {
   it('renders discount-aware subscription mandate when a limited-time discount is active', () => {
     render(
       <MandateText
+        locale="en"
         isPaymentRequired={true}
         isTrial={false}
         isRecurring={true}
@@ -91,6 +96,7 @@ describe('MandateText', () => {
   it('renders merchant of record text without buyer terms link when payment is not required', () => {
     render(
       <MandateText
+        locale="en"
         isPaymentRequired={false}
         isTrial={false}
         isRecurring={false}
@@ -107,6 +113,7 @@ describe('MandateText', () => {
   it('ignores the discount flag for one-time purchases', () => {
     render(
       <MandateText
+        locale="en"
         isPaymentRequired={true}
         isTrial={false}
         isRecurring={false}
@@ -122,6 +129,7 @@ describe('MandateText', () => {
   it('prefers merchant of record over every other variant when payment is not required', () => {
     render(
       <MandateText
+        locale="en"
         isPaymentRequired={false}
         isTrial={true}
         isRecurring={true}

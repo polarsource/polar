@@ -5,7 +5,7 @@ import CheckoutTrialHeroPrice from './CheckoutTrialHeroPrice'
 
 export interface CheckoutHeroPriceProps {
   checkout: ProductCheckoutPublic
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
   compact?: boolean
 }
 

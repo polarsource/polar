@@ -1,6 +1,6 @@
 import { formatCurrency } from '@polar-sh/currency'
 import type { AcceptedLocale } from '@polar-sh/i18n'
-import { DEFAULT_LOCALE, useTranslations } from '@polar-sh/i18n'
+import { useTranslations } from '@polar-sh/i18n'
 import { formatDate } from '@polar-sh/i18n/formatters/date'
 import { cn } from '@polar-sh/ui/lib/utils'
 import type { ProductCheckoutPublic } from '../guards'
@@ -8,7 +8,7 @@ import { isTemporaryDiscount } from '../utils/discount'
 
 export interface CheckoutTrialHeroPriceProps {
   checkout: ProductCheckoutPublic
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
   compact?: boolean
 }
 
@@ -31,8 +31,7 @@ const CheckoutTrialHeroPrice = ({
   compact = false,
 }: CheckoutTrialHeroPriceProps) => {
   const { product, product_price } = checkout
-  const effectiveLocale = locale ?? DEFAULT_LOCALE
-  const t = useTranslations(effectiveLocale)
+  const t = useTranslations(locale)
 
   const interval = product.recurring_interval
 
@@ -53,7 +52,7 @@ const CheckoutTrialHeroPrice = ({
         {!compact && checkout.trial_end && (
           <span className="dark:text-polar-500 text-sm text-gray-500">
             {t('checkout.trial.hero.freeUntil', {
-              date: formatDate(checkout.trial_end, effectiveLocale, {
+              date: formatDate(checkout.trial_end, locale, {
                 year: 'numeric',
                 month: 'long',
                 day: 'numeric',
@@ -76,12 +75,12 @@ const CheckoutTrialHeroPrice = ({
     }
     return t(INTERVAL_SUFFIX_KEYS[intervalKey])
   })()
-  const format = formatCurrency('standard', effectiveLocale)
+  const format = formatCurrency('standard', locale)
   const priceStr = `${format(recurringAmount, currency)}${intervalSuffix}`
 
   const dateStr =
     !compact && checkout.trial_end
-      ? formatDate(checkout.trial_end, effectiveLocale, {
+      ? formatDate(checkout.trial_end, locale, {
           year: 'numeric',
           month: 'long',
           day: 'numeric',

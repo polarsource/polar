@@ -1,5 +1,5 @@
 import type { schemas } from '@polar-sh/client'
-import { DEFAULT_LOCALE, type AcceptedLocale } from '@polar-sh/i18n'
+import { type AcceptedLocale } from '@polar-sh/i18n'
 import { getMeterUnitFormat } from '@polar-sh/ui/lib/meterUnit'
 import { cn } from '@polar-sh/ui/lib/utils'
 import { getStartingUnitAmount, type MeteredPrice } from '../utils/product'
@@ -7,13 +7,13 @@ import MeteredRate from './MeteredRate'
 
 interface MeteredPriceLabelProps {
   price: MeteredPrice
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
   discount?: schemas['CheckoutPublic']['discount']
 }
 
 const MeteredPriceLabel: React.FC<MeteredPriceLabelProps> = ({
   price,
-  locale = DEFAULT_LOCALE,
+  locale,
   discount,
 }) => {
   const { scale, label } = getMeterUnitFormat(price.meter.unit ?? 'scalar', {

@@ -1,29 +1,14 @@
-import { type schemas } from '@polar-sh/client'
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations } from '@polar-sh/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getUnitPrice, type ProductCheckoutPublic } from '../guards'
+import { getUnitPrice } from '../guards'
+import { useProductCheckout } from '../providers/CheckoutProvider'
 import { ErrorResponse } from '../providers/CheckoutProvider'
 import { capitalize } from '../utils/string'
 import { getUnitLabels } from '../utils/units'
 import { UnitQuantityControl } from './UnitQuantityControl'
 
-export interface CheckoutUnitSelectorProps {
-  checkout: ProductCheckoutPublic
-  updateCheckout: (
-    data: schemas['CheckoutUpdatePublic'],
-  ) => Promise<schemas['CheckoutPublic']>
-  locale?: AcceptedLocale
-}
-
-const CheckoutUnitSelector = ({
-  checkout,
-  updateCheckout,
-  locale = DEFAULT_LOCALE,
-}: CheckoutUnitSelectorProps) => {
+const CheckoutUnitSelector = () => {
+  const { checkout, update: updateCheckout, locale } = useProductCheckout()
   const t = useTranslations(locale)
   const [isUpdating, setIsUpdating] = useState(false)
   const [error, setError] = useState<string | null>(null)

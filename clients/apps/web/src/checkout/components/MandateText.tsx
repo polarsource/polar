@@ -1,5 +1,4 @@
 import {
-  DEFAULT_LOCALE,
   useTranslations,
   type AcceptedLocale,
   type TranslateFn,
@@ -13,7 +12,7 @@ interface MandateProps {
   isRecurring: boolean
   hasTemporaryDiscount?: boolean
   buttonLabel: string
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
 }
 
 const getMandate = (
@@ -43,7 +42,7 @@ const getMandate = (
 }
 
 export const MandateText = (props: MandateProps) => {
-  const t = useTranslations(props.locale ?? DEFAULT_LOCALE)
+  const t = useTranslations(props.locale)
 
   const interpolations = {
     buttonLabel: props.buttonLabel,

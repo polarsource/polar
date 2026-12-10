@@ -10,7 +10,7 @@ interface AmountLabelProps {
   mode: 'compact' | 'standard'
   interval?: schemas['RecurringInterval'] | null
   intervalCount?: number | null
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
 }
 
 const AmountLabel: React.FC<AmountLabelProps> = ({
@@ -21,7 +21,7 @@ const AmountLabel: React.FC<AmountLabelProps> = ({
   mode,
   locale,
 }) => {
-  const t = useTranslations(locale ?? 'en')
+  const t = useTranslations(locale)
   const intervalDisplay = useMemo(() => {
     if (!interval) {
       return ''

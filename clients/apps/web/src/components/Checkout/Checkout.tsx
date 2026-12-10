@@ -4,10 +4,7 @@ import { DISTINCT_ID_COOKIE } from '@/experiments/constants'
 import { useCheckoutConfirmedRedirect } from '@/hooks/checkout'
 import { usePostHog } from '@/hooks/posthog'
 import { useTrackCheckoutOpened } from '@/hooks/queries/checkouts'
-import {
-  isExpiredCheckoutError,
-  isOrderSummaryCollapsible,
-} from '@/utils/checkout'
+import { isOrderSummaryCollapsible } from '@/utils/checkout'
 import { getResizedImage } from '@/utils/getResizedImage'
 import { ArrowLeft } from '@polar-sh/orbit/icons'
 import CheckoutForm from '@/checkout/components/CheckoutForm'
@@ -21,12 +18,10 @@ import {
   getSeatPrice,
   getUnitPrice,
   hasProductCheckout,
-  type ProductCheckoutPublic,
 } from '@/checkout/guards'
 import { useCheckoutFulfillmentListener } from '@/checkout/hooks/fulfillment'
-import { useCheckoutForm } from '@/checkout/providers/CheckoutFormProvider'
+import { useCheckout } from '@/checkout/providers/CheckoutProvider'
 import type { schemas } from '@polar-sh/client'
-import { AcceptedLocale } from '@polar-sh/i18n'
 import { Alert, Avatar } from '@polar-sh/orbit'
 import ShadowBox from '@polar-sh/ui/components/atoms/ShadowBox'
 import { getThemePreset } from '@polar-sh/ui/hooks/theming'
@@ -71,27 +66,19 @@ const PaymentNotReadyBanner = ({
 export interface CheckoutProps {
   embed?: boolean
   theme?: 'light' | 'dark'
-  locale?: AcceptedLocale
 }
 
-const Checkout = ({
-  embed: _embed,
-  theme: _theme,
-  locale: _locale,
-}: CheckoutProps) => {
+const Checkout = ({ embed: _embed, theme: _theme }: CheckoutProps) => {
   const {
     checkout,
-    form,
-    update: _update,
+    locale,
     confirm: _confirm,
     loading: confirmLoading,
     loadingLabel,
-    isUpdatePending,
-  } = useCheckoutForm()
+  } = useCheckout()
   const embed = _embed === true
   const { resolvedTheme } = useTheme()
   const theme = _theme || (resolvedTheme as 'light' | 'dark')
-  const locale: AcceptedLocale = _locale || 'en'
   const posthog = usePostHog()
 
   const collapsedOrderSummary =
@@ -159,20 +146,6 @@ const Checkout = ({
     listenFulfillment,
   )
 
-  const update = useCallback(
-    async (data: schemas['CheckoutUpdatePublic']) => {
-      try {
-        return await _update(data)
-      } catch (error) {
-        if (isExpiredCheckoutError(error)) {
-          window.location.reload()
-        }
-        throw error
-      }
-    },
-    [_update],
-  )
-
   const confirm = useCallback(
     async (
       data: schemas['CheckoutConfirmStripe'],
@@ -184,9 +157,6 @@ const Checkout = ({
       try {
         confirmedCheckout = await _confirm(data, stripe, elements)
       } catch (error) {
-        if (isExpiredCheckoutError(error)) {
-          window.location.reload()
-        }
         setFullLoading(false)
         throw error
       }
@@ -212,58 +182,29 @@ const Checkout = ({
         )}
         {hasProductCheckout(checkout) && (
           <>
-            <CheckoutProductSwitcher
-              checkout={checkout}
-              update={
-                update as (
-                  data: schemas['CheckoutUpdatePublic'],
-                ) => Promise<ProductCheckoutPublic>
-              }
-              themePreset={themePreset}
-              locale={locale}
-            />
+            <CheckoutProductSwitcher />
             {checkout.product_price.amount_type === 'custom' && (
               <CheckoutPWYWForm
-                checkout={checkout}
-                update={update}
                 productPrice={
                   checkout.product_price as schemas['ProductPriceCustom']
                 }
-                locale={locale}
               />
             )}
           </>
         )}
         <CheckoutForm
-          form={form}
-          checkout={checkout}
-          update={update}
           confirm={confirm}
           loading={loading}
           loadingLabel={label}
           theme={theme}
           themePreset={themePreset}
           disabled={disableCheckout}
-          isUpdatePending={isUpdatePending}
-          locale={locale}
           embed
           beforeSubmit={
             hasProductCheckout(checkout) && !checkout.is_free_product_price ? (
               <div className="flex flex-col gap-4">
-                {!!getSeatPrice(checkout) && (
-                  <CheckoutSeatSelector
-                    checkout={checkout}
-                    updateCheckout={update}
-                    locale={locale}
-                  />
-                )}
-                {!!getUnitPrice(checkout) && (
-                  <CheckoutUnitSelector
-                    checkout={checkout}
-                    updateCheckout={update}
-                    locale={locale}
-                  />
-                )}
+                {!!getSeatPrice(checkout) && <CheckoutSeatSelector />}
+                {!!getUnitPrice(checkout) && <CheckoutUnitSelector />}
                 {checkout.active_trial_interval &&
                   checkout.active_trial_interval_count && (
                     <>
@@ -272,11 +213,7 @@ const Checkout = ({
                     </>
                   )}
                 <CheckoutPricingBreakdown checkout={checkout} locale={locale} />
-                <CheckoutDiscountInput
-                  checkout={checkout}
-                  update={update}
-                  locale={locale}
-                />
+                <CheckoutDiscountInput />
               </div>
             ) : undefined
           }
@@ -316,22 +253,10 @@ const Checkout = ({
         <div className="mx-auto flex w-full max-w-[480px] flex-col gap-y-6 px-4 py-6 pb-0 md:mx-0 md:py-12 md:ps-4 md:pe-12">
           {orgHeader}
           {collapsedOrderSummary && hasProductCheckout(checkout) ? (
-            <CheckoutCollapsibleOrderSummary
-              checkout={checkout}
-              update={update}
-              themePreset={themePreset}
-              locale={locale}
-            />
+            <CheckoutCollapsibleOrderSummary />
           ) : (
             <div className="flex flex-col gap-y-8 md:sticky md:top-8">
-              {hasProductCheckout(checkout) && (
-                <CheckoutOrderSummary
-                  checkout={checkout}
-                  update={update}
-                  themePreset={themePreset}
-                  locale={locale}
-                />
-              )}
+              {hasProductCheckout(checkout) && <CheckoutOrderSummary />}
             </div>
           )}
         </div>
@@ -345,17 +270,12 @@ const Checkout = ({
             />
           )}
           <CheckoutForm
-            form={form}
-            checkout={checkout}
-            update={update}
             confirm={confirm}
             loading={loading}
             loadingLabel={label}
             theme={theme}
             themePreset={themePreset}
             disabled={disableCheckout}
-            isUpdatePending={isUpdatePending}
-            locale={locale}
             webMCP
           />
         </div>

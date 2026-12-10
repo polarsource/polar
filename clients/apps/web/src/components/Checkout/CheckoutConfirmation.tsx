@@ -6,11 +6,7 @@ import { getServerURL } from '@/utils/api'
 import { getSSRHeaders } from '@/utils/client'
 import { hasProductCheckout } from '@/checkout/guards'
 import { createClient, unwrap, type schemas } from '@polar-sh/client'
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations, type AcceptedLocale } from '@polar-sh/i18n'
 import { Avatar } from '@polar-sh/orbit'
 import { Button } from '@polar-sh/orbit'
 import ShadowBox from '@polar-sh/ui/components/atoms/ShadowBox'
@@ -51,11 +47,11 @@ const confirmNextAction = async (
 const StripeRequiresAction = ({
   stripe,
   checkout,
-  locale = DEFAULT_LOCALE,
+  locale,
 }: {
   stripe: Stripe | null
   checkout: schemas['CheckoutPublic']
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
 }) => {
   const t = useTranslations(locale)
   const { intent_status, intent_client_secret } =
@@ -110,7 +106,7 @@ export interface CheckoutConfirmationProps {
   checkout: schemas['CheckoutPublic']
   embed: boolean
   theme?: 'light' | 'dark'
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
   customerSessionToken?: string
   disabled?: boolean
   maxWaitingTimeMs?: number
@@ -120,7 +116,7 @@ export const CheckoutConfirmation = ({
   checkout: _checkout,
   embed,
   theme,
-  locale = DEFAULT_LOCALE,
+  locale,
   customerSessionToken,
   disabled,
   maxWaitingTimeMs = 15000,

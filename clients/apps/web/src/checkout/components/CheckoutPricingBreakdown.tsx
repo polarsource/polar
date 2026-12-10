@@ -1,10 +1,6 @@
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations, type AcceptedLocale } from '@polar-sh/i18n'
 import { formatDate } from '@polar-sh/i18n/formatters/date'
 import { addMonths } from 'date-fns'
 import { useMemo } from 'react'
@@ -40,12 +36,12 @@ function formatShortDate(date: Date, locale: AcceptedLocale): string {
 
 export interface CheckoutPricingBreakdownProps {
   checkout: schemas['CheckoutPublic']
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
 }
 
 const CheckoutPricingBreakdown = ({
   checkout,
-  locale = DEFAULT_LOCALE,
+  locale,
 }: CheckoutPricingBreakdownProps) => {
   const t = useTranslations(locale)
 

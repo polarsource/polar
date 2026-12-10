@@ -5,6 +5,7 @@ import {
   createCustomPrice,
 } from '../test-utils/makeCheckout'
 import { CheckoutPWYWForm } from './CheckoutPWYWForm'
+import { CheckoutTestProvider } from '../test-utils/CheckoutTestProvider'
 
 function renderPWYW(
   overrides: {
@@ -13,7 +14,6 @@ function renderPWYW(
     currency?: string
   } = {},
 ) {
-  const update = vi.fn()
   const productPrice = createCustomPrice({
     minimum_amount: overrides.minimumAmount ?? 500,
   })
@@ -21,14 +21,12 @@ function renderPWYW(
     amount: overrides.amount ?? 1500,
     currency: overrides.currency ?? 'usd',
   })
+  const update = vi.fn(async () => checkout)
 
   const result = render(
-    <CheckoutPWYWForm
-      update={update}
-      checkout={checkout}
-      productPrice={productPrice}
-      locale="en"
-    />,
+    <CheckoutTestProvider update={update} checkout={checkout}>
+      <CheckoutPWYWForm productPrice={productPrice} />
+    </CheckoutTestProvider>,
   )
 
   return { update, result }

@@ -1,9 +1,5 @@
 import type { schemas } from '@polar-sh/client'
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations, type AcceptedLocale } from '@polar-sh/i18n'
 import { getMeteredTiers, isMeteredPrice } from '../utils/product'
 import { getBasePricePerUnit } from '../utils/units'
 import AmountLabel from './AmountLabel'
@@ -12,14 +8,14 @@ import MeteredPriceLabel from './MeteredPriceLabel'
 interface ProductPriceLabelProps {
   product: schemas['CheckoutProduct']
   price: schemas['ProductPrice']
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
   mode?: 'compact' | 'standard'
 }
 
 const ProductPriceLabel: React.FC<ProductPriceLabelProps> = ({
   product,
   price,
-  locale = DEFAULT_LOCALE,
+  locale,
   mode = 'compact',
 }) => {
   const t = useTranslations(locale)

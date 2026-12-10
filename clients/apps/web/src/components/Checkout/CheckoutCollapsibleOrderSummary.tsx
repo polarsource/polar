@@ -1,19 +1,15 @@
 'use client'
 
 import CheckoutHeroPrice from '@/checkout/components/CheckoutHeroPrice'
+import { useProductCheckout } from '@/checkout/providers/CheckoutProvider'
 import { useTranslations } from '@polar-sh/i18n'
 import { cn } from '@polar-sh/ui/lib/utils'
 import { ChevronDown } from '@polar-sh/orbit/icons'
 import { useId, useState } from 'react'
-import {
-  CheckoutOrderSummary,
-  type CheckoutOrderSummaryProps,
-} from './CheckoutOrderSummary'
+import { CheckoutOrderSummary } from './CheckoutOrderSummary'
 
-export const CheckoutCollapsibleOrderSummary = (
-  props: CheckoutOrderSummaryProps,
-) => {
-  const { checkout, locale } = props
+export const CheckoutCollapsibleOrderSummary = () => {
+  const { checkout, locale } = useProductCheckout()
   const t = useTranslations(locale)
   const [expanded, setExpanded] = useState(false)
   const summaryId = useId()
@@ -45,7 +41,7 @@ export const CheckoutCollapsibleOrderSummary = (
         id={summaryId}
         className={cn('flex-col gap-y-8', expanded ? 'flex' : 'hidden md:flex')}
       >
-        <CheckoutOrderSummary {...props} />
+        <CheckoutOrderSummary />
       </div>
     </div>
   )

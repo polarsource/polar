@@ -32,7 +32,7 @@ from polar.checkout.service import (
     AlreadyActiveSubscriptionError,
     CheckoutCustomerDeleted,
     CheckoutCustomerExternalIdMismatch,
-    CheckoutCustomerStripeUnavailable,
+    CheckoutCustomerUnavailable,
     DiscountRedemptionLimitReached,
     EmbedHostNotAllowed,
     ExpiredCheckoutError,
@@ -5672,7 +5672,7 @@ class TestConfirm:
             )
         )
 
-        with pytest.raises(CheckoutCustomerStripeUnavailable):
+        with pytest.raises(CheckoutCustomerUnavailable):
             await checkout_service.confirm(
                 session,
                 auth_subject,

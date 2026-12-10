@@ -283,7 +283,7 @@ class CheckoutCustomerDeleted(CheckoutError):
         super().__init__(message, 409)
 
 
-class CheckoutCustomerStripeUnavailable(CheckoutError):
+class CheckoutCustomerUnavailable(CheckoutError):
     def __init__(self, checkout: Checkout) -> None:
         self.checkout = checkout
         message = "This checkout can't be completed right now. Please try again later."
@@ -3613,7 +3613,7 @@ class CheckoutService:
                     organization_id=str(checkout.organization_id),
                     customer_id=str(customer.id),
                 )
-                raise CheckoutCustomerStripeUnavailable(checkout) from e
+                raise CheckoutCustomerUnavailable(checkout) from e
 
         # Populate customer.name when it's not already set, even for existing
         # customers (linked via customer_id or matched by email). We only avoid

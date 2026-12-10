@@ -39196,7 +39196,7 @@
             "$ref": "#/components/schemas/CheckoutLocked"
           },
           {
-            "$ref": "#/components/schemas/CheckoutCustomerStripeUnavailable"
+            "$ref": "#/components/schemas/CheckoutCustomerUnavailable"
           }
         ]
       },
@@ -39737,14 +39737,14 @@
         ],
         "title": "CheckoutCreatedMetadata"
       },
-      "CheckoutCustomerStripeUnavailable": {
+      "CheckoutCustomerUnavailable": {
         "properties": {
           "error": {
             "type": "string",
-            "const": "CheckoutCustomerStripeUnavailable",
+            "const": "CheckoutCustomerUnavailable",
             "title": "Error",
             "examples": [
-              "CheckoutCustomerStripeUnavailable"
+              "CheckoutCustomerUnavailable"
             ]
           },
           "detail": {
@@ -39757,7 +39757,7 @@
           "error",
           "detail"
         ],
-        "title": "CheckoutCustomerStripeUnavailable"
+        "title": "CheckoutCustomerUnavailable"
       },
       "CheckoutDiscountFixedOnceForeverDuration": {
         "properties": {

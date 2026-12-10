@@ -50,7 +50,7 @@ from .schemas import (
 )
 from .service import (
     AlreadyActiveSubscriptionError,
-    CheckoutCustomerStripeUnavailable,
+    CheckoutCustomerUnavailable,
     CheckoutLocked,
     DiscountRedemptionLimitReached,
     ExpiredCheckoutError,
@@ -100,7 +100,7 @@ CheckoutLockedError = {
 CheckoutConfirmConflictError = {
     "description": "The checkout session is being processed, or the customer can't be charged right now.",
     "model": Annotated[
-        CheckoutLocked.schema() | CheckoutCustomerStripeUnavailable.schema(),
+        CheckoutLocked.schema() | CheckoutCustomerUnavailable.schema(),
         SetSchemaReference("CheckoutConfirmConflictError"),
     ],
 }
@@ -368,7 +368,7 @@ async def client_update_v2027_01(
         400: CheckoutPaymentError,
         404: CheckoutNotFound,
         403: CheckoutForbiddenError,
-        409: CheckoutConfirmConflictError,
+        409: CheckoutLockedError,
         410: CheckoutExpired,
     },
 )

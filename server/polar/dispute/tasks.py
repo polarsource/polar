@@ -14,6 +14,9 @@ from polar.email.schemas import (
     DisputeOpenedProps,
     DisputeResponseReminderEmail,
     DisputeResponseReminderProps,
+    DisputeStatusChangedEmail,
+    DisputeStatusChangedProps,
+    DisputeStatusUpdate,
     Email,
     EmailTemplate,
 )
@@ -262,6 +265,87 @@ async def send_response_reminder(
         ),
         deduplication_key=dispute_response_reminder_key(dispute.id, reminder),
     )
+
+
+_STATUS_UPDATE_SUBJECTS: dict[DisputeStatusUpdate, str] = {
+    "under_review": "is under review",
+    "won": "was won",
+    "lost": "was lost",
+    "accepted": "was accepted",
+    "accepted_automatically": "was accepted automatically",
+}
+
+
+@actor(
+    actor_name="dispute.notify_status_changed",
+    priority=TaskPriority.LOW,
+)
+async def notify_status_changed(
+    dispute_id: Annotated[uuid.UUID, LoggableField],
+    status: Annotated[str, LoggableField],
+) -> None:
+    """Email the organization's managers the dispute's new status, unless it
+    has changed again since."""
+    session = SQLAlchemyMiddleware.get()
+    repository = DisputeRepository.from_session(session)
+    dispute = await repository.get_by_id(
+        dispute_id, options=repository.get_eager_options()
+    )
+    if dispute is None or dispute.status != status:
+        return
+    update = await _get_status_update(session, dispute)
+    if update is None:
+        return
+
+    organization = dispute.order.organization
+    amount = format_currency(dispute.amount, dispute.currency)
+    await _email_managers(
+        session,
+        organization,
+        subject=(
+            f"A {amount} dispute {_STATUS_UPDATE_SUBJECTS[update]} · "
+            f"{organization.display_name}"
+        ),
+        build_email=lambda email: DisputeStatusChangedEmail(
+            props=DisputeStatusChangedProps(
+                email=email,
+                organization_name=organization.display_name,
+                amount=amount,
+                update=update,
+                url=_dispute_url(
+                    dispute,
+                    campaign=EmailTemplate.dispute_status_changed,
+                    content=update,
+                ),
+            )
+        ),
+    )
+
+
+async def _get_status_update(
+    session: AsyncReadSession, dispute: Dispute
+) -> DisputeStatusUpdate | None:
+    match dispute.status:
+        case DisputeStatus.under_review:
+            return "under_review"
+        case DisputeStatus.won:
+            return "won"
+        case DisputeStatus.lost:
+            case = await dispute_case_service.get_case(session, dispute)
+            if case is None:
+                return "lost"
+            message_repository = SupportCaseMessageRepository.from_session(session)
+            if await message_repository.has_message_type(
+                case.id, SupportCaseMessageType.dispute_auto_accepted
+            ):
+                return "accepted_automatically"
+            if await message_repository.has_message_type(
+                case.id, SupportCaseMessageType.merchant_accepted
+            ):
+                return "accepted"
+            return "lost"
+        case _:
+            return None
 
 
 def _dispute_url(

@@ -1249,6 +1249,37 @@ export interface components {
       /** Url */
       url: string
     }
+    /** DisputeStatusChangedEmail */
+    DisputeStatusChangedEmail: {
+      /**
+       * Template
+       * @default dispute_status_changed
+       * @constant
+       */
+      template: 'dispute_status_changed'
+      props: components['schemas']['DisputeStatusChangedProps']
+    }
+    /** DisputeStatusChangedProps */
+    DisputeStatusChangedProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /**
+       * Update
+       * @enum {string}
+       */
+      update:
+        | 'under_review'
+        | 'won'
+        | 'lost'
+        | 'accepted'
+        | 'accepted_automatically'
+      /** Url */
+      url: string
+    }
     /** DomainVerificationLostEmail */
     DomainVerificationLostEmail: {
       /**

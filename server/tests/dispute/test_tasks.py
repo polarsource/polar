@@ -12,6 +12,7 @@ from polar.dispute.tasks import (
     enqueue_auto_accepts,
     enqueue_response_reminders,
     notify_opened,
+    notify_status_changed,
     post_dispute_greeting,
     send_response_reminder,
 )
@@ -23,6 +24,7 @@ from polar.models import (
     Product,
     UserOrganization,
 )
+from polar.models.dispute import DisputeStatus
 from polar.models.file import FileServiceTypes
 from polar.models.support_case import (
     DisputeSupportCase,
@@ -51,6 +53,7 @@ _enqueue_auto_accepts = enqueue_auto_accepts.__wrapped__  # type: ignore[attr-de
 _auto_accept = auto_accept.__wrapped__  # type: ignore[attr-defined]
 _attach_receipt = attach_receipt.__wrapped__  # type: ignore[attr-defined]
 _notify_opened = notify_opened.__wrapped__  # type: ignore[attr-defined]
+_notify_status_changed = notify_status_changed.__wrapped__  # type: ignore[attr-defined]
 _enqueue_response_reminders = enqueue_response_reminders.__wrapped__  # type: ignore[attr-defined]
 _send_response_reminder = send_response_reminder.__wrapped__  # type: ignore[attr-defined]
 _attach_evidence_pack = attach_evidence_pack.__wrapped__  # type: ignore[attr-defined]
@@ -441,6 +444,95 @@ class TestSendResponseReminder:
             f"/sales/disputes/{dispute.id}?utm_source=email"
             "&utm_campaign=dispute_response_reminder&utm_content=before_deadline"
         )
+
+
+@pytest.mark.anyio
+class TestNotifyStatusChanged:
+    @pytest.mark.parametrize(
+        ("status", "message_type", "update", "subject"),
+        [
+            (DisputeStatus.won, None, "won", "was won"),
+            (DisputeStatus.lost, None, "lost", "was lost"),
+            (
+                DisputeStatus.lost,
+                SupportCaseMessageType.dispute_auto_accepted,
+                "accepted_automatically",
+                "was accepted automatically",
+            ),
+        ],
+    )
+    async def test_emails_the_managers_the_new_status(
+        self,
+        status: DisputeStatus,
+        message_type: SupportCaseMessageType | None,
+        update: str,
+        subject: str,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+        user_organization_second: UserOrganization,
+    ) -> None:
+        case = await create_dispute_case(
+            save_fixture, organization, customer, product, dispute_status=status
+        )
+        if message_type is not None:
+            await save_fixture(
+                SupportCaseMessage(
+                    case=case,
+                    type=message_type,
+                    author_kind=SupportCaseMessageAuthorKind.system,
+                    audience=[SupportCaseAudience.merchant],
+                )
+            )
+        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _notify_status_changed(case.dispute.id, status)
+
+        enqueue_email.assert_called_once()
+        assert enqueue_email.call_args.kwargs["to_email_addr"] == (
+            user_organization.user.email
+        )
+        assert enqueue_email.call_args.kwargs["subject"] == (
+            f"A $10.00 dispute {subject} · {organization.name}"
+        )
+        props = enqueue_email.call_args.args[0].props
+        assert props.update == update
+        assert props.url.endswith(
+            f"?utm_source=email&utm_campaign=dispute_status_changed&utm_content={update}"
+        )
+
+    async def test_skips_a_status_the_dispute_has_already_left(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        case = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            dispute_status=DisputeStatus.won,
+        )
+        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _notify_status_changed(case.dispute.id, DisputeStatus.under_review)
+
+        enqueue_email.assert_not_called()
 
 
 @pytest.mark.anyio

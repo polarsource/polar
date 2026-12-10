@@ -147,7 +147,7 @@ async def link_payment_method(
         # customer added after that copy has none.
         copied_ids = await MerchantMigrationRecordRepository.from_session(
             session
-        ).get_staged_copied_stripe_customer_ids(customer.id)
+        ).get_staged_copied_stripe_customer_ids(customer.organization_id, customer.id)
         if len(copied_ids) != 1:
             return None
         [stripe_customer_id] = copied_ids

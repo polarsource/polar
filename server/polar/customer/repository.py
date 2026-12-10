@@ -1,6 +1,6 @@
 import contextlib
 from collections.abc import AsyncGenerator, Collection, Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -37,6 +37,7 @@ from polar.kit.repository import (
     RepositorySoftDeletionMixin,
 )
 from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
+from polar.kit.utils import utc_now
 from polar.models import (
     Checkout,
     Customer,
@@ -51,6 +52,10 @@ from polar.models.customer import EXTERNAL_ID_METADATA_KEY
 from polar.models.subscription import SubscriptionStatus
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.worker import enqueue_job
+
+# A confirmed checkout settles within minutes; one left confirmed longer was
+# abandoned, so it no longer holds the customer's Stripe id.
+PAYMENT_IN_PROGRESS_WINDOW = timedelta(days=1)
 
 
 class CustomerStripeIdentity(NamedTuple):
@@ -308,6 +313,8 @@ class CustomerRepository(
                 Checkout.customer_id == Customer.id,
                 Checkout.status == CheckoutStatus.confirmed,
                 Checkout.deleted_at.is_(None),
+                func.coalesce(Checkout.modified_at, Checkout.created_at)
+                > utc_now() - PAYMENT_IN_PROGRESS_WINDOW,
             )
             .exists()
         )

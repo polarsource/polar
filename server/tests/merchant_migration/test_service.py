@@ -18,7 +18,7 @@ from sqlalchemy.orm import selectinload
 from polar.auth.models import AuthSubject
 from polar.benefit.repository import BenefitRepository
 from polar.config import Environment, settings
-from polar.customer.repository import CustomerRepository
+from polar.customer.repository import PAYMENT_IN_PROGRESS_WINDOW, CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.discount.service import discount as discount_service
 from polar.email.schemas import MerchantMigrationSwitchReadyEmail
@@ -4609,6 +4609,48 @@ class TestImportPaymentMethodMappings:
         assert unknown == 0
         assert customer.stripe_customer_id == "cus_paid_on_polar"
         get_payment_method.assert_not_called()
+
+    async def test_moves_a_customer_whose_payment_was_abandoned(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
+        )
+        customer = await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id="cus_abandoned_on_polar",
+            copied_stripe_customer_id="cus_ls_1",
+        )
+        checkout = await create_checkout(
+            save_fixture,
+            products=[product],
+            customer=customer,
+            status=CheckoutStatus.confirmed,
+        )
+        checkout.created_at = (
+            utc_now() - PAYMENT_IN_PROGRESS_WINDOW - timedelta(hours=1)
+        )
+        checkout.modified_at = checkout.created_at
+        await save_fixture(checkout)
+        stripe_payment_method = build_stripe_payment_method(customer="cus_ls_1")
+        mocker.patch(
+            "polar.merchant_migration.cards.stripe_service.get_payment_method",
+            new=mocker.AsyncMock(return_value=stripe_payment_method),
+        )
+
+        await service.import_payment_method_mappings(
+            session, migration, _LEMON_SQUEEZY_MAPPING
+        )
+
+        assert customer.stripe_customer_id == "cus_ls_1"
 
     async def test_reaches_a_lemon_squeezy_customer_by_its_stripe_customer(
         self,

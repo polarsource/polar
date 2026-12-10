@@ -598,7 +598,6 @@ class MerchantMigrationRecordRepository(
     async def get_imported_customer_ids_by_copied_stripe_id(
         self, organization_id: UUID, stripe_customer_ids: Collection[str]
     ) -> dict[str, UUID]:
-        """The Polar customer each copied Stripe customer was imported into."""
         ids = bindparam(
             "stripe_customer_ids", list(stripe_customer_ids), type_=ARRAY(String)
         )
@@ -623,7 +622,6 @@ class MerchantMigrationRecordRepository(
     async def get_imported_customer_copied_stripe_ids(
         self, migration_id: UUID
     ) -> dict[UUID, str]:
-        """The copied Stripe customer of each customer this migration imported."""
         copied_id = _copied_stripe_customer_id()
         statement = (
             self.get_base_statement()
@@ -643,7 +641,7 @@ class MerchantMigrationRecordRepository(
         return {target_id: copied for target_id, copied in result.all()}
 
     async def get_staged_copied_stripe_customer_ids(
-        self, customer_id: UUID
+        self, organization_id: UUID, customer_id: UUID
     ) -> set[str]:
         """The copied Stripe customers open migrations imported this customer
         from."""
@@ -654,6 +652,7 @@ class MerchantMigrationRecordRepository(
             .join(MerchantMigrationRecord.merchant_migration)
             .where(
                 MerchantMigration.step.not_in(MERCHANT_MIGRATION_FINISHED_STEPS),
+                MerchantMigrationRecord.organization_id == organization_id,
                 MerchantMigrationRecord.target_id == customer_id,
                 MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
                 MerchantMigrationRecord.status

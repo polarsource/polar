@@ -1,15 +1,13 @@
 import pytest
 
 from polar.kit.db.postgres import AsyncSession
+from polar.merchant_migration.repository import MerchantMigrationRepository
 from polar.models import MerchantMigration, Organization
 from polar.models.merchant_migration import (
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
-from scripts.unbind_customers_awaiting_stripe_copy import (
-    find_customers_bound_before_copy,
-    unbind,
-)
+from scripts.unbind_customers_awaiting_stripe_copy import unbind_migration_customers
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_payment_method
 from tests.merchant_migration._helpers import awaiting_copy, imported_customer
@@ -57,13 +55,14 @@ class TestUnbindCustomersAwaitingStripeCopy:
             copied_stripe_customer_id="cus_ls_3",
         )
 
-        [unbinding] = await find_customers_bound_before_copy(session)
+        repository = MerchantMigrationRepository.from_session(session)
+        assert await repository.list_open_before_stripe_copy() == [migration]
 
-        assert unbinding.migration_id == migration.id
+        unbinding = await unbind_migration_customers(session, migration, execute=True)
+
+        assert unbinding is not None
         assert unbinding.unbind == [bound]
         assert unbinding.charged == [charged]
-
-        await unbind(session, unbinding.unbind)
         await session.flush()
         await session.refresh(bound)
         assert bound.stripe_customer_id is None
@@ -90,8 +89,12 @@ class TestUnbindCustomersAwaitingStripeCopy:
             copied_stripe_customer_id="cus_ls_1",
         )
 
-        [unbinding] = await find_customers_bound_before_copy(session)
+        repository = MerchantMigrationRepository.from_session(session)
+        assert await repository.list_open_before_stripe_copy() == [migration]
 
+        unbinding = await unbind_migration_customers(session, migration, execute=False)
+
+        assert unbinding is not None
         assert unbinding.unbind == [bound]
 
     async def test_ignores_migrations_whose_copy_landed(
@@ -115,4 +118,8 @@ class TestUnbindCustomersAwaitingStripeCopy:
             copied_stripe_customer_id="cus_ls_1",
         )
 
-        assert await find_customers_bound_before_copy(session) == []
+        repository = MerchantMigrationRepository.from_session(session)
+        assert await repository.list_open_before_stripe_copy() == []
+        assert (
+            await unbind_migration_customers(session, migration, execute=True) is None
+        )

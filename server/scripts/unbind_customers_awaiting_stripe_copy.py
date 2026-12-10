@@ -31,11 +31,12 @@ from rich.console import Console
 
 from polar.customer.repository import CustomerRepository
 from polar.kit.db.postgres import AsyncSession, create_async_sessionmaker
+from polar.merchant_migration.pan_transfer import stripe_mapping_applied
 from polar.merchant_migration.repository import (
     MerchantMigrationRecordRepository,
     MerchantMigrationRepository,
 )
-from polar.models import Customer
+from polar.models import Customer, MerchantMigration
 from polar.postgres import create_async_engine
 from scripts.helper import configure_script_console_logging, typer_async
 
@@ -52,46 +53,47 @@ class MigrationUnbinding:
     charged: list[Customer] = field(default_factory=list)
 
 
-async def find_customers_bound_before_copy(
-    session: AsyncSession,
-) -> list[MigrationUnbinding]:
-    migrations = await MerchantMigrationRepository.from_session(
+async def unbind_migration_customers(
+    session: AsyncSession, migration: MerchantMigration, *, execute: bool
+) -> MigrationUnbinding | None:
+    if execute:
+        # A mapping import binds this migration's customers under this lock.
+        await MerchantMigrationRepository.from_session(session).refresh_for_update(
+            migration
+        )
+        if stripe_mapping_applied(
+            migration.pan_transfer_method, migration.pan_transfer_steps
+        ):
+            return None
+    copied_ids = await MerchantMigrationRecordRepository.from_session(
         session
-    ).list_open_before_stripe_copy()
-    record_repository = MerchantMigrationRecordRepository.from_session(session)
+    ).get_imported_customer_copied_stripe_ids(migration.id)
     customer_repository = CustomerRepository.from_session(session)
-    unbindings: list[MigrationUnbinding] = []
-    for migration in migrations:
-        copied_ids = await record_repository.get_imported_customer_copied_stripe_ids(
-            migration.id
-        )
-        customers = await customer_repository.get_all_by_organization_and_ids(
-            migration.organization_id, copied_ids.keys()
-        )
-        bound = [
-            customer
-            for customer in customers
-            if customer.stripe_customer_id == copied_ids[customer.id]
-        ]
-        if not bound:
-            continue
-        charged_ids = await customer_repository.get_stripe_customer_charged_ids(
-            [customer.id for customer in bound]
-        )
-        unbinding = MigrationUnbinding(migration.id)
-        for customer in bound:
-            if customer.id in charged_ids:
-                unbinding.charged.append(customer)
-            else:
-                unbinding.unbind.append(customer)
-        unbindings.append(unbinding)
-    return unbindings
-
-
-async def unbind(session: AsyncSession, customers: list[Customer]) -> None:
-    repository = CustomerRepository.from_session(session)
-    for customer in customers:
-        await repository.update(customer, update_dict={"stripe_customer_id": None})
+    customers = await customer_repository.get_all_by_organization_and_ids(
+        migration.organization_id, copied_ids.keys()
+    )
+    bound = [
+        customer
+        for customer in customers
+        if customer.stripe_customer_id == copied_ids[customer.id]
+    ]
+    if not bound:
+        return None
+    charged_ids = await customer_repository.get_stripe_customer_charged_ids(
+        [customer.id for customer in bound]
+    )
+    unbinding = MigrationUnbinding(migration.id)
+    for customer in bound:
+        if customer.id in charged_ids:
+            unbinding.charged.append(customer)
+        else:
+            unbinding.unbind.append(customer)
+    if execute:
+        for customer in unbinding.unbind:
+            await customer_repository.update(
+                customer, update_dict={"stripe_customer_id": None}
+            )
+    return unbinding
 
 
 @cli.command()
@@ -103,8 +105,17 @@ async def unbind_customers_awaiting_stripe_copy(
     sessionmaker = create_async_sessionmaker(engine)
     try:
         async with sessionmaker() as session:
-            unbindings = await find_customers_bound_before_copy(session)
-            for unbinding in unbindings:
+            migrations = await MerchantMigrationRepository.from_session(
+                session
+            ).list_open_before_stripe_copy()
+            for migration in migrations:
+                unbinding = await unbind_migration_customers(
+                    session, migration, execute=execute
+                )
+                if execute:
+                    await session.commit()
+                if unbinding is None:
+                    continue
                 console.print(
                     f"Migration {unbinding.migration_id}: "
                     f"{len(unbinding.unbind)} to unbind, "
@@ -112,9 +123,6 @@ async def unbind_customers_awaiting_stripe_copy(
                 )
                 for customer in unbinding.charged:
                     console.print(f"  kept {customer.id}")
-                if execute:
-                    await unbind(session, unbinding.unbind)
-                    await session.commit()
             if not execute:
                 console.print("Dry run: pass --execute to unbind")
     finally:

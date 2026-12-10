@@ -283,13 +283,6 @@ class CheckoutCustomerDeleted(CheckoutError):
         super().__init__(message, 409)
 
 
-class CheckoutCustomerUnavailable(CheckoutError):
-    def __init__(self, checkout: Checkout) -> None:
-        self.checkout = checkout
-        message = "This checkout can't be completed right now. Please try again later."
-        super().__init__(message, 409)
-
-
 class CheckoutCustomerExternalIdMismatch(CheckoutError):
     def __init__(self) -> None:
         message = (
@@ -3569,24 +3562,7 @@ class CheckoutService:
 
         stripe_customer_id = customer.stripe_customer_id
         customer_name = checkout.customer_billing_name or checkout.customer_name
-        if stripe_customer_id is None:
-            create_params: CustomerCreateParams = {}
-            if customer.email is not None:
-                create_params["email"] = customer.email
-            if customer_name is not None:
-                create_params["name"] = customer_name
-            if checkout.customer_billing_address is not None:
-                create_params["address"] = checkout.customer_billing_address.to_dict()  # type: ignore
-            if checkout.customer_tax_id is not None:
-                try:
-                    create_params["tax_id_data"] = [
-                        to_stripe_tax_id(checkout.customer_tax_id)
-                    ]
-                except IncompatibleTaxIDFormat:
-                    pass
-            stripe_customer = await stripe_service.create_customer(**create_params)
-            stripe_customer_id = stripe_customer.id
-        else:
+        if stripe_customer_id is not None:
             update_params: CustomerModifyParams = {}
             if customer.email is not None:
                 update_params["email"] = customer.email
@@ -3607,13 +3583,34 @@ class CheckoutService:
             except stripe_lib.InvalidRequestError as e:
                 if e.code != "resource_missing":
                     raise
+                # Merchant migrations bind customers to source Stripe customers
+                # before Stripe copies them to our account.
                 log.warning(
-                    "Checkout customer's Stripe customer is missing",
+                    "Checkout customer's Stripe customer is missing, rebinding",
                     checkout_id=str(checkout.id),
                     organization_id=str(checkout.organization_id),
                     customer_id=str(customer.id),
+                    missing_stripe_customer_id=stripe_customer_id,
                 )
-                raise CheckoutCustomerUnavailable(checkout) from e
+                stripe_customer_id = None
+
+        if stripe_customer_id is None:
+            create_params: CustomerCreateParams = {}
+            if customer.email is not None:
+                create_params["email"] = customer.email
+            if customer_name is not None:
+                create_params["name"] = customer_name
+            if checkout.customer_billing_address is not None:
+                create_params["address"] = checkout.customer_billing_address.to_dict()  # type: ignore
+            if checkout.customer_tax_id is not None:
+                try:
+                    create_params["tax_id_data"] = [
+                        to_stripe_tax_id(checkout.customer_tax_id)
+                    ]
+                except IncompatibleTaxIDFormat:
+                    pass
+            stripe_customer = await stripe_service.create_customer(**create_params)
+            stripe_customer_id = stripe_customer.id
 
         # Populate customer.name when it's not already set, even for existing
         # customers (linked via customer_id or matched by email). We only avoid

@@ -32,7 +32,6 @@ from polar.checkout.service import (
     AlreadyActiveSubscriptionError,
     CheckoutCustomerDeleted,
     CheckoutCustomerExternalIdMismatch,
-    CheckoutCustomerUnavailable,
     DiscountRedemptionLimitReached,
     EmbedHostNotAllowed,
     ExpiredCheckoutError,
@@ -5671,8 +5670,56 @@ class TestConfirm:
                 code="resource_missing",
             )
         )
+        stripe_service_mock.create_customer.return_value = SimpleNamespace(id="cus_NEW")
+        stripe_service_mock.create_payment_intent.return_value = SimpleNamespace(
+            id="STRIPE_INTENT_ID", client_secret="CLIENT_SECRET", status="succeeded"
+        )
 
-        with pytest.raises(CheckoutCustomerUnavailable):
+        checkout = await checkout_service.confirm(
+            session,
+            auth_subject,
+            checkout_one_time_fixed,
+            CheckoutConfirmStripe.model_validate(
+                {
+                    "confirmation_token_id": "CONFIRMATION_TOKEN_ID",
+                    "customer_name": "Customer Name",
+                    "customer_email": customer.email,
+                    "customer_billing_address": {"country": "FR"},
+                }
+            ),
+        )
+
+        assert checkout.status == CheckoutStatus.confirmed
+        assert checkout.customer is not None
+        assert checkout.customer.stripe_customer_id == "cus_NEW"
+        stripe_service_mock.create_customer.assert_called_once()
+        assert (
+            stripe_service_mock.create_payment_intent.call_args.kwargs["customer"]
+            == "cus_NEW"
+        )
+
+    async def test_stripe_customer_update_error(
+        self,
+        save_fixture: SaveFixture,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        checkout_one_time_fixed: Checkout,
+        organization: Organization,
+    ) -> None:
+        customer = await create_customer(
+            save_fixture,
+            organization=organization,
+            stripe_customer_id="CHECKOUT_CUSTOMER_ID",
+        )
+        checkout_one_time_fixed.customer = customer
+        await save_fixture(checkout_one_time_fixed)
+
+        stripe_service_mock.update_customer.side_effect = (
+            stripe_lib.InvalidRequestError("Invalid address", param="address")
+        )
+
+        with pytest.raises(stripe_lib.InvalidRequestError):
             await checkout_service.confirm(
                 session,
                 auth_subject,
@@ -5687,7 +5734,7 @@ class TestConfirm:
                 ),
             )
 
-        stripe_service_mock.create_payment_intent.assert_not_called()
+        stripe_service_mock.create_customer.assert_not_called()
 
     async def test_external_id_mismatch(
         self,

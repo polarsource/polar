@@ -237,12 +237,28 @@ class OrganizationRepository(
         """
         if await self.get_by_slug(slug, include_deleted=True) is not None:
             return True
+        return len(await self.get_all_reserving_slug(slug)) > 0
+
+    async def get_all_reserving_slug(
+        self, slug: str, *, platform_id: UUID | None = None
+    ) -> list[Organization]:
         statement = self.get_base_statement(include_deleted=True).where(
-            Organization.platform_id.is_(None),
+            Organization.platform_id == platform_id,
             Organization.slug_history.contains([{"slug": slug}]),
         )
         organizations = await self.get_all(statement)
-        return any(organization.reserves_slug(slug) for organization in organizations)
+        return [
+            organization
+            for organization in organizations
+            if organization.reserves_slug(slug)
+        ]
+
+    async def has_orders(self, organization_id: UUID) -> bool:
+        statement = select(
+            select(Order.id).where(Order.organization_id == organization_id).exists()
+        )
+        result = await self.session.execute(statement)
+        return result.scalar_one()
 
     async def get_by_customer(self, customer_id: UUID) -> Organization:
         statement = (

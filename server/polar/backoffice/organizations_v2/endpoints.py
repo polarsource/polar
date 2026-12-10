@@ -3455,12 +3455,16 @@ async def edit_organization(
             form = UpdateOrganizationBasicForm.model_validate_form(
                 data, context={"current_slug": organization.slug}
             )
+            previous_invoice_prefix = organization.customer_invoice_prefix
             organization = await organization_service.update_slug(
                 session, organization, form.slug, user=user_session.user
             )
+            exclude = {"slug"}
+            if form.customer_invoice_prefix == previous_invoice_prefix:
+                exclude.add("customer_invoice_prefix")
             organization = await repository.update(
                 organization,
-                update_dict=form.model_dump(exclude={"slug"}, exclude_none=True),
+                update_dict=form.model_dump(exclude=exclude, exclude_none=True),
             )
 
             redirect_url = (

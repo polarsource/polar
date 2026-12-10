@@ -1173,6 +1173,15 @@ class Organization(RateLimitGroupMixin, RecordModel):
             for entry in self.slug_history
         )
 
+    @property
+    def has_reserved_a_slug(self) -> bool:
+        # A change without orders releases the old slug
+        # any other change reserved it
+        return any(
+            "changed_at" in entry and entry.get("released_at") != entry["changed_at"]
+            for entry in self.slug_history
+        )
+
     def statement_descriptor(self, suffix: str = "") -> str:
         if not self.slug:
             raise ValueError(

@@ -12,7 +12,6 @@ from polar.models.merchant_migration import (
     MerchantMigrationSourcePlatform,
 )
 from polar.worker import JobQueueManager, enqueue_job
-from polar.worker._enqueue import _job_queue_manager
 from scripts.unbind_customers_awaiting_stripe_copy import (
     MigrationUnbinding,
     unbind_migration_customers,
@@ -115,50 +114,55 @@ class _FakeSession:
         self.events.append("commit")
 
 
-def test_execute_persists_jobs_before_commit_and_publishes_after() -> None:
-    events: list[str] = []
-    session = _FakeSession(events)
-    flushed_actors: list[str] = []
-    migration = MagicMock(id=uuid4())
-
-    async def unbind(*args: Any, **kwargs: Any) -> MigrationUnbinding:
-        enqueue_job("customer.webhook", "customer.updated", str(uuid4()))
-        return MigrationUnbinding(migration.id)
-
-    async def flush_to_database(
-        self: JobQueueManager, broker: Any, db_session: Any
+class TestUnbindCustomersAwaitingStripeCopyCommand:
+    def test_execute_persists_jobs_before_commit_and_publishes_after(
+        self,
     ) -> None:
-        assert db_session is session
-        events.append("flush_to_database")
+        events: list[str] = []
+        session = _FakeSession(events)
+        flushed_actors: list[str] = []
+        migration = MagicMock(id=uuid4())
 
-    async def flush(
-        self: JobQueueManager, broker: Any, redis: Any, db_session: Any | None
-    ) -> None:
-        events.append("flush")
-        flushed_actors.extend(actor for actor, _, _, _ in self._enqueued_jobs)
-        self.reset()
+        async def unbind(*args: Any, **kwargs: Any) -> MigrationUnbinding:
+            enqueue_job("customer.webhook", "customer.updated", str(uuid4()))
+            return MigrationUnbinding(migration.id)
 
-    migration_repository = MagicMock()
-    migration_repository.from_session.return_value.list_open_before_stripe_copy = (
-        AsyncMock(return_value=[migration])
-    )
+        async def flush_to_database(
+            self: JobQueueManager, broker: Any, db_session: Any
+        ) -> None:
+            assert db_session is session
+            events.append("flush_to_database")
 
-    _job_queue_manager.set(None)
+        async def flush(
+            self: JobQueueManager, broker: Any, redis: Any, db_session: Any | None
+        ) -> None:
+            events.append("flush")
+            flushed_actors.extend(actor for actor, _, _, _ in self._enqueued_jobs)
+            self.reset()
 
-    with (
-        patch.object(
-            script, "create_async_engine", return_value=MagicMock(dispose=AsyncMock())
-        ),
-        patch.object(script, "create_async_sessionmaker", return_value=lambda: session),
-        patch.object(
-            script, "create_redis", return_value=MagicMock(aclose=AsyncMock())
-        ),
-        patch.object(script, "MerchantMigrationRepository", migration_repository),
-        patch.object(script, "unbind_migration_customers", unbind),
-        patch.object(JobQueueManager, "flush_to_database", flush_to_database),
-        patch.object(JobQueueManager, "flush", flush),
-    ):
-        script.unbind_customers_awaiting_stripe_copy(execute=True)
+        migration_repository = MagicMock()
+        migration_repository.from_session.return_value.list_open_before_stripe_copy = (
+            AsyncMock(return_value=[migration])
+        )
 
-    assert events[:3] == ["flush_to_database", "commit", "flush"]
-    assert flushed_actors == ["customer.webhook"]
+        with (
+            patch.object(
+                script,
+                "create_async_engine",
+                return_value=MagicMock(dispose=AsyncMock()),
+            ),
+            patch.object(
+                script, "create_async_sessionmaker", return_value=lambda: session
+            ),
+            patch.object(
+                script, "create_redis", return_value=MagicMock(aclose=AsyncMock())
+            ),
+            patch.object(script, "MerchantMigrationRepository", migration_repository),
+            patch.object(script, "unbind_migration_customers", unbind),
+            patch.object(JobQueueManager, "flush_to_database", flush_to_database),
+            patch.object(JobQueueManager, "flush", flush),
+        ):
+            script.unbind_customers_awaiting_stripe_copy(execute=True)
+
+        assert events[:3] == ["flush_to_database", "commit", "flush"]
+        assert flushed_actors == ["customer.webhook"]

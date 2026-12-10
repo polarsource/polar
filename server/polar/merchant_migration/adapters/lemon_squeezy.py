@@ -165,6 +165,7 @@ class LemonSqueezyAdapter:
         self._redemptions_by_order: dict[str, list[dict[str, Any]]] | None = None
         self._redemption_counts: dict[str, int] = {}
         self._license_keys: dict[str, CanonicalLicenseKey | None] | None = None
+        self._retrieved_orders: dict[str, dict[str, Any] | None] = {}
 
     async def _request(
         self, method: str, path: str, params: dict[str, Any] | None = None
@@ -707,11 +708,16 @@ class LemonSqueezyAdapter:
         return orders
 
     async def _retrieve_order(self, order_id: str) -> dict[str, Any] | None:
+        if order_id in self._retrieved_orders:
+            return self._retrieved_orders[order_id]
         response = await self._request("GET", f"/orders/{order_id}")
         if response.status_code == 404:
-            return None
-        response.raise_for_status()
-        return response.json()["data"]
+            order = None
+        else:
+            response.raise_for_status()
+            order = response.json()["data"]
+        self._retrieved_orders[order_id] = order
+        return order
 
     async def _load_redemptions(self) -> dict[str, list[dict[str, Any]]]:
         """Redemptions, per order and counted per discount. A subscription keeps

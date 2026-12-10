@@ -28,6 +28,31 @@
   },
   "overrides": [
     {
+      "files": ["src/checkout/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@polar-sh/orbit", "@polar-sh/orbit/*"],
+                "message": "The checkout must not depend on the Orbit design system — checkout styling is tuned independently for conversion. Use the local components in src/checkout/components/ui instead."
+              },
+              {
+                "group": [
+                  "@polar-sh/ui/components/atoms/CountryPicker",
+                  "@polar-sh/ui/components/atoms/CountryStatePicker",
+                  "@polar-sh/ui/components/atoms/MoneyInput",
+                  "@polar-sh/ui/components/ui/checkbox"
+                ],
+                "message": "This @polar-sh/ui component wraps Orbit components, which are not allowed in the checkout. Use the local components in src/checkout/components/ui instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/components/Checkout/CheckoutConfirmation.tsx"],
       "rules": {
         "react/set-state-in-effect": "off"
@@ -64,6 +89,15 @@
         "polar/no-next-image": "error",
         "polar/no-external-link-component": "error",
         "polar/require-external-link-rel": "error"
+      }
+    },
+    {
+      "files": [
+        "src/checkout/components/LazyMarkdown.tsx",
+        "src/checkout/components/Truncated.tsx"
+      ],
+      "rules": {
+        "react/no-danger": "off"
       }
     },
     {

@@ -5,14 +5,13 @@ import { describe, expect, it } from 'vitest'
 const distDir = join(import.meta.dirname, '../dist')
 
 const entries = [
-  'components/index.js',
-  'hooks/index.js',
-  'providers/index.js',
-  'guards.js',
-  'components/index.cjs',
-  'hooks/index.cjs',
-  'providers/index.cjs',
-  'guards.cjs',
+  'embed.js',
+  'embed.cjs',
+  'embed.global.js',
+  'payment-method.js',
+  'payment-method.cjs',
+  'react/payment-method.js',
+  'react/payment-method.cjs',
 ]
 
 const NODE_BUILTIN_IMPORT = /(?:from|import|require)\s*\(?\s*["'`]node:/

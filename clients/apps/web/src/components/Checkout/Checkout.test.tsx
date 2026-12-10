@@ -1,7 +1,4 @@
-import {
-  createCheckout,
-  createCustomPrice,
-} from '@polar-sh/checkout/test-utils'
+import { createCheckout, createCustomPrice } from '@/checkout/test-utils'
 import { type AcceptedLocale, SUPPORTED_LOCALES } from '@polar-sh/i18n'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'

@@ -46,9 +46,8 @@ After finishing a feature, always run `pnpm lint` and check for any new errors o
 ## React Compiler
 
 `apps/web` and `apps/orbit` build with the React Compiler (`reactCompiler: true` in
-`next.config.mjs`), and the web vitest suite runs through it. `packages/checkout` and
-`packages/orbit` are compiled as part of the web bundle via `transpilePackages`; their npm builds
-are not.
+`next.config.mjs`), and the web vitest suite runs through it. `packages/orbit` is compiled as
+part of the web bundle via `transpilePackages`; its npm build is not.
 
 - Do not add `useMemo`, `useCallback` or `React.memo` for performance. The compiler memoizes
   components and hooks itself, and `react/preserve-manual-memoization` rejects manual memoization
@@ -61,7 +60,7 @@ are not.
 - react-hook-form: read values with `useWatch({ control, name })` and state with
   `useFormState({ control })`. Never call `watch()` or read `formState` in render; the
   `react/incompatible-library` and `polar/no-form-state-read` lint rules reject it. This applies in
-  `packages/checkout` and `packages/ui` too, since the web app compiles their source.
+  `packages/ui` too, since the web app compiles its source.
 - An `oxlint-disable` of any `react/*` rule turns the compiler off for that whole component. Fix
   the code instead.
 - `pnpm test` in `apps/web` and `packages/checkout` runs the suite uncompiled (with coverage) and
@@ -88,13 +87,16 @@ clients/
 │   │       ├── molecules/      # Composite components (Banner)
 │   │       └── ui/             # shadcn/ui base components
 │   ├── client/                 # Generated API client
-│   ├── checkout/               # Checkout package
+│   ├── checkout/               # Published checkout and payment method embeds
 │   └── orbit/                  # Polar's design system containing components, design tokens, etc.
 ```
 
 ## UI Authoring Rule (READ FIRST)
 
 **All new UI must be authored with `<Box />` from `@polar-sh/orbit/Box`.**
+
+The exception is the checkout form in `apps/web/src/checkout`: its styling is tuned independently of
+Orbit, so lint rejects Orbit imports there. Use its local components in `src/checkout/components/ui`.
 
 `<div>` + Tailwind classes is **deprecated** for layout, spacing, color, borders, radius,
 shadow, flex, grid, position, and other visual concerns. Box is a polymorphic, fully

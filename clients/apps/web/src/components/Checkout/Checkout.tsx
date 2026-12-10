@@ -18,15 +18,15 @@ import {
   CheckoutPWYWForm,
   CheckoutSeatSelector,
   CheckoutUnitSelector,
-} from '@polar-sh/checkout/components'
+} from '@/checkout/components'
 import {
   getSeatPrice,
   getUnitPrice,
   hasProductCheckout,
   type ProductCheckoutPublic,
-} from '@polar-sh/checkout/guards'
-import { useCheckoutFulfillmentListener } from '@polar-sh/checkout/hooks'
-import { useCheckout, useCheckoutForm } from '@polar-sh/checkout/providers'
+} from '@/checkout/guards'
+import { useCheckoutFulfillmentListener } from '@/checkout/hooks'
+import { useCheckout, useCheckoutForm } from '@/checkout/providers'
 import type { schemas } from '@polar-sh/client'
 import { AcceptedLocale } from '@polar-sh/i18n'
 import { Alert, Avatar } from '@polar-sh/orbit'

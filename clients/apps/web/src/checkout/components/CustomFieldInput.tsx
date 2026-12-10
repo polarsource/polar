@@ -33,9 +33,9 @@ const markdownOptions: MarkdownToJSX.Options = {
     h5: (props: React.HTMLAttributes<HTMLSpanElement>) => <span {...props} />,
     h6: (props: React.HTMLAttributes<HTMLSpanElement>) => <span {...props} />,
     p: (props: React.HTMLAttributes<HTMLSpanElement>) => <span {...props} />,
-    embed: () => <></>,
-    iframe: () => <></>,
-    img: () => <></>,
+    embed: () => null,
+    iframe: () => null,
+    img: () => null,
     a: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
       <a
         {...props}

@@ -9,6 +9,7 @@ from polar.config import settings
 
 from ..static_urls import static_url
 from ._base import base, title
+from ._command_palette import command_palette, command_palette_trigger
 from ._icon import icon
 from ._navigation import NavigationItem
 
@@ -150,8 +151,10 @@ def layout(
                             pass
                         text("Backoffice")
                         _environment_badge()
+                    command_palette_trigger()
                     with menu(request, navigation, active_route_name):
                         pass
+            command_palette(request, navigation)
 
 
 __all__ = ["layout"]

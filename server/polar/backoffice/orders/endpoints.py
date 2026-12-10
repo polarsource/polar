@@ -195,6 +195,10 @@ def _render_actions(request: Request, order: Order) -> None:
             text("Unblock Refunds" if order.refunds_blocked else "Block Refunds")
 
 
+def _refunded_total(order: Order) -> int:
+    return order.refunded_amount + order.refunded_tax_amount
+
+
 def _render_invoice(order: Order) -> None:
     with section("Invoice"):
         # Billing Information (above table, left-aligned)
@@ -379,7 +383,7 @@ def _render_invoice(order: Order) -> None:
                                     )
                                 )
 
-                    if order.refunded_amount and order.refunded_amount > 0:
+                    if _refunded_total(order) > 0:
                         with tag.tr():
                             with tag.td(
                                 classes="text-right text-error",
@@ -389,7 +393,7 @@ def _render_invoice(order: Order) -> None:
                                 text(
                                     f"-{
                                         formatters.currency(
-                                            order.refunded_amount,
+                                            _refunded_total(order),
                                             order.currency,
                                         )
                                     }"
@@ -603,7 +607,7 @@ async def get(
     show_dunning = order.subscription is not None and (
         order.status == OrderStatus.pending or order.next_payment_attempt_at is not None
     )
-    refunded_total = order.refunded_amount + order.refunded_tax_amount
+    refunded_total = _refunded_total(order)
 
     with layout(
         request,

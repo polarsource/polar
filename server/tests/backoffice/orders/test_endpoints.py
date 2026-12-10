@@ -224,6 +224,8 @@ class TestGet:
             subtotal_amount=5_63,
             tax_amount=1_13,
         )
+        order.refunded_amount = 2_00
+        order.refunded_tax_amount = 40
         order.tax_breakdown = [
             {
                 "rate_type": "percentage",
@@ -243,6 +245,8 @@ class TestGet:
         assert response.status_code == 200
         assert "$1.13" in response.text
         assert "$1.12" not in response.text
+        assert "$2.40 refunded" in response.text
+        assert "-$2.40" in response.text
 
     async def test_shows_disputes_and_why_a_payment_failed(
         self,

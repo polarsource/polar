@@ -8,8 +8,17 @@ from sqlalchemy import select
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
-from polar.models import Organization, User, UserOrganization
+from polar.models import (
+    Organization,
+    OrganizationSSOConnection,
+    User,
+    UserOrganization,
+)
 from polar.models.backoffice_user_session import BackofficeUserSession
+from polar.models.organization_sso_connection import (
+    OIDCAuthMethod,
+    OrganizationSSOConnectionType,
+)
 from polar.models.user import IdentityVerificationStatus, OAuthPlatform
 from polar.postgres import AsyncSession, get_db_session
 from tests.fixtures.database import SaveFixture
@@ -48,6 +57,21 @@ class TestGet:
         user.identity_verification_id = "vs_backoffice_get"
         await save_fixture(user)
         await create_oauth_account(save_fixture, user, OAuthPlatform.github)
+        await create_oauth_account(
+            save_fixture, user, OAuthPlatform.github_repository_benefit
+        )
+        await save_fixture(
+            OrganizationSSOConnection(
+                organization=organization,
+                type=OrganizationSSOConnectionType.oidc,
+                configuration={
+                    "issuer": "https://idp.example.com",
+                    "client_id": "client",
+                    "auth_method": OIDCAuthMethod.client_secret,
+                    "authorization_parameters": {},
+                },
+            )
+        )
         mocker.patch(
             "polar.backoffice.users.endpoints.stripe_service.get_verification_session",
             new_callable=mocker.AsyncMock,
@@ -65,7 +89,7 @@ class TestGet:
         assert "100% match with Stripe" in response.text
         assert "Owner" in response.text
         assert "Lovelace" in response.text
-        assert "Github" in response.text
+        assert "Email code, Github, Organization SSO" in response.text
         assert "foo@bar.com" in response.text
 
 

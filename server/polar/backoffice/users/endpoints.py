@@ -18,10 +18,11 @@ from polar.backoffice.routing import BackofficeRouter
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.schemas import empty_str_to_none
-from polar.models import User, UserOrganization
-from polar.models.user import IdentityVerificationStatus, OAuthAccount
+from polar.models import OrganizationSSOConnection, User, UserOrganization
+from polar.models.user import IdentityVerificationStatus, OAuthAccount, OAuthPlatform
 from polar.organization.sorting import OrganizationSortProperty
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
+from polar.sso.repository import OrganizationSSOConnectionRepository
 from polar.user import sorting
 from polar.user.repository import UserRepository
 from polar.user.schemas import UserDeletionBlockedReason
@@ -204,6 +205,9 @@ def _render_match_row(
         if score_text is not None:
             with tag.td(classes=_score_color(score) if score is not None else ""):
                 text(score_text)
+
+
+_SIGN_IN_PLATFORMS = {OAuthPlatform.github, OAuthPlatform.google, OAuthPlatform.apple}
 
 
 def _platform_label(account: OAuthAccount) -> str:
@@ -452,6 +456,29 @@ async def get(
     )
     deleted_oauth_accounts = deleted_oauth_result.scalars().all()
 
+    sso_repository = OrganizationSSOConnectionRepository.from_session(session)
+    has_sso = bool(
+        await sso_repository.get_all(
+            sso_repository.get_base_statement()
+            .where(
+                OrganizationSSOConnection.enabled,
+                OrganizationSSOConnection.organization_id.in_(
+                    [m.organization_id for m in user_orgs if m.deleted_at is None]
+                ),
+            )
+            .limit(1)
+        )
+    )
+    sign_in_methods = [
+        "Email code",
+        *(
+            _platform_label(account)
+            for account in active_oauth_accounts
+            if account.platform in _SIGN_IN_PLATFORMS
+        ),
+        *(["Organization SSO"] if has_sso else []),
+    ]
+
     memberships = sorted(
         user_orgs,
         key=lambda m: (
@@ -541,14 +568,8 @@ async def get(
                     ),
                     columns="grid-cols-1 sm:grid-cols-3",
                 ).render(request, user):
-                    with description_list.grid_item("Signs in with"):
-                        text(
-                            ", ".join(
-                                _platform_label(account)
-                                for account in active_oauth_accounts
-                            )
-                            or "Email code"
-                        )
+                    with description_list.grid_item("Can sign in with"):
+                        text(", ".join(sign_in_methods))
                     with description_list.grid_item("Terms accepted"):
                         text(
                             formatters.datetime(user.accepted_terms_of_service_at)

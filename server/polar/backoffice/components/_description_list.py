@@ -333,7 +333,7 @@ def grid_item(label: str, *, inline: bool = False) -> Generator[None]:
             classes="text-xs font-medium uppercase tracking-wide text-base-content/50"
         ):
             text(label)
-        with tag.dd(classes="text-sm break-words"):
+        with tag.dd(classes="min-w-0 text-sm break-words"):
             if not inline:
                 classes("mt-1")
             yield

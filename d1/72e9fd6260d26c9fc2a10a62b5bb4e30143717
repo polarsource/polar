@@ -1,0 +1,35 @@
+server/tests/tax/calculation/test_numeral.py
+  s_b6bce599b552c8::t_e47515bb28e310 721,725
+server/tests/refund/test_tasks.py
+  s_b6bce599b552c8::t_942b5ae9ed6a30 10,16
+server/polar/tax/calculation/stripe.py
+  s_b6bce599b552c8::t_e47515bb28e310 271-274
+server/polar/refund/service.py
+  s_b6bce599b552c8::t_e47515bb28e310 16,480-482,484
+server/polar/tax/calculation/__init__.py
+  s_b6bce599b552c8::t_64adae04f0aeed 267-269
+  s_b6bce599b552c8::t_e47515bb28e310 265-266,270-272
+server/polar/tax/calculation/base.py
+  s_b6bce599b552c8::t_e47515bb28e310 214-217
+server/tests/refund/test_service.py
+  s_b6bce599b552c8::t_fb762c9546d015 1013-1020,1029-1031,1039,1045,1049-1054,1064-1067
+  s_b6bce599b552c8::t_0df717ff085020 1068-1069
+server/polar/tax/calculation/numeral.py
+  s_b6bce599b552c8::t_e47515bb28e310 412-413,422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d172e9fd6260d26c9fc2a10a62b5bb4e30143717",
+  "prompts": {},
+  "sessions": {
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

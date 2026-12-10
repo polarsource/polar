@@ -1,0 +1,23 @@
+clients/apps/web/src/app/(main)/agent/claim/AgentClaimSuccess.tsx
+  s_c227a5ed0cb1f4::t_2ceebbe6984be5 31
+clients/apps/web/src/app/(main)/agent/claim/ClaimAgentPage.test.tsx
+  s_c227a5ed0cb1f4::t_07596026a6cf26 348,350-354
+  s_c227a5ed0cb1f4::t_b60f82760d839a 346-347,355-356
+  s_c227a5ed0cb1f4::t_7eff11912cdc83 349
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c7427529686dcb25c5ac47193a75956265e49388",
+  "prompts": {},
+  "sessions": {
+    "s_c227a5ed0cb1f4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25505-c195-7301-ab2e-709c70218063",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

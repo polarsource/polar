@@ -1,0 +1,19 @@
+server/polar/merchant_migration/cutover.py
+  s_9e13508308438b::t_c764a5b5bbc06f 834,836
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "489f53ae9899d88bade8ab9d06b16d8d72d7fb61",
+  "prompts": {},
+  "sessions": {
+    "s_9e13508308438b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bae31a87-e5bf-458b-9698-c9392ebe93b6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

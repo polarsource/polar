@@ -108,7 +108,7 @@ const llmIngestion = Ingestion(polar)
   }))
 ```
 
-Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or the Vercel AI Gateway, OpenRouter or a TanStack AI adapter reports a cost.
+Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or the Vercel AI Gateway, OpenRouter, Router or a TanStack AI adapter reports a cost.
 
 Both functions receive the token usage of the call in `ctx._llm`: `vendor`, `model`, `inputTokens`, `uncachedInputTokens`, `outputTokens` and `totalTokens`, plus `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens` and `reasoningOutputTokens` when the provider reports them. `inputTokens` includes the cache reads and writes.
 
@@ -137,7 +137,7 @@ Both functions receive the token usage of the call in `ctx._llm`: `vendor`, `mod
 }
 ```
 
-`_cost` is only sent when you set `cost()` or the Vercel AI Gateway, OpenRouter or a TanStack AI adapter reports a cost.
+`_cost` is only sent when you set `cost()` or the Vercel AI Gateway, OpenRouter, Router or a TanStack AI adapter reports a cost.
 
 ## With an access token
 

@@ -133,9 +133,27 @@ const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sa
 
 Use your provider's current rates. The result is added to the event as `_cost`.
 
-You don't need `.cost()` when the provider reports what each call cost: an AI SDK model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), an OpenRouter model on AI SDK 6 or 7, or a TanStack AI adapter like `openRouterText()` from `@tanstack/ai-openrouter`. The strategy adds the reported cost as `_cost`. `.cost()` still takes precedence if you set it.
+You don't need `.cost()` when the provider reports what each call cost: an AI SDK model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), an OpenRouter model on AI SDK 6 or 7, a TanStack AI adapter like `openRouterText()` from `@tanstack/ai-openrouter`, or a call to the [Router](https://docs.router.com/) Responses API. The strategy adds the reported cost as `_cost`. `.cost()` still takes precedence if you set it.
 
-**One trade-off:** a call made with your own provider key isn't charged by the gateway, so the event has no cost unless you set `.cost()`. With OpenRouter, it has one only when OpenRouter also reports what the provider charged.
+For Router, point an OpenAI client or an `@ai-sdk/openai` model at it:
+
+```typescript
+import { createOpenAI } from "@ai-sdk/openai";
+
+const router = createOpenAI({
+  name: "router",
+  baseURL: "https://api.router.com/v1",
+  apiKey: process.env.ROUTER_API_KEY,
+});
+
+const llm = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
+  .strategy(new LLMStrategy(router("gpt-5-mini")))
+  .ingest("ai_usage");
+```
+
+Router only reports a cost on its Responses API, not on Chat Completions or Anthropic Messages.
+
+**One trade-off:** a call made with your own provider key isn't charged by the gateway, so the event has no cost unless you set `.cost()`. With OpenRouter, it has one only when OpenRouter also reports what the provider charged. With Router, the cost is the provider's list price, so it's reported either way.
 
 ## Python: PydanticAI
 

@@ -12,7 +12,8 @@ from polar.backoffice.routing import BackofficeRouter
 from polar.feedback.repository import FeedbackRepository
 from polar.integrations.plain.service import PlainServiceError, plain
 from polar.kit.pagination import PaginationParamsQuery
-from polar.models import Feedback
+from polar.models import BackofficeNote, Feedback
+from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.models.feedback import FeedbackStatus, FeedbackType
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
 
@@ -25,7 +26,10 @@ from ..components import (
     support_tier_badge,
 )
 from ..components._tab_nav import Tab, tab_nav
+from ..dependencies import get_admin
 from ..layout import layout
+from ..notes.repository import BackofficeNoteRepository
+from ..notes.views import render_notes
 from ..responses import HXRedirectResponse
 from ..toast import add_toast
 from ._markdown import render_markdown
@@ -41,7 +45,7 @@ class UpdateFeedbackNoteForm(forms.BaseForm):
                 "spawned, or any context for whoever picks it up next."
             ),
         ),
-        Field(default="", title="Internal note"),
+        Field(default="", title="New note"),
     ]
 
 
@@ -302,6 +306,9 @@ async def get(
     session: AsyncSession = Depends(get_db_read_session),
 ) -> None:
     feedback = await _get_or_404(session, id)
+    notes = await BackofficeNoteRepository.from_session(session).list_by_feedback(
+        feedback.id
+    )
 
     with layout(
         request,
@@ -461,24 +468,13 @@ async def get(
                     # Internal note
                     with tag.div(classes="card card-border w-full shadow-sm"):
                         with tag.div(classes="card-body"):
-                            with tag.div(
-                                classes="flex items-center justify-between gap-2"
-                            ):
-                                with tag.h2(classes="card-title"):
-                                    text("Internal note")
-                                if feedback.internal_note and feedback.modified_at:
-                                    with tag.span(classes="text-xs text-gray-500"):
-                                        text(
-                                            "Updated "
-                                            + feedback.modified_at.strftime(
-                                                "%Y-%m-%d %H:%M UTC"
-                                            )
-                                        )
+                            with tag.h2(classes="card-title"):
+                                text("Internal notes")
+                            render_notes(notes, feedback.internal_note)
                             note_post_url = str(
                                 request.url_for("feedbacks:update_note", id=feedback.id)
                             )
                             with UpdateFeedbackNoteForm.render(
-                                data={"internal_note": feedback.internal_note or ""},
                                 hx_post=note_post_url,
                                 classes="flex flex-col gap-2",
                             ):
@@ -499,7 +495,7 @@ async def get(
                                         size="sm",
                                         ghost=True,
                                     ):
-                                        text("Save note")
+                                        text("Add note")
                                     if feedback.status == FeedbackStatus.new:
                                         with button(
                                             type="button",
@@ -510,7 +506,7 @@ async def get(
                                             variant="primary",
                                             size="sm",
                                         ):
-                                            text("Save & Mark as triaged")
+                                            text("Add & Mark as triaged")
 
 
 def _format_context_value(value: Any) -> str:
@@ -544,6 +540,7 @@ async def update_note(
     request: Request,
     id: UUID4,
     session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> Any:
     repository = FeedbackRepository.from_session(session)
     feedback = await repository.get_by_id(id)
@@ -559,22 +556,32 @@ async def update_note(
             request, str(request.url_for("feedbacks:get", id=feedback.id))
         )
 
-    note = form.internal_note.strip() or None
-    update_dict: dict[str, Any] = {"internal_note": note}
-
+    note = form.internal_note.strip()
     triage = (
         form_data.get("action") == "save_and_triage"
         and feedback.status == FeedbackStatus.new
     )
-    if triage:
-        update_dict["status"] = FeedbackStatus.triaged
+    if not note and not triage:
+        await add_toast(request, "Write a note first.", "error")
+        return HXRedirectResponse(
+            request, str(request.url_for("feedbacks:get", id=feedback.id))
+        )
 
-    await repository.update(feedback, update_dict=update_dict)
-    await add_toast(
-        request,
-        "Note saved and feedback marked as triaged." if triage else "Note saved.",
-        "success",
-    )
+    if note:
+        await BackofficeNoteRepository.from_session(session).create(
+            BackofficeNote(feedback=feedback, author=user_session.user, body=note)
+        )
+    if triage:
+        await repository.update(
+            feedback, update_dict={"status": FeedbackStatus.triaged}
+        )
+    if note and triage:
+        message = "Note added and feedback marked as triaged."
+    elif triage:
+        message = "Feedback marked as triaged."
+    else:
+        message = "Note added."
+    await add_toast(request, message, "success")
     return HXRedirectResponse(
         request, str(request.url_for("feedbacks:get", id=feedback.id))
     )

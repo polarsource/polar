@@ -3,6 +3,7 @@ from polar.config import settings
 from .sub_type import SubType
 
 CLIENT_ID_PREFIX = "polar_ci_"
+FEDERATION_POLICY_CLIENT_ID_PREFIX = "polar_ci_fpi_"
 CLIENT_SECRET_PREFIX = "polar_cs_"
 CLIENT_REGISTRATION_TOKEN_PREFIX = "polar_crt_"
 AUTHORIZATION_CODE_PREFIX = "polar_ac_"

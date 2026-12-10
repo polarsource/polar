@@ -7360,6 +7360,58 @@ export interface paths {
     patch: operations['sso:update_sso_connection']
     trace?: never
   }
+  '/v1/organizations/{id}/federation-policies/': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Federation Policies
+     * @description **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['federation_policies:list']
+    put?: never
+    /**
+     * Create Federation Policy
+     * @description **Scopes**: `organizations:write`
+     */
+    post: operations['federation_policies:create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/organizations/{id}/federation-policies/{federation_policy_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Federation Policy
+     * @description **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['federation_policies:get']
+    put?: never
+    post?: never
+    /**
+     * Delete Federation Policy
+     * @description **Scopes**: `organizations:write`
+     */
+    delete: operations['federation_policies:delete']
+    options?: never
+    head?: never
+    /**
+     * Update Federation Policy
+     * @description **Scopes**: `organizations:write`
+     */
+    patch: operations['federation_policies:update']
+    trace?: never
+  }
   '/v1/outpost/changes': {
     parameters: {
       query?: never
@@ -27337,6 +27389,110 @@ export interface components {
       /** External Customer Id */
       external_customer_id: string
     }
+    /** FederationPolicy */
+    FederationPolicy: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Organization Id
+       * Format: uuid4
+       * @description ID of the organization the policy belongs to.
+       */
+      organization_id: string
+      /**
+       * Issuer
+       * @description Issuer of the trusted ID tokens: their `iss` claim.
+       */
+      issuer: string
+      /**
+       * Audience
+       * @description Audience the ID tokens must be issued for: their `aud` claim.
+       */
+      audience: string
+      /**
+       * Subject
+       * @description Workload the ID tokens must identify: their `sub` claim.
+       */
+      subject: string
+      /**
+       * Scopes
+       * @description Maximal set of scopes of the access tokens issued by the policy.
+       */
+      scopes: components['schemas']['Scope'][]
+    }
+    /** FederationPolicyAlreadyExists */
+    FederationPolicyAlreadyExists: {
+      /**
+       * Error
+       * @example FederationPolicyAlreadyExists
+       * @constant
+       */
+      error: 'FederationPolicyAlreadyExists'
+      /** Detail */
+      detail: string
+    }
+    /** FederationPolicyCreate */
+    FederationPolicyCreate: {
+      /**
+       * Issuer
+       * @description Issuer of the trusted ID tokens: their `iss` claim.
+       */
+      issuer: string
+      /**
+       * Audience
+       * @description Audience the ID tokens must be issued for: their `aud` claim.
+       */
+      audience: string
+      /**
+       * Subject
+       * @description Workload the ID tokens must identify: their `sub` claim.
+       */
+      subject: string
+      /**
+       * Scopes
+       * @description Maximal set of scopes of the access tokens issued by the policy.
+       */
+      scopes: components['schemas']['AvailableScope'][]
+    }
+    /** FederationPolicyUpdate */
+    FederationPolicyUpdate: {
+      /**
+       * Issuer
+       * @description Issuer of the trusted ID tokens: their `iss` claim.
+       */
+      issuer?: string
+      /**
+       * Audience
+       * @description Audience the ID tokens must be issued for: their `aud` claim.
+       */
+      audience?: string
+      /**
+       * Subject
+       * @description Workload the ID tokens must identify: their `sub` claim.
+       */
+      subject?: string
+      /**
+       * Scopes
+       * @description Maximal set of scopes of the access tokens issued by the policy.
+       */
+      scopes?: components['schemas']['AvailableScope'][]
+    }
     /** Feedback */
     Feedback: {
       /**
@@ -28818,6 +28974,12 @@ export interface components {
     ListResource_Event_: {
       /** Items */
       items: components['schemas']['Event'][]
+      pagination: components['schemas']['Pagination']
+    }
+    /** ListResource[FederationPolicy] */
+    ListResource_FederationPolicy_: {
+      /** Items */
+      items: components['schemas']['FederationPolicy'][]
       pagination: components['schemas']['Pagination']
     }
     /** ListResource[FileRead] */
@@ -70249,6 +70411,289 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['LastSSOConnectionRequired']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'federation_policies:list': {
+    parameters: {
+      query?: {
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_FederationPolicy_']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'federation_policies:create': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FederationPolicyCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationPolicy']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SessionNotFreshError']
+            | components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description A policy already trusts this issuer, audience and subject. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationPolicyAlreadyExists']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'federation_policies:get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        federation_policy_id: string
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationPolicy']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Organization or federation policy not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'federation_policies:delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        federation_policy_id: string
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SessionNotFreshError']
+            | components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Organization or federation policy not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'federation_policies:update': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        federation_policy_id: string
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FederationPolicyUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationPolicy']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SessionNotFreshError']
+            | components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Organization or federation policy not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description A policy already trusts this issuer, audience and subject. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationPolicyAlreadyExists']
         }
       }
       /** @description Validation Error */

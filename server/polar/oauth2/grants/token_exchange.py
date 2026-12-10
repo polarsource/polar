@@ -16,6 +16,7 @@ from authlib.oauth2.rfc6749.grants import BaseGrant, TokenEndpointMixin
 from authlib.oauth2.rfc6749.hooks import hooked
 
 from polar.config import settings
+from polar.federation_policy.repository import get_matching_federation_policies
 from polar.kit.http import TLS13_CONTEXT, SSRFBlockedError, SSRFSafeTransport
 from polar.models import FederationPolicy
 from polar.oauth2.constants import (
@@ -24,10 +25,7 @@ from polar.oauth2.constants import (
     TOKEN_EXCHANGE_EXPIRES_IN,
     TOKEN_EXCHANGE_GRANT_TYPE,
 )
-from polar.oauth2.repository import (
-    get_matching_federation_policies,
-    lock_unused_subject_token,
-)
+from polar.oauth2.repository import lock_unused_subject_token
 from polar.oauth2.sub_type import SubType
 from polar.sso.schemas import DISCOVERY_PATH
 

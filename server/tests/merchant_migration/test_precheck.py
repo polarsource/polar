@@ -1814,6 +1814,26 @@ class TestClassifyCascade:
         assert "pays in PHP" in items[0].reason
         assert items[0].amount is None
 
+    def test_subscription_skipped_when_its_currency_is_unknown(self) -> None:
+        subscription = replace(
+            build_subscription(source_id="sub_1"),
+            price_source_id="price_1",
+            currency=None,
+        )
+        records: list[CanonicalRecord] = [
+            build_product(
+                product_source_id="prod_1",
+                prices=[build_price(source_id="price_1")],
+            ),
+            build_customer(source_id="cus_1", email="a@example.com"),
+            subscription,
+        ]
+
+        items = classify_records(records, PrecheckEntity.subscriptions, "usd")
+
+        assert items[0].status == PrecheckRecordStatus.skipped
+        assert items[0].reason_code == "subscription_currency_unknown"
+
     def test_subscription_on_archived_catalog_product_imports(self) -> None:
         records: list[CanonicalRecord] = [
             build_product(

@@ -172,6 +172,10 @@ _SUBSCRIPTION_CURRENCY_MISMATCH_REASON = (
     "in {price_currency}. Polar can't tell the right amount to charge, so it "
     "stays on the source."
 )
+_SUBSCRIPTION_CURRENCY_UNKNOWN_REASON = (
+    "Polar couldn't read which currency this subscription pays in, so it "
+    "can't tell the right amount to charge. It stays on the source."
+)
 _SUBSCRIPTION_CUSTOMER_REASON = (
     "The customer for this subscription won't be imported, so it stays on the source."
 )
@@ -1588,6 +1592,10 @@ def _subscription_product_skip_reason(
     plan = product_plans[product.source_id]
     if plan.skip is not None:
         return plan.skip
+    if subscription.currency is None:
+        return Reason(
+            "subscription_currency_unknown", _SUBSCRIPTION_CURRENCY_UNKNOWN_REASON
+        )
     key = subscription_price_key(subscription)
     for price in product.prices:
         if key is not None and canonical_price_key(price) == key:
@@ -1606,7 +1614,7 @@ def _subscription_product_skip_reason(
             ),
             None,
         )
-        if other_currency is not None and subscription.currency is not None:
+        if other_currency is not None:
             return Reason(
                 "subscription_currency_mismatch",
                 _SUBSCRIPTION_CURRENCY_MISMATCH_REASON.format(

@@ -100,7 +100,11 @@ def _subscription(**overrides: Any) -> dict[str, Any]:
     }
 
 
-ORDER = {"type": "orders", "id": "70", "attributes": {"tax_inclusive": False}}
+ORDER = {
+    "type": "orders",
+    "id": "70",
+    "attributes": {"tax_inclusive": False, "currency": "USD"},
+}
 
 ROUTES: dict[str, dict[str, Any]] = {
     "/v1/stores": _page([STORE]),
@@ -405,15 +409,18 @@ class TestExtract:
         [product] = [r for r in records if isinstance(r, CanonicalProduct)]
         assert {price.currency for price in product.prices} == {"usd"}
 
-    async def test_subscription_without_order_currency_uses_the_store_currency(
+    async def test_subscription_without_order_currency_has_no_currency(
         self,
     ) -> None:
-        adapter, _ = _adapter()
+        order = {**ORDER, "attributes": {"tax_inclusive": False}}
+        adapter, _ = _adapter(
+            {"/v1/subscriptions": _page([_subscription()], included=[order])}
+        )
 
         records = [record async for record in adapter.extract()]
 
         [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
-        assert subscription.currency == "usd"
+        assert subscription.currency is None
 
     async def test_usage_price_reads_decimal_cents(self) -> None:
         usage = {"usage_aggregation": "sum"}

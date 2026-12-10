@@ -577,13 +577,11 @@ class LemonSqueezyAdapter:
         await self._load_all_prices()
         discounts_by_order = await self._load_redemptions()
         orders = await self._subscription_orders(subscriptions, included)
-        currency = await self._currency()
         records: list[CanonicalRecord] = [
             self._map_subscription(
                 subscription,
                 await self._current_redemptions(subscription, discounts_by_order),
                 orders,
-                currency,
                 customer_countries,
             )
             for subscription in subscriptions
@@ -936,7 +934,6 @@ class LemonSqueezyAdapter:
                 body["data"], await self._load_redemptions()
             ),
             await self._subscription_orders([body["data"]], body.get("included", [])),
-            await self._currency(),
             _customer_countries(body.get("included", [])),
         )
 
@@ -1011,7 +1008,6 @@ class LemonSqueezyAdapter:
         subscription: dict[str, Any],
         redemptions: list[dict[str, Any]],
         orders: dict[str, dict[str, Any]],
-        store_currency: str,
         customer_countries: dict[str, str],
     ) -> CanonicalSubscription:
         attributes = subscription["attributes"]
@@ -1067,7 +1063,7 @@ class LemonSqueezyAdapter:
             trial_end=parse_datetime(attributes.get("trial_ends_at")),
             latest_invoice_unpaid=status in ("past_due", "unpaid"),
             anchor_day=attributes.get("billing_anchor"),
-            currency=_order_currency(order) or store_currency,
+            currency=_order_currency(order),
             # Lemon Squeezy is the merchant of record and always computes tax.
             automatic_tax=True,
             price_tax_behavior=_order_tax_behavior(order),
@@ -1186,7 +1182,8 @@ _KIND_ORDER: dict[CanonicalBenefitType, int] = {
 def _order_currency(order: dict[str, Any] | None) -> str | None:
     """The currency the subscription pays in. Prices carry no currency: their
     amounts are in the store's currency when they were made, which the merchant
-    may have changed since. The first order says which one it was."""
+    may have changed since. The first order says which one it was, and
+    without it we don't guess."""
     if order is None:
         return None
     currency = order["attributes"].get("currency")

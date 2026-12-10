@@ -107,6 +107,10 @@ _CURRENCY_CHANGED = (
     "imported in {imported_currency}. Polar won't take billing over in the "
     "wrong currency. Re-run the import for this customer."
 )
+_CURRENCY_UNKNOWN = (
+    "Polar couldn't read which currency the source bills this subscription "
+    "in, so it won't take billing over. Try again later."
+)
 _DISCOUNT_CHANGED = (
     "The coupon on the source changed since the import, so Polar won't take "
     "billing over at a different price. Re-run the import for this customer."
@@ -827,6 +831,8 @@ class SubscriptionCutover:
                 return _PLAN_CHANGED
             if _add_on_terms(staged) != _add_on_terms(source):
                 return _PLAN_CHANGED
+            if source.currency is None and imported_currency is not None:
+                return _CURRENCY_UNKNOWN
             if (
                 source.currency is not None
                 and imported_currency is not None

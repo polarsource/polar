@@ -4448,8 +4448,13 @@ class TestMatchPaymentMethodMapping:
         migration = await _awaiting_copy(
             save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
         )
-        await _lemon_squeezy_imported_customer(
-            save_fixture, migration, organization, own_stripe_customer_id=None
+        await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id=None,
+            copied_stripe_customer_id="cus_ls_1",
         )
 
         match = await service.match_payment_method_mapping(
@@ -4534,43 +4539,6 @@ class TestMatchPaymentMethodMapping:
             await service.match_payment_method_mapping(session, b"not,a,mapping\n")
 
 
-async def _lemon_squeezy_imported_customer(
-    save_fixture: SaveFixture,
-    migration: MerchantMigration,
-    organization: Organization,
-    *,
-    own_stripe_customer_id: str | None,
-) -> Customer:
-    """A customer imported from the Lemon Squeezy customer whose cards sit on
-    `cus_ls_1`."""
-    customer = await create_customer(
-        save_fixture,
-        organization=organization,
-        email="ls@example.com",
-        stripe_customer_id=own_stripe_customer_id,
-    )
-    await save_fixture(
-        MerchantMigrationRecord(
-            merchant_migration=migration,
-            organization=organization,
-            type=MerchantMigrationRecordType.customer,
-            status=MerchantMigrationRecordStatus.imported,
-            source_id="ls_customer_1",
-            target_id=customer.id,
-            canonical=serialize(
-                CanonicalCustomer(
-                    source_id="ls_customer_1",
-                    email="ls@example.com",
-                    name=None,
-                    country=None,
-                    stripe_customer_id="cus_ls_1",
-                )
-            ),
-        )
-    )
-    return customer
-
-
 _LEMON_SQUEEZY_MAPPING = MAPPING_CSV_HEADER + b"cus_ls_1,pm_old,cus_ls_1,pm_new\n"
 
 
@@ -4588,11 +4556,13 @@ class TestImportPaymentMethodMappings:
         migration = await _awaiting_copy(
             save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
         )
-        customer = await _lemon_squeezy_imported_customer(
+        customer = await imported_customer(
             save_fixture,
             migration,
             organization,
+            source_id="ls_customer_1",
             own_stripe_customer_id=own_stripe_customer_id,
+            copied_stripe_customer_id="cus_ls_1",
         )
         stripe_payment_method = build_stripe_payment_method(customer="cus_ls_1")
         stripe_payment_method.id = "pm_new"
@@ -4624,11 +4594,13 @@ class TestImportPaymentMethodMappings:
         migration = await _awaiting_copy(
             save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
         )
-        customer = await _lemon_squeezy_imported_customer(
+        customer = await imported_customer(
             save_fixture,
             migration,
             organization,
+            source_id="ls_customer_1",
             own_stripe_customer_id="cus_paid_on_polar",
+            copied_stripe_customer_id="cus_ls_1",
         )
         await create_payment_method(save_fixture, customer)
         get_payment_method = mocker.patch(

@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from pytest_mock import MockerFixture
 
@@ -292,13 +292,17 @@ async def imported_customer(
     organization: Organization,
     *,
     source_id: str,
+    own_stripe_customer_id: str | None | Literal["source"] = "source",
+    copied_stripe_customer_id: str | None = None,
 ) -> Customer:
     email = f"{source_id}@example.com"
     customer = await create_customer(
         save_fixture,
         organization=organization,
         email=email,
-        stripe_customer_id=source_id,
+        stripe_customer_id=(
+            source_id if own_stripe_customer_id == "source" else own_stripe_customer_id
+        ),
     )
     await save_fixture(
         MerchantMigrationRecord(
@@ -314,6 +318,7 @@ async def imported_customer(
                     email=email,
                     name=None,
                     country=None,
+                    stripe_customer_id=copied_stripe_customer_id,
                 )
             ),
         )

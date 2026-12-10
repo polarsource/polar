@@ -103,6 +103,7 @@
                       "integrate/cli/reference/auth",
                       "integrate/cli/reference/agent",
                       "integrate/cli/reference/config",
+                      "integrate/cli/reference/docs",
                       "integrate/cli/reference/webhook",
                       "integrate/cli/reference/update"
                     ]

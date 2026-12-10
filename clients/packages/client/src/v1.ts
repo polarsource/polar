@@ -33348,11 +33348,6 @@ export interface components {
        * @description Official website of the organization.
        */
       website: string | null
-      /**
-       * Socials
-       * @description Links to social profiles.
-       */
-      socials: components['schemas']['OrganizationSocialLink'][]
       /** @description Current organization status */
       status: components['schemas']['OrganizationStatus']
       /**
@@ -34001,11 +33996,6 @@ export interface components {
        * @description Official website of the organization.
        */
       website?: string | null
-      /**
-       * Socials
-       * @description Link to social profiles.
-       */
-      socials?: components['schemas']['OrganizationSocialLink'][] | null
       /** @description Additional, private, business details Polar needs about active organizations for compliance (KYC). */
       details?: components['schemas']['OrganizationDetailsInput'] | null
       /** @description Two-letter country code (ISO 3166-1 alpha-2). */
@@ -34793,11 +34783,6 @@ export interface components {
        * @description Official website of the organization.
        */
       website: string | null
-      /**
-       * Socials
-       * @description Links to social profiles.
-       */
-      socials: components['schemas']['OrganizationSocialLink'][]
       /** @description Current organization status */
       status: components['schemas']['OrganizationStatus']
       /**
@@ -35648,32 +35633,6 @@ export interface components {
        */
       slug: string
     }
-    /** OrganizationSocialLink */
-    OrganizationSocialLink: {
-      /** @description The social platform of the URL */
-      platform: components['schemas']['OrganizationSocialPlatforms']
-      /**
-       * Url
-       * Format: uri
-       * @description The URL to the organization profile
-       */
-      url: string
-    }
-    /**
-     * OrganizationSocialPlatforms
-     * @enum {string}
-     */
-    OrganizationSocialPlatforms:
-      | 'x'
-      | 'github'
-      | 'facebook'
-      | 'instagram'
-      | 'youtube'
-      | 'tiktok'
-      | 'linkedin'
-      | 'threads'
-      | 'discord'
-      | 'other'
     /**
      * OrganizationSortProperty
      * @enum {string}
@@ -35876,11 +35835,6 @@ export interface components {
        * @description Official website of the organization.
        */
       website?: string | null
-      /**
-       * Socials
-       * @description Links to social profiles.
-       */
-      socials?: components['schemas']['OrganizationSocialLink'][]
       /** @description Additional, private, business details Polar needs about active organizations for compliance (KYC). */
       details?: components['schemas']['OrganizationDetailsInput']
       /** @description Two-letter country code (ISO 3166-1 alpha-2). */
@@ -36240,11 +36194,6 @@ export interface components {
        * @description Official website of the organization.
        */
       website: string | null
-      /**
-       * Socials
-       * @description Links to social profiles.
-       */
-      socials: components['schemas']['OrganizationSocialLink'][]
       /** @description Current organization status */
       status: components['schemas']['OrganizationStatus']
       /**
@@ -80103,20 +80052,6 @@ export const organizationRoleValues: ReadonlyArray<
 export const organizationSSOConnectionTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationSSOConnectionType']
 > = ['oidc']
-export const organizationSocialPlatformsValues: ReadonlyArray<
-  FlattenedDeepRequired<components>['schemas']['OrganizationSocialPlatforms']
-> = [
-  'x',
-  'github',
-  'facebook',
-  'instagram',
-  'youtube',
-  'tiktok',
-  'linkedin',
-  'threads',
-  'discord',
-  'other',
-]
 export const organizationSortPropertyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationSortProperty']
 > = [

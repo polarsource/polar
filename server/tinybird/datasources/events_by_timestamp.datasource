@@ -12,7 +12,7 @@ SCHEMA >
     `root_id` Nullable(UUID) `json:$.root_id`,
     `event_type_id` Nullable(UUID) `json:$.event_type_id`,
     `meter_id` Nullable(UUID) `json:$.meter_id`,
-    `units` Nullable(Int64) `json:$.units`,
+    `units` Nullable(Float64) `json:$.units`,
     `rollover` Nullable(Bool) `json:$.rollover`,
     `product_id` Nullable(UUID) `json:$.product_id`,
     `subscription_id` Nullable(UUID) `json:$.subscription_id`,

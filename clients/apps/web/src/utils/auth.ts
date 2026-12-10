@@ -1,3 +1,4 @@
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 import { getPublicServerURL } from '@/utils/api'
 import { CONFIG } from '@/utils/config'
 import { Client, operations, schemas } from '@polar-sh/client'
@@ -53,12 +54,12 @@ export const getOrgAuthenticationSessionCompleteURL = (
   return `${getPublicServerURL()}/v1/auth/${organizationSlug}/complete`
 }
 
-export const getSSOCallbackURL = (organizationSlug: string): string => {
-  return `${getPublicServerURL()}/v1/auth/${organizationSlug}/sso/callback`
+export const getSSOCallbackURL = (organizationSlug: string | null): string => {
+  return `${getPublicServerURL()}/v1/auth/${requireOrganizationSlug(organizationSlug)}/sso/callback`
 }
 
-export const getSSOLoginURL = (organizationSlug: string): string => {
-  return `${CONFIG.FRONTEND_BASE_URL}/auth/sso/${organizationSlug}`
+export const getSSOLoginURL = (organizationSlug: string | null): string => {
+  return `${CONFIG.FRONTEND_BASE_URL}/auth/sso/${requireOrganizationSlug(organizationSlug)}`
 }
 
 export const getSSOJwksURL = (): string => {

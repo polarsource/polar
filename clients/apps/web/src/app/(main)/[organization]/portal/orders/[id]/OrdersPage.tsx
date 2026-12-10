@@ -1,5 +1,6 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import CustomerPortalOrder from '@/components/CustomerPortal/CustomerPortalOrder'
 import { PortalBackLink } from '@/components/CustomerPortal/PortalPrimitives'
 import { createClientSideAPI } from '@/utils/client'
@@ -19,7 +20,7 @@ const ClientPage = ({
   return (
     <>
       <PortalBackLink
-        href={`/${params.organization}/portal/orders?customer_session_token=${customerSessionToken}`}
+        href={`${getCustomerPortalPath(params.organization)}/orders?customer_session_token=${customerSessionToken}`}
       >
         Orders
       </PortalBackLink>

@@ -17,12 +17,14 @@ from enum import StrEnum
 from typing import Any, Literal
 
 import httpx2
+import structlog
 
 from polar.benefit.strategies.base.schemas import BENEFIT_DESCRIPTION_MAX_LENGTH
 from polar.enums import RecurringInterval, TaxBehavior
 from polar.kit.concurrency import create_task_group
-from polar.kit.http import TLS13_CONTEXT
+from polar.kit.http import TLS13_CONTEXT, retry_after_seconds
 from polar.kit.schemas import Schema
+from polar.logging import Logger
 
 from ..canonical import (
     CanonicalAccount,
@@ -53,14 +55,16 @@ from ..canonical import (
 from ..errors import MerchantMigrationError
 from .base import ExtractionPage
 
+log: Logger = structlog.get_logger()
+
 API_BASE_URL = "https://api.lemonsqueezy.com/v1"
 PAGE_SIZE = 100
 # Each file is listed with a freshly signed download URL; a full page of
 # them can outlast Lemon Squeezy's own timeout and come back as a 500.
 FILES_PAGE_SIZE = 10
-# File pages are slow, so a few are read at once. Low enough to stay well
-# under the rate limit.
-FILES_CONCURRENCY = 5
+# Per-product and per-variant reads add up on large stores, so a few run at
+# once. Low enough to stay well under the rate limit.
+READ_CONCURRENCY = 5
 # The API allows 300 calls a minute; a large store's full read goes over it.
 RATE_LIMIT_RETRY_DELAYS: tuple[float, ...] = (2, 5, 15, 30, 60)
 # Lemon Squeezy answers slow or flaky reads with a 500. Only reads are retried.
@@ -108,7 +112,7 @@ BENEFITS_READ_TIMEOUT = 8 * 60
 
 
 class LemonSqueezyExtractionPhase(StrEnum):
-    variants = "variants"
+    products = "products"
     discounts = "discounts"
     customers = "customers"
     subscriptions = "subscriptions"
@@ -119,12 +123,21 @@ _PHASES = list(LemonSqueezyExtractionPhase)
 
 
 class LemonSqueezyExtractionCursor(Schema):
-    phase: LemonSqueezyExtractionPhase = LemonSqueezyExtractionPhase.variants
+    phase: LemonSqueezyExtractionPhase = LemonSqueezyExtractionPhase.products
     page: int = 1
 
 
 def _last_page(body: dict[str, Any], default: int) -> int:
     return int(body.get("meta", {}).get("page", {}).get("lastPage", default))
+
+
+def _error_codes(response: httpx2.Response) -> list[str]:
+    """JSON:API error codes or titles: fixed labels, never the free-text detail."""
+    try:
+        errors = response.json().get("errors") or []
+        return [str(error.get("code") or error.get("title") or "") for error in errors]
+    except ValueError, AttributeError:
+        return []
 
 
 class LemonSqueezyAdapter:
@@ -162,16 +175,34 @@ class LemonSqueezyAdapter:
             response = await self._client.request(method, path, params=params)
             if response.status_code == 429:
                 delay = next(rate_limit_delays, None)
-                retry_after = response.headers.get("Retry-After")
-                if delay is not None and retry_after:
-                    delay = float(retry_after)
+                retry_after = retry_after_seconds(response)
+                if delay is not None and retry_after is not None:
+                    delay = retry_after
             elif response.is_server_error:
                 delay = next(server_error_delays, None)
             else:
+                if response.is_error:
+                    self._log_failed_request(method, path, response)
                 return response
             if delay is None:
+                self._log_failed_request(method, path, response)
                 return response
             await asyncio.sleep(delay)
+
+    def _log_failed_request(
+        self, method: str, path: str, response: httpx2.Response
+    ) -> None:
+        # Callers handle a 404 as "gone", so it isn't a failure.
+        if response.status_code == 404:
+            return
+        log.warning(
+            "merchant_migration.lemon_squeezy.request_failed",
+            method=method,
+            path=path,
+            status_code=response.status_code,
+            error_codes=_error_codes(response),
+            store_id=self.store_id,
+        )
 
     async def _list(
         self,
@@ -184,25 +215,6 @@ class LemonSqueezyAdapter:
         body = await self._get_page(path, page, params, page_size=page_size)
         has_more = page < _last_page(body, page)
         return body["data"], has_more, body.get("included", [])
-
-    async def _list_all_concurrently(
-        self, path: str, *, page_size: int, concurrency: int
-    ) -> list[dict[str, Any]]:
-        first = await self._get_page(path, 1, page_size=page_size)
-        last_page = _last_page(first, 1)
-        pages: list[list[dict[str, Any]]] = [first["data"], *([[]] * (last_page - 1))]
-        semaphore = asyncio.Semaphore(concurrency)
-
-        async def read(page: int) -> None:
-            async with semaphore:
-                body = await self._get_page(path, page, page_size=page_size)
-                pages[page - 1] = body["data"]
-
-        # A failed page stops the others, so they don't keep using the rate limit.
-        async with create_task_group() as task_group:
-            for page in range(2, last_page + 1):
-                task_group.start_soon(read, page)
-        return [item for data in pages for item in data]
 
     async def _get_page(
         self,
@@ -268,9 +280,13 @@ class LemonSqueezyAdapter:
         self, cursor: dict[str, Any] | None = None
     ) -> ExtractionPage:
         await self.resolve_store()
+        # A "variants" cursor paged every variant on the account; its page
+        # number means nothing for the store's products, so start them over.
+        if (cursor or {}).get("phase") == "variants":
+            cursor = None
         extraction_cursor = LemonSqueezyExtractionCursor.model_validate(cursor or {})
         match extraction_cursor.phase:
-            case LemonSqueezyExtractionPhase.variants:
+            case LemonSqueezyExtractionPhase.products:
                 records, has_more = await self._extract_variants(extraction_cursor)
             case LemonSqueezyExtractionPhase.discounts:
                 records, has_more = await self._extract_discounts(extraction_cursor)
@@ -302,22 +318,46 @@ class LemonSqueezyAdapter:
         self, cursor: LemonSqueezyExtractionCursor
     ) -> tuple[list[CanonicalRecord], bool]:
         await self._load_all_prices()
-        variants, has_more, included = await self._list(
-            "/variants", cursor.page, {"include": "product"}
-        )
-        products = {item["id"]: item for item in included if item["type"] == "products"}
+        variants, has_more = await self._store_variants(cursor.page)
         currency = await self._currency()
         records: list[CanonicalRecord] = []
-        for variant in variants:
-            product = products.get(str(variant["attributes"]["product_id"]))
-            if product is None or str(product["attributes"]["store_id"]) != str(
-                self.store_id
-            ):
-                continue
+        for variant, product in variants:
             record = self._map_variant(variant, product, currency)
             if record is not None:
                 records.append(record)
         return records, has_more
+
+    async def _store_variants(
+        self, page: int
+    ) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], bool]:
+        """One page of the store's products, with all their variants. Listing
+        `/variants` has no store filter and reads every store the API key can
+        see, which Lemon Squeezy answers with a 500 on large accounts."""
+        products, has_more, _ = await self._list("/products", page, self._store_filter)
+        variants_by_product: list[list[dict[str, Any]]] = [[] for _ in products]
+        semaphore = asyncio.Semaphore(READ_CONCURRENCY)
+
+        async def read(index: int, product_id: str) -> None:
+            async with semaphore:
+                variant_page = 1
+                while True:
+                    batch, more_variants, _ = await self._list(
+                        "/variants", variant_page, {"filter[product_id]": product_id}
+                    )
+                    variants_by_product[index].extend(batch)
+                    if not more_variants:
+                        return
+                    variant_page += 1
+
+        async with create_task_group() as task_group:
+            for index, product in enumerate(products):
+                task_group.start_soon(read, index, product["id"])
+        variants = [
+            (variant, product)
+            for product, batch in zip(products, variants_by_product, strict=True)
+            for variant in batch
+        ]
+        return variants, has_more
 
     async def _load_all_prices(self) -> None:
         """Every price, grouped per variant: a variant's history is its Polar
@@ -443,7 +483,7 @@ class LemonSqueezyAdapter:
 
     async def _discount_variant_ids(self, discount: dict[str, Any]) -> list[str] | None:
         """The variants a product-limited discount applies to, or None when
-        they can't be read: the discount is then left out, never widened to
+        they can't be read: the discount is then skipped, never widened to
         the whole store."""
         if not discount["attributes"].get("is_limited_to_products"):
             return []
@@ -454,14 +494,27 @@ class LemonSqueezyAdapter:
         variant_ids: list[str] = []
         page = 1
         while True:
-            variants, has_more, _ = await self._list(
-                f"/discounts/{discount['id']}/variants", page
-            )
+            try:
+                variants, has_more, _ = await self._list(
+                    f"/discounts/{discount['id']}/variants", page
+                )
+            except httpx2.HTTPStatusError as e:
+                if not e.response.is_client_error or e.response.status_code == 429:
+                    raise
+                variant_ids = []
+                break
             variant_ids.extend(variant["id"] for variant in variants)
             if not has_more:
                 break
             page += 1
-        return variant_ids or None
+        if not variant_ids:
+            log.warning(
+                "merchant_migration.lemon_squeezy.discount_products_unreadable",
+                discount_id=discount["id"],
+                store_id=self.store_id,
+            )
+            return None
+        return variant_ids
 
     def _map_discount(
         self,
@@ -470,7 +523,7 @@ class LemonSqueezyAdapter:
         currency: str,
     ) -> CanonicalDiscount | None:
         attributes = discount["attributes"]
-        if attributes.get("status") != "published" or variant_ids is None:
+        if attributes.get("status") != "published":
             return None
         percent = attributes["amount_type"] == "percent"
         return CanonicalDiscount(
@@ -492,7 +545,8 @@ class LemonSqueezyAdapter:
             )
             if attributes.get("is_limited_redemptions")
             else None,
-            product_source_ids=variant_ids,
+            product_source_ids=variant_ids or [],
+            products_unreadable=variant_ids is None,
         )
 
     async def _extract_customers(
@@ -531,14 +585,12 @@ class LemonSqueezyAdapter:
         customer_countries = _customer_countries(included)
         await self._load_all_prices()
         discounts_by_order = await self._load_redemptions()
-        tax_behaviors = await self._order_tax_behaviors(subscriptions, included)
-        currency = await self._currency()
+        orders = await self._subscription_orders(subscriptions, included)
         records: list[CanonicalRecord] = [
             self._map_subscription(
                 subscription,
                 await self._current_redemptions(subscription, discounts_by_order),
-                tax_behaviors,
-                currency,
+                orders,
                 customer_countries,
             )
             for subscription in subscriptions
@@ -591,26 +643,23 @@ class LemonSqueezyAdapter:
             default=None,
         )
 
-    async def _order_tax_behaviors(
+    async def _subscription_orders(
         self, subscriptions: list[dict[str, Any]], included: list[dict[str, Any]]
-    ) -> dict[str, TaxBehavior]:
-        """Whether each subscription's first order included tax. Prices don't
-        say; the order does, and its renewals follow it. Only these orders are
-        read: paging every order of a large store outlasts the task's time
-        limit."""
-        orders = {item["id"]: item for item in included if item["type"] == "orders"}
-        behaviors: dict[str, TaxBehavior] = {}
+    ) -> dict[str, dict[str, Any]]:
+        """Each subscription's first order, by id. Only these orders are read:
+        paging every order of a large store outlasts the task's time limit."""
+        included_orders = {
+            item["id"]: item for item in included if item["type"] == "orders"
+        }
+        orders: dict[str, dict[str, Any]] = {}
         for subscription in subscriptions:
             order_id = str(subscription["attributes"]["order_id"])
-            order = orders.get(order_id) or await self._retrieve_order(order_id)
-            if order is None:
-                continue
-            tax_inclusive = order["attributes"].get("tax_inclusive")
-            if tax_inclusive is not None:
-                behaviors[order_id] = (
-                    TaxBehavior.inclusive if tax_inclusive else TaxBehavior.exclusive
-                )
-        return behaviors
+            order = included_orders.get(order_id) or await self._retrieve_order(
+                order_id
+            )
+            if order is not None:
+                orders[order_id] = order
+        return orders
 
     async def _retrieve_order(self, order_id: str) -> dict[str, Any] | None:
         response = await self._request("GET", f"/orders/{order_id}")
@@ -725,18 +774,10 @@ class LemonSqueezyAdapter:
         variants: list[tuple[dict[str, Any], str]] = []
         page = 1
         while True:
-            batch, has_more, included = await self._list(
-                "/variants", page, {"include": "product"}
+            batch, has_more = await self._store_variants(page)
+            variants.extend(
+                (variant, product["attributes"]["name"]) for variant, product in batch
             )
-            products = {
-                item["id"]: item for item in included if item["type"] == "products"
-            }
-            for variant in batch:
-                product = products.get(str(variant["attributes"]["product_id"]))
-                if product is not None and str(
-                    product["attributes"]["store_id"]
-                ) == str(self.store_id):
-                    variants.append((variant, product["attributes"]["name"]))
             if not has_more:
                 break
             page += 1
@@ -812,23 +853,40 @@ class LemonSqueezyAdapter:
     async def _load_files(
         self, variant_ids: set[str]
     ) -> dict[str, list[CanonicalBenefitFile]]:
-        """Published files of this store's variants. `/files` has no store
-        filter; other stores' files are left out by their variant."""
+        """Published files of this store's variants, read per variant: listing
+        `/files` unfiltered reads every store the API key can see."""
         files: dict[str, list[CanonicalBenefitFile]] = {}
-        for file in await self._list_all_concurrently(
-            "/files", page_size=FILES_PAGE_SIZE, concurrency=FILES_CONCURRENCY
-        ):
-            attributes = file["attributes"]
-            variant_id = str(attributes["variant_id"])
-            if variant_id not in variant_ids or attributes.get("status") != "published":
-                continue
-            files.setdefault(variant_id, []).append(
-                CanonicalBenefitFile(
-                    source_id=file["id"],
-                    name=attributes["name"],
-                    size=int(attributes.get("size") or 0),
-                )
-            )
+        semaphore = asyncio.Semaphore(READ_CONCURRENCY)
+
+        async def read(variant_id: str) -> None:
+            async with semaphore:
+                page = 1
+                while True:
+                    batch, has_more, _ = await self._list(
+                        "/files",
+                        page,
+                        {"filter[variant_id]": variant_id},
+                        page_size=FILES_PAGE_SIZE,
+                    )
+                    for file in batch:
+                        attributes = file["attributes"]
+                        if attributes.get("status") != "published":
+                            continue
+                        files.setdefault(variant_id, []).append(
+                            CanonicalBenefitFile(
+                                source_id=file["id"],
+                                name=attributes["name"],
+                                size=int(attributes.get("size") or 0),
+                            )
+                        )
+                    if not has_more:
+                        return
+                    page += 1
+
+        # A failed read stops the others, so they don't keep using the rate limit.
+        async with create_task_group() as task_group:
+            for variant_id in variant_ids:
+                task_group.start_soon(read, variant_id)
         return files
 
     async def file_download_url(self, file_source_id: str) -> str:
@@ -893,8 +951,7 @@ class LemonSqueezyAdapter:
             await self._current_redemptions(
                 body["data"], await self._load_redemptions()
             ),
-            await self._order_tax_behaviors([body["data"]], body.get("included", [])),
-            await self._currency(),
+            await self._subscription_orders([body["data"]], body.get("included", [])),
             _customer_countries(body.get("included", [])),
         )
 
@@ -968,11 +1025,11 @@ class LemonSqueezyAdapter:
         self,
         subscription: dict[str, Any],
         redemptions: list[dict[str, Any]],
-        tax_behaviors: dict[str, TaxBehavior],
-        currency: str,
+        orders: dict[str, dict[str, Any]],
         customer_countries: dict[str, str],
     ) -> CanonicalSubscription:
         attributes = subscription["attributes"]
+        order = orders.get(str(attributes["order_id"]))
         status = attributes["status"]
         item = attributes.get("first_subscription_item") or {}
         cancelled = bool(attributes.get("cancelled"))
@@ -1024,10 +1081,10 @@ class LemonSqueezyAdapter:
             trial_end=parse_datetime(attributes.get("trial_ends_at")),
             latest_invoice_unpaid=status in ("past_due", "unpaid"),
             anchor_day=attributes.get("billing_anchor"),
-            currency=currency,
+            currency=_order_currency(order),
             # Lemon Squeezy is the merchant of record and always computes tax.
             automatic_tax=True,
-            price_tax_behavior=tax_behaviors.get(str(attributes["order_id"])),
+            price_tax_behavior=_order_tax_behavior(order),
             order_item_source_id=str(attributes["order_item_id"])
             if attributes.get("order_item_id") is not None
             else None,
@@ -1138,6 +1195,28 @@ _KIND_ORDER: dict[CanonicalBenefitType, int] = {
     "downloadables": 1,
     "custom": 2,
 }
+
+
+def _order_currency(order: dict[str, Any] | None) -> str | None:
+    """The currency the subscription pays in. Prices carry no currency: their
+    amounts are in the store's currency when they were made, which the merchant
+    may have changed since. The first order says which one it was, and
+    without it we don't guess."""
+    if order is None:
+        return None
+    currency = order["attributes"].get("currency")
+    return currency.lower() if currency else None
+
+
+def _order_tax_behavior(order: dict[str, Any] | None) -> TaxBehavior | None:
+    """Whether the first order included tax. Prices don't say; the order does,
+    and its renewals follow it."""
+    if order is None:
+        return None
+    tax_inclusive = order["attributes"].get("tax_inclusive")
+    if tax_inclusive is None:
+        return None
+    return TaxBehavior.inclusive if tax_inclusive else TaxBehavior.exclusive
 
 
 def _renews(price: dict[str, Any]) -> bool:

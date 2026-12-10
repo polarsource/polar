@@ -22,6 +22,7 @@ from adaptix.provider import CannotProvide, Mediator
 from polar import _httpx_compat
 from polar._errors import PolarError
 from polar.actor import validate_actor
+from polar.benefit import GrantedBenefit
 from polar.logging import get_logger
 from polar.metering.errors import (
     DropReason,
@@ -49,6 +50,7 @@ log = get_logger(__name__)
 _EnvironmentT = typing.TypeVar("_EnvironmentT", bound=str)
 _ModelT = typing.TypeVar("_ModelT")
 RequestTimeout: typing.TypeAlias = _httpx_compat.RequestTimeout
+_GRANTS_PAGE_SIZE = 100
 
 
 class _OpenEnumMarker:
@@ -190,7 +192,7 @@ def _default_headers(
     headers = {
         "Polar-Version": version,
         "Authorization": f"Bearer {access_token}",
-        "User-Agent": "polar-sdk-python/1.5.0",
+        "User-Agent": "polar-sdk-python/1.6.0",
     }
     if organization_id is not None:
         headers["Polar-Organization"] = organization_id
@@ -482,6 +484,74 @@ class PolarAsyncBase:
         response = await self._client.send_request(request)
         result: CustomerMeterList = parse_response_json(response, CustomerMeterList)
         return result.items[0] if result.items else None
+
+    async def _benefit(
+        self,
+        *,
+        customer_id: str | None = None,
+        external_customer_id: str | None = None,
+        member_id: str | None = None,
+        external_member_id: str | None = None,
+        benefit_id: str | None = None,
+        external_benefit_id: str | None = None,
+    ) -> GrantedBenefit | None:
+        validate_actor(customer_id, member_id, external_customer_id, external_member_id)
+        if (benefit_id is None) == (external_benefit_id is None):
+            raise ValueError("Provide exactly one benefit_id or external_benefit_id")
+        if self.outpost is not None:
+            from polar.outpost.errors import PolarOutpostError
+
+            try:
+                return await self.outpost.benefit(
+                    customer_id=customer_id,
+                    external_customer_id=external_customer_id,
+                    member_id=member_id,
+                    external_member_id=external_member_id,
+                    benefit_id=benefit_id,
+                    external_benefit_id=external_benefit_id,
+                )
+            except PolarOutpostError:
+                pass
+        # The API filters grants by customer and benefit: the member is matched here, so
+        # that a grant to the customer counts for each member.
+        page = 1
+        while True:
+            request = self._client.build_request(
+                method="GET",
+                url="/v1/benefit-grants/",
+                query_params={
+                    "customer_id": customer_id,
+                    "external_customer_id": external_customer_id,
+                    "benefit_id": benefit_id,
+                    "external_benefit_id": external_benefit_id,
+                    "is_granted": "true",
+                    "limit": _GRANTS_PAGE_SIZE,
+                    "page": page if page > 1 else None,
+                },
+            )
+            response = await self._client.send_request(request)
+            result = parse_response_json(response)
+            for grant in result["items"]:
+                if grant["manually_revoked_at"] is None and (
+                    grant["member_id"] is None
+                    or (
+                        grant["member_id"] == member_id
+                        if member_id is not None
+                        else (grant["member"] or {}).get("external_id")
+                        == external_member_id
+                        if external_member_id is not None
+                        else True
+                    )
+                ):
+                    benefit = grant["benefit"]
+                    return GrantedBenefit(
+                        id=benefit["id"],
+                        external_id=benefit["external_id"],
+                        metadata=benefit["metadata"],
+                    )
+            if page >= result["pagination"]["max_page"]:
+                return None
+            page += 1
 
     def _require_event_queue(self) -> EventQueue:
         if self._event_queue is None:

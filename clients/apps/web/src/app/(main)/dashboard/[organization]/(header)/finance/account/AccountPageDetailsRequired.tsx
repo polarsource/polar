@@ -4,7 +4,6 @@ import { ReviewChecklist } from '@/components/Finance/Account/ReviewChecklist'
 import {
   STEP_LABELS,
   isIncompleteStep,
-  isRequiredStep,
 } from '@/components/Finance/Account/sections/stepLabels'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { extractApiErrorMessage } from '@/utils/api/errors'
@@ -92,9 +91,7 @@ export const AccountPageDetailsRequired = ({ organization }: Props) => {
     })
   }
 
-  const remainingSteps = steps.filter(
-    (step) => isRequiredStep(step) && isIncompleteStep(step),
-  )
+  const remainingSteps = steps.filter(isIncompleteStep)
   const canSubmit = !!reviewState?.can_submit
 
   const submitButton = (

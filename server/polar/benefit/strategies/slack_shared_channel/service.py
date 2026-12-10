@@ -56,6 +56,7 @@ class BenefitSlackSharedChannelService(
     ]
 ):
     _client = slack_client
+    grant_follows_versions = True
 
     async def grant(
         self,

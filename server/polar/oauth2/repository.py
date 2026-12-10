@@ -11,6 +11,7 @@ from polar.kit.crypto import get_token_hash_candidates
 from polar.kit.repository import RepositoryBase, RepositoryTokenHashMixin
 from polar.kit.utils import utc_now
 from polar.models import (
+    FederationPolicy,
     OAuth2AuthorizationCode,
     OAuth2Client,
     OAuth2Token,
@@ -28,6 +29,11 @@ def stale_oauth2_client(cutoff: datetime) -> ColumnElement[bool]:
         .where(OAuth2Token.client_id == OAuth2Client.client_id)
         .exists()
     )
+    has_federation_policy = (
+        select(FederationPolicy.id)
+        .where(FederationPolicy.oauth2_client_id == OAuth2Client.id)
+        .exists()
+    )
     return and_(
         OAuth2Client.user_id.is_(None),
         OAuth2Client.agent_id.is_(None),
@@ -35,6 +41,7 @@ def stale_oauth2_client(cutoff: datetime) -> ColumnElement[bool]:
         OAuth2Client.first_party.is_(False),
         OAuth2Client.client_id.not_in(protected_client_ids),
         ~has_tokens,
+        ~has_federation_policy,
     )
 
 
@@ -100,6 +107,17 @@ def revoke_refresh_token_family(
     )
 
 
+def lock_unused_subject_token(session: Session, jti: str) -> bool:
+    """Tell whether no token was issued yet for this subject token.
+
+    Concurrent exchanges of the same subject token wait for each other.
+    """
+    lock_key = func.hashtextextended(f"oauth2.subject_token:{jti}", 0)
+    session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+    statement = select(OAuth2Token.id).where(OAuth2Token.nonce == jti).limit(1)
+    return session.execute(statement).first() is None
+
+
 class OAuth2TokenRepository(
     RepositoryTokenHashMixin[OAuth2Token],
     RepositoryBase[OAuth2Token],
@@ -125,6 +143,10 @@ class OAuth2TokenRepository(
         )
         return and_(
             OAuth2Token.issued_at + OAuth2Token.expires_in < timestamp,
+            or_(
+                OAuth2Token.subject_token_expires_at.is_(None),
+                OAuth2Token.subject_token_expires_at < timestamp,
+            ),
             or_(
                 OAuth2Token.refresh_token.is_(None),
                 and_(
@@ -189,6 +211,21 @@ class OAuth2TokenRepository(
             update(OAuth2Token)
             .where(
                 OAuth2Token.agent_id == agent_id,
+                or_(
+                    OAuth2Token.access_token_revoked_at == 0,
+                    OAuth2Token.refresh_token_revoked_at == 0,
+                ),
+            )
+            .values(access_token_revoked_at=now, refresh_token_revoked_at=now)
+        )
+        await self.session.execute(statement)
+
+    async def revoke_by_client(self, client_id: str) -> None:
+        now = int(time.time())
+        statement = (
+            update(OAuth2Token)
+            .where(
+                OAuth2Token.client_id == client_id,
                 or_(
                     OAuth2Token.access_token_revoked_at == 0,
                     OAuth2Token.refresh_token_revoked_at == 0,

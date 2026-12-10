@@ -18,7 +18,7 @@ from polar.kit.schemas import (
 )
 from polar.kit.versioning import version
 from polar.models import Checkout
-from polar.openapi import APITag
+from polar.openapi import APITag, cli_api_version
 from polar.organization.embed_hosts import (
     csp_frame_ancestors,
     match_origin,
@@ -115,6 +115,7 @@ CheckoutForbiddenError = {
     summary="List Checkout Sessions",
     response_model=ListResource[CheckoutSchema],
     tags=[APITag.mcp, APITag.cli],
+    openapi_extra=cli_api_version(V2027_01),
 )
 async def list(
     filters: Annotated[CheckoutListParams, Query()],
@@ -289,7 +290,7 @@ async def client_get(
     session: AsyncSession = Depends(get_db_session),
 ) -> Checkout:
     """Get a checkout session by client secret."""
-    return await checkout_service.get_by_client_secret(session, client_secret)
+    return await checkout_service.get_public_by_client_secret(session, client_secret)
 
 
 @inner_router.patch(

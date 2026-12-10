@@ -412,7 +412,9 @@ class OrganizationService:
         statement = repository.get_statement_by_org_ids(org_ids)
 
         if slug is not None:
-            statement = statement.where(Organization.slug == slug)
+            statement = statement.where(
+                Organization.platform_id.is_(None), Organization.slug == slug
+            )
 
         statement = repository.apply_sorting(statement, sorting)
 
@@ -499,7 +501,9 @@ class OrganizationService:
                 ]
             )
 
-        create_data = create_schema.model_dump(exclude_unset=True, exclude_none=True)
+        create_data = create_schema.model_dump(
+            exclude_unset=True, exclude_none=True, exclude={"socials"}
+        )
         create_data["feature_settings"] = {
             **create_data.get("feature_settings", {}),
             # Meter cycling is GA, but API versions up to 2026-10 still expose the
@@ -573,7 +577,7 @@ class OrganizationService:
         """Make `owner` the owner of a new organization and run its setup."""
         polar_self_service.enqueue_create_customer(
             organization_id=organization.id,
-            name=organization.name,
+            name=organization.display_name,
             slug=organization.slug,
             owner_external_id=str(owner.id),
             owner_email=owner.email,
@@ -723,6 +727,7 @@ class OrganizationService:
                 "dispute_settings",
                 "customer_portal_settings",
                 "details",
+                "socials",
             },
         )
 
@@ -1057,7 +1062,7 @@ class OrganizationService:
         update_dict: dict[str, Any] = {}
         pii_fields = ["name", "website", "customer_invoice_prefix"]
 
-        if release_slug:
+        if release_slug and organization.slug:
             now = datetime.now(UTC)
             update_dict["slug_history"] = [
                 *organization.slug_history,
@@ -2296,11 +2301,9 @@ class OrganizationService:
             self._build_product_description_check(organization),
             await product_url_task,
             await self._build_email_check(session, organization),
-            self._build_socials_check(organization),
         ]
 
         submitted_at = organization.details_submitted_at
-        optional_keys = {OrganizationReviewCheckKey.IDENTITY_SOCIAL_LINKS}
         is_blocked = any(
             step.status
             in (
@@ -2308,7 +2311,6 @@ class OrganizationService:
                 OrganizationReviewCheckStatus.PENDING,
             )
             for step in preliminary_steps
-            if step.key not in optional_keys
         )
         can_submit = submitted_at is None and not is_blocked
 
@@ -2409,14 +2411,6 @@ class OrganizationService:
             status=OrganizationReviewCheckStatus.PASSED,
             value=organization.website,
         )
-
-    def _build_socials_check(
-        self, organization: Organization
-    ) -> OrganizationReviewCheck:
-        key = OrganizationReviewCheckKey.IDENTITY_SOCIAL_LINKS
-        if not organization.socials:
-            return self._not_started_check(key)
-        return self._passed_check(key)
 
     def _build_identity_verification_check(
         self, owner_user: User | None, *, restricted: bool = False

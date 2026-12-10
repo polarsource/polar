@@ -35,6 +35,7 @@ interface FileUploadProps<T extends FileRead | schemas['FileUpload']> {
   service: schemas['FileServiceTypes']
   accept?: Accept
   maxSize?: number
+  multiple?: boolean
   organization: schemas['Organization']
   initialFiles: FileRead[]
   onFilesUpdated: (files: FileObject<T>[]) => void
@@ -47,6 +48,7 @@ export const useFileUpload = <T extends FileRead | schemas['FileUpload']>({
   service,
   accept,
   maxSize,
+  multiple = true,
   organization,
   onFilesUpdated,
   onFilesRejected,
@@ -166,6 +168,7 @@ export const useFileUpload = <T extends FileRead | schemas['FileUpload']>({
 
   const dropzone = useDropzone({
     maxSize,
+    multiple,
     accept,
     onDrop,
     disabled,

@@ -1,5 +1,6 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { PortalBackLink } from '@/components/CustomerPortal/PortalPrimitives'
 import { OrderPayment } from '@/components/CustomerPortal/OrderPayment/OrderPayment'
 import { createClientSideAPI } from '@/utils/client'
@@ -20,7 +21,7 @@ const PayPage = ({
 }) => {
   const searchParams = useSearchParams()
   const api = createClientSideAPI(customerSessionToken)
-  const backHref = `/${organization.slug}/portal/overview?${searchParams.toString()}`
+  const backHref = `${getCustomerPortalPath(organization.slug)}/overview?${searchParams.toString()}`
   return (
     <Box
       minHeight="100vh"
@@ -39,10 +40,10 @@ const PayPage = ({
             <Avatar
               className="h-8 w-8 flex-none text-xs"
               avatar_url={organization.avatar_url}
-              name={organization.name}
+              name={organization.display_name}
             />
             <Text variant="heading-xxs" as="span">
-              {organization.name}
+              {organization.display_name}
             </Text>
           </Box>
         </Box>

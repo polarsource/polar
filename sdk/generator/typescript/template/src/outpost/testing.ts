@@ -55,6 +55,8 @@ export interface PolarServer {
 export const startPolarServer = async (
   reducers: Reducer[],
   snapshot?: Record<string, unknown>,
+  grants?: Record<string, unknown>,
+  benefits?: Record<string, unknown>[],
 ): Promise<PolarServer> => {
   let cursor = 0;
   const server = createServer(async (request, response) => {
@@ -66,13 +68,23 @@ export const startPolarServer = async (
       response.end(JSON.stringify(value));
     };
     if (url.pathname === "/v1/outpost/configuration")
-      return body({ organization_id: "org", reducers });
+      return body({ organization_id: "org", reducers, ...(benefits && { benefits }) });
     if (url.pathname === "/v1/outpost/meter-usage")
       return body(
         snapshot
           ? (JSON.parse(data).identities as Record<string, unknown>[]).map((identity) => ({
               customer_exists: true,
               ...snapshot,
+              ...identity,
+            }))
+          : [],
+      );
+    if (url.pathname === "/v1/outpost/benefit-grants")
+      return body(
+        grants
+          ? (JSON.parse(data).identities as Record<string, unknown>[]).map((identity) => ({
+              customer_exists: true,
+              ...grants,
               ...identity,
             }))
           : [],

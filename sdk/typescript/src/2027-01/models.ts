@@ -726,6 +726,34 @@ export type DiscountSortProperty =
  */
 export type DiscountType = "fixed" | "percentage";
 /**
+ * DisputeEvidenceField
+ */
+export type DisputeEvidenceField =
+  | "access_activity_log"
+  | "cancellation_policy"
+  | "cancellation_policy_disclosure"
+  | "cancellation_rebuttal"
+  | "customer_communication"
+  | "customer_email_address"
+  | "customer_name"
+  | "customer_purchase_ip"
+  | "duplicate_charge_documentation"
+  | "duplicate_charge_explanation"
+  | "product_description"
+  | "refund_policy"
+  | "refund_policy_disclosure"
+  | "refund_refusal_explanation"
+  | "uncategorized_file"
+  | "uncategorized_text";
+/**
+ * DisputeEvidenceKind
+ */
+export type DisputeEvidenceKind = "text" | "file";
+/**
+ * DisputeEvidenceSource
+ */
+export type DisputeEvidenceSource = "merchant" | "platform";
+/**
  * DisputeSortProperty
  */
 export type DisputeSortProperty = "created_at" | "-created_at" | "amount" | "-amount";
@@ -14619,6 +14647,10 @@ export interface Dispute {
    * The ID of the support case for this dispute, if one was opened.
    */
   case_id: string | null;
+  /**
+   * The evidence to provide when countering the dispute, based on its `reason`.
+   */
+  evidence_requirements: DisputeEvidenceRequirement[];
 }
 
 /**
@@ -14711,6 +14743,24 @@ export interface DisputeCustomer {
    * avatar_url
    */
   avatar_url: string | null;
+}
+
+/**
+ * A piece of evidence that supports countering a dispute.
+ */
+export interface DisputeEvidenceRequirement {
+  /**
+   * The evidence the card network expects.
+   */
+  field: DisputeEvidenceField;
+  /**
+   * Whether the evidence is text or an uploaded file.
+   */
+  kind: DisputeEvidenceKind;
+  /**
+   * Who provides the evidence. `platform` evidence is filled in by Polar from the order.
+   */
+  source: DisputeEvidenceSource;
 }
 
 /**

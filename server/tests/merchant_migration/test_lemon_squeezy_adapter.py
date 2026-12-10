@@ -100,7 +100,11 @@ def _subscription(**overrides: Any) -> dict[str, Any]:
     }
 
 
-ORDER = {"type": "orders", "id": "70", "attributes": {"tax_inclusive": False}}
+ORDER = {
+    "type": "orders",
+    "id": "70",
+    "attributes": {"tax_inclusive": False, "currency": "USD"},
+}
 
 ROUTES: dict[str, dict[str, Any]] = {
     "/v1/stores": _page([STORE]),
@@ -109,6 +113,20 @@ ROUTES: dict[str, dict[str, Any]] = {
             _price("20", 10, 900, "2025-01-01T00:00:00Z"),
             _price("21", 10, 1200, "2026-01-01T00:00:00Z"),
             _price("99", 999, 500, "2026-01-01T00:00:00Z"),
+        ]
+    ),
+    "/v1/products": _page(
+        [
+            {
+                "type": "products",
+                "id": "5",
+                "attributes": {"store_id": 1, "name": "App", "status": "published"},
+            },
+            {
+                "type": "products",
+                "id": "6",
+                "attributes": {"store_id": 2, "name": "Other store"},
+            },
         ]
     ),
     "/v1/variants": _page(
@@ -123,19 +141,7 @@ ROUTES: dict[str, dict[str, Any]] = {
                 "id": "999",
                 "attributes": {"product_id": 6, "name": "Other", "status": "published"},
             },
-        ],
-        included=[
-            {
-                "type": "products",
-                "id": "5",
-                "attributes": {"store_id": 1, "name": "App", "status": "published"},
-            },
-            {
-                "type": "products",
-                "id": "6",
-                "attributes": {"store_id": 2, "name": "Other store"},
-            },
-        ],
+        ]
     ),
     "/v1/discounts": _page(
         [
@@ -255,6 +261,23 @@ def _instance(
     }
 
 
+FILTERED_ROUTES = {
+    "/v1/products": "store_id",
+    "/v1/variants": "product_id",
+    "/v1/files": "variant_id",
+}
+
+
+def _filtered(
+    body: dict[str, Any], request: httpx2.Request, attribute: str
+) -> dict[str, Any]:
+    value = request.url.params[f"filter[{attribute}]"]
+    data = [
+        item for item in body["data"] if str(item["attributes"][attribute]) == value
+    ]
+    return {**body, "data": data}
+
+
 def _adapter(
     routes: dict[str, Any] | None = None, store_id: str | None = None
 ) -> tuple[LemonSqueezyAdapter, list[httpx2.Request]]:
@@ -268,6 +291,8 @@ def _adapter(
             return body.pop(0)
         if body is None:
             return httpx2.Response(404, json={"errors": []})
+        if request.url.path in FILTERED_ROUTES:
+            body = _filtered(body, request, FILTERED_ROUTES[request.url.path])
         return httpx2.Response(200, json=body)
 
     client = httpx2.AsyncClient(
@@ -341,16 +366,16 @@ class TestExtract:
     async def test_files_failing_together_fail_the_precheck(self) -> None:
         adapter, _ = _adapter(
             {
-                "/v1/variants": _page(
-                    [_variant("10", 5), _variant("11", 5)],
-                    included=[
+                "/v1/products": _page(
+                    [
                         {
                             "type": "products",
                             "id": "5",
                             "attributes": {"store_id": 1, "name": "App"},
                         }
-                    ],
+                    ]
                 ),
+                "/v1/variants": _page([_variant("10", 5), _variant("11", 5)]),
                 "/v1/files": [
                     httpx2.Response(200, json=_page([], last_page=3)),
                     httpx2.Response(403, json={"errors": []}),
@@ -391,6 +416,32 @@ class TestExtract:
         assert [
             r.url.path for r in requests if r.url.path.startswith("/v1/orders")
         ] == ["/v1/orders/70"]
+
+    async def test_subscription_pays_in_its_order_currency(self) -> None:
+        php_order = {**ORDER, "attributes": {"tax_inclusive": False, "currency": "PHP"}}
+        adapter, _ = _adapter(
+            {"/v1/subscriptions": _page([_subscription()], included=[php_order])}
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
+        assert subscription.currency == "php"
+        [product] = [r for r in records if isinstance(r, CanonicalProduct)]
+        assert {price.currency for price in product.prices} == {"usd"}
+
+    async def test_subscription_without_order_currency_has_no_currency(
+        self,
+    ) -> None:
+        order = {**ORDER, "attributes": {"tax_inclusive": False}}
+        adapter, _ = _adapter(
+            {"/v1/subscriptions": _page([_subscription()], included=[order])}
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
+        assert subscription.currency is None
 
     async def test_usage_price_reads_decimal_cents(self) -> None:
         usage = {"usage_aggregation": "sum"}
@@ -485,6 +536,48 @@ class TestExtract:
         assert product.prices[0].amount == 1099
         assert product.prices[0].pricing_scheme == CanonicalPricingScheme.fixed
 
+    async def test_pages_variants_by_the_stores_products(self) -> None:
+        adapter, requests = _adapter(
+            {
+                "/v1/products": [
+                    httpx2.Response(
+                        200,
+                        json=_page(
+                            [
+                                {
+                                    "type": "products",
+                                    "id": "5",
+                                    "attributes": {"store_id": 1, "name": "App"},
+                                }
+                            ],
+                            last_page=2,
+                        ),
+                    )
+                ]
+            },
+            store_id="1",
+        )
+
+        page = await adapter.extract_page({"phase": "products"})
+
+        [product] = page.records
+        assert isinstance(product, CanonicalProduct)
+        assert page.next_cursor == {"phase": "products", "page": 2}
+        [products_request] = [r for r in requests if r.url.path == "/v1/products"]
+        assert products_request.url.params["page[number]"] == "1"
+
+    async def test_restarts_a_cursor_saved_before_products_were_paged(
+        self,
+    ) -> None:
+        adapter, requests = _adapter(store_id="1")
+
+        page = await adapter.extract_page({"phase": "variants", "page": 3})
+
+        [product] = page.records
+        assert isinstance(product, CanonicalProduct)
+        [products_request] = [r for r in requests if r.url.path == "/v1/products"]
+        assert products_request.url.params["page[number]"] == "1"
+
     async def test_default_variant_is_sold_under_the_product_name(self) -> None:
         variants = ROUTES["/v1/variants"]
         adapter, _ = _adapter(
@@ -565,12 +658,53 @@ class TestExtract:
         assert subscription.discount_source_ids == []
         assert not [r for r in requests if r.url.path == "/v1/subscription-invoices"]
 
-    async def test_limited_discount_without_variants_is_left_out(self) -> None:
+    async def test_limited_discount_without_variants_is_unreadable(self) -> None:
         adapter, _ = _adapter({"/v1/discounts/30/variants": _page([])})
 
         records = [record async for record in adapter.extract()]
 
-        assert not [r for r in records if isinstance(r, CanonicalDiscount)]
+        [discount] = [r for r in records if isinstance(r, CanonicalDiscount)]
+        assert discount.products_unreadable
+        assert discount.product_source_ids == []
+
+    async def test_limited_discount_with_forbidden_variants_is_unreadable(
+        self,
+    ) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/discounts/30/variants": [
+                    httpx2.Response(403, json={"errors": [{"detail": "Forbidden"}]})
+                ]
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [discount] = [r for r in records if isinstance(r, CanonicalDiscount)]
+        assert discount.products_unreadable
+        assert [r for r in records if isinstance(r, CanonicalSubscription)]
+
+    async def test_limited_discount_variants_rate_limit_raises(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lemon_squeezy, "RATE_LIMIT_RETRY_DELAYS", ())
+        adapter, _ = _adapter(
+            {"/v1/discounts/30/variants": [httpx2.Response(429, json={})]}
+        )
+
+        with pytest.raises(httpx2.HTTPStatusError):
+            [record async for record in adapter.extract()]
+
+    async def test_limited_discount_variants_server_error_raises(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(lemon_squeezy, "SERVER_ERROR_RETRY_DELAYS", ())
+        adapter, _ = _adapter(
+            {"/v1/discounts/30/variants": [httpx2.Response(500, json={})]}
+        )
+
+        with pytest.raises(httpx2.HTTPStatusError):
+            [record async for record in adapter.extract()]
 
 
 @pytest.mark.anyio
@@ -604,6 +738,22 @@ class TestGetSourceAccount:
             {
                 "/v1/stores": [
                     httpx2.Response(429, headers={"Retry-After": "0"}),
+                    httpx2.Response(200, json=_page([STORE])),
+                ]
+            }
+        )
+
+        await adapter.get_source_account()
+
+        assert len(requests) == 2
+
+    async def test_retries_when_rate_limited_with_http_date(self) -> None:
+        adapter, requests = _adapter(
+            {
+                "/v1/stores": [
+                    httpx2.Response(
+                        429, headers={"Retry-After": "Thu, 01 Jan 1970 00:00:00 GMT"}
+                    ),
                     httpx2.Response(200, json=_page([STORE])),
                 ]
             }
@@ -697,6 +847,23 @@ class TestGetSubscription:
         assert lookup.url.params["filter[order_item_id]"] == "80"
         [instances] = [r for r in requests if r.url.path == "/v1/license-key-instances"]
         assert instances.url.params["filter[license_key_id]"] == "60"
+
+    async def test_pays_in_its_order_currency(self) -> None:
+        php_order = {**ORDER, "attributes": {"tax_inclusive": True, "currency": "PHP"}}
+        adapter, _ = _adapter(
+            {
+                "/v1/subscriptions/100": {
+                    "data": _subscription(),
+                    "included": [php_order],
+                }
+            }
+        )
+
+        subscription = await adapter.get_subscription("100")
+
+        assert subscription is not None
+        assert subscription.currency == "php"
+        assert subscription.price_tax_behavior == TaxBehavior.inclusive
 
     async def test_skips_activations_of_a_key_without_any(self) -> None:
         adapter, requests = _adapter(
@@ -911,6 +1078,25 @@ class TestListBenefits:
         }
         adapter, _ = _adapter(
             {
+                "/v1/products": _page(
+                    [
+                        {
+                            "type": "products",
+                            "id": "5",
+                            "attributes": {"store_id": 1, "name": "App"},
+                        },
+                        {
+                            "type": "products",
+                            "id": "6",
+                            "attributes": {"store_id": 2, "name": "Other"},
+                        },
+                        {
+                            "type": "products",
+                            "id": "8",
+                            "attributes": {"store_id": 1, "name": "Plugin"},
+                        },
+                    ]
+                ),
                 "/v1/variants": _page(
                     [
                         _variant("10", 5, **license),
@@ -929,24 +1115,7 @@ class TestListBenefits:
                         ),
                         _variant("14", 8, **license),
                         _variant("999", 6, **license),
-                    ],
-                    included=[
-                        {
-                            "type": "products",
-                            "id": "5",
-                            "attributes": {"store_id": 1, "name": "App"},
-                        },
-                        {
-                            "type": "products",
-                            "id": "6",
-                            "attributes": {"store_id": 2, "name": "Other"},
-                        },
-                        {
-                            "type": "products",
-                            "id": "8",
-                            "attributes": {"store_id": 1, "name": "Plugin"},
-                        },
-                    ],
+                    ]
                 ),
                 "/v1/files": _page(
                     [
@@ -988,12 +1157,8 @@ class TestListBenefits:
     async def test_variant_once_sold_one_time_is_for_one_time(self) -> None:
         adapter, _ = _adapter(
             {
-                "/v1/variants": _page(
+                "/v1/products": _page(
                     [
-                        _variant("10", 5, has_license_keys=True),
-                        _variant("14", 8, has_license_keys=True),
-                    ],
-                    included=[
                         {
                             "type": "products",
                             "id": "5",
@@ -1004,7 +1169,13 @@ class TestListBenefits:
                             "id": "8",
                             "attributes": {"store_id": 1, "name": "Plugin"},
                         },
-                    ],
+                    ]
+                ),
+                "/v1/variants": _page(
+                    [
+                        _variant("10", 5, has_license_keys=True),
+                        _variant("14", 8, has_license_keys=True),
+                    ]
                 ),
                 "/v1/files": _page([]),
                 "/v1/prices": _page(
@@ -1028,32 +1199,31 @@ class TestListBenefits:
         assert not subscription_only.for_one_time
 
     async def test_files_are_listed_in_small_pages(self) -> None:
-        adapter, requests = _adapter(
-            {"/v1/variants": _page([]), "/v1/files": _page([])}, store_id="1"
-        )
+        adapter, requests = _adapter(store_id="1")
 
         await adapter.list_benefits()
 
         [files_request] = [r for r in requests if r.url.path == "/v1/files"]
         assert files_request.url.params["page[size]"] == "10"
+        assert files_request.url.params["filter[variant_id]"] == "10"
 
     async def test_files_pages_are_all_read(self) -> None:
         adapter, requests = _adapter(
             {
-                "/v1/variants": _page(
-                    [_variant("10", 5), _variant("11", 5)],
-                    included=[
+                "/v1/products": _page(
+                    [
                         {
                             "type": "products",
                             "id": "5",
                             "attributes": {"store_id": 1, "name": "App"},
                         }
-                    ],
+                    ]
                 ),
+                "/v1/variants": _page([_variant("10", 5)]),
                 "/v1/files": [
                     httpx2.Response(200, json=_page([_file("1", 10)], last_page=3)),
                     httpx2.Response(200, json=_page([_file("2", 10)], last_page=3)),
-                    httpx2.Response(200, json=_page([_file("3", 11)], last_page=3)),
+                    httpx2.Response(200, json=_page([_file("3", 10)], last_page=3)),
                 ],
             },
             store_id="1",
@@ -1067,6 +1237,45 @@ class TestListBenefits:
         assert sorted(
             r.url.params["page[number]"] for r in requests if r.url.path == "/v1/files"
         ) == ["1", "2", "3"]
+
+    async def test_reads_only_the_stores_products(self) -> None:
+        adapter, requests = _adapter(store_id="1")
+
+        benefits = await adapter.list_benefits()
+
+        assert benefits == []
+        [products_request] = [r for r in requests if r.url.path == "/v1/products"]
+        assert products_request.url.params["filter[store_id]"] == "1"
+        variants_requests = [r for r in requests if r.url.path == "/v1/variants"]
+        assert [r.url.params.get("filter[product_id]") for r in variants_requests] == [
+            "5"
+        ]
+        assert all("include" not in r.url.params for r in variants_requests)
+
+    async def test_reads_every_page_of_a_products_variants(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/variants": [
+                    httpx2.Response(
+                        200,
+                        json=_page(
+                            [_variant("10", 5, has_license_keys=True)], last_page=2
+                        ),
+                    ),
+                    httpx2.Response(
+                        200,
+                        json=_page(
+                            [_variant("11", 5, has_license_keys=True)], last_page=2
+                        ),
+                    ),
+                ],
+            },
+            store_id="1",
+        )
+
+        [benefit] = await adapter.list_benefits()
+
+        assert benefit.product_source_ids == ["10", "11"]
 
 
 @pytest.mark.anyio

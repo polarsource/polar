@@ -711,6 +711,33 @@ DiscountSortProperty: typing.TypeAlias = typing.Annotated[
     _OPEN_ENUM,
 ]
 DiscountType: typing.TypeAlias = typing.Literal["fixed", "percentage"]
+DisputeEvidenceField: typing.TypeAlias = typing.Annotated[
+    typing.Literal[
+        "access_activity_log",
+        "cancellation_policy",
+        "cancellation_policy_disclosure",
+        "cancellation_rebuttal",
+        "customer_communication",
+        "customer_email_address",
+        "customer_name",
+        "customer_purchase_ip",
+        "duplicate_charge_documentation",
+        "duplicate_charge_explanation",
+        "product_description",
+        "refund_policy",
+        "refund_policy_disclosure",
+        "refund_refusal_explanation",
+        "uncategorized_file",
+        "uncategorized_text",
+    ],
+    _OPEN_ENUM,
+]
+DisputeEvidenceKind: typing.TypeAlias = typing.Annotated[
+    typing.Literal["text", "file"], _OPEN_ENUM
+]
+DisputeEvidenceSource: typing.TypeAlias = typing.Annotated[
+    typing.Literal["merchant", "platform"], _OPEN_ENUM
+]
 DisputeSortProperty: typing.TypeAlias = typing.Annotated[
     typing.Literal["created_at", "-created_at", "amount", "-amount"], _OPEN_ENUM
 ]

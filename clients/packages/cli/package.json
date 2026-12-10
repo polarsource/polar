@@ -1,7 +1,7 @@
 {
   "name": "@polar-sh/cli",
   "private": true,
-  "version": "3.5.0",
+  "version": "3.7.0",
   "description": "",
   "bin": "bin/cli.js",
   "type": "module",
@@ -41,7 +41,7 @@
     "@napi-rs/keyring": "2.1.2",
     "@polar-sh/cli-commands": "file:../../../sdk/cli-commands",
     "@polar-sh/config": "workspace:*",
-    "@polar-sh/sdk": "1.4.0",
+    "@polar-sh/sdk": "1.6.0",
     "effect": "catalog:",
     "jsonc-parser": "^3.3.1",
     "open": "^11.0.4",

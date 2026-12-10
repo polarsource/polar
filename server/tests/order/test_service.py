@@ -6927,6 +6927,7 @@ class TestTriggerPayment:
         from polar.config import settings
 
         assert len(descriptor) <= settings.stripe_descriptor_suffix_max_length
+        assert organization.slug is not None
         assert descriptor.startswith(organization.slug[:4])
 
 

@@ -22,7 +22,7 @@ const VersionStatusDescription: Record<Status, string> = {
 const VersionStatusIcon: Record<Status, StatusIconProps> = {
   draft: { shape: 'dashed' },
   live: { shape: 'check', tone: 'green' },
-  archived: { shape: 'check' },
+  archived: { shape: 'minus' },
 }
 
 export const VersionStatus = ({ status }: { status: Status }) => (

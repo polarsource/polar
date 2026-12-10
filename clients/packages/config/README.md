@@ -71,7 +71,7 @@ import { defineConfig } from '@polar-sh/config'
 export default defineConfig({
   events: ({ event }) => ({ ... }),
   meters: ({ meter, events }) => ({ ... }),
-  benefits: ({ flag, credits, slackChannel, custom }) => ({ ... }),
+  benefits: ({ flag, credits, slackChannel, custom, licenseKey }) => ({ ... }),
   products: ({ product, free, fixed, seats, units, tier, meter }) => ({ ... }),
   customFields: ({ text, number, date, checkbox, select }) => ({ ... }),
   settings: { ... },
@@ -200,7 +200,7 @@ meter('Input tokens')
 Benefits are what customers get when they buy a product, like access to a feature, usage credits or a shared Slack channel. Products grant them with `.grants()`.
 
 ```ts
-benefits: ({ flag, credits, slackChannel, custom }) => ({
+benefits: ({ flag, credits, slackChannel, custom, licenseKey }) => ({
   api_access: flag('API access'),
   included_calls: credits('1,000 calls').meter('api_calls').units(1000).rollover(),
   support_channel: slackChannel('Support channel')
@@ -209,17 +209,21 @@ benefits: ({ flag, credits, slackChannel, custom }) => ({
     .welcome('Welcome!')
     .invite('U012ABCDEF'),
   priority_support: custom('Priority support').note('Email support@acme.com'),
+  license: licenseKey('License key').prefix('ACME').activations(3),
 }),
 ```
 
-| Benefit       | Syntax                                                                                                                                                                                                                                                                                                                 |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Feature flag  | `flag(name?)` gives access to a feature that your app checks for.                                                                                                                                                                                                                                                      |
-| Meter credits | `credits(name?).meter(meterKey).units(n)` gives `n` credits on a meter each cycle (or once, for a one-time product), which are used up before any usage is charged. Add `.rollover()` to carry unused credits over to the next cycle instead of expiring them.                                                         |
-| Slack channel | `slackChannel(name?).integration(id).channel(template)` creates a Slack Connect channel shared with each customer. Channels are private and are archived when the benefit is revoked, unless you chain `.publicChannel()` or `.keepOnRevoke()`. You can also chain `.welcome(message)` and `.invite(...slackUserIds)`. |
-| Custom        | `custom(name?)` covers anything else, like priority support. Add `.note(text)` to show customers who have the benefit a note, like how to reach you.                                                                                                                                                                   |
+| Benefit       | Syntax                                                                                                                                                                                                                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature flag  | `flag(name?)` gives access to a feature that your app checks for.                                                                                                                                                                                                                                                                           |
+| Meter credits | `credits(name?).meter(meterKey).units(n)` gives `n` credits on a meter each cycle (or once, for a one-time product), which are used up before any usage is charged. Add `.rollover()` to carry unused credits over to the next cycle instead of expiring them.                                                                              |
+| Slack channel | `slackChannel(name?).integration(id).channel(template)` creates a Slack Connect channel shared with each customer. Channels are private and are archived when the benefit is revoked, unless you chain `.publicChannel()` or `.keepOnRevoke()`. You can also chain `.welcome(message)` and `.invite(...slackUserIds)`.                      |
+| Custom        | `custom(name?)` covers anything else, like priority support. Add `.note(text)` to show customers who have the benefit a note, like how to reach you.                                                                                                                                                                                        |
+| License key   | `licenseKey(name?)` gives customers a key your app validates. Chain `.prefix(text)`, `.expires(1, 'year')` (one-time only), `.activations(n)` to cap devices and `.usageLimit(n)` to cap the uses your app records. Customers can deactivate devices in the portal unless you pass `.activations(n, { allowCustomerDeactivation: false })`. |
 
 Every benefit supports `.metadata()` and `.deprecated()`, and every benefit except Slack channels supports `.private()` and `.public()`.
+
+Changing a license key benefit doesn't reissue keys. Subscribers keep their key, and it gets the new limits when they change to a product on the new version. Keys from one-time purchases keep their limits.
 
 ### Products
 

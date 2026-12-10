@@ -1,19 +1,37 @@
 import uuid
 from typing import Annotated
 
+from polar_currency import format_currency
+from sqlalchemy.orm import joinedload
+
+from polar.config import settings
+from polar.email.schemas import DisputeOpenedEmail, DisputeOpenedProps, EmailTemplate
+from polar.email.sender import enqueue_email_template
 from polar.kit.utils import utc_now
+from polar.locker import Locker
+from polar.models import Dispute
 from polar.models.support_case import (
+    DisputeSupportCase,
     SupportCaseAudience,
     SupportCaseMessageAuthorKind,
+    SupportCaseMessageType,
 )
 from polar.observability.task_logging import LoggableField
+from polar.order.repository import OrderRepository
+from polar.receipt.service import receipt as receipt_service
 from polar.support_case.repository import (
+    DisputeSupportCaseRepository,
     SupportCaseMessageRepository,
     SupportCaseRepository,
 )
 from polar.support_case.service import support_case as support_case_service
+from polar.support_case.tasks import SupportCaseDoesNotExist, store_case_file
+from polar.user_organization.service import (
+    user_organization as user_organization_service,
+)
 from polar.worker import (
     CronTrigger,
+    RedisMiddleware,
     SQLAlchemyMiddleware,
     TaskPriority,
     actor,
@@ -21,6 +39,9 @@ from polar.worker import (
 )
 
 from .dispute_case import DISPUTE_GREETING
+from .dispute_case import dispute_case as dispute_case_service
+from .evidence_pack import evidence_filename
+from .evidence_pack import evidence_pack as evidence_pack_service
 from .repository import DisputeRepository
 from .service import DISPUTE_AUTO_ACCEPT_DELAY
 from .service import dispute as dispute_service
@@ -86,3 +107,127 @@ async def auto_accept(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None:
         return
 
     await dispute_service.accept(session, dispute, automatic=True)
+
+
+@actor(
+    actor_name="dispute.notify_opened",
+    priority=TaskPriority.LOW,
+)
+async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None:
+    """Email the organization's managers that a dispute needs their response."""
+    session = SQLAlchemyMiddleware.get()
+    repository = DisputeRepository.from_session(session)
+    dispute = await repository.get_by_id(
+        dispute_id, options=repository.get_eager_options()
+    )
+    if dispute is None:
+        return
+
+    organization = dispute.order.organization
+    amount = format_currency(dispute.amount, dispute.currency)
+    respond_by = dispute.merchant_evidence_due_by
+
+    auto_accept_at = None
+    case = await dispute_case_service.get_case(session, dispute)
+    if case is not None:
+        messages = await SupportCaseMessageRepository.from_session(
+            session
+        ).list_by_case(case.id, visible_to=None)
+        auto_accept_at = next(
+            (
+                message.created_at + DISPUTE_AUTO_ACCEPT_DELAY
+                for message in messages
+                if message.type == SupportCaseMessageType.dispute_auto_accept_scheduled
+                and message.created_at + DISPUTE_AUTO_ACCEPT_DELAY > utc_now()
+            ),
+            None,
+        )
+
+    members = await user_organization_service.list_managers(session, organization.id)
+    for member in members:
+        enqueue_email_template(
+            DisputeOpenedEmail(
+                props=DisputeOpenedProps(
+                    email=member.user.email,
+                    organization_name=organization.display_name,
+                    amount=amount,
+                    respond_by=respond_by.isoformat() if respond_by else None,
+                    auto_accept_at=(
+                        auto_accept_at.isoformat() if auto_accept_at else None
+                    ),
+                    url=settings.generate_frontend_url(
+                        organization.dashboard_path(f"/sales/disputes/{dispute.id}")
+                    )
+                    + f"?utm_source=email&utm_campaign={EmailTemplate.dispute_opened}",
+                )
+            ),
+            to_email_addr=member.user.email,
+            subject=(
+                f"[Action required] A {amount} payment was disputed · "
+                f"{organization.display_name}"
+            ),
+            from_email_addr=f"noreply@{settings.EMAIL_FROM_DOMAIN}",
+            reply_to_name=None,
+            reply_to_email_addr=None,
+        )
+
+
+@actor(
+    actor_name="dispute.attach_receipt",
+    priority=TaskPriority.LOW,
+    time_limit=180_000,
+)
+async def attach_receipt(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
+    """Attach the disputed order's receipt to the case, as its own file for
+    the processor's "Receipt" evidence category."""
+    session = SQLAlchemyMiddleware.get()
+    case = await DisputeSupportCaseRepository.from_session(session).get_by_id(
+        case_id,
+        options=(
+            joinedload(DisputeSupportCase.organization),
+            joinedload(DisputeSupportCase.dispute),
+        ),
+    )
+    if case is None:
+        raise SupportCaseDoesNotExist(case_id)
+
+    order_repository = OrderRepository.from_session(session)
+    order = await order_repository.get_by_id(
+        case.dispute.order_id, options=order_repository.get_eager_options()
+    )
+    if order is None or order.receipt_number is None:
+        return
+
+    if order.receipt_path is None:
+        order = await receipt_service.generate_order_receipt(
+            session, Locker(RedisMiddleware.get()), order
+        )
+
+    content = await receipt_service.download_pdf(order)
+    await store_case_file(
+        session, case, evidence_filename(case.dispute, "receipt"), content
+    )
+
+
+@actor(
+    actor_name="dispute.attach_evidence_pack",
+    priority=TaskPriority.LOW,
+)
+async def attach_evidence_pack(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
+    """Attach the platform's own records of the disputed purchase and the
+    merchant's logs to the case, as the text for the processor's "Access
+    activity log" evidence field."""
+    session = SQLAlchemyMiddleware.get()
+    case = await DisputeSupportCaseRepository.from_session(session).get_by_id(
+        case_id,
+        options=(
+            joinedload(DisputeSupportCase.organization),
+            joinedload(DisputeSupportCase.dispute).joinedload(Dispute.payment),
+        ),
+    )
+    if case is None:
+        raise SupportCaseDoesNotExist(case_id)
+
+    records = await evidence_pack_service.build(session, case)
+    filename = evidence_filename(case.dispute, "access-activity-log", "txt")
+    await store_case_file(session, case, filename, records.encode(), "text/plain")

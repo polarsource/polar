@@ -15,14 +15,20 @@ from polar.models.catalog import CatalogStatus
 from polar.organization.schemas import OrganizationID
 
 
-class CatalogChanges(Schema):
-    """How a catalog differs from its parent, in products, benefits and meters."""
-
+class CatalogChangeCounts(Schema):
     added_count: int = Field(description="Keys the parent doesn't list.")
     changed_count: int = Field(description="Keys listed with a new version.")
     removed_count: int = Field(
         description="Keys the parent lists but this catalog doesn't."
     )
+
+
+class CatalogChanges(CatalogChangeCounts):
+    """How a catalog differs from its parent, in products, benefits and meters."""
+
+    products: CatalogChangeCounts = Field(description="Changes to products.")
+    benefits: CatalogChangeCounts = Field(description="Changes to benefits.")
+    meters: CatalogChangeCounts = Field(description="Changes to meters.")
 
 
 class Catalog(IDSchema, TimestampedSchema):

@@ -77,6 +77,37 @@ class CustomerMeterCreditNotReversible(PolarError):
         super().__init__(message, 409)
 
 
+def _is_overdraft(event: Event) -> bool:
+    return event.user_metadata.get("reason") == "overdraft"
+
+
+def _sum_overdraft(credit_events: Sequence[Event]) -> Decimal:
+    # Not floored at 0: the overdraft lands at the reset, before the new grant.
+    return sum(
+        (
+            Decimal(str(event.user_metadata["units"]))
+            for event in credit_events
+            if _is_overdraft(event)
+        ),
+        Decimal(0),
+    )
+
+
+def _sum_credits(credit_events: Sequence[Event]) -> tuple[Decimal, Decimal]:
+    """`(non_rollover, rollover)` credits; the overdraft counts as non-rollover."""
+    non_rollover_units = non_negative_running_sum(
+        event.user_metadata["units"]
+        for event in credit_events
+        if not event.user_metadata["rollover"] and not _is_overdraft(event)
+    )
+    rollover_units = non_negative_running_sum(
+        event.user_metadata["units"]
+        for event in credit_events
+        if event.user_metadata["rollover"]
+    )
+    return non_rollover_units + _sum_overdraft(credit_events), rollover_units
+
+
 class CustomerMeterService:
     async def list(
         self,
@@ -182,7 +213,7 @@ class CustomerMeterService:
             credited = (
                 customer_meter.credited_units
                 if credited_units is None
-                else int(credited_units)
+                else credited_units
             )
             set_committed_value(customer_meter, "consumed_units", consumed_units)
             set_committed_value(customer_meter, "credited_units", credited)
@@ -326,10 +357,11 @@ class CustomerMeterService:
                 customer, meter, event_repository
             )
 
-        credited_units = non_negative_running_sum(
-            event.user_metadata["units"] for event in credit_events
-        )
-        customer_meter.credited_units = credited_units
+        customer_meter.credited_units = non_negative_running_sum(
+            event.user_metadata["units"]
+            for event in credit_events
+            if not _is_overdraft(event)
+        ) + _sum_overdraft(credit_events)
         customer_meter.balance = (
             customer_meter.credited_units - customer_meter.consumed_units
         )
@@ -552,16 +584,7 @@ class CustomerMeterService:
 
         # customer_meter.balance can be stale, it only refreshes when a recent event arrives.
         credit_events = await self._get_credit_events(customer, meter, event_repository)
-        non_rollover_units = non_negative_running_sum(
-            event.user_metadata["units"]
-            for event in credit_events
-            if not event.user_metadata["rollover"]
-        )
-        rollover_units = non_negative_running_sum(
-            event.user_metadata["units"]
-            for event in credit_events
-            if event.user_metadata["rollover"]
-        )
+        non_rollover_units, rollover_units = _sum_credits(credit_events)
         usage_units = await self._get_consumed_units(
             session, redis, customer, meter, reducer_billing=reducer_billing
         )
@@ -573,7 +596,9 @@ class CustomerMeterService:
             )
         else:
             unused = non_rollover_units - usage_units
-        units = min(credit.user_metadata["units"], max(int(unused), 0))
+        units = min(
+            Decimal(str(credit.user_metadata["units"])), max(unused, Decimal(0))
+        )
         if units == 0:
             raise CustomerMeterCreditNotReversible(
                 "These credits have already been used."
@@ -585,7 +610,7 @@ class CustomerMeterService:
             organization=customer.organization,
             metadata={
                 "meter_id": str(meter.id),
-                "units": -units,
+                "units": -float(units),
                 "rollover": credit.user_metadata["rollover"],
                 "reason": "manual",
             },
@@ -616,7 +641,7 @@ class CustomerMeterService:
         meter: Meter,
         *,
         cutoff: datetime | None = None,
-    ) -> int:
+    ) -> Decimal:
         rollover_units, _ = await self.get_unused_units(
             session, customer, meter, cutoff=cutoff
         )
@@ -629,17 +654,46 @@ class CustomerMeterService:
         meter: Meter,
         *,
         cutoff: datetime | None = None,
-    ) -> tuple[int, int]:
+    ) -> tuple[Decimal, Decimal]:
         """Credits left in the current meter window, as `(rollover, non_rollover)`.
 
         Usage draws from non-rollover credits first.
         """
+        rollover_units, balance = await self._get_window_balance(
+            session, customer, meter, cutoff=cutoff
+        )
+        unused_rollover = max(Decimal(0), min(balance, rollover_units))
+        return unused_rollover, max(Decimal(0), balance - unused_rollover)
+
+    async def get_overdraft_units(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        *,
+        cutoff: datetime | None = None,
+    ) -> Decimal:
+        """Units used beyond the credits in the current meter window."""
+        _, balance = await self._get_window_balance(
+            session, customer, meter, cutoff=cutoff
+        )
+        return max(Decimal(0), -balance)
+
+    async def _get_window_balance(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        *,
+        cutoff: datetime | None,
+    ) -> tuple[Decimal, Decimal]:
+        """Rollover credits and balance of the current meter window."""
         last_event = await self._get_latest_current_window_event(
             session, customer, meter, cutoff=cutoff
         )
 
         if last_event is None:
-            return 0, 0
+            return Decimal(0), Decimal(0)
 
         event_repository = EventRepository.from_session(session)
         reducer_billing = await self._is_reducer_billing_enabled(session, customer)
@@ -651,19 +705,8 @@ class CustomerMeterService:
         credit_events = await self._get_credit_events(
             customer, meter, event_repository, cutoff=cutoff
         )
-        non_rollover_units = non_negative_running_sum(
-            event.user_metadata["units"]
-            for event in credit_events
-            if not event.user_metadata["rollover"]
-        )
-        rollover_units = non_negative_running_sum(
-            event.user_metadata["units"]
-            for event in credit_events
-            if event.user_metadata["rollover"]
-        )
-        balance = int(non_rollover_units + rollover_units - usage_units)
-        unused_rollover = max(0, min(balance, rollover_units))
-        return unused_rollover, max(0, balance - unused_rollover)
+        non_rollover_units, rollover_units = _sum_credits(credit_events)
+        return rollover_units, non_rollover_units + rollover_units - usage_units
 
     async def _get_latest_current_window_event(
         self,

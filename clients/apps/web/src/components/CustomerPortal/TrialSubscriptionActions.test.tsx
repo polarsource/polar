@@ -18,6 +18,10 @@ vi.mock('@/hooks/queries/customerPortal', () => ({
 
 vi.mock('@/components/Toast/use-toast', () => ({ toast: vi.fn() }))
 
+vi.mock('./CustomerPortalProvider', () => ({
+  useCustomerPortalContext: () => ({ organizationSlug: 'current-portal' }),
+}))
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
   useSearchParams: () => new URLSearchParams('customer_session_token=token'),
@@ -48,7 +52,7 @@ describe('TrialEndedSubscriptionActions', () => {
 
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith(
-        '/acme/portal/orders/order-1/pay?customer_session_token=token',
+        '/current-portal/portal/orders/order-1/pay?customer_session_token=token',
       ),
     )
     expect(mutateAsync).toHaveBeenCalledWith('subscription-1')

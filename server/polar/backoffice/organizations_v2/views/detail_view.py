@@ -234,16 +234,17 @@ class OrganizationDetailView:
 
                 with tag.dl(classes="space-y-3 text-sm"):
                     # Slug (copyable)
-                    with tag.div():
-                        with tag.dt(classes="text-base-content/60 mb-1"):
-                            text("Slug")
-                        with tag.dd(classes="flex items-center gap-2"):
-                            with tag.code(
-                                classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1"
-                            ):
-                                text(self.org.slug)
-                            with clipboard_button(self.org.slug):
-                                pass
+                    if self.org.slug:
+                        with tag.div():
+                            with tag.dt(classes="text-base-content/60 mb-1"):
+                                text("Slug")
+                            with tag.dd(classes="flex items-center gap-2"):
+                                with tag.code(
+                                    classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1"
+                                ):
+                                    text(self.org.slug)
+                                with clipboard_button(self.org.slug):
+                                    pass
 
                     # Previous slugs
                     if self.org.slug_history:
@@ -297,6 +298,24 @@ class OrganizationDetailView:
                                 text(self.org.email or "Not set")
                             if self.org.email:
                                 with clipboard_button(self.org.email):
+                                    pass
+
+                    if self.org.has_hosted_portal:
+                        with tag.div():
+                            with tag.dt(classes="text-base-content/60 mb-1"):
+                                text("Customer Portal")
+                            with tag.dd(classes="flex items-center gap-2"):
+                                with tag.code(
+                                    classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1 break-all"
+                                ):
+                                    with tag.a(
+                                        href=self.org.hosted_portal_url,
+                                        classes="link",
+                                        target="_blank",
+                                        rel="noopener noreferrer",
+                                    ):
+                                        text(self.org.hosted_portal_url)
+                                with clipboard_button(self.org.hosted_portal_url):
                                     pass
 
                     # Created
@@ -847,9 +866,9 @@ class OrganizationDetailView:
                 with tag.div(classes="flex items-center gap-3 min-w-0 flex-1"):
                     with tag.h1(
                         classes="text-3xl font-bold truncate",
-                        title=self.org.name,
+                        title=self.org.display_name,
                     ):
-                        text(self.org.name)
+                        text(self.org.display_name)
                     with tag.div(classes="flex-shrink-0"):
                         with status_badge(self.org.status):
                             pass
@@ -880,7 +899,7 @@ class OrganizationDetailView:
                                     text("Run Review Agent")
                             with tag.li():
                                 with tag.a(
-                                    href=f"https://app.plain.com/workspace/w_01JE9TRRX9KT61D8P2CH77XDQM/search/?q={self.owner_email or self.org.slug}",
+                                    href=f"https://app.plain.com/workspace/w_01JE9TRRX9KT61D8P2CH77XDQM/search/?q={self.owner_email or self.org.slug or self.org.id}",
                                     target="_blank",
                                 ):
                                     text("Search in Plain")

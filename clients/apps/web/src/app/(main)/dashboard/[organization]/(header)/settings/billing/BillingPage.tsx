@@ -19,10 +19,12 @@ import { usePostHog } from '@/hooks/posthog'
 import { useBillingPlanCompleteListener } from '@/hooks/useBillingPlanTelemetry'
 import { usePaymentMethodEmbed } from '@/hooks/usePaymentMethodEmbed'
 import {
+  PLAN_CHANGE_STATUSES,
   useOrganizationCustomerSession,
   useOrganizationOrders,
   useOrganizationPlans,
   useOrganizationSubscription,
+  useUncancelOrganizationSubscription,
 } from '@/hooks/queries/billing'
 
 import { usePaymentMethodRedirectResult } from '@polar-sh/checkout/react/payment-method'
@@ -44,6 +46,7 @@ export default function BillingPage({
   const posthog = usePostHog()
 
   const subscriptionQuery = useOrganizationSubscription(organization.id)
+  const uncancel = useUncancelOrganizationSubscription(organization.id)
   const plansQuery = useOrganizationPlans(organization.id)
   const ordersQuery = useOrganizationOrders(organization.id)
 
@@ -138,6 +141,18 @@ export default function BillingPage({
                 subscription={subscriptionQuery.data}
                 plans={plansQuery.data ?? []}
                 onChangePlan={onChangePlan}
+                canUncancel={PLAN_CHANGE_STATUSES.includes(organization.status)}
+                uncancelling={uncancel.isPending}
+                onUncancel={() =>
+                  uncancel.mutate(undefined, {
+                    onError: (error) =>
+                      toast({
+                        title: 'Could not uncancel subscription',
+                        description: error.message,
+                        variant: 'error',
+                      }),
+                  })
+                }
               />
             </Box>
           )}

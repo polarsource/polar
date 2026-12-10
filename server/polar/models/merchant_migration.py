@@ -107,11 +107,9 @@ class MerchantMigration(RecordModel):
     pan_transfer_steps: Mapped[list[PanTransferStep]] = mapped_column(
         PanTransferStepsType, nullable=False, default=list
     )
-    # Nullable until a follow-up enforces NOT NULL (ADR-0006); the server
-    # default fills every row, existing ones included.
-    import_scope: Mapped[MerchantMigrationImportScope | None] = mapped_column(
+    import_scope: Mapped[MerchantMigrationImportScope] = mapped_column(
         StringEnum(MerchantMigrationImportScope, length=32),
-        nullable=True,
+        nullable=False,
         default=MerchantMigrationImportScope.subscriptions,
         server_default=MerchantMigrationImportScope.subscriptions.value,
     )

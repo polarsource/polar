@@ -219,7 +219,7 @@ export const FeatureCTA = ({
   description,
 }: {
   title: string
-  description: string
+  description?: string
 }) => (
   <Box
     as="section"
@@ -236,9 +236,11 @@ export const FeatureCTA = ({
       <Text variant="heading-xs" as="h2" wrap="balance">
         {title}
       </Text>
-      <Text variant="heading-xs" as="p" color="muted" wrap="balance">
-        {description}
-      </Text>
+      {description ? (
+        <Text variant="heading-xs" as="p" color="muted" wrap="balance">
+          {description}
+        </Text>
+      ) : null}
     </Box>
     <GetStartedButton size="lg" text="Get Started" />
   </Box>

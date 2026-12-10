@@ -80,6 +80,7 @@ polar customer_meters list [flags]
 | `--customer-id` | `string` | Filter by customer ID. |
 | `--external-customer-id` | `string` | Filter by external customer ID. |
 | `--meter-id` | `string` | Filter by meter ID. |
+| `--external-meter-id` | `string` | Filter by meter external ID. |
 | `--page` | `integer` | Page number, defaults to 1. |
 | `--limit` | `integer` | Size of a page, defaults to 10. Maximum is 100. |
 | `--sorting` | `choice` | Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order. (choices: created_at, -created_at, modified_at, -modified_at, customer_id, -customer_id, customer_name, -customer_name, meter_id, -meter_id, meter_name, -meter_name, consumed_units, -consumed_units, credited_units, -credited_units, balance, -balance) |

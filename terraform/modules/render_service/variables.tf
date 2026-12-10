@@ -36,6 +36,7 @@ variable "api_service_config" {
     pre_deploy_command     = optional(string, "uv run task pre_deploy")
     redis_db               = optional(string, "0")
     plan                   = optional(string, "standard")
+    gc_monitor_enabled     = optional(string)
   })
 }
 

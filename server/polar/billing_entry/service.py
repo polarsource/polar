@@ -65,7 +65,7 @@ class MeteredLineItem:
     start_timestamp: datetime
     end_timestamp: datetime
     consumed_units: float
-    credited_units: int
+    credited_units: Decimal
     amount: int
     currency: str
     label: str

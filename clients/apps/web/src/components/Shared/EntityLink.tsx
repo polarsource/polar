@@ -6,6 +6,7 @@ import {
   CircleUserRound,
   FileText,
   Gauge,
+  History,
   MessageCircle,
   Package,
   Percent,
@@ -38,6 +39,8 @@ export type EntityKind =
   // Not a page of its own: the list narrowed down to what was cancelled for
   // the same reason.
   | 'reason'
+  // A published catalog version.
+  | 'version'
 
 export type EntityIcon = typeof Package
 
@@ -70,6 +73,11 @@ const ENTITIES: Record<EntityKind, { icon: EntityIcon; hover: string }> = {
   },
   reason: {
     icon: MessageCircle,
+    hover:
+      'group-hover/entity:text-gray-950 dark:group-hover/entity:text-white',
+  },
+  version: {
+    icon: History,
     hover:
       'group-hover/entity:text-gray-950 dark:group-hover/entity:text-white',
   },

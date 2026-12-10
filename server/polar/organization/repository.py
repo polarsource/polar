@@ -193,10 +193,14 @@ class OrganizationRepository(
         return await self.get_one_or_none(statement)
 
     async def get_by_slug(
-        self, slug: str, include_deleted: bool = False
+        self,
+        slug: str,
+        include_deleted: bool = False,
+        *,
+        platform_id: UUID | None = None,
     ) -> Organization | None:
         statement = self.get_base_statement(include_deleted=include_deleted).where(
-            Organization.slug == slug
+            Organization.platform_id == platform_id, Organization.slug == slug
         )
         return await self.get_one_or_none(statement)
 
@@ -209,6 +213,7 @@ class OrganizationRepository(
             )
             .where(
                 OrganizationDomain.domain == domain,
+                Organization.platform_id.is_(None),
                 OrganizationDomain.verified_at.is_not(None),
                 OrganizationDomain.deleted_at.is_(None),
                 Organization.sso_enforced.is_(True),
@@ -230,11 +235,7 @@ class OrganizationRepository(
         Soft-deleted organizations are included to prevent slug reuse,
         ensuring backoffice links continue to work.
         """
-        statement = self.get_base_statement(include_deleted=True).where(
-            Organization.slug == slug
-        )
-        result = await self.get_one_or_none(statement)
-        return result is not None
+        return await self.get_by_slug(slug, include_deleted=True) is not None
 
     async def get_by_customer(self, customer_id: UUID) -> Organization:
         statement = (

@@ -11,6 +11,7 @@ from pydantic import (
     AfterValidator,
     BeforeValidator,
     Field,
+    PlainSerializer,
     StringConstraints,
     computed_field,
     model_validator,
@@ -32,7 +33,13 @@ from polar.kit.schemas import (
     SlugValidator,
     TimestampedSchema,
 )
-from polar.kit.versioning import Omissible, QuerySchema, Version
+from polar.kit.versioning import (
+    _ACTIVE_API_VERSION,
+    Omissible,
+    QuerySchema,
+    Version,
+    VersionedJsonSchema,
+)
 from polar.models.organization import (
     OrganizationCustomerEmailSettings,
     OrganizationCustomerPortalSettings,
@@ -458,13 +465,44 @@ CustomerEmailSettings = Annotated[
 ]
 
 
+def _serialize_organization_identifier(value: str | None) -> str | None:
+    version = _ACTIVE_API_VERSION.get()
+    if value is None and version is not None and version <= V2026_10:
+        return ""
+    return value
+
+
+OrganizationIdentifier = Annotated[
+    str | None,
+    PlainSerializer(_serialize_organization_identifier),
+    VersionedJsonSchema(lambda _: {"type": "string"}, up_to=V2026_10),
+]
+
+
 class OrganizationBase(IDSchema, TimestampedSchema):
-    name: str = Field(
+    display_name: Annotated[str, Version(starting_from=V2027_01)] = Field(
+        description="Organization name for display, falling back to the slug and then the ID."
+    )
+    name: OrganizationIdentifier = Field(
         description="Organization name shown in checkout, customer portal, emails etc.",
     )
-    slug: str = Field(
-        description="Unique organization slug in checkout, customer portal and credit card statements.",
-    )
+    slug: Annotated[
+        OrganizationIdentifier,
+        VersionedJsonSchema(
+            lambda schema: {
+                **schema,
+                "description": "Organization slug used in checkout, the customer portal and card statements.",
+            },
+            starting_from=V2027_01,
+        ),
+        VersionedJsonSchema(
+            lambda schema: {
+                **schema,
+                "description": "Unique organization slug in checkout, customer portal and credit card statements.",
+            },
+            up_to=V2026_10,
+        ),
+    ]
     avatar_url: str | None = Field(
         description="Avatar URL shown in checkout, customer portal, emails etc."
     )
@@ -485,7 +523,7 @@ class OrganizationBase(IDSchema, TimestampedSchema):
     )
     blog: Annotated[SkipJsonSchema[str | None], Version(up_to=V2026_10)] = Field(
         ...,
-        deprecated="Legacy attribute no longer in use. See `socials` instead.",
+        deprecated="Legacy attribute no longer in use.",
     )
     location: Annotated[SkipJsonSchema[str | None], Version(up_to=V2026_10)] = Field(
         ...,
@@ -494,7 +532,7 @@ class OrganizationBase(IDSchema, TimestampedSchema):
     twitter_username: Annotated[SkipJsonSchema[str | None], Version(up_to=V2026_10)] = (
         Field(
             ...,
-            deprecated="Legacy attribute no longer in use. See `socials` instead.",
+            deprecated="Legacy attribute no longer in use.",
         )
     )
 
@@ -570,7 +608,8 @@ class OrganizationPublicBase(OrganizationBase):
 class Organization(OrganizationBase):
     email: str | None = Field(description="Public support email.")
     website: str | None = Field(description="Official website of the organization.")
-    socials: list[OrganizationSocialLink] = Field(
+    socials: Annotated[list[OrganizationSocialLink], Version(up_to=V2026_10)] = Field(
+        deprecated="Social links are no longer collected.",
         description="Links to social profiles.",
     )
     status: OrganizationStatus = Field(description="Current organization status")
@@ -653,6 +692,7 @@ class OrganizationWithRole(Organization):
     includes the user's role on the organization."""
 
     role: OrganizationRole = Field(description="The user's role on this organization.")
+    platform_id: UUID4 | None
     permissions: list[OrganizationPermission] = Field(
         description="The permissions the user's role grants on this organization."
     )
@@ -739,9 +779,12 @@ class OrganizationCreate(Schema):
     website: HttpUrlToStr | None = Field(
         None, description="Official website of the organization."
     )
-    socials: list[OrganizationSocialLink] | None = Field(
-        None,
-        description="Link to social profiles.",
+    socials: Annotated[list[OrganizationSocialLink] | None, Version(up_to=V2026_10)] = (
+        Field(
+            None,
+            deprecated="Social links are no longer collected. This value is ignored.",
+            description="Link to social profiles.",
+        )
     )
     details: OrganizationDetailsInput | None = Field(
         None,
@@ -772,8 +815,12 @@ class OrganizationUpdate(Schema):
     website: HttpUrlToStr | None = Field(
         None, description="Official website of the organization."
     )
-    socials: Omissible[list[OrganizationSocialLink]] = Field(
-        MISSING, description="Links to social profiles."
+    socials: Annotated[
+        Omissible[list[OrganizationSocialLink]], Version(up_to=V2026_10)
+    ] = Field(
+        MISSING,
+        deprecated="Social links are no longer collected. This value is ignored.",
+        description="Links to social profiles.",
     )
     details: Omissible[OrganizationDetailsInput] = Field(
         MISSING,
@@ -820,7 +867,6 @@ class OrganizationReviewSubmission(Schema):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     website: Annotated[str, StringConstraints(min_length=1)]
     email: EmailStrDNS
-    socials: list[OrganizationSocialLink] = Field(default_factory=list)
     details: Annotated[
         OrganizationReviewSubmissionDetails,
         BeforeValidator(_empty_review_submission_details_to_dict),
@@ -902,7 +948,6 @@ class OrganizationReviewCheckKey(StrEnum):
     """Stable identifiers for each check. Adding a new key is a coordinated FE+BE change."""
 
     IDENTITY_EMAIL = "identity.email"
-    IDENTITY_SOCIAL_LINKS = "identity.social_links"
     IDENTITY_STRIPE_VERIFICATION = "identity.stripe_identity_verification"
     PRODUCT_DESCRIPTION = "product_description"
     PRODUCT_URL = "product_url"

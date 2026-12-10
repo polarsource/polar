@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 export const AGENT_CLAIM_RESUME_PARAM = 'resume_claim'
 
-export const getAgentClaimDonePath = (organizationSlug?: string) =>
+export const getAgentClaimDonePath = (organizationSlug?: string | null) =>
   organizationSlug
     ? `/agent/claim/done?organization=${encodeURIComponent(organizationSlug)}`
     : '/agent/claim/done'

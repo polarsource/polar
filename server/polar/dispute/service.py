@@ -49,6 +49,7 @@ from polar.transaction.service.transaction import (
     transaction as transaction_service,
 )
 from polar.webhook.service import webhook as webhook_service
+from polar.worker import enqueue_job
 
 from .repository import DisputeRepository
 from .sorting import DisputeSortProperty
@@ -317,7 +318,7 @@ class DisputeService:
         # ⚠️ If the dispute is handled via Verifi RDR network, Stripe will see
         # it as a "lost" dispute, even if we issued a refund through ChargebackStop.
         # Detect this case, keep the dispute as "prevented", and create a refund.
-        elif new_status in DisputeStatus.closed_statuses() and (
+        elif new_status in {DisputeStatus.lost, DisputeStatus.prevented} and (
             dispute.status == DisputeStatus.prevented
             or is_rapid_resolution_dispute(stripe_dispute)
         ):
@@ -346,6 +347,14 @@ class DisputeService:
 
         dispute = await repository.update(dispute)
         await self._sync_support_case(session, dispute, previous_status=previous_status)
+        if (
+            dispute.status == DisputeStatus.needs_response
+            and dispute.status != previous_status
+            and dispute.order.organization.feature_settings.get(
+                "disputes_enabled", False
+            )
+        ):
+            enqueue_job("dispute.notify_opened", dispute.id)
         if created:
             await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
         elif dispute.status != previous_status:

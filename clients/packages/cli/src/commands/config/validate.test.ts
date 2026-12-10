@@ -121,6 +121,9 @@ const run = async (
               ? Effect.fail(new BillingConfigError({ message: 'Forbidden' }))
               : Effect.succeed(catalogs),
           publish: () => Effect.die('unused'),
+          previewMigration: () => Effect.die('unused'),
+          migrate: () => Effect.die('unused'),
+          migrations: () => Effect.die('unused'),
         }),
       ),
       Effect.provideService(Auth, fakeAuth().auth),

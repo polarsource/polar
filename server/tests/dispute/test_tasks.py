@@ -1,13 +1,27 @@
-from datetime import datetime, timedelta
-from unittest.mock import AsyncMock
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pytest_mock import MockerFixture
 
 from polar.dispute.dispute_case import DISPUTE_GREETING
-from polar.dispute.tasks import auto_accept, enqueue_auto_accepts, post_dispute_greeting
+from polar.dispute.tasks import (
+    attach_evidence_pack,
+    attach_receipt,
+    auto_accept,
+    enqueue_auto_accepts,
+    notify_opened,
+    post_dispute_greeting,
+)
 from polar.kit.utils import utc_now
-from polar.models import Customer, Dispute, Organization, Product
+from polar.models import (
+    Customer,
+    Dispute,
+    Organization,
+    Product,
+    UserOrganization,
+)
+from polar.models.file import FileServiceTypes
 from polar.models.support_case import (
     DisputeSupportCase,
     SupportCaseAudience,
@@ -16,7 +30,10 @@ from polar.models.support_case import (
     SupportCaseMessageType,
 )
 from polar.postgres import AsyncSession
-from polar.support_case.repository import SupportCaseMessageRepository
+from polar.support_case.repository import (
+    SupportCaseAttachmentRepository,
+    SupportCaseMessageRepository,
+)
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_dispute,
@@ -28,6 +45,9 @@ from tests.fixtures.random_objects import (
 _post_dispute_greeting = post_dispute_greeting.__wrapped__  # type: ignore[attr-defined]
 _enqueue_auto_accepts = enqueue_auto_accepts.__wrapped__  # type: ignore[attr-defined]
 _auto_accept = auto_accept.__wrapped__  # type: ignore[attr-defined]
+_attach_receipt = attach_receipt.__wrapped__  # type: ignore[attr-defined]
+_notify_opened = notify_opened.__wrapped__  # type: ignore[attr-defined]
+_attach_evidence_pack = attach_evidence_pack.__wrapped__  # type: ignore[attr-defined]
 
 
 async def _dispute(
@@ -238,3 +258,147 @@ class TestAutoAccept:
         await _auto_accept(dispute.id)
 
         accept_mock.assert_not_awaited()
+
+
+@pytest.mark.anyio
+class TestNotifyOpened:
+    async def test_emails_the_managers_what_to_do(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+        user_organization_second: UserOrganization,
+    ) -> None:
+        organization.feature_settings = {"disputes_enabled": True}
+        await save_fixture(organization)
+        announced_at = utc_now()
+        dispute = await _dispute(
+            save_fixture, organization, customer, product, announced_at=announced_at
+        )
+        dispute.evidence_due_by = datetime(2026, 12, 23, 11, 53, tzinfo=UTC)
+        await save_fixture(dispute)
+        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _notify_opened(dispute.id)
+
+        enqueue_email.assert_called_once()
+        assert enqueue_email.call_args.kwargs["to_email_addr"] == (
+            user_organization.user.email
+        )
+        assert enqueue_email.call_args.kwargs["subject"] == (
+            f"[Action required] A $10.00 payment was disputed · {organization.name}"
+        )
+        props = enqueue_email.call_args.args[0].props
+        assert props.respond_by == "2026-12-20T11:53:00+00:00"
+        assert props.auto_accept_at == (announced_at + timedelta(hours=24)).isoformat()
+        assert props.url.endswith(
+            f"/sales/disputes/{dispute.id}?utm_source=email&utm_campaign=dispute_opened"
+        )
+
+    async def test_leaves_out_an_auto_accept_date_that_has_passed(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        dispute = await _dispute(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            announced_at=utc_now() - timedelta(hours=25),
+        )
+        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _notify_opened(dispute.id)
+
+        assert enqueue_email.call_args.args[0].props.auto_accept_at is None
+
+
+@pytest.mark.anyio
+class TestAttachReceipt:
+    async def test_stores_the_order_receipt_on_the_case(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        case = await create_dispute_case(save_fixture, organization, customer, product)
+        order = case.dispute.order
+        order.receipt_number = "RCPT-1"
+        order.receipt_path = "receipts/receipt.pdf"
+        await save_fixture(order)
+        mocker.patch(
+            "polar.dispute.tasks.receipt_service.download_pdf",
+            return_value=b"%PDF-receipt",
+        )
+        mocker.patch(
+            "polar.support_case.tasks.S3_SERVICES",
+            {FileServiceTypes.support_case_attachment: MagicMock()},
+        )
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _attach_receipt(case.id)
+
+        attachments = await SupportCaseAttachmentRepository.from_session(
+            session
+        ).list_by_case(case.id)
+        assert [attachment.file.name for attachment in attachments] == [
+            f"receipt-{case.dispute.payment_processor_id}.pdf"
+        ]
+        assert attachments[0].message_id is None
+
+
+@pytest.mark.anyio
+class TestAttachEvidencePack:
+    async def test_stores_the_platform_records_on_the_case(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        case = await create_dispute_case(save_fixture, organization, customer, product)
+        mocker.patch(
+            "polar.support_case.tasks.S3_SERVICES",
+            {FileServiceTypes.support_case_attachment: MagicMock()},
+        )
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _attach_evidence_pack(case.id)
+
+        attachments = await SupportCaseAttachmentRepository.from_session(
+            session
+        ).list_by_case(case.id)
+        assert [
+            (attachment.file.name, attachment.file.mime_type)
+            for attachment in attachments
+        ] == [
+            (
+                f"access-activity-log-{case.dispute.payment_processor_id}.txt",
+                "text/plain",
+            )
+        ]

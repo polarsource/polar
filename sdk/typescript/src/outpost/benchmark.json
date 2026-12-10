@@ -41,6 +41,22 @@
     "min": 1,
     "max": 999
   },
+  "grants": {
+    "customer_id": null,
+    "version": 1790856000000001,
+    "benefits": [
+      { "id": "pro", "external_id": "pro-plan", "member_id": null, "external_member_id": null },
+      { "id": "seat", "external_id": null, "member_id": "member-bob", "external_member_id": "bob" }
+    ]
+  },
+  "benefits": [
+    {
+      "id": "pro",
+      "external_id": "pro-plan",
+      "metadata": { "fees_percent": 5, "priority_support": true }
+    },
+    { "id": "seat", "external_id": null, "metadata": {} }
+  ],
   "events": {
     "seed": 4242,
     "count": 1000,

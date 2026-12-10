@@ -107,6 +107,61 @@ describe('formatRows', () => {
     )
   })
 
+  test('shows both sides of a metered price change in the same unit', () => {
+    const metered = (unit_amount: string) => [
+      {
+        amount_type: 'metered_unit',
+        price_currency: 'usd',
+        meter: 'images',
+        unit_amount,
+      },
+    ]
+    const output = stripAnsi(
+      formatRows(
+        '',
+        [{ field: 'prices', before: metered('2'), after: metered('0.02') }],
+        'updated',
+      ).join('\n'),
+    )
+    expect(output).toBe(
+      'prices (USD per images)  $20 per 1,000 → $0.20 per 1,000',
+    )
+  })
+
+  test('keeps one unit when a metered price becomes tiered', () => {
+    const tiers = {
+      amount_type: 'metered_tiers',
+      price_currency: 'usd',
+      meter: 'images',
+      tiers: {
+        type: 'graduated',
+        tiers: [{ bound: null, unit_amount: '0.02' }],
+      },
+    }
+    const output = stripAnsi(
+      formatRows(
+        '',
+        [
+          {
+            field: 'prices',
+            before: [
+              {
+                amount_type: 'metered_unit',
+                price_currency: 'usd',
+                meter: 'images',
+                unit_amount: '2',
+              },
+            ],
+            after: [tiers],
+          },
+        ],
+        'updated',
+      ).join('\n'),
+    )
+    expect(output).toContain('- $20 per 1,000')
+    expect(output).toContain('any amount  $0.20 per 1,000')
+  })
+
   test('merges the meter cycle into one row', () => {
     const output = stripAnsi(
       formatRows(

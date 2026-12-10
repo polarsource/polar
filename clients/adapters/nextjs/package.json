@@ -1,6 +1,6 @@
 {
   "name": "@polar-sh/nextjs",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "repository": {
     "type": "git",
     "url": "https://github.com/polarsource/polar.git",
@@ -39,7 +39,7 @@
   },
   "dependencies": {
     "@polar-sh/adapter-utils": "workspace:*",
-    "@polar-sh/sdk": "1.4.0"
+    "@polar-sh/sdk": "1.6.0"
   },
   "devDependencies": {
     "@polar-sh/typescript-config": "workspace:*",

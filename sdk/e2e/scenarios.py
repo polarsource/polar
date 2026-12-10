@@ -1,14 +1,18 @@
 import base64
 import itertools
 
-from polar.outpost.client import Snapshot
+from polar.outpost.client import GrantsSnapshot, Snapshot
 from polar.outpost.reducer import BUCKET_SIZE, Reducer, ReducerMeter, hash_unique_value
 
 from harness import (
+    BenefitRequest,
+    BenefitStep,
     DisconnectStep,
     ExternalCustomerID,
     ExternalCustomerMeterRequest,
     Failure,
+    GrantedBenefit,
+    GrantsStep,
     IngestedStep,
     IngestStep,
     ReadStep,
@@ -199,6 +203,42 @@ def expect_visitors(
         {"consumed_units": consumed, "credited_units": 100, "balance": 100 - consumed},
         within=within,
     )
+
+
+# Polar's grants of the customer: `pro` to the whole team, a seat to `bob`.
+GRANTS: GrantsSnapshot = {
+    **CUSTOMER,
+    "customer_id": None,
+    "customer_exists": True,
+    "version": BUCKET + 1,
+    "benefits": [
+        {
+            "id": "pro",
+            "external_id": "pro-plan",
+            "member_id": None,
+            "external_member_id": None,
+        },
+        {
+            "id": "seat",
+            "external_id": None,
+            "member_id": "member-bob",
+            "external_member_id": "bob",
+        },
+    ],
+}
+
+
+PRO: GrantedBenefit = {
+    "id": "pro",
+    "external_id": "pro-plan",
+    "metadata": {"fees_percent": 5, "priority_support": True},
+}
+
+
+def benefit(
+    at: float, client: str, expected: GrantedBenefit | None, selector: BenefitRequest
+) -> BenefitStep:
+    return BenefitStep(at, client, {**CUSTOMER, **selector}, expected, within=2)
 
 
 SCENARIOS = [
@@ -590,5 +630,46 @@ SCENARIOS = [
             RestartStep(0.8, "reader"),
             expect(1.2, "reader", sum(FRACTIONAL_USAGE), credited=2000),
         ],
+    ),
+    Scenario(
+        "benefit checks",
+        {**CONFIGURATION, "benefits": [PRO]},
+        [INITIAL],
+        [
+            benefit(0, "writer", PRO, {"benefit_id": "pro"}),
+            benefit(
+                0,
+                "reader",
+                PRO,
+                {"external_benefit_id": "pro-plan", "external_member_id": "carol"},
+            ),
+            # A benefit the configuration does not hold: no metadata.
+            benefit(
+                0,
+                "writer",
+                {"id": "seat", "external_id": None, "metadata": {}},
+                {"benefit_id": "seat", "external_member_id": "bob"},
+            ),
+            benefit(
+                0,
+                "reader",
+                None,
+                {"benefit_id": "seat", "external_member_id": "carol"},
+            ),
+            BenefitStep(
+                0,
+                "writer",
+                {"external_customer_id": "mallory", "benefit_id": "pro"},
+                None,
+                within=2,
+            ),
+            GrantsStep(
+                0.5,
+                {**GRANTS, "version": BUCKET + 2, "benefits": GRANTS["benefits"][1:]},
+            ),
+            benefit(0.6, "writer", None, {"benefit_id": "pro"}),
+            benefit(0.6, "reader", None, {"benefit_id": "pro"}),
+        ],
+        grants=[GRANTS],
     ),
 ]

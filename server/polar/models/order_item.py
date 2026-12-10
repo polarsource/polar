@@ -132,7 +132,7 @@ class OrderItem(RecordModel):
 
     @classmethod
     def from_wallet(cls, wallet: "Wallet", amount: int) -> Self:
-        label = f"Wallet Top-Up for {wallet.organization.name}"
+        label = f"Wallet Top-Up for {wallet.organization.display_name}"
         return cls(
             label=label,
             amount=amount,

@@ -13,7 +13,7 @@ import structlog
 from pydantic import MISSING
 
 from polar.auth.models import AuthSubject, Organization, User
-from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
+from polar.auth.permission import OrganizationPermission
 from polar.auth.scope import Scope
 from polar.authz.service import assert_organization_permission
 from polar.benefit.grant.repository import BenefitGrantRepository
@@ -81,6 +81,7 @@ from .card_status import MerchantMigrationCardStatus, card_status
 from .cards import (
     AmbiguousCopiedCard,
     PaymentMethodMapping,
+    PaymentMethodMappingCSVError,
     link_mapped_payment_method,
     link_payment_method,
     parse_payment_method_mapping_csv,
@@ -91,6 +92,7 @@ from .importer import CatalogImporter
 from .pan_transfer import (
     STEP_CUTOVER,
     STEP_MOVE_SUBSCRIPTIONS,
+    STEP_STRIPE_COPY,
     STEP_VERIFY_CARDS,
     PanStepActor,
     PanStepStatus,
@@ -451,6 +453,20 @@ def _ensure_no_active_operation(migration: MerchantMigration) -> None:
             if operation.is_stalled()
             else MigrationOperationInProgress()
         )
+
+
+@dataclass(frozen=True)
+class PaymentMethodMappingCandidate:
+    migration: MerchantMigration
+    matched_customers: int
+    request_id_matches: bool
+
+
+@dataclass(frozen=True)
+class PaymentMethodMappingMatch:
+    customers: int
+    cards: int
+    candidates: Sequence[PaymentMethodMappingCandidate]
 
 
 @dataclass(frozen=True)
@@ -1629,26 +1645,23 @@ class MerchantMigrationService:
         if organization is None:
             return
         migration_url = settings.generate_frontend_url(
-            f"/dashboard/{organization.slug}/settings/migrations/{migration.id}"
+            organization.dashboard_path(f"/settings/migrations/{migration.id}")
         )
-        members = await user_organization_service.list_by_org(session, organization.id)
+        members = await user_organization_service.list_managers(
+            session, organization.id
+        )
         for member in members:
-            if (
-                OrganizationPermission.organization_manage
-                not in ROLE_PERMISSIONS[member.role]
-            ):
-                continue
             enqueue_email_template(
                 MerchantMigrationSwitchReadyEmail(
                     props=MerchantMigrationSwitchReadyProps(
                         email=member.user.email,
-                        organization_name=organization.name,
+                        organization_name=organization.display_name,
                         source_platform=migration.source_platform.label,
                         migration_url=migration_url,
                     )
                 ),
                 to_email_addr=member.user.email,
-                subject=f"Ready to switch billing to Polar for {organization.name}",
+                subject=f"Ready to switch billing to Polar for {organization.display_name}",
             )
 
     async def annotate_pan_step(
@@ -1684,13 +1697,98 @@ class MerchantMigrationService:
         session: AsyncSession,
         migration: MerchantMigration,
         contents: bytes,
-    ) -> None:
-        mappings = parse_payment_method_mapping_csv(contents)
+    ) -> int:
+        """Return how many of the file's customers matched none of this
+        organization's customers, so their cards were skipped."""
+        mapping_file = parse_payment_method_mapping_csv(contents)
+        unknown = await self._unknown_mapping_customers(
+            session, migration, mapping_file.customer_ids
+        )
         payment_methods = await self._link_mapped_payment_methods(
-            session, migration, mappings
+            session, migration, mapping_file.mappings
         )
         await self._rewrite_staged_payment_methods(
             session, migration.id, payment_methods
+        )
+        return len(unknown)
+
+    async def _unknown_mapping_customers(
+        self,
+        session: AsyncSession,
+        migration: MerchantMigration,
+        customer_ids: frozenset[str],
+    ) -> frozenset[str]:
+        """Refuse a mapping with none of this merchant's customers: Stripe writes
+        the file, so its customer IDs are the only thing tying it to us, and they
+        are unique across Stripe accounts. Unknown ones alone are fine: a copy can
+        cover customers the merchant left out or will move in a later migration."""
+        if not customer_ids:
+            raise PaymentMethodMappingCSVError("The mapping has no customers.")
+        known = await self._known_mapping_customers(session, migration, customer_ids)
+        if not known:
+            raise PaymentMethodMappingCSVError(
+                f"None of the {len(customer_ids)} customers in this mapping belong "
+                "to this organization. Check that it is this merchant's file."
+            )
+        return customer_ids - known
+
+    async def _known_mapping_customers(
+        self,
+        session: AsyncReadSession,
+        migration: MerchantMigration,
+        customer_ids: frozenset[str],
+    ) -> set[str]:
+        known = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_imported_customer_source_ids(migration.organization_id, customer_ids)
+        if migration.source_platform != MerchantMigrationSourcePlatform.stripe:
+            known |= await CustomerRepository.from_session(
+                session
+            ).get_stripe_customer_ids_by_organization(
+                migration.organization_id, customer_ids - known
+            )
+        return known
+
+    async def match_payment_method_mapping(
+        self, session: AsyncReadSession, contents: bytes, *, filename: str = ""
+    ) -> PaymentMethodMappingMatch:
+        """The migrations waiting on their Stripe copy that this mapping can
+        belong to, best first. Stripe customer IDs are unique across accounts, so
+        a migration with any of them is a real candidate. Stripe names the file
+        after the copy request, which tells apart migrations sharing customers,
+        like a second Lemon Squeezy migration in the same organization."""
+        mapping_file = parse_payment_method_mapping_csv(contents)
+        if not mapping_file.customer_ids:
+            raise PaymentMethodMappingCSVError("The mapping has no customers.")
+        request_id = pan_transfer.MIGRATION_REQUEST_ID_SEARCH_PATTERN.search(filename)
+        repository = MerchantMigrationRepository.from_session(session)
+        candidates: list[PaymentMethodMappingCandidate] = []
+        for migration in await repository.list_awaiting_stripe_copy():
+            current = pan_transfer.current(migration.pan_transfer_steps)
+            if current is None or current.key != STEP_STRIPE_COPY:
+                continue
+            known = await self._known_mapping_customers(
+                session, migration, mapping_file.customer_ids
+            )
+            if known:
+                candidates.append(
+                    PaymentMethodMappingCandidate(
+                        migration,
+                        len(known),
+                        request_id is not None
+                        and pan_transfer.matches_migration_request_id(
+                            migration.pan_transfer_steps, request_id.group()
+                        ),
+                    )
+                )
+        candidates.sort(
+            key=lambda candidate: (
+                not candidate.request_id_matches,
+                -candidate.matched_customers,
+            )
+        )
+        return PaymentMethodMappingMatch(
+            len(mapping_file.customer_ids), len(mapping_file.mappings), candidates
         )
 
     async def _link_mapped_payment_methods(
@@ -2046,6 +2144,15 @@ class MerchantMigrationService:
         *,
         flush: bool = False,
     ) -> None:
+        operation = migration.operation
+        log.warning(
+            "merchant_migration.operation_failed",
+            merchant_migration_id=migration.id,
+            organization_id=migration.organization_id,
+            source_platform=migration.source_platform,
+            kind=operation.kind if operation else None,
+            phase=(operation.cursor or {}).get("phase") if operation else None,
+        )
         await MerchantMigrationRepository.from_session(session).update(
             migration,
             update_dict={"operation": self._failed_operation(migration, error)},

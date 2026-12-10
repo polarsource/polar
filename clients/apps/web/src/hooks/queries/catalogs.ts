@@ -172,10 +172,37 @@ export const useRemovedCatalogItems = (
     enabled,
   })
 
+// Newest first, a page at a time.
+export const useCatalogMigrations = (organizationId: string) =>
+  useInfiniteQuery({
+    queryKey: ['catalogs', 'migrations', { organizationId }],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/v1/catalogs/migrations/', {
+          params: {
+            query: { organization_id: organizationId, page: pageParam },
+          },
+        }),
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      lastPageParam < lastPage.pagination.max_page
+        ? lastPageParam + 1
+        : undefined,
+    // The newest migration comes first; poll until it finishes.
+    refetchInterval: (query) =>
+      query.state.data?.pages[0]?.items[0]?.status === 'running' ? 3000 : false,
+    retry: defaultRetry,
+    staleTime: 0,
+  })
+
 export const usePublishCatalog = () =>
   useMutation({
-    mutationFn: (id: string) =>
-      api.POST('/v1/catalogs/{id}/publish', { params: { path: { id } } }),
+    mutationFn: ({ id, name }: { id: string; name?: string }) =>
+      api.POST('/v1/catalogs/{id}/publish', {
+        params: { path: { id } },
+        body: name ? { name } : undefined,
+      }),
     onSuccess: (result) => {
       if (result.error) {
         return
@@ -194,6 +221,64 @@ export const usePublishCatalog = () =>
       ]) {
         queryClient.invalidateQueries({ queryKey })
       }
+    },
+  })
+
+export const useLatestCatalogMigration = (organizationId: string) =>
+  useQuery({
+    queryKey: ['catalogs', 'migrations', 'latest', { organizationId }],
+    queryFn: async () => {
+      const data = await unwrap(
+        api.GET('/v1/catalogs/migrations/', {
+          params: { query: { organization_id: organizationId, limit: 1 } },
+        }),
+      )
+      return data.items[0] ?? null
+    },
+    retry: defaultRetry,
+    staleTime: 0,
+    refetchInterval: ({ state }) =>
+      state.data?.status === 'running' ? 2000 : false,
+  })
+
+export const useOutdatedCatalogSummary = (
+  organizationId: string,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: ['catalogs', 'outdated', { organizationId }],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/outdated', {
+          params: { query: { organization_id: organizationId } },
+        }),
+      ),
+    retry: defaultRetry,
+    staleTime: 0,
+    enabled,
+  })
+
+export const useStartCatalogMigration = (organizationId: string) =>
+  useMutation({
+    mutationFn: () =>
+      api.POST('/v1/catalogs/migrations/', {
+        body: { organization_id: organizationId, dry_run: false },
+      }),
+    onSuccess: (result) => {
+      const queryClient = getQueryClient()
+      const latestKey = ['catalogs', 'migrations', 'latest', { organizationId }]
+      if (result.error) {
+        // Most likely one is already running, e.g. started from the CLI
+        queryClient.invalidateQueries({ queryKey: latestKey })
+        return
+      }
+      if (!('dry_run' in result.data)) {
+        queryClient.setQueryData(latestKey, result.data)
+      }
+      queryClient.removeQueries({
+        queryKey: ['catalogs', 'outdated', { organizationId }],
+      })
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] })
     },
   })
 

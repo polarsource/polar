@@ -81,7 +81,7 @@ async def write(
                 )
                 raise typer.Exit(0)
 
-        typer.echo(f"Organization: {organization.slug} ({organization.id})")
+        typer.echo(f"Organization: {organization.display_name} ({organization.id})")
         typer.echo(f"Customer:     {customer.id}")
         typer.echo(f"Timestamp:    {parsed_timestamp.isoformat()}")
         typer.echo(f"Metadata:     {json.dumps(user_metadata, indent=2)}")

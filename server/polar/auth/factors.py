@@ -376,7 +376,7 @@ async def get_org_factors(
     sso_factors: set[FactorBase[typing.Any]] = {
         await build_sso_factor(
             connection,
-            organization_slug=organization.slug,
+            organization_slug=organization.slug or slug,
             state_service=state_service,
         )
         for connection in connections

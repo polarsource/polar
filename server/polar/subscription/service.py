@@ -33,7 +33,6 @@ from polar.billing_entry.service import billing_entry as billing_entry_service
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.checkout.eventstream import CheckoutEvent, publish_checkout_event
 from polar.checkout.guard import has_product_checkout
-from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.customer_meter.service import customer_meter as customer_meter_service
@@ -183,6 +182,11 @@ SUBSCRIPTION_CANCELLATION_BATCH_SIZE = 50
 """Max subscriptions cancelled per ``cancel_for_organization`` job, so a large
 merchant winds down across several short jobs that each stay under the worker's
 60s time limit."""
+
+SUBSCRIPTION_CANCELLATION_BATCH_DELAY_MS = 120_000
+"""Delay before the next ``cancel_for_organization`` batch, so a large merchant's
+cancellation webhooks are spread out instead of flooding the shared webhooks
+queue."""
 
 
 class SubscriptionError(PolarError): ...
@@ -1517,6 +1521,7 @@ class SubscriptionService:
             reset_at=reset_at,
             include_meter_credits=not revoke,
             exclude_meter_ids=set(replaced_meters),
+            carry_overdraft=True,
         )
         # After the live meters are reset, so the moved credits start their window.
         for meter, successor in replaced_meters.values():
@@ -1576,17 +1581,43 @@ class SubscriptionService:
 
         return subscription
 
-    def should_expire_trial(self, subscription: Subscription) -> bool:
+    async def should_expire_trial(
+        self, session: AsyncReadSession, subscription: Subscription
+    ) -> bool:
         if not subscription.trialing or subscription.cancel_at_period_end:
-            return False
-        # A change the merchant scheduled for the trial end is applied as is.
-        if subscription.pending_update is not None:
             return False
         if not subscription.has_future_charges:
             return False
-        return not self._has_payment_method(
-            subscription
-        ) or not self._has_complete_billing_address(subscription)
+        if self._has_payment_method(subscription) and (
+            self._has_complete_billing_address(subscription)
+        ):
+            return False
+        # A change the merchant scheduled for the trial end is applied as is,
+        # unless it only moves the subscription to another version of its product.
+        return subscription.pending_update is None or (
+            await self._only_switches_product_version(session, subscription)
+        )
+
+    async def _only_switches_product_version(
+        self, session: AsyncReadSession, subscription: Subscription
+    ) -> bool:
+        pending_update = subscription.pending_update
+        if (
+            pending_update is None
+            or pending_update.product_id is None
+            or pending_update.seats is not None
+            or pending_update.units is not None
+            or pending_update.discount_id is not None
+            or pending_update.discount_unset
+        ):
+            return False
+        external_id = subscription.product.external_id
+        if external_id is None:
+            return False
+        product_repository = ProductRepository.from_session(session)
+        return external_id == await product_repository.get_external_id(
+            pending_update.product_id
+        )
 
     async def expire_trial(
         self,
@@ -1782,6 +1813,7 @@ class SubscriptionService:
         reset_at: datetime | None = None,
         include_meter_credits: bool = True,
         exclude_meter_ids: set[uuid.UUID] | None = None,
+        carry_overdraft: bool = False,
     ) -> set[uuid.UUID]:
         """
         Resets the meters the subscription bills or credits to start fresh,
@@ -1794,7 +1826,8 @@ class SubscriptionService:
         too, whether or not the renewal payment succeeds: its credits were for
         the period that just ended. A meter is left to the live subscription
         that owns it: the earliest that bills it, or the earliest that credits
-        it when none bills it.
+        it when none bills it. A renewal passes `carry_overdraft`, so a meter
+        no price bills starts the next window in debt.
         """
         meters: dict[tuple[uuid.UUID, uuid.UUID], tuple[Customer, Meter]] = {
             (subscription.customer_id, price.meter_id): (
@@ -1837,6 +1870,7 @@ class SubscriptionService:
                 customer,
                 meter,
                 reset_at=reset_at,
+                carry_overdraft=carry_overdraft and key not in billed_meters,
             )
             reset_meter_ids.add(meter.id)
         return reset_meter_ids
@@ -1853,6 +1887,7 @@ class SubscriptionService:
         include_non_rollover: bool = False,
         subscription: Subscription | None = None,
         catalog_migration: CatalogMigration | None = None,
+        carry_overdraft: bool = False,
     ) -> None:
         """
         Reset the customer's meter, crediting back its unused rollover units.
@@ -1860,7 +1895,8 @@ class SubscriptionService:
         With `to_meter`, the unused units are credited there instead: a meter
         version the customer no longer uses hands them to its live version. With
         `include_non_rollover`, unused non-rollover units are carried too, for a
-        meter no renewal would reset.
+        meter no renewal would reset. With `carry_overdraft`, usage beyond the
+        credits is debited from the next window, for a meter no price bills.
 
         A move is auditable: the reset names `to_meter_id`, and each credit is a
         child of the reset with reason `meter_version_change`, `from_meter_id`
@@ -1871,6 +1907,13 @@ class SubscriptionService:
             non_rollover_units,
         ) = await customer_meter_service.get_unused_units(
             session, customer, meter, cutoff=reset_at
+        )
+        overdraft_units = (
+            await customer_meter_service.get_overdraft_units(
+                session, customer, meter, cutoff=reset_at
+            )
+            if carry_overdraft and rollover_units + non_rollover_units == 0
+            else Decimal(0)
         )
         reset_metadata: MeterResetMetadata = {"meter_id": str(meter.id)}
         if to_meter is not None:
@@ -1893,7 +1936,7 @@ class SubscriptionService:
                 continue
             metadata: MeterCreditedMetadata = {
                 "meter_id": str(meter.id),
-                "units": units,
+                "units": float(units),
                 "rollover": rollover,
                 "reason": "benefit",
             }
@@ -1916,6 +1959,24 @@ class SubscriptionService:
                 event.parent_id = reset_event.id
                 event.root_id = reset_event.root_id
             await event_service.create_event(session, event)
+
+        if overdraft_units > 0:
+            overdraft_metadata: MeterCreditedMetadata = {
+                "meter_id": str(meter.id),
+                "units": -float(overdraft_units),
+                "rollover": False,
+                "reason": "overdraft",
+            }
+            await event_service.create_event(
+                session,
+                build_system_event(
+                    SystemEvent.meter_credited,
+                    customer=customer,
+                    organization=organization,
+                    metadata=overdraft_metadata,
+                    timestamp=reset_at,
+                ),
+            )
 
     def _enqueue_meter_cycle_order(
         self, subscription: Subscription, cutoff: datetime
@@ -2037,7 +2098,9 @@ class SubscriptionService:
         # Settlement stops at the boundary, so it excludes the reset and re-grant below.
         self._enqueue_meter_cycle_order(subscription, boundary)
 
-        await self.reset_meters(session, subscription, reset_at=boundary)
+        await self.reset_meters(
+            session, subscription, reset_at=boundary, carry_overdraft=True
+        )
         enqueue_job(
             "benefit.enqueue_benefit_grant_cycles", subscription_id=subscription.id
         )
@@ -4227,7 +4290,7 @@ class SubscriptionService:
             if charge is None:
                 continue
             subscription_meter.consumed_units = charge.units
-            subscription_meter.credited_units = int(charge.credited_units)
+            subscription_meter.credited_units = charge.credited_units
             subscription_meter.amount = (
                 await billing_entry_service.get_reducer_charge_amount(session, charge)
             )
@@ -4721,8 +4784,8 @@ class SubscriptionService:
                     subscriber_name=subscription.customer.display_name,
                     subscriber_email=subscription.customer.email,
                     product_name=product.name,
-                    organization_name=organization.name,
-                    organization_slug=organization.slug,
+                    organization_name=organization.display_name,
+                    organization_slug=organization.dashboard_slug,
                     subscription_id=str(subscription.id),
                     trial_end=subscription.trial_end,
                 ),
@@ -4747,8 +4810,8 @@ class SubscriptionService:
                     subscriber_name=subscription.customer.display_name,
                     subscriber_email=subscription.customer.email,
                     product_name=product.name,
-                    organization_name=organization.name,
-                    organization_slug=organization.slug,
+                    organization_name=organization.display_name,
+                    organization_slug=organization.dashboard_slug,
                     subscription_id=str(subscription.id),
                     cancellation_reason=subscription.customer_cancellation_reason,
                     cancellation_comment=subscription.customer_cancellation_comment,
@@ -4779,8 +4842,8 @@ class SubscriptionService:
                     tier_price_amount=subscription.amount,
                     tier_price_recurring_interval=subscription.recurring_interval,
                     tier_price_recurring_interval_count=subscription.recurring_interval_count,
-                    tier_organization_name=organization.name,
-                    tier_organization_slug=organization.slug,
+                    tier_organization_name=organization.display_name,
+                    tier_organization_slug=organization.dashboard_slug,
                     subscription_id=str(subscription.id),
                     currency=subscription.currency,
                 ),
@@ -5234,9 +5297,7 @@ class SubscriptionService:
                         "email": recipient_email,
                     }
                 )
-                portal_url = settings.generate_frontend_url(
-                    f"/{organization.slug}/portal?{query_string}"
-                )
+                portal_url = f"{organization.hosted_portal_url}?{query_string}"
 
                 email = EmailAdapter.validate_python(
                     {

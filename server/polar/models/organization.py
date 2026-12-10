@@ -29,7 +29,6 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    UniqueConstraint,
     Uuid,
     and_,
     or_,
@@ -62,6 +61,7 @@ if TYPE_CHECKING:
     from .organization_review import OrganizationReview
     from .organization_review_feedback import OrganizationReviewFeedback
     from .payout_account import PayoutAccount
+    from .platform import Platform
     from .product import Product
 
 
@@ -70,6 +70,11 @@ class PayoutAccountNotReady(PolarError):
         self.organization = organization
         message = "Your payout account is not ready yet. Complete the setup to receive payouts."
         super().__init__(message, 403)
+
+
+class HostedPortalUnavailable(PolarError):
+    def __init__(self) -> None:
+        super().__init__("This organization has no hosted customer portal.", 403)
 
 
 class OrganizationSocials(TypedDict):
@@ -563,7 +568,22 @@ FIRST_REVIEW_THRESHOLD_CENTS = 1000
 class Organization(RateLimitGroupMixin, RecordModel):
     __tablename__ = "organizations"
     __table_args__ = (
-        UniqueConstraint("slug"),
+        Index(
+            "ix_organizations_platform_id_slug",
+            "platform_id",
+            "slug",
+            unique=True,
+            postgresql_where=text("slug IS NOT NULL"),
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index(
+            "ix_organizations_platform_id_external_id",
+            "platform_id",
+            "external_id",
+            unique=True,
+            postgresql_where=text("external_id IS NOT NULL"),
+            postgresql_nulls_not_distinct=True,
+        ),
         CheckConstraint(
             "next_review_threshold >= 0", name="next_review_threshold_positive"
         ),
@@ -601,11 +621,20 @@ class Organization(RateLimitGroupMixin, RecordModel):
         ),
     )
 
-    name: Mapped[str] = mapped_column(String, nullable=False, index=True)
-    slug: Mapped[str] = mapped_column(CITEXT, nullable=False, unique=True)
+    name: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    slug: Mapped[str | None] = mapped_column(CITEXT, nullable=True)
     slug_history: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
     )
+    platform_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("platforms.id"), nullable=True
+    )
+    external_id: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    @declared_attr
+    def platform(cls) -> Mapped["Platform | None"]:
+        return relationship("Platform", lazy="raise")
+
     _avatar_url: Mapped[str | None] = mapped_column(
         String, name="avatar_url", nullable=True
     )
@@ -870,12 +899,16 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @hybrid_property
     def can_accept_payments(self) -> bool:
-        return self._capability("checkout_payments")
+        return bool(self.slug) and self._capability("checkout_payments")
 
     @can_accept_payments.inplace.expression
     @classmethod
     def _can_accept_payments_expression(cls) -> ColumnElement[bool]:
-        return cls.capabilities["checkout_payments"].as_boolean()
+        return and_(
+            cls.slug.is_not(None),
+            cls.slug != "",
+            cls.capabilities["checkout_payments"].as_boolean(),
+        )
 
     @property
     def payment_unavailable_reason(
@@ -957,12 +990,35 @@ class Organization(RateLimitGroupMixin, RecordModel):
         )
 
     @property
-    def polar_site_url(self) -> str:
-        return f"{settings.FRONTEND_BASE_URL}/{self.slug}"
+    def display_name(self) -> str:
+        return self.name or self.slug or str(self.id)
+
+    @property
+    def dashboard_slug(self) -> str | None:
+        return self.slug if self.platform_id is None else None
+
+    def dashboard_path(self, path: str = "") -> str:
+        if not self.dashboard_slug:
+            return "/dashboard"
+        return f"/dashboard/{self.dashboard_slug}{path}"
+
+    @property
+    def dashboard_url(self) -> str:
+        return settings.generate_frontend_url(self.dashboard_path())
+
+    @property
+    def has_hosted_portal(self) -> bool:
+        return self.platform_id is None and bool(self.slug)
+
+    @property
+    def hosted_portal_url(self) -> str:
+        if not self.has_hosted_portal:
+            raise HostedPortalUnavailable()
+        return f"{settings.FRONTEND_BASE_URL.rstrip('/')}/{self.slug}/portal"
 
     @property
     def account_url(self) -> str:
-        return f"{settings.FRONTEND_BASE_URL}/dashboard/{self.slug}/finance/account"
+        return settings.generate_frontend_url(self.dashboard_path("/finance/account"))
 
     @property
     def allow_multiple_subscriptions(self) -> bool:
@@ -1096,6 +1152,10 @@ class Organization(RateLimitGroupMixin, RecordModel):
         )
 
     def statement_descriptor(self, suffix: str = "") -> str:
+        if not self.slug:
+            raise ValueError(
+                "A card statement descriptor requires an organization slug."
+            )
         max_length = settings.stripe_descriptor_suffix_max_length
         if suffix:
             space_for_slug = max_length - len(suffix)
@@ -1109,10 +1169,13 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @property
     def email_from_reply(self) -> "EmailFromReply":
+        if not self.slug:
+            raise ValueError("A sender email address requires an organization slug.")
+        name = self.name or self.slug
         return {
-            "from_name": f"{self.name} (via {settings.EMAIL_FROM_NAME})",
+            "from_name": f"{name} (via {settings.EMAIL_FROM_NAME})",
             "from_email_addr": f"{self.slug}@{settings.EMAIL_FROM_DOMAIN}",
-            "reply_to_name": self.name,
+            "reply_to_name": name,
             "reply_to_email_addr": self.email
             or settings.EMAIL_DEFAULT_REPLY_TO_EMAIL_ADDRESS,
         }

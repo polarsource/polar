@@ -3153,6 +3153,26 @@ export interface paths {
     patch: operations['organizations:change_subscription_plan']
     trace?: never
   }
+  '/v1/organizations/{id}/subscription/uncancel': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Uncancel Organization Subscription
+     * @description **Scopes**: `organizations:write`
+     */
+    post: operations['organizations:uncancel_subscription_endpoint']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/organizations/{id}/startup-program/claim': {
     parameters: {
       query?: never
@@ -7340,6 +7360,58 @@ export interface paths {
     patch: operations['sso:update_sso_connection']
     trace?: never
   }
+  '/v1/organizations/{id}/federation-policies/': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Federation Policies
+     * @description **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['federation_policies:list']
+    put?: never
+    /**
+     * Create Federation Policy
+     * @description **Scopes**: `organizations:write`
+     */
+    post: operations['federation_policies:create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/organizations/{id}/federation-policies/{federation_policy_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Federation Policy
+     * @description **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['federation_policies:get']
+    put?: never
+    post?: never
+    /**
+     * Delete Federation Policy
+     * @description **Scopes**: `organizations:write`
+     */
+    delete: operations['federation_policies:delete']
+    options?: never
+    head?: never
+    /**
+     * Update Federation Policy
+     * @description **Scopes**: `organizations:write`
+     */
+    patch: operations['federation_policies:update']
+    trace?: never
+  }
   '/v1/outpost/changes': {
     parameters: {
       query?: never
@@ -7403,6 +7475,28 @@ export interface paths {
      *     **Scopes**: `events:write`
      */
     post: operations['outpost:meter_usage']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/outpost/benefit-grants': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Benefit Grants
+     * @description The benefits granted to each requested customer, under every identity.
+     *
+     *     **Scopes**: `events:write`
+     */
+    post: operations['outpost:benefit_grants']
     delete?: never
     options?: never
     head?: never
@@ -9221,14 +9315,19 @@ export interface components {
     /** AgentClaimOrganization */
     AgentClaimOrganization: {
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Id
        * Format: uuid4
        */
       id: string
       /** Name */
-      name: string
+      name: string | null
       /** Slug */
-      slug: string
+      slug: string | null
       /** Avatar Url */
       avatar_url: string | null
     }
@@ -9407,14 +9506,19 @@ export interface components {
     /** AuthorizeOrganization */
     AuthorizeOrganization: {
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Id
        * Format: uuid4
        */
       id: string
       /** Slug */
-      slug: string
+      slug: string | null
       /** Name */
-      name: string
+      name: string | null
       /** Avatar Url */
       avatar_url: string | null
     }
@@ -13031,6 +13135,14 @@ export interface components {
       name: 'benefit.granted'
       metadata: components['schemas']['BenefitGrantMetadata']
     }
+    BenefitGrantsIdentity:
+      | components['schemas']['CustomerBenefitGrantsIdentity']
+      | components['schemas']['ExternalCustomerBenefitGrantsIdentity']
+    /** BenefitGrantsRequest */
+    BenefitGrantsRequest: {
+      /** Identities */
+      identities: components['schemas']['BenefitGrantsIdentity'][]
+    }
     /** BenefitLicenseKeyActivationCreateProperties */
     BenefitLicenseKeyActivationCreateProperties: {
       /** Limit */
@@ -14287,15 +14399,20 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -14531,9 +14648,9 @@ export interface components {
        */
       id: string
       /** Slug */
-      slug: string
+      slug: string | null
       /** Name */
-      name: string
+      name: string | null
     }
     /** Body_email-update:verify_email_update */
     'Body_email-update_verify_email_update': {
@@ -14570,6 +14687,11 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /**
+     * CanonicalDiscountDuration
+     * @enum {string}
+     */
+    CanonicalDiscountDuration: 'once' | 'forever' | 'repeating'
     /**
      * CanonicalPaymentMethodType
      * @enum {string}
@@ -14804,6 +14926,24 @@ export interface components {
        */
       benefit_id: string
     }
+    /** CatalogChangeCounts */
+    CatalogChangeCounts: {
+      /**
+       * Added Count
+       * @description Keys the parent doesn't list.
+       */
+      added_count: number
+      /**
+       * Changed Count
+       * @description Keys listed with a new version.
+       */
+      changed_count: number
+      /**
+       * Removed Count
+       * @description Keys the parent lists but this catalog doesn't.
+       */
+      removed_count: number
+    }
     /**
      * CatalogChanges
      * @description How a catalog differs from its parent, in products, benefits and meters.
@@ -14824,6 +14964,12 @@ export interface components {
        * @description Keys the parent lists but this catalog doesn't.
        */
       removed_count: number
+      /** @description Changes to products. */
+      products: components['schemas']['CatalogChangeCounts']
+      /** @description Changes to benefits. */
+      benefits: components['schemas']['CatalogChangeCounts']
+      /** @description Changes to meters. */
+      meters: components['schemas']['CatalogChangeCounts']
     }
     /** CatalogImportBlocked */
     CatalogImportBlocked: {
@@ -15190,6 +15336,11 @@ export interface components {
        * @description A snapshot of each customer and reducer that changed since the cursor.
        */
       changes: components['schemas']['Snapshot'][]
+      /**
+       * Grants
+       * @description The granted benefits of each customer whose grants changed since the cursor.
+       */
+      grants: components['schemas']['GrantsSnapshot'][]
       /**
        * Cursor
        * @description Pull the next changes after this one.
@@ -16310,15 +16461,20 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -16336,6 +16492,11 @@ export interface components {
        * @description Whether customers can update their subscriptions from the customer portal.
        */
       allow_customer_updates: boolean
+      /**
+       * Has Hosted Portal
+       * @description Whether this organization has a Polar-hosted customer portal.
+       */
+      has_hosted_portal: boolean
       /**
        * Payment Ready
        * @description Whether the organization can accept payments.
@@ -19512,6 +19673,19 @@ export interface components {
       organization_id: string
       /** Reducers */
       reducers: components['schemas']['ConfigurationReducer'][]
+      /** Benefits */
+      benefits: components['schemas']['ConfigurationBenefit'][]
+    }
+    /** ConfigurationBenefit */
+    ConfigurationBenefit: {
+      metadata: components['schemas']['MetadataOutputType']
+      /**
+       * Id
+       * Format: uuid4
+       */
+      id: string
+      /** External Id */
+      external_id: string | null
     }
     /** ConfigurationMeter */
     ConfigurationMeter: {
@@ -21516,6 +21690,14 @@ export interface components {
       | components['schemas']['CustomerBenefitGrantMeterCreditUpdate']
       | components['schemas']['CustomerBenefitGrantFeatureFlagUpdate']
       | components['schemas']['CustomerBenefitGrantSlackSharedChannelUpdate']
+    /** CustomerBenefitGrantsIdentity */
+    CustomerBenefitGrantsIdentity: {
+      /**
+       * Customer Id
+       * Format: uuid4
+       */
+      customer_id: string
+    }
     /**
      * CustomerCancellationReason
      * @enum {string}
@@ -22846,15 +23028,20 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -26419,6 +26606,27 @@ export interface components {
       | 'uncategorized_file'
       | 'uncategorized_text'
     /**
+     * DisputeEvidenceFile
+     * @description Evidence for a dispute given as an uploaded file.
+     */
+    DisputeEvidenceFile: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      field:
+        | 'cancellation_policy'
+        | 'customer_communication'
+        | 'duplicate_charge_documentation'
+        | 'refund_policy'
+        | 'uncategorized_file'
+      /**
+       * File Id
+       * Format: uuid4
+       */
+      file_id: string
+    }
+    /**
      * DisputeEvidenceKind
      * @enum {string}
      */
@@ -26440,6 +26648,25 @@ export interface components {
      * @enum {string}
      */
     DisputeEvidenceSource: 'merchant' | 'platform'
+    /**
+     * DisputeEvidenceText
+     * @description Evidence for a dispute given as text.
+     */
+    DisputeEvidenceText: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      field:
+        | 'access_activity_log'
+        | 'cancellation_policy_disclosure'
+        | 'cancellation_rebuttal'
+        | 'duplicate_charge_explanation'
+        | 'refund_policy_disclosure'
+        | 'refund_refusal_explanation'
+      /** Text */
+      text: string
+    }
     /** DisputeNotOpenError */
     DisputeNotOpenError: {
       /**
@@ -26516,6 +26743,14 @@ export interface components {
        * @description Free-text detail when `win_reason` is `other`.
        */
       win_reason_other?: string | null
+      /**
+       * Evidence
+       * @description Evidence for the dispute's `evidence_requirements`, one item per field.
+       */
+      evidence?: (
+        | components['schemas']['DisputeEvidenceText']
+        | components['schemas']['DisputeEvidenceFile']
+      )[]
     }
     /**
      * DisputeWinReason
@@ -27131,6 +27366,11 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** ExternalCustomerBenefitGrantsIdentity */
+    ExternalCustomerBenefitGrantsIdentity: {
+      /** External Customer Id */
+      external_customer_id: string
+    }
     /** ExternalCustomerConfirmRequest */
     ExternalCustomerConfirmRequest: {
       /**
@@ -27153,6 +27393,110 @@ export interface components {
       reducer_id: string
       /** External Customer Id */
       external_customer_id: string
+    }
+    /** FederationPolicy */
+    FederationPolicy: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Organization Id
+       * Format: uuid4
+       * @description ID of the organization the policy belongs to.
+       */
+      organization_id: string
+      /**
+       * Issuer
+       * @description Issuer of the trusted ID tokens: their `iss` claim.
+       */
+      issuer: string
+      /**
+       * Audience
+       * @description Audience the ID tokens must be issued for: their `aud` claim.
+       */
+      audience: string
+      /**
+       * Subject
+       * @description Workload the ID tokens must identify: their `sub` claim.
+       */
+      subject: string
+      /**
+       * Scopes
+       * @description Maximal set of scopes of the access tokens issued by the policy.
+       */
+      scopes: components['schemas']['Scope'][]
+    }
+    /** FederationPolicyAlreadyExists */
+    FederationPolicyAlreadyExists: {
+      /**
+       * Error
+       * @example FederationPolicyAlreadyExists
+       * @constant
+       */
+      error: 'FederationPolicyAlreadyExists'
+      /** Detail */
+      detail: string
+    }
+    /** FederationPolicyCreate */
+    FederationPolicyCreate: {
+      /**
+       * Issuer
+       * @description Issuer of the trusted ID tokens: their `iss` claim.
+       */
+      issuer: string
+      /**
+       * Audience
+       * @description Audience the ID tokens must be issued for: their `aud` claim.
+       */
+      audience: string
+      /**
+       * Subject
+       * @description Workload the ID tokens must identify: their `sub` claim.
+       */
+      subject: string
+      /**
+       * Scopes
+       * @description Maximal set of scopes of the access tokens issued by the policy.
+       */
+      scopes: components['schemas']['AvailableScope'][]
+    }
+    /** FederationPolicyUpdate */
+    FederationPolicyUpdate: {
+      /**
+       * Issuer
+       * @description Issuer of the trusted ID tokens: their `iss` claim.
+       */
+      issuer?: string
+      /**
+       * Audience
+       * @description Audience the ID tokens must be issued for: their `aud` claim.
+       */
+      audience?: string
+      /**
+       * Subject
+       * @description Workload the ID tokens must identify: their `sub` claim.
+       */
+      subject?: string
+      /**
+       * Scopes
+       * @description Maximal set of scopes of the access tokens issued by the policy.
+       */
+      scopes?: components['schemas']['AvailableScope'][]
     }
     /** Feedback */
     Feedback: {
@@ -27501,6 +27845,20 @@ export interface components {
        */
       sso_discovery: boolean
     }
+    /** GrantedBenefit */
+    GrantedBenefit: {
+      /**
+       * Id
+       * Format: uuid4
+       */
+      id: string
+      /** External Id */
+      external_id: string | null
+      /** Member Id */
+      member_id: string | null
+      /** External Member Id */
+      external_member_id: string | null
+    }
     /** GrantedLicenseKey */
     GrantedLicenseKey: {
       /**
@@ -27581,10 +27939,33 @@ export interface components {
       /** @description The one-time order granting the license key, if any. */
       order: components['schemas']['LicenseKeyOrder'] | null
     }
+    /** GrantsSnapshot */
+    GrantsSnapshot: {
+      /** Customer Id */
+      customer_id: string | null
+      /** External Customer Id */
+      external_customer_id: string | null
+      /** Customer Exists */
+      customer_exists: boolean
+      version: components['schemas']['EpochMicroseconds-Output']
+      /** Benefits */
+      benefits: components['schemas']['GrantedBenefit'][]
+    }
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
       detail?: components['schemas']['ValidationError'][]
+    }
+    /** HostedPortalUnavailable */
+    HostedPortalUnavailable: {
+      /**
+       * Error
+       * @example HostedPortalUnavailable
+       * @constant
+       */
+      error: 'HostedPortalUnavailable'
+      /** Detail */
+      detail: string
     }
     /** HumanReviewRequest */
     HumanReviewRequest: {
@@ -28600,6 +28981,12 @@ export interface components {
       items: components['schemas']['Event'][]
       pagination: components['schemas']['Pagination']
     }
+    /** ListResource[FederationPolicy] */
+    ListResource_FederationPolicy_: {
+      /** Items */
+      items: components['schemas']['FederationPolicy'][]
+      pagination: components['schemas']['Pagination']
+    }
     /** ListResource[FileRead] */
     ListResource_FileRead_: {
       /** Items */
@@ -28908,7 +29295,7 @@ export interface components {
     /** MaintainerAccountCreditsGrantedNotificationPayload */
     MaintainerAccountCreditsGrantedNotificationPayload: {
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Amount */
       amount: number
       /**
@@ -28944,7 +29331,7 @@ export interface components {
       /** File Name */
       file_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug?: string | null
       /**
@@ -28993,7 +29380,7 @@ export interface components {
        */
       tier_price_recurring_interval_count: number
       /** Tier Organization Name */
-      tier_organization_name: string
+      tier_organization_name: string | null
       /** Tier Organization Slug */
       tier_organization_slug?: string | null
       /** Subscription Id */
@@ -29039,11 +29426,8 @@ export interface components {
        * @default
        */
       customer_name: string
-      /**
-       * Organization Name
-       * @default
-       */
-      organization_name: string
+      /** Organization Name */
+      organization_name: string | null
       /** Customer Email */
       customer_email?: string | null
       /** Billing Address Country */
@@ -29106,7 +29490,7 @@ export interface components {
       /** Product Name */
       product_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug: string | null
       /** Subscription Id */
@@ -29143,7 +29527,7 @@ export interface components {
       /** Product Name */
       product_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug: string | null
       /** Subscription Id */
@@ -29353,10 +29737,17 @@ export interface components {
        * Format: uuid4
        */
       id: string
+      /** Platform Id */
+      platform_id: string | null
+      /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
       /** Slug */
-      slug: string
+      slug: string | null
       /** Name */
-      name: string
+      name: string | null
       /** Avatar Url */
       avatar_url: string | null
       /**
@@ -29903,6 +30294,20 @@ export interface components {
        * @description The checkout code of the coupon Polar will keep on this subscription. None when there is no coupon, or the coupon has no Polar-valid code.
        */
       discount_code: string | null
+      /** @description How long the kept coupon discounts: `once`, `forever` or `repeating`. None when there is no coupon. */
+      discount_duration:
+        | components['schemas']['CanonicalDiscountDuration']
+        | null
+      /**
+       * Discount Duration In Months
+       * @description For a `repeating` coupon, how many months it discounts from when it was applied. None otherwise.
+       */
+      discount_duration_in_months: number | null
+      /**
+       * Discounted Amount
+       * @description What the next renewal costs once Polar applies the kept coupon, in the smallest unit of `currency`, before tax. None when there is no coupon, it won't discount that renewal, or the discounted amount can't be worked out from the price alone.
+       */
+      discounted_amount: number | null
       /** @description Whether this record will be imported or stays on the source. */
       status: components['schemas']['PrecheckRecordStatus']
       /** @description The ledger status of this record: `pending` (not imported yet), `imported`, `skipped` or `failed`. Null for price rows, which import with their product. */
@@ -30357,7 +30762,7 @@ export interface components {
        * @default benefit
        * @enum {string}
        */
-      reason: 'benefit' | 'manual' | 'meter_version_change'
+      reason: 'benefit' | 'manual' | 'meter_version_change' | 'overdraft'
       /** From Meter Id */
       from_meter_id?: string
       /** Subscription Id */
@@ -32921,15 +33326,20 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -32957,11 +33367,6 @@ export interface components {
        * @description Official website of the organization.
        */
       website: string | null
-      /**
-       * Socials
-       * @description Links to social profiles.
-       */
-      socials: components['schemas']['OrganizationSocialLink'][]
       /** @description Current organization status */
       status: components['schemas']['OrganizationStatus']
       /**
@@ -33610,11 +34015,6 @@ export interface components {
        * @description Official website of the organization.
        */
       website?: string | null
-      /**
-       * Socials
-       * @description Link to social profiles.
-       */
-      socials?: components['schemas']['OrganizationSocialLink'][] | null
       /** @description Additional, private, business details Polar needs about active organizations for compliance (KYC). */
       details?: components['schemas']['OrganizationDetailsInput'] | null
       /** @description Two-letter country code (ISO 3166-1 alpha-2). */
@@ -34361,15 +34761,20 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -34397,11 +34802,6 @@ export interface components {
        * @description Official website of the organization.
        */
       website: string | null
-      /**
-       * Socials
-       * @description Links to social profiles.
-       */
-      socials: components['schemas']['OrganizationSocialLink'][]
       /** @description Current organization status */
       status: components['schemas']['OrganizationStatus']
       /**
@@ -35008,7 +35408,6 @@ export interface components {
      */
     OrganizationReviewCheckKey:
       | 'identity.email'
-      | 'identity.social_links'
       | 'identity.stripe_identity_verification'
       | 'product_description'
       | 'product_url'
@@ -35253,32 +35652,6 @@ export interface components {
        */
       slug: string
     }
-    /** OrganizationSocialLink */
-    OrganizationSocialLink: {
-      /** @description The social platform of the URL */
-      platform: components['schemas']['OrganizationSocialPlatforms']
-      /**
-       * Url
-       * Format: uri
-       * @description The URL to the organization profile
-       */
-      url: string
-    }
-    /**
-     * OrganizationSocialPlatforms
-     * @enum {string}
-     */
-    OrganizationSocialPlatforms:
-      | 'x'
-      | 'github'
-      | 'facebook'
-      | 'instagram'
-      | 'youtube'
-      | 'tiktok'
-      | 'linkedin'
-      | 'threads'
-      | 'discord'
-      | 'other'
     /**
      * OrganizationSortProperty
      * @enum {string}
@@ -35481,11 +35854,6 @@ export interface components {
        * @description Official website of the organization.
        */
       website?: string | null
-      /**
-       * Socials
-       * @description Links to social profiles.
-       */
-      socials?: components['schemas']['OrganizationSocialLink'][]
       /** @description Additional, private, business details Polar needs about active organizations for compliance (KYC). */
       details?: components['schemas']['OrganizationDetailsInput']
       /** @description Two-letter country code (ISO 3166-1 alpha-2). */
@@ -35804,15 +36172,20 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
+      name: string | null
       /**
        * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
+       * @description Organization slug used in checkout, the customer portal and card statements.
        */
-      slug: string
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -35840,11 +36213,6 @@ export interface components {
        * @description Official website of the organization.
        */
       website: string | null
-      /**
-       * Socials
-       * @description Links to social profiles.
-       */
-      socials: components['schemas']['OrganizationSocialLink'][]
       /** @description Current organization status */
       status: components['schemas']['OrganizationStatus']
       /**
@@ -36149,6 +36517,8 @@ export interface components {
       capabilities: components['schemas']['OrganizationCapabilities']
       /** @description The user's role on this organization. */
       role: components['schemas']['OrganizationRole']
+      /** Platform Id */
+      platform_id: string | null
       /**
        * Permissions
        * @description The permissions the user's role grants on this organization.
@@ -36804,7 +37174,7 @@ export interface components {
        */
       id: string
       /** Slug */
-      slug: string
+      slug: string | null
     }
     /** PayoutAccountRejected */
     PayoutAccountRejected: {
@@ -37125,6 +37495,50 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** PolarSelfCustomerNotFound */
+    PolarSelfCustomerNotFound: {
+      /**
+       * Error
+       * @example PolarSelfCustomerNotFound
+       * @constant
+       */
+      error: 'PolarSelfCustomerNotFound'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfNoActiveSubscription */
+    PolarSelfNoActiveSubscription: {
+      /**
+       * Error
+       * @example PolarSelfNoActiveSubscription
+       * @constant
+       */
+      error: 'PolarSelfNoActiveSubscription'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfNotApproved */
+    PolarSelfNotApproved: {
+      /**
+       * Error
+       * @example PolarSelfNotApproved
+       * @constant
+       */
+      error: 'PolarSelfNotApproved'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfNotConfigured */
+    PolarSelfNotConfigured: {
+      /**
+       * Error
+       * @example PolarSelfNotConfigured
+       * @constant
+       */
+      error: 'PolarSelfNotConfigured'
+      /** Detail */
+      detail: string
+    }
     /** PolarSelfPaidSubscriptionAlreadyExists */
     PolarSelfPaidSubscriptionAlreadyExists: {
       /**
@@ -37144,6 +37558,17 @@ export interface components {
        * @constant
        */
       error: 'PolarSelfPaymentMethodInUse'
+      /** Detail */
+      detail: string
+    }
+    /** PolarSelfUncancelConflict */
+    PolarSelfUncancelConflict: {
+      /**
+       * Error
+       * @example PolarSelfUncancelConflict
+       * @constant
+       */
+      error: 'PolarSelfUncancelConflict'
       /** Detail */
       detail: string
     }
@@ -39810,12 +40235,12 @@ export interface components {
        * Organization Name
        * @description Name of the organization
        */
-      organization_name: string
+      organization_name: string | null
       /**
        * Organization Slug
        * @description Slug of the organization
        */
-      organization_slug: string
+      organization_slug: string | null
       /**
        * Customer Email
        * @description Email of the customer assigned to this seat
@@ -43201,6 +43626,17 @@ export interface components {
       /** Size Readable */
       readonly size_readable: string
     }
+    /**
+     * SupportCaseEvidence
+     * @description Evidence the merchant gave for one of a dispute's evidence fields.
+     */
+    SupportCaseEvidence: {
+      field: components['schemas']['DisputeEvidenceField']
+      /** Text */
+      text: string | null
+      /** Attachment Id */
+      attachment_id: string | null
+    }
     SupportCaseListItem:
       | components['schemas']['DisputeSupportCaseListItem']
       | components['schemas']['ReviewAppealSupportCaseListItem']
@@ -43277,6 +43713,8 @@ export interface components {
       messages: components['schemas']['SupportCaseMessage'][]
       /** Attachments */
       attachments: components['schemas']['SupportCaseAttachment'][]
+      /** Evidence */
+      evidence: components['schemas']['SupportCaseEvidence'][]
       /** Is Open */
       is_open: boolean
     }
@@ -43852,9 +44290,9 @@ export interface components {
        */
       id: string
       /** Name */
-      name: string
+      name: string | null
       /** Slug */
-      slug: string
+      slug: string | null
       /** Avatar Url */
       avatar_url: string | null
     }
@@ -56887,6 +57325,66 @@ export interface operations {
       }
     }
   }
+  'organizations:uncancel_subscription_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PolarSelfNotApproved']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['ResourceNotFound']
+            | components['schemas']['PolarSelfCustomerNotFound']
+            | components['schemas']['PolarSelfNoActiveSubscription']
+            | components['schemas']['PolarSelfNotConfigured']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PolarSelfUncancelConflict']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'organizations:claim_startup_program': {
     parameters: {
       query?: never
@@ -61743,6 +62241,8 @@ export interface operations {
         customer_id?: string | string[] | null
         /** @description Filter by customer external ID. */
         external_customer_id?: string | string[] | null
+        /** @description Filter by benefit ID. */
+        benefit_id?: string | string[] | null
         /** @description Filter by benefit external ID. */
         external_benefit_id?: string | string[] | null
         /** @description Filter by member ID. */
@@ -63770,6 +64270,15 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['CustomerSession']
+        }
+      }
+      /** @description Hosted portal unavailable. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HostedPortalUnavailable']
         }
       }
       /** @description The external customer ID matches customers in several accessible organizations. */
@@ -69883,6 +70392,289 @@ export interface operations {
       }
     }
   }
+  'federation_policies:list': {
+    parameters: {
+      query?: {
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_FederationPolicy_']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'federation_policies:create': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FederationPolicyCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationPolicy']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SessionNotFreshError']
+            | components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description A policy already trusts this issuer, audience and subject. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationPolicyAlreadyExists']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'federation_policies:get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        federation_policy_id: string
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationPolicy']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Organization or federation policy not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'federation_policies:delete': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        federation_policy_id: string
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SessionNotFreshError']
+            | components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Organization or federation policy not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'federation_policies:update': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        federation_policy_id: string
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FederationPolicyUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationPolicy']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SessionNotFreshError']
+            | components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Organization or federation policy not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description A policy already trusts this issuer, audience and subject. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationPolicyAlreadyExists']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'outpost:changes': {
     parameters: {
       query?: {
@@ -69964,6 +70756,39 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['Snapshot'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'outpost:benefit_grants': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BenefitGrantsRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GrantsSnapshot'][]
         }
       }
       /** @description Validation Error */
@@ -77088,6 +77913,9 @@ export const billingIntervalGenerationStatusValues: ReadonlyArray<
 export const body_oauth2_consentActionValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['Body_oauth2_consent']['action']
 > = ['allow', 'deny']
+export const canonicalDiscountDurationValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['CanonicalDiscountDuration']
+> = ['once', 'forever', 'repeating']
 export const canonicalPaymentMethodTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['CanonicalPaymentMethodType']
 > = [
@@ -78029,12 +78857,31 @@ export const disputeEvidenceFieldValues: ReadonlyArray<
   'uncategorized_file',
   'uncategorized_text',
 ]
+export const disputeEvidenceFileFieldValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceFile']['field']
+> = [
+  'cancellation_policy',
+  'customer_communication',
+  'duplicate_charge_documentation',
+  'refund_policy',
+  'uncategorized_file',
+]
 export const disputeEvidenceKindValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeEvidenceKind']
 > = ['text', 'file']
 export const disputeEvidenceSourceValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeEvidenceSource']
 > = ['merchant', 'platform']
+export const disputeEvidenceTextFieldValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['DisputeEvidenceText']['field']
+> = [
+  'access_activity_log',
+  'cancellation_policy_disclosure',
+  'cancellation_rebuttal',
+  'duplicate_charge_explanation',
+  'refund_policy_disclosure',
+  'refund_refusal_explanation',
+]
 export const disputeSortPropertyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DisputeSortProperty']
 > = ['created_at', '-created_at', 'amount', '-amount']
@@ -78231,7 +79078,7 @@ export const meterCreditEventNameValues: ReadonlyArray<
 > = ['meter.credited']
 export const meterCreditedMetadataReasonValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MeterCreditedMetadata']['reason']
-> = ['benefit', 'manual', 'meter_version_change']
+> = ['benefit', 'manual', 'meter_version_change', 'overdraft']
 export const meterResetEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MeterResetEvent']['name']
 > = ['meter.reset']
@@ -79181,7 +80028,6 @@ export const organizationReviewCheckKeyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationReviewCheckKey']
 > = [
   'identity.email',
-  'identity.social_links',
   'identity.stripe_identity_verification',
   'product_description',
   'product_url',
@@ -79228,20 +80074,6 @@ export const organizationRoleValues: ReadonlyArray<
 export const organizationSSOConnectionTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationSSOConnectionType']
 > = ['oidc']
-export const organizationSocialPlatformsValues: ReadonlyArray<
-  FlattenedDeepRequired<components>['schemas']['OrganizationSocialPlatforms']
-> = [
-  'x',
-  'github',
-  'facebook',
-  'instagram',
-  'youtube',
-  'tiktok',
-  'linkedin',
-  'threads',
-  'discord',
-  'other',
-]
 export const organizationSortPropertyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationSortProperty']
 > = [

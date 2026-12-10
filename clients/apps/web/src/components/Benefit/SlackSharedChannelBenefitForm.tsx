@@ -178,7 +178,7 @@ export const SlackSharedChannelBenefitForm = ({
               setupNewIntegration ? 'new' : (resolvedIntegration?.id ?? 'new')
             }
             organizationId={organization.id}
-            defaultDisplayName={organization.name}
+            defaultDisplayName={organization.display_name}
             integration={
               setupNewIntegration ? null : (resolvedIntegration ?? null)
             }
@@ -232,7 +232,7 @@ export const SlackSharedChannelBenefitForm = ({
             render={({ field }) => (
               <FormItem>
                 <FormControl>
-                  <Box display="flex" alignItems="center" columnGap="s">
+                  <Box alignItems="center" columnGap="s">
                     <Checkbox
                       checked={field.value ?? true}
                       onCheckedChange={field.onChange}
@@ -304,7 +304,7 @@ export const SlackSharedChannelBenefitForm = ({
             render={({ field }) => (
               <FormItem>
                 <FormControl>
-                  <Box display="flex" alignItems="center" columnGap="s">
+                  <Box alignItems="center" columnGap="s">
                     <Checkbox
                       checked={field.value ?? true}
                       onCheckedChange={field.onChange}

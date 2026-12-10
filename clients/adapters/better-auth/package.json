@@ -1,6 +1,6 @@
 {
   "name": "@polar-sh/better-auth",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Polar integration for better-auth",
   "repository": {
     "type": "git",
@@ -59,7 +59,7 @@
     "access": "public"
   },
   "devDependencies": {
-    "@polar-sh/sdk": "1.4.0",
+    "@polar-sh/sdk": "1.6.0",
     "@polar-sh/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
@@ -70,7 +70,7 @@
     "zod": "^3.25.0 || ^4.0.0"
   },
   "peerDependencies": {
-    "@polar-sh/sdk": "^1.4.0",
+    "@polar-sh/sdk": "^1.6.0",
     "better-auth": "^1.7.0",
     "zod": "^3.25.0 || ^4.0.0"
   },

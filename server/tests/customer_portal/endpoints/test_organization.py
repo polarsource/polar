@@ -2,13 +2,32 @@ import pytest
 from httpx2 import AsyncClient
 
 from polar.kit.visibility import Visibility
-from polar.models import Organization, Product
+from polar.models import Organization, Platform, Product
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_benefit, set_product_benefits
 
 
 @pytest.mark.anyio
 class TestGetOrganization:
+    async def test_resolves_only_polar_slugs(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        organization_second.platform = Platform(name="Partner")
+        await save_fixture(organization_second)
+        path = "/v1/customer-portal/organizations"
+        response = await client.get(f"{path}/{organization_second.slug}")
+        assert response.status_code == 404
+
+        organization_second.slug = organization.slug
+        await save_fixture(organization_second)
+        response = await client.get(f"{path}/{organization.slug}")
+        assert response.status_code == 200
+        assert response.json()["organization"]["id"] == str(organization.id)
+
     async def test_excludes_non_public_benefits(
         self,
         client: AsyncClient,

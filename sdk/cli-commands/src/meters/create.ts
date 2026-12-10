@@ -1,5 +1,5 @@
-// Generated from meters:create (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from meters:create (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import { ApiRuntime, ApiCommandError } from '../runtime'
@@ -20,6 +20,12 @@ export const command = Command.make(
     fields,
     data,
     input: {
+      external_id: Flag.String('external-id').pipe(
+        Flag.optional,
+        Flag.withDescription(
+          'An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.',
+        ),
+      ),
       metadata: jsonFlag('metadata').pipe(
         Flag.optional,
         Flag.withDescription(
@@ -75,6 +81,7 @@ export const command = Command.make(
       const { organization_id: organizationId, ...body } = mergeInput<Body>(
         config.data,
         {
+          external_id: config.input.external_id,
           metadata: config.input.metadata,
           name: config.input.name,
           unit: config.input.unit,
@@ -94,6 +101,7 @@ export const command = Command.make(
       }
       yield* api.execute({
         operationId: 'meters:create',
+        apiVersion: '2027-01',
         method: 'POST',
         requiresConfirmation: false,
         confirm: false,

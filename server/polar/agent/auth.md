@@ -92,8 +92,10 @@ ${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar config draft --confirm
 ${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar config publish --confirm
 ```
 
-`polar config init` writes the current catalog to `polar.config.ts`, or saves the file as a draft
-if it already exists. Edit the file, then draft and publish it. The catalog stays after the claim.
+`polar config init` writes the current catalog to a config file: `polar.config.ts` in a JavaScript
+or TypeScript project, `polar.config.json` in any other. If the file already exists, the
+organization is still empty and config is not on yet, it saves the file as a draft instead. Edit
+the file, then draft and publish it. The catalog stays after the claim.
 If the CLI says your token was rejected, it expired: repeat this step for a new one, don't run
 `polar auth login`.
 

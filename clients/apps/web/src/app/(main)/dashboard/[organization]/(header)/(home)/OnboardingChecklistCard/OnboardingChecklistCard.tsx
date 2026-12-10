@@ -4,7 +4,6 @@ import {
   STEP_DESCRIPTIONS,
   STEP_LABELS,
   isIncompleteStep,
-  isRequiredStep,
 } from '@/components/Finance/Account/sections/stepLabels'
 import { AiSetupModalContent } from './AiSetupModal'
 import { useModal } from '@/components/Modal/useModal'
@@ -59,21 +58,17 @@ export const OnboardingChecklistCard = ({ organization }: Props) => {
   }
 
   const steps = reviewState?.preliminary_steps ?? []
-  const requiredSteps = steps.filter(isRequiredStep)
-  const total = requiredSteps.length
+  const total = steps.length
 
   if (canManageOrganization && total === 0) {
     return null
   }
 
-  const completed = requiredSteps.filter(
-    (step) => !isIncompleteStep(step),
-  ).length
+  const completed = steps.filter((step) => !isIncompleteStep(step)).length
   const progress = total > 0 ? Math.round((completed / total) * 100) : 0
   const canSubmit = reviewState?.can_submit ?? false
 
-  const nextStep =
-    requiredSteps.find(isIncompleteStep) ?? steps.find(isIncompleteStep)
+  const nextStep = steps.find(isIncompleteStep)
   const nextLabel = nextStep ? STEP_LABELS[nextStep.key] : null
   const nextDescription = nextStep ? STEP_DESCRIPTIONS[nextStep.key] : null
 
@@ -90,7 +85,6 @@ export const OnboardingChecklistCard = ({ organization }: Props) => {
             top={-38}
             left={12}
             right={12}
-            display="flex"
             paddingVertical="m"
             paddingHorizontal="l"
             borderTopLeftRadius="l"

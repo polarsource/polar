@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from typing import Literal
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 from pytest_mock import MockerFixture
@@ -341,6 +341,48 @@ class TestUpsertFromStripe:
         assert updated_dispute.payment_processor_id == stripe_dispute.id
         assert updated_dispute.payment == payment
 
+        dispute_transaction_service_mock.create_dispute.assert_awaited_once_with(
+            session, dispute=updated_dispute
+        )
+
+    async def test_won_dispute_with_zero_fee(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+        dispute_transaction_service_mock: MagicMock,
+        refund_service_mock: MagicMock,
+    ) -> None:
+        order = await create_order(save_fixture, customer=customer)
+        payment = await create_payment(save_fixture, organization, order=order)
+        dispute = await create_dispute(
+            save_fixture, order, payment, status=DisputeStatus.under_review
+        )
+        assert dispute.payment_processor_id is not None
+        stripe_dispute = build_stripe_dispute(
+            id=dispute.payment_processor_id,
+            charge_id=payment.processor_id,
+            status="won",
+            amount=order.due_amount,
+            balance_transactions=[
+                build_stripe_balance_transaction(
+                    amount=-order.due_amount, reporting_category="dispute", fee=0
+                ),
+                build_stripe_balance_transaction(
+                    amount=order.due_amount,
+                    reporting_category="dispute_reversal",
+                    fee=0,
+                ),
+            ],
+        )
+
+        updated_dispute = await dispute_service.upsert_from_stripe(
+            session, stripe_dispute
+        )
+
+        assert updated_dispute.status == DisputeStatus.won
+        refund_service_mock.create_from_dispute.assert_not_awaited()
         dispute_transaction_service_mock.create_dispute.assert_awaited_once_with(
             session, dispute=updated_dispute
         )
@@ -871,6 +913,37 @@ class TestUpsertFromStripeDisputeCase:
         assert case is not None
         assert case.dispute_id == dispute.id
         assert await dispute_case_service.is_open(session, case)
+
+    @pytest.mark.parametrize("disputes_enabled", [True, False])
+    async def test_emails_the_merchant_once_only_with_disputes_enabled(
+        self,
+        disputes_enabled: bool,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {"disputes_enabled": disputes_enabled}
+        await save_fixture(organization)
+        order = await create_order(save_fixture, customer=customer)
+        charge_id = "STRIPE_CHARGE_ID"
+        await create_payment(
+            save_fixture, organization, order=order, processor_id=charge_id
+        )
+        stripe_dispute = build_stripe_dispute(
+            status="needs_response",
+            charge_id=charge_id,
+            amount=order.subtotal_amount + order.tax_amount,
+            balance_transactions=[],
+        )
+        enqueue_job_mock = mocker.patch("polar.dispute.service.enqueue_job")
+
+        dispute = await dispute_service.upsert_from_stripe(session, stripe_dispute)
+        await dispute_service.upsert_from_stripe(session, stripe_dispute)
+
+        expected = [call("dispute.notify_opened", dispute.id)]
+        assert enqueue_job_mock.call_args_list == (expected if disputes_enabled else [])
 
     async def test_open_is_idempotent_on_repeated_webhook(
         self,

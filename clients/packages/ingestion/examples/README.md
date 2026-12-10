@@ -41,14 +41,13 @@ The examples use `external_customer_id: 'user_123'`. Replace it with the ID of t
 
 A strategy wraps something you already use, like an LLM client or an S3 client, and ingests an event every time it's used.
 
-| Example                                  | Strategy               | Tracks                             |
-| ---------------------------------------- | ---------------------- | ---------------------------------- |
-| [`llm/`](#llm-strategy)                  | LLM Strategy           | Tokens used by every LLM call      |
-| [`s3.ts`](./s3.ts)                       | S3 Strategy            | Bytes uploaded to S3               |
-| [`stream.ts`](./stream.ts)               | Stream Strategy        | Bytes read from a stream           |
-| [`delta-time.ts`](./delta-time.ts)       | Delta Time Strategy    | Time spent running a piece of code |
-| [`opentelemetry.ts`](./opentelemetry.ts) | OpenTelemetry exporter | Spans you already record           |
-| [`events.ts`](./events.ts)               | None                   | Events you build yourself          |
+| Example                                  | Strategy               | Tracks                           |
+| ---------------------------------------- | ---------------------- | -------------------------------- |
+| [`llm/`](#llm-strategy)                  | LLM Strategy           | Tokens used by every LLM call    |
+| [`s3.ts`](./s3.ts)                       | S3 Strategy            | Bytes uploaded to S3             |
+| [`stream.ts`](./stream.ts)               | Stream Strategy        | Bytes that pass through a stream |
+| [`opentelemetry.ts`](./opentelemetry.ts) | OpenTelemetry exporter | Spans you already record         |
+| [`events.ts`](./events.ts)               | None                   | Events you build yourself        |
 
 ## Send buffered events
 
@@ -83,15 +82,17 @@ Use `cost()` to attach what each call cost you, so it shows up in Cost Insights.
 ```typescript
 const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(openai('gpt-4o')))
-  .cost((ctx) => ({ amount: ctx.totalTokens * 0.0005, currency: 'usd' }))
+  .cost((ctx) => ({ amount: ctx._llm.totalTokens * 0.0005, currency: 'usd' }))
   .ingest('ai_usage')
 ```
 
-Providers usually charge less for `cachedInputTokens` and more for `outputTokens`, so split the amount by token type to match your bill.
+Providers usually charge less for `cacheReadInputTokens` and more for `outputTokens`, so split the amount by token type to match your bill.
 
 With a model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) you don't need `cost()`. The gateway reports what each call cost, and the strategy adds it to the event. See [`ai-gateway.ts`](./llm/ai-gateway.ts).
 
 The gateway charges nothing for a call made with your own provider key, so those events have no cost unless you set `cost()`.
+
+TanStack AI adapters that report a cost, like `openRouterText()` from `@tanstack/ai-openrouter`, work the same way.
 
 ### Change the event metadata
 
@@ -101,15 +102,15 @@ The event name is the first argument to `ingest()`. Pass a function as the secon
 const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(openai('gpt-4o')))
   .ingest('ai_usage', (ctx) => ({
-    model: ctx.model,
-    tokens: ctx.totalTokens,
+    model: ctx._llm.model,
+    tokens: ctx._llm.totalTokens,
     feature: 'support_chat',
   }))
 ```
 
-Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or the Vercel AI Gateway reports a cost.
+Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or the Vercel AI Gateway, OpenRouter or a TanStack AI adapter reports a cost.
 
-Both functions receive the token usage of the call: `inputTokens`, `cachedInputTokens`, `outputTokens`, `totalTokens`, `vendor` and `model`. `inputTokens` includes the cached tokens.
+Both functions receive the token usage of the call in `ctx._llm`: `vendor`, `model`, `inputTokens`, `uncachedInputTokens`, `outputTokens` and `totalTokens`, plus `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens` and `reasoningOutputTokens` when the provider reports them. `inputTokens` includes the cache reads and writes.
 
 ### Ingestion Payload
 
@@ -118,12 +119,6 @@ Both functions receive the token usage of the call: `inputTokens`, `cachedInputT
   "name": "ai_usage",
   "external_customer_id": "user_123",
   "metadata": {
-    "inputTokens": 100,
-    "cachedInputTokens": 10,
-    "outputTokens": 200,
-    "totalTokens": 300,
-    "vendor": "openai",
-    "model": "gpt-4o-2024-08-06",
     "strategy": "LLM",
     "_cost": {
       "amount": 0.15,
@@ -131,7 +126,8 @@ Both functions receive the token usage of the call: `inputTokens`, `cachedInputT
     },
     "_llm": {
       "input_tokens": 100,
-      "cached_input_tokens": 10,
+      "uncached_input_tokens": 90,
+      "cache_read_input_tokens": 10,
       "output_tokens": 200,
       "total_tokens": 300,
       "vendor": "openai",
@@ -141,11 +137,11 @@ Both functions receive the token usage of the call: `inputTokens`, `cachedInputT
 }
 ```
 
-`_cost` is only sent when you set `cost()` or the Vercel AI Gateway reports a cost.
+`_cost` is only sent when you set `cost()` or the Vercel AI Gateway, OpenRouter or a TanStack AI adapter reports a cost.
 
 ## With an access token
 
-You can also pass an access token to `Ingestion()` instead of the client. This works with `@polar-sh/sdk` 1.3.1 or later, but sends every event in its own request, right when it happens:
+You can also pass an access token to `Ingestion()` instead of the client. This sends every event in its own request, right when it happens:
 
 ```typescript
 const llmIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })

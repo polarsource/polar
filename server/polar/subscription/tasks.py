@@ -22,7 +22,10 @@ from polar.worker import (
     enqueue_job,
 )
 
-from .service import SubscriptionUpdateContext
+from .service import (
+    SUBSCRIPTION_CANCELLATION_BATCH_DELAY_MS,
+    SubscriptionUpdateContext,
+)
 from .service import subscription as subscription_service
 
 log: Logger = structlog.get_logger()
@@ -102,7 +105,9 @@ async def subscription_cycle(
         ) as ctx:
             if (
                 subscription.organization.can_renew_subscriptions
-                and subscription_service.should_expire_trial(subscription)
+                and await subscription_service.should_expire_trial(
+                    session, subscription
+                )
             ):
                 await subscription_service.expire_trial(session, ctx, subscription)
             else:
@@ -127,9 +132,10 @@ async def subscription_cancel_for_organization(
     """Cancel all billable and paused subscriptions of a denied/blocked/offboarded org,
     enqueued per-organization by ``organization.cancel_expired_subscriptions``.
 
-    Cancels one batch per run and re-enqueues itself while subscriptions remain,
-    so a large org winds down across several short jobs instead of one that would
-    exceed the worker's 60s time limit and roll back without progress.
+    Cancels one batch per run and re-enqueues itself with a delay while
+    subscriptions remain, so a large org winds down across several short, spaced
+    jobs instead of one that would exceed the worker's 60s time limit, or a burst
+    that floods the webhooks queue.
     """
     session = SQLAlchemyMiddleware.get()
     has_more = await subscription_service.cancel_for_organization(
@@ -138,7 +144,9 @@ async def subscription_cancel_for_organization(
 
     if has_more:
         enqueue_job(
-            "subscription.cancel_for_organization", organization_id=organization_id
+            "subscription.cancel_for_organization",
+            organization_id=organization_id,
+            delay=SUBSCRIPTION_CANCELLATION_BATCH_DELAY_MS,
         )
 
 

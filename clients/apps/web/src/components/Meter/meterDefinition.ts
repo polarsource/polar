@@ -1,3 +1,4 @@
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 import { schemas } from '@polar-sh/client'
 import {
   ArrowDownToLine,
@@ -266,11 +267,11 @@ export const formatQuantity = (
 // The event explorer, narrowed to the events the meter counts over the last
 // three months, and to one customer's when given.
 export const getEventsExplorerHref = (
-  organizationSlug: string,
+  organizationSlug: string | null,
   meterId: string,
   customerId?: string,
 ): string => {
   const params = new URLSearchParams({ range: 'last3Months', meterId })
   if (customerId) params.set('customerIds', customerId)
-  return `/dashboard/${organizationSlug}/analytics/events?${params.toString()}`
+  return `/dashboard/${requireOrganizationSlug(organizationSlug)}/analytics/events?${params.toString()}`
 }

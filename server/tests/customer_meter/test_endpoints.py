@@ -599,6 +599,56 @@ class TestReverseCustomerMeterCredit:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
+    async def test_unused_units_with_decimals(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        credit = await client.post(
+            "/v1/customer-meters/credits",
+            json={
+                "customer_id": str(customer.id),
+                "meter_id": str(meter.id),
+                "units": 5,
+                "rollover": True,
+            },
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={
+                "meter_id": str(meter.id),
+                "units": 0.5,
+                "rollover": True,
+                "reason": "benefit",
+            },
+        )
+        for _ in range(4):
+            await create_event(
+                save_fixture, organization=organization, customer=customer
+            )
+
+        response = await client.post(
+            f"/v1/customer-meters/credits/{credit.json()['id']}/reverse"
+        )
+        assert response.status_code == 201
+        reversal = response.json()
+        assert reversal["metadata"]["units"] == -1.5
+
+        response = await client.post(
+            f"/v1/customer-meters/credits/{reversal['id']}/reverse"
+        )
+        assert response.status_code == 404
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
     async def test_benefit_credit(
         self,
         save_fixture: SaveFixture,

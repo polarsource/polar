@@ -139,9 +139,9 @@ const OrganizationSelector = ({
               <Avatar
                 className="h-8 w-8"
                 avatar_url={organization.avatar_url}
-                name={organization.name || organization.slug}
+                name={organization.display_name}
               />
-              <Text>{organization.name || organization.slug}</Text>
+              <Text>{organization.display_name}</Text>
               <Box marginLeft="auto">
                 {singleSelect ? (
                   <input

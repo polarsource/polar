@@ -66,6 +66,23 @@ See [Delivery](https://github.com/polarsource/polar/tree/main/sdk/typescript#del
 
 Runnable examples for every strategy, and every way to set up the LLM strategy, are in [`examples/`](./examples).
 
+Every strategy has a `client()` that takes the customer to bill, the same way an event does: `external_customer_id` for your own user ID, or `customer_id` for the Polar customer ID. When the customer is a team, add `external_member_id` (or `member_id` with `customer_id`) to attribute the usage to one of its members.
+
+```typescript
+llmIngestion.client({
+  external_customer_id: 'team_123',
+  external_member_id: 'user_456',
+})
+```
+
+`client()` also takes an actor from `polar.actor()`, if you already have one.
+
+```typescript
+const actor = polar.actor({ external_customer_id: 'user_123' })
+
+llmIngestion.client(actor)
+```
+
 ### LLM Strategy
 
 Wrap any LLM model from the `@ai-sdk/*` library, a TanStack AI text adapter, or an OpenAI or Anthropic client, to ingest the tokens used by every model call.
@@ -87,7 +104,7 @@ import { polar } from './polar'
 const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(openai('gpt-4o')))
   // Optional: what the call cost you, in cents
-  .cost((ctx) => ({ amount: ctx.totalTokens * 0.0005, currency: 'usd' }))
+  .cost((ctx) => ({ amount: ctx._llm.totalTokens * 0.0005, currency: 'usd' }))
   .ingest('ai_usage')
 
 export async function POST(req: Request) {
@@ -156,6 +173,8 @@ export async function POST(req: Request) {
 }
 ```
 
+With an adapter that reports what each call cost, like `openRouterText()` from `@tanstack/ai-openrouter`, you don't need `cost()`. The strategy adds the reported cost to the event, as it does for the Vercel AI Gateway. With your own provider key (BYOK), the event has a cost only when OpenRouter also reports what the provider charged. `cost()` still takes precedence if you set it.
+
 #### OpenAI SDK
 
 Pass an `openai` client. `client()` returns a copy of it, and every Chat Completions or Responses call made with that copy is ingested, including `parse()`, `stream()`, `runTools()` and `responses.compact()`. OpenAI only reports the usage of a streamed chat completion when asked, so `stream_options: { include_usage: true }` is added to those requests unless you set it yourself. The stream then ends with one extra chunk whose `choices` is empty. Only the call that generates is ingested, so retrieving a response later doesn't count it again, and a background response (`background: true`) isn't ingested.
@@ -182,16 +201,17 @@ const prices: Record<
 
 const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(new OpenAI()))
-  // The model is picked per call, and ctx.model is the dated name the API reports.
-  // ctx.inputTokens includes the cached tokens, which OpenAI bills at a lower rate
-  .cost((ctx) => {
-    const price = prices[ctx.model]
+  // The model is picked per call, and model is the dated name the API reports.
+  // inputTokens includes the cached tokens, which OpenAI bills at a lower rate
+  .cost(({ _llm }) => {
+    const price = prices[_llm.model]
+    const cached = _llm.cacheReadInputTokens ?? 0
 
     return {
       amount: price
-        ? ((ctx.inputTokens - ctx.cachedInputTokens) * price.input +
-            ctx.cachedInputTokens * price.cachedInput +
-            ctx.outputTokens * price.output) /
+        ? ((_llm.inputTokens - cached) * price.input +
+            cached * price.cachedInput +
+            _llm.outputTokens * price.output) /
           1_000_000
         : 0,
       currency: 'usd',
@@ -217,7 +237,7 @@ export async function POST(req: Request) {
 
 #### Anthropic SDK
 
-Pass an `@anthropic-ai/sdk` client. `client()` returns a copy of it, and every Messages call made with that copy is ingested, streamed or not, including `messages.stream()`, `messages.parse()`, the tool runner and `beta.messages`. Anthropic reports cache reads and writes apart from the input tokens, so both are added to `inputTokens`, and cache reads are also reported as `cachedInputTokens`. Cache writes aren't reported on their own. Anthropic bills them above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache), so the cost example below, which prices them as plain input tokens, comes out a little low when you use prompt caching. A streamed message is ingested when it finishes, so a stream you abort isn't. Token counting and message batches aren't ingested. The Bedrock and Vertex clients are untested.
+Pass an `@anthropic-ai/sdk` client. `client()` returns a copy of it, and every Messages call made with that copy is ingested, streamed or not, including `messages.stream()`, `messages.parse()`, the tool runner and `beta.messages`. Anthropic reports cache reads and writes apart from the input tokens, so both are added to `inputTokens`, and also reported as `cacheReadInputTokens` and `cacheWriteInputTokens`. Anthropic bills cache writes above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache), so the cost example below, which prices them as plain input tokens, comes out a little low when you use prompt caching. A streamed message is ingested when it finishes, so a stream you abort isn't. Token counting and message batches aren't ingested. The Bedrock and Vertex clients are untested.
 
 ```
 pnpm add @polar-sh/ingestion @polar-sh/sdk @anthropic-ai/sdk
@@ -241,16 +261,17 @@ const prices: Record<
 
 const llmIngestion = Ingestion(polar)
   .strategy(new LLMStrategy(new Anthropic()))
-  // The model is picked per call, and ctx.model is the name the API reports.
-  // ctx.inputTokens includes the cached tokens, which Anthropic bills at a lower rate
-  .cost((ctx) => {
-    const price = prices[ctx.model]
+  // The model is picked per call, and model is the name the API reports.
+  // inputTokens includes the cached tokens, which Anthropic bills at a lower rate
+  .cost(({ _llm }) => {
+    const price = prices[_llm.model]
+    const cached = _llm.cacheReadInputTokens ?? 0
 
     return {
       amount: price
-        ? ((ctx.inputTokens - ctx.cachedInputTokens) * price.input +
-            ctx.cachedInputTokens * price.cachedInput +
-            ctx.outputTokens * price.output) /
+        ? ((_llm.inputTokens - cached) * price.input +
+            cached * price.cachedInput +
+            _llm.outputTokens * price.output) /
           1_000_000
         : 0,
       currency: 'usd',
@@ -284,12 +305,6 @@ export async function POST(req: Request) {
   "name": "ai_usage",
   "external_customer_id": "user_123",
   "metadata": {
-    "inputTokens": 100,
-    "cachedInputTokens": 10,
-    "outputTokens": 200,
-    "totalTokens": 300,
-    "vendor": "openai",
-    "model": "gpt-4o-2024-08-06",
     "strategy": "LLM",
     "_cost": {
       "amount": 0.15,
@@ -297,7 +312,8 @@ export async function POST(req: Request) {
     },
     "_llm": {
       "input_tokens": 100,
-      "cached_input_tokens": 10,
+      "uncached_input_tokens": 90,
+      "cache_read_input_tokens": 10,
       "output_tokens": 200,
       "total_tokens": 300,
       "vendor": "openai",
@@ -307,7 +323,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`_cost` is only sent when you set `cost()` or the Vercel AI Gateway reports a cost.
+`_cost` is only sent when you set `cost()` or the Vercel AI Gateway, OpenRouter or a TanStack AI adapter reports a cost.
 
 ### S3 Strategy
 
@@ -365,31 +381,52 @@ export async function POST(req: Request) {
 
 ### Stream Strategy
 
-Wrap a Readable or Writable stream to ingest the bytes that pass through it. The event is sent when the stream ends, so your code has to read the stream to the end. The strategy doesn't read it for you.
+Pipe a stream through a meter to ingest the bytes that pass through it. It works with `fetch` and `Response` bodies on Node, Bun, Deno and Cloudflare Workers.
 
 ```
 pnpm add @polar-sh/ingestion @polar-sh/sdk
 ```
 
 ```typescript
-import { createReadStream, type ReadStream } from 'node:fs'
-import { Readable } from 'node:stream'
 import { Ingestion } from '@polar-sh/ingestion'
 import { StreamStrategy } from '@polar-sh/ingestion/strategies/Stream'
 import { after } from 'next/server'
 import { polar } from './polar'
 
+const streamIngestion = Ingestion(polar)
+  .strategy(new StreamStrategy())
+  .ingest('video_streamed')
+
 export async function GET() {
-  // A stream can only be read once, so set up the strategy for each stream
-  const stream = Ingestion(polar)
-    .strategy(new StreamStrategy<ReadStream>(createReadStream('./video.mp4')))
-    .ingest('video_streamed')
-    .client({ external_customer_id: 'user_123' })
+  const video = await fetch('https://storage.example.com/video.mp4')
 
-  after(() => polar.flush())
+  if (!video.ok || !video.body) {
+    await video.body?.cancel()
+    return new Response(null, { status: 502 })
+  }
 
-  return new Response(Readable.toWeb(stream) as ReadableStream)
+  const meter = streamIngestion.client({ external_customer_id: 'user_123' })
+
+  // The event is ingested when the stream ends, which is after this function returns
+  after(() => meter.done.then(() => polar.flush()))
+
+  return new Response(video.body.pipeThrough(meter), {
+    headers: { 'Content-Type': 'video/mp4' },
+  })
 }
+```
+
+Each stream sends one event when it ends, also when it is cut short. A stream with no bytes sends nothing. Call `client()` for each stream.
+
+`meter.done` resolves once the event has been handed to Polar. On Cloudflare Workers, pass it to `ctx.waitUntil()` and use a compatibility date of `2025-01-01` or later.
+
+For a Node stream, pass the meter to `pipeline()`. A chain of `.pipe()` calls doesn't notice a client disconnect.
+
+```typescript
+import { createReadStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
+
+await pipeline(createReadStream('./video.mp4'), meter, res)
 ```
 
 #### Ingestion Payload
@@ -401,53 +438,6 @@ export async function GET() {
   "metadata": {
     "bytes": 100,
     "strategy": "Stream"
-  }
-}
-```
-
-### DeltaTime Strategy
-
-Ingest how long a piece of code took to run. Bring your own clock.
-
-```
-pnpm add @polar-sh/ingestion @polar-sh/sdk
-```
-
-```typescript
-import { setTimeout } from 'node:timers/promises'
-import { Ingestion } from '@polar-sh/ingestion'
-import { DeltaTimeStrategy } from '@polar-sh/ingestion/strategies/DeltaTime'
-import { after } from 'next/server'
-import { polar } from './polar'
-
-const deltaTimeIngestion = Ingestion(polar)
-  // Or Date.now(), or Number(process.hrtime.bigint())
-  .strategy(new DeltaTimeStrategy(() => performance.now()))
-  .ingest('execution_time')
-
-export async function POST() {
-  const start = deltaTimeIngestion.client({ external_customer_id: 'user_123' })
-
-  const stop = start()
-  await setTimeout(1000)
-  // Ingests { deltaTime } for this customer
-  const deltaTime = stop()
-
-  after(() => polar.flush())
-
-  return Response.json({ deltaTime })
-}
-```
-
-#### Ingestion Payload
-
-```json
-{
-  "name": "execution_time",
-  "external_customer_id": "user_123",
-  "metadata": {
-    "deltaTime": 1000,
-    "strategy": "DeltaTime"
   }
 }
 ```
@@ -470,7 +460,7 @@ provider.register()
 
 ## With an access token
 
-You can also pass an access token to `Ingestion()` and `PolarTraceExporter` instead of the client. This works with `@polar-sh/sdk` 1.3.1 or later, but sends every event in its own request, right when it happens.
+You can also pass an access token to `Ingestion()` and `PolarTraceExporter` instead of the client. This sends every event in its own request, right when it happens.
 
 ```typescript
 const llmIngestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN })

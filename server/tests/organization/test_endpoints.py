@@ -18,12 +18,14 @@ from polar.models import (
     OAuth2Token,
     OrganizationDomain,
     OrganizationSSOConnection,
+    Platform,
     Product,
     User,
 )
 from polar.models.account import Account
 from polar.models.organization import (
     Organization,
+    OrganizationSocials,
     OrganizationStatus,
 )
 from polar.models.organization_sso_connection import (
@@ -62,6 +64,26 @@ from tests.fixtures.random_objects import (
 
 @pytest.mark.anyio
 class TestListOrganizations:
+    @pytest.mark.auth
+    async def test_slug_filter_excludes_platform_organizations(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.platform = Platform(name="Partner")
+        await save_fixture(organization)
+
+        response = await client.get(
+            "/v1/organizations/", params={"slug": organization.slug}
+        )
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+        assert response.status_code == 200
+
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.get("/v1/organizations/")
 
@@ -140,6 +162,33 @@ class TestListRoles:
 
 @pytest.mark.anyio
 class TestGetOrganization:
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    async def test_nullable_identity(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.platform = Platform(name="Platform")
+        organization.name = None
+        organization.slug = None
+        await save_fixture(organization)
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+
+        assert response.status_code == 200
+        data = response.json()
+        if api_version == V2026_10:
+            assert "display_name" not in data
+            assert data["name"] == data["slug"] == ""
+        else:
+            assert data["display_name"] == str(organization.id)
+            assert data["name"] is None
+            assert data["slug"] is None
+
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization
     ) -> None:
@@ -363,6 +412,42 @@ class TestUpdateOrganization:
         details = response.json()["details"]
         assert ("about" in details) is (api_version == V2026_10)
         assert ("previous_annual_revenue" in details) is (api_version == V2026_10)
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    async def test_socials_are_ignored_and_removed_in_january(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+    ) -> None:
+        existing_socials: list[OrganizationSocials] = [
+            {"platform": "x", "url": "https://x.com/polar"}
+        ]
+        organization.socials = existing_socials
+        await save_fixture(organization)
+
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}",
+            json={
+                "socials": [{"platform": "github", "url": "https://github.com/polar"}]
+            },
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        if api_version == V2026_10:
+            assert json["socials"] == existing_socials
+        else:
+            assert "socials" not in json
+
+        repository = OrganizationRepository.from_session(session)
+        updated_organization = await repository.get_by_id(organization.id)
+        assert updated_organization is not None
+        assert updated_organization.socials == existing_socials
 
     @pytest.mark.api_version(V2026_10, V2027_01)
     @pytest.mark.auth
@@ -821,7 +906,6 @@ class TestUpdateOrganization:
         error_locations = {tuple(error["loc"]) for error in response.json()["detail"]}
         assert ("body", "website") in error_locations
         assert ("body", "email") in error_locations
-        assert ("body", "socials") not in error_locations
         assert ("body", "details", "product_description") in error_locations
 
     @pytest.mark.auth
@@ -836,7 +920,6 @@ class TestUpdateOrganization:
             json={
                 "website": "https://example.com",
                 "email": "support@example.com",
-                "socials": [{"platform": "x", "url": "https://x.com/polar"}],
             },
         )
         assert update_response.status_code == 200
@@ -871,7 +954,6 @@ class TestUpdateOrganization:
             json={
                 "website": "https://example.com",
                 "email": "support@example.com",
-                "socials": [{"platform": "x", "url": "https://x.com/polar"}],
                 "details": {
                     "product_description": "Subscription SaaS for software teams and agencies.",
                     "selling_categories": ["Software / SaaS"],
@@ -1989,7 +2071,6 @@ class TestGetReview:
             "product_description",
             "product_url",
             "identity.email",
-            "identity.social_links",
         ]
 
     @pytest.mark.auth

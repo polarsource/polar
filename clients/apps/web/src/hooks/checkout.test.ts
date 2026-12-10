@@ -37,7 +37,7 @@ const baseCheckout = (
     success_url: `${CHECKOUT_URL}/confirmation`,
     embed_origin: null,
     customer_email: null,
-    organization: { slug: 'test-org' },
+    organization: { slug: 'test-org', has_hosted_portal: true },
     ...overrides,
   }) as unknown as schemas['CheckoutPublic']
 
@@ -204,6 +204,13 @@ describe('useCheckoutConfirmedRedirect', () => {
     const pushedURL = pushMock.mock.calls[0][0] as string
     expect(pushedURL).toMatch(/^\/test-org\/portal\/request\?/)
     expect(pushedURL).toContain('email=beppe%40example.com')
+  })
+
+  it('uses the checkout confirmation when the organization has no hosted portal', async () => {
+    const checkout = baseCheckout()
+    checkout.organization.has_hosted_portal = false
+    await callHook({ embed: false, checkout, customerSessionToken: null })
+    expect(pushMock).toHaveBeenCalledWith(checkout.success_url)
   })
 
   it('emits success postMessage with redirect=true and customer_session_token for external URL', async () => {

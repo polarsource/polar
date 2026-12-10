@@ -305,7 +305,8 @@ async def create_federation_policy(
     scope: str = "products:read orders:read",
     **kwargs: Any,
 ) -> FederationPolicy:
-    oauth2_client = OAuth2Client(client_id=rstr("polar_ci_"))
+    id = FederationPolicy.generate_id()
+    oauth2_client = OAuth2Client(client_id=f"polar_ci_fpi_{id}")
     oauth2_client.set_client_metadata(
         {
             "client_name": "Test Federation Policy",
@@ -317,6 +318,7 @@ async def create_federation_policy(
         }
     )
     federation_policy = FederationPolicy(
+        id=id,
         issuer=issuer,
         audience=audience,
         subject=subject,

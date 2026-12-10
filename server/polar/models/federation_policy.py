@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import ForeignKey, Index, String, Text, Uuid, text
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
+from polar.auth.scope import Scope, scope_to_set
 from polar.kit.db.models.base import RecordModel
 from polar.models.organization import Organization
 
@@ -29,6 +30,10 @@ class FederationPolicy(RecordModel):
     audience: Mapped[str] = mapped_column(String, nullable=False)
     subject: Mapped[str] = mapped_column(String, nullable=False)
     scope: Mapped[str] = mapped_column(Text, nullable=False)
+
+    @property
+    def scopes(self) -> list[Scope]:
+        return sorted(scope_to_set(self.scope))
 
     organization_id: Mapped[UUID] = mapped_column(
         Uuid, ForeignKey("organizations.id"), nullable=False

@@ -1581,17 +1581,43 @@ class SubscriptionService:
 
         return subscription
 
-    def should_expire_trial(self, subscription: Subscription) -> bool:
+    async def should_expire_trial(
+        self, session: AsyncReadSession, subscription: Subscription
+    ) -> bool:
         if not subscription.trialing or subscription.cancel_at_period_end:
-            return False
-        # A change the merchant scheduled for the trial end is applied as is.
-        if subscription.pending_update is not None:
             return False
         if not subscription.has_future_charges:
             return False
-        return not self._has_payment_method(
-            subscription
-        ) or not self._has_complete_billing_address(subscription)
+        if self._has_payment_method(subscription) and (
+            self._has_complete_billing_address(subscription)
+        ):
+            return False
+        # A change the merchant scheduled for the trial end is applied as is,
+        # unless it only moves the subscription to another version of its product.
+        return subscription.pending_update is None or (
+            await self._only_switches_product_version(session, subscription)
+        )
+
+    async def _only_switches_product_version(
+        self, session: AsyncReadSession, subscription: Subscription
+    ) -> bool:
+        pending_update = subscription.pending_update
+        if (
+            pending_update is None
+            or pending_update.product_id is None
+            or pending_update.seats is not None
+            or pending_update.units is not None
+            or pending_update.discount_id is not None
+            or pending_update.discount_unset
+        ):
+            return False
+        external_id = subscription.product.external_id
+        if external_id is None:
+            return False
+        product_repository = ProductRepository.from_session(session)
+        return external_id == await product_repository.get_external_id(
+            pending_update.product_id
+        )
 
     async def expire_trial(
         self,

@@ -568,6 +568,19 @@ class TestFlaggedProductNames:
 
 
 @pytest.mark.anyio
+class TestDetailMetadata:
+    async def test_shows_the_customer_portal_link(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        organization: Organization,
+    ) -> None:
+        response = await backoffice_client.get(f"/organizations/{organization.id}")
+
+        assert response.status_code == 200
+        assert f'href="{organization.hosted_portal_url}"' in response.text
+
+
+@pytest.mark.anyio
 class TestDetailRiskSignals:
     async def _create_signal(
         self, save_fixture: SaveFixture, organization: Organization

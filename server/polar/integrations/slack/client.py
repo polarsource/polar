@@ -188,6 +188,18 @@ class SlackClient:
             raise SlackClientResponseError(response)
         return response
 
+    async def reactions_add(
+        self, *, bot_token: str, channel: str, timestamp: str, name: str
+    ) -> dict[str, Any]:
+        response = await self._post_authed(
+            "/reactions.add",
+            bot_token=bot_token,
+            json={"channel": channel, "timestamp": timestamp, "name": name},
+        )
+        if not response.get("ok") and response.get("error") != "already_reacted":
+            raise SlackClientResponseError(response)
+        return response
+
     async def _post_authed(
         self,
         path: str,

@@ -136,10 +136,6 @@ class AttentionLevel(StrEnum):
     done = "done"
 
 
-# Ops sorts and filters on this: everything above `waiting_merchant` is on us.
-OPS_LEVELS = frozenset({AttentionLevel.ops_action, AttentionLevel.ops_followup})
-
-
 @dataclass(frozen=True)
 class Attention:
     level: AttentionLevel
@@ -151,20 +147,20 @@ class Attention:
     @property
     def headline(self) -> str:
         """One line saying why this migration is (or isn't) in the queue."""
-        if self.level in OPS_LEVELS:
+        if self.needs_ops:
             return "Ops action needed"
         if self.stale_days is not None:
             return "Overdue — worth chasing"
+        if self.level == AttentionLevel.ops_followup:
+            return "No ETA yet — worth chasing"
         return "Nothing to do here"
 
     @property
     def needs_ops(self) -> bool:
-        """Whether this migration belongs in the operator's queue.
-
-        An overdue step counts even when nobody at Polar owns it: something we
-        were promised hasn't landed, and chasing it is ours.
-        """
-        return self.level in OPS_LEVELS or self.stale_days is not None
+        """Whether this migration belongs in the operator's queue: only when
+        Polar Ops owns the next move. A merchant, provider or Stripe wait stays
+        out, overdue or not; its badge already says it is worth chasing."""
+        return self.level == AttentionLevel.ops_action
 
 
 @dataclass(frozen=True)

@@ -1251,6 +1251,7 @@ class SubscriptionUpdateRepository(
         existing.applies_at = object.applies_at
         if object.product is not None:
             existing.product = object.product
+            existing.catalog_migration_id = object.catalog_migration_id
             existing.new_cycle_start = object.new_cycle_start
             existing.new_cycle_end = object.new_cycle_end
         if object.seats is not None:

@@ -310,6 +310,7 @@ class CatalogMigrationService:
                                 subscription,
                                 external_product_id=subscription.product.external_id,
                                 proration_behavior=SubscriptionProrationBehavior.next_period,
+                                catalog_migration=migration,
                             )
                 moved += 1
             except PolarError as e:

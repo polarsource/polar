@@ -48,6 +48,8 @@ from polar.models import (
     Benefit,
     BillingEntry,
     BillingInterval,
+    Catalog,
+    CatalogMigration,
     Customer,
     Discount,
     Event,
@@ -66,6 +68,7 @@ from polar.models import (
 from polar.models.benefit import BenefitType
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.billing_interval import UsagePolicy
+from polar.models.catalog import CatalogStatus
 from polar.models.checkout import CheckoutStatus
 from polar.models.customer import CustomerType
 from polar.models.customer_seat import SeatStatus
@@ -7127,6 +7130,61 @@ class TestUpdateProduct:
             assert updated_call.kwargs == {"previous_product_name": product.name}
         else:
             assert updated_call.kwargs == {}
+
+    async def test_catalog_migration(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+        product: Product,
+        product_second: Product,
+    ) -> None:
+        catalog = Catalog(
+            organization=organization,
+            version_hash="b" * 64,
+            status=CatalogStatus.live,
+            published_at=utc_now(),
+        )
+        await save_fixture(catalog)
+        migration = CatalogMigration(organization=organization, catalog=catalog)
+        await save_fixture(migration)
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update_product(
+                session,
+                ctx,
+                subscription,
+                product_id=new_product.id,
+                proration_behavior=SubscriptionProrationBehavior.next_period,
+                catalog_migration=migration,
+            )
+        assert subscription.pending_update is not None
+        assert subscription.pending_update.catalog_migration_id == migration.id
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update_product(
+                session,
+                ctx,
+                subscription,
+                product_id=product_second.id,
+                proration_behavior=SubscriptionProrationBehavior.next_period,
+            )
+        assert subscription.pending_update is not None
+        assert subscription.pending_update.product == product_second
+        assert subscription.pending_update.catalog_migration_id is None
 
     async def test_not_current_product(
         self,

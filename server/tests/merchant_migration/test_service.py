@@ -4534,7 +4534,6 @@ class TestMatchPaymentMethodMapping:
             await service.match_payment_method_mapping(session, b"not,a,mapping\n")
 
 
-@pytest.mark.anyio
 async def _lemon_squeezy_imported_customer(
     save_fixture: SaveFixture,
     migration: MerchantMigration,
@@ -4572,12 +4571,10 @@ async def _lemon_squeezy_imported_customer(
     return customer
 
 
-_LEMON_SQUEEZY_MAPPING = (
-    b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
-    b"cus_ls_1,pm_old,cus_ls_1,pm_new\n"
-)
+_LEMON_SQUEEZY_MAPPING = MAPPING_CSV_HEADER + b"cus_ls_1,pm_old,cus_ls_1,pm_new\n"
 
 
+@pytest.mark.anyio
 class TestImportPaymentMethodMappings:
     @pytest.mark.parametrize("own_stripe_customer_id", [None, "cus_unused"])
     async def test_binds_the_copied_stripe_customer(

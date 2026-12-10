@@ -302,15 +302,13 @@ class CustomerRepository(
         )
         return or_(payment_method_exists, self.get_active_clause(True))
 
-    async def is_stripe_customer_charged(self, customer_id: UUID) -> bool:
-        statement = select(
-            select(Customer.id)
-            .where(
-                Customer.id == customer_id, self.get_stripe_customer_charged_clause()
-            )
-            .exists()
+    async def get_stripe_customer_charged_ids(
+        self, customer_ids: Collection[UUID]
+    ) -> set[UUID]:
+        statement = select(Customer.id).where(
+            Customer.id.in_(customer_ids), self.get_stripe_customer_charged_clause()
         )
-        return bool(await self.session.scalar(statement))
+        return set((await self.session.scalars(statement)).all())
 
     def get_search_clause(self, query: str) -> ColumnElement[bool]:
         return or_(

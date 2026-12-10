@@ -1773,16 +1773,27 @@ class MerchantMigrationService:
         and keeps it: moving would stop those charges. Its cutover charges the
         card it paid with."""
         repository = CustomerRepository.from_session(session)
+        customers = {
+            customer.id: customer
+            for customer in await repository.get_all_by_organization_and_ids_or_external_ids(
+                migration.organization_id, customer_ids.values(), []
+            )
+        }
+        charged_ids = await repository.get_stripe_customer_charged_ids(
+            [
+                customer.id
+                for stripe_customer_id, customer_id in customer_ids.items()
+                if (customer := customers.get(customer_id)) is not None
+                and customer.stripe_customer_id not in (None, stripe_customer_id)
+            ]
+        )
         bound: dict[str, Customer] = {}
         for stripe_customer_id, customer_id in customer_ids.items():
-            customer = await repository.get_by_id(customer_id)
+            customer = customers.get(customer_id)
             if customer is None:
                 continue
             if customer.stripe_customer_id != stripe_customer_id:
-                if (
-                    customer.stripe_customer_id is not None
-                    and await repository.is_stripe_customer_charged(customer.id)
-                ):
+                if customer.id in charged_ids:
                     log.info(
                         "merchant_migration.copied_stripe_customer_kept_own",
                         merchant_migration_id=migration.id,

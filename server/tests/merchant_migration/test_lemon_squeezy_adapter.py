@@ -507,6 +507,33 @@ class TestExtract:
         assert item.status == PrecheckRecordStatus.skipped
         assert item.reason_code == "subscription_currency_mismatch"
 
+    async def test_order_on_an_earlier_plan_does_not_confirm_the_price_currency(
+        self,
+    ) -> None:
+        php_order = {
+            **ORDER,
+            "attributes": {
+                "tax_inclusive": False,
+                "currency": "PHP",
+                "first_order_item": {"price_id": 20, "price": 900, "quantity": 1},
+            },
+        }
+        subscription = _subscription(
+            first_subscription_item={"id": 1, "price_id": 21, "quantity": 1}
+        )
+        adapter, _ = _adapter(
+            {"/v1/subscriptions": _page([subscription], included=[php_order])}
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [product] = [
+            r
+            for r in records
+            if isinstance(r, CanonicalProduct) and r.source_id == "10"
+        ]
+        assert {price.currency for price in product.prices} == {"usd"}
+
     async def test_subscription_without_order_currency_has_no_currency(
         self,
     ) -> None:

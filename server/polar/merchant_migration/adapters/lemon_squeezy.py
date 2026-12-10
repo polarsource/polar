@@ -383,8 +383,8 @@ class LemonSqueezyAdapter:
         self, store_currency: str
     ) -> dict[str, set[str]]:
         """Per price, the other currencies subscribers pay it in. A currency
-        only counts when the subscription's first order charged the price's
-        exact amount in it."""
+        only counts when the subscription is still on the price its first order
+        charged, at the price's exact amount."""
         currencies: dict[str, set[str]] = {}
         page = 1
         while True:
@@ -403,9 +403,14 @@ class LemonSqueezyAdapter:
                 currency = _order_currency(order)
                 if order is None or currency in (None, store_currency):
                     continue
+                attributes = subscription["attributes"]
+                price_id = self._price_id(
+                    attributes.get("first_subscription_item") or {},
+                    attributes["variant_id"],
+                )
                 item = order["attributes"].get("first_order_item") or {}
-                price = self._prices_by_id.get(str(item.get("price_id")))
-                if price is None:
+                price = self._prices_by_id.get(price_id)
+                if price is None or str(item.get("price_id")) != price_id:
                     continue
                 amount = self._price_amount(price["attributes"])
                 if amount is not None and amount == item.get("price"):

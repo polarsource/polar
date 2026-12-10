@@ -2210,6 +2210,107 @@ class TestImportCatalog:
         assert by_source["sub_legacy"].dependencies_imported is True
 
     @pytest.mark.auth
+    async def test_price_from_an_older_store_currency_imports_archived_in_it(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        records: list[CanonicalRecord] = [
+            CanonicalProduct(
+                source_id="variant_1",
+                product_source_id="variant_1",
+                name="Standard Monthly",
+                recurring_interval="month",
+                recurring_interval_count=1,
+                prices=[
+                    CanonicalPrice(
+                        source_id="price_old",
+                        currency="usd",
+                        amount=30000,
+                        pricing_scheme=CanonicalPricingScheme.fixed,
+                        active=False,
+                    ),
+                    CanonicalPrice(
+                        source_id="price_new",
+                        currency="usd",
+                        amount=500,
+                        pricing_scheme=CanonicalPricingScheme.fixed,
+                        is_default=True,
+                    ),
+                    CanonicalPrice(
+                        source_id="price_old",
+                        currency="php",
+                        amount=30000,
+                        pricing_scheme=CanonicalPricingScheme.fixed,
+                        active=False,
+                    ),
+                ],
+            ),
+            CanonicalCustomer(
+                source_id="cus_1", email="alice@example.com", name="Alice", country="PH"
+            ),
+            CanonicalSubscription(
+                source_id="sub_php",
+                customer_source_id="cus_1",
+                price_source_id="price_old",
+                status=CanonicalSubscriptionStatus.active,
+                collection_method=CanonicalCollectionMethod.charge_automatically,
+                current_period_start=None,
+                current_period_end=None,
+                trialing=False,
+                paused_collection=False,
+                line_item_count=1,
+                quantity=1,
+                payment_method=None,
+                currency="php",
+            ),
+        ]
+        migration = await _staged_migration(
+            mocker,
+            session,
+            save_fixture,
+            auth_subject,
+            organization,
+            records=records,
+        )
+
+        await _import_catalog(session, auth_subject, migration.id)
+
+        [product] = (
+            (
+                await session.execute(
+                    select(Product)
+                    .where(Product.organization_id == organization.id)
+                    .options(selectinload(Product.all_prices))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert product.is_archived is False
+        assert {
+            (price.price_currency, price.price_amount, price.is_archived)
+            for price in product.all_prices
+            if isinstance(price, ProductPriceFixed)
+        } == {("usd", 500, False), ("usd", 30000, True), ("php", 30000, True)}
+        items, _ = await service.list_records(
+            session,
+            auth_subject,
+            migration.id,
+            entity=PrecheckEntity.subscriptions,
+            status=None,
+            pagination=PaginationParams(page=1, limit=20),
+        )
+        [item] = items
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (30000, "php")
+        assert item.dependencies_imported is True
+
+    @pytest.mark.auth
     async def test_skipped_row_sharing_a_price_does_not_hold_back_the_pending_one(
         self,
         mocker: MockerFixture,

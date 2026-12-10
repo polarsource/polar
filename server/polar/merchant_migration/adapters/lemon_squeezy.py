@@ -165,6 +165,7 @@ class LemonSqueezyAdapter:
         self._redemptions_by_order: dict[str, list[dict[str, Any]]] | None = None
         self._redemption_counts: dict[str, int] = {}
         self._license_keys: dict[str, CanonicalLicenseKey | None] | None = None
+        self._retrieved_orders: dict[str, dict[str, Any] | None] = {}
 
     async def _request(
         self, method: str, path: str, params: dict[str, Any] | None = None
@@ -320,9 +321,10 @@ class LemonSqueezyAdapter:
         await self._load_all_prices()
         variants, has_more = await self._store_variants(cursor.page)
         currency = await self._currency()
+        order_currencies = await self._order_currencies_by_price(currency)
         records: list[CanonicalRecord] = []
         for variant, product in variants:
-            record = self._map_variant(variant, product, currency)
+            record = self._map_variant(variant, product, currency, order_currencies)
             if record is not None:
                 records.append(record)
         return records, has_more
@@ -377,8 +379,52 @@ class LemonSqueezyAdapter:
                 return
             page += 1
 
+    async def _order_currencies_by_price(
+        self, store_currency: str
+    ) -> dict[str, set[str]]:
+        """Per price, the other currencies subscribers pay it in. A currency
+        only counts when the subscription is still on the price its first order
+        charged, at the price's exact amount."""
+        currencies: dict[str, set[str]] = {}
+        page = 1
+        while True:
+            subscriptions, has_more, included = await self._list(
+                "/subscriptions", page, {**self._store_filter, "include": "order"}
+            )
+            subscriptions = [
+                subscription
+                for subscription in subscriptions
+                if subscription["attributes"]["status"]
+                not in SKIPPED_SUBSCRIPTION_STATUSES
+            ]
+            orders = await self._subscription_orders(subscriptions, included)
+            for subscription in subscriptions:
+                order = orders.get(str(subscription["attributes"]["order_id"]))
+                currency = _order_currency(order)
+                if order is None or currency in (None, store_currency):
+                    continue
+                attributes = subscription["attributes"]
+                price_id = self._price_id(
+                    attributes.get("first_subscription_item") or {},
+                    attributes["variant_id"],
+                )
+                item = order["attributes"].get("first_order_item") or {}
+                price = self._prices_by_id.get(price_id)
+                if price is None or str(item.get("price_id")) != price_id:
+                    continue
+                amount = self._price_amount(price["attributes"])
+                if amount is not None and amount == item.get("price"):
+                    currencies.setdefault(price["id"], set()).add(currency)
+            if not has_more:
+                return currencies
+            page += 1
+
     def _map_variant(
-        self, variant: dict[str, Any], product: dict[str, Any], currency: str
+        self,
+        variant: dict[str, Any],
+        product: dict[str, Any],
+        currency: str,
+        order_currencies: dict[str, set[str]],
     ) -> CanonicalProduct | None:
         attributes = variant["attributes"]
         prices = sorted(
@@ -415,6 +461,11 @@ class LemonSqueezyAdapter:
             prices=[
                 self._map_price(price, currency, is_default=price is latest)
                 for price in prices
+            ]
+            + [
+                self._map_price(price, order_currency, is_default=False)
+                for price in prices
+                for order_currency in sorted(order_currencies.get(price["id"], ()))
             ],
             archived="draft"
             in (attributes.get("status"), product["attributes"].get("status")),
@@ -662,11 +713,16 @@ class LemonSqueezyAdapter:
         return orders
 
     async def _retrieve_order(self, order_id: str) -> dict[str, Any] | None:
+        if order_id in self._retrieved_orders:
+            return self._retrieved_orders[order_id]
         response = await self._request("GET", f"/orders/{order_id}")
         if response.status_code == 404:
-            return None
-        response.raise_for_status()
-        return response.json()["data"]
+            order = None
+        else:
+            response.raise_for_status()
+            order = response.json()["data"]
+        self._retrieved_orders[order_id] = order
+        return order
 
     async def _load_redemptions(self) -> dict[str, list[dict[str, Any]]]:
         """Redemptions, per order and counted per discount. A subscription keeps

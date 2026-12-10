@@ -1,0 +1,32 @@
+server/tests/merchant_migration/test_precheck.py
+  s_9e13508308438b::t_f429fd995d9ada 1794-1814,1816
+  s_9e13508308438b::t_063db24a8e855d 1815
+server/polar/merchant_migration/adapters/lemon_squeezy.py
+  s_9e13508308438b::t_fef32505c2487f 579,585,639,641-647,650-655,938,1013-1014,1018,1070,1073,1186-1204
+  s_9e13508308438b::t_803320baa148a2 1205-1206
+server/polar/merchant_migration/cutover.py
+  s_9e13508308438b::t_120db8261d65fc 105-109,835-838
+server/polar/merchant_migration/precheck.py
+  s_9e13508308438b::t_7062659f974b3e 170-174,1600-1616
+server/tests/merchant_migration/test_lemon_squeezy_adapter.py
+  s_9e13508308438b::t_f27bb7616578ec 395-417,781-796
+  s_9e13508308438b::t_29ae550ea29998 797
+server/tests/merchant_migration/test_cutover.py
+  s_9e13508308438b::t_cf8dd6ca8e2796 2254
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0466860cb851d65f0726c74a9408c018eeedf794",
+  "prompts": {},
+  "sessions": {
+    "s_9e13508308438b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bae31a87-e5bf-458b-9698-c9392ebe93b6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from pytest_mock import MockerFixture
 
@@ -155,6 +155,23 @@ def pan_steps_until(
         )
 
 
+async def awaiting_copy(
+    save_fixture: SaveFixture,
+    organization: Organization,
+    source_platform: MerchantMigrationSourcePlatform,
+    *,
+    until: str = "stripe_copy",
+) -> MerchantMigration:
+    migration = MerchantMigration(
+        organization=organization,
+        source_platform=source_platform,
+        step=MerchantMigrationStep.copy_cards,
+        pan_transfer_steps=pan_steps_until(PanTransferMethod.pan_copy, until),
+    )
+    await save_fixture(migration)
+    return migration
+
+
 def canonical_discount(
     *,
     source_id: str = "coupon_1",
@@ -292,13 +309,17 @@ async def imported_customer(
     organization: Organization,
     *,
     source_id: str,
+    own_stripe_customer_id: str | None | Literal["source"] = "source",
+    copied_stripe_customer_id: str | None = None,
 ) -> Customer:
     email = f"{source_id}@example.com"
     customer = await create_customer(
         save_fixture,
         organization=organization,
         email=email,
-        stripe_customer_id=source_id,
+        stripe_customer_id=(
+            source_id if own_stripe_customer_id == "source" else own_stripe_customer_id
+        ),
     )
     await save_fixture(
         MerchantMigrationRecord(
@@ -314,6 +335,7 @@ async def imported_customer(
                     email=email,
                     name=None,
                     country=None,
+                    stripe_customer_id=copied_stripe_customer_id,
                 )
             ),
         )

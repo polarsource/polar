@@ -69,7 +69,6 @@ from polar.merchant_migration.pan_transfer import (
     STRIPE_MIGRATION_REQUEST_ID_INPUT,
     PanStepActor,
     PanStepStatus,
-    PanTransferMethod,
     PanTransferNotReady,
     ProviderCopyUnavailableInSandbox,
 )
@@ -122,6 +121,7 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.checkout import CheckoutStatus
 from polar.models.discount import DiscountDuration
 from polar.models.merchant_migration import (
     MerchantMigrationImportScope,
@@ -153,6 +153,7 @@ from polar.tax.tax_id import TaxIDFormat
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_benefit_grant,
+    create_checkout,
     create_customer,
     create_payment_method,
     create_subscription,
@@ -161,6 +162,7 @@ from tests.fixtures.stripe import build_stripe_payment_method
 from tests.merchant_migration._helpers import (
     MAPPING_CSV_HEADER,
     assert_no_migrations,
+    awaiting_copy,
     build_connected_migration,
     canonical_discount,
     canonical_subscription,
@@ -2046,7 +2048,7 @@ class TestImportCatalog:
             "alice@example.com", organization.id
         )
         assert customer is not None
-        assert customer.stripe_customer_id == "cus_1"
+        assert customer.stripe_customer_id is None
         assert customer.billing_address is not None
         assert customer.billing_address.country == "US"
         assert customer.tax_id is None
@@ -3126,7 +3128,7 @@ class TestImportCatalog:
         assert items[0].reason_level == PrecheckReasonLevel.action_required
 
     @pytest.mark.auth
-    async def test_customer_moved_to_source_stripe_id_when_unused(
+    async def test_customer_imported_when_own_stripe_id_unused(
         self,
         mocker: MockerFixture,
         session: AsyncSession,
@@ -3167,7 +3169,7 @@ class TestImportCatalog:
         )
         assert customer_record is not None
         assert customer_record.target_id == polar_customer.id
-        assert polar_customer.stripe_customer_id == "cus_1"
+        assert polar_customer.stripe_customer_id == "cus_existing"
 
     @pytest.mark.auth
     async def test_rerunning_precheck_does_not_regress_step(
@@ -3259,10 +3261,9 @@ class TestImportCatalog:
         )
         customers = list(matches.scalars().all())
         assert len(customers) == 1
-        # the existing customer is reused, with the source id reconciled onto it
         reused = customers[0]
         assert reused.id == existing.id
-        assert reused.stripe_customer_id == "cus_1"
+        assert reused.stripe_customer_id is None
 
     @pytest.mark.auth
     async def test_is_idempotent_on_rerun(
@@ -4380,23 +4381,6 @@ async def _imported_subscription(
     return record
 
 
-async def _awaiting_copy(
-    save_fixture: SaveFixture,
-    organization: Organization,
-    source_platform: MerchantMigrationSourcePlatform,
-    *,
-    until: str = "stripe_copy",
-) -> MerchantMigration:
-    migration = MerchantMigration(
-        organization=organization,
-        source_platform=source_platform,
-        step=MerchantMigrationStep.copy_cards,
-        pan_transfer_steps=pan_steps_until(PanTransferMethod.pan_copy, until),
-    )
-    await save_fixture(migration)
-    return migration
-
-
 @pytest.mark.anyio
 class TestMatchPaymentMethodMapping:
     async def test_matches_the_migration_with_the_files_customers(
@@ -4406,13 +4390,13 @@ class TestMatchPaymentMethodMapping:
         organization: Organization,
         organization_second: Organization,
     ) -> None:
-        stripe_migration = await _awaiting_copy(
+        stripe_migration = await awaiting_copy(
             save_fixture, organization, MerchantMigrationSourcePlatform.stripe
         )
         await imported_customer(
             save_fixture, stripe_migration, organization, source_id="cus_1"
         )
-        lemon_squeezy_migration = await _awaiting_copy(
+        lemon_squeezy_migration = await awaiting_copy(
             save_fixture,
             organization_second,
             MerchantMigrationSourcePlatform.lemon_squeezy,
@@ -4440,6 +4424,33 @@ class TestMatchPaymentMethodMapping:
             candidate.migration.id for candidate in lemon_squeezy_match.candidates
         ] == [lemon_squeezy_migration.id]
 
+    async def test_matches_lemon_squeezy_customers_before_they_are_bound(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
+        )
+        await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id=None,
+            copied_stripe_customer_id="cus_ls_1",
+        )
+
+        match = await service.match_payment_method_mapping(
+            session, _LEMON_SQUEEZY_MAPPING
+        )
+
+        assert [
+            (candidate.migration.id, candidate.matched_customers)
+            for candidate in match.candidates
+        ] == [(migration.id, 1)]
+
     async def test_puts_the_migration_named_by_the_file_first(
         self,
         session: AsyncSession,
@@ -4447,7 +4458,7 @@ class TestMatchPaymentMethodMapping:
         organization: Organization,
     ) -> None:
         migrations = [
-            await _awaiting_copy(
+            await awaiting_copy(
                 save_fixture,
                 organization,
                 MerchantMigrationSourcePlatform.lemon_squeezy,
@@ -4492,7 +4503,7 @@ class TestMatchPaymentMethodMapping:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        migration = await _awaiting_copy(
+        migration = await awaiting_copy(
             save_fixture,
             organization,
             MerchantMigrationSourcePlatform.stripe,
@@ -4513,8 +4524,90 @@ class TestMatchPaymentMethodMapping:
             await service.match_payment_method_mapping(session, b"not,a,mapping\n")
 
 
+_LEMON_SQUEEZY_MAPPING = MAPPING_CSV_HEADER + b"cus_ls_1,pm_old,cus_ls_1,pm_new\n"
+
+
 @pytest.mark.anyio
 class TestImportPaymentMethodMappings:
+    async def test_binds_the_copied_stripe_customer(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
+        )
+        customer = await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id=None,
+            copied_stripe_customer_id="cus_ls_1",
+        )
+        stripe_payment_method = build_stripe_payment_method(customer="cus_ls_1")
+        stripe_payment_method.id = "pm_new"
+        mocker.patch(
+            "polar.merchant_migration.cards.stripe_service.get_payment_method",
+            new=mocker.AsyncMock(return_value=stripe_payment_method),
+        )
+
+        await service.import_payment_method_mappings(
+            session, migration, _LEMON_SQUEEZY_MAPPING
+        )
+
+        assert customer.stripe_customer_id == "cus_ls_1"
+        payment_method = await PaymentMethodRepository.from_session(
+            session
+        ).get_by_customer_and_processor_id(
+            customer.id, PaymentProcessor.stripe, "pm_new"
+        )
+        assert payment_method is not None
+
+    @pytest.mark.parametrize("charge", ["saved_card", "payment_in_progress"])
+    async def test_keeps_a_stripe_customer_charged_during_the_copy(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        charge: str,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
+        )
+        customer = await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id="cus_paid_on_polar",
+            copied_stripe_customer_id="cus_ls_1",
+        )
+        if charge == "saved_card":
+            await create_payment_method(save_fixture, customer)
+        else:
+            await create_checkout(
+                save_fixture,
+                products=[product],
+                customer=customer,
+                status=CheckoutStatus.confirmed,
+            )
+        get_payment_method = mocker.patch(
+            "polar.merchant_migration.cards.stripe_service.get_payment_method"
+        )
+
+        unknown = await service.import_payment_method_mappings(
+            session, migration, _LEMON_SQUEEZY_MAPPING
+        )
+
+        assert unknown == 0
+        assert customer.stripe_customer_id == "cus_paid_on_polar"
+        get_payment_method.assert_not_called()
+
     async def test_reaches_a_lemon_squeezy_customer_by_its_stripe_customer(
         self,
         mocker: MockerFixture,
@@ -4643,6 +4736,30 @@ class TestImportPaymentMethodMappings:
             session
         ).payment_method_coverage(migration.id, exact=True)
         assert coverage == {mapped.id, uncovered.id}
+
+    async def test_ignores_a_lemon_squeezy_source_id_in_the_mapping(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
+        )
+        await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id=None,
+        )
+
+        with pytest.raises(PaymentMethodMappingCSVError, match="None of the 1"):
+            await service.import_payment_method_mappings(
+                session,
+                migration,
+                MAPPING_CSV_HEADER + b"ls_customer_1,pm_old,ls_customer_1,pm_new\n",
+            )
 
     async def test_rejects_a_mapping_for_another_migration(
         self,

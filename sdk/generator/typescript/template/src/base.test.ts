@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+import { Webhook } from "standardwebhooks";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ClientBase, PolarClientError, PolarNetworkError, resolveBaseUrl } from "./base";
 
@@ -6,6 +8,7 @@ import type { EventInput, EventMetadataInput } from "./metering/event";
 import { createPolar } from "./{{ (ir.versions[-2] | default(ir.versions[0])).version }}/client";
 import { Outpost, outpost } from "./outpost/client";
 import { NotReadyError, UnavailableRedisError } from "./outpost/errors";
+import stateWebhooks from "./outpost/state_webhooks.json";
 import type { EventQueueStartOptions } from "./metering/queue/index";
 import type { ActorInput } from "./metering/actor";
 import { InvalidEventError, UnknownMeterError } from "./metering/errors";
@@ -131,6 +134,53 @@ test("checks a benefit from Outpost, and with Polar's grants while Outpost is no
   } finally {
     await polar.close();
   }
+});
+
+describe("a validated webhook event", () => {
+  const body = JSON.stringify(stateWebhooks.event);
+  const signedHeaders = () => {
+    const timestamp = new Date();
+    const secret = Buffer.from("secret", "utf8").toString("base64");
+    return {
+      "Webhook-Id": "webhook-1",
+      "Webhook-Timestamp": String(Math.floor(timestamp.getTime() / 1000)),
+      "Webhook-Signature": new Webhook(secret).sign("webhook-1", timestamp, body),
+    };
+  };
+
+  test("goes through Outpost, and is dropped while Redis is out of reach", async () => {
+    vi.spyOn(Outpost.prototype, "start").mockImplementation(async function (this: Outpost) {
+      return this;
+    });
+    vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
+    const apply = vi.spyOn(Outpost.prototype, "apply")
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new UnavailableRedisError());
+    const polar = createJanuaryClient({
+      accessToken: "token",
+      eventQueue: null,
+      outpost: outpost({ redis: "redis://localhost" }),
+    });
+    try {
+      const event = await polar.validateEvent(body, signedHeaders(), "secret");
+      expect(apply).toHaveBeenCalledWith(event);
+      await expect(polar.validateEvent(body, signedHeaders(), "secret")).resolves.toEqual(event);
+    } finally {
+      await polar.close();
+    }
+  });
+
+  test("goes nowhere when Outpost is off", async () => {
+    const apply = vi.spyOn(Outpost.prototype, "apply");
+    const polar = createJanuaryClient({ accessToken: "token", eventQueue: null });
+    try {
+      const event = await polar.validateEvent(body, signedHeaders(), "secret");
+      expect(event.type).toBe("customer.state_changed");
+      expect(apply).not.toHaveBeenCalled();
+    } finally {
+      await polar.close();
+    }
+  });
 });
 
 {% if ir.versions | selectattr("version", "equalto", "2026-10") | list %}

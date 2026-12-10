@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -10,6 +10,7 @@ from polar.merchant_migration.canonical import (
     CanonicalAccount,
     CanonicalCollectionMethod,
     CanonicalCustomer,
+    CanonicalDiscount,
     CanonicalDiscountDuration,
     CanonicalDiscountType,
     CanonicalPaymentMethod,
@@ -725,6 +726,128 @@ class TestClassifyRecords:
         assert items[0].discount_name == "Launch"
         assert items[0].discount_code == "LAUNCH"
         assert items[0].cancels_at_period_end is False
+
+    @pytest.mark.parametrize(
+        ("discount", "amount", "expected"),
+        [
+            pytest.param(canonical_discount(basis_points=5000), 299, 149, id="half"),
+            pytest.param(canonical_discount(basis_points=10000), 299, 0, id="free"),
+            pytest.param(
+                canonical_discount(
+                    discount_type=CanonicalDiscountType.fixed, amounts={"usd": 500}
+                ),
+                1000,
+                500,
+                id="fixed",
+            ),
+            pytest.param(
+                canonical_discount(
+                    discount_type=CanonicalDiscountType.fixed, amounts={"usd": 2000}
+                ),
+                1000,
+                0,
+                id="fixed_above_price",
+            ),
+        ],
+    )
+    def test_subscription_shows_renewal_amount_after_discount(
+        self, discount: CanonicalDiscount, amount: int, expected: int
+    ) -> None:
+        records: list[CanonicalRecord] = [
+            build_product(
+                product_source_id="prod_1",
+                prices=[build_price(source_id="price_1", amount=amount)],
+            ),
+            build_customer(source_id="cus_1", email="a@example.com"),
+            discount,
+            build_subscription(
+                source_id="sub_1",
+                has_discount=True,
+                discount_source_ids=["coupon_1"],
+            ),
+        ]
+
+        [item] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+
+        assert item.amount == amount
+        assert item.discounted_amount == expected
+        assert item.discount_duration == discount.duration
+
+    @pytest.mark.parametrize(
+        ("renews_at", "expected"),
+        [
+            pytest.param(datetime(2026, 2, 1, tzinfo=UTC), 900, id="within"),
+            pytest.param(datetime(2026, 4, 1, tzinfo=UTC), None, id="ended"),
+        ],
+    )
+    def test_repeating_discount_renewal_amount(
+        self, renews_at: datetime, expected: int | None
+    ) -> None:
+        records: list[CanonicalRecord] = [
+            build_product(
+                product_source_id="prod_1", prices=[build_price(source_id="price_1")]
+            ),
+            build_customer(source_id="cus_1", email="a@example.com"),
+            canonical_discount(
+                duration=CanonicalDiscountDuration.repeating, duration_in_months=3
+            ),
+            replace(
+                build_subscription(
+                    source_id="sub_1",
+                    has_discount=True,
+                    discount_source_ids=["coupon_1"],
+                    discount_started_at=datetime(2026, 1, 1, tzinfo=UTC),
+                ),
+                current_period_end=renews_at,
+            ),
+        ]
+
+        [item] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+
+        assert item.discount_duration_in_months == 3
+        assert item.discounted_amount == expected
+
+    def test_repeating_discount_ending_before_trial_end_has_no_renewal_amount(
+        self,
+    ) -> None:
+        trial_end = datetime.now(UTC) + timedelta(days=200)
+        records: list[CanonicalRecord] = [
+            build_product(
+                product_source_id="prod_1", prices=[build_price(source_id="price_1")]
+            ),
+            build_customer(source_id="cus_1", email="a@example.com"),
+            canonical_discount(
+                duration=CanonicalDiscountDuration.repeating, duration_in_months=3
+            ),
+            replace(
+                build_subscription(
+                    source_id="sub_1",
+                    has_discount=True,
+                    discount_source_ids=["coupon_1"],
+                    discount_started_at=datetime.now(UTC),
+                ),
+                current_period_end=datetime.now(UTC) + timedelta(days=30),
+                trial_end=trial_end,
+            ),
+        ]
+
+        [item] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+
+        assert item.discounted_amount is None
+
+    def test_subscription_without_discount_has_no_discounted_amount(self) -> None:
+        records: list[CanonicalRecord] = [
+            build_product(
+                product_source_id="prod_1", prices=[build_price(source_id="price_1")]
+            ),
+            build_customer(source_id="cus_1", email="a@example.com"),
+            build_subscription(),
+        ]
+
+        [item] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+
+        assert item.discounted_amount is None
+        assert item.discount_duration is None
 
     def test_cancel_at_period_end_stays_importable(self) -> None:
         records: list[CanonicalRecord] = [

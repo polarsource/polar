@@ -787,6 +787,38 @@ async def test_check_from_outpost_and_polar_while_not_ready(
         send.assert_awaited_once()
 
 
+@pytest.mark.anyio
+async def test_register_through_outpost_and_drop_while_redis_is_down(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from polar.v2027_01 import PolarAsync as JanuaryClient
+
+    outpost = AsyncMock(spec=Outpost)
+    monkeypatch.setattr(Outpost, "create", MagicMock(return_value=outpost))
+    outpost.__aenter__.return_value = outpost
+    outpost.register.side_effect = [None, UnavailableRedisError()]
+    event = MagicMock(type="customer.updated")
+    async with JanuaryClient(
+        "token", event_queue=None, outpost={"redis": "redis://localhost"}
+    ) as polar:
+        await polar.register(event)
+        outpost.register.assert_awaited_once_with(event)
+        await polar.register(event)
+
+
+@pytest.mark.anyio
+async def test_register_nothing_without_outpost(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from polar.v2027_01 import PolarAsync as JanuaryClient
+
+    create = MagicMock()
+    monkeypatch.setattr(Outpost, "create", create)
+    async with JanuaryClient("token", event_queue=None) as polar:
+        await polar.register(MagicMock(type="customer.updated"))
+    create.assert_not_called()
+
+
 if typing.TYPE_CHECKING:
     from polar.v2026_10 import PolarAsync as OctoberClient
     from polar.v2027_01 import PolarAsync as JanuaryClient

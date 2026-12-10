@@ -4571,11 +4571,10 @@ class TestImportPaymentMethodMappings:
             new=mocker.AsyncMock(return_value=stripe_payment_method),
         )
 
-        imported = await service.import_payment_method_mappings(
+        await service.import_payment_method_mappings(
             session, migration, _LEMON_SQUEEZY_MAPPING
         )
 
-        assert imported.kept_stripe_customers == 0
         assert customer.stripe_customer_id == "cus_ls_1"
         payment_method = await PaymentMethodRepository.from_session(
             session
@@ -4607,12 +4606,11 @@ class TestImportPaymentMethodMappings:
             "polar.merchant_migration.cards.stripe_service.get_payment_method"
         )
 
-        imported = await service.import_payment_method_mappings(
+        unknown = await service.import_payment_method_mappings(
             session, migration, _LEMON_SQUEEZY_MAPPING
         )
 
-        assert imported.kept_stripe_customers == 1
-        assert imported.unknown_customers == 0
+        assert unknown == 0
         assert customer.stripe_customer_id == "cus_paid_on_polar"
         get_payment_method.assert_not_called()
 
@@ -4794,7 +4792,7 @@ class TestImportPaymentMethodMappings:
             save_fixture, migration, organization, source_id="cus_2"
         )
 
-        imported = await service.import_payment_method_mappings(
+        unknown = await service.import_payment_method_mappings(
             session,
             migration,
             (
@@ -4805,7 +4803,7 @@ class TestImportPaymentMethodMappings:
             ),
         )
 
-        assert imported.unknown_customers == 1
+        assert unknown == 1
 
     async def test_lemon_squeezy_accepts_customers_it_did_not_import(
         self,
@@ -4826,7 +4824,7 @@ class TestImportPaymentMethodMappings:
             stripe_customer_id="cus_ls_1",
         )
 
-        imported = await service.import_payment_method_mappings(
+        unknown = await service.import_payment_method_mappings(
             session,
             migration,
             (
@@ -4836,7 +4834,7 @@ class TestImportPaymentMethodMappings:
             ),
         )
 
-        assert imported.unknown_customers == 1
+        assert unknown == 1
 
     async def test_rejects_a_lemon_squeezy_mapping_for_another_merchant(
         self,

@@ -14688,6 +14688,11 @@ export interface components {
       detail: string
     }
     /**
+     * CanonicalDiscountDuration
+     * @enum {string}
+     */
+    CanonicalDiscountDuration: 'once' | 'forever' | 'repeating'
+    /**
      * CanonicalPaymentMethodType
      * @enum {string}
      */
@@ -30289,6 +30294,20 @@ export interface components {
        * @description The checkout code of the coupon Polar will keep on this subscription. None when there is no coupon, or the coupon has no Polar-valid code.
        */
       discount_code: string | null
+      /** @description How long the kept coupon discounts: `once`, `forever` or `repeating`. None when there is no coupon. */
+      discount_duration:
+        | components['schemas']['CanonicalDiscountDuration']
+        | null
+      /**
+       * Discount Duration In Months
+       * @description For a `repeating` coupon, how many months it discounts from when it was applied. None otherwise.
+       */
+      discount_duration_in_months: number | null
+      /**
+       * Discounted Amount
+       * @description What the next renewal costs once Polar applies the kept coupon, in the smallest unit of `currency`, before tax. None when there is no coupon, or it won't discount that renewal.
+       */
+      discounted_amount: number | null
       /** @description Whether this record will be imported or stays on the source. */
       status: components['schemas']['PrecheckRecordStatus']
       /** @description The ledger status of this record: `pending` (not imported yet), `imported`, `skipped` or `failed`. Null for price rows, which import with their product. */
@@ -77894,6 +77913,9 @@ export const billingIntervalGenerationStatusValues: ReadonlyArray<
 export const body_oauth2_consentActionValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['Body_oauth2_consent']['action']
 > = ['allow', 'deny']
+export const canonicalDiscountDurationValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['CanonicalDiscountDuration']
+> = ['once', 'forever', 'repeating']
 export const canonicalPaymentMethodTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['CanonicalPaymentMethodType']
 > = [

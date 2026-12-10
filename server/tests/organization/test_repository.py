@@ -303,3 +303,73 @@ class TestGetStatusCancellationExpired:
         )
 
         assert organization.id in {org.id for org in results}
+
+
+@pytest.mark.anyio
+class TestSlugExists:
+    async def test_reserved_by_another_organization(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        organization.slug_history = [
+            {"slug": "old-slug", "changed_at": datetime.now(UTC).isoformat()}
+        ]
+        await save_fixture(organization)
+
+        repository = OrganizationRepository.from_session(session)
+        assert await repository.slug_exists("old-slug") is True
+
+    async def test_released(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        now = datetime.now(UTC).isoformat()
+        organization.slug_history = [
+            {"slug": "old-slug", "changed_at": now, "released_at": now}
+        ]
+        await save_fixture(organization)
+
+        repository = OrganizationRepository.from_session(session)
+        assert await repository.slug_exists("old-slug") is False
+
+    async def test_released_on_deletion(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        organization.slug_history = [
+            {"slug": "old-slug", "deleted_at": datetime.now(UTC).isoformat()}
+        ]
+        await save_fixture(organization)
+
+        repository = OrganizationRepository.from_session(session)
+        assert await repository.slug_exists("old-slug") is False
+
+    @pytest.mark.parametrize(
+        ("deleted_days_ago", "exists"), [(119, True), (121, False)]
+    )
+    async def test_reserved_by_deleted_organization(
+        self,
+        deleted_days_ago: int,
+        exists: bool,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        deleted_at = datetime.now(UTC) - timedelta(days=deleted_days_ago)
+        organization.slug_history = [
+            {
+                "slug": "old-slug",
+                "changed_at": (deleted_at - timedelta(days=1)).isoformat(),
+            }
+        ]
+        organization.deleted_at = deleted_at
+        await save_fixture(organization)
+
+        repository = OrganizationRepository.from_session(session)
+        assert await repository.slug_exists("old-slug") is exists

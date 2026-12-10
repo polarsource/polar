@@ -381,11 +381,9 @@ class LemonSqueezyAdapter:
     async def _order_currencies_by_price(
         self, store_currency: str
     ) -> dict[str, set[str]]:
-        """Per price, the other currencies subscribers pay it in. A price has no
-        currency of its own: its amount is in the store's currency, and a store
-        that changed currency keeps old subscribers paying the same amount in
-        the old one. A currency only counts when the subscription's first order
-        charged the price's exact amount in it, so it is never guessed."""
+        """Per price, the other currencies subscribers pay it in. A currency
+        only counts when the subscription's first order charged the price's
+        exact amount in it."""
         currencies: dict[str, set[str]] = {}
         page = 1
         while True:

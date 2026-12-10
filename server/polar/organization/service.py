@@ -831,7 +831,12 @@ class OrganizationService:
         return organization
 
     async def update_slug(
-        self, session: AsyncSession, organization: Organization, slug: str
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        slug: str,
+        *,
+        user: User | BackofficeUser,
     ) -> Organization:
         if slug == organization.slug:
             return organization

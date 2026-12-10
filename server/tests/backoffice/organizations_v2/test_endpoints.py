@@ -769,6 +769,28 @@ class TestEditOrganization:
         assert response.status_code == 303
         assert organization.name == "A New Organization Name"
 
+    async def test_invoice_prefix_follows_the_slug(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        organization.slug = "old-slug"
+        organization.customer_invoice_prefix = "OLD-SLUG"
+        await save_fixture(organization)
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/edit",
+            data={
+                "name": organization.name,
+                "slug": "new-slug",
+                "customer_invoice_prefix": "OLD-SLUG",
+            },
+        )
+
+        assert response.status_code == 303
+        assert organization.customer_invoice_prefix == "NEW-SLUG"
+
     async def test_rejects_a_slug_another_organization_has(
         self,
         backoffice_client: httpx2.AsyncClient,

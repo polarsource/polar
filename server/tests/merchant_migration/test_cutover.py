@@ -31,7 +31,10 @@ from polar.merchant_migration.canonical import (
     serialize,
 )
 from polar.merchant_migration.cutover import CutoverOutcome, SubscriptionCutover
-from polar.merchant_migration.importer import find_or_create_add_on_product
+from polar.merchant_migration.importer import (
+    _CUSTOMER_ALREADY_SUBSCRIBED,
+    find_or_create_add_on_product,
+)
 from polar.merchant_migration.repository import MerchantMigrationRecordRepository
 from polar.models import (
     Customer,
@@ -1863,38 +1866,20 @@ class TestAlreadyLiveOnPolar:
         assert adapter.stopped == []
 
 
-async def _allow_multiple_subscriptions(
-    save_fixture: SaveFixture, organization: Organization, allowed: bool = True
-) -> None:
-    organization.subscription_settings = {
-        **organization.subscription_settings,
-        "allow_multiple_subscriptions": allowed,
-    }
-    await save_fixture(organization)
-
-
-async def _pending_extra(
-    save_fixture: SaveFixture,
-    migration: MerchantMigration,
-    organization: Organization,
-    source_id: str,
-) -> MerchantMigrationRecord:
-    record = MerchantMigrationRecord(
-        merchant_migration=migration,
-        organization=organization,
-        type=MerchantMigrationRecordType.subscription,
-        status=MerchantMigrationRecordStatus.pending,
-        source_id=source_id,
-        canonical=serialize(canonical_subscription(source_id=source_id)),
-    )
-    await save_fixture(record)
-    return record
-
-
 @pytest.mark.anyio
 class TestMultipleSubscriptionsToTheSameProduct:
     """Extra per-seat or per-site licenses: one customer holding several
     subscriptions to one product on the source."""
+
+    @pytest.fixture
+    async def allow_multiple(
+        self, save_fixture: SaveFixture, organization: Organization
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
 
     @pytest.fixture
     async def moved_sibling(
@@ -1930,6 +1915,7 @@ class TestMultipleSubscriptionsToTheSameProduct:
     )
     async def test_moves_beside_a_sibling_imported_from_another_source_subscription(
         self,
+        allow_multiple: None,
         mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -1942,7 +1928,6 @@ class TestMultipleSubscriptionsToTheSameProduct:
     ) -> None:
         migration.source_platform = platform
         await save_fixture(migration)
-        await _allow_multiple_subscriptions(save_fixture, organization)
         copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
         adapter = _source()
 
@@ -1957,13 +1942,10 @@ class TestMultipleSubscriptionsToTheSameProduct:
 
     async def test_setting_off_keeps_the_extra_on_the_source(
         self,
-        save_fixture: SaveFixture,
         cutover: RunCutover,
-        organization: Organization,
         pending_record: MerchantMigrationRecord,
         moved_sibling: Subscription,
     ) -> None:
-        await _allow_multiple_subscriptions(save_fixture, organization, False)
         adapter = _source()
 
         outcome = await cutover(adapter)
@@ -1973,33 +1955,9 @@ class TestMultipleSubscriptionsToTheSameProduct:
         assert "Allow multiple subscriptions" in (outcome.message or "")
         _assert_left_alone(adapter, pending_record)
 
-    async def test_a_subscription_started_on_polar_still_blocks_it(
-        self,
-        save_fixture: SaveFixture,
-        cutover: RunCutover,
-        organization: Organization,
-        pending_record: MerchantMigrationRecord,
-        product: Product,
-        imported_customer: Customer,
-    ) -> None:
-        """A customer who signed up again on Polar would be billed twice."""
-        await _allow_multiple_subscriptions(save_fixture, organization)
-        await create_subscription(
-            save_fixture,
-            product=product,
-            customer=imported_customer,
-            status=SubscriptionStatus.active,
-        )
-        adapter = _source()
-
-        outcome = await cutover(adapter)
-
-        assert outcome.status == MerchantMigrationCutoverStatus.skipped
-        assert "already has a live subscription" in (outcome.message or "")
-        _assert_left_alone(adapter, pending_record)
-
     async def test_a_polar_signup_blocks_it_even_beside_moved_siblings(
         self,
+        allow_multiple: None,
         save_fixture: SaveFixture,
         cutover: RunCutover,
         organization: Organization,
@@ -2008,7 +1966,6 @@ class TestMultipleSubscriptionsToTheSameProduct:
         imported_customer: Customer,
         moved_sibling: Subscription,
     ) -> None:
-        await _allow_multiple_subscriptions(save_fixture, organization)
         await create_subscription(
             save_fixture,
             product=product,
@@ -2020,10 +1977,12 @@ class TestMultipleSubscriptionsToTheSameProduct:
         outcome = await cutover(adapter)
 
         assert outcome.status == MerchantMigrationCutoverStatus.skipped
+        assert outcome.message == _CUSTOMER_ALREADY_SUBSCRIBED.message
         _assert_left_alone(adapter, pending_record)
 
     async def test_never_imports_the_same_source_subscription_twice(
         self,
+        allow_multiple: None,
         save_fixture: SaveFixture,
         cutover: RunCutover,
         migration: MerchantMigration,
@@ -2033,7 +1992,6 @@ class TestMultipleSubscriptionsToTheSameProduct:
         imported_customer: Customer,
     ) -> None:
         """An earlier migration already moved this very source subscription."""
-        await _allow_multiple_subscriptions(save_fixture, organization)
         earlier = await build_connected_migration(save_fixture, organization)
         subscription = await create_subscription(
             save_fixture,
@@ -2063,6 +2021,7 @@ class TestMultipleSubscriptionsToTheSameProduct:
 
     async def test_moves_several_extras_in_one_switch_and_a_rerun_adds_none(
         self,
+        allow_multiple: None,
         mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -2072,11 +2031,18 @@ class TestMultipleSubscriptionsToTheSameProduct:
         product: Product,
         imported_customer: Customer,
     ) -> None:
-        await _allow_multiple_subscriptions(save_fixture, organization)
-        extras = [pending_record] + [
-            await _pending_extra(save_fixture, migration, organization, source_id)
-            for source_id in ("sub_2", "sub_3")
-        ]
+        extras = [pending_record]
+        for source_id in ("sub_2", "sub_3"):
+            extra = MerchantMigrationRecord(
+                merchant_migration=migration,
+                organization=organization,
+                type=MerchantMigrationRecordType.subscription,
+                status=MerchantMigrationRecordStatus.pending,
+                source_id=source_id,
+                canonical=serialize(canonical_subscription(source_id=source_id)),
+            )
+            await save_fixture(extra)
+            extras.append(extra)
         copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
 
         for record in extras:
@@ -2101,15 +2067,12 @@ class TestMultipleSubscriptionsToTheSameProduct:
 
     async def test_a_failed_attempt_leaves_nothing_to_block_its_retry(
         self,
+        allow_multiple: None,
         mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
         cutover: RunCutover,
-        organization: Organization,
         pending_record: MerchantMigrationRecord,
         moved_sibling: Subscription,
     ) -> None:
-        await _allow_multiple_subscriptions(save_fixture, organization)
         copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
         failing = _source()
         mocker.patch.object(

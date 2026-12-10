@@ -496,39 +496,23 @@ class SubscriptionRepository(
         result = await self.session.execute(statement)
         return result.scalars().all()
 
-    async def exists_live_by_customer_and_product(
-        self, customer_id: UUID, product_id: UUID
-    ) -> bool:
-        statement = self._live_by_customer_and_product_statement(
-            customer_id, product_id
-        ).limit(1)
-        result = await self.session.execute(statement)
-        return result.first() is not None
-
     async def get_live_ids_by_customer_and_product(
         self, customer_id: UUID, product_id: UUID
     ) -> Sequence[UUID]:
-        statement = self._live_by_customer_and_product_statement(
-            customer_id, product_id
-        )
-        result = await self.session.execute(statement)
-        return result.scalars().all()
-
-    def _live_by_customer_and_product_statement(
-        self, customer_id: UUID, product_id: UUID
-    ) -> Select[UUID]:
         # "Live" = could still bill: not canceled/unpaid/incomplete, not ended.
         dead_statuses = (
             SubscriptionStatus.revoked_statuses()
             | SubscriptionStatus.incomplete_statuses()
         )
-        return select(Subscription.id).where(
+        statement = select(Subscription.id).where(
             Subscription.customer_id == customer_id,
             Subscription.product_id == product_id,
             Subscription.status.not_in(dead_statuses),
             Subscription.ended_at.is_(None),
             ~Subscription.is_deleted,
         )
+        result = await self.session.execute(statement)
+        return result.scalars().all()
 
     async def get_churn_breakdown(
         self,

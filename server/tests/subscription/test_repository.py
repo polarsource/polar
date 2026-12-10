@@ -547,7 +547,7 @@ class TestGetSubscriptionsNeedingTrialConversionReminder:
 
 
 @pytest.mark.anyio
-class TestExistsLiveByCustomerAndProduct:
+class TestGetLiveIdsByCustomerAndProduct:
     @pytest.mark.parametrize(
         ("status", "expected"),
         [
@@ -568,15 +568,13 @@ class TestExistsLiveByCustomerAndProduct:
         customer: Customer,
         product: Product,
     ) -> None:
-        await create_subscription(
+        subscription = await create_subscription(
             save_fixture, product=product, customer=customer, status=status
         )
 
         repository = SubscriptionRepository.from_session(session)
 
-        assert (
-            await repository.exists_live_by_customer_and_product(
-                customer.id, product.id
-            )
-            is expected
+        live = await repository.get_live_ids_by_customer_and_product(
+            customer.id, product.id
         )
+        assert live == ([subscription.id] if expected else [])

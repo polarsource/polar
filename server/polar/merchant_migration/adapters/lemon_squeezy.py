@@ -320,9 +320,10 @@ class LemonSqueezyAdapter:
         await self._load_all_prices()
         variants, has_more = await self._store_variants(cursor.page)
         currency = await self._currency()
+        order_currencies = await self._order_currencies_by_price(currency)
         records: list[CanonicalRecord] = []
         for variant, product in variants:
-            record = self._map_variant(variant, product, currency)
+            record = self._map_variant(variant, product, currency, order_currencies)
             if record is not None:
                 records.append(record)
         return records, has_more
@@ -377,8 +378,43 @@ class LemonSqueezyAdapter:
                 return
             page += 1
 
+    async def _order_currencies_by_price(
+        self, store_currency: str
+    ) -> dict[str, set[str]]:
+        """Per price, the other currencies subscribers pay it in. A price has no
+        currency of its own: its amount is in the store's currency, and a store
+        that changed currency keeps old subscribers paying the same amount in
+        the old one. A currency only counts when the subscription's first order
+        charged the price's exact amount in it, so it is never guessed."""
+        currencies: dict[str, set[str]] = {}
+        page = 1
+        while True:
+            subscriptions, has_more, included = await self._list(
+                "/subscriptions", page, {**self._store_filter, "include": "order"}
+            )
+            orders = {item["id"]: item for item in included if item["type"] == "orders"}
+            for subscription in subscriptions:
+                order = orders.get(str(subscription["attributes"]["order_id"]))
+                currency = _order_currency(order)
+                if order is None or currency in (None, store_currency):
+                    continue
+                item = order["attributes"].get("first_order_item") or {}
+                price = self._prices_by_id.get(str(item.get("price_id")))
+                if price is None:
+                    continue
+                amount = self._price_amount(price["attributes"])
+                if amount is not None and amount == item.get("price"):
+                    currencies.setdefault(price["id"], set()).add(currency)
+            if not has_more:
+                return currencies
+            page += 1
+
     def _map_variant(
-        self, variant: dict[str, Any], product: dict[str, Any], currency: str
+        self,
+        variant: dict[str, Any],
+        product: dict[str, Any],
+        currency: str,
+        order_currencies: dict[str, set[str]],
     ) -> CanonicalProduct | None:
         attributes = variant["attributes"]
         prices = sorted(
@@ -415,6 +451,11 @@ class LemonSqueezyAdapter:
             prices=[
                 self._map_price(price, currency, is_default=price is latest)
                 for price in prices
+            ]
+            + [
+                self._map_price(price, order_currency, is_default=False)
+                for price in prices
+                for order_currency in sorted(order_currencies.get(price["id"], ()))
             ],
             archived="draft"
             in (attributes.get("status"), product["attributes"].get("status")),

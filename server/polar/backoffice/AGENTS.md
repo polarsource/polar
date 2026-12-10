@@ -2,17 +2,6 @@
 
 Internal admin UI using HTMX + DaisyUI + tagflow for server-rendered HTML.
 
-## Styling
-
-`styles.css` loads [Basecoat](https://basecoatui.com) (shadcn styles for plain HTML) beside DaisyUI.
-
-- Basecoat styles buttons, badges, cards, tables, tabs, alerts, inputs, selects, text areas and labels.
-- DaisyUI still provides the page shell, sidebar menu, dialogs, dropdowns, checkboxes and toggles, coloured with Basecoat's tokens.
-- The DaisyUI class names used in the views (`btn-ghost`, `badge-warning`, `table-sm`) are mapped onto Basecoat's styles in `styles.css`. Keep using them, and add a mapping there when you need a variant that has none.
-- Do not import Basecoat's `drawer` component: its class name collides with the page shell.
-- Icons come from the Lucide icon font: `icon("check")` from `components/_icon.py`, or an `icon-<name>` class. Do not use emojis or arrow characters as icons.
-- Dark mode is the `dark` class on `<html>`, set from `scripts.mjs`. Inline scripts are blocked by the Content Security Policy.
-
 ## Key Imports
 
 ```python

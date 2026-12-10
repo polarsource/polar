@@ -1,131 +1,58 @@
 from .components import navigation
 
+
+def _item(
+    label: str, route: str, icon: str, prefix: str | None = None
+) -> navigation.NavigationItem:
+    return navigation.NavigationItem(
+        label,
+        f"{route}:list",
+        active_route_name_prefix=prefix or f"{route}:",
+        icon=icon,
+    )
+
+
 NAVIGATION = [
     navigation.NavigationItem(
         "Merchants",
         [
-            navigation.NavigationItem(
-                "Organizations",
-                "organizations:list",
-                active_route_name_prefix="organizations",
-                icon="building-2",
-            ),
-            navigation.NavigationItem(
-                "Users",
-                "users:list",
-                active_route_name_prefix="users:",
-                icon="users",
-            ),
-            navigation.NavigationItem(
-                "Payout Accounts",
-                "payout_accounts:list",
-                active_route_name_prefix="payout_accounts:",
-                icon="landmark",
-            ),
-            navigation.NavigationItem(
-                "Migrations",
-                "merchant_migrations:list",
-                active_route_name_prefix="merchant_migrations:",
-                icon="arrow-right-left",
-            ),
+            _item("Organizations", "organizations", "building-2", "organizations"),
+            _item("Users", "users", "users"),
+            _item("Payout Accounts", "payout_accounts", "landmark"),
+            _item("Migrations", "merchant_migrations", "arrow-right-left"),
         ],
     ),
     navigation.NavigationItem(
         "Support",
         [
-            navigation.NavigationItem(
-                "Cases",
-                "support_cases:list",
-                active_route_name_prefix="support_cases:",
-                icon="life-buoy",
-            ),
-            navigation.NavigationItem(
-                "Feedback",
-                "feedbacks:list",
-                active_route_name_prefix="feedbacks:",
-                icon="message-square",
-            ),
+            _item("Cases", "support_cases", "life-buoy"),
+            _item("Feedback", "feedbacks", "message-square"),
         ],
     ),
     navigation.NavigationItem(
         "Sales",
         [
-            navigation.NavigationItem(
-                "Orders",
-                "orders:list",
-                active_route_name_prefix="orders:",
-                icon="receipt",
-            ),
-            navigation.NavigationItem(
-                "Subscriptions",
-                "subscriptions:list",
-                active_route_name_prefix="subscriptions:",
-                icon="repeat",
-            ),
-            navigation.NavigationItem(
-                "Customers",
-                "customers:list",
-                active_route_name_prefix="customers:",
-                icon="contact",
-            ),
-            navigation.NavigationItem(
-                "Payouts",
-                "payouts:list",
-                active_route_name_prefix="payouts:",
-                icon="banknote",
-            ),
+            _item("Orders", "orders", "receipt"),
+            _item("Subscriptions", "subscriptions", "repeat"),
+            _item("Customers", "customers", "contact"),
+            _item("Payouts", "payouts", "banknote"),
         ],
     ),
     navigation.NavigationItem(
         "Catalog",
         [
-            navigation.NavigationItem(
-                "Products",
-                "products:list",
-                active_route_name_prefix="products:",
-                icon="package",
-            ),
-            navigation.NavigationItem(
-                "Benefits",
-                "benefits:list",
-                active_route_name_prefix="benefits:",
-                icon="gift",
-            ),
-            navigation.NavigationItem(
-                "Files",
-                "files:list",
-                active_route_name_prefix="files:",
-                icon="file",
-            ),
+            _item("Products", "products", "package"),
+            _item("Benefits", "benefits", "gift"),
+            _item("Files", "files", "file"),
         ],
     ),
     navigation.NavigationItem(
         "System",
         [
-            navigation.NavigationItem(
-                "Email Logs",
-                "email_logs:list",
-                active_route_name_prefix="email_logs:",
-                icon="mail",
-            ),
-            navigation.NavigationItem(
-                "External Events",
-                "external_events:list",
-                active_route_name_prefix="external_events:",
-                icon="radio",
-            ),
-            navigation.NavigationItem(
-                "Tasks",
-                "tasks:list",
-                active_route_name_prefix="tasks:",
-                icon="list-checks",
-            ),
-            navigation.NavigationItem(
-                "Webhooks",
-                "webhooks:list",
-                active_route_name_prefix="webhooks:",
-                icon="webhook",
-            ),
+            _item("Email Logs", "email_logs", "mail"),
+            _item("External Events", "external_events", "radio"),
+            _item("Tasks", "tasks", "list-checks"),
+            _item("Webhooks", "webhooks", "webhook"),
         ],
     ),
 ]

@@ -123,7 +123,7 @@
     @apply border-border bg-background text-foreground shadow-xs hover:bg-muted hover:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50;
   }
 
-  .btn:is(.btn-secondary, .btn-accent, .btn-soft, .btn-active) {
+  .btn:is(.btn-secondary, .btn-accent, .btn-soft) {
     @apply bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)];
   }
 
@@ -175,19 +175,10 @@
     @apply rounded-full;
   }
 
-  .btn.btn-block {
-    @apply w-full;
-  }
-
-  .btn.btn-wide {
-    @apply w-64;
-  }
-
   .badge:not([data-variant]):not(
       .badge-primary,
       .badge-neutral,
       .badge-secondary,
-      .badge-accent,
       .badge-ghost,
       .badge-error,
       .badge-success,
@@ -197,7 +188,7 @@
     @apply border-border bg-transparent text-foreground;
   }
 
-  .badge:is(.badge-secondary, .badge-accent, .badge-ghost) {
+  .badge:is(.badge-secondary, .badge-ghost) {
     @apply bg-secondary text-secondary-foreground;
   }
 
@@ -297,21 +288,17 @@
     @apply rounded-br-lg;
   }
 
-  .table:is(.table-sm, .table-xs),
+  .table.table-sm,
   .card .table {
     @apply rounded-none border-0;
   }
 
-  :is(.table:is(.table-sm, .table-xs), .card .table) th {
+  :is(.table.table-sm, .card .table) th {
     @apply h-8 rounded-none bg-transparent px-2;
   }
 
-  :is(.table:is(.table-sm, .table-xs), .card .table) td {
+  :is(.table.table-sm, .card .table) td {
     @apply rounded-none px-2 py-1.5;
-  }
-
-  .table.table-xs {
-    @apply text-xs;
   }
 
   .input:not([type="checkbox"], [type="radio"]),
@@ -344,13 +331,11 @@
     @apply h-8;
   }
 
-  .input.input-xs,
   select.select.select-xs {
     @apply h-7 text-xs;
   }
 
   .input.input-error,
-  select.select.select-error,
   .textarea.textarea-error {
     @apply border-destructive;
   }

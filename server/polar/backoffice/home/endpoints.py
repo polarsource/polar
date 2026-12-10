@@ -71,17 +71,15 @@ def _render_stats(request: Request, overview: Overview | None) -> None:
             overview.my_open_cases,
         ]
     )
-    with tag.div(classes="grid grid-cols-2 lg:grid-cols-4 gap-3"):
+    with tag.div(
+        classes="grid grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-base-300 bg-base-300"
+    ):
         for (label, url), count in zip(links, counts, strict=True):
             with tag.a(
                 href=str(url),
-                classes="rounded-xl border border-base-300 px-4 py-3 no-underline hover:bg-base-200/50",
+                classes="flex items-baseline gap-2 bg-background px-4 py-2.5 no-underline hover:bg-muted",
             ):
-                with tag.div(
-                    classes="text-xs uppercase tracking-wide text-base-content/40"
-                ):
-                    text(label)
-                with tag.div(classes="mt-1 text-2xl font-semibold"):
+                with tag.span(classes="font-semibold"):
                     if count is None:
                         with tag.span(
                             classes="loading loading-spinner loading-xs", role="status"
@@ -89,6 +87,8 @@ def _render_stats(request: Request, overview: Overview | None) -> None:
                             pass
                     else:
                         text(f"{count:,}")
+                with tag.span(classes="text-sm text-base-content/60"):
+                    text(label)
 
 
 def _render_bar_chart(

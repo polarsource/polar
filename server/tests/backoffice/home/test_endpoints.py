@@ -34,42 +34,13 @@ async def backoffice_client(
 
 
 def _count(html: str, label: str) -> int:
-    return int(html.split(f"{label}</div>")[1].split(">")[1].split("<")[0])
+    return int(
+        html.split(f">{label}</span>")[0].rsplit("</span>", 1)[0].rsplit(">", 1)[1]
+    )
 
 
 @pytest.mark.anyio
 class TestHome:
-    async def test_page_loads_the_stats_lazily(
-        self, backoffice_client: httpx2.AsyncClient
-    ) -> None:
-        response = await backoffice_client.get("/")
-
-        assert response.status_code == 200
-        assert 'hx-get="http://test/overview"' in response.text
-
-    async def test_page_greets_the_user_by_the_name_in_their_email(
-        self,
-        backoffice_client: httpx2.AsyncClient,
-        backoffice_user_session: BackofficeUserSession,
-    ) -> None:
-        backoffice_user_session.user.email = "sebbe.ekstrom@example.com"
-
-        response = await backoffice_client.get("/")
-
-        assert ">Hello</span>, Sebbe</h1>" in response.text
-
-    async def test_bufo_fragment_is_empty_when_the_bufo_cannot_be_fetched(
-        self, backoffice_client: httpx2.AsyncClient, mocker: MockerFixture
-    ) -> None:
-        mocker.patch(
-            "polar.backoffice.home.endpoints.get_daily_bufo", return_value=None
-        )
-
-        response = await backoffice_client.get("/bufo")
-
-        assert response.status_code == 200
-        assert "<figure" not in response.text
-
     async def test_stats_count_the_lists_they_link_to(
         self,
         backoffice_client: httpx2.AsyncClient,

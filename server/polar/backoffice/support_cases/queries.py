@@ -198,8 +198,6 @@ def cases_statement(
 
 
 def dispute_deadlines_statement(days: int) -> Select[date, int]:
-    """Disputes still owed a response, counted per day of the processor's
-    deadline, over ``days`` calendar days starting today."""
     day = func.date(Dispute.evidence_due_by).label("day")
     return (
         select(day, func.count())

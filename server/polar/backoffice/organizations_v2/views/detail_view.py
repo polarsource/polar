@@ -300,6 +300,24 @@ class OrganizationDetailView:
                                 with clipboard_button(self.org.email):
                                     pass
 
+                    if self.org.has_hosted_portal:
+                        with tag.div():
+                            with tag.dt(classes="text-base-content/60 mb-1"):
+                                text("Customer Portal")
+                            with tag.dd(classes="flex items-center gap-2"):
+                                with tag.code(
+                                    classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1 break-all"
+                                ):
+                                    with tag.a(
+                                        href=self.org.hosted_portal_url,
+                                        classes="link",
+                                        target="_blank",
+                                        rel="noopener noreferrer",
+                                    ):
+                                        text(self.org.hosted_portal_url)
+                                with clipboard_button(self.org.hosted_portal_url):
+                                    pass
+
                     # Created
                     with tag.div():
                         with tag.dt(classes="text-base-content/60 mb-1"):

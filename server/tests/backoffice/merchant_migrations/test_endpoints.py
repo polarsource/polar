@@ -167,6 +167,32 @@ class TestList:
         assert response.status_code == 200
         assert "No migrations in this view." in response.text
 
+    async def test_overdue_merchant_step_is_active_not_needs_ops(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        steps = _advance_to("start_copy")
+        steps[1].started_at = utc_now() - timedelta(days=10)
+        await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=steps,
+        )
+
+        needs_ops = await backoffice_client.get(
+            "/merchant-migrations/", params={"view": "needs_ops"}
+        )
+        active = await backoffice_client.get(
+            "/merchant-migrations/", params={"view": "active"}
+        )
+
+        assert "No migrations in this view." in needs_ops.text
+        assert organization.display_name in active.text
+        assert "10d overdue" in active.text
+
     async def test_needs_ops_view_shows_an_ops_owned_step(
         self,
         backoffice_client: httpx2.AsyncClient,

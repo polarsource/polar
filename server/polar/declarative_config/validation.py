@@ -972,17 +972,25 @@ def benefit_type_changes(changes: Sequence[BenefitChange]) -> list[ConfigIssue]:
     return issues
 
 
-def changed_slack_shared_channels(
+def changed_slack_integrations(
     changes: Sequence[BenefitChange],
 ) -> list[ConfigIssue]:
-    """A changed benefit gets a new row and grants don't follow it, so a customer
-    moved to the new row would have their channel archived."""
+    """A customer moved to a new row keeps their channel, which only the original
+    Slack integration can manage. A draft's own row is updated in place."""
     return [
         ConfigIssue(
             severity=ConfigIssueSeverity.error,
             type=ConfigIssueType.not_supported,
-            loc=_loc(ConfigResource.benefit, change.index),
-            msg="A Slack shared channel benefit can't be changed from the config yet.",
+            loc=_loc(
+                ConfigResource.benefit,
+                change.index,
+                "properties",
+                "slack_integration_id",
+            ),
+            msg=(
+                "The Slack integration of a Slack shared channel benefit "
+                "can't be changed from the config yet."
+            ),
             input=change.config.external_id,
         )
         for change in changes
@@ -991,7 +999,9 @@ def changed_slack_shared_channels(
         and change.existing.type
         == change.config.type
         == BenefitType.slack_shared_channel
-        and change.update_dict
+        and "properties" in change.update_dict
+        and change.update_dict["properties"]["slack_integration_id"]
+        != change.before["properties"]["slack_integration_id"]
     ]
 
 
@@ -1415,7 +1425,7 @@ async def check(
         *custom_field_type_changes(custom_fields),
         *await unknown_events(session, organization, meters),
         *benefit_type_changes(benefits),
-        *changed_slack_shared_channels(benefits),
+        *changed_slack_integrations(benefits),
         *unsupported_prices(products),
         *invalid_prices(products, meters),
         *changed_intervals(products),

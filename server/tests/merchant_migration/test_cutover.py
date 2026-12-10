@@ -2251,7 +2251,20 @@ class TestSkips:
         outcome = await cutover(adapter)
 
         assert outcome.status == MerchantMigrationCutoverStatus.skipped
-        assert "plan changed on the source" in (outcome.message or "")
+        assert "bills this subscription in EUR" in (outcome.message or "")
+        _assert_left_alone(adapter, pending_record)
+
+    async def test_billed_currency_unknown(
+        self,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+    ) -> None:
+        adapter = _source(currency=None)
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.skipped
+        assert "couldn't read which currency" in (outcome.message or "")
         _assert_left_alone(adapter, pending_record)
 
     async def test_source_subscription_gone(

@@ -60,6 +60,7 @@ class SupportCasesListSection:
                         _evidence_due_by,
                         _evidence_past_due,
                         needs_action,
+                        _dispute,
                     ) in self.rows:
                         case_url = case_detail_url(
                             request, case.id, return_to=return_to

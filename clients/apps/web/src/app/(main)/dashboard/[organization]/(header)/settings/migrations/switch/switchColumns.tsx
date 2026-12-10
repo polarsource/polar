@@ -1,16 +1,11 @@
 import { DataTableColumnDef, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { formatCurrency } from '@polar-sh/currency'
 import { HeaderCheckState } from '../selection'
 import { SelectCheckbox } from '../SelectCheckbox'
 import { SwitchStatusIndicator } from './SwitchStatusIndicator'
 import { renewsLabel } from '../recordFormat'
-import {
-  intervalAbbreviation,
-  isSwitchable,
-  isSwitched,
-  SwitchRow,
-} from './switchRows'
+import { AmountCell } from '../review/AmountCell'
+import { isSwitchable, isSwitched, SwitchRow } from './switchRows'
 
 interface ColumnContext {
   isSelected: (id: string) => boolean
@@ -19,8 +14,6 @@ interface ColumnContext {
   onToggle: (id: string) => void
   onToggleAll: () => void
 }
-
-const formatAmount = formatCurrency('accounting', 'en-US')
 
 export function buildSwitchColumns({
   isSelected,
@@ -60,7 +53,7 @@ export function buildSwitchColumns({
     },
     {
       id: 'plan',
-      size: 150,
+      size: 190,
       header: () => (
         <Box width="100%" justifyContent="end">
           <Text variant="caption" color="muted">
@@ -68,7 +61,7 @@ export function buildSwitchColumns({
           </Text>
         </Box>
       ),
-      cell: ({ row }) => <PlanCell row={row.original} />,
+      cell: ({ row }) => <AmountCell row={row.original} />,
     },
     {
       id: 'renews',
@@ -83,25 +76,6 @@ export function buildSwitchColumns({
       cell: ({ row }) => <SwitchStatusIndicator row={row.original} />,
     },
   ]
-}
-
-function PlanCell({ row }: { row: SwitchRow }) {
-  if (row.amount == null || !row.currency) {
-    return <Box />
-  }
-  const interval = intervalAbbreviation(row.recurring_interval)
-  return (
-    <Box width="100%" justifyContent="end" alignItems="baseline" columnGap="xs">
-      <Text monospace tabularNums align="right">
-        {formatAmount(row.amount, row.currency)}
-      </Text>
-      {interval && (
-        <Text variant="caption" monospace color="muted">
-          {interval}
-        </Text>
-      )}
-    </Box>
-  )
 }
 
 function RenewsCell({ row }: { row: SwitchRow }) {

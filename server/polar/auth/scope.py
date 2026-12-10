@@ -1,8 +1,11 @@
+from collections.abc import Iterable
 from enum import StrEnum
 
 from pydantic import GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema as cs
+
+from polar.exceptions import PolarRequestValidationError
 
 
 class Scope(StrEnum):
@@ -272,3 +275,20 @@ def scope_to_set(scope: str) -> set[Scope]:
 
 def scope_to_list(scope: str) -> list[Scope]:
     return list(scope_to_set(scope))
+
+
+def validate_scopes_within_caller(
+    caller_scopes: set[Scope], requested_scopes: Iterable[str]
+) -> None:
+    excess = {Scope(s) for s in requested_scopes} - caller_scopes
+    if excess:
+        raise PolarRequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "scopes"),
+                    "msg": "Requested scopes exceed the caller's own scopes.",
+                    "input": sorted(s.value for s in excess),
+                }
+            ]
+        )

@@ -73,8 +73,6 @@ from polar.organization.schemas import (
     OrganizationReviewState,
     OrganizationReviewSubCheck,
     OrganizationReviewSubCheckKey,
-    OrganizationSocialLink,
-    OrganizationSocialPlatforms,
     OrganizationUpdate,
 )
 from polar.organization.service import (
@@ -520,12 +518,6 @@ class TestUpdateReviewSubmission:
             OrganizationUpdate(
                 website=cast(HttpUrl, "https://example.com"),
                 email="support@example.com",
-                socials=[
-                    OrganizationSocialLink(
-                        platform=cast(OrganizationSocialPlatforms, "x"),
-                        url=cast(HttpUrl, "https://x.com/polar"),
-                    )
-                ],
                 details=OrganizationDetails(
                     product_description="Subscription SaaS for software teams and agencies.",
                     selling_categories=["Software / SaaS"],
@@ -597,7 +589,6 @@ class TestUpdateReviewSubmission:
         error_locations = {tuple(error["loc"]) for error in exc_info.value.errors()}
         assert ("body", "website") in error_locations
         assert ("body", "email") in error_locations
-        assert ("body", "socials") not in error_locations
         assert ("body", "details", "product_description") in error_locations
 
     @pytest.mark.auth
@@ -615,12 +606,6 @@ class TestUpdateReviewSubmission:
             OrganizationUpdate(
                 website=cast(HttpUrl, "https://example.com"),
                 email="support@example.com",
-                socials=[
-                    OrganizationSocialLink(
-                        platform=cast(OrganizationSocialPlatforms, "x"),
-                        url=cast(HttpUrl, "https://x.com/polar"),
-                    )
-                ],
             ),
         )
 

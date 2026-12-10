@@ -96,7 +96,7 @@ export function rowAmount(row: ReviewRow): RowAmount | null {
   return { money, discounted, interval }
 }
 
-export function discountDurationLabel(row: ReviewRow): string | null {
+function discountDurationLabel(row: ReviewRow): string | null {
   switch (row.discount_duration) {
     case 'forever':
       return 'forever'

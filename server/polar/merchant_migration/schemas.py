@@ -251,7 +251,8 @@ class MerchantMigrationRecordItem(Schema):
         description=(
             "What the next renewal costs once Polar applies the kept coupon, in "
             "the smallest unit of `currency`, before tax. None when there is no "
-            "coupon, or it won't discount that renewal."
+            "coupon, it won't discount that renewal, or the discounted amount "
+            "can't be worked out from the price alone."
         ),
     )
     status: PrecheckRecordStatus = Field(

@@ -102,6 +102,11 @@ _PLAN_CHANGED = (
     "The plan changed on the source since the import, so the imported "
     "subscription no longer matches. Re-run the import for this customer."
 )
+_CURRENCY_CHANGED = (
+    "The source bills this subscription in {source_currency}, but it was "
+    "imported in {imported_currency}. Polar won't take billing over in the "
+    "wrong currency. Re-run the import for this customer."
+)
 _DISCOUNT_CHANGED = (
     "The coupon on the source changed since the import, so Polar won't take "
     "billing over at a different price. Re-run the import for this customer."
@@ -827,7 +832,10 @@ class SubscriptionCutover:
                 and imported_currency is not None
                 and source.currency != imported_currency
             ):
-                return _PLAN_CHANGED
+                return _CURRENCY_CHANGED.format(
+                    source_currency=source.currency.upper(),
+                    imported_currency=imported_currency.upper(),
+                )
             importable = await self._importable_discount_source_ids(
                 staged.discount_source_ids
             )

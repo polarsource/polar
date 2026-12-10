@@ -576,13 +576,13 @@ class LemonSqueezyAdapter:
         customer_countries = _customer_countries(included)
         await self._load_all_prices()
         discounts_by_order = await self._load_redemptions()
-        tax_behaviors = await self._order_tax_behaviors(subscriptions, included)
+        orders = await self._subscription_orders(subscriptions, included)
         currency = await self._currency()
         records: list[CanonicalRecord] = [
             self._map_subscription(
                 subscription,
                 await self._current_redemptions(subscription, discounts_by_order),
-                tax_behaviors,
+                orders,
                 currency,
                 customer_countries,
             )
@@ -636,26 +636,23 @@ class LemonSqueezyAdapter:
             default=None,
         )
 
-    async def _order_tax_behaviors(
+    async def _subscription_orders(
         self, subscriptions: list[dict[str, Any]], included: list[dict[str, Any]]
-    ) -> dict[str, TaxBehavior]:
-        """Whether each subscription's first order included tax. Prices don't
-        say; the order does, and its renewals follow it. Only these orders are
-        read: paging every order of a large store outlasts the task's time
-        limit."""
-        orders = {item["id"]: item for item in included if item["type"] == "orders"}
-        behaviors: dict[str, TaxBehavior] = {}
+    ) -> dict[str, dict[str, Any]]:
+        """Each subscription's first order, by id. Only these orders are read:
+        paging every order of a large store outlasts the task's time limit."""
+        included_orders = {
+            item["id"]: item for item in included if item["type"] == "orders"
+        }
+        orders: dict[str, dict[str, Any]] = {}
         for subscription in subscriptions:
             order_id = str(subscription["attributes"]["order_id"])
-            order = orders.get(order_id) or await self._retrieve_order(order_id)
-            if order is None:
-                continue
-            tax_inclusive = order["attributes"].get("tax_inclusive")
-            if tax_inclusive is not None:
-                behaviors[order_id] = (
-                    TaxBehavior.inclusive if tax_inclusive else TaxBehavior.exclusive
-                )
-        return behaviors
+            order = included_orders.get(order_id) or await self._retrieve_order(
+                order_id
+            )
+            if order is not None:
+                orders[order_id] = order
+        return orders
 
     async def _retrieve_order(self, order_id: str) -> dict[str, Any] | None:
         response = await self._request("GET", f"/orders/{order_id}")
@@ -938,7 +935,7 @@ class LemonSqueezyAdapter:
             await self._current_redemptions(
                 body["data"], await self._load_redemptions()
             ),
-            await self._order_tax_behaviors([body["data"]], body.get("included", [])),
+            await self._subscription_orders([body["data"]], body.get("included", [])),
             await self._currency(),
             _customer_countries(body.get("included", [])),
         )
@@ -1013,11 +1010,12 @@ class LemonSqueezyAdapter:
         self,
         subscription: dict[str, Any],
         redemptions: list[dict[str, Any]],
-        tax_behaviors: dict[str, TaxBehavior],
-        currency: str,
+        orders: dict[str, dict[str, Any]],
+        store_currency: str,
         customer_countries: dict[str, str],
     ) -> CanonicalSubscription:
         attributes = subscription["attributes"]
+        order = orders.get(str(attributes["order_id"]))
         status = attributes["status"]
         item = attributes.get("first_subscription_item") or {}
         cancelled = bool(attributes.get("cancelled"))
@@ -1069,10 +1067,10 @@ class LemonSqueezyAdapter:
             trial_end=parse_datetime(attributes.get("trial_ends_at")),
             latest_invoice_unpaid=status in ("past_due", "unpaid"),
             anchor_day=attributes.get("billing_anchor"),
-            currency=currency,
+            currency=_order_currency(order) or store_currency,
             # Lemon Squeezy is the merchant of record and always computes tax.
             automatic_tax=True,
-            price_tax_behavior=tax_behaviors.get(str(attributes["order_id"])),
+            price_tax_behavior=_order_tax_behavior(order),
             order_item_source_id=str(attributes["order_item_id"])
             if attributes.get("order_item_id") is not None
             else None,
@@ -1183,6 +1181,27 @@ _KIND_ORDER: dict[CanonicalBenefitType, int] = {
     "downloadables": 1,
     "custom": 2,
 }
+
+
+def _order_currency(order: dict[str, Any] | None) -> str | None:
+    """The currency the subscription pays in. Prices carry no currency: their
+    amounts are in the store's currency when they were made, which the merchant
+    may have changed since. The first order says which one it was."""
+    if order is None:
+        return None
+    currency = order["attributes"].get("currency")
+    return currency.lower() if currency else None
+
+
+def _order_tax_behavior(order: dict[str, Any] | None) -> TaxBehavior | None:
+    """Whether the first order included tax. Prices don't say; the order does,
+    and its renewals follow it."""
+    if order is None:
+        return None
+    tax_inclusive = order["attributes"].get("tax_inclusive")
+    if tax_inclusive is None:
+        return None
+    return TaxBehavior.inclusive if tax_inclusive else TaxBehavior.exclusive
 
 
 def _renews(price: dict[str, Any]) -> bool:

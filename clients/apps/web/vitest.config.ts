@@ -16,6 +16,7 @@ const stylexBabelPlugin = [
 ]
 
 const CHECKOUT_FILES = [
+  'src/checkout/**',
   'src/components/Checkout/**',
   'src/hooks/checkout.ts',
   'src/utils/checkout.ts',
@@ -27,6 +28,7 @@ const env = {
   NEXT_PUBLIC_API_URL: 'http://api.polar.test',
   NEXT_PUBLIC_FRONTEND_BASE_URL: 'https://polar.sh',
   NEXT_PUBLIC_SANDBOX_FRONTEND_BASE_URL: 'https://sandbox.polar.sh',
+  TZ: 'UTC',
 }
 
 const sharedTest = {
@@ -82,12 +84,22 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: CHECKOUT_FILES,
+      exclude: ['**/*.test.{ts,tsx}', 'src/checkout/test-utils/**'],
       reporter: ['text-summary'],
       thresholds: {
-        lines: 80,
-        statements: 80,
-        functions: 80,
-        branches: 80,
+        '{src/components/Checkout/**,src/hooks/checkout.ts,src/utils/checkout.ts}':
+          {
+            lines: 80,
+            statements: 80,
+            functions: 80,
+            branches: 80,
+          },
+        'src/checkout/**': {
+          lines: 80,
+          statements: 80,
+          functions: 80,
+          branches: 70,
+        },
       },
     },
   },

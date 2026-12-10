@@ -35,7 +35,7 @@ const nextConfig = {
     optimizePackageImports: ['@polar-sh/orbit/icons'],
     globalNotFound: true,
   },
-  transpilePackages: ['shiki', '@polar-sh/checkout', '@polar-sh/orbit'],
+  transpilePackages: ['shiki', '@polar-sh/orbit'],
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
 
   ...(TYPE_CHECKED_IN_CI && {

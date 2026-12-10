@@ -1,15 +1,12 @@
 import CheckoutPage from '@/app/(checkout)/checkout/[clientSecret]/CheckoutPage'
 import { CheckoutConfirmation } from '@/components/Checkout/CheckoutConfirmation'
-import type { ProductCheckoutPublic } from '@polar-sh/checkout/guards'
-import {
-  CheckoutFormProvider,
-  CheckoutProvider,
-} from '@polar-sh/checkout/providers'
+import type { ProductCheckoutPublic } from '@/checkout/guards'
+import { CheckoutFormProvider, CheckoutProvider } from '@/checkout/providers'
 import {
   createCheckout,
   createFreePrice,
   createSeatBasedPrice,
-} from '@polar-sh/checkout/test-utils'
+} from '@/checkout/test-utils'
 import type { schemas } from '@polar-sh/client'
 import type { AcceptedLocale } from '@polar-sh/i18n'
 import { fireEvent, screen } from '@testing-library/react'

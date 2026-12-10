@@ -9,12 +9,12 @@ import {
   CheckoutPWYWForm,
   CheckoutSeatSelector,
   CheckoutUnitSelector,
-} from '@polar-sh/checkout/components'
+} from '@/checkout/components'
 import {
   getSeatPrice,
   getUnitPrice,
   type ProductCheckoutPublic,
-} from '@polar-sh/checkout/guards'
+} from '@/checkout/guards'
 import type { schemas } from '@polar-sh/client'
 import type { AcceptedLocale } from '@polar-sh/i18n'
 import {

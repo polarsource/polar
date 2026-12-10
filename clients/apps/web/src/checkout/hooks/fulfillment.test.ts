@@ -1,4 +1,3 @@
-import type { Client } from '@polar-sh/client'
 import { renderHook } from '@testing-library/react'
 import EventEmitter from 'eventemitter3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,11 +8,9 @@ import { useCheckoutFulfillmentListener } from './fulfillment'
 const abortMock = vi.fn()
 let events: EventEmitter
 
-vi.mock('../utils/sse', () => ({
+vi.mock('@/utils/sse', () => ({
   createSSEListener: () => [events, () => ({ abort: abortMock })],
 }))
-
-const client = { baseUrl: 'https://api.example.com' } as unknown as Client
 
 const emitSucceeded = () =>
   events.emit('checkout.updated', { status: 'succeeded' })
@@ -46,7 +43,7 @@ const renderListener = (
 ) => {
   const checkout = createCheckout(checkoutOverrides)
   const { result } = renderHook(() =>
-    useCheckoutFulfillmentListener(client, checkout, maxWaitingTimeMs),
+    useCheckoutFulfillmentListener(checkout, maxWaitingTimeMs),
   )
   return result.current[0]
 }

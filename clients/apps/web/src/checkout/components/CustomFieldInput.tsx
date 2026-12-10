@@ -19,7 +19,7 @@ import {
 } from '@polar-sh/ui/components/ui/form'
 import type { MarkdownToJSX } from 'markdown-to-jsx/react'
 import type { ControllerRenderProps } from 'react-hook-form'
-import { unreachable } from '../utils/unreachable'
+import { unreachable } from '@/utils/unreachable'
 import { LazyMarkdown } from './LazyMarkdown'
 
 const markdownOptions: MarkdownToJSX.Options = {

@@ -10,14 +10,9 @@ import {
   type schemas,
 } from '@polar-sh/client'
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react'
+import { createContext, useCallback, useContext, useState } from 'react'
+
+import { getPublicServerURL } from '@/utils/api'
 
 // Mimicking the SDK error handling pattern, for now.
 // Extract non-200 status codes from a responses object
@@ -69,30 +64,6 @@ export type Result<T extends keyof operations> =
       error: ErrorResponse<T> | null
       value: never
     }
-
-const checkoutsClientGet = async (
-  api: Client,
-  path: operations['checkouts:client_get']['parameters']['path'],
-): Promise<Result<'checkouts:client_get'>> => {
-  try {
-    const checkout = await unwrap(
-      api.GET('/v1/checkouts/client/{client_secret}', {
-        params: { path },
-      }),
-    )
-
-    return { ok: true, value: checkout } as Result<'checkouts:client_get'>
-  } catch (error) {
-    if (error instanceof ClientResponseError) {
-      return {
-        ok: false,
-        error: error.error as ErrorResponse<'checkouts:client_get'>,
-      } as Result<'checkouts:client_get'>
-    }
-
-    return { ok: false, error: null } as Result<'checkouts:client_get'>
-  }
-}
 
 const checkoutsClientConfirm = async (
   api: Client,
@@ -189,7 +160,6 @@ const stub = (): never => {
 
 export interface CheckoutContextProps {
   checkout: schemas['CheckoutPublic']
-  refresh: () => Promise<Result<'checkouts:client_get'>>
   update: (
     data: schemas['CheckoutUpdatePublic'],
   ) => Promise<Result<'checkouts:client_update'>>
@@ -197,82 +167,26 @@ export interface CheckoutContextProps {
     data: schemas['CheckoutConfirmStripe'],
   ) => Promise<Result<'checkouts:client_confirm'>>
   cancelPayment: () => Promise<Result<'checkouts:client_cancel_payment'>>
-  client: Client
 }
 
 // @ts-expect-error - Allow to throw an error if the context is used without a provider
 export const CheckoutContext = createContext<CheckoutContextProps>(stub)
 
+const client = createClient(getPublicServerURL(), undefined, {
+  'Polar-Version': API_VERSION,
+})
+
 interface CheckoutProviderProps {
   clientSecret: string
-  initialCheckout?: schemas['CheckoutPublic']
-  server?: 'production' | 'sandbox'
-  serverURL?: string
+  initialCheckout: schemas['CheckoutPublic']
 }
 
 export const CheckoutProvider = ({
   clientSecret,
   initialCheckout,
-  serverURL,
-  server,
   children,
 }: React.PropsWithChildren<CheckoutProviderProps>) => {
-  const client = useMemo(() => {
-    const baseUrl = (() => {
-      if (serverURL) {
-        return serverURL.replace(/\/v1\/?$/, '')
-      }
-
-      switch (server) {
-        case 'sandbox': {
-          return 'https://sandbox-api.polar.sh'
-        }
-
-        case 'production':
-        case undefined: {
-          return 'https://api.polar.sh'
-        }
-
-        default:
-          throw new Error(`Unknown server: '${server}'`)
-      }
-    })()
-
-    return createClient(baseUrl, undefined, { 'Polar-Version': API_VERSION })
-  }, [server, serverURL])
-
-  const [checkout, setCheckout] = useState<schemas['CheckoutPublic'] | null>(
-    initialCheckout ?? null,
-  )
-
-  useEffect(() => {
-    if (initialCheckout) {
-      return
-    }
-    checkoutsClientGet(client, {
-      client_secret: clientSecret,
-    })
-      .then((result) => {
-        if (result.ok) {
-          setCheckout(result.value)
-        }
-      })
-      .catch((error) => {
-        throw error
-      })
-  }, [client, clientSecret, initialCheckout])
-
-  const refresh = useCallback(async () => {
-    const result = await checkoutsClientGet(client, {
-      client_secret: clientSecret,
-    })
-
-    if (result.ok) {
-      setCheckout(result.value)
-    }
-
-    return result
-  }, [client, clientSecret])
+  const [checkout, setCheckout] = useState(initialCheckout)
 
   const update = useCallback(
     async (data: schemas['CheckoutUpdatePublic']) => {
@@ -290,7 +204,7 @@ export const CheckoutProvider = ({
 
       return result
     },
-    [client, clientSecret],
+    [clientSecret],
   )
 
   const confirm = useCallback(
@@ -307,7 +221,7 @@ export const CheckoutProvider = ({
 
       return result
     },
-    [client, clientSecret],
+    [clientSecret],
   )
 
   const cancelPayment = useCallback(async () => {
@@ -320,21 +234,15 @@ export const CheckoutProvider = ({
     }
 
     return result
-  }, [client, clientSecret])
-
-  if (!checkout) {
-    return null
-  }
+  }, [clientSecret])
 
   return (
     <CheckoutContext.Provider
       value={{
         checkout,
-        refresh,
         update,
         confirm,
         cancelPayment,
-        client,
       }}
     >
       {children}

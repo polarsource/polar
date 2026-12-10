@@ -1,7 +1,8 @@
-import { getPublicServerURL, getServerURL } from '@/utils/api'
+import { getServerURL } from '@/utils/api'
 import { getSSRHeaders } from '@/utils/client'
 import { resolveLocale } from '@/utils/i18n'
-import { CheckoutFormProvider, CheckoutProvider } from '@/checkout/providers'
+import { CheckoutFormProvider } from '@/checkout/providers/CheckoutFormProvider'
+import { CheckoutProvider } from '@/checkout/providers/CheckoutProvider'
 import {
   ClientResponseError,
   NotFoundResponseError,
@@ -86,7 +87,6 @@ export default async function Page(props: {
     <CheckoutProvider
       clientSecret={checkout.client_secret}
       initialCheckout={checkout}
-      serverURL={getPublicServerURL()}
     >
       <CheckoutFormProvider locale={locale}>
         <CheckoutPage theme={theme} embed={embed} locale={locale} />

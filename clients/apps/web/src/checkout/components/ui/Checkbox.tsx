@@ -1,5 +1,3 @@
-'use client'
-
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox'
 import { cn } from '@polar-sh/ui/lib/utils'
 import type * as React from 'react'

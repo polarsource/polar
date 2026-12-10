@@ -1,7 +1,7 @@
 'use client'
 
 import { isReactivationOrder } from '@/utils/order'
-import { MandateText } from '@/checkout/components'
+import { MandateText } from '@/checkout/components/MandateText'
 import { type Client, type schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Alert, Button } from '@polar-sh/orbit'

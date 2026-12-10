@@ -10,8 +10,8 @@ vi.mock('./CheckoutOrderSummary', () => ({
   CheckoutOrderSummary: () => <div data-testid="order-summary" />,
 }))
 
-vi.mock('@/checkout/components', () => ({
-  CheckoutHeroPrice: ({ compact }: { compact?: boolean }) => (
+vi.mock('@/checkout/components/CheckoutHeroPrice', () => ({
+  default: ({ compact }: { compact?: boolean }) => (
     <span>{compact ? 'compact price' : 'hero price'}</span>
   ),
 }))

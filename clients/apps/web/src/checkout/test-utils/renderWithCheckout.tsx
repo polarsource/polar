@@ -1,4 +1,3 @@
-import type { Client } from '@polar-sh/client'
 import type { AcceptedLocale } from '@polar-sh/i18n'
 import { render } from '@testing-library/react'
 import { useEffect } from 'react'
@@ -56,11 +55,9 @@ export const renderWithCheckout = ({
     <CheckoutContext.Provider
       value={{
         checkout,
-        refresh: vi.fn(),
         update,
         confirm,
         cancelPayment,
-        client: {} as Client,
       }}
     >
       <CheckoutFormProvider locale={locale}>

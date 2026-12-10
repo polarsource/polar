@@ -7,6 +7,9 @@ import { Client, schemas, unwrap } from '@polar-sh/client'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 
+export { isMeteredPrice, type MeteredPrice } from '@/checkout/utils/product'
+export { getUnitLabels } from '@/checkout/utils/units'
+
 export const isStaticPrice = (
   price: schemas['ProductPrice'],
 ): price is
@@ -48,15 +51,6 @@ export const formPriceToApiPrice = (
     ? { ...price, amount_type: 'fixed', price_amount: 0 }
     : price
 
-export type MeteredPrice =
-  | schemas['ProductPriceMeteredUnit']
-  | schemas['ProductPriceMeteredTiers']
-
-export const isMeteredPrice = (
-  price: schemas['ProductPrice'],
-): price is MeteredPrice =>
-  price.amount_type === 'metered_unit' || price.amount_type === 'metered_tiers'
-
 export const isSeatBasedPrice = (
   price: schemas['ProductPrice'],
 ): price is schemas['ProductPriceSeatBased'] =>
@@ -66,42 +60,6 @@ export const isUnitBasedPrice = (
   price: schemas['ProductPrice'],
 ): price is schemas['ProductPriceUnitBased'] =>
   price.amount_type === 'unit_based'
-
-const resolveUnitLabelForms = (
-  unitLabel: schemas['ProductPriceUnitBased']['unit_label'] | undefined,
-  locale?: string,
-): Record<string, string> => {
-  const labels = Object.fromEntries(
-    Object.entries(unitLabel ?? {}).map(([key, forms]) => [
-      key.replace(/_/g, '-').toLowerCase(),
-      forms,
-    ]),
-  )
-  if (locale) {
-    const requested = locale.replace(/_/g, '-').toLowerCase()
-    const language = requested.split('-')[0]
-    const forms =
-      labels[requested] ??
-      labels[language] ??
-      Object.entries(labels).find(
-        ([key]) => key.split('-')[0] === language,
-      )?.[1]
-    if (forms) {
-      return forms
-    }
-  }
-  return labels['en'] ?? Object.values(labels)[0] ?? {}
-}
-
-export function getUnitLabels(
-  price?: Pick<schemas['ProductPriceUnitBased'], 'unit_label'> | null,
-  locale?: string,
-): { unitLabel: string; unitLabelPlural: string } {
-  const forms = resolveUnitLabelForms(price?.unit_label, locale)
-  const unitLabel = forms['=1']?.trim() || forms['other']?.trim() || 'unit'
-  const unitLabelPlural = forms['other']?.trim() || 'units'
-  return { unitLabel, unitLabelPlural }
-}
 
 const _getProductById = async (
   api: Client,

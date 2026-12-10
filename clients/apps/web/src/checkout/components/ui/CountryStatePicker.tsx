@@ -1,5 +1,3 @@
-'use client'
-
 import { FIXED_STATE_OPTIONS } from '@polar-sh/ui/lib/states'
 import { Input } from './Input'
 import {

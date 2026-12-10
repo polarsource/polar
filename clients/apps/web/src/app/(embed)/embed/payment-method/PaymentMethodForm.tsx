@@ -1,13 +1,11 @@
 'use client'
 
+import { convertLocaleToStripeElementLocale } from '@/checkout/utils/locale'
 import { type Client, schemas, unwrap } from '@polar-sh/client'
 import {
   DEFAULT_LOCALE,
-  getTranslationLocale,
-  isSupportedLocale,
   useTranslations,
   type AcceptedLocale,
-  type SupportedLocale,
 } from '@polar-sh/i18n'
 import { Button } from '@polar-sh/orbit'
 import { ThemingPresetProps } from '@polar-sh/ui/hooks/theming'
@@ -16,26 +14,9 @@ import {
   ElementsConsumer,
   PaymentElement,
 } from '@stripe/react-stripe-js'
-import {
-  loadStripe,
-  type Stripe,
-  type StripeElementLocale,
-  type StripeElements,
-} from '@stripe/stripe-js'
+import { loadStripe, type Stripe, type StripeElements } from '@stripe/stripe-js'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-
-const toStripeElementLocale = (locale: AcceptedLocale): StripeElementLocale => {
-  const supported: SupportedLocale = isSupportedLocale(locale)
-    ? locale
-    : getTranslationLocale(locale)
-  switch (supported) {
-    case 'pt-PT':
-      return 'pt'
-    default:
-      return supported satisfies StripeElementLocale
-  }
-}
 
 export interface CustomerBillingDetails {
   name: string | null
@@ -89,7 +70,7 @@ export const PaymentMethodForm = ({
   const t = useTranslations(locale)
   const fallbackError = t('embedPaymentMethod.fallbackError')
   const stripeElementLocale = useMemo(
-    () => toStripeElementLocale(locale),
+    () => convertLocaleToStripeElementLocale(locale),
     [locale],
   )
   const stripePromise = useMemo(

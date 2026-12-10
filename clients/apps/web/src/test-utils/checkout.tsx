@@ -1,12 +1,13 @@
 import CheckoutPage from '@/app/(checkout)/checkout/[clientSecret]/CheckoutPage'
 import { CheckoutConfirmation } from '@/components/Checkout/CheckoutConfirmation'
 import type { ProductCheckoutPublic } from '@/checkout/guards'
-import { CheckoutFormProvider, CheckoutProvider } from '@/checkout/providers'
+import { CheckoutFormProvider } from '@/checkout/providers/CheckoutFormProvider'
+import { CheckoutProvider } from '@/checkout/providers/CheckoutProvider'
 import {
   createCheckout,
   createFreePrice,
   createSeatBasedPrice,
-} from '@/checkout/test-utils'
+} from '@/checkout/test-utils/makeCheckout'
 import type { schemas } from '@polar-sh/client'
 import type { AcceptedLocale } from '@polar-sh/i18n'
 import { fireEvent, screen } from '@testing-library/react'
@@ -389,7 +390,6 @@ export const renderCheckout = ({
     <CheckoutProvider
       clientSecret={checkout.client_secret}
       initialCheckout={checkout}
-      serverURL={API_URL}
     >
       <CheckoutFormProvider locale={locale}>
         <CheckoutPage embed={embed} theme={theme} locale={locale} />

@@ -1,4 +1,4 @@
-import type { Client, schemas } from '@polar-sh/client'
+import type { schemas } from '@polar-sh/client'
 import type { ThemingPresetProps } from '@polar-sh/ui/hooks/theming'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect } from 'react'
@@ -1275,7 +1275,6 @@ describe('CheckoutForm', () => {
         <CheckoutContext.Provider
           value={{
             checkout,
-            refresh: vi.fn(),
             update: vi.fn<CheckoutContextProps['update']>(
               async () =>
                 ({ ok: true, value: checkout }) as Awaited<
@@ -1284,7 +1283,6 @@ describe('CheckoutForm', () => {
             ),
             confirm: vi.fn(),
             cancelPayment: vi.fn(),
-            client: {} as Client,
           }}
         >
           <CheckoutFormProvider>

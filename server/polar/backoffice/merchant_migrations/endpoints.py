@@ -8,7 +8,7 @@ from uuid import UUID
 import stripe as stripe_lib
 from fastapi import Depends, HTTPException, Query, Request
 from pydantic import UUID4, BeforeValidator, ValidationError
-from starlette.datastructures import URL, UploadFile
+from starlette.datastructures import UploadFile
 from tagflow import attr, tag, text
 
 from polar.backoffice.routing import BackofficeRouter
@@ -57,7 +57,6 @@ from ..components import (
     metric_card,
     modal,
 )
-from ..components._icon import icon
 from ..components._tab_nav import Tab, tab_nav
 from ..layout import layout
 from ..responses import HXRedirectResponse
@@ -111,8 +110,6 @@ ListSorting = Annotated[
     list[Sorting[SortProperty]],
     Depends(SortingGetter(SortProperty, ["-created"])),
 ]
-
-OptionalQuery = Annotated[str | None, BeforeValidator(empty_str_to_none), Query()]
 
 _ATTENTION_ORDER = list(AttentionLevel)
 
@@ -259,36 +256,6 @@ _COLUMNS: list[tuple[str, SortProperty | None]] = [
 ]
 
 
-def _sort_url(
-    request: Request, sorting: list[Sorting[SortProperty]], property: SortProperty
-) -> URL:
-    """A new column sorts ascending; the active one flips direction."""
-    url = request.url.remove_query_params(["sorting", "page"])
-    is_desc = next((desc for field, desc in sorting if field == property), True)
-    value = property.value if is_desc else f"-{property.value}"
-    return url.include_query_params(sorting=value)
-
-
-def _sortable_header(
-    request: Request,
-    label: str,
-    property: SortProperty,
-    sorting: list[Sorting[SortProperty]],
-) -> None:
-    with tag.a(
-        href=str(_sort_url(request, sorting, property)),
-        classes="inline-flex items-center gap-1 hover:text-foreground",
-    ):
-        text(label)
-        current = next((desc for field, desc in sorting if field == property), None)
-        if current is None:
-            icon("chevrons-up-down", "opacity-50")
-        elif current:
-            icon("arrow-down", "text-foreground")
-        else:
-            icon("arrow-up", "text-foreground")
-
-
 def _options[E: StrEnum](all_label: str, labels: dict[E, str]) -> list[tuple[str, str]]:
     return [(all_label, ""), *((label, value.value) for value, label in labels.items())]
 
@@ -325,22 +292,14 @@ def _render_filters(
                 value=f"-{field.value}" if is_desc else field.value,
             ):
                 pass
-        with tag.label(classes="input input-sm w-64"):
-            icon("search", "opacity-50")
-            with tag.input(
-                type="search",
-                classes="grow",
-                name="q",
-                value=filters.q or "",
-                placeholder="Search organizations",
-            ):
-                pass
+        with input.search("q", filters.q, placeholder="Search organizations"):
+            pass
         for name, value, options in selects:
             with input.select(
                 options,
                 value.value if value else "",
                 name=name,
-                classes="select-sm w-auto",
+                classes="w-auto",
             ):
                 pass
         if filters != Filters():
@@ -371,7 +330,9 @@ def _render_table(
                             if property is None:
                                 text(header)
                             else:
-                                _sortable_header(request, header, property, sorting)
+                                datatable.sortable_header(
+                                    request, header, property, sorting
+                                )
             with tag.tbody():
                 if not rows:
                     with tag.tr():
@@ -415,7 +376,7 @@ async def list_migrations(
     pagination: PaginationParamsQuery,
     sorting: ListSorting,
     view: Annotated[View, Query()] = View.active,
-    q: OptionalQuery = None,
+    q: Annotated[str | None, BeforeValidator(empty_str_to_none), Query()] = None,
     source: Annotated[
         MerchantMigrationSourcePlatform | None,
         BeforeValidator(empty_str_to_none),
@@ -431,7 +392,7 @@ async def list_migrations(
     redis: Redis = Depends(get_redis),
 ) -> None:
     filters = Filters(
-        q=(q.strip() or None) if q else None,
+        q=q,
         source=source,
         step=step,
         attention=attention,

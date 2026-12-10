@@ -843,6 +843,23 @@ class OrganizationService:
         )
         return organization
 
+    async def release_slug(
+        self, session: AsyncSession, organization: Organization, slug: str
+    ) -> Organization:
+        released_at = datetime.now(UTC).isoformat()
+        slug_history = [
+            {**entry, "released_at": released_at}
+            if entry["slug"] == slug
+            and "changed_at" in entry
+            and "released_at" not in entry
+            else entry
+            for entry in organization.slug_history
+        ]
+        repository = OrganizationRepository.from_session(session)
+        return await repository.update(
+            organization, update_dict={"slug_history": slug_history}
+        )
+
     async def add_embed_hosts(
         self, session: AsyncSession, organization: Organization, hosts: Sequence[str]
     ) -> Organization:

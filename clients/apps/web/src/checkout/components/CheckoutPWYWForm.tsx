@@ -12,14 +12,14 @@ import {
 import { useCallback, useEffect, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import useDebouncedCallback from '../hooks/debounce'
-import { useCheckoutForm } from '../providers/CheckoutFormProvider'
+import { useCheckout } from '../providers/CheckoutProvider'
 
 export interface CheckoutPWYWFormProps {
   productPrice: schemas['ProductPriceCustom']
 }
 
 export const CheckoutPWYWForm = ({ productPrice }: CheckoutPWYWFormProps) => {
-  const { checkout, update, locale } = useCheckoutForm()
+  const { checkout, update, locale } = useCheckout()
   const t = useTranslations(locale)
   const { amount } = checkout
 

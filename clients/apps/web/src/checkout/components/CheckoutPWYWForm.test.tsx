@@ -5,7 +5,7 @@ import {
   createCustomPrice,
 } from '../test-utils/makeCheckout'
 import { CheckoutPWYWForm } from './CheckoutPWYWForm'
-import { CheckoutFormTestProvider } from '../test-utils/CheckoutFormTestProvider'
+import { CheckoutTestProvider } from '../test-utils/CheckoutTestProvider'
 
 function renderPWYW(
   overrides: {
@@ -24,9 +24,9 @@ function renderPWYW(
   const update = vi.fn(async () => checkout)
 
   const result = render(
-    <CheckoutFormTestProvider update={update} checkout={checkout}>
+    <CheckoutTestProvider update={update} checkout={checkout}>
       <CheckoutPWYWForm productPrice={productPrice} />
-    </CheckoutFormTestProvider>,
+    </CheckoutTestProvider>,
   )
 
   return { update, result }

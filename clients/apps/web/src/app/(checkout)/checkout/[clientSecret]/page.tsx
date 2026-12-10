@@ -1,7 +1,6 @@
 import { getServerURL } from '@/utils/api'
 import { getSSRHeaders } from '@/utils/client'
 import { resolveLocale } from '@/utils/i18n'
-import { CheckoutFormProvider } from '@/checkout/providers/CheckoutFormProvider'
 import { CheckoutProvider } from '@/checkout/providers/CheckoutProvider'
 import {
   ClientResponseError,
@@ -87,10 +86,9 @@ export default async function Page(props: {
     <CheckoutProvider
       clientSecret={checkout.client_secret}
       initialCheckout={checkout}
+      locale={locale}
     >
-      <CheckoutFormProvider locale={locale}>
-        <CheckoutPage theme={theme} embed={embed} />
-      </CheckoutFormProvider>
+      <CheckoutPage theme={theme} embed={embed} />
     </CheckoutProvider>
   )
 }

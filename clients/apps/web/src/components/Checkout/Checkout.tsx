@@ -20,7 +20,7 @@ import {
   hasProductCheckout,
 } from '@/checkout/guards'
 import { useCheckoutFulfillmentListener } from '@/checkout/hooks/fulfillment'
-import { useCheckoutForm } from '@/checkout/providers/CheckoutFormProvider'
+import { useCheckout } from '@/checkout/providers/CheckoutProvider'
 import type { schemas } from '@polar-sh/client'
 import { Alert, Avatar } from '@polar-sh/orbit'
 import ShadowBox from '@polar-sh/ui/components/atoms/ShadowBox'
@@ -75,7 +75,7 @@ const Checkout = ({ embed: _embed, theme: _theme }: CheckoutProps) => {
     confirm: _confirm,
     loading: confirmLoading,
     loadingLabel,
-  } = useCheckoutForm()
+  } = useCheckout()
   const embed = _embed === true
   const { resolvedTheme } = useTheme()
   const theme = _theme || (resolvedTheme as 'light' | 'dark')

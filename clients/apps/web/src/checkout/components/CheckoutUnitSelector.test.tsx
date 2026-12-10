@@ -7,7 +7,7 @@ import {
   createUnitBasedPrice,
 } from '../test-utils/makeCheckout'
 import CheckoutUnitSelector from './CheckoutUnitSelector'
-import { CheckoutFormTestProvider } from '../test-utils/CheckoutFormTestProvider'
+import { CheckoutTestProvider } from '../test-utils/CheckoutTestProvider'
 
 const unitDefaults: Partial<ProductCheckoutPublic> = {
   amount: 3000,
@@ -47,9 +47,9 @@ describe('CheckoutUnitSelector', () => {
       })
 
       const { container } = render(
-        <CheckoutFormTestProvider checkout={checkout} update={noopUpdate}>
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
           <CheckoutUnitSelector />
-        </CheckoutFormTestProvider>,
+        </CheckoutTestProvider>,
       )
 
       expect(container.innerHTML).toBe('')
@@ -61,9 +61,9 @@ describe('CheckoutUnitSelector', () => {
       const checkout = createUnitCheckout()
 
       render(
-        <CheckoutFormTestProvider checkout={checkout} update={noopUpdate}>
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
           <CheckoutUnitSelector />
-        </CheckoutFormTestProvider>,
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText('Units')).toBeInTheDocument()
@@ -76,12 +76,12 @@ describe('CheckoutUnitSelector', () => {
   describe('default layout', () => {
     it('increments the unit quantity', async () => {
       render(
-        <CheckoutFormTestProvider
+        <CheckoutTestProvider
           checkout={createUnitCheckout()}
           update={noopUpdate}
         >
           <CheckoutUnitSelector />
-        </CheckoutFormTestProvider>,
+        </CheckoutTestProvider>,
       )
 
       fireEvent.click(screen.getByLabelText('Increase units'))
@@ -93,12 +93,12 @@ describe('CheckoutUnitSelector', () => {
 
     it('updates a directly entered quantity', async () => {
       render(
-        <CheckoutFormTestProvider
+        <CheckoutTestProvider
           checkout={createUnitCheckout()}
           update={noopUpdate}
         >
           <CheckoutUnitSelector />
-        </CheckoutFormTestProvider>,
+        </CheckoutTestProvider>,
       )
 
       fireEvent.click(screen.getByLabelText('Click to edit unit count'))
@@ -123,9 +123,9 @@ describe('CheckoutUnitSelector', () => {
       })
 
       render(
-        <CheckoutFormTestProvider checkout={checkout} update={noopUpdate}>
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
           <CheckoutUnitSelector />
-        </CheckoutFormTestProvider>,
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText('Devices')).toBeInTheDocument()
@@ -148,9 +148,9 @@ describe('CheckoutUnitSelector', () => {
       })
 
       render(
-        <CheckoutFormTestProvider checkout={checkout} update={noopUpdate}>
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
           <CheckoutUnitSelector />
-        </CheckoutFormTestProvider>,
+        </CheckoutTestProvider>,
       )
 
       expect(screen.getByText(text)).toBeInTheDocument()
@@ -160,9 +160,9 @@ describe('CheckoutUnitSelector', () => {
       const checkout = createUnitCheckout({ min_units: 5, max_units: 5 })
 
       render(
-        <CheckoutFormTestProvider checkout={checkout} update={noopUpdate}>
+        <CheckoutTestProvider checkout={checkout} update={noopUpdate}>
           <CheckoutUnitSelector />
-        </CheckoutFormTestProvider>,
+        </CheckoutTestProvider>,
       )
 
       expect(screen.queryByText(/5 - 5/)).not.toBeInTheDocument()

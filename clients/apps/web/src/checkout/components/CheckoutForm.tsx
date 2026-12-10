@@ -45,10 +45,7 @@ import {
 import { isDisplayedField, isRequiredField } from '../utils/address'
 import { isTemporaryDiscount } from '../utils/discount'
 import { convertLocaleToStripeElementLocale } from '../utils/locale'
-import {
-  isShownToBuyer,
-  useCheckoutForm,
-} from '../providers/CheckoutFormProvider'
+import { isShownToBuyer, useCheckout } from '../providers/CheckoutProvider'
 import CustomFieldInput from './CustomFieldInput'
 import LogoType from '@/components/Brand/logos/LogoType'
 import { CheckoutBanner } from './CheckoutBanner'
@@ -102,7 +99,7 @@ const BaseCheckoutForm = ({
   webMCP = false,
 }: React.PropsWithChildren<BaseCheckoutFormProps>) => {
   const { checkout, form, isUpdatePending, locale, trialUnavailable } =
-    useCheckoutForm()
+    useCheckout()
   const interval = hasProductCheckout(checkout)
     ? checkout.product.recurring_interval
     : null
@@ -865,7 +862,7 @@ interface CheckoutFormProps {
 
 const StripeCheckoutForm = (props: CheckoutFormProps) => {
   const { confirm, themePreset: themePresetProps } = props
-  const { checkout, form, update, locale } = useCheckoutForm()
+  const { checkout, form, update, locale } = useCheckout()
   const {
     payment_processor_metadata: { publishable_key },
   } = checkout
@@ -1047,7 +1044,7 @@ const StripeCheckoutForm = (props: CheckoutFormProps) => {
 
 const DummyCheckoutForm = (props: CheckoutFormProps) => {
   const { disabled } = props
-  const { checkout } = useCheckoutForm()
+  const { checkout } = useCheckout()
   return (
     <BaseCheckoutForm
       {...props}
@@ -1065,7 +1062,7 @@ const DummyCheckoutForm = (props: CheckoutFormProps) => {
 const CheckoutForm = (props: CheckoutFormProps) => {
   const {
     checkout: { payment_processor },
-  } = useCheckoutForm()
+  } = useCheckout()
 
   if (payment_processor === 'stripe') {
     return <StripeCheckoutForm {...props} />

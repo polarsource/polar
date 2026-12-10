@@ -15,13 +15,11 @@ import {
   vi,
 } from 'vitest'
 import type { ProductCheckoutPublic } from '../guards'
-import {
-  CheckoutFormContext,
-  CheckoutFormProvider,
-  type CheckoutFormContextProps,
-} from '../providers/CheckoutFormProvider'
+import { http, HttpResponse } from 'msw'
+import { API_URL, server } from '@/test-utils/server'
 import {
   CheckoutContext,
+  CheckoutProvider,
   type CheckoutContextProps,
 } from '../providers/CheckoutProvider'
 import { createCheckout } from '../test-utils/makeCheckout'
@@ -106,7 +104,7 @@ function FormWrapper({
 }: Parameters<typeof CheckoutForm>[0] &
   Partial<
     Pick<
-      CheckoutFormContextProps,
+      CheckoutContextProps,
       'update' | 'isUpdatePending' | 'trialUnavailable' | 'locale'
     >
   > & {
@@ -120,7 +118,7 @@ function FormWrapper({
   // oxlint-disable-next-line react/exhaustive-deps
   useEffect(() => onForm?.(form), [])
   return (
-    <CheckoutFormContext.Provider
+    <CheckoutContext.Provider
       value={{
         checkout,
         locale,
@@ -134,7 +132,7 @@ function FormWrapper({
       }}
     >
       <CheckoutForm {...props} />
-    </CheckoutFormContext.Provider>
+    </CheckoutContext.Provider>
   )
 }
 
@@ -1281,29 +1279,25 @@ describe('CheckoutForm', () => {
         },
       })
       const confirm = vi.fn(defaultProps.confirm)
+      server.use(
+        http.patch(
+          `${API_URL}/v1/checkouts/client/${checkout.client_secret}`,
+          () => HttpResponse.json(checkout),
+        ),
+      )
       render(
-        <CheckoutContext.Provider
-          value={{
-            checkout,
-            update: vi.fn<CheckoutContextProps['update']>(
-              async () =>
-                ({ ok: true, value: checkout }) as Awaited<
-                  ReturnType<CheckoutContextProps['update']>
-                >,
-            ),
-            confirm: vi.fn(),
-            cancelPayment: vi.fn(),
-          }}
+        <CheckoutProvider
+          clientSecret={checkout.client_secret}
+          initialCheckout={checkout}
+          locale="en"
         >
-          <CheckoutFormProvider locale="en">
-            <CheckoutForm
-              confirm={confirm}
-              loading={false}
-              loadingLabel={undefined}
-              themePreset={{ stripe: {} } as ThemingPresetProps}
-            />
-          </CheckoutFormProvider>
-        </CheckoutContext.Provider>,
+          <CheckoutForm
+            confirm={confirm}
+            loading={false}
+            loadingLabel={undefined}
+            themePreset={{ stripe: {} } as ThemingPresetProps}
+          />
+        </CheckoutProvider>,
       )
       fireEvent.click(screen.getByText('mock ready'))
       fireEvent.change(screen.getByLabelText('Email'), {

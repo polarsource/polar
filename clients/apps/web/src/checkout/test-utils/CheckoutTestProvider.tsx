@@ -2,23 +2,23 @@ import type { schemas } from '@polar-sh/client'
 import { useForm } from 'react-hook-form'
 import { vi } from 'vitest'
 import {
-  CheckoutFormContext,
-  type CheckoutFormContextProps,
-} from '../providers/CheckoutFormProvider'
+  CheckoutContext,
+  type CheckoutContextProps,
+} from '../providers/CheckoutProvider'
 
-export const CheckoutFormTestProvider = ({
+export const CheckoutTestProvider = ({
   checkout,
   children,
   ...overrides
 }: React.PropsWithChildren<
-  Partial<CheckoutFormContextProps> & {
+  Partial<CheckoutContextProps> & {
     checkout: schemas['CheckoutPublic']
   }
 >) => {
   const form = useForm<schemas['CheckoutUpdatePublic']>()
 
   return (
-    <CheckoutFormContext.Provider
+    <CheckoutContext.Provider
       value={{
         checkout,
         locale: 'en',
@@ -33,6 +33,6 @@ export const CheckoutFormTestProvider = ({
       }}
     >
       {children}
-    </CheckoutFormContext.Provider>
+    </CheckoutContext.Provider>
   )
 }

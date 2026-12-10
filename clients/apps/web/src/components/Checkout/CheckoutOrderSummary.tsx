@@ -9,7 +9,7 @@ import { CheckoutPWYWForm } from '@/checkout/components/CheckoutPWYWForm'
 import CheckoutSeatSelector from '@/checkout/components/CheckoutSeatSelector'
 import CheckoutUnitSelector from '@/checkout/components/CheckoutUnitSelector'
 import { getSeatPrice, getUnitPrice } from '@/checkout/guards'
-import { useProductCheckoutForm } from '@/checkout/providers/CheckoutFormProvider'
+import { useProductCheckout } from '@/checkout/providers/CheckoutProvider'
 import type { schemas } from '@polar-sh/client'
 import {
   Dialog,
@@ -24,7 +24,7 @@ import { CheckoutDiscountInput } from './CheckoutDiscountInput'
 import { CheckoutProductDescription } from './CheckoutProductDescription'
 
 export const CheckoutOrderSummary = () => {
-  const { checkout, locale } = useProductCheckoutForm()
+  const { checkout, locale } = useProductCheckout()
   const hasMedia = checkout.product.medias.length > 0
 
   return (

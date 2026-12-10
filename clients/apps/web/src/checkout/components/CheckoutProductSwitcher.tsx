@@ -7,7 +7,7 @@ import {
 import { cn } from '@polar-sh/ui/lib/utils'
 import { useCallback, useMemo } from 'react'
 import type { ProductCheckoutPublic } from '../guards'
-import { useProductCheckoutForm } from '../providers/CheckoutFormProvider'
+import { useProductCheckout } from '../providers/CheckoutProvider'
 import { capitalize, decapitalize } from '../utils/string'
 import {
   getBasePricePerUnit,
@@ -231,7 +231,7 @@ const FromPrice = ({
 }
 
 const CheckoutProductSwitcher = () => {
-  const { checkout, update, locale } = useProductCheckoutForm()
+  const { checkout, update, locale } = useProductCheckout()
   const t = useTranslations(locale)
 
   const {

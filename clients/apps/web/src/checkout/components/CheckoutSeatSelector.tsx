@@ -2,13 +2,13 @@ import { useTranslations } from '@polar-sh/i18n'
 import { Input } from './ui/Input'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getSeatPrice } from '../guards'
-import { useProductCheckoutForm } from '../providers/CheckoutFormProvider'
+import { useProductCheckout } from '../providers/CheckoutProvider'
 import { ErrorResponse } from '../providers/CheckoutProvider'
 import MinusIcon from './icons/MinusIcon'
 import PlusIcon from './icons/PlusIcon'
 
 const CheckoutSeatSelector = () => {
-  const { checkout, update: updateCheckout, locale } = useProductCheckoutForm()
+  const { checkout, update: updateCheckout, locale } = useProductCheckout()
   const t = useTranslations(locale)
   const [isUpdating, setIsUpdating] = useState(false)
   const [isEditing, setIsEditing] = useState(false)

@@ -1,7 +1,6 @@
 import CheckoutPage from '@/app/(checkout)/checkout/[clientSecret]/CheckoutPage'
 import { CheckoutConfirmation } from '@/components/Checkout/CheckoutConfirmation'
 import type { ProductCheckoutPublic } from '@/checkout/guards'
-import { CheckoutFormProvider } from '@/checkout/providers/CheckoutFormProvider'
 import { CheckoutProvider } from '@/checkout/providers/CheckoutProvider'
 import {
   createCheckout,
@@ -390,10 +389,9 @@ export const renderCheckout = ({
     <CheckoutProvider
       clientSecret={checkout.client_secret}
       initialCheckout={checkout}
+      locale={locale}
     >
-      <CheckoutFormProvider locale={locale}>
-        <CheckoutPage embed={embed} theme={theme} />
-      </CheckoutFormProvider>
+      <CheckoutPage embed={embed} theme={theme} />
     </CheckoutProvider>,
     {
       pathname: `/checkout/${checkout.client_secret}`,

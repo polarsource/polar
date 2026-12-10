@@ -1,7 +1,7 @@
 'use client'
 
 import { useWatch } from 'react-hook-form'
-import { useCheckoutForm } from '@/checkout/providers/CheckoutFormProvider'
+import { useCheckout } from '@/checkout/providers/CheckoutProvider'
 import { useTranslations } from '@polar-sh/i18n'
 import { Button } from '@polar-sh/orbit'
 import { Input } from '@polar-sh/orbit'
@@ -39,7 +39,7 @@ export const CheckoutDiscountInput = ({
 }: {
   collapsible?: boolean
 }) => {
-  const { checkout, update, locale, form } = useCheckoutForm()
+  const { checkout, update, locale, form } = useCheckout()
   const t = useTranslations(locale)
   const [expanded, setExpanded] = useState(false)
   const discountCodeInputId = useId()

@@ -63,6 +63,7 @@ from polar.outpost.errors import (
 from polar.outpost.event import Event
 from polar.outpost.reducer import (
     BUCKET_SIZE,
+    EPOCH,
     BucketStatistics,
     Reducer,
     ReducerMatcher,
@@ -850,6 +851,40 @@ class GrantsSnapshot(typing.TypedDict):
     benefits: list[SnapshotBenefit]
 
 
+def grants_snapshots(event: typing.Any) -> list[GrantsSnapshot]:
+    """The grants snapshots of a customer's state webhook: one for each of its IDs."""
+    customer = event.data
+    if not all(hasattr(grant, "member_id") for grant in customer.granted_benefits):
+        raise ValueError(
+            "customer.state_changed lists each grant's member from API version 2027-01"
+        )
+    benefits: list[SnapshotBenefit] = [
+        {
+            "id": grant.benefit_id,
+            "external_id": grant.external_benefit_id,
+            "member_id": grant.member_id,
+            "external_member_id": grant.external_member_id,
+        }
+        for grant in customer.granted_benefits
+    ]
+    # The webhook's timestamp, on Polar's database clock like a pulled snapshot's version.
+    timestamp = datetime.datetime.fromisoformat(event.timestamp)
+    version = (timestamp - EPOCH) // datetime.timedelta(microseconds=1)
+    identities: list[tuple[str | None, str | None]] = [(customer.id, None)]
+    if customer.external_id is not None:
+        identities.append((None, customer.external_id))
+    return [
+        {
+            "customer_id": customer_id,
+            "external_customer_id": external_customer_id,
+            "customer_exists": customer.deleted_at is None,
+            "version": version,
+            "benefits": benefits,
+        }
+        for customer_id, external_customer_id in identities
+    ]
+
+
 class Changes(typing.TypedDict):
     changes: list[Snapshot]
     grants: typing.NotRequired[list[GrantsSnapshot]]
@@ -1282,6 +1317,18 @@ class Outpost:
                 external_id=benefit["external_id"],
                 metadata=benefit["metadata"],
             )
+
+    @_raise_redis_unavailable
+    async def _apply(self, event: typing.Any) -> None:
+        """Applies a webhook event Polar sent, already checked with `validate_event`. A
+        `customer.state_changed` replaces the grants of a customer Outpost holds, so
+        `benefit()` answers it before the next pull. Any other event is ignored."""
+        if event.type != "customer.state_changed":
+            return
+        snapshots = grants_snapshots(event)
+        self._require_running()
+        for snapshot in snapshots:
+            await self._receive_grants(snapshot, pulled=True, resets=None)
 
     async def flush(self, *, timeout: float = 30.0) -> None:
         """Wait for in-flight snapshot and customer fetch work."""
@@ -2146,6 +2193,7 @@ class Outpost:
             if pulled and not await redis.exists(key):
                 return False
             await self._back_off(missing_key, int(2 * MAX_PULL_RETRY_DELAY * 1000))
+            await redis.delete(key)
             return False
         # Each field holds the benefit it grants.
         fields: dict[str, str] = {}

@@ -136,7 +136,7 @@ def layout(
                 ):
                     with tag.a(
                         href=str(request.url_for("index")),
-                        classes="flex h-9 items-center gap-2 px-3 text-sm font-semibold",
+                        classes="flex h-9 items-center gap-2 px-5 text-sm font-semibold",
                     ):
                         with tag.img(
                             src=static_url(request, "logo.light.svg"),

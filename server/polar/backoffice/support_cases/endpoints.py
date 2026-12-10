@@ -201,10 +201,12 @@ def _render_filters(
                 text("Clear filters")
 
 
-def _sort_header(request: Request, label: str, target_sort: str, active: bool) -> None:
+def _sort_header(
+    request: Request, label: str, target_sort: str, active: bool, **filters: str
+) -> None:
     """Clickable column header toggling a sort mode: click activates it,
     clicking the active one returns to the default recency sort."""
-    href = _list_url(request, sort="recency" if active else target_sort)
+    href = _list_url(request, **filters, sort="recency" if active else target_sort)
     with tag.a(
         href=href, classes="inline-flex items-center gap-1 hover:text-foreground"
     ):
@@ -228,7 +230,9 @@ def _case_summary(case: SupportCase, dispute: Dispute | None) -> str:
     return " · ".join(parts)
 
 
-def render_cases_table(request: Request, rows: Sequence[Row], sort: str) -> None:
+def render_cases_table(
+    request: Request, rows: Sequence[Row], sort: str, **filters: str
+) -> None:
     with tag.div(classes="overflow-x-auto"):
         with tag.table(classes="table"):
             with tag.thead():
@@ -236,7 +240,7 @@ def render_cases_table(request: Request, rows: Sequence[Row], sort: str) -> None
                     with tag.th():
                         text("Case")
                     with tag.th():
-                        _sort_header(request, "Tier", "tier", sort == "tier")
+                        _sort_header(request, "Tier", "tier", sort == "tier", **filters)
                     for header in ("Status", "Waiting on"):
                         with tag.th():
                             text(header)
@@ -246,6 +250,7 @@ def render_cases_table(request: Request, rows: Sequence[Row], sort: str) -> None
                             "Evidence due",
                             "evidence_due",
                             sort == "evidence_due",
+                            **filters,
                         )
                     with tag.th():
                         text("Assignee")
@@ -257,6 +262,7 @@ def render_cases_table(request: Request, rows: Sequence[Row], sort: str) -> None
                             "Opened",
                             "recency",
                             sort not in ("tier", "evidence_due"),
+                            **filters,
                         )
             with tag.tbody():
                 for (

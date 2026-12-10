@@ -32,6 +32,13 @@ export const hasBillingPermission = (
   )
 }
 
+// Same portal page, under the current slug
+export const getPortalPathForCurrentSlug = (
+  _requestPath: string | null,
+  _oldSlug: string,
+  currentSlug: string,
+): string => getCustomerPortalPath(currentSlug)
+
 const _getOrganizationOrNotFound = async (
   api: Client,
   slug: string,

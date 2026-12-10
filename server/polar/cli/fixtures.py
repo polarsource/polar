@@ -134,6 +134,8 @@ class TriggerFixtures:
         if event is WebhookEventType.subscription_migrated:
             payload["provider"] = "stripe"
             payload["provider_subscription_id"] = "sub_123"
+        if event is WebhookEventType.customer_state_changed:
+            payload["state_version"] = self.now
         return WebhookPayloadTypeAdapter.validate_python(
             payload,
             from_attributes=True,

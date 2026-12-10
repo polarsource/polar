@@ -72,6 +72,7 @@ from polar.models.subscription import SubscriptionStatus
 from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.order.schemas import Order as OrderSchema
 from polar.organization.schemas import Organization as OrganizationSchema
+from polar.outpost.schemas import EpochMicroseconds
 from polar.product.schemas import Product as ProductSchema
 from polar.refund.schemas import Refund as RefundSchema
 from polar.subscription.schemas import Subscription as SubscriptionSchema
@@ -364,6 +365,15 @@ class WebhookCustomerStateChangedPayload(BaseWebhookPayload):
 
     type: Literal[WebhookEventType.customer_state_changed]
     data: CustomerStateSchema
+    state_version: Annotated[EpochMicroseconds, Version(starting_from=V2027_01)] = (
+        Field(
+            description=(
+                "When Polar began reading this state, in microseconds since the Unix epoch. "
+                "A payload with a lower state version holds an older state."
+            ),
+            examples=[1767225600000000],
+        )
+    )
 
 
 class WebhookCustomerSeatAssignedPayload(BaseWebhookPayload):

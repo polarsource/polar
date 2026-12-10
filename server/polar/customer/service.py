@@ -57,6 +57,7 @@ from polar.organization.resolver import get_payload_organization
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
+from polar.reducer.service import reducer as reducer_service
 from polar.subscription.repository import SubscriptionRepository
 from polar.tax.tax_id import InvalidTaxID, TaxID, validate_tax_id
 from polar.user_organization.service import (
@@ -1025,7 +1026,11 @@ class CustomerService:
         benefit_grant_repository = BenefitGrantRepository.from_session(session)
         customer.granted_benefits = (
             await benefit_grant_repository.list_granted_and_unsuppressed_by_customers(
-                [customer.id], options=(joinedload(BenefitGrant.benefit),)
+                [customer.id],
+                options=(
+                    joinedload(BenefitGrant.benefit),
+                    joinedload(BenefitGrant.member),
+                ),
             )
         )
 
@@ -1095,12 +1100,14 @@ class CustomerService:
         customer: Customer,
     ) -> None:
         if event_type == WebhookEventType.customer_state_changed:
+            state_version = await reducer_service.get_database_now(session)
             data = await self.get_state(session, redis, customer, cache=False)
             await webhook_service.send(
                 session,
                 customer.organization,
                 WebhookEventType.customer_state_changed,
                 data,
+                state_version=state_version,
             )
         else:
             await webhook_service.send(

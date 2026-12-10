@@ -23912,6 +23912,16 @@ export interface components {
        */
       external_benefit_id: string | null
       /**
+       * Member Id
+       * @description The ID of the member holding this grant, or `None` for a grant to the whole customer.
+       */
+      member_id: string | null
+      /**
+       * External Member Id
+       * @description The external ID of the member holding this grant, if any. `None` for a grant to the whole customer.
+       */
+      external_member_id: string | null
+      /**
        * @description The type of the benefit concerned by this grant.
        * @example custom
        */
@@ -45738,6 +45748,11 @@ export interface components {
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerState']
+      /**
+       * @description When Polar began reading this state, in microseconds since the Unix epoch. A payload with a lower state version holds an older state.
+       * @example 1767225600000000
+       */
+      state_version: components['schemas']['EpochMicroseconds-Output']
     }
     /**
      * WebhookCustomerUpdatedPayload

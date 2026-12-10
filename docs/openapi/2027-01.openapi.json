@@ -52311,6 +52311,31 @@
               "premium_support"
             ]
           },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id",
+            "description": "The ID of the member holding this grant, or `None` for a grant to the whole customer."
+          },
+          "external_member_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Member Id",
+            "description": "The external ID of the member holding this grant, if any. `None` for a grant to the whole customer."
+          },
           "benefit_type": {
             "$ref": "#/components/schemas/BenefitType",
             "description": "The type of the benefit concerned by this grant.",
@@ -52362,6 +52387,8 @@
           "granted_at",
           "benefit_id",
           "external_benefit_id",
+          "member_id",
+          "external_member_id",
           "benefit_type",
           "benefit_metadata",
           "properties"
@@ -58221,6 +58248,9 @@
           "file"
         ],
         "title": "DownloadableRead"
+      },
+      "EpochMicroseconds": {
+        "type": "integer"
       },
       "Event": {
         "oneOf": [
@@ -82294,6 +82324,13 @@
           },
           "data": {
             "$ref": "#/components/schemas/CustomerState"
+          },
+          "state_version": {
+            "$ref": "#/components/schemas/EpochMicroseconds",
+            "description": "When Polar began reading this state, in microseconds since the Unix epoch. A payload with a lower state version holds an older state.",
+            "examples": [
+              1767225600000000
+            ]
           }
         },
         "type": "object",
@@ -82301,7 +82338,8 @@
           "type",
           "timestamp",
           "api_version",
-          "data"
+          "data",
+          "state_version"
         ],
         "title": "WebhookCustomerStateChangedPayload",
         "description": "Sent when a customer state has changed.\n\nIt's triggered when:\n\n* Customer is created, updated or deleted.\n* A subscription is created or updated.\n* A benefit is granted or revoked.\n\n**Discord & Slack support:** Basic"

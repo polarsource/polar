@@ -136,6 +136,16 @@ class AttentionLevel(StrEnum):
     done = "done"
 
 
+ATTENTION_LEVEL_LABELS: dict[AttentionLevel, str] = {
+    AttentionLevel.ops_action: "Ops action",
+    AttentionLevel.ops_followup: "No ETA",
+    AttentionLevel.waiting_third_party: "With Stripe or provider",
+    AttentionLevel.waiting_merchant: "With merchant",
+    AttentionLevel.waiting_polar_app: "Polar job",
+    AttentionLevel.done: "Done or closed",
+}
+
+
 @dataclass(frozen=True)
 class Attention:
     level: AttentionLevel

@@ -285,6 +285,111 @@ class TestList:
         assert "No migrations in this view." in response.text
 
 
+@pytest.mark.anyio
+class TestListFilters:
+    async def test_search_matches_the_organization_slug(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        await _create_migration(save_fixture, organization)
+        await _create_migration(save_fixture, organization_second)
+        assert organization.slug is not None
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/", params={"q": organization.slug.upper()}
+        )
+
+        assert response.status_code == 200
+        assert organization.display_name in response.text
+        assert organization_second.display_name not in response.text
+
+    async def test_filters_by_step(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        await _create_migration(save_fixture, organization)
+        await _create_migration(
+            save_fixture, organization_second, step=MerchantMigrationStep.pre_check
+        )
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/", params={"step": "pre_check", "source": ""}
+        )
+
+        assert response.status_code == 200
+        assert organization_second.display_name in response.text
+        assert organization.display_name not in response.text
+
+    async def test_filters_by_attention(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        await _create_migration(save_fixture, organization)
+        await _create_migration(
+            save_fixture,
+            organization_second,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("authorize_copy"),
+        )
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/", params={"attention": "ops_action"}
+        )
+
+        assert response.status_code == 200
+        assert organization_second.display_name in response.text
+        assert organization.display_name not in response.text
+
+    async def test_tabs_keep_the_filters(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        await _create_migration(save_fixture, organization)
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/", params={"source": "stripe"}
+        )
+
+        assert "source=stripe&amp;view=completed" in response.text
+
+    @pytest.mark.parametrize(
+        ("sorting", "first_is_organization"),
+        [("organization", True), ("-organization", False)],
+    )
+    async def test_sorts_by_organization(
+        self,
+        sorting: str,
+        first_is_organization: bool,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        organization.name = "Aardvark"
+        organization_second.name = "Zebra"
+        await _create_migration(save_fixture, organization)
+        await _create_migration(save_fixture, organization_second)
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/", params={"sorting": sorting}
+        )
+
+        assert response.status_code == 200
+        aardvark_first = response.text.index("Aardvark") < response.text.index("Zebra")
+        assert aardvark_first is first_is_organization
+
+
 async def _stage_monthly_subscription(
     session: AsyncSession,
     migration: MerchantMigration,

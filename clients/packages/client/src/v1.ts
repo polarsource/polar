@@ -2647,6 +2647,28 @@ export interface paths {
     patch: operations['organizations:set_payout_account']
     trace?: never
   }
+  '/v1/organizations/{id}/slug': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Update Organization Slug
+     * @description Change an organization's slug.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    patch: operations['organizations:update_slug']
+    trace?: never
+  }
   '/v1/organizations/{id}/kyc': {
     parameters: {
       query?: never
@@ -35708,6 +35730,11 @@ export interface components {
        */
       slug: string
     }
+    /** OrganizationSlugUpdate */
+    OrganizationSlugUpdate: {
+      /** Slug */
+      slug: string
+    }
     /**
      * OrganizationSortProperty
      * @enum {string}
@@ -40626,6 +40653,17 @@ export interface components {
        * @description Active, non-bot users in the connected Slack workspace.
        */
       users: components['schemas']['SlackWorkspaceUser'][]
+    }
+    /** SlugChangeLimitReached */
+    SlugChangeLimitReached: {
+      /**
+       * Error
+       * @example SlugChangeLimitReached
+       * @constant
+       */
+      error: 'SlugChangeLimitReached'
+      /** Detail */
+      detail: string
     }
     /** Snapshot */
     Snapshot: {
@@ -56244,6 +56282,59 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['PayoutAccountAlreadyLinked']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:update_slug': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OrganizationSlugUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Organization']
+        }
+      }
+      /** @description The organization already used its self-serve change. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SlugChangeLimitReached']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
         }
       }
       /** @description Validation Error */

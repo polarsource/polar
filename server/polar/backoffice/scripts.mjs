@@ -4,6 +4,12 @@ import { EventSourcePlus } from "event-source-plus";
 
 window.htmx = htmx;
 
+const colorScheme = matchMedia("(prefers-color-scheme: dark)");
+const applyColorScheme = () =>
+  document.documentElement.classList.toggle("dark", colorScheme.matches);
+applyColorScheme();
+colorScheme.addEventListener("change", applyColorScheme);
+
 // Full HTML swapped into #content nests the sidebar inside itself.
 const extractContentSwapPartial = (html) => {
   if (!/<html[\s>]/i.test(html)) {

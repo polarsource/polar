@@ -23,6 +23,7 @@ from ...components import (
     tab_nav,
 )
 from ...components._clipboard_button import clipboard_button
+from ...components._icon import icon
 
 
 def _get_logfire_url(organization_id: UUID) -> str:
@@ -147,9 +148,10 @@ class OrganizationDetailView:
                 ),
                 hx_target="#modal",
             ):
+                icon("ticket")
                 text("Create Plain Ticket")
 
-    def _render_startup_program_card(self, request: Request) -> None:
+    def render_startup_program_card(self, request: Request) -> None:
         """Show Startup Program state and an Invite action.
 
         Status comes from the Polar API (customer + discount), pre-computed
@@ -159,8 +161,8 @@ class OrganizationDetailView:
         """
         if not settings.STARTUP_PROGRAM_ENABLED:
             return
-        with card(bordered=True, classes="mb-4"):
-            with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
+        with card(bordered=True):
+            with tag.h2(classes="text-lg font-bold mb-4"):
                 text("Startup Program")
 
             status_value = self.startup_program_status
@@ -205,7 +207,7 @@ class OrganizationDetailView:
                 # the discount is part of billing history and can't be removed.
                 with tag.div(classes="w-full"):
                     with button(
-                        variant="secondary",
+                        variant="warning",
                         size="sm",
                         outline=True,
                         hx_post=str(
@@ -226,10 +228,494 @@ class OrganizationDetailView:
     @contextlib.contextmanager
     def right_sidebar(self, request: Request) -> Generator[None]:
         """Render right sidebar with contextual actions and metadata."""
-        with tag.aside(classes="w-full lg:w-80 lg:pl-4"):
+        with tag.aside(
+            classes="w-full lg:w-80 lg:pl-4 lg:sticky lg:top-16 lg:self-start "
+            "lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto"
+        ):
+            # Actions card
+            with card(bordered=True, classes="mb-4"):
+                with tag.h3(classes="font-bold text-sm mb-3"):
+                    text("Actions")
+
+                with tag.div(classes="flex flex-wrap gap-2 [&_.btn]:w-full"):
+                    is_blocked = self.org.is_blocked()
+
+                    # Context-aware actions based on status
+                    if is_blocked:
+                        # Blocked organizations can be unblocked and approved
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="secondary",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:unblock_approve_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("shield-check")
+                                text("Unblock & Approve")
+
+                    elif self.org.status == OrganizationStatus.DENIED:
+                        # Denied organizations can be approved or, for merchants
+                        # winding down after the fact, sent straight to
+                        # offboarding to release their remaining balance.
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="secondary",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:approve_denied_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("check")
+                                text("Approve")
+
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="warning",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:offboard_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("log-out")
+                                text("Set Offboarding")
+
+                        # Show "Deny Appeal" when there's a pending appeal
+                        if (
+                            self.org.review
+                            and self.org.review.appeal_submitted_at
+                            and self.org.review.appeal_decision is None
+                        ):
+                            with tag.div(classes="w-full"):
+                                with button(
+                                    variant="error",
+                                    size="sm",
+                                    outline=True,
+                                    hx_get=str(
+                                        request.url_for(
+                                            "organizations:deny_appeal_dialog",
+                                            organization_id=self.org.id,
+                                        )
+                                    ),
+                                    hx_target="#modal",
+                                ):
+                                    icon("x")
+                                    text("Deny Appeal")
+
+                    elif self.org.status == OrganizationStatus.ACTIVE:
+                        # Active organizations can be denied or set under review
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="warning",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:under_review_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("scan-search")
+                                text("Set Under Review")
+
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="error",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:deny_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("x")
+                                text("Deny")
+
+                    elif self.org.status == OrganizationStatus.REVIEW:
+                        # Compute suggested threshold: double current or $250 min
+                        current_threshold = self.org.next_review_threshold or 0
+                        suggested_threshold = max(25000, current_threshold * 2)
+                        threshold_dollars = suggested_threshold // 100
+                        is_override = self.ai_verdict == ReviewVerdict.DENY.value
+
+                        if is_override:
+                            # AI disagrees: open modal for reason + threshold
+                            with tag.div(classes="flex-1 [&_.btn]:gap-1 [&_.btn]:px-2"):
+                                with button(
+                                    variant="secondary",
+                                    size="sm",
+                                    outline=True,
+                                    hx_get=str(
+                                        request.url_for(
+                                            "organizations:approve_dialog",
+                                            organization_id=self.org.id,
+                                        )
+                                    ),
+                                    hx_target="#modal",
+                                ):
+                                    icon("check")
+                                    text("Approve")
+                        else:
+                            # AI agrees: threshold input + approve button
+                            with tag.form(
+                                hx_post=str(
+                                    request.url_for(
+                                        "organizations:approve_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                classes="w-full flex gap-2 [&_.btn]:w-auto!",
+                            ):
+                                with tag.label(
+                                    classes="input input-bordered input-sm flex items-center gap-1 flex-1"
+                                ):
+                                    with tag.span(classes="text-base-content/40"):
+                                        text("$")
+                                    with tag.input(
+                                        type="number",
+                                        name="threshold",
+                                        value=str(threshold_dollars),
+                                        classes="w-full bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+                                    ):
+                                        pass
+                                with button(
+                                    variant="secondary",
+                                    size="sm",
+                                    outline=True,
+                                    type="submit",
+                                ):
+                                    icon("check")
+                                    text("Approve")
+
+                        with tag.div(classes="flex-1 [&_.btn]:gap-1 [&_.btn]:px-2"):
+                            with button(
+                                variant="error",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:deny_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("x")
+                                text("Deny")
+
+                        with tag.div(classes="flex-1 [&_.btn]:gap-1 [&_.btn]:px-2"):
+                            with button(
+                                variant="warning",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:snooze_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("alarm-clock-off")
+                                text("Snooze")
+
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="warning",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:offboard_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("log-out")
+                                text("Set Offboarding")
+
+                    elif self.org.status == OrganizationStatus.SNOOZED:
+                        deadline = self.org.snoozed_until
+                        snooze_type = self.org.snooze_type or SnoozeType.NEXT_SALE
+                        if deadline is not None:
+                            now = datetime.now(UTC)
+                            with tag.div(
+                                classes="bg-warning/10 border border-warning/20 p-3 rounded-lg text-xs mb-2"
+                            ):
+                                with tag.p(classes="font-semibold"):
+                                    text(f"Snoozed {self.org.snooze_count} time(s)")
+                                with tag.p(classes="text-base-content/70"):
+                                    text(snooze_type.get_display_name())
+                                if now < deadline:
+                                    remaining = deadline - now
+                                    hours, seconds = divmod(remaining.seconds, 3600)
+                                    minutes = seconds // 60
+                                    if remaining.days > 0:
+                                        countdown = f"{remaining.days}d {hours}h"
+                                    else:
+                                        countdown = f"{hours}h {minutes}m"
+                                    with tag.p():
+                                        text(f"Time remaining: {countdown}")
+                                elif snooze_type == SnoozeType.NEXT_SALE:
+                                    with tag.p():
+                                        text(
+                                            "Deadline passed — next sale triggers re-review"
+                                        )
+                                else:
+                                    with tag.p():
+                                        text("Deadline passed — auto re-review pending")
+
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="secondary",
+                                size="sm",
+                                outline=True,
+                                hx_post=str(
+                                    request.url_for(
+                                        "organizations:unsnooze",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                            ):
+                                icon("alarm-clock")
+                                text("Unsnooze to Review")
+
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="secondary",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:approve_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("check")
+                                text("Approve")
+
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="error",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:deny_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("x")
+                                text("Deny")
+
+                    elif self.org.status == OrganizationStatus.OFFBOARDING:
+                        # Offboarding can be reverted to review, denied, or
+                        # completed (moved to the terminal offboarded state).
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="warning",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:under_review_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("scan-search")
+                                text("Set Under Review")
+
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="warning",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:offboarded_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("check-check")
+                                text("Complete Offboarding")
+
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="error",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:deny_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("x")
+                                text("Deny")
+
+                    elif self.org.status == OrganizationStatus.CREATED:
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="secondary",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:activate_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("zap")
+                                text("Activate")
+
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="error",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:deny_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("x")
+                                text("Deny")
+
+                    elif self.org.status == OrganizationStatus.OFFBOARDED:
+                        with tag.div(
+                            classes="bg-base-200 border border-base-300 p-3 rounded-lg text-xs"
+                        ):
+                            with tag.p(classes="text-base-content/70"):
+                                text(
+                                    "Terminal state. New payments are blocked and "
+                                    "payouts are released so the merchant can "
+                                    "withdraw their remaining balance."
+                                )
+
+                    if self.org.status in {
+                        OrganizationStatus.ACTIVE,
+                        OrganizationStatus.REVIEW,
+                        OrganizationStatus.SNOOZED,
+                    }:
+                        with tag.div(classes="w-full"):
+                            with button(
+                                variant="warning",
+                                size="sm",
+                                outline=True,
+                                hx_get=str(
+                                    request.url_for(
+                                        "organizations:reset_onboarding_dialog",
+                                        organization_id=self.org.id,
+                                    )
+                                ),
+                                hx_target="#modal",
+                            ):
+                                icon("rotate-ccw")
+                                text("Reset Onboarding")
+
+                    # Always available actions
+                    with tag.div(classes="divider w-full my-0"):
+                        pass
+
+                    self._render_create_review_ticket_button(request)
+
+                    with tag.div(classes="w-full"):
+                        with button(
+                            variant="error",
+                            size="sm",
+                            outline=True,
+                            hx_get=str(
+                                request.url_for(
+                                    "organizations:block_dialog",
+                                    organization_id=self.org.id,
+                                )
+                            ),
+                            hx_target="#modal",
+                        ):
+                            icon("ban")
+                            text("Block Organization")
+
+            # Internal Notes
+            if self.org.internal_notes:
+                with card(bordered=True, classes="mb-4"):
+                    with tag.h3(classes="font-bold text-sm mb-3"):
+                        text("Internal Note")
+                    with tag.div(
+                        classes="text-sm whitespace-pre-wrap wrap-anywhere text-base-content/90 leading-relaxed"
+                    ):
+                        text(self.org.internal_notes)
+                    with tag.div(classes="mt-3 pt-3 border-t border-base-300"):
+                        with button(
+                            variant="secondary",
+                            size="sm",
+                            ghost=True,
+                            hx_get=str(
+                                request.url_for(
+                                    "organizations:edit_note",
+                                    organization_id=self.org.id,
+                                )
+                            ),
+                            hx_target="#modal",
+                        ):
+                            text("Edit Note")
+            else:
+                with card(bordered=True, classes="mb-4"):
+                    with tag.h3(classes="font-bold text-sm mb-3"):
+                        text("Internal Note")
+                    with tag.div(classes="text-sm text-base-content/60 mb-3"):
+                        text("No internal notes")
+                    with button(
+                        variant="secondary",
+                        size="sm",
+                        outline=True,
+                        hx_get=str(
+                            request.url_for(
+                                "organizations:add_note", organization_id=self.org.id
+                            )
+                        ),
+                        hx_target="#modal",
+                    ):
+                        text("Add Note")
+
             # Metadata card
             with card(bordered=True, classes="mb-4"):
-                with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
+                with tag.h3(classes="font-bold text-sm mb-3"):
                     text("Metadata")
 
                 with tag.dl(classes="space-y-3 text-sm"):
@@ -318,533 +804,6 @@ class OrganizationDetailView:
                                 with clipboard_button(self.org.hosted_portal_url):
                                     pass
 
-                    # Created
-                    with tag.div():
-                        with tag.dt(classes="text-base-content/60 mb-1"):
-                            text("Created")
-                        with tag.dd(classes="font-semibold"):
-                            days_ago = (datetime.now(UTC) - self.org.created_at).days
-                            text(f"{days_ago}d ago")
-
-                    # Status duration
-                    if self.org.status_updated_at:
-                        with tag.div():
-                            with tag.dt(classes="text-base-content/60 mb-1"):
-                                text("In Status")
-                            with tag.dd(classes="font-semibold"):
-                                days = (
-                                    datetime.now(UTC) - self.org.status_updated_at
-                                ).days
-                                text(f"{days} days")
-
-                    # Country
-                    if self.org.payout_account:
-                        with tag.div():
-                            with tag.dt(classes="text-base-content/60 mb-1"):
-                                text("Country")
-                            with tag.dd(classes="font-semibold"):
-                                text(self.org.payout_account.country)
-
-            # Impersonate
-            if self.impersonate_user:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
-                        text("Impersonate")
-                    with tag.div(classes="text-sm text-base-content/60 mb-3"):
-                        text(self.impersonate_user.email)
-                    with tag.form(
-                        hx_post=str(request.url_for("backoffice:start_impersonation")),
-                        hx_swap="none",
-                        hx_confirm=f"Impersonate {self.impersonate_user.email}?",
-                    ):
-                        with tag.input(
-                            type="hidden",
-                            name="user_id",
-                            value=str(self.impersonate_user.id),
-                        ):
-                            pass
-                        with tag.input(
-                            type="hidden",
-                            name="organization_id",
-                            value=str(self.org.id),
-                        ):
-                            pass
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            outline=True,
-                            type="submit",
-                        ):
-                            text("Impersonate")
-
-            # Internal Notes
-            if self.org.internal_notes:
-                with card(bordered=True, classes="border-l-4 border-l-base-400 mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
-                        text("Internal Note")
-                    with tag.div(
-                        classes="text-sm whitespace-pre-wrap wrap-anywhere text-base-content/90 leading-relaxed"
-                    ):
-                        text(self.org.internal_notes)
-                    with tag.div(classes="mt-3 pt-3 border-t border-base-300"):
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            ghost=True,
-                            hx_get=str(
-                                request.url_for(
-                                    "organizations:edit_note",
-                                    organization_id=self.org.id,
-                                )
-                            ),
-                            hx_target="#modal",
-                        ):
-                            text("Edit Note")
-            else:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
-                        text("Internal Note")
-                    with tag.div(classes="text-sm text-base-content/60 mb-3"):
-                        text("No internal notes")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        outline=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:add_note", organization_id=self.org.id
-                            )
-                        ),
-                        hx_target="#modal",
-                    ):
-                        text("Add Note")
-
-            # Actions card
-            with card(bordered=True, classes="mb-4"):
-                with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
-                    text("Actions")
-
-                with tag.div(classes="space-y-2"):
-                    is_blocked = self.org.is_blocked()
-
-                    # Context-aware actions based on status
-                    if is_blocked:
-                        # Blocked organizations can be unblocked and approved
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:unblock_approve_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Unblock & Approve")
-
-                    elif self.org.status == OrganizationStatus.DENIED:
-                        # Denied organizations can be approved or, for merchants
-                        # winding down after the fact, sent straight to
-                        # offboarding to release their remaining balance.
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:approve_denied_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Approve")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:offboard_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Set Offboarding")
-
-                        # Show "Deny Appeal" when there's a pending appeal
-                        if (
-                            self.org.review
-                            and self.org.review.appeal_submitted_at
-                            and self.org.review.appeal_decision is None
-                        ):
-                            with tag.div(classes="w-full"):
-                                with button(
-                                    variant="secondary",
-                                    size="sm",
-                                    outline=True,
-                                    hx_get=str(
-                                        request.url_for(
-                                            "organizations:deny_appeal_dialog",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_target="#modal",
-                                ):
-                                    text("Deny Appeal")
-
-                    elif self.org.status == OrganizationStatus.ACTIVE:
-                        # Active organizations can be denied or set under review
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:under_review_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Set Under Review")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:deny_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Deny")
-
-                    elif self.org.status == OrganizationStatus.REVIEW:
-                        # Compute suggested threshold: double current or $250 min
-                        current_threshold = self.org.next_review_threshold or 0
-                        suggested_threshold = max(25000, current_threshold * 2)
-                        threshold_dollars = suggested_threshold // 100
-                        is_override = self.ai_verdict == ReviewVerdict.DENY.value
-
-                        if is_override:
-                            # AI disagrees: open modal for reason + threshold
-                            with tag.div(classes="w-full"):
-                                with button(
-                                    variant="secondary",
-                                    size="sm",
-                                    outline=True,
-                                    hx_get=str(
-                                        request.url_for(
-                                            "organizations:approve_dialog",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_target="#modal",
-                                ):
-                                    text("Approve")
-                        else:
-                            # AI agrees: threshold input + approve button
-                            with tag.form(
-                                hx_post=str(
-                                    request.url_for(
-                                        "organizations:approve_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                classes="w-full flex gap-2",
-                            ):
-                                with tag.label(
-                                    classes="input input-bordered input-sm flex items-center gap-1 flex-1"
-                                ):
-                                    with tag.span(classes="text-base-content/40"):
-                                        text("$")
-                                    with tag.input(
-                                        type="number",
-                                        name="threshold",
-                                        value=str(threshold_dollars),
-                                        classes="w-full bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                                    ):
-                                        pass
-                                with button(
-                                    variant="secondary",
-                                    size="sm",
-                                    outline=True,
-                                    type="submit",
-                                ):
-                                    text("Approve")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:deny_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Deny")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:snooze_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Snooze")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:offboard_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Set Offboarding")
-
-                    elif self.org.status == OrganizationStatus.SNOOZED:
-                        deadline = self.org.snoozed_until
-                        snooze_type = self.org.snooze_type or SnoozeType.NEXT_SALE
-                        if deadline is not None:
-                            now = datetime.now(UTC)
-                            with tag.div(
-                                classes="bg-warning/10 border border-warning/20 p-3 rounded-lg text-xs mb-2"
-                            ):
-                                with tag.p(classes="font-semibold"):
-                                    text(f"Snoozed {self.org.snooze_count} time(s)")
-                                with tag.p(classes="text-base-content/70"):
-                                    text(snooze_type.get_display_name())
-                                if now < deadline:
-                                    remaining = deadline - now
-                                    hours, seconds = divmod(remaining.seconds, 3600)
-                                    minutes = seconds // 60
-                                    if remaining.days > 0:
-                                        countdown = f"{remaining.days}d {hours}h"
-                                    else:
-                                        countdown = f"{hours}h {minutes}m"
-                                    with tag.p():
-                                        text(f"Time remaining: {countdown}")
-                                elif snooze_type == SnoozeType.NEXT_SALE:
-                                    with tag.p():
-                                        text(
-                                            "Deadline passed — next sale triggers re-review"
-                                        )
-                                else:
-                                    with tag.p():
-                                        text("Deadline passed — auto re-review pending")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_post=str(
-                                    request.url_for(
-                                        "organizations:unsnooze",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                            ):
-                                text("Unsnooze → Review")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:approve_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Approve")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:deny_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Deny")
-
-                    elif self.org.status == OrganizationStatus.OFFBOARDING:
-                        # Offboarding can be reverted to review, denied, or
-                        # completed (moved to the terminal offboarded state).
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:under_review_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Set Under Review")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:offboarded_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Complete Offboarding")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:deny_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Deny")
-
-                    elif self.org.status == OrganizationStatus.CREATED:
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:activate_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Activate")
-
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:deny_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Deny")
-
-                    elif self.org.status == OrganizationStatus.OFFBOARDED:
-                        with tag.div(
-                            classes="bg-base-200 border border-base-300 p-3 rounded-lg text-xs"
-                        ):
-                            with tag.p(classes="text-base-content/70"):
-                                text(
-                                    "Terminal state. New payments are blocked and "
-                                    "payouts are released so the merchant can "
-                                    "withdraw their remaining balance."
-                                )
-
-                    if self.org.status in {
-                        OrganizationStatus.ACTIVE,
-                        OrganizationStatus.REVIEW,
-                        OrganizationStatus.SNOOZED,
-                    }:
-                        with tag.div(classes="w-full"):
-                            with button(
-                                variant="warning",
-                                size="sm",
-                                outline=True,
-                                hx_get=str(
-                                    request.url_for(
-                                        "organizations:reset_onboarding_dialog",
-                                        organization_id=self.org.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                            ):
-                                text("Reset Onboarding")
-
-                    # Always available actions
-                    with tag.div(classes="divider my-2"):
-                        pass
-
-                    self._render_create_review_ticket_button(request)
-
-                    with tag.div(classes="w-full"):
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            outline=True,
-                            hx_get=str(
-                                request.url_for(
-                                    "organizations:block_dialog",
-                                    organization_id=self.org.id,
-                                )
-                            ),
-                            hx_target="#modal",
-                        ):
-                            text("Block Organization")
-
-            self._render_startup_program_card(request)
-
             yield
 
     @contextlib.contextmanager
@@ -856,12 +815,25 @@ class OrganizationDetailView:
             # Section content will be rendered by specific section components
             yield
 
+    def _render_facts(self) -> None:
+        now = datetime.now(UTC)
+        facts = [("calendar", f"Created {(now - self.org.created_at).days}d ago")]
+        if self.org.status_updated_at:
+            days = (now - self.org.status_updated_at).days
+            facts.append(("clock", f"In status for {days}d"))
+        if self.org.payout_account:
+            facts.append(("map-pin", self.org.payout_account.country))
+        for icon_name, fact in facts:
+            with tag.span(classes="flex items-center gap-1.5"):
+                icon(icon_name)
+                text(fact)
+
     @contextlib.contextmanager
     def render(self, request: Request, section: str = "overview") -> Generator[None]:
         """Render the complete detail view with top tabs."""
 
         # Header
-        with tag.div(classes="mb-6"):
+        with tag.div():
             with tag.div(classes="flex flex-wrap items-center justify-between gap-4"):
                 with tag.div(classes="flex items-center gap-3 min-w-0 flex-1"):
                     with tag.h1(
@@ -874,14 +846,44 @@ class OrganizationDetailView:
                             pass
 
                 with tag.div(classes="flex items-center gap-2"):
+                    if self.impersonate_user:
+                        with tag.form(
+                            hx_post=str(
+                                request.url_for("backoffice:start_impersonation")
+                            ),
+                            hx_swap="none",
+                            hx_confirm=f"Impersonate {self.impersonate_user.email}?",
+                        ):
+                            with tag.input(
+                                type="hidden",
+                                name="user_id",
+                                value=str(self.impersonate_user.id),
+                            ):
+                                pass
+                            with tag.input(
+                                type="hidden",
+                                name="organization_id",
+                                value=str(self.org.id),
+                            ):
+                                pass
+                            with button(
+                                size="sm",
+                                outline=True,
+                                type="submit",
+                                title=f"Impersonate {self.impersonate_user.email}",
+                            ):
+                                icon("hat-glasses")
+                                text("Impersonate")
+
                     # Top-right menu
                     with tag.div(classes="dropdown dropdown-end"):
                         with tag.button(
-                            classes="btn btn-circle btn-ghost",
+                            classes="btn btn-sm btn-outline",
                             tabindex="0",
                             **{"aria-label": "More options"},
                         ):
-                            text("\u22ee")
+                            icon("ellipsis")
+                            text("More")
                         with tag.ul(
                             classes="dropdown-content menu shadow bg-base-100 rounded-box w-56 z-10",
                             tabindex="0",
@@ -896,18 +898,21 @@ class OrganizationDetailView:
                                     ),
                                     hx_confirm="Run organization review agent?",
                                 ):
+                                    icon("bot")
                                     text("Run Review Agent")
                             with tag.li():
                                 with tag.a(
                                     href=f"https://app.plain.com/workspace/w_01JE9TRRX9KT61D8P2CH77XDQM/search/?q={self.owner_email or self.org.slug or self.org.id}",
                                     target="_blank",
                                 ):
+                                    icon("search")
                                     text("Search in Plain")
                             with tag.li():
                                 with tag.a(
                                     href=_get_logfire_url(self.org.id),
                                     target="_blank",
                                 ):
+                                    icon("scroll-text")
                                     text("View API Logs in Logfire")
                             with tag.li():
                                 with tag.a(
@@ -919,6 +924,7 @@ class OrganizationDetailView:
                                     ),
                                     hx_target="#modal",
                                 ):
+                                    icon("import")
                                     text("Import Orders")
                             with tag.li():
                                 with tag.a(
@@ -930,6 +936,7 @@ class OrganizationDetailView:
                                     ),
                                     hx_target="#modal",
                                 ):
+                                    icon("globe")
                                     text("Add Domain to Allowlist")
                             if (
                                 self.org.payout_account
@@ -945,6 +952,7 @@ class OrganizationDetailView:
                                         ),
                                         hx_confirm="Resync account data from Stripe?",
                                     ):
+                                        icon("refresh-cw")
                                         text("Resync Stripe Account")
                             with tag.li(classes="border-t border-base-200 mt-1 pt-1"):
                                 with tag.a(
@@ -956,10 +964,17 @@ class OrganizationDetailView:
                                     ),
                                     hx_target="#modal",
                                 ):
+                                    icon("trash-2")
                                     text("Delete Organization")
 
+            with tag.div(
+                classes="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm "
+                "text-base-content/60"
+            ):
+                self._render_facts()
+
         # Section tabs (scrollable on mobile)
-        with tag.div(classes="mb-6 overflow-x-auto"):
+        with tag.div(classes="overflow-x-auto"):
             with self.section_tabs(request, section):
                 pass
 

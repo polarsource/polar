@@ -1,12 +1,29 @@
 import contextlib
+import re
 from collections.abc import Generator, Sequence
 
 from fastapi import Request
 from tagflow import tag, text
 
+from polar.config import settings
+
 from ..static_urls import static_url
 from ._base import base, title
+from ._icon import icon
 from ._navigation import NavigationItem
+
+_UUID_TAIL = re.compile(r"(?<=[0-9a-f]{8})(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def _environment_badge() -> None:
+    if settings.is_production():
+        return
+    label = "Local" if settings.is_development() else settings.ENV.value.capitalize()
+    with tag.span(
+        classes="badge badge-xs "
+        + ("badge-warning" if settings.is_sandbox() else "badge-info")
+    ):
+        text(label)
 
 
 @contextlib.contextmanager
@@ -14,18 +31,32 @@ def content(
     request: Request,
     breadcrumbs: Sequence[tuple[str, str]],
 ) -> Generator[None]:
-    with tag.div(classes="breadcrumbs text-sm"):
-        with tag.ul():
-            for title, href in [
-                (
-                    "Polar Backoffice",
-                    str(request.url_for("index")),
-                ),
-                *breadcrumbs,
-            ]:
-                with tag.li():
-                    with tag.a(href=href):
-                        text(title)
+    if breadcrumbs:
+        trail = [("Backoffice", str(request.url_for("index"))), *breadcrumbs]
+        with tag.nav(
+            classes="sticky top-0 z-10 flex h-12 items-center border-b bg-background px-6 text-sm",
+            aria_label="Breadcrumb",
+        ):
+            with tag.ol(
+                classes="flex min-w-0 items-center gap-2 text-muted-foreground"
+            ):
+                for index, (label, href) in enumerate(trail):
+                    if index:
+                        with tag.li(
+                            classes="flex text-xs opacity-60", aria_hidden="true"
+                        ):
+                            icon("chevron-right")
+                    with tag.li(classes="truncate"):
+                        if index == len(trail) - 1:
+                            with tag.span(
+                                classes="font-medium text-foreground",
+                                aria_current="page",
+                            ):
+                                text(_UUID_TAIL.sub("", label))
+                        else:
+                            with tag.a(href=href, classes="hover:text-foreground"):
+                                text(_UUID_TAIL.sub("", label))
+    with tag.div(classes="flex flex-col gap-4 p-6"):
         yield
 
 
@@ -61,7 +92,7 @@ def layout(
     navigation: list[NavigationItem],
     active_route_name: str,
 ) -> Generator[None]:
-    title_parts = [title for title, href in breadcrumbs]
+    title_parts = [label for label, _ in reversed(breadcrumbs)]
     if _is_content_swap_request(request):
         with content(request, breadcrumbs):
             yield
@@ -76,22 +107,21 @@ def layout(
             with tag.input(id="menu-toggle", type="checkbox", classes="drawer-toggle"):
                 pass
             with tag.main(classes="drawer-content"):
-                with tag.div(classes="flex flex-row items-center"):
+                with tag.div(classes="flex flex-row items-center lg:hidden"):
                     with tag.label(
-                        classes="btn btn-ghost drawer-button lg:hidden",
+                        classes="btn btn-ghost drawer-button",
                         **{"for": "menu-toggle"},
                     ):
                         with tag.div(classes="icon-menu"):
                             pass
-                with tag.div(classes="flex flex-col gap-4 p-4"):
-                    with tag.div(
-                        id="content",
-                        classes="h-full w-full",
-                        hx_boost="true",
-                        hx_target="#content",
-                    ):
-                        with content(request, breadcrumbs):
-                            yield
+                with tag.div(
+                    id="content",
+                    classes="w-full",
+                    hx_boost="true",
+                    hx_target="#content",
+                ):
+                    with content(request, breadcrumbs):
+                        yield
             with tag.aside(classes="drawer-side"):
                 with tag.label(
                     classes="drawer-overlay",
@@ -100,24 +130,26 @@ def layout(
                     pass
 
                 with tag.div(
-                    classes="bg-base-200 text-base-content min-h-full w-60 p-4 flex flex-col gap-4",
+                    classes="bg-sidebar text-sidebar-foreground border-e border-sidebar-border min-h-full w-60 p-3 flex flex-col gap-2",
                     hx_boost="true",
                     hx_target="#content",
                 ):
                     with tag.a(
                         href=str(request.url_for("index")),
-                        classes="flex justify-center",
+                        classes="flex h-9 items-center gap-2 px-3 text-sm font-semibold",
                     ):
                         with tag.img(
                             src=static_url(request, "logo.light.svg"),
-                            classes="h-8 dark:hidden",
+                            classes="h-6 dark:hidden",
                         ):
                             pass
                         with tag.img(
                             src=static_url(request, "logo.dark.svg"),
-                            classes="h-8 dark:block hidden",
+                            classes="h-6 dark:block hidden",
                         ):
                             pass
+                        text("Backoffice")
+                        _environment_badge()
                     with menu(request, navigation, active_route_name):
                         pass
 

@@ -438,7 +438,7 @@ class SettingsSection:
                                     text(description)
 
                             with button(
-                                variant="secondary",
+                                variant="warning" if enabled else "secondary",
                                 size="sm",
                                 ghost=True,
                                 hx_get=modal_url,

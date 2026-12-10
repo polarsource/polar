@@ -175,9 +175,7 @@ def _render_table(
     mrr_by_migration: dict[UUID, MrrBreakdown],
     rates: dict[str, float],
 ) -> None:
-    with tag.div(
-        classes="overflow-x-auto rounded-box bg-base-100 border-1 border-base-200"
-    ):
+    with tag.div(classes="overflow-x-auto"):
         with tag.table(classes="table table-auto"):
             with tag.thead():
                 with tag.tr():
@@ -519,8 +517,8 @@ async def get_migration(
     with layout(
         request,
         [
-            (migration.organization.display_name, organization_url),
             ("Migrations", str(request.url_for("merchant_migrations:list"))),
+            (migration.organization.display_name, organization_url),
         ],
         "merchant_migrations:list",
     ):

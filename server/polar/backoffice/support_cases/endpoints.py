@@ -205,8 +205,14 @@ def _sort_header(request: Request, label: str, target_sort: str, active: bool) -
     """Clickable column header toggling a sort mode: click activates it,
     clicking the active one returns to the default recency sort."""
     href = _list_url(request, sort="recency" if active else target_sort)
-    with tag.a(href=href, classes="link link-hover"):
-        text(f"{label} ↓" if active else label)
+    with tag.a(
+        href=href, classes="inline-flex items-center gap-1 hover:text-foreground"
+    ):
+        text(label)
+        with tag.span(
+            classes="icon-arrow-down" if active else "icon-chevrons-up-down opacity-50"
+        ):
+            pass
 
 
 def _case_summary(case: SupportCase, dispute: Dispute | None) -> str:
@@ -222,10 +228,10 @@ def _case_summary(case: SupportCase, dispute: Dispute | None) -> str:
     return " · ".join(parts)
 
 
-def _render_table(request: Request, rows: Sequence[Row], sort: str) -> None:
-    with tag.div(classes="overflow-x-auto rounded-xl border border-base-300"):
+def render_cases_table(request: Request, rows: Sequence[Row], sort: str) -> None:
+    with tag.div(classes="overflow-x-auto"):
         with tag.table(classes="table"):
-            with tag.thead(classes="bg-base-200/50"):
+            with tag.thead():
                 with tag.tr():
                     with tag.th():
                         text("Case")
@@ -283,7 +289,10 @@ def _render_table(request: Request, rows: Sequence[Row], sort: str) -> None:
                                         classes="tooltip text-xs text-info",
                                         data_tip="Unread",
                                     ):
-                                        text("●")
+                                        with tag.span(
+                                            classes="inline-block size-2 rounded-full bg-info"
+                                        ):
+                                            pass
                                 with tag.span():
                                     classes(
                                         "font-semibold" if unread else "font-medium"
@@ -598,30 +607,24 @@ async def case_detail(
         return_to=return_to if is_safe_return_to(return_to) else None,
     )
 
-    came_from_org = is_safe_return_to(return_to)
-    assert not came_from_org or return_to is not None
-    back_href = (
-        return_to if came_from_org else str(request.url_for("support_cases:list"))
-    )
-    back_label = "← Back to organization" if came_from_org else "← Back to cases"
-
     with layout(
         request,
         [
+            ("Cases", str(request.url_for("support_cases:list"))),
             (
                 organization.display_name,
                 case_detail_url(request, case.id, return_to=return_to),
             ),
-            ("Cases", str(request.url_for("support_cases:list"))),
         ],
         "support_cases:list",
     ):
         with tag.div(classes="flex flex-col gap-4"):
-            with tag.a(
-                href=back_href,
-                classes="link text-sm text-base-content/60",
-            ):
-                text(back_label)
+            if section.return_to is not None:
+                with tag.a(
+                    href=section.return_to,
+                    classes="link text-sm text-base-content/60",
+                ):
+                    text("← Back to organization")
             with section.render(request):
                 pass
 
@@ -696,7 +699,7 @@ async def list_cases(
                 query=query,
             )
             if rows:
-                _render_table(request, rows, sort)
+                render_cases_table(request, rows, sort)
             else:
                 with tag.div(classes="text-center py-12 text-base-content/50"):
                     text("No cases in this view.")

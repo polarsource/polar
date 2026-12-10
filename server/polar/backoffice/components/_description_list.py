@@ -306,14 +306,15 @@ class DescriptionList[M]:
             request: The FastAPI request object for URL generation.
             data: The data object to display information from.
         """
-        with tag.dl(classes="divide-y divide-gray-100"):
-            with tag.div(classes="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0"):
-                for item in self.items:
-                    with tag.dt(classes="text-sm/6 font-medium"):
-                        text(item.label)
-                        with tag.dd(classes="mt-1 text-sm/6 sm:col-span-2 sm:mt-0"):
-                            with item._do_render(request, data):
-                                pass
+        with tag.dl(
+            classes="grid grid-cols-[minmax(8rem,1fr)_2fr] text-sm [&>*]:border-b [&>*]:py-2.5 [&>*:nth-last-child(-n+2)]:border-b-0"
+        ):
+            for item in self.items:
+                with tag.dt(classes="pr-4 text-muted-foreground"):
+                    text(item.label)
+                with tag.dd(classes="min-w-0 break-words"):
+                    with item._do_render(request, data):
+                        pass
         yield
 
     def __repr__(self) -> str:

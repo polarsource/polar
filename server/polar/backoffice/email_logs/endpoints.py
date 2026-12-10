@@ -180,8 +180,8 @@ async def get_email_log(
     with layout(
         request,
         [
-            (str(email_log.id), str(request.url)),
             ("Email Logs", str(request.url_for("email_logs:list"))),
+            (str(email_log.id), str(request.url)),
         ],
         "email_logs:list",
     ):

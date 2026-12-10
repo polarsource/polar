@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -806,6 +806,34 @@ class TestClassifyRecords:
 
         assert item.discount_duration_in_months == 3
         assert item.discounted_amount == expected
+
+    def test_repeating_discount_ending_before_trial_end_has_no_renewal_amount(
+        self,
+    ) -> None:
+        trial_end = datetime.now(UTC) + timedelta(days=200)
+        records: list[CanonicalRecord] = [
+            build_product(
+                product_source_id="prod_1", prices=[build_price(source_id="price_1")]
+            ),
+            build_customer(source_id="cus_1", email="a@example.com"),
+            canonical_discount(
+                duration=CanonicalDiscountDuration.repeating, duration_in_months=3
+            ),
+            replace(
+                build_subscription(
+                    source_id="sub_1",
+                    has_discount=True,
+                    discount_source_ids=["coupon_1"],
+                    discount_started_at=datetime.now(UTC),
+                ),
+                current_period_end=datetime.now(UTC) + timedelta(days=30),
+                trial_end=trial_end,
+            ),
+        ]
+
+        [item] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+
+        assert item.discounted_amount is None
 
     def test_subscription_without_discount_has_no_discounted_amount(self) -> None:
         records: list[CanonicalRecord] = [

@@ -1979,7 +1979,13 @@ def renewal_amount_after_discount(
     if price.amount is None or price.currency is None:
         return None
     started_at = discount_started_at_for(subscription, discount.source_id)
-    renewal = subscription.current_period_end
+    # A running trial first charges at its end, as the cutover bills it.
+    trial_end = subscription.trial_end
+    renewal = (
+        trial_end
+        if trial_end is not None and trial_end > datetime.now(UTC)
+        else subscription.current_period_end
+    )
     if (
         discount.duration == CanonicalDiscountDuration.repeating
         and discount.duration_in_months is not None

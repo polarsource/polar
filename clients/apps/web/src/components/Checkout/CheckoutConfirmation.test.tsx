@@ -1,4 +1,4 @@
-import { createCheckout } from '@/checkout/test-utils'
+import { createCheckout } from '@/checkout/test-utils/makeCheckout'
 import { API_VERSION } from '@polar-sh/client'
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'

@@ -1,5 +1,3 @@
-'use client'
-
 import { formatCurrency } from '@polar-sh/currency'
 import type { AcceptedLocale } from '@polar-sh/i18n'
 import { DEFAULT_LOCALE, useTranslations } from '@polar-sh/i18n'

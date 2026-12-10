@@ -1,7 +1,7 @@
 'use client'
 
 import { useWatch } from 'react-hook-form'
-import { useCheckoutForm } from '@/checkout/providers'
+import { useCheckoutForm } from '@/checkout/providers/CheckoutFormProvider'
 import type { schemas } from '@polar-sh/client'
 import {
   DEFAULT_LOCALE,

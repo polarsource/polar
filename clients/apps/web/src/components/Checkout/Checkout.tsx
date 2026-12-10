@@ -10,23 +10,21 @@ import {
 } from '@/utils/checkout'
 import { getResizedImage } from '@/utils/getResizedImage'
 import { ArrowLeft } from '@polar-sh/orbit/icons'
-import {
-  CheckoutForm,
-  CheckoutHeroPrice,
-  CheckoutPricingBreakdown,
-  CheckoutProductSwitcher,
-  CheckoutPWYWForm,
-  CheckoutSeatSelector,
-  CheckoutUnitSelector,
-} from '@/checkout/components'
+import CheckoutForm from '@/checkout/components/CheckoutForm'
+import CheckoutHeroPrice from '@/checkout/components/CheckoutHeroPrice'
+import CheckoutPricingBreakdown from '@/checkout/components/CheckoutPricingBreakdown'
+import CheckoutProductSwitcher from '@/checkout/components/CheckoutProductSwitcher'
+import { CheckoutPWYWForm } from '@/checkout/components/CheckoutPWYWForm'
+import CheckoutSeatSelector from '@/checkout/components/CheckoutSeatSelector'
+import CheckoutUnitSelector from '@/checkout/components/CheckoutUnitSelector'
 import {
   getSeatPrice,
   getUnitPrice,
   hasProductCheckout,
   type ProductCheckoutPublic,
 } from '@/checkout/guards'
-import { useCheckoutFulfillmentListener } from '@/checkout/hooks'
-import { useCheckoutForm } from '@/checkout/providers'
+import { useCheckoutFulfillmentListener } from '@/checkout/hooks/fulfillment'
+import { useCheckoutForm } from '@/checkout/providers/CheckoutFormProvider'
 import type { schemas } from '@polar-sh/client'
 import { AcceptedLocale } from '@polar-sh/i18n'
 import { Alert, Avatar } from '@polar-sh/orbit'
@@ -149,7 +147,8 @@ const Checkout = ({
     () => confirmLoading || fullLoading,
     [confirmLoading, fullLoading],
   )
-  const [listenFulfillment, fullfillmentLabel] = useCheckoutFulfillmentListener(checkout)
+  const [listenFulfillment, fullfillmentLabel] =
+    useCheckoutFulfillmentListener(checkout)
   const label = useMemo(
     () => fullfillmentLabel || loadingLabel,
     [fullfillmentLabel, loadingLabel],

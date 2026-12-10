@@ -1,5 +1,3 @@
-'use client'
-
 import type { schemas } from '@polar-sh/client'
 import { enums } from '@polar-sh/client'
 import { useTranslations, type AcceptedLocale } from '@polar-sh/i18n'
@@ -57,7 +55,7 @@ import {
   useCheckoutForm,
 } from '../providers/CheckoutFormProvider'
 import CustomFieldInput from './CustomFieldInput'
-import PolarLogo from './PolarLogo'
+import LogoType from '@/components/Brand/logos/LogoType'
 import { CheckoutBanner } from './CheckoutBanner'
 import XIcon from './icons/XIcon'
 
@@ -858,7 +856,7 @@ const BaseCheckoutForm = ({
         rel="noopener noreferrer"
       >
         <span>{t('checkout.footer.poweredBy')}</span>
-        <PolarLogo className="h-5" />
+        <LogoType className="h-5" />
       </a>
     </div>
   )

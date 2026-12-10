@@ -2,25 +2,7 @@ import { useToast } from '@/components/Toast/use-toast'
 import { schemas } from '@polar-sh/client'
 import { FieldPath, FieldValues, UseFormSetError } from 'react-hook-form'
 
-export const setValidationErrors = <TFieldValues extends FieldValues>(
-  errors: schemas['ValidationError'][],
-  setError: UseFormSetError<TFieldValues>,
-  slice: number = 1,
-  discriminators?: string[] | undefined,
-): void => {
-  const discriminatorSet = new Set(discriminators)
-  errors.forEach((error) => {
-    let loc = error.loc.slice(slice)
-    if (discriminatorSet.has(loc[0] as string)) {
-      loc = loc.slice(1)
-    }
-    const fieldPath = (loc.join('.') || 'root') as FieldPath<TFieldValues>
-    setError(fieldPath, {
-      type: error.type,
-      message: error.msg,
-    })
-  })
-}
+export { setValidationErrors } from '@/checkout/utils/form'
 
 /**
  * Product-specific validation error handler with advanced discriminated union filtering.

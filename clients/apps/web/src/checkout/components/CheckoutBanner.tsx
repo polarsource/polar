@@ -1,5 +1,3 @@
-'use client'
-
 import { cn } from '@polar-sh/ui/lib/utils'
 
 interface CheckoutBannerProps {

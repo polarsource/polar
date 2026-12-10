@@ -1,5 +1,3 @@
-'use client'
-
 import { schemas } from '@polar-sh/client'
 import {
   DEFAULT_LOCALE,

@@ -2,14 +2,12 @@
 
 import { UploadImage } from '@/components/Image/Image'
 import { getResizedImage } from '@/utils/getResizedImage'
-import {
-  CheckoutHeroPrice,
-  CheckoutPricingBreakdown,
-  CheckoutProductSwitcher,
-  CheckoutPWYWForm,
-  CheckoutSeatSelector,
-  CheckoutUnitSelector,
-} from '@/checkout/components'
+import CheckoutHeroPrice from '@/checkout/components/CheckoutHeroPrice'
+import CheckoutPricingBreakdown from '@/checkout/components/CheckoutPricingBreakdown'
+import CheckoutProductSwitcher from '@/checkout/components/CheckoutProductSwitcher'
+import { CheckoutPWYWForm } from '@/checkout/components/CheckoutPWYWForm'
+import CheckoutSeatSelector from '@/checkout/components/CheckoutSeatSelector'
+import CheckoutUnitSelector from '@/checkout/components/CheckoutUnitSelector'
 import {
   getSeatPrice,
   getUnitPrice,

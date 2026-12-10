@@ -1,5 +1,3 @@
-'use client'
-
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import {
@@ -24,7 +22,7 @@ import {
   isTemporaryDiscount,
 } from '../utils/discount'
 import { getUnitRows } from '../utils/units'
-import { unreachable } from '../utils/unreachable'
+import { unreachable } from '@/utils/unreachable'
 import AmountLabel from './AmountLabel'
 import DetailRow from './DetailRow'
 import MeteredChargesDetails from './MeteredChargesDetails'

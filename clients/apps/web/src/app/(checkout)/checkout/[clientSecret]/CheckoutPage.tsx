@@ -2,7 +2,7 @@
 
 import Checkout from '@/components/Checkout/Checkout'
 import CheckoutLayout from '@/components/Checkout/CheckoutLayout'
-import { useCheckout } from '@/checkout/providers'
+import { useCheckout } from '@/checkout/providers/CheckoutProvider'
 import { AcceptedLocale, getLocaleDirection } from '@polar-sh/i18n'
 
 const ClientPage = ({

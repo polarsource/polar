@@ -1026,7 +1026,11 @@ class CustomerService:
         benefit_grant_repository = BenefitGrantRepository.from_session(session)
         customer.granted_benefits = (
             await benefit_grant_repository.list_granted_and_unsuppressed_by_customers(
-                [customer.id], options=(joinedload(BenefitGrant.benefit),)
+                [customer.id],
+                options=(
+                    joinedload(BenefitGrant.benefit),
+                    joinedload(BenefitGrant.member),
+                ),
             )
         )
 

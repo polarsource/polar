@@ -52445,6 +52445,31 @@
               "premium_support"
             ]
           },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id",
+            "description": "The ID of the member holding this grant, or `None` for a grant to the whole customer."
+          },
+          "external_member_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Member Id",
+            "description": "The external ID of the member holding this grant, if any. `None` for a grant to the whole customer."
+          },
           "benefit_type": {
             "$ref": "#/components/schemas/BenefitType",
             "description": "The type of the benefit concerned by this grant.",
@@ -52496,6 +52521,8 @@
           "granted_at",
           "benefit_id",
           "external_benefit_id",
+          "member_id",
+          "external_member_id",
           "benefit_type",
           "benefit_metadata",
           "properties"

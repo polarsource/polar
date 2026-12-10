@@ -107,6 +107,14 @@ class SubscriptionUpdate(RecordModel):
     def discount(cls) -> Mapped["Discount | None"]:
         return relationship("Discount", lazy="raise")
 
+    catalog_migration_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("catalog_migrations.id", ondelete="set null"),
+        nullable=True,
+        index=True,
+    )
+    """ID of the `CatalogMigration` that scheduled the product change, if any."""
+
     def is_interval_changed(self) -> bool:
         """Return True if the subscription update includes a change of billing interval."""
         if self.product is None:

@@ -572,23 +572,37 @@ class MerchantMigrationRecordRepository(
         )
         return await self.get_all(statement)
 
-    async def get_imported_customer_source_ids(
-        self, organization_id: UUID, source_ids: Collection[str]
-    ) -> set[str]:
+    async def get_imported_customer_ids_by_copied_stripe_id(
+        self, organization_id: UUID, stripe_customer_ids: Collection[str]
+    ) -> dict[str, UUID]:
+        """The Polar customer each copied Stripe customer was imported into.
+        Stripe records staged before `stripe_customer_id` existed carry it as
+        their source id."""
+        stripe_customer_id = MerchantMigrationRecord.canonical[
+            "stripe_customer_id"
+        ].astext
+        ids = bindparam(
+            "stripe_customer_ids", list(stripe_customer_ids), type_=ARRAY(String)
+        )
+        copied_id = func.coalesce(stripe_customer_id, MerchantMigrationRecord.source_id)
         statement = (
             self.get_base_statement()
-            .with_only_columns(MerchantMigrationRecord.source_id)
+            .with_only_columns(copied_id, MerchantMigrationRecord.target_id)
             .where(
                 MerchantMigrationRecord.organization_id == organization_id,
                 MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
                 MerchantMigrationRecord.status
                 == MerchantMigrationRecordStatus.imported,
                 MerchantMigrationRecord.target_id.is_not(None),
-                MerchantMigrationRecord.source_id
-                == any_(bindparam("source_ids", list(source_ids), type_=ARRAY(String))),
+                copied_id == any_(ids),
             )
         )
-        return set(await self.session.scalars(statement))
+        result = await self.session.execute(statement)
+        return {
+            copied: target_id
+            for copied, target_id in result.all()
+            if target_id is not None
+        }
 
     async def get_imported_customer_dependency(
         self, organization_id: UUID, customer_source_id: str

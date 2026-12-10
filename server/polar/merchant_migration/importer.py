@@ -1009,21 +1009,19 @@ class CatalogImporter:
         )
         if existing is not None:
             # The PAN-copied card lands under the source `cus_…` id, and renewals
-            # charge it through the customer's Stripe id, so the customer has to
-            # move onto the source id. Only while nothing depends on its own.
-            rebind = (
+            # charge it through the customer's Stripe id, so the customer moves
+            # onto the source id once the copy lands. Only while nothing depends
+            # on its own.
+            if (
                 stripe_customer_id is not None
                 and existing.stripe_customer_id != stripe_customer_id
-            )
-            if rebind:
+            ):
                 identity = await self.customer_repository.get_bound_stripe_identity(
                     existing.id
                 )
                 if identity.stripe_customer_id is not None:
                     return ImportedCustomer(skip=stripe_id_conflict_reason(identity))
             updates: dict[str, object] = {}
-            if rebind:
-                updates["stripe_customer_id"] = stripe_customer_id
             address = self._billing_address(customer, country_fallback)
             if address is not None:
                 if existing.billing_address is None:
@@ -1041,7 +1039,6 @@ class CatalogImporter:
             email=customer.email,
             name=customer.name,
             billing_address=self._billing_address(customer, country_fallback),
-            stripe_customer_id=stripe_customer_id,
             tax_id=customer.tax_id,
         )
         return ImportedCustomer(customer=polar_customer)

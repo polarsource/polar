@@ -27,6 +27,9 @@ from polar.merchant_migration.repository import (
     MerchantMigrationRepository,
 )
 from polar.merchant_migration.service import (
+    PaymentMethodMappingImport,
+)
+from polar.merchant_migration.service import (
     merchant_migration as merchant_migration_service,
 )
 from polar.models import MerchantMigration
@@ -364,7 +367,7 @@ async def upload_card_mappings(
                     raise PaymentMethodMappingCSVError(
                         "The migration is no longer waiting on its Stripe copy."
                     )
-                unknown_customers = (
+                imported = (
                     await merchant_migration_service.import_payment_method_mappings(
                         session, migration, upload.contents
                     )
@@ -384,20 +387,31 @@ async def upload_card_mappings(
             )
             continue
         message = f"Imported for {organization_name}."
-        if unknown_customers:
+        if imported.unknown_customers:
             message += (
-                f" {unknown_customers} customers don't match any of its customers;"
-                " their cards were skipped."
+                f" {imported.unknown_customers} customers don't match any of its"
+                " customers; their cards were skipped."
             )
+        if imported.kept_stripe_customers:
+            message += f" {_kept_stripe_customers_message(imported)}"
+        warn = imported.unknown_customers or imported.kept_stripe_customers
         outcomes.append(
             bulk_mappings.ImportOutcome(
-                upload.filename, message, "warning" if unknown_customers else "success"
+                upload.filename, message, "warning" if warn else "success"
             )
         )
     bulk_mappings.render_outcomes(
         outcomes, str(request.url_for("merchant_migrations:list"))
     )
     return
+
+
+def _kept_stripe_customers_message(imported: PaymentMethodMappingImport) -> str:
+    return (
+        f"{imported.kept_stripe_customers} customers paid on Polar while the copy "
+        "ran and kept their own Stripe customer; their copied cards were skipped, "
+        "and cutover charges the card they paid with."
+    )
 
 
 async def _get_migration(
@@ -680,7 +694,7 @@ async def complete_step(
     current = current_pan_step(migration)
     inputs = step_inputs(migration, key)
     mapping_errors: Sequence[str] = []
-    unknown_customers = 0
+    imported: PaymentMethodMappingImport | None = None
 
     if request.method == "POST":
         form_data = await request.form()
@@ -693,7 +707,7 @@ async def complete_step(
                     )
                 contents = await bulk_mappings.read_payment_method_mapping(mapping_file)
                 async with session.begin_nested():
-                    unknown_customers = (
+                    imported = (
                         await merchant_migration_service.import_payment_method_mappings(
                             session, migration, contents
                         )
@@ -712,11 +726,18 @@ async def complete_step(
                 f"Completed “{PAN_STEP_LABELS.get(key, key)}”",
                 variant="success",
             )
-            if unknown_customers:
+            if imported is not None and imported.unknown_customers:
                 await add_toast(
                     request,
-                    f"{unknown_customers} customers in the mapping don't match any of "
-                    "this organization's customers; their cards were skipped.",
+                    f"{imported.unknown_customers} customers in the mapping don't "
+                    "match any of this organization's customers; their cards were "
+                    "skipped.",
+                    variant="warning",
+                )
+            if imported is not None and imported.kept_stripe_customers:
+                await add_toast(
+                    request,
+                    _kept_stripe_customers_message(imported),
                     variant="warning",
                 )
             return _detail_redirect(request, id)

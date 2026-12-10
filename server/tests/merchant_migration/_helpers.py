@@ -155,6 +155,23 @@ def pan_steps_until(
         )
 
 
+async def awaiting_copy(
+    save_fixture: SaveFixture,
+    organization: Organization,
+    source_platform: MerchantMigrationSourcePlatform,
+    *,
+    until: str = "stripe_copy",
+) -> MerchantMigration:
+    migration = MerchantMigration(
+        organization=organization,
+        source_platform=source_platform,
+        step=MerchantMigrationStep.copy_cards,
+        pan_transfer_steps=pan_steps_until(PanTransferMethod.pan_copy, until),
+    )
+    await save_fixture(migration)
+    return migration
+
+
 def canonical_discount(
     *,
     source_id: str = "coupon_1",

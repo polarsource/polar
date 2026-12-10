@@ -317,11 +317,22 @@ class CustomerRepository(
             payment_in_progress,
         )
 
+    async def get_all_by_organization_and_ids(
+        self, organization_id: UUID, ids: Collection[UUID]
+    ) -> Sequence[Customer]:
+        statement = self.get_base_statement().where(
+            Customer.organization_id == organization_id,
+            Customer.id == any_(bindparam("ids", list(ids), type_=ARRAY(Uuid))),
+        )
+        return await self.get_all(statement)
+
     async def get_stripe_customer_charged_ids(
         self, customer_ids: Collection[UUID]
     ) -> set[UUID]:
         statement = select(Customer.id).where(
-            Customer.id.in_(customer_ids), self.get_stripe_customer_charged_clause()
+            Customer.id
+            == any_(bindparam("ids", list(customer_ids), type_=ARRAY(Uuid))),
+            self.get_stripe_customer_charged_clause(),
         )
         return set((await self.session.scalars(statement)).all())
 

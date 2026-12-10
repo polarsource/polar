@@ -1758,15 +1758,13 @@ class MerchantMigrationService:
     ) -> dict[str, Customer]:
         """Move each customer onto its copied Stripe customer, which only exists
         on our account once the copy lands: its cards are there, and renewals
-        charge them through it. A customer whose own Stripe customer holds a
-        saved card or bills a subscription paid on Polar while the copy ran,
-        and keeps it: moving would stop those charges. Its cutover charges the
-        card it paid with."""
+        charge them through it. A customer charged on its own Stripe customer
+        while the copy ran keeps it, since moving would break those charges."""
         repository = CustomerRepository.from_session(session)
         customers = {
             customer.id: customer
-            for customer in await repository.get_all_by_organization_and_ids_or_external_ids(
-                migration.organization_id, customer_ids.values(), []
+            for customer in await repository.get_all_by_organization_and_ids(
+                migration.organization_id, customer_ids.values()
             )
         }
         charged_ids = await repository.get_stripe_customer_charged_ids(

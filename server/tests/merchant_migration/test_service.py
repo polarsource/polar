@@ -69,7 +69,6 @@ from polar.merchant_migration.pan_transfer import (
     STRIPE_MIGRATION_REQUEST_ID_INPUT,
     PanStepActor,
     PanStepStatus,
-    PanTransferMethod,
     PanTransferNotReady,
     ProviderCopyUnavailableInSandbox,
 )
@@ -163,6 +162,7 @@ from tests.fixtures.stripe import build_stripe_payment_method
 from tests.merchant_migration._helpers import (
     MAPPING_CSV_HEADER,
     assert_no_migrations,
+    awaiting_copy,
     build_connected_migration,
     canonical_discount,
     canonical_subscription,
@@ -4381,23 +4381,6 @@ async def _imported_subscription(
     return record
 
 
-async def _awaiting_copy(
-    save_fixture: SaveFixture,
-    organization: Organization,
-    source_platform: MerchantMigrationSourcePlatform,
-    *,
-    until: str = "stripe_copy",
-) -> MerchantMigration:
-    migration = MerchantMigration(
-        organization=organization,
-        source_platform=source_platform,
-        step=MerchantMigrationStep.copy_cards,
-        pan_transfer_steps=pan_steps_until(PanTransferMethod.pan_copy, until),
-    )
-    await save_fixture(migration)
-    return migration
-
-
 @pytest.mark.anyio
 class TestMatchPaymentMethodMapping:
     async def test_matches_the_migration_with_the_files_customers(
@@ -4407,13 +4390,13 @@ class TestMatchPaymentMethodMapping:
         organization: Organization,
         organization_second: Organization,
     ) -> None:
-        stripe_migration = await _awaiting_copy(
+        stripe_migration = await awaiting_copy(
             save_fixture, organization, MerchantMigrationSourcePlatform.stripe
         )
         await imported_customer(
             save_fixture, stripe_migration, organization, source_id="cus_1"
         )
-        lemon_squeezy_migration = await _awaiting_copy(
+        lemon_squeezy_migration = await awaiting_copy(
             save_fixture,
             organization_second,
             MerchantMigrationSourcePlatform.lemon_squeezy,
@@ -4447,7 +4430,7 @@ class TestMatchPaymentMethodMapping:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        migration = await _awaiting_copy(
+        migration = await awaiting_copy(
             save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
         )
         await imported_customer(
@@ -4475,7 +4458,7 @@ class TestMatchPaymentMethodMapping:
         organization: Organization,
     ) -> None:
         migrations = [
-            await _awaiting_copy(
+            await awaiting_copy(
                 save_fixture,
                 organization,
                 MerchantMigrationSourcePlatform.lemon_squeezy,
@@ -4520,7 +4503,7 @@ class TestMatchPaymentMethodMapping:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        migration = await _awaiting_copy(
+        migration = await awaiting_copy(
             save_fixture,
             organization,
             MerchantMigrationSourcePlatform.stripe,
@@ -4555,7 +4538,7 @@ class TestImportPaymentMethodMappings:
         organization: Organization,
         own_stripe_customer_id: str | None,
     ) -> None:
-        migration = await _awaiting_copy(
+        migration = await awaiting_copy(
             save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
         )
         customer = await imported_customer(
@@ -4595,7 +4578,7 @@ class TestImportPaymentMethodMappings:
         product: Product,
         charge: str,
     ) -> None:
-        migration = await _awaiting_copy(
+        migration = await awaiting_copy(
             save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
         )
         customer = await imported_customer(
@@ -4762,7 +4745,7 @@ class TestImportPaymentMethodMappings:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        migration = await _awaiting_copy(
+        migration = await awaiting_copy(
             save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
         )
         await imported_customer(

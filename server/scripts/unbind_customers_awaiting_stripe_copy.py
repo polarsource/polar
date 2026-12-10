@@ -65,10 +65,8 @@ async def find_customers_bound_before_copy(
         copied_ids = await record_repository.get_imported_customer_copied_stripe_ids(
             migration.id
         )
-        customers = (
-            await customer_repository.get_all_by_organization_and_ids_or_external_ids(
-                migration.organization_id, copied_ids.keys(), []
-            )
+        customers = await customer_repository.get_all_by_organization_and_ids(
+            migration.organization_id, copied_ids.keys()
         )
         bound = [
             customer

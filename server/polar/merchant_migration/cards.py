@@ -142,9 +142,15 @@ async def link_payment_method(
     """
     stripe_customer_id = customer.stripe_customer_id
     if stripe_customer_id is None:
-        stripe_customer_id = await _staged_copied_stripe_customer_id(session, customer)
-    if stripe_customer_id is None:
-        return None
+        # No mapping bound it, like a customer of a Lemon Squeezy store copied
+        # by an earlier migration. Bound below only if its cards are there: a
+        # customer added after that copy has none.
+        copied_ids = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_staged_copied_stripe_customer_ids(customer.id)
+        if len(copied_ids) != 1:
+            return None
+        [stripe_customer_id] = copied_ids
     try:
         stripe_payment_methods = [
             stripe_payment_method
@@ -184,20 +190,6 @@ async def link_payment_method(
             customer, update_dict={"default_payment_method_id": preferred.id}
         )
     return preferred
-
-
-async def _staged_copied_stripe_customer_id(
-    session: AsyncSession, customer: Customer
-) -> str | None:
-    """The copied Stripe customer of a customer no mapping bound, like one of a
-    Lemon Squeezy store copied by an earlier migration. Bound only once its
-    cards are found there: a customer added after that copy has none."""
-    copied_ids = await MerchantMigrationRecordRepository.from_session(
-        session
-    ).get_staged_copied_stripe_customer_ids(customer.id)
-    if len(copied_ids) != 1:
-        return None
-    return next(iter(copied_ids))
 
 
 async def link_mapped_payment_method(

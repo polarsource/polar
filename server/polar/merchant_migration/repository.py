@@ -8,11 +8,13 @@ from sqlalchemy import (
     ARRAY,
     ColumnElement,
     CursorResult,
+    NotNullable,
     Select,
     String,
     and_,
     any_,
     bindparam,
+    case,
     delete,
     distinct,
     exists,
@@ -240,6 +242,15 @@ class MerchantMigrationRepository(
         return await self.get_one_or_none(
             self.get_ops_statement().where(MerchantMigration.id == id)
         )
+
+
+def _copied_stripe_customer_id() -> ColumnElement[str | None]:
+    """Mirrors `CanonicalCustomer.copied_stripe_customer_id`."""
+    source_id = MerchantMigrationRecord.source_id
+    return func.coalesce(
+        MerchantMigrationRecord.canonical["stripe_customer_id"].astext,
+        case((source_id.startswith("cus_", autoescape=True), source_id)),
+    )
 
 
 def _merged_prices(
@@ -591,10 +602,12 @@ class MerchantMigrationRecordRepository(
         ids = bindparam(
             "stripe_customer_ids", list(stripe_customer_ids), type_=ARRAY(String)
         )
-        copied_id = MerchantMigrationRecord.copied_stripe_customer_id_clause()
+        copied_id = _copied_stripe_customer_id()
         statement = (
             self.get_base_statement()
-            .with_only_columns(copied_id, MerchantMigrationRecord.target_id)
+            .with_only_columns(
+                NotNullable(copied_id), NotNullable(MerchantMigrationRecord.target_id)
+            )
             .where(
                 MerchantMigrationRecord.organization_id == organization_id,
                 MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
@@ -605,20 +618,18 @@ class MerchantMigrationRecordRepository(
             )
         )
         result = await self.session.execute(statement)
-        return {
-            copied: target_id
-            for copied, target_id in result.all()
-            if copied is not None and target_id is not None
-        }
+        return {copied: target_id for copied, target_id in result.all()}
 
     async def get_imported_customer_copied_stripe_ids(
         self, migration_id: UUID
     ) -> dict[UUID, str]:
         """The copied Stripe customer of each customer this migration imported."""
-        copied_id = MerchantMigrationRecord.copied_stripe_customer_id_clause()
+        copied_id = _copied_stripe_customer_id()
         statement = (
             self.get_base_statement()
-            .with_only_columns(MerchantMigrationRecord.target_id, copied_id)
+            .with_only_columns(
+                NotNullable(MerchantMigrationRecord.target_id), NotNullable(copied_id)
+            )
             .where(
                 MerchantMigrationRecord.merchant_migration_id == migration_id,
                 MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
@@ -629,21 +640,17 @@ class MerchantMigrationRecordRepository(
             )
         )
         result = await self.session.execute(statement)
-        return {
-            target_id: copied
-            for target_id, copied in result.all()
-            if target_id is not None and copied is not None
-        }
+        return {target_id: copied for target_id, copied in result.all()}
 
     async def get_staged_copied_stripe_customer_ids(
         self, customer_id: UUID
     ) -> set[str]:
         """The copied Stripe customers open migrations imported this customer
         from."""
-        copied_id = MerchantMigrationRecord.copied_stripe_customer_id_clause()
+        copied_id = _copied_stripe_customer_id()
         statement = (
             self.get_base_statement()
-            .with_only_columns(copied_id)
+            .with_only_columns(NotNullable(copied_id))
             .join(MerchantMigrationRecord.merchant_migration)
             .where(
                 MerchantMigration.step.not_in(MERCHANT_MIGRATION_FINISHED_STEPS),
@@ -653,10 +660,9 @@ class MerchantMigrationRecordRepository(
                 == MerchantMigrationRecordStatus.imported,
                 copied_id.is_not(None),
             )
-            .distinct()
         )
         result = await self.session.scalars(statement)
-        return {copied for copied in result.all() if copied is not None}
+        return set(result.all())
 
     async def get_imported_customer_dependency(
         self, organization_id: UUID, customer_source_id: str

@@ -7196,11 +7196,11 @@
             }
           },
           "409": {
-            "description": "The checkout session is being processed.",
+            "description": "The checkout session is being processed, or the customer can't be charged right now.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckoutLocked"
+                  "$ref": "#/components/schemas/CheckoutConfirmConflictError"
                 }
               }
             }
@@ -35362,6 +35362,16 @@
         ],
         "title": "CheckoutBillingAddressFields"
       },
+      "CheckoutConfirmConflictError": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CheckoutLocked"
+          },
+          {
+            "$ref": "#/components/schemas/CheckoutCustomerStripeUnavailable"
+          }
+        ]
+      },
       "CheckoutConfirmStripe": {
         "properties": {
           "custom_field_data": {
@@ -35778,6 +35788,28 @@
           "checkout_status"
         ],
         "title": "CheckoutCreatedMetadata"
+      },
+      "CheckoutCustomerStripeUnavailable": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "CheckoutCustomerStripeUnavailable",
+            "title": "Error",
+            "examples": [
+              "CheckoutCustomerStripeUnavailable"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "CheckoutCustomerStripeUnavailable"
       },
       "CheckoutDiscountFixedOnceForeverDuration": {
         "properties": {

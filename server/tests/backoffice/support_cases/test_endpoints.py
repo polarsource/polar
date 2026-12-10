@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from datetime import timedelta
 from unittest.mock import MagicMock, call
 
 import httpx2
@@ -7,6 +8,7 @@ from pytest_mock import MockerFixture
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
+from polar.kit.utils import utc_now
 from polar.models import BackofficeUserSession, Customer, Organization, Product
 from polar.models.support_case import (
     DisputeSupportCase,
@@ -68,6 +70,41 @@ async def _merchant_file(
     return await support_case_service.add_attachment(
         session, case, file=file, message=message
     )
+
+
+@pytest.mark.anyio
+class TestCaseQueue:
+    async def test_list_and_case_page_show_the_deadline_and_who_acts_next(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        case = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            evidence_due_by=utc_now() + timedelta(days=10, hours=1),
+        )
+
+        listing = await backoffice_client.get(
+            "/support-cases/", params={"q": "STRIPE_DISPUTE_ID", "due": "all"}
+        )
+        empty = await backoffice_client.get("/support-cases/", params={"due": "soon"})
+        detail = await backoffice_client.get(f"/support-cases/{case.id}")
+
+        assert listing.status_code == 200
+        assert organization.display_name in listing.text
+        assert "10 days left" in listing.text
+        assert "Polar" in listing.text
+        assert "No cases in this view." in empty.text
+        assert detail.status_code == 200
+        assert "Waiting on Polar" in detail.text
+        assert "10 days left" in detail.text
+        assert customer.display_name in detail.text
 
 
 @pytest.mark.anyio
